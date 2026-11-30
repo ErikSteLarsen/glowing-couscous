@@ -43,7 +43,7 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
   TCX and the Strava dialog carry the same totals and a "estimated from your
   power" label; older rides and checkpoints keep trainer distance. Elevation gain
   is summed over exactly the points the TCX carries, and distance stops at the
-  import limit, so the saved totals equal the file. `pnpm test` (672 pass),
+  import limit, so the saved totals equal the file. `pnpm test` (692 pass after rebasing on the hardening pass),
   `pnpm lint` and `pnpm build` pass; replay tests cover steady power, ERG low
   speed, dropouts, no-power fallback, both routes, downsampled long rides and
   TCX totals. Sol review findings fixed. The model assumes a hidden 75 kg rider plus 9 kg bike. Strava upload settings
