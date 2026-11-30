@@ -520,7 +520,8 @@ export const stravaService = {
       const connection = await prisma.stravaConnection.findUnique({ where: { athleteId: event.ownerAthleteId } });
       if (event.objectType === 'athlete') {
         const updates = parseMetadata(event.updatesJson);
-        if (updates.authorized === false) {
+        // Strava documents the string "false"; accept the boolean too.
+        if (updates.authorized === false || updates.authorized === 'false') {
           if (connection && connection.authorizedAt.getTime() > event.eventTime * 1000) {
             await markEventProcessed(ownedClaim, prisma);
             return;
