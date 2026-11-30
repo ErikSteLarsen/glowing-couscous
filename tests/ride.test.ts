@@ -644,6 +644,36 @@ test('recovery keeps the newest matching checkpoint and ignores records under th
   assert.deepEqual((await listStoredRides(1)).map(({ key, savedAtMs }) => [key, savedAtMs]), [[rideStorageKey(1, 7), 2000]]);
 });
 
+test('each checkpoint store retains its legacy backup until it saves a scoped replacement', async (t) => {
+  const { saveRideCheckpoint, legacyRideStorageKey, rideStorageKey } = await import('../lib/ride/recording-store.ts');
+  const recording = recordedRide(21);
+  const legacyKey = legacyRideStorageKey(21);
+  const scopedKey = rideStorageKey(1, 21);
+  const local = new Map([[legacyKey, serializeCheckpoint(recording, 1000)]]);
+  const { deleted } = installStorage(t, local);
+  const localWrite = t.mock.method(localStorage, 'setItem', () => { throw new DOMException('Storage full', 'QuotaExceededError'); });
+  const desktop = window.tempoDesktop;
+  assert.ok(desktop);
+  const desktopWrite = t.mock.method(desktop, 'saveRecording', async () => { throw new Error('Disk full'); });
+
+  saveRideCheckpoint(1, recording);
+  await flushBluetooth();
+  assert.ok(local.has(legacyKey));
+  assert.deepEqual(deleted, []);
+
+  localWrite.mock.restore();
+  saveRideCheckpoint(1, recording);
+  await flushBluetooth();
+  assert.ok(local.has(scopedKey));
+  assert.ok(!local.has(legacyKey));
+  assert.deepEqual(deleted, []);
+
+  desktopWrite.mock.restore();
+  saveRideCheckpoint(1, recording);
+  await flushBluetooth();
+  assert.deepEqual(deleted, [legacyKey]);
+});
+
 test('another user\'s checkpoints are never listed, and legacy checkpoints are flagged for ownership checks', async (t) => {
   const { listStoredRides, rideStorageKey, legacyRideStorageKey } = await import('../lib/ride/recording-store.ts');
   installStorage(t, new Map([
