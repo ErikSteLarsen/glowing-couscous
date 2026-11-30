@@ -15,23 +15,37 @@ export async function withDisposableDatabase<T>(run: (db: PrismaClient) => Promi
   const base = process.env.TEMPOBUILDER_TEST_DATABASE_URL;
   if (!base) throw new Error('TEMPOBUILDER_TEST_DATABASE_URL is not set.');
   const target = new URL(base);
-  if (!['localhost', '127.0.0.1'].includes(target.hostname) || target.port !== '55432' || target.pathname !== '/tempo_acceptance') {
+  if (!['postgres:', 'postgresql:'].includes(target.protocol)
+    || !['localhost', '127.0.0.1'].includes(target.hostname)
+    || target.port !== '55432'
+    || target.pathname !== '/tempo_acceptance') {
     throw new Error('Persistence tests require the named disposable local PostgreSQL database.');
   }
   const schema = `test_${randomUUID().replaceAll('-', '')}`;
   target.searchParams.set('schema', schema);
   const url = target.toString();
-  process.env.DATABASE_URL = url;
-  process.env.DIRECT_URL = url;
-  execFileSync(process.execPath, [
-    path.join(process.cwd(), 'node_modules/prisma/build/index.js'),
-    'db', 'push', '--skip-generate', '--schema', path.join(process.cwd(), 'prisma/schema.prisma'),
-  ], { env: { ...process.env, DATABASE_URL: url, DIRECT_URL: url }, stdio: 'pipe' });
+  const previousDatasource = {
+    DATABASE_URL: process.env.DATABASE_URL,
+    DIRECT_URL: process.env.DIRECT_URL,
+  };
   const db = new PrismaClient({ datasources: { db: { url } } });
   try {
+    execFileSync(process.execPath, [
+      path.join(process.cwd(), 'node_modules/prisma/build/index.js'),
+      'db', 'push', '--skip-generate', '--schema', path.join(process.cwd(), 'prisma/schema.prisma'),
+    ], { env: { ...process.env, DATABASE_URL: url, DIRECT_URL: url }, stdio: 'pipe' });
+    process.env.DATABASE_URL = url;
+    process.env.DIRECT_URL = url;
     return await run(db);
   } finally {
-    await db.$executeRawUnsafe(`DROP SCHEMA IF EXISTS "${schema}" CASCADE`);
-    await db.$disconnect();
+    for (const [key, value] of Object.entries(previousDatasource)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+    try {
+      await db.$executeRawUnsafe(`DROP SCHEMA IF EXISTS "${schema}" CASCADE`);
+    } finally {
+      await db.$disconnect();
+    }
   }
 }

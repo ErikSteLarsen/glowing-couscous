@@ -45,3 +45,31 @@ console.log(JSON.stringify({ args: process.argv.slice(2), database: process.env.
     }
   });
 }
+
+test('disposable database fixture removes its schema and restores datasource settings after a failure', {
+  skip: !process.env.TEMPOBUILDER_TEST_DATABASE_URL,
+}, async () => {
+  const { withDisposableDatabase } = await import('./disposable-postgres.ts');
+  const { PrismaClient } = await import('@prisma/client');
+  const { DATABASE_URL, DIRECT_URL, TEMPOBUILDER_TEST_DATABASE_URL } = process.env;
+  const failure = new Error('test callback failed');
+  let schema;
+
+  await assert.rejects(withDisposableDatabase(async (db) => {
+    [{ schema }] = await db.$queryRaw`SELECT current_schema() AS schema`;
+    assert.match(schema, /^test_[a-f0-9]{32}$/);
+    throw failure;
+  }), (error) => error === failure);
+
+  assert.equal(process.env.DATABASE_URL === DATABASE_URL, true, 'DATABASE_URL was not restored');
+  assert.equal(process.env.DIRECT_URL === DIRECT_URL, true, 'DIRECT_URL was not restored');
+  const observer = new PrismaClient({ datasources: { db: { url: TEMPOBUILDER_TEST_DATABASE_URL } } });
+  try {
+    const remaining = await observer.$queryRaw`
+      SELECT schema_name FROM information_schema.schemata WHERE schema_name = ${schema}
+    `;
+    assert.deepEqual(remaining, []);
+  } finally {
+    await observer.$disconnect();
+  }
+});
