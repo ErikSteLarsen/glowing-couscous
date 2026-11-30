@@ -20,17 +20,17 @@ test('duplicate or leased webhook work makes no provider request', async (contex
 });
 
 test('provider failures remain queued with backoff after more than three attempts', async (context) => {
-  context.mock.method(prisma.stravaWebhookEvent, 'updateMany', async () => ({ count: 1 }));
+  const updates = context.mock.method(prisma.stravaWebhookEvent, 'updateMany', async (_args: unknown) => ({ count: 1 }));
   context.mock.method(prisma.stravaWebhookEvent, 'findUnique', async () => ({ id: 1, status: 'processing', objectType: 'activity', aspectType: 'create', ownerAthleteId: '99', objectId: '42', attemptCount: 5 }));
   context.mock.method(prisma.stravaConnection, 'findUnique', async () => ({ id: 'connection', athleteId: '99', expiresAt: 2 ** 31 - 1, accessTokenEncrypted: 'invalid' }));
-  const update = context.mock.method(prisma.stravaWebhookEvent, 'update', async (args: unknown) => args);
   const before = Date.now();
   await stravaService.processWebhookEvent(1);
-  const args = update.mock.calls[0].arguments[0] as { data: { status: string; processingUntil: unknown; nextAttemptAt: Date; attemptCount: unknown } };
+  const args = updates.mock.calls[1].arguments[0] as { where: { processingUntil: Date }; data: { status: string; processingUntil: unknown; nextAttemptAt: Date; attemptCount: unknown } };
   assert.equal(args.data.status, 'pending');
   assert.equal(args.data.processingUntil, null);
   assert.ok(args.data.nextAttemptAt.getTime() >= before + 960_000);
   assert.deepEqual(args.data.attemptCount, { increment: 1 });
+  assert.deepEqual(args.where.processingUntil, (updates.mock.calls[0].arguments[0] as { data: { processingUntil: Date } }).data.processingUntil);
 });
 
 test('webhook upsert preserves notification/discard state and deduplicates the activity by connection', async (context) => {
@@ -46,11 +46,12 @@ test('webhook upsert preserves notification/discard state and deduplicates the a
   context.mock.method(prisma.stravaConnection, 'findUnique', async () => ({ id: 'connection', athleteId: '99', expiresAt: 2 ** 31 - 1, accessTokenEncrypted: `v1.${iv.toString('base64url')}.${cipher.getAuthTag().toString('base64url')}.${encrypted.toString('base64url')}` }));
   context.mock.method(globalThis, 'fetch', async () => Response.json({ id: 42, athlete: { id: 99 }, name: 'New run', sport_type: 'Run', start_date: '2026-09-30T07:00:00Z', elapsed_time: 1800, distance: 5000 }));
   const upserts: unknown[] = [];
+  const done = context.mock.fn(async (_args: unknown) => ({ count: 1 }));
   context.mock.method(prisma, '$transaction', async (callback: (transaction: unknown) => Promise<unknown>) => callback({
     $queryRaw: async () => [{ id: 'connection' }],
+    stravaWebhookEvent: { updateMany: done },
     stravaInboxActivity: { upsert: async (args: unknown) => { upserts.push(args); } },
   }));
-  const done = context.mock.method(prisma.stravaWebhookEvent, 'update', async (args: unknown) => args);
   await stravaService.processWebhookEvent(1);
   assert.equal(upserts.length, 1);
   const upsert = upserts[0] as { where: unknown; update: Record<string, unknown> };
