@@ -12,6 +12,10 @@ function openDesktopDialog(parent, state, onResult) {
     show: false,
     width: 440,
     height: state.mode === 'devices' ? 470 : 320,
+    // A fixed size lets tiling window managers such as Hyprland float the dialog instead of tiling it.
+    resizable: false,
+    minimizable: false,
+    maximizable: false,
     autoHideMenuBar: true,
     backgroundColor: '#0e1010',
     webPreferences: {

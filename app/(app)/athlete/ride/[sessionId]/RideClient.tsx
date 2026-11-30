@@ -6,12 +6,13 @@ import { ChevronDown, ChevronUp, Ellipsis, Maximize, Minimize, Minus, Pause, Pla
 import { BackLink, buttonFocusClassName, primaryButtonClassName, secondaryButtonClassName } from '@/components/ui';
 import type { BackTarget } from '@/lib/app-navigation';
 import { UnsavedRidesNotice } from '@/components/UnsavedRidesNotice';
-import { GetTempoBuilderRideLink } from '@/components/RideAppLaunch';
 import { MAX_ACTIVITY_IMPORT_DURATION_SEC } from '@/lib/activity-import-limits';
 import type { ExecutionStep } from '@/lib/athlete-execution';
 import { formatDistance } from '@/lib/format-distance';
 import { intensityColor } from '@/lib/intensity-color';
-import { isWebBluetoothAvailable, RideDeviceManager, type RideDeviceRole, type RideDeviceState } from '@/lib/ride/bluetooth';
+import { RideDeviceManager, type RideDeviceRole, type RideDeviceState } from '@/lib/ride/bluetooth';
+import { currentBluetoothBlocker, currentBluetoothCaution, type BluetoothBlocker } from '@/lib/ride/bluetooth-support';
+import { BluetoothNotice } from '@/components/BluetoothNotice';
 import { ergTargetChanged, planHasPowerTargets, targetWattsAt, type RidePlan } from '@/lib/ride/ride-plan';
 import { complianceTone, planPositionSec, powerBuckets, shortDuration, stepIntensityZone } from '@/lib/ride/ride-chart';
 import {
@@ -49,6 +50,26 @@ const SAMPLE_INTERVAL_MS = 250;
 const SAVE_RETRY_LIMIT = 5;
 const ROLES = ['trainer', 'heartRate', 'cadence'] as const;
 const subscribeNever = () => () => undefined;
+
+const NO_ADAPTER: BluetoothBlocker = { reason: 'Bluetooth looks unavailable.', fix: 'Check that Bluetooth is on, then connect.', flags: [] };
+
+/** True when the browser reports Bluetooth unavailable (no adapter, or blocked). Only a hint: Connect stays available. */
+function useAdapterMissing(active: boolean) {
+  const [missing, setMissing] = useState(false);
+  useEffect(() => {
+    const bluetooth = navigator.bluetooth;
+    if (!active || typeof bluetooth?.getAvailability !== 'function') return;
+    let current = true;
+    const check = () => bluetooth.getAvailability!().then((available) => { if (current) setMissing(!available); }, () => undefined);
+    check();
+    bluetooth.addEventListener('availabilitychanged', check);
+    return () => {
+      current = false;
+      bluetooth.removeEventListener('availabilitychanged', check);
+    };
+  }, [active]);
+  return active && missing;
+}
 const PROFILE_FTP_HREF = '/profile#cycling';
 const MORE_DATA_KEY = 'tempo.ride.moreData';
 const PHONE_QUERY = '(max-width: 639px)';
@@ -224,7 +245,9 @@ export function RideClient({ userId, sessionId, sessionTitle, plan, plannedTss, 
 }) {
   const [manager] = useState(() => new RideDeviceManager());
   const devices = useSyncExternalStore(manager.subscribe, manager.getSnapshot, manager.getSnapshot);
-  const bluetoothAvailable = useSyncExternalStore(subscribeNever, isWebBluetoothAvailable, () => true);
+  const browserBlocker = useSyncExternalStore(subscribeNever, currentBluetoothBlocker, () => null);
+  const bluetoothBlocker = browserBlocker ?? devices.blocker;
+  const bluetoothCaution = useSyncExternalStore(subscribeNever, currentBluetoothCaution, () => null);
   const fullscreen = useSyncExternalStore(subscribeFullscreen, () => Boolean(document.fullscreenElement), () => false);
   const fullscreenSupported = useSyncExternalStore(subscribeNever, () => Boolean(document.fullscreenEnabled), () => false);
   const [recording, setRecording] = useState<RideRecording>(() => createRecording(sessionId, sessionTitle, plan));
@@ -240,6 +263,14 @@ export function RideClient({ userId, sessionId, sessionTitle, plan, plannedTss, 
   const phoneSheetRef = useRef<HTMLDialogElement>(null);
   // Open dialogs cover the entertainment stage; YouTube pauses and hides its player meanwhile.
   const [connectionsOpen, setConnectionsOpen] = useState(false);
+  // Brave reports unavailable while its setting is off, so its caution replaces the adapter hint.
+  const adapterMissing = useAdapterMissing(connectionsOpen && !bluetoothBlocker && !bluetoothCaution);
+  const connectionsNotice = bluetoothBlocker ?? bluetoothCaution ?? (adapterMissing ? NO_ADAPTER : null);
+  const connectionsCloseRef = useRef<HTMLButtonElement>(null);
+  // A refusal replaces the device rows, including the focused Connect button.
+  useEffect(() => {
+    if (devices.blocker && connectionsRef.current?.open) connectionsCloseRef.current?.focus();
+  }, [devices.blocker]);
   const [sheetOpen, setSheetOpen] = useState(false);
   const openConnections = useCallback(() => {
     connectionsRef.current?.showModal();
@@ -634,18 +665,19 @@ export function RideClient({ userId, sessionId, sessionTitle, plan, plannedTss, 
     >
       <div className="flex items-center justify-between gap-3">
         <h2 id="ride-connections-title" className="text-base font-medium">Connections</h2>
-        <button type="button" className={secondaryButtonClassName} autoFocus onClick={() => connectionsRef.current?.close()}>Close</button>
+        <button ref={connectionsCloseRef} type="button" className={secondaryButtonClassName} autoFocus onClick={() => connectionsRef.current?.close()}>Close</button>
       </div>
-      {bluetoothAvailable ? (
-        <ul className="mt-3 divide-y divide-[var(--border)]">
-          {ROLES.map((role) => (
-            <DeviceRow key={role} role={role} state={devices[role]} onConnect={() => void manager.connect(role)} onDisconnect={() => manager.disconnect(role)} />
-          ))}
-        </ul>
-      ) : (
-        <p role="status" className="mt-3 text-sm leading-relaxed text-[var(--text-secondary)]">
-          This browser can’t connect to Bluetooth devices. You can ride without devices, or connect them in the <GetTempoBuilderRideLink>TempoBuilder Ride desktop app</GetTempoBuilderRideLink>.
-        </p>
+      <div role="status">
+        {connectionsNotice ? <BluetoothNotice blocker={connectionsNotice} live={false} className="mt-3" /> : null}
+      </div>
+      {bluetoothBlocker ? null : (
+        <>
+          <ul className="mt-3 divide-y divide-[var(--border)]">
+            {ROLES.map((role) => (
+              <DeviceRow key={role} role={role} state={devices[role]} onConnect={() => void manager.connect(role)} onDisconnect={() => manager.disconnect(role)} />
+            ))}
+          </ul>
+        </>
       )}
     </dialog>
   );

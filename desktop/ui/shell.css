@@ -60,7 +60,7 @@ label, legend {
 }
 
 [hidden] {
-  display: none;
+  display: none !important;
 }
 
 input:not([type="radio"]), button {

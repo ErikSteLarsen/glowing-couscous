@@ -44,7 +44,7 @@ declare global {
     readonly gatt?: BluetoothRemoteGATTServer;
   }
 
-  interface Bluetooth {
+  interface Bluetooth extends EventTarget {
     getAvailability?(): Promise<boolean>;
     requestDevice(options: RequestDeviceOptions): Promise<BluetoothDevice>;
   }
