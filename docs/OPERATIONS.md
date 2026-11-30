@@ -56,8 +56,12 @@ access to the seeded accounts and their data.
 ## TempoBuilder Ride (indoor trainer)
 
 `/athlete/ride/[sessionId]` uses Web Bluetooth, which needs Chrome or Edge
-(desktop or Android) on HTTPS or `localhost`. Safari and Firefox get a
-targets-only ride and a pointer to the desktop app. Installer links (the public
+(desktop or Android) on HTTPS or `localhost`. Chrome and Chromium on Linux turn
+it off until `chrome://flags/#enable-web-bluetooth` is enabled, and Brave needs
+`brave://flags/#brave-web-bluetooth-api`. Other browsers get a targets-only
+ride. `lib/ride/bluetooth-support.ts` names the reason and fix shown in the
+Start workout chooser and the ride's Connections dialog. The desktop app turns
+Web Bluetooth on itself on Linux. Installer links (the public
 `/download` page, linked from Settings, and the Start workout fallback) point at
 the GitHub release `desktop-v<RIDE_DESKTOP_VERSION>` from `lib/ride/launch.ts`.
 Optional `NEXT_PUBLIC_TEMPOBUILDER_RIDE_DOWNLOAD_URL` (build-time, public; the old `NEXT_PUBLIC_WATTONAUT_RIDE_DOWNLOAD_URL` and `NEXT_PUBLIC_TEMPO_RIDE_DOWNLOAD_URL` still work) replaces that

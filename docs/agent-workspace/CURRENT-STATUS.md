@@ -7,6 +7,25 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
 
 ## Verification
 
+- Bluetooth notice and desktop picker (2026-11-30, branch
+  `t3/bluetooth-notice`, not released). When Bluetooth can't work, the Start
+  workout chooser and the ride's Connections dialog say why in one line and give
+  the fix (`lib/ride/bluetooth-support.ts`, `components/BluetoothNotice.tsx`):
+  Linux Chrome/Chromium/Edge/Opera/Vivaldi flag, Brave settings, Firefox,
+  Safari, iPhone/iPad, insecure page, and a fallback "can't work in this
+  browser". Brave with the API present gets a caution, since its setting only
+  refuses once Connect is tried. `NotFoundError: ... globally disabled` (Brave's
+  setting or Chromium's kill switch) is no longer treated as a cancelled
+  chooser. The Connections dialog says Bluetooth looks unavailable when
+  `getAvailability()` is false, and keeps one live region mounted. In the desktop picker, `[hidden]` now beats
+  `.hint`, the dialog has a fixed size (Hyprland floats it), and after 12 s with
+  no match it says to wake the trainer and disconnect it from other devices.
+  Flagless Chromium 155 showed the Linux notice; spoofed user agents showed the
+  others. Electron 45 on this Linux laptop scanned and listed nearby BLE
+  devices; no trainer was in range, so trainer discovery is unverified.
+  `pnpm test` (658 passed), lint, typecheck, dead code, build and desktop
+  `node --test` (24) passed.
+
 - My activities and shared add paths (2026-11-26, branch
   `t3/picker-share-move-activities`). Activity is now My activities, with
   source tabs (All, Recorded here, Imported, Logged by hand) and counts, instant

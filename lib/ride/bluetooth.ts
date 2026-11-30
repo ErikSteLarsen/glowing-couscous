@@ -19,6 +19,7 @@ import {
   type FtmsControlResponse,
   parseControlPointResponse,
 } from './ftms-control.ts';
+import { blockedBluetooth, type BluetoothBlocker } from './bluetooth-support.ts';
 import type { RideReading } from './recorder.ts';
 
 export type RideDeviceRole = 'trainer' | 'heartRate' | 'cadence';
@@ -32,7 +33,8 @@ export type RideDeviceState = {
   message: string | null;
 };
 
-export type RideDevicesSnapshot = Record<RideDeviceRole, RideDeviceState> & { ergAvailable: boolean };
+/** `blocker` is set when the browser refuses Bluetooth only once asked, as Brave does with its setting off. */
+export type RideDevicesSnapshot = Record<RideDeviceRole, RideDeviceState> & { ergAvailable: boolean; blocker: BluetoothBlocker | null };
 
 export type ErgCommand = { mode: 'erg'; watts: number } | { mode: 'free' };
 
@@ -57,7 +59,12 @@ const REQUEST_OPTIONS: Record<RideDeviceRole, RequestDeviceOptions> = {
   },
 };
 
-export function isWebBluetoothAvailable(): boolean {
+/** Brave's setting and Chromium's kill switch reject with the same error as a cancelled chooser; the message tells them apart. */
+export function isGlobalBlock(error: unknown): boolean {
+  return error instanceof DOMException && error.name === 'NotFoundError' && /globally disabled/i.test(error.message);
+}
+
+function isWebBluetoothAvailable(): boolean {
   return typeof navigator !== 'undefined' && typeof navigator.bluetooth?.requestDevice === 'function';
 }
 
@@ -84,7 +91,7 @@ export class RideDeviceManager {
   private chooser: symbol | null = null;
   private reconnectTimers: Partial<Record<RideDeviceRole, ReturnType<typeof setTimeout>>> = {};
   private reconnectAttempts: Partial<Record<RideDeviceRole, number>> = {};
-  private snapshot: RideDevicesSnapshot = { trainer: emptyDevice, heartRate: emptyDevice, cadence: emptyDevice, ergAvailable: false };
+  private snapshot: RideDevicesSnapshot = { trainer: emptyDevice, heartRate: emptyDevice, cadence: emptyDevice, ergAvailable: false, blocker: null };
   private listeners = new Set<() => void>();
   private control: TrainerControl | null = null;
   private readingListeners = new Set<(now: number) => void>();
@@ -149,6 +156,11 @@ export class RideDeviceManager {
     } catch (error) {
       if (this.chooser !== chooser) return;
       this.chooser = null;
+      if (isGlobalBlock(error)) {
+        this.snapshot = { ...this.snapshot, blocker: blockedBluetooth('brave' in navigator, navigator.userAgent) };
+        this.update(role, { status: 'disconnected', message: null });
+        return;
+      }
       if (error instanceof DOMException && error.name === 'NotFoundError') return;
       this.update(role, { status: 'error', message: error instanceof Error ? error.message : 'Could not open the list of Bluetooth devices.' });
       return;

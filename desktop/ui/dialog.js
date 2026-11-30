@@ -9,7 +9,24 @@ const pinLabel = document.querySelector('label[for="pin"]')
 const cancel = document.querySelector('#cancel')
 const submit = document.querySelector('#submit')
 const deviceRows = new Map()
+const SLOW_SEARCH_MS = 12000
 let mode
+let deviceCount = 0
+let slowSearch = false
+
+const SEARCHING = 'Searching for nearby devices. Wake your trainer or sensor to make it discoverable.'
+// A trainer that is still connected to another app or computer usually stops advertising.
+const NOT_FOUND = 'Nothing found yet. Pedal to wake your trainer, and disconnect it from other apps, phones and computers: most trainers allow only one Bluetooth connection.'
+
+function deviceStatus() {
+  if (deviceCount) return 'Choose a device to connect.'
+  return slowSearch ? NOT_FOUND : SEARCHING
+}
+
+function showDeviceStatus() {
+  const message = deviceStatus()
+  if (status.textContent !== message) status.textContent = message
+}
 
 function selectedDevice() {
   return devices.querySelector('input:checked')
@@ -77,10 +94,14 @@ window.tempobuilderDialog.onUpdate((state) => {
 
   if (mode === 'devices') {
     title.textContent = 'Connect a Bluetooth device'
-    const message = state.devices.length
-      ? 'Choose a device to connect.'
-      : 'Searching for nearby devices. Wake your trainer or sensor to make it discoverable.'
-    if (status.textContent !== message) status.textContent = message
+    if (initial) {
+      setTimeout(() => {
+        slowSearch = true
+        if (mode === 'devices') showDeviceStatus()
+      }, SLOW_SEARCH_MS)
+    }
+    deviceCount = state.devices.length
+    showDeviceStatus()
     signalNote.hidden = state.devices.length === 0
     updateDevices(state.devices)
     submit.textContent = 'Connect'

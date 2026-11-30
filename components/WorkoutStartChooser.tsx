@@ -4,6 +4,7 @@ import { useId, useRef, useState, useSyncExternalStore } from 'react';
 import { useRouter } from 'next/navigation';
 import { Bike, Bluetooth, CalendarCheck, ChevronDown, ChevronRight, Monitor, Play, Timer, X, type LucideIcon } from 'lucide-react';
 import { Dialog, DialogBackdrop, DialogClose, DialogContent, DialogDescription, DialogTitle } from '@ui-sdk/react/dialog';
+import { BluetoothNotice } from '@/components/BluetoothNotice';
 import { getRideOs, GetTempoBuilderRideLink, RideAppInstallHelp, useRideAppLaunch } from '@/components/RideAppLaunch';
 import { useCatalogRide } from '@/components/library/useCatalogRide';
 import {
@@ -16,7 +17,7 @@ import { withBackOrigin, type BackOrigin } from '@/lib/app-navigation';
 import { parseExecutionProgress, type ExecutionStep } from '@/lib/athlete-execution';
 import { executionProgressKey, getExecutionProgress, pauseSavedExecutionProgress, subscribeToExecutionProgress } from '@/lib/athlete-execution-progress-store';
 import { formatDuration } from '@/lib/format-duration';
-import { isWebBluetoothAvailable } from '@/lib/ride/bluetooth';
+import { currentBluetoothBlocker, currentBluetoothCaution, type BluetoothBlocker } from '@/lib/ride/bluetooth-support';
 import { rideSessionPath } from '@/lib/ride/launch';
 import {
   canStartWorkout, getWorkoutStartChoices,
@@ -53,6 +54,7 @@ function StartControl({ workout, source, triggerClassName, triggerAriaLabel }: P
   const dialogId = useId();
   const triggerRef = useRef<HTMLButtonElement>(null);
   const [runtime, setRuntime] = useState<WorkoutStartRuntime | null>(null);
+  const [bluetoothBlocker, setBluetoothBlocker] = useState<BluetoothBlocker | null>(null);
   const [open, setOpen] = useState(false);
 
   const liveSteps = source.kind === 'session' ? source.liveSteps : undefined;
@@ -74,11 +76,10 @@ function StartControl({ workout, source, triggerClassName, triggerAriaLabel }: P
   function openChooser() {
     app.reset();
     catalog.reset();
-    setRuntime({
-      os: getRideOs(),
-      webBluetooth: isWebBluetoothAvailable(),
-      inTempoBuilderRide: window.tempoDesktop?.isDesktop === true,
-    });
+    const blocker = currentBluetoothBlocker();
+    const inTempoBuilderRide = window.tempoDesktop?.isDesktop === true;
+    setRuntime({ os: getRideOs(), webBluetooth: blocker === null, inTempoBuilderRide });
+    setBluetoothBlocker(workout.sport === 'BIKING' && !inTempoBuilderRide ? blocker ?? currentBluetoothCaution() : null);
     setOpen(true);
   }
 
@@ -189,6 +190,7 @@ function StartControl({ workout, source, triggerClassName, triggerAriaLabel }: P
                   </ul>
                 </div>
               ) : null}
+              {bluetoothBlocker ? <BluetoothNotice blocker={bluetoothBlocker} className="px-0.5" /> : null}
               {busy ? <p role="status" className="text-sm text-[var(--text-secondary)]">Opening workout…</p> : null}
               {catalog.preparation.kind === 'error' ? (
                 <p role="alert" className={dangerTextClassName}>{catalog.preparation.message}</p>
