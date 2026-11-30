@@ -1,4 +1,4 @@
-const { app, BrowserWindow, dialog, Menu, powerSaveBlocker, shell } = require('electron')
+const { app, BrowserWindow, dialog, Menu, net, powerSaveBlocker, shell } = require('electron')
 const { registerAppImage } = require('./linux-integration.cjs')
 const { readFileSync, renameSync, writeFileSync } = require('node:fs')
 const path = require('node:path')
@@ -7,8 +7,10 @@ const { wireBluetooth } = require('./bluetooth.cjs')
 const { openDesktopDialog } = require('./dialog.cjs')
 const { HOME_PATH, launchTarget, parseSettings, rememberSite, startPageSite } = require('./launch.cjs')
 const { navigationKey } = require('./navigation-keys.cjs')
+const { browserStartUrl, createOAuthFlows, parseAuthorizationRequest, parseOAuthReturnLink } = require('./oauth.cjs')
 const { createRecordingStore } = require('./recordings.cjs')
 const { SCHEME, isTrustedWebUrl, isYouTubeEmbedUrl, parseRideLink, parseVideoLink, parseWebUrl } = require('./urls.cjs')
+const { RELEASES_URL, answerReminder, fetchReleases, findUpdate, installerFor, shouldRemind } = require('./updates.cjs')
 const { createVideoHandOff } = require('./video-hand-off.cjs')
 
 const START_FILE = path.join(__dirname, 'ui', 'start.html')
@@ -21,6 +23,9 @@ const START_SIZE = [500, 390]
 const ABORTED = -3
 const environmentOrigin = parseWebUrl(process.env.TEMPOBUILDER_URL)?.origin
 const trustedOrigins = new Set(environmentOrigin ? [environmentOrigin] : [])
+const releasesUrl = parseWebUrl(process.env.TEMPOBUILDER_RELEASES_URL)?.href ?? RELEASES_URL
+const UPDATE_CHECK_DELAY_MS = 5000
+const UPDATE_CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000
 
 let mainWindow
 let settingsPath
@@ -28,6 +33,10 @@ let settings
 let recordings
 let pendingLink = Promise.resolve()
 let loadError = ''
+let browserSignIn = null
+let updateDialogOpen = false
+let availableUpdate = null
+const oauthFlows = createOAuthFlows()
 
 function openExternal(value) {
   const url = parseWebUrl(value)
@@ -70,6 +79,92 @@ function openChosenSite(window, url) {
   trustedOrigins.add(url.origin)
   saveSettings(rememberSite(settings, url.origin))
   openSite(window, url)
+}
+
+/**
+ * Opens a Google or Strava authorization page in the system browser and waits for the site to hand its
+ * callback back through a tempo-ride://oauth link (see oauth.cjs).
+ */
+function startBrowserSignIn(window, request) {
+  if (window.isDestroyed()) return
+  closeBrowserSignIn()
+  oauthFlows.start(request)
+  const url = browserStartUrl(request).href
+  const current = { window }
+  browserSignIn = current
+  current.dialog = openDesktopDialog(window, { mode: 'browser', provider: request.provider }, () => {
+    clearTimeout(current.timer)
+    if (browserSignIn !== current) return
+    browserSignIn = null
+    oauthFlows.cancel()
+  }, (action) => {
+    if (action === 'open-browser') openExternal(url)
+  })
+  current.timer = setTimeout(() => {
+    oauthFlows.cancel()
+    current.dialog.update({ mode: 'browser', provider: request.provider, expired: true })
+  }, request.timeoutMs)
+  openExternal(url)
+}
+
+function closeBrowserSignIn() {
+  const current = browserSignIn
+  browserSignIn = null
+  oauthFlows.cancel()
+  current?.dialog.cancel()
+}
+
+/** Checks GitHub Releases for a newer app. Automatic checks respect Later and Skip; the menu's check always answers. */
+async function checkForUpdates({ manual = false } = {}) {
+  const installer = installerFor({ platform: process.platform, arch: process.arch, appImage: process.env.APPIMAGE })
+  if (!installer) {
+    if (manual) showUpdateMessage('No TempoBuilder installer is available for this system.')
+    return
+  }
+  try {
+    availableUpdate = findUpdate(await fetchReleases(net.fetch, releasesUrl), { currentVersion: app.getVersion(), installer })
+  } catch {
+    if (manual) showUpdateMessage('TempoBuilder could not check for updates.', 'Check your connection and try again.')
+    return
+  }
+  if (!availableUpdate) {
+    if (manual) showUpdateMessage('No newer installer was found.', `You have version ${app.getVersion()}.`)
+    return
+  }
+  showAvailableUpdate(manual)
+}
+
+function showAvailableUpdate(manual = false) {
+  const update = availableUpdate
+  const window = mainWindow
+  if (!update || !window || window.isDestroyed() || updateDialogOpen || browserSignIn) return
+  if (!manual) {
+    if (!shouldRemind(update, settings.update, Date.now())) return
+    const page = parseWebUrl(window.webContents.getURL())
+    if (page && (/^\/athlete\/(ride|live)(\/|$)/.test(page.pathname) || page.pathname.startsWith('/api/'))) return
+  }
+
+  updateDialogOpen = true
+  openDesktopDialog(window, { mode: 'update', ...update }, (result) => {
+    updateDialogOpen = false
+    if (result === 'download') openExternal(update.downloadUrl)
+    saveSettings({ ...settings, update: answerReminder(settings.update, update, result, Date.now()) })
+  }, (action) => {
+    if (action === 'notes') openExternal(update.notesUrl)
+  })
+}
+
+function showUpdateMessage(message, detail) {
+  const window = showMainWindow()
+  dialog.showMessageBox(window, { type: 'info', message, detail }).catch(() => {})
+}
+
+function scheduleUpdateChecks() {
+  // Source builds report the package version, so they check only from the menu unless a test release list is set.
+  if (!app.isPackaged && releasesUrl === RELEASES_URL) return
+  const check = () => checkForUpdates().catch(() => {})
+  setTimeout(check, UPDATE_CHECK_DELAY_MS)
+  setInterval(check, UPDATE_CHECK_INTERVAL_MS)
 }
 
 function showStartPage(window, error = '') {
@@ -120,7 +215,8 @@ function buildMenu() {
         { label: 'Home', accelerator: isMac ? 'Cmd+Shift+H' : 'Alt+Home', registerAccelerator: false, click: () => navigate('home') }
       ]
     },
-    { role: 'windowMenu' }
+    { role: 'windowMenu' },
+    { role: 'help', submenu: [{ label: 'Check for updates…', click: () => checkForUpdates({ manual: true }) }] }
   ]))
 }
 
@@ -129,7 +225,10 @@ function wireNavigation(window) {
   function openTarget(value) {
     const webUrl = parseWebUrl(value)
     if (webUrl && !trustedOrigins.has(webUrl.origin)) {
-      openExternal(webUrl.href)
+      const currentUrl = contents.getURL()
+      const signIn = isTrusted(currentUrl) ? parseAuthorizationRequest(webUrl.href, new URL(currentUrl)) : null
+      if (signIn) setImmediate(() => startBrowserSignIn(window, signIn))
+      else openExternal(webUrl.href)
       return
     }
 
@@ -260,6 +359,9 @@ function showMainWindow() {
     wirePermissions(window.webContents)
     wireBluetooth(window, isTrusted)
     wireIpc(window)
+    for (const event of ['did-navigate', 'did-navigate-in-page']) {
+      window.webContents.on(event, () => showAvailableUpdate())
+    }
 
     // Browser keys work wherever focus is, including inside the ride page.
     window.webContents.on('before-input-event', (event, input) => {
@@ -310,6 +412,16 @@ async function openLink(value) {
         detail: 'Start your ride in TempoBuilder, then send the video again.'
       }).catch(() => {})
     }
+    return
+  }
+
+  const oauthReturn = parseOAuthReturnLink(value)
+  if (oauthReturn) {
+    if (browserSignIn?.window !== window) return
+    const callback = oauthFlows.take(oauthReturn)
+    if (!callback) return
+    closeBrowserSignIn()
+    openSite(window, callback)
     return
   }
 
@@ -383,6 +495,7 @@ function start(startupLink) {
     }
     if (startupLink) enqueueLink(startupLink)
     else showMainWindow()
+    scheduleUpdateChecks()
   }).catch((error) => {
     dialog.showErrorBox('TempoBuilder', error.message)
     app.quit()

@@ -1,11 +1,27 @@
 # Current status
 
-Last verified locally on **2026-11-25**. Source code and tests are authoritative.
+Last verified locally on **2026-11-30**. Source code and tests are authoritative.
 This is the current snapshot; ownership is in [WORK-INDEX.md](WORK-INDEX.md),
 contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
 [VERIFICATION.md](../VERIFICATION.md).
 
 ## Verification
+
+- Desktop update reminders and OAuth (2026-11-30, branch
+  `t3/desktop-updates-oauth`). Version 0.5.0 checks GitHub for a newer
+  installer, offers per-system steps, and remembers a 24-hour deferral or
+  a skipped version. Automatic prompts wait until the user leaves a ride or
+  block timer. Google sign-in and Strava linking open the system browser and
+  return an encrypted receipt to the desktop session. Independent Sol review
+  and the Linux AppImage checks covered the reminder, installer URL, deferral,
+  skip across restarts, Google sign-in with verified PKCE, and linking Strava
+  to the signed-in account.
+  Chromium completed both ordinary website OAuth flows. These checks used a
+  simulated release and local provider fixtures. `pnpm test` (662 passed,
+  24 skipped), lint, build, desktop tests (35), and Linux packaging passed.
+  Live providers, macOS and Windows device checks, release publication, and
+  the production deployment remain open. Existing Strava connections grant
+  activity access.
 
 - Strava post text (2026-11-30). The draft leads with hard efforts
   (`4 × 4 min: 312, 305, 298, 301 W`), followed by `Avg 204 W, NP 235 W, TSS 72`
@@ -15,6 +31,7 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
   three-line draft in the multipart upload. `pnpm test` passed (659 passed,
   24 skipped), as did `pnpm lint` and `pnpm build` on local disposable
   PostgreSQL `tempo_acceptance`. Live Strava delivery remains unverified.
+
 - Desktop app renamed and made the website in a window (2026-11-30, branch
   `t3/desktop-app`, not released). The desktop app is "TempoBuilder"
   (installers `TempoBuilder-*`, version 0.4.0) and the website calls it "the

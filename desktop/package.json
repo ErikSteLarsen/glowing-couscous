@@ -1,7 +1,7 @@
 {
   "name": "tempo-ride",
   "productName": "TempoBuilder",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "description": "TempoBuilder on your desktop: plan, follow and ride your training",
   "homepage": "https://github.com/ErikSteLarsen/glowing-couscous",
   "desktopName": "tempo-ride.desktop",

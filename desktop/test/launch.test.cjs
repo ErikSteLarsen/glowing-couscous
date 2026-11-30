@@ -3,12 +3,15 @@ const test = require('node:test')
 const { DEFAULT_SITE, launchTarget, parseSettings, rememberSite, startPageSite } = require('../launch.cjs')
 
 test('normalizes saved settings to origins', () => {
-  assert.deepEqual(parseSettings(undefined), { origins: [] })
-  assert.deepEqual(parseSettings({ site: 'ftp://x', origins: 'nope' }), { origins: [] })
+  assert.deepEqual(parseSettings(undefined), { origins: [], update: {} })
+  assert.deepEqual(parseSettings({ site: 'ftp://x', origins: 'nope', update: 'x' }), { origins: [], update: {} })
   assert.deepEqual(parseSettings({
     site: 'https://tempobuilder.example/athlete/ride',
     origins: ['http://localhost:3000/x', 'javascript:alert(1)', 'http://localhost:3000']
-  }), { site: 'https://tempobuilder.example', origins: ['http://localhost:3000'] })
+  }), { site: 'https://tempobuilder.example', origins: ['http://localhost:3000'], update: {} })
+  assert.deepEqual(parseSettings({ update: { skipped: '0.5.0', remindAfter: 1700000000000 } }).update,
+    { skipped: '0.5.0', remindAfter: 1700000000000 })
+  assert.deepEqual(parseSettings({ update: { skipped: 'v1', remindAfter: -1 } }).update, {})
 })
 
 test('a deep-linked site becomes the last used site and stays trusted', () => {

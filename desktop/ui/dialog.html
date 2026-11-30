@@ -12,6 +12,7 @@
       <h1 id="title"></h1>
       <p id="origin" class="origin" hidden></p>
       <p id="status" role="status"></p>
+      <ol id="update-steps" hidden></ol>
       <form>
         <fieldset id="picker" hidden>
           <legend>Nearby devices</legend>
@@ -21,6 +22,9 @@
         <label for="pin" hidden>Bluetooth PIN</label>
         <input id="pin" type="text" maxlength="16" autocomplete="off" hidden>
         <div class="actions">
+          <button id="notes" type="button" class="link-button" hidden>What's new</button>
+          <button id="skip" type="button" hidden>Skip this version</button>
+          <button id="reopen" type="button" hidden>Open browser again</button>
           <button id="cancel" type="button">Cancel</button>
           <button id="submit" type="submit" disabled></button>
         </div>

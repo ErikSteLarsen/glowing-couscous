@@ -7,9 +7,19 @@ cadence sensor through Web Bluetooth. The app adds Bluetooth on every system
 (Linux included), local ride backups, and browser-style navigation: **Go → Back,
 Forward, Home** (Alt+Left, Alt+Right, Alt+Home; Cmd+[, Cmd+], Cmd+Shift+H on
 macOS), mouse back and forward buttons, and on macOS three-finger swipes when
-Trackpad's swipe-between-pages setting allows them. Sign-in uses email and
-password: Google sign-in and Strava linking open the system browser, whose
-cookies the app can't use, so connect Strava on the website.
+Trackpad's swipe-between-pages setting allows them. **Continue with Google**
+and **Connect Strava** open your system browser. When prompted, choose
+**Open TempoBuilder** to finish in the app. Your browser and app keep separate
+TempoBuilder sessions.
+
+## Update the app
+
+TempoBuilder checks GitHub Releases after launch and periodically while open.
+When a newer installer is available, **Download** opens it in your browser.
+Follow the steps for your system. **Remind me tomorrow** defers the reminder for
+24 hours. **Skip this version** suppresses it until another version is available.
+Use **Help → Check for updates…** to check manually.
+Press Alt to show the menu on Linux and Windows.
 
 ## Install and open a ride
 
@@ -85,9 +95,10 @@ Web Bluetooth.
 
 For a command-line deep-link check, run `pnpm dev 'tempo-ride://open?url=…'`
 with the encoded URL. macOS needs a packaged app for the OS-level protocol
-handoff. On Linux, the installed launcher passes ride links on the command
-line. An already running copy receives the link through Electron's
-single-instance handoff.
+handoff. On Linux, the installed launcher passes links on the command line.
+An already running copy receives the link through Electron's single-instance
+handoff. Google and Strava require a site running the corresponding server
+routes.
 
 ## Build installers
 
