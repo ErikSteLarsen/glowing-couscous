@@ -9,6 +9,52 @@ import { disposableDatabaseSkip, withDisposableDatabase } from './disposable-pos
 
 const day = (offset: number) => format(addDays(new Date(), offset), 'yyyy-MM-dd');
 
+test('recording a result and moving the event to the future cannot both succeed', { skip: disposableDatabaseSkip }, async (t) => {
+  await withDisposableDatabase(async (db) => {
+    const athlete = await db.user.create({ data: { email: 'event-race@example.test', role: 'ATHLETE' } });
+    const now = () => new Date('2026-11-29T12:00:00.000Z');
+    const service = createAthleteEventService({ db, now });
+    const pastEvent = { title: 'Race', sport: 'RUNNING', eventDate: '2026-11-28' };
+    const futureEvent = { ...pastEvent, eventDate: '2026-11-30' };
+
+    for (const first of ['move', 'result']) {
+      await t.test(`rechecks eligibility after a concurrent ${first} commits`, async () => {
+        const event = await service.create(athlete.id, pastEvent);
+        assert.ok(event.ok);
+        const eventId = event.value.id;
+        let winner: unknown;
+        const delayedDb = new Proxy(db, {
+          get(target, property, receiver) {
+            if (property !== 'athleteEvent') return Reflect.get(target, property, receiver);
+            return new Proxy(target.athleteEvent, {
+              get(delegate, method, delegateReceiver) {
+                if (method !== 'update') return Reflect.get(delegate, method, delegateReceiver);
+                return async (args: Parameters<typeof delegate.update>[0]) => {
+                  winner = first === 'move'
+                    ? await service.update(athlete.id, eventId, futureEvent)
+                    : await service.recordResult(athlete.id, eventId, { resultFinishSec: 1800 });
+                  return delegate.update(args);
+                };
+              },
+            });
+          },
+        });
+        const delayedService = createAthleteEventService({ db: delayedDb, now });
+        const stale = first === 'move'
+          ? await delayedService.recordResult(athlete.id, eventId, { resultFinishSec: 1800 })
+          : await delayedService.update(athlete.id, eventId, futureEvent);
+        assert.deepEqual(stale, first === 'move'
+          ? { ok: false, status: 400, error: 'You can add a result on or after the event date.' }
+          : { ok: false, status: 400, error: 'An event with a result can’t be moved to a future date.' });
+        assert.ok(winner && typeof winner === 'object' && 'ok' in winner && winner.ok);
+        const stored = await db.athleteEvent.findUniqueOrThrow({ where: { id: eventId } });
+        assert.equal(stored.eventDate.toISOString().slice(0, 10), first === 'move' ? futureEvent.eventDate : pastEvent.eventDate);
+        assert.equal(stored.resultFinishSec, first === 'move' ? null : 1800);
+      });
+    }
+  });
+});
+
 test('athlete events validate and persist owner-scoped goals and post-event results without training side effects', { skip: disposableDatabaseSkip }, async (t) => {
   await withDisposableDatabase(async (db) => {
     const athlete = await db.user.create({ data: { email: 'event-athlete@example.test', role: 'ATHLETE' } });

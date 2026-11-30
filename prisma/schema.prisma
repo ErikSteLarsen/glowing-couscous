@@ -205,6 +205,7 @@ model Session {
   @@index([athleteId, date])
   @@index([planId, date])
   @@index([coachOwnerId, date])
+  @@index([templateId])
   @@index([trainingPlanId, planWeekday])
   @@index([catalogWorkoutSlug])
   @@index([catalogPlanSlug, catalogPlanVersion])
@@ -252,6 +253,7 @@ model Template {
   blocks     Block[]
   shareLinks ShareLink[] @relation("TemplateShareLinks")
 
+  @@index([ownerId])
   @@index([catalogPlanSlug, catalogPlanVersion])
 }
 

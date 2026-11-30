@@ -42,6 +42,8 @@ type AthletePlannerDeps = {
   db?: typeof prisma;
 };
 
+type SessionSaveTransaction = Pick<Prisma.TransactionClient, 'plan' | 'session' | 'template'>;
+
 export function createAthletePlannerService({ db = prisma }: AthletePlannerDeps = {}) {
   return {
     async loadWorkspace(athleteId: number, referenceDateInput?: string, { includeWeek = true }: { includeWeek?: boolean } = {}) {
@@ -321,7 +323,7 @@ export function createAthletePlannerService({ db = prisma }: AthletePlannerDeps 
         throw error;
       }
     },
-    async saveSession(athleteId: number, input: unknown, sessionId?: number, lineage?: Partial<CatalogLineage>) {
+    async saveSession(athleteId: number, input: unknown, sessionId?: number, lineage?: Partial<CatalogLineage>, transaction?: SessionSaveTransaction) {
       const inputRecord = asRecord(input);
       const rawDates = Array.isArray(inputRecord.dates) ? inputRecord.dates : [];
       const dates = uniqueDates(
@@ -351,7 +353,7 @@ export function createAthletePlannerService({ db = prisma }: AthletePlannerDeps 
       }
 
       if (draft.templateId !== null) {
-        const template = await db.template.findFirst({
+        const template = await (transaction ?? db).template.findFirst({
           where: { id: draft.templateId, ownerId: athleteId },
           select: { id: true },
         });
@@ -393,19 +395,24 @@ export function createAthletePlannerService({ db = prisma }: AthletePlannerDeps 
         return { ok: true as const, sessionIds: [sessionId] };
       }
 
-      const sessionIds: number[] = [];
-      for (const date of dates) {
-        const plan = await findOrCreatePlan(db, athleteId, date);
-        const created = await db.session.create({
-          data: {
-            ...createSessionData(athleteId, plan.id, serialized, blocks, date),
-            source: serialized.templateId ? 'athlete-template' : 'athlete',
-            ...lineage,
-          },
-        });
-        sessionIds.push(created.id);
-      }
+      const saveCopies = async (tx: SessionSaveTransaction) => {
+        const sessionIds: number[] = [];
+        for (const date of dates) {
+          const plan = await findOrCreatePlan(tx, athleteId, date);
+          const created = await tx.session.create({
+            data: {
+              ...createSessionData(athleteId, plan.id, serialized, blocks, date),
+              source: serialized.templateId ? 'athlete-template' : 'athlete',
+              ...lineage,
+            },
+            select: { id: true },
+          });
+          sessionIds.push(created.id);
+        }
+        return sessionIds;
+      };
 
+      const sessionIds = transaction ? await saveCopies(transaction) : await db.$transaction(saveCopies, { timeout: 20_000 });
       return { ok: true as const, sessionIds };
     },
 
