@@ -106,7 +106,7 @@ export class RideDeviceManager {
   private strapHeartRate: Timed | null = null;
   private trainerSpeed: Timed | null = null;
   private wheelSpeed: Timed | null = null;
-  private lastCrank: Partial<Record<'trainer' | 'cadence', { data: CrankData; changedAt: number }>> = {};
+  private lastCrank: Partial<Record<'trainer' | 'cadence', { data: CrankData; changedAt: number; receivedAt: number }>> = {};
   private lastWheel: WheelData | null = null;
 
   subscribe = (listener: () => void) => {
@@ -131,6 +131,7 @@ export class RideDeviceManager {
     const fresh = (value: Timed | null) => value && now - value.at <= STALE_MS ? value.value : null;
     const cadence = (source: 'trainer' | 'cadence', value: Timed | null) => {
       const crank = this.lastCrank[source];
+      if (crank && now - crank.receivedAt > STALE_MS) return null;
       return crank && now - crank.changedAt >= CRANK_IDLE_MS ? 0 : fresh(value);
     };
     return {
@@ -253,8 +254,11 @@ export class RideDeviceManager {
     const notifications = new AbortController();
     connection.notifications = notifications;
     const { signal } = notifications;
-    const server = await connection.device.gatt?.connect();
-    if (signal.aborted && !this.connections[role]) connection.device.gatt?.disconnect();
+    const gatt = connection.device.gatt;
+    const server = await gatt?.connect();
+    if (signal.aborted && !Object.values(this.connections).some((current) => current.device.gatt === gatt)) {
+      gatt?.disconnect();
+    }
     signal.throwIfAborted();
     if (!server) throw new Error('This device can’t connect to TempoBuilder.');
     const protocol = await this.setup(role, server, signal);
@@ -324,7 +328,9 @@ export class RideDeviceManager {
     const previous = this.lastCrank[source];
     const cadence = cadenceFromCrank(previous?.data ?? null, crank);
     if (!previous || previous.data.eventTime1024 !== crank.eventTime1024 || previous.data.revolutions !== crank.revolutions) {
-      this.lastCrank[source] = { data: crank, changedAt: now };
+      this.lastCrank[source] = { data: crank, changedAt: now, receivedAt: now };
+    } else {
+      previous.receivedAt = now;
     }
     if (cadence === null) return;
     if (source === 'cadence') this.sensorCadence = { value: cadence, at: now };

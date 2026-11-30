@@ -420,7 +420,7 @@ test('FTMS waits for control indications and reapplies the latest target after r
   assert.deepEqual(control.writes.at(-1), [0x05, 103, 0]);
 });
 
-test('cadence decays to zero when crank notifications stop and clears on disconnect', async (t) => {
+test('cadence reads zero at idle, expires when crank notifications go silent and clears on disconnect', async (t) => {
   const { RideDeviceManager } = await import('../lib/ride/bluetooth.ts');
   t.mock.timers.enable({ apis: ['Date'], now: 1000 });
   const csc = new MockCharacteristic();
@@ -434,10 +434,42 @@ test('cadence decays to zero when crank notifications stop and clears on disconn
   assert.equal(manager.getReading().cadenceRpm, 60);
   t.mock.timers.tick(2700);
   assert.equal(manager.getReading().cadenceRpm, 0);
+  csc.notify(0x02, 11, 0, 0, 8);
+  t.mock.timers.tick(2900);
+  assert.equal(manager.getReading().cadenceRpm, 0);
+  t.mock.timers.tick(200);
+  assert.equal(manager.getReading().cadenceRpm, null);
   manager.disconnect('cadence');
   assert.equal(manager.getReading().cadenceRpm, null);
   csc.notify(0x02, 12, 0, 0, 12);
   assert.equal(manager.getReading().cadenceRpm, null);
+});
+
+test('a cancelled GATT connection is closed if it connects after a different device is chosen', async (t) => {
+  const { RideDeviceManager } = await import('../lib/ride/bluetooth.ts');
+  const oldDevice = mockBluetooth(t, new Map());
+  const oldServer = await oldDevice.gatt.connect();
+  const pending = Promise.withResolvers<Awaited<ReturnType<typeof oldDevice.gatt.connect>>>();
+  t.mock.method(oldDevice.gatt, 'connect', () => pending.promise);
+  let connected = false;
+  t.mock.method(oldDevice.gatt, 'disconnect', () => { connected = false; });
+  const manager = new RideDeviceManager();
+  t.after(() => manager.dispose());
+
+  const firstConnect = manager.connect('heartRate');
+  await flushBluetooth();
+  manager.disconnect('heartRate');
+  const replacement = new MockCharacteristic();
+  mockBluetooth(t, new Map([[0x2a37, replacement]]));
+  await manager.connect('heartRate');
+  connected = true;
+  pending.resolve(oldServer);
+  await firstConnect;
+
+  assert.equal(connected, false);
+  assert.equal(manager.getSnapshot().heartRate.status, 'connected');
+  replacement.notify(0, 120);
+  assert.equal(manager.getReading().heartRateBpm, 120);
 });
 
 test('skipping after a delayed tick counts elapsed seconds in the step they were ridden', () => {
