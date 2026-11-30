@@ -22,9 +22,6 @@ export type StravaPostEffort = { durationSec: number; averagePowerWatts: number 
 
 export type StravaPostDraft = { name: string; description: string; statsLine: string; blockLine: string | null };
 
-const SHAPE_BARS = '▁▂▃▄▅▆▇█';
-const SHAPE_WIDTH = 24;
-
 /** "4 min", "30 s", "3:30", "90 min", "1:05:30". */
 export function formatPostDuration(durationSec: number) {
   const total = Math.max(0, Math.round(durationSec));
@@ -134,17 +131,6 @@ function averagePowerBetween(points: ActivitySeriesPoint[], startSec: number, en
   return values.length ? Math.round(values.reduce((sum, value) => sum + value, 0) / values.length) : null;
 }
 
-/** The ride's power as a row of bars, e.g. "▃▃▃██▁▃█▆▁▅█". Null when power wasn't recorded. */
-export function powerShape(points: ActivitySeriesPoint[], durationSec: number, width = SHAPE_WIDTH): string | null {
-  const span = Math.max(1, Math.round(durationSec));
-  const buckets: Array<number | null> = Array.from({ length: width }, (_, index) => averagePowerBetween(points, (index * span) / width, ((index + 1) * span) / width));
-  const present = buckets.filter((value): value is number => value !== null);
-  if (present.length < width / 2) return null;
-  const low = Math.min(...present);
-  const range = Math.max(1, Math.max(...present) - low);
-  return buckets.map((value) => value === null ? SHAPE_BARS[0] : SHAPE_BARS[Math.round(((value - low) / range) * (SHAPE_BARS.length - 1))]).join('');
-}
-
 const isHardBlock = (block: StravaPostBlock) => block.kind !== 'pause' && block.kind !== 'warmup' && block.kind !== 'cooldown' && block.kind !== 'recovery' && block.zone >= 3;
 
 /**
@@ -178,39 +164,50 @@ export function effortsFromRide(input: { points: ActivitySeriesPoint[]; duration
   return efforts;
 }
 
-/** "🔥 4 × 4 min: 301 – 300 – 301 – 300 W" when the efforts share a length, otherwise "🔥 Efforts: 320 – 301 W". */
-export function formatEffortLine(efforts: StravaPostEffort[]) {
+function listEfforts(efforts: Array<{ durationSec: number; watts: number | null }>) {
   if (efforts.length === 0) return null;
-  const shown = efforts.slice(0, 10).map((effort) => effort.averagePowerWatts).join(' – ');
-  const more = efforts.length > 10 ? ' …' : '';
-  const sameLength = efforts.every((effort) => effort.durationSec === efforts[0].durationSec);
-  if (!sameLength) return `🔥 Efforts: ${shown}${more} W`;
+  const more = efforts.length > 10 ? ', …' : '';
+  const shown = efforts.slice(0, 10);
   const length = formatPostDuration(efforts[0].durationSec);
-  return efforts.length === 1 ? `🔥 ${length}: ${shown} W` : `🔥 ${efforts.length} × ${length}: ${shown}${more} W`;
+  if (efforts.every((effort) => effort.durationSec === efforts[0].durationSec)) {
+    const count = efforts.length === 1 ? length : `${efforts.length} × ${length}`;
+    return shown[0].watts === null ? count : `${count}: ${shown.map((effort) => effort.watts).join(', ')}${more} W`;
+  }
+  return shown.map((effort) => effort.watts === null
+    ? formatPostDuration(effort.durationSec)
+    : `${formatPostDuration(effort.durationSec)}: ${effort.watts} W`).join(', ') + more;
+}
+
+/** "4 × 4 min: 301, 300, 301, 300 W" when the efforts share a length, otherwise "8 min: 320 W, 5 min: 301 W". */
+export function formatEffortLine(efforts: StravaPostEffort[]) {
+  return listEfforts(efforts.map((effort) => ({ durationSec: effort.durationSec, watts: effort.averagePowerWatts })));
+}
+
+/** The planned hard blocks without power, e.g. "4 × 4 min", for when the ride can't be matched to the plan. */
+function plannedEffortLine(blocks: StravaPostBlock[]) {
+  const hard = blocks
+    .filter((block) => !block.skipped && block.durationSec > 0 && isHardBlock(block))
+    .flatMap((block) => Array.from({ length: Math.max(1, block.reps ?? 1) }, () => ({ durationSec: block.durationSec, watts: null })));
+  return listEfforts(hard);
 }
 
 /**
- * The "clean card" description: grouped numbers with emoji labels, the power shape, and the hard
- * efforts. Lines without data are left out rather than shown as dashes.
+ * The description, in decreasing importance: the hard efforts as ridden, then average power,
+ * NP and TSS, then heart rate. Lines without data are left out.
  */
-export function formatCleanCard(input: { stats: StravaPostStats; distanceMeters: number | null; shape: string | null; efforts: StravaPostEffort[] | null; blockLine: string | null }) {
+function formatPostDescription(input: { stats: StravaPostStats; efforts: StravaPostEffort[] | null; blocks: StravaPostBlock[] }) {
   const { stats } = input;
-  const power = [
-    stats.averagePowerWatts !== null ? `${stats.averagePowerWatts} W avg` : null,
-    stats.normalizedPowerWatts !== null ? `${stats.normalizedPowerWatts} W NP` : null,
-  ].filter(Boolean).join(' – ');
-  const heart = [
-    stats.averageHeartRateBpm !== null ? `${stats.averageHeartRateBpm} bpm avg` : null,
-    stats.maxHeartRateBpm !== null ? `${stats.maxHeartRateBpm} max` : null,
-  ].filter(Boolean).join(' – ');
-  const time = [
-    formatRideTime(stats.durationSec),
-    input.distanceMeters && input.distanceMeters > 0 ? `${(input.distanceMeters / 1000).toFixed(1)} km` : null,
+  const work = (input.efforts && formatEffortLine(input.efforts)) ?? plannedEffortLine(input.blocks);
+  const load = [
+    stats.averagePowerWatts !== null ? `Avg ${stats.averagePowerWatts} W` : null,
+    stats.normalizedPowerWatts !== null ? `NP ${stats.normalizedPowerWatts} W` : null,
     stats.tss !== null ? `TSS ${stats.tss}` : null,
-  ].filter(Boolean).join(' – ');
-  const numbers = [power ? `⚡ ${power}` : null, heart ? `❤️ ${heart}` : null, `⏱ ${time}`].filter(Boolean).join('\n');
-  const work = (input.efforts && formatEffortLine(input.efforts)) ?? (input.blockLine ? `🔥 ${input.blockLine}` : null);
-  return [numbers, input.shape, work].filter(Boolean).join('\n\n');
+  ].filter(Boolean).join(', ');
+  const heart = [
+    stats.averageHeartRateBpm !== null ? `${stats.averageHeartRateBpm} avg` : null,
+    stats.maxHeartRateBpm !== null ? `${stats.maxHeartRateBpm} max` : null,
+  ].filter(Boolean).join(', ');
+  return [work, load, heart ? `HR ${heart}` : null].filter(Boolean).join('\n');
 }
 
 export function formatStatsLine(stats: StravaPostStats) {
@@ -227,15 +224,13 @@ export function buildStravaPostDraft(input: {
   title: string;
   stats: StravaPostStats;
   blocks: StravaPostBlock[];
-  distanceMeters?: number | null;
-  shape?: string | null;
   efforts?: StravaPostEffort[] | null;
 }): StravaPostDraft {
   const statsLine = formatStatsLine(input.stats);
   const blockLine = summarizeBlocksForPost(input.blocks);
   return {
     name: input.title.trim().slice(0, STRAVA_POST_TITLE_MAX) || 'TempoBuilder ride',
-    description: formatCleanCard({ stats: input.stats, distanceMeters: input.distanceMeters ?? null, shape: input.shape ?? null, efforts: input.efforts ?? null, blockLine }),
+    description: formatPostDescription({ stats: input.stats, efforts: input.efforts ?? null, blocks: input.blocks }),
     statsLine,
     blockLine,
   };

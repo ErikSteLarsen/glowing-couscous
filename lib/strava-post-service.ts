@@ -9,7 +9,6 @@ import {
   buildStravaPostDraft,
   createStravaUploadClient,
   effortsFromRide,
-  powerShape,
   statsFromPoints,
   stravaActivityUrl,
   StravaUploadError,
@@ -72,8 +71,6 @@ function prepare(activity: LoadedActivity) {
     title,
     stats,
     blocks: postBlocks,
-    distanceMeters: activity.distanceMeters ?? telemetry?.distanceMeters ?? null,
-    shape: powerShape(points, activity.durationSec),
     efforts: effortsFromRide({ points, durationSec: activity.durationSec, laps: telemetry?.laps, blocks: postBlocks }),
   });
   const startedAt = activity.startedAt ?? new Date(activity.completedAt.getTime() - activity.durationSec * 1000);
