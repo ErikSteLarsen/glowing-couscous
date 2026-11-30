@@ -3,6 +3,7 @@ import { auth } from '@/auth';
 import { prisma } from '@/lib/prisma';
 import { createAuthRoleService } from '@/lib/auth-role-service';
 import { isAppRole, parseApplicationUserId } from '@/lib/auth-principal';
+import { readLimitedJson } from '../../_request-body';
 
 const authRoleService = createAuthRoleService({ db: prisma });
 
@@ -13,14 +14,13 @@ export async function PATCH(req: NextRequest) {
     return NextResponse.json({ error: 'Sign in to continue.' }, { status: 401 });
   }
 
-  let body: unknown;
-  try {
-    body = await req.json();
-  } catch {
-    return NextResponse.json({ error: 'Something went wrong. Reload the page and try again.' }, { status: 400 });
+  const body = await readLimitedJson(req, 4096);
+  if (body.kind !== 'ok') {
+    return NextResponse.json({ error: 'Something went wrong. Reload the page and try again.' }, { status: body.kind === 'too-large' ? 413 : 400 });
   }
 
-  const role = body && typeof body === 'object' && 'role' in body ? body.role : null;
+  const { value } = body;
+  const role = value && typeof value === 'object' && 'role' in value ? value.role : null;
   if (!isAppRole(role)) {
     return NextResponse.json({ error: 'Choose a role.' }, { status: 400 });
   }

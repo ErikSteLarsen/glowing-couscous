@@ -17,10 +17,11 @@ const hook = registerHooks({
     if (['next/server', 'next/headers', 'next/navigation'].includes(specifier)) {
       return resolve(specifier + '.js', context);
     }
+    if (specifier.endsWith('/_request-body')) return resolve(specifier + '.ts', context);
     return resolve(specifier, context);
   },
 });
-const { handlers } = await import('../auth.ts');
+const { GET, POST } = await import('../app/api/auth/[...nextauth]/route.ts');
 hook.deregister();
 delete globalThis.prisma;
 
@@ -46,9 +47,9 @@ test('credential sign-in retains the session version of the password it verified
   });
 
   async function signIn() {
-    const csrf = await handlers.GET(request('csrf'));
+    const csrf = await GET(request('csrf'));
     const { csrfToken } = await csrf.json();
-    const result = await handlers.POST(request('callback/credentials', {
+    const result = await POST(request('callback/credentials', {
       method: 'POST',
       headers: { cookie: cookiesFrom(csrf) },
       body: new URLSearchParams({ email: user.email, password: 'fixture-password', csrfToken }),
@@ -58,7 +59,7 @@ test('credential sign-in retains the session version of the password it verified
   }
 
   async function readSession(cookie) {
-    const response = await handlers.GET(request('session', { headers: { cookie } }));
+    const response = await GET(request('session', { headers: { cookie } }));
     return response.json();
   }
 
@@ -69,4 +70,12 @@ test('credential sign-in retains the session version of the password it verified
   const racing = await signIn();
   assert.equal((await readSession(racing))?.user?.id || null, null);
   assert.equal((await readSession(current))?.user?.id || null, null);
+});
+
+test('credential sign-in rejects an oversized form before passing it to Auth.js', async () => {
+  const response = await POST(request('callback/credentials', {
+    method: 'POST',
+    body: new URLSearchParams({ padding: 'a'.repeat(16_384) }),
+  }));
+  assert.equal(response.status, 413);
 });

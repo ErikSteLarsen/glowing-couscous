@@ -1,6 +1,7 @@
 import { timingSafeEqual } from 'node:crypto';
 import { after, NextResponse } from 'next/server';
 import { stravaService } from '@/lib/strava-service';
+import { readLimitedJson } from '../../_request-body';
 
 export const runtime = 'nodejs';
 export const maxDuration = 60;
@@ -27,18 +28,13 @@ export async function POST(request: Request) {
   if (!Number.isSafeInteger(expectedSubscription) || expectedSubscription <= 0) {
     return NextResponse.json({ error: 'Webhook subscription is not configured.' }, { status: 503 });
   }
-  const contentLength = Number(request.headers.get('content-length') ?? 0);
-  if (contentLength > 32_768) return NextResponse.json({ error: 'Webhook event is too large.' }, { status: 413 });
-
-  let payload: unknown;
-  try {
-    const text = await request.text();
-    if (new TextEncoder().encode(text).byteLength > 32_768) return NextResponse.json({ error: 'Webhook event is too large.' }, { status: 413 });
-    payload = JSON.parse(text);
-  } catch {
+  const body = await readLimitedJson(request, 32_768);
+  if (body.kind === 'too-large') return NextResponse.json({ error: 'Webhook event is too large.' }, { status: 413 });
+  if (body.kind === 'invalid') {
     return NextResponse.json({ error: 'Webhook event is not valid JSON.' }, { status: 400 });
   }
 
+  const { value: payload } = body;
   const event = payload && typeof payload === 'object' ? payload as Record<string, unknown> : {};
   const ownerId = event.owner_id;
   const objectId = event.object_id;
