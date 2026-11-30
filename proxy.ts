@@ -15,7 +15,7 @@ export default auth((req) => {
   const hasValidRole = role === 'COACH' || role === 'ATHLETE';
 
   if (pathname.startsWith('/api/')) {
-    if (isCrossOriginApiMutation(req, req.nextUrl.origin)) {
+    if (isCrossOriginApiMutation(req)) {
       return NextResponse.json({ error: 'Something went wrong. Reload the page and try again.' }, { status: 403 });
     }
     return NextResponse.next();
