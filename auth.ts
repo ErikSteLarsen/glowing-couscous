@@ -41,37 +41,37 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
     }),
   ],
   callbacks: {
-      async jwt({ token, user, trigger, account }) {
-        if (user) {
-          const userId = parseApplicationUserId(user.id);
-          if (userId === null) return null;
-          // Keep the version read alongside the password hash. A reset during
-          // verification must invalidate this sign-in along with existing sessions.
-          const sessionVersion = account?.provider === 'credentials'
-            ? user.sessionVersion
-            : (await prisma.user.findUnique({ where: { id: userId }, select: { sessionVersion: true } }))?.sessionVersion;
-          if (sessionVersion === undefined) return null;
-          token.userId = userId;
-          token.role = user.role ?? null;
-          token.sessionVersion = sessionVersion;
-          token.signInProvider = account?.provider;
-          token.authenticatedAt = Date.now();
+    async jwt({ token, user, trigger, account }) {
+      if (user) {
+        const userId = parseApplicationUserId(user.id);
+        if (userId === null) return null;
+        // Keep the version read alongside the password hash. A reset during
+        // verification must invalidate this sign-in along with existing sessions.
+        const sessionVersion = account?.provider === 'credentials'
+          ? user.sessionVersion
+          : (await prisma.user.findUnique({ where: { id: userId }, select: { sessionVersion: true } }))?.sessionVersion;
+        if (sessionVersion === undefined) return null;
+        token.userId = userId;
+        token.role = user.role ?? null;
+        token.sessionVersion = sessionVersion;
+        token.signInProvider = account?.provider;
+        token.authenticatedAt = Date.now();
+      }
+      const userId = parseApplicationUserId(token.userId);
+      if (!user && userId !== null) {
+        const dbUser = await prisma.user.findUnique({
+          where: { id: userId },
+          select: { role: true, name: true, email: true, sessionVersion: true },
+        });
+        if (!dbUser || dbUser.sessionVersion !== (token.sessionVersion ?? 0)) return null;
+        if (trigger === 'update' || !token.role) {
+          token.role = dbUser.role;
+          token.name = dbUser.name;
+          token.email = dbUser.email;
         }
-        const userId = parseApplicationUserId(token.userId);
-        if (!user && userId !== null) {
-          const dbUser = await prisma.user.findUnique({
-            where: { id: userId },
-            select: { role: true, name: true, email: true, sessionVersion: true },
-          });
-          if (!dbUser || dbUser.sessionVersion !== (token.sessionVersion ?? 0)) return null;
-          if (trigger === 'update' || !token.role) {
-            token.role = dbUser.role;
-            token.name = dbUser.name;
-            token.email = dbUser.email;
-          }
-        }
-        return token;
-      },
-      session: authConfig.callbacks.session,
+      }
+      return token;
     },
+    session: authConfig.callbacks.session,
+  },
 });
