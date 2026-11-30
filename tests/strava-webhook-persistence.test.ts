@@ -19,6 +19,7 @@ test('Strava activity update and receipt commit together and redelivery preserve
   }
 
   let title = 'Original ride';
+  let isPrivate = false;
   const provider = context.mock.method(globalThis, 'fetch', async (url: string) => {
     if (url.endsWith('/oauth/token')) return Response.json({
       athlete: { id: 99 },
@@ -27,7 +28,7 @@ test('Strava activity update and receipt commit together and redelivery preserve
       expires_at: Math.floor(Date.now() / 1000) + 7200,
     });
     if (url.includes('/streams?')) return Response.json({});
-    const ride = { id: 42, athlete: { id: 99 }, name: title, sport_type: 'Ride', start_date: '2026-09-30T07:00:00Z', elapsed_time: 1800, distance: 5000 };
+    const ride = { id: 42, athlete: { id: 99 }, name: title, sport_type: 'Ride', start_date: '2026-09-30T07:00:00Z', elapsed_time: 1800, distance: 5000, private: isPrivate };
     if (url.includes('/athlete/activities?')) return Response.json([ride]);
     assert.ok(url.endsWith('/activities/42'));
     return Response.json(ride);
@@ -64,5 +65,15 @@ test('Strava activity update and receipt commit together and redelivery preserve
     await stravaService.processWebhookEvent(eventId);
     assert.equal(provider.mock.callCount(), callsBeforeRedelivery);
     assert.equal(await db.activity.count({ where: { id: reimported.activityId } }), 1);
+
+    await context.test('stale inbox entries cannot expose or import activities that became private', async () => {
+      await db.session.delete({ where: { id: reimported.sessionId } });
+      isPrivate = true;
+      const beforePrivateCheck = provider.mock.callCount();
+      await assert.rejects(stravaService.detailsForUser(athlete.id, '42'), { status: 404 });
+      await assert.rejects(stravaService.importActivityForUser(athlete.id, '42', null), { status: 404 });
+      assert.equal(provider.mock.callCount() - beforePrivateCheck, 2);
+      assert.equal(await db.activity.count({ where: { athleteId: athlete.id } }), 0);
+    });
   });
 });

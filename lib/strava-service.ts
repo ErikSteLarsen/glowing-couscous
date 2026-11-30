@@ -212,6 +212,7 @@ async function fetchDetailedForConnection(
   const activity = asRecord(await apiGet(token, `/activities/${stravaActivityId}`));
   const athlete = asRecord(activity.athlete);
   if (String(athlete.id ?? '') !== connection.athleteId) throw new StravaProviderError('This activity isn’t from your connected Strava account.', 404);
+  if (isPrivateActivity(activity)) throw new StravaProviderError('This Strava activity is no longer available. Choose Check Strava now, then try again.', 404);
   let streams: StravaStreams = {};
   try {
     const query = new URLSearchParams({ keys: STREAM_KEYS.join(','), key_by_type: 'true' });
