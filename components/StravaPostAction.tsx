@@ -218,7 +218,7 @@ export function StravaPostAction({
               <div className="flex gap-1.5"><dt className="text-[var(--text-secondary)]">Distance</dt><dd className="data text-[var(--text)]">{formatDistance(view.route.distanceMeters)}</dd></div>
               {view.route.elevationGainMeters !== null ? <div className="flex gap-1.5"><dt className="text-[var(--text-secondary)]">Elevation</dt><dd className="data text-[var(--text)]">{view.route.elevationGainMeters}&nbsp;m</dd></div> : null}
             </dl>
-            <p className="text-[12px] text-[var(--text-muted)]">{view.route.label}. Strava gets the same numbers.</p>
+            <p className="text-[12px] text-[var(--text-muted)]">{view.route.label}. These are the numbers sent to Strava.</p>
           </div>
         ) : null}
         <div className="space-y-4">

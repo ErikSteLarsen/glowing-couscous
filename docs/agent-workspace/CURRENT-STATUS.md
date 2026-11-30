@@ -46,7 +46,9 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
   import limit, so the saved totals equal the file. `pnpm test` (672 pass),
   `pnpm lint` and `pnpm build` pass; replay tests cover steady power, ERG low
   speed, dropouts, no-power fallback, both routes, downsampled long rides and
-  TCX totals. Sol review findings fixed. Browser and live Strava upload checks remain.
+  TCX totals. Sol review findings fixed. The model assumes a hidden 75 kg rider plus 9 kg bike. Strava upload settings
+  are unchanged (GPS-free TCX); whether Strava displays our altitude stream as
+  elevation is unverified until a live test upload. Browser checks remain.
 - Desktop update reminders and OAuth (2026-11-30, branch
   `t3/desktop-updates-oauth`). Version 0.5.0 checks GitHub for a newer
   installer, offers per-system steps, and remembers a 24-hour deferral or
