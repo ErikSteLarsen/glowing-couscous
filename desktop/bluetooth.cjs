@@ -63,7 +63,7 @@ function wireBluetooth(window, isTrusted, openDesktopDialog = require('./dialog.
     }
 
     const { pairingKind: mode, pin } = details
-    pairing = openDesktopDialog(window, { mode, pin }, (value) => {
+    function finish(value) {
       pairing = undefined
       if (mode === 'providePin') {
         const enteredPin = value.trim()
@@ -73,7 +73,12 @@ function wireBluetooth(window, isTrusted, openDesktopDialog = require('./dialog.
       } else {
         callback({ confirmed: value === 'confirm' })
       }
-    })
+    }
+    try {
+      pairing = openDesktopDialog(window, { mode, pin }, finish)
+    } catch {
+      finish('')
+    }
   })
 }
 
