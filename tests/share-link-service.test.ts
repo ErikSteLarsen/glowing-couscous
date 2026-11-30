@@ -332,41 +332,6 @@ test('completed sessions use the stored planned baseline and never expose actual
   assert.equal('activity' in projection, false);
 });
 
-test('completed sessions need a planned baseline or an import that preserved the planned blocks', async () => {
-  const completed = {
-    id: 27,
-    athleteId: 7,
-    coachOwnerId: null,
-    trainingPlanId: null,
-    coachBaselineJson: null,
-    status: 'completed',
-    sport: 'BIKING',
-    title: 'Completed ride',
-    summary: null,
-    blocks: [{ kind: 'work', zone: 3, durationSec: 600, sortOrder: 0 }],
-    athlete: null,
-  };
-  const sessions = [
-    { ...completed, activity: { metricsSource: 'manual-actual', importedSessionStatus: 'planned' } },
-    { ...completed, activity: { metricsSource: 'file-import', importedSessionStatus: null } },
-    { ...completed, activity: { metricsSource: 'file-import', importedSessionStatus: 'planned' } },
-  ];
-  let saved = 0;
-  const service = createShareLinkService({
-    createToken: () => 'i'.repeat(43),
-    db: {
-      session: { async findUnique() { return sessions.shift(); } },
-      shareLink: { async create() { saved++; } },
-    } as never,
-  });
-
-  const missing = { ok: false, error: 'Share link not found.', status: 404 };
-  assert.deepEqual(await service.createForUser(7, 'session', 27), missing);
-  assert.deepEqual(await service.createForUser(7, 'session', 27), missing);
-  assert.equal((await service.createForUser(7, 'session', 27)).ok, true);
-  assert.equal(saved, 1);
-});
-
 test('planned sessions share current planned fields instead of a stale coach baseline', async () => {
   let snapshotJson = '';
   const service = createShareLinkService({

@@ -45,7 +45,6 @@ type SessionShareSource = CatalogLineage & {
   summary: string | null;
   blocks: Array<Record<string, unknown>>;
   athlete: { coachId: number | null } | null;
-  activity: { importedSessionStatus: string | null; metricsSource: string } | null;
 };
 
 const NOT_FOUND = 'Share link not found.';
@@ -82,7 +81,6 @@ export function createShareLinkService({
       if (!source) return { ok: false as const, error: NOT_FOUND, status: 404 };
 
       const projection = projectSessionSource(source.value);
-      if (!projection?.blocks.length) return { ok: false as const, error: NOT_FOUND, status: 404 };
       const lineage = catalogLineageOf(source.value);
       const snapshot = {
         ...projection,
@@ -228,7 +226,6 @@ function projectSessionSource(source: SessionShareSource) {
   const baseline = source.status === 'completed'
     ? deserializeSessionSnapshot('planned', source.coachBaselineJson)
     : null;
-  if (source.status === 'completed' && !baseline && !hasUnchangedImportedPlan(source.activity)) return null;
   return createSharedProjectionSourceFromSession(
     {
       sport: source.sport,
@@ -238,12 +235,6 @@ function projectSessionSource(source: SessionShareSource) {
     },
     baseline,
   );
-}
-
-function hasUnchangedImportedPlan(activity: SessionShareSource['activity']) {
-  // Paired file, ride and Strava imports complete the session without rewriting its blocks.
-  return activity?.importedSessionStatus != null &&
-    (activity.metricsSource === 'file-import' || activity.metricsSource === 'strava-import');
 }
 
 async function loadAccessibleSource(
@@ -261,13 +252,12 @@ async function loadAccessibleSource(
     include: {
       blocks: { orderBy: { sortOrder: 'asc' } },
       athlete: { select: { coachId: true } },
-      activity: { select: { importedSessionStatus: true, metricsSource: true } },
     },
   });
-  if (!session || session.trainingPlanId !== null || !canAccessSession(userId, session)) {
+  if (!session || session.trainingPlanId !== null || !canAccessSession(userId, session as unknown as SessionShareSource)) {
     return null;
   }
-  return { kind: 'session', value: session };
+  return { kind: 'session', value: session as unknown as SessionShareSource };
 }
 
 function canAccessSession(userId: number, session: SessionShareSource) {
