@@ -41,10 +41,12 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
   and elevation with the bike model, so ERG gearing and speed dropouts no
   longer shorten rides. The course view follows the recorder. Saved activities,
   TCX and the Strava dialog carry the same totals and a "estimated from your
-  power" label; older rides and checkpoints keep trainer distance. `pnpm test`
-  (669 pass), `pnpm lint` and `pnpm build` pass; replay tests cover steady
-  power, ERG low speed, dropouts, no-power fallback, both routes and TCX
-  totals. Browser and live Strava upload checks remain.
+  power" label; older rides and checkpoints keep trainer distance. Elevation gain
+  is summed over exactly the points the TCX carries, and distance stops at the
+  import limit, so the saved totals equal the file. `pnpm test` (672 pass),
+  `pnpm lint` and `pnpm build` pass; replay tests cover steady power, ERG low
+  speed, dropouts, no-power fallback, both routes, downsampled long rides and
+  TCX totals. Sol review findings fixed. Browser and live Strava upload checks remain.
 - Desktop update reminders and OAuth (2026-11-30, branch
   `t3/desktop-updates-oauth`). Version 0.5.0 checks GitHub for a newer
   installer, offers per-system steps, and remembers a 24-hour deferral or

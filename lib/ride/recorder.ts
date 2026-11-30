@@ -9,7 +9,7 @@ import { measuredPowerTss, normalizedPowerFrom } from '../measured-power-load.ts
 import { toDayKey } from '../training-load.ts';
 import { targetWattsAt, type RidePlan } from './ride-plan.ts';
 import type { RideDistanceModel } from './distance-model.ts';
-import { BIKE_MASS_KG, COURSES, DEFAULT_COURSE_ID, climbBetween, createRiderState, elevationAt, isCourseId, riderPhysics, step as stepRider, type CourseId } from './virtual-course.ts';
+import { BIKE_MASS_KG, COURSES, DEFAULT_COURSE_ID, createRiderState, elevationAt, isCourseId, riderPhysics, step as stepRider, type CourseId } from './virtual-course.ts';
 
 /** The latest value each sensor reported; null when absent or stale. */
 export type RideReading = {
@@ -47,10 +47,8 @@ export type RideCourse = {
   riderKg: number;
   /** Model speed at the end of the last recorded second. */
   speedMps: number;
-  /** Climbing so far, metres. */
-  elevationGainM: number;
-  /** Seconds whose distance came from trainer speed because no power was reported. */
-  trainerSpeedSec: number;
+  /** Seconds with measured power, so labels say whether power set the distance. */
+  powerSec: number;
 };
 
 /** Laps follow plan steps; `stepIndex === plan.steps.length` is free riding after the plan. */
@@ -120,7 +118,7 @@ export function createRecording(
     biasPct: 0,
     ergEnabled: true,
     distanceMeters: 0,
-    course: { id: courseId, riderKg: riderPhysics(riderKg).massKg - BIKE_MASS_KG, speedMps: 0, elevationGainM: 0, trainerSpeedSec: 0 },
+    course: { id: courseId, riderKg: riderPhysics(riderKg).massKg - BIKE_MASS_KG, speedMps: 0, powerSec: 0 },
     samples: [],
     laps: [],
     pending: emptyAccumulator(),
@@ -251,7 +249,8 @@ export function tick(recording: RideRecording, plan: RidePlan, nowMs: number, la
     const anySensor = reading.powerWatts !== null || reading.cadenceRpm !== null || trainerSpeed !== null;
     const moving = !anySensor || (reading.powerWatts ?? 0) > 0 || (reading.cadenceRpm ?? 0) > 0 || (trainerSpeed ?? 0) > 0.3;
     const moved = next.course ? rideCourseSecond(next.course, next.distanceMeters, reading) : null;
-    const distanceMeters = moved ? moved.distanceMeters : next.distanceMeters + (trainerSpeed ?? 0);
+    // Capped at the importer's limit, so the saved total, every point and the TCX keep the same distance.
+    const distanceMeters = Math.min(MAX_ACTIVITY_IMPORT_DISTANCE_METERS, moved ? moved.distanceMeters : next.distanceMeters + (trainerSpeed ?? 0));
     samples.push({
       t: next.timerSec,
       p: round(reading.powerWatts),
@@ -286,11 +285,9 @@ function rideCourseSecond(course: RideCourse, distanceMeters: number, reading: R
   const route = COURSES[course.id];
   let speedMps: number;
   let nextDistance: number;
-  let trainerSpeedSec = course.trainerSpeedSec;
   if (reading.powerWatts === null && reading.speedMetersPerSecond !== null) {
     speedMps = Math.max(0, reading.speedMetersPerSecond);
     nextDistance = distanceMeters + speedMps;
-    trainerSpeedSec += 1;
   } else {
     const state = stepRider(createRiderState(distanceMeters, course.speedMps), reading.powerWatts ?? 0, 1, route, riderPhysics(course.riderKg));
     speedMps = state.speedMps;
@@ -303,8 +300,7 @@ function rideCourseSecond(course: RideCourse, distanceMeters: number, reading: R
     course: {
       ...course,
       speedMps,
-      elevationGainM: course.elevationGainM + climbBetween(distanceMeters, nextDistance, route),
-      trainerSpeedSec,
+      powerSec: course.powerSec + (reading.powerWatts !== null ? 1 : 0),
     },
   };
 }
@@ -394,7 +390,7 @@ export type { RideDistanceModel };
 export function distanceModelFor(recording: Pick<RideRecording, 'course' | 'timerSec'>): RideDistanceModel | null {
   const { course } = recording;
   if (!course || recording.timerSec === 0) return null;
-  const source = course.trainerSpeedSec >= recording.timerSec ? 'trainer' : 'power';
+  const source = course.powerSec > 0 ? 'power' : 'trainer';
   return { source, courseId: course.id, riderKg: course.riderKg };
 }
 
@@ -416,7 +412,7 @@ export function summarizeRecording(recording: RideRecording, ftpWatts: number | 
     elapsedSec: recording.elapsedSec,
     movingSec: recording.movingSec,
     distanceMeters: Math.round(recording.distanceMeters),
-    elevationGainMeters: recording.course ? Math.round(recording.course.elevationGainM) : null,
+    elevationGainMeters: recording.course ? elevationGain(recording.samples) : null,
     distanceModel: distanceModelFor(recording),
     averagePowerWatts: round(power.average),
     normalizedPowerWatts: round(np),
@@ -484,6 +480,23 @@ function toPoint(samples: RideSample[]): RideImportPoint {
   return point;
 }
 
+/**
+ * Climbing in metres, summed over exactly the elevations the saved activity and its TCX carry
+ * (the last sample of each downsampling bucket), so TempoBuilder and Strava's file agree.
+ */
+export function elevationGain(samples: RideSample[], maxPoints = MAX_ACTIVITY_IMPORT_POINTS): number {
+  const bucket = Math.max(1, Math.ceil(samples.length / maxPoints));
+  let gain = 0;
+  let previous: number | null = null;
+  for (let start = 0; start < samples.length; start += bucket) {
+    const elevation = samples[Math.min(start + bucket, samples.length) - 1].e;
+    if (elevation === undefined || !Number.isFinite(elevation)) continue;
+    if (previous !== null && elevation > previous) gain += elevation - previous;
+    previous = elevation;
+  }
+  return Math.round(gain);
+}
+
 /** Averages consecutive samples into buckets so the import stays within the point limit. */
 export function downsampleSamples(samples: RideSample[], maxPoints = MAX_ACTIVITY_IMPORT_POINTS): RideImportPoint[] {
   const bucket = Math.max(1, Math.ceil(samples.length / maxPoints));
@@ -517,7 +530,7 @@ export function toImportPayload(recording: RideRecording, { standalone = false }
     ...(finishedAt ? { finishedAt } : {}),
     durationSec,
     distanceMeters: inRange(Math.round(recording.distanceMeters), 1, MAX_ACTIVITY_IMPORT_DISTANCE_METERS) ?? null,
-    elevationGainMeters: recording.course ? Math.round(recording.course.elevationGainM) : null,
+    elevationGainMeters: recording.course ? elevationGain(recording.samples) : null,
     ...(distanceModel ? { distanceModel } : {}),
     ...(standalone ? {} : { plannedSessionId: recording.sessionId }),
     points,
@@ -545,7 +558,7 @@ const nullableNumber = (value: unknown) => value === null || (typeof value === '
 
 function validCourse(value: unknown): boolean {
   return isRecord(value) && isCourseId(value.id) && typeof value.riderKg === 'number' && value.riderKg >= 30 && value.riderKg <= 250 &&
-    distance(value.speedMps) && distance(value.elevationGainM) && nonNegativeInt(value.trainerSpeedSec);
+    distance(value.speedMps) && value.speedMps <= 50 && nonNegativeInt(value.powerSec);
 }
 
 /** Returns the checkpoint when it is a structurally valid version-1 ride; otherwise null. */
@@ -570,7 +583,7 @@ export function parseCheckpoint(serialized: string | null): { savedAtMs: number;
     !nonNegativeInt(r.stepIndex) || !nonNegativeInt(r.stepElapsedSec) ||
     typeof r.biasPct !== 'number' || !Number.isInteger(r.biasPct) || r.biasPct < -50 || r.biasPct > 50 ||
     typeof r.ergEnabled !== 'boolean' || !distance(r.distanceMeters) || !Array.isArray(r.samples) || !Array.isArray(r.laps) ||
-    r.samples.length !== r.timerSec || !isRecord(r.pending) || (r.course !== undefined && !validCourse(r.course))
+    r.samples.length !== r.timerSec || !isRecord(r.pending) || (r.course !== undefined && (!validCourse(r.course) || (r.distanceMeters as number) > MAX_ACTIVITY_IMPORT_DISTANCE_METERS))
   ) return null;
   if (!r.samples.every((sample: unknown, index) => isRecord(sample) && sample.t === index && nullableNumber(sample.p) &&
     nullableNumber(sample.hr) && nullableNumber(sample.cad) && nullableNumber(sample.spd) && distance(sample.d) && nullableNumber(sample.tgt) &&

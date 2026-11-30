@@ -124,20 +124,6 @@ export function gradientAt(distanceM: number, course: VirtualCourse = lakesideLo
   return sample(course.gradient, distanceM, course);
 }
 
-/** Climbing between two distances along the course, metres: rises summed at the profile's resolution. */
-export function climbBetween(fromM: number, toM: number, course: VirtualCourse = lakesideLoop): number {
-  if (!(toM > fromM)) return 0;
-  let gain = 0;
-  let previous = elevationAt(fromM, course);
-  for (let d = (Math.floor(fromM / course.resolutionM) + 1) * course.resolutionM; ; d += course.resolutionM) {
-    const at = Math.min(d, toM);
-    const elevation = elevationAt(at, course);
-    if (elevation > previous) gain += elevation - previous;
-    previous = elevation;
-    if (at >= toM) return gain;
-  }
-}
-
 /** Down-sampled elevation profile for a mini map: `points` evenly spaced samples covering one lap. */
 export function courseProfile(points = 120, course: VirtualCourse = lakesideLoop): Array<{ distanceM: number; elevationM: number }> {
   return Array.from({ length: points }, (_, i) => {

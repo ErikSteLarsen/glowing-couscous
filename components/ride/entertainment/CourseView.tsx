@@ -72,7 +72,7 @@ export function CourseView({ ride, trackActivity }: { ride: EntertainmentRide; t
     const ctx = canvas?.getContext('2d', { alpha: false });
     if (!canvas || !ctx) return;
     const scene = new CourseScene(course);
-    // Shown position only moves forward, so a slowing rider never slides back at the next second.
+    // While riding, the shown position only moves forward, so a slowing rider never slides back at the next second.
     const state = { distanceM: positionNow(rideRef.current, Date.now()) };
     const openedAtM = state.distanceM;
     trackActivity(() => state.distanceM - openedAtM >= UNDER_WAY_M);
@@ -84,8 +84,11 @@ export function CourseView({ ride, trackActivity }: { ride: EntertainmentRide; t
     let lastDraw = 0;
     let lastStats = 0;
 
+    // Paused (or between ride updates with no clock), the rider sits exactly where the recorder has them.
     const advance = () => {
-      state.distanceM = Math.max(state.distanceM, positionNow(rideRef.current, Date.now()));
+      const ride = rideRef.current;
+      const position = positionNow(ride, Date.now());
+      state.distanceM = ride.status === 'paused' || ride.course.atMs === null ? position : Math.max(state.distanceM, position);
     };
     const shownSpeed = () => (rideRef.current.status === 'paused' ? 0 : rideRef.current.course.speedMps);
 

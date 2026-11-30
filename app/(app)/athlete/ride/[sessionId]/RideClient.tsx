@@ -946,7 +946,7 @@ export function RideClient({ userId, sessionId, sessionTitle, plan, plannedTss, 
               <RideSetupPicker
                 courseId={hydrated ? courseChoice : DEFAULT_COURSE_ID}
                 onCourse={chooseCourse}
-                screen={hydrated && !(isPhone && entertainment === 'youtube') ? entertainment : 'off'}
+                screen={!hydrated ? 'off' : isPhone && entertainment === 'youtube' ? 'course' : entertainment}
                 onScreen={setEntertainment}
                 allowVideo={!isPhone}
               />

@@ -13,6 +13,7 @@ import { validateActivityImport } from '../lib/activity-import-service.ts';
 import { parseActivityTelemetry } from '../lib/activity-metrics.ts';
 import { buildActivityTcx } from '../lib/tcx-writer.ts';
 import { describeRideDistance } from '../lib/ride/distance-model.ts';
+import { MAX_ACTIVITY_IMPORT_DISTANCE_METERS } from '../lib/activity-import-limits.ts';
 
 const START = Date.UTC(2026, 10, 20, 7);
 
@@ -115,7 +116,33 @@ test('TempoBuilder totals equal the TCX sent to Strava', () => {
   assert.equal(altitudes.length, trackDistances.length);
   let gain = 0;
   for (let i = 1; i < altitudes.length; i += 1) gain += Math.max(0, altitudes[i] - altitudes[i - 1]);
-  assert.ok(Math.abs(gain - summary.elevationGainMeters!) <= Math.max(3, summary.elevationGainMeters! * 0.03), `${gain} vs ${summary.elevationGainMeters}`);
+  assert.equal(Math.round(gain), summary.elevationGainMeters);
+});
+
+test('long rides that are downsampled still send the climbing TempoBuilder shows', () => {
+  const rec = replay(6 * 3600, steady);
+  assert.ok(rec.samples.length > 20_000);
+  const payload = toImportPayload(rec);
+  assert.ok(payload.points.length <= 20_000);
+  let gain = 0;
+  for (let i = 1; i < payload.points.length; i += 1) gain += Math.max(0, (payload.points[i].elevationMeters ?? 0) - (payload.points[i - 1].elevationMeters ?? 0));
+  assert.equal(Math.round(gain), payload.elevationGainMeters);
+  assert.equal(summarizeRecording(rec, 250).elevationGainMeters, payload.elevationGainMeters);
+  assert.ok(Math.abs(payload.points.at(-1)!.distanceMeters! - payload.distanceMeters!) <= 1);
+});
+
+test('a ride with trainer speed and a sensor gap is not labelled as power-based', () => {
+  const rec = replay(300, (s) => (s === 150 ? { cadenceRpm: null } : { speedMetersPerSecond: 8 }));
+  assert.equal(summarizeRecording(rec, 250).distanceModel?.source, 'trainer');
+});
+
+test('distance stops at the import limit so the saved total and the file agree', () => {
+  const plan = hourPlan();
+  let rec = startRecording(createRecording(7, 'Ride', plan), plan, START);
+  rec = { ...rec, distanceMeters: MAX_ACTIVITY_IMPORT_DISTANCE_METERS - 10 };
+  for (let second = 1; second <= 5; second += 1) rec = tick(rec, plan, START + second * 1000, { powerWatts: null, heartRateBpm: null, cadenceRpm: 90, speedMetersPerSecond: 18 });
+  assert.equal(rec.distanceMeters, MAX_ACTIVITY_IMPORT_DISTANCE_METERS);
+  assert.equal(toImportPayload({ ...rec, status: 'finished', finishedAtMs: START + 5000 }).distanceMeters, MAX_ACTIVITY_IMPORT_DISTANCE_METERS);
 });
 
 test('checkpoints keep the course, and older checkpoints without one still restore', () => {
@@ -145,4 +172,7 @@ test('checkpoints keep the course, and older checkpoints without one still resto
   const bad = JSON.parse(serializeCheckpoint(rec, START)) as { recording: { course: { id: string } } };
   bad.recording.course.id = 'moon';
   assert.equal(parseCheckpoint(JSON.stringify(bad)), null);
+  const huge = JSON.parse(serializeCheckpoint(rec, START)) as { recording: { distanceMeters: number } };
+  huge.recording.distanceMeters = 1e300;
+  assert.equal(parseCheckpoint(JSON.stringify(huge)), null);
 });
