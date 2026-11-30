@@ -21,7 +21,8 @@ export async function readActivityUpload(request: Request): Promise<{ ok: true; 
 
   let parser: ReturnType<typeof Busboy>;
   try {
-    parser = Busboy({ headers: Object.fromEntries(request.headers), limits: { files: 2, fields: 4, parts: 5, fileSize: MAX_ACTIVITY_IMPORT_BYTES, fieldSize: 32 } });
+    // Busboy signals the limit as soon as the file reaches it.
+    parser = Busboy({ headers: Object.fromEntries(request.headers), limits: { files: 2, fields: 4, parts: 5, fileSize: MAX_ACTIVITY_IMPORT_BYTES + 1, fieldSize: 32 } });
   } catch {
     return { ok: false, error: 'Choose a valid .tcx, .fit, or .gpx activity file.' };
   }
@@ -42,8 +43,11 @@ export async function readActivityUpload(request: Request): Promise<{ ok: true; 
     const fail = (error: string) => {
       if (rejected) return;
       rejected = true;
-      body.destroy();
-      parser.destroy();
+      // Busboy still uses its current file stream after firing the limit event.
+      queueMicrotask(() => {
+        body.destroy();
+        parser.destroy();
+      });
       resolve({ ok: false, error });
     };
 

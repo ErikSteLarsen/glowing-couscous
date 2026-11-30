@@ -5,6 +5,7 @@ import { MAX_ACTIVITY_IMPORT_BYTES } from './activity-import-limits.ts';
 
 export { MAX_ACTIVITY_IMPORT_BYTES };
 export const MAX_TCX_BYTES = MAX_ACTIVITY_IMPORT_BYTES;
+const MAX_PERSISTED_DURATION_SEC = 2_147_483_647;
 
 export type ParsedTcxActivity = {
   sport: 'RUNNING' | 'BIKING' | 'SWIMMING';
@@ -117,6 +118,9 @@ export function parseTcxActivity(xml: string): TcxParseResult {
       return { ok: false, error: 'This TCX file has no activity duration.' };
     }
     const durationSec = Math.round(activity.durationSec);
+    if (durationSec > MAX_PERSISTED_DURATION_SEC || !Number.isFinite(activity.distanceMeters)) {
+      return { ok: false, error: 'This file isn’t a TCX activity TempoBuilder can read.' };
+    }
     const completedAt = new Date(startedAt.getTime() + durationSec * 1000);
     const completedOn = getTcxCalendarDay(completedAt, sourceTimezoneOffsetMinutes);
     return {
