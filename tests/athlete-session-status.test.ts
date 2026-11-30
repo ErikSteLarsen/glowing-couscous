@@ -495,3 +495,27 @@ test('training load places a completion on the athlete’s local day', async () 
 
   assert.equal(overview.sessions[0]?.actualDay, '2026-06-25');
 });
+
+test('training load keeps a logged activity on the calendar day it was logged for', async () => {
+  const overview = await createTrainingLoadService({
+    db: {
+      session: {
+        async findMany() {
+          return [{
+            id: 2,
+            date: new Date(2026, 10, 29, 12),
+            sport: 'RUNNING',
+            title: 'Logged run',
+            status: 'completed',
+            adjusted: false,
+            coachBaselineJson: null,
+            blocks: [],
+            activity: { completedAt: new Date('2026-11-29T12:00:00.000Z'), durationSec: 1800, tss: null, compliancePct: null, metricsSource: 'manual-unplanned', sourceTimezoneOffsetMinutes: null },
+          }];
+        },
+      },
+    } as never,
+  }).loadOverview(7, { now: new Date(2026, 10, 30, 12), timeZone: 'Pacific/Auckland' });
+
+  assert.equal(overview.sessions[0]?.actualDay, '2026-11-29');
+});
