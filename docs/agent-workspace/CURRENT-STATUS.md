@@ -34,6 +34,21 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
   ride, settings). An independent Sol review found no blockers; its findings
   were fixed or listed above.
 
+- Power-based ride distance and route elevation (2026-11-30, branch
+  `t3/accurate-indoor-distance-elevation`). Every ride runs on a chosen route
+  (Lakeside Loop or Riverside Flats, picked on the setup screen next to Data,
+  Route or YouTube); the recorder turns measured power into distance, speed
+  and elevation with the bike model, so ERG gearing and speed dropouts no
+  longer shorten rides. The course view follows the recorder. Saved activities,
+  TCX and the Strava dialog carry the same totals and a "estimated from your
+  power" label; older rides and checkpoints keep trainer distance. Elevation gain
+  is summed over exactly the points the TCX carries, and distance stops at the
+  import limit, so the saved totals equal the file. `pnpm test` (692 pass after rebasing on the hardening pass),
+  `pnpm lint` and `pnpm build` pass; replay tests cover steady power, ERG low
+  speed, dropouts, no-power fallback, both routes, downsampled long rides and
+  TCX totals. Sol review findings fixed. The model assumes a hidden 75 kg rider plus 9 kg bike. Strava upload settings
+  are unchanged (GPS-free TCX); whether Strava displays our altitude stream as
+  elevation is unverified until a live test upload. Browser checks remain.
 - Desktop update reminders and OAuth (2026-11-30, branch
   `t3/desktop-updates-oauth`). Version 0.5.0 checks GitHub for a newer
   installer, offers per-system steps, and remembers a 24-hour deferral or

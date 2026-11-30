@@ -67,6 +67,38 @@ export function createCourse(name: string, points: ReadonlyArray<readonly [numbe
 
 export const lakesideLoop = createCourse('Lakeside Loop', LAKESIDE_LOOP_POINTS);
 
+/** An almost flat river loop: gentle drags under 2 %, about 25 m of climbing per lap. */
+const RIVERSIDE_FLATS_POINTS: ReadonlyArray<readonly [number, number]> = [
+  [0, 20], [1500, 22], [2100, 30], [2700, 29], [3500, 24], [4300, 26], [5000, 33],
+  [5500, 34], [6300, 27], [7200, 25], [8000, 29], [8600, 27], [9300, 22], [10000, 20],
+];
+
+export const riversideFlats = createCourse('Riverside Flats', RIVERSIDE_FLATS_POINTS);
+
+export type CourseId = 'lakeside' | 'riverside';
+
+/** The routes a rider can choose. Every indoor ride is ridden on one of them. */
+export const COURSES: Record<CourseId, VirtualCourse & { id: CourseId; description: string }> = {
+  lakeside: { ...lakesideLoop, id: 'lakeside', description: 'Lakeshore rollers and one 1.5 km climb at 6 %.' },
+  riverside: { ...riversideFlats, id: 'riverside', description: 'Almost flat along the river. Gentle drags under 2 %.' },
+};
+
+export const DEFAULT_COURSE_ID: CourseId = 'lakeside';
+
+export function isCourseId(value: unknown): value is CourseId {
+  return value === 'lakeside' || value === 'riverside';
+}
+
+/** Climbing in one lap, metres: the sum of rises along the smoothed profile. */
+export function lapClimbM(course: VirtualCourse): number {
+  let gain = 0;
+  for (let i = 1; i <= course.elevationM.length; i++) {
+    const rise = course.elevationM[i % course.elevationM.length] - course.elevationM[i - 1];
+    if (rise > 0) gain += rise;
+  }
+  return gain;
+}
+
 /** Position within the loop, 0 ≤ result < length, for any (also negative) distance. */
 export function lapDistance(distanceM: number, course: VirtualCourse = lakesideLoop): number {
   const d = distanceM % course.lengthM;
@@ -116,8 +148,12 @@ export type RiderPhysics = {
   maxSimulatedSec: number;
 };
 
+/** Bike weight added to the rider's body weight. */
+export const BIKE_MASS_KG = 9;
+export const DEFAULT_RIDER_MASS_KG = 75;
+
 export const defaultRiderPhysics: RiderPhysics = {
-  massKg: 75 + 9,
+  massKg: DEFAULT_RIDER_MASS_KG + BIKE_MASS_KG,
   rollingResistance: 0.004,
   dragAreaM2: 0.32,
   airDensity: 1.225,
@@ -126,6 +162,12 @@ export const defaultRiderPhysics: RiderPhysics = {
   maxStepSec: 1 / 30,
   maxSimulatedSec: 5,
 };
+
+/** Physics for a rider of `riderKg` body weight on the standard bike. */
+export function riderPhysics(riderKg: number | null | undefined): RiderPhysics {
+  const kg = typeof riderKg === 'number' && Number.isFinite(riderKg) && riderKg >= 30 && riderKg <= 250 ? riderKg : DEFAULT_RIDER_MASS_KG;
+  return { ...defaultRiderPhysics, massKg: kg + BIKE_MASS_KG };
+}
 
 const GRAVITY = 9.81;
 

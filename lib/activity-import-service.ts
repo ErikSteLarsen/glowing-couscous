@@ -19,6 +19,7 @@ import {
   MAX_ACTIVITY_IMPORT_SPAN_SEC,
 } from './activity-import-limits.ts';
 import { measuredPowerTssFromPoints } from './measured-power-load.ts';
+import { parseRideDistanceModel, type RideDistanceModel } from './ride/distance-model.ts';
 
 const MAX_TITLE_LENGTH = 140;
 
@@ -39,6 +40,8 @@ export type ActivityImportInput = {
   analyzeWorkout?: boolean;
   /** `ride` when TempoBuilder's Ride recorder made this activity, not a file or Strava. */
   recorder?: 'ride';
+  /** Ride recorder only: how distance and elevation were worked out. */
+  distanceModel?: RideDistanceModel;
 };
 
 export type ImportedActivityHistory = {
@@ -164,6 +167,8 @@ export function validateActivityImport(input: unknown): { ok: true; value: Activ
   if (!laps) return { ok: false, error: 'This activity’s laps can’t be read.' };
   if (value.analyzeWorkout !== undefined && typeof value.analyzeWorkout !== 'boolean') return { ok: false, error: 'Choose whether to analyze this workout.' };
   if (value.recorder !== undefined && value.recorder !== 'ride') return { ok: false, error: 'This activity can’t be read.' };
+  const distanceModel = value.distanceModel === undefined ? undefined : parseRideDistanceModel(value.distanceModel);
+  if (distanceModel === null || (distanceModel && value.recorder !== 'ride')) return { ok: false, error: 'This activity can’t be read.' };
   return {
     ok: true,
     value: {
@@ -175,6 +180,7 @@ export function validateActivityImport(input: unknown): { ok: true; value: Activ
       laps,
       analyzeWorkout: value.analyzeWorkout === true,
       ...(value.recorder === 'ride' ? { recorder: 'ride' as const } : {}),
+      ...(distanceModel ? { distanceModel } : {}),
       distanceMeters,
       elevationGainMeters,
       points: cleanPoints,
@@ -312,6 +318,7 @@ export function createActivityImportService({ db = prisma as unknown as ImportDa
           ...(value.laps?.length ? { laps: value.laps } : {}),
           distanceMeters: value.distanceMeters,
           elevationGainMeters: value.elevationGainMeters,
+          ...(value.distanceModel && !provenance.sourceProvider ? { distanceModel: value.distanceModel } : {}),
         points: value.points,
         }),
         importFingerprint: fingerprint,

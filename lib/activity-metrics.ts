@@ -1,6 +1,7 @@
 import type { ActivitySeriesPoint } from './activity-series.ts';
 import { validateActivityLaps, type ActivityLap } from './activity-laps.ts';
 import { getTempoZoneMeta } from './tempo-blocks.ts';
+import { parseRideDistanceModel, type RideDistanceModel } from './ride/distance-model.ts';
 
 export type ActivitySegment = {
   key: string;
@@ -17,7 +18,14 @@ export type ActivityTelemetry = {
   elevationGainMeters: number | null;
   points: ActivitySeriesPoint[];
   laps?: ActivityLap[];
+  /** Rides recorded in TempoBuilder after courses: how distance and elevation were worked out. */
+  distanceModel?: RideDistanceModel;
 };
+
+function withDistanceModel(value: unknown): { distanceModel?: RideDistanceModel } {
+  const model = parseRideDistanceModel(value);
+  return model ? { distanceModel: model } : {};
+}
 
 export function parseActivityTelemetry(value: unknown): ActivityTelemetry | null {
   if (typeof value !== 'string') return null;
@@ -35,6 +43,7 @@ export function parseActivityTelemetry(value: unknown): ActivityTelemetry | null
       laps,
       distanceMeters: finiteNumberOrNull(record.distanceMeters),
       elevationGainMeters: finiteNumberOrNull(record.elevationGainMeters),
+      ...withDistanceModel(record.distanceModel),
       points: record.points.flatMap((value) => {
         if (!value || typeof value !== 'object') return [];
         const point = value as Record<string, unknown>;
