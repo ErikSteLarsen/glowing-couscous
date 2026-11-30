@@ -53,7 +53,7 @@ check the host and port in `DATABASE_URL` with `pg_isready -h <host> -p <port>`.
 If its PostgreSQL container is stopped, start the existing container to restore
 access to the seeded accounts and their data.
 
-## TempoBuilder Ride (indoor trainer)
+## Indoor trainer and the desktop app
 
 `/athlete/ride/[sessionId]` uses Web Bluetooth, which needs Chrome or Edge
 (desktop or Android) on HTTPS or `localhost`. Chrome and Chromium on Linux turn
@@ -61,9 +61,13 @@ it off until `chrome://flags/#enable-web-bluetooth` is enabled, and Brave needs
 `brave://flags/#brave-web-bluetooth-api`. Other browsers get a targets-only
 ride. `lib/ride/bluetooth-support.ts` names the reason and fix shown in the
 Start workout chooser and the ride's Connections dialog. The desktop app turns
-Web Bluetooth on itself on Linux. Installer links (the public
+Web Bluetooth on itself on Linux. The desktop app is the site in its own
+window: it opens the site's Home, and Go → Back, Forward and Home work like a
+browser's. Installer links (the public
 `/download` page, linked from Settings, and the Start workout fallback) point at
-the GitHub release `desktop-v<RIDE_DESKTOP_VERSION>` from `lib/ride/launch.ts`.
+the GitHub release `desktop-v<RIDE_DESKTOP_VERSION>` from `lib/ride/launch.ts`,
+so publish that release (push the `desktop-v<version>` tag) before deploying a
+website that names a new version.
 Optional `NEXT_PUBLIC_TEMPOBUILDER_RIDE_DOWNLOAD_URL` (build-time, public; the old `NEXT_PUBLIC_WATTONAUT_RIDE_DOWNLOAD_URL` and `NEXT_PUBLIC_TEMPO_RIDE_DOWNLOAD_URL` still work) replaces that
 base: a folder that serves the five installer file names. While the repository
 is private, the GitHub links only work for signed-in collaborators. Unsaved rides are kept in browser localStorage under

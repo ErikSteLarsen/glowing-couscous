@@ -1,4 +1,4 @@
-name: TempoBuilder Ride release
+name: TempoBuilder release
 
 on:
   push:
@@ -15,17 +15,17 @@ jobs:
         include:
           - os: windows-latest
             target: win
-            installers: desktop/dist/Tempo-Ride-Windows-Setup.exe
+            installers: desktop/dist/TempoBuilder-Windows-Setup.exe
           - os: macos-latest
             target: mac
             installers: |
-              desktop/dist/Tempo-Ride-macOS-arm64.dmg
-              desktop/dist/Tempo-Ride-macOS-x64.dmg
+              desktop/dist/TempoBuilder-macOS-arm64.dmg
+              desktop/dist/TempoBuilder-macOS-x64.dmg
           - os: ubuntu-latest
             target: linux
             installers: |
-              desktop/dist/Tempo-Ride-Linux.AppImage
-              desktop/dist/Tempo-Ride-Linux.deb
+              desktop/dist/TempoBuilder-Linux.AppImage
+              desktop/dist/TempoBuilder-Linux.deb
     runs-on: ${{ matrix.os }}
     defaults:
       run:
@@ -67,11 +67,11 @@ jobs:
           TAG: ${{ github.ref_name }}
         run: |
           files=(
-            installers/Tempo-Ride-Windows-Setup.exe
-            installers/Tempo-Ride-macOS-arm64.dmg
-            installers/Tempo-Ride-macOS-x64.dmg
-            installers/Tempo-Ride-Linux.AppImage
-            installers/Tempo-Ride-Linux.deb
+            installers/TempoBuilder-Windows-Setup.exe
+            installers/TempoBuilder-macOS-arm64.dmg
+            installers/TempoBuilder-macOS-x64.dmg
+            installers/TempoBuilder-Linux.AppImage
+            installers/TempoBuilder-Linux.deb
           )
           for file in "${files[@]}"; do
             test -s "$file"
@@ -80,6 +80,6 @@ jobs:
             gh release upload "$TAG" "${files[@]}" --clobber
             gh release edit "$TAG" --draft=false --prerelease=false --latest
           else
-            gh release create "$TAG" "${files[@]}" --verify-tag --latest --title "TempoBuilder Ride ${TAG#desktop-v}" \
+            gh release create "$TAG" "${files[@]}" --verify-tag --latest --title "TempoBuilder ${TAG#desktop-v}" \
               --notes "The Windows installer is unsigned. The macOS apps use ad hoc signatures and are not notarized. See desktop/README.md for installation."
           fi

@@ -1,29 +1,40 @@
-# TempoBuilder Ride
+# TempoBuilder desktop app
 
-TempoBuilder Ride opens the TempoBuilder indoor ride page in Electron. The website runs the
-workout and talks to your trainer, heart-rate strap, and cadence sensor through
-Web Bluetooth.
+The desktop app is TempoBuilder in its own window: it opens the site's Home with
+the full navigation, and the website calls it "the desktop app". The website runs
+everything, including rides, which talk to your trainer, heart-rate strap, and
+cadence sensor through Web Bluetooth. The app adds Bluetooth on every system
+(Linux included), local ride backups, and browser-style navigation: **Go → Back,
+Forward, Home** (Alt+Left, Alt+Right, Alt+Home; Cmd+[, Cmd+], Cmd+Shift+H on
+macOS), mouse back and forward buttons, and on macOS three-finger swipes when
+Trackpad's swipe-between-pages setting allows them. Sign-in uses email and
+password: Google sign-in and Strava linking open the system browser, whose
+cookies the app can't use, so connect Strava on the website.
 
 ## Install and open a ride
 
 1. Download the installer from the repository's GitHub Releases. On Windows,
-   run `Tempo-Ride-Windows-Setup.exe` (x64). On macOS, open
-   `Tempo-Ride-macOS-arm64.dmg` for Apple silicon or `Tempo-Ride-macOS-x64.dmg`
-   for Intel, then drag TempoBuilder Ride to Applications. On Linux (x64), install
-   `Tempo-Ride-Linux.deb` using your package manager or use the AppImage
+   run `TempoBuilder-Windows-Setup.exe` (x64). On macOS, open
+   `TempoBuilder-macOS-arm64.dmg` for Apple silicon or `TempoBuilder-macOS-x64.dmg`
+   for Intel, then drag TempoBuilder to Applications. If an older **Tempo Ride** or
+   **TempoBuilder Ride** app is in Applications, quit it and move it to the Trash
+   first: both claim the same ride links. Settings and ride backups stay. On Linux (x64), install
+   `TempoBuilder-Linux.deb` using your package manager or use the AppImage
    instructions below.
-2. Open TempoBuilder Ride. Enter your TempoBuilder site URL, then select **Open TempoBuilder** to
-   remember that site and open it in the app.
-3. On the TempoBuilder website, open a scheduled indoor ride and choose the desktop
-   launch link. Approve the browser prompt to open TempoBuilder Ride. If TempoBuilder Ride
+2. Open TempoBuilder. Enter your TempoBuilder site URL, then select **Open TempoBuilder** to
+   remember that site and open its Home in the app. Sign in there once; the app keeps
+   its own sign-in, separate from your browser's.
+3. Use it like the website, or start from the website: on a bike workout choose
+   **Start workout → Open in the desktop app** and approve the browser prompt. If the app
    asks **Trust <origin>?**, check that it shows your TempoBuilder site before accepting.
+   If the app is signed in to another account, the ride says so and offers **Sign out**.
 4. Use the controls on the ride page to connect your trainer and sensors. Pick
    each device in the Bluetooth dialog and follow any pairing prompts.
 
 The Windows installer is unsigned. If SmartScreen appears for an installer you
 trust, select **More info** and **Run anyway** when available. The macOS build
 uses an ad hoc signature and has no Apple notarization. If Gatekeeper stops an
-app you trust, right-click **TempoBuilder Ride** in Finder and choose **Open** on macOS
+app you trust, right-click **TempoBuilder** in Finder and choose **Open** on macOS
 versions that offer the override there. On current macOS versions, attempt to
 open it, then choose **Open Anyway** in **System Settings → Privacy & Security**.
 See [Apple's Gatekeeper instructions](https://support.apple.com/en-us/102445).
@@ -31,18 +42,19 @@ See [Apple's Gatekeeper instructions](https://support.apple.com/en-us/102445).
 ### Linux AppImage
 
 From a repository checkout, run the install script with the downloaded file.
-The script also accepts a local build at `desktop/dist/Tempo-Ride-Linux.AppImage`
+The script also accepts a local build at `desktop/dist/TempoBuilder-Linux.AppImage`
 when you omit the argument.
 
 ```sh
-desktop/scripts/install-linux.sh ~/Downloads/Tempo-Ride-Linux.AppImage
+desktop/scripts/install-linux.sh ~/Downloads/TempoBuilder-Linux.AppImage
 xdg-mime query default x-scheme-handler/tempo-ride
 ```
 
-The installer copies the executable to `~/Applications/Tempo-Ride.AppImage`,
+The installer copies the executable to `~/Applications/TempoBuilder.AppImage`
+(and removes the `~/Applications/Tempo-Ride.AppImage` that older releases installed),
 adds the icon and launcher under `${XDG_DATA_HOME:-$HOME/.local/share}`, and
 registers `tempo-ride.desktop` for ride links. Linux Bluetooth requires BlueZ
-running with an enabled Bluetooth adapter. TempoBuilder Ride enables Chromium's Web
+running with an enabled Bluetooth adapter. The app enables Chromium's Web
 Bluetooth feature on Linux. The picker suggests device types from their names.
 
 ## Run from source
@@ -131,7 +143,7 @@ Riders browse YouTube in their own browser, signed in there. The ride page's
 **Open YouTube** button opens it, and `youtube.openBookmarkPage()` opens
 `/athlete/ride/send` on the page's own origin in the system browser, where the
 rider adds the **Send to TempoBuilder** bookmark. When no ride tab in that browser
-takes a sent video, the send window offers **Send to the TempoBuilder Ride app**,
+takes a sent video, the send window offers **Send to the desktop app**,
 which opens `tempo-ride://video?v=<id>&t=<seconds>`. The app checks the link and
 calls each `youtube.onVideo(callback)` listener on a trusted page with
 `{ url, startSec }`. Once a callback returns, the preload confirms it

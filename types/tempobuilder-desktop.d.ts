@@ -1,4 +1,4 @@
-/** Bridge exposed by the TempoBuilder Ride desktop app (Electron preload). Absent in browsers. */
+/** Bridge exposed by the TempoBuilder desktop app (Electron preload). Absent in browsers. */
 export type TempoBuilderDesktopRecording = { key: string; savedAt: string; json: string };
 
 export type TempoBuilderDesktopBridge = {

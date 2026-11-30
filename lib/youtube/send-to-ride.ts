@@ -98,7 +98,7 @@ export function sendToTempoBuilderBookmarklet(origin: string, key: string): stri
   return `javascript:${encodeURIComponent(body)}`;
 }
 
-/** Opens the TempoBuilder Ride app, which hands the video to its ride. */
+/** Opens the desktop app, which hands the video to its ride. */
 export function rideAppVideoLink(videoId: string, startSec: number): string {
   return `tempo-ride://video?v=${videoId}${startSec > 0 ? `&t=${startSec}` : ''}`;
 }

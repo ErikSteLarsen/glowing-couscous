@@ -30,7 +30,7 @@ function removeEverywhere(key: string) {
 const retiredLegacySessions = new Set<number>();
 
 /**
- * Writes the checkpoint to this browser and, inside TempoBuilder Ride desktop, to its disk store.
+ * Writes the checkpoint to this browser and, inside the desktop app, to its disk store.
  * Only call it for a session the server has confirmed belongs to `userId`; a legacy copy of it is then retired.
  */
 export function saveRideCheckpoint(userId: number, recording: RideRecording): void {

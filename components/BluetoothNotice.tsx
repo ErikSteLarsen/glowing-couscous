@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { Check, Copy } from 'lucide-react';
-import { GetTempoBuilderRideLink } from '@/components/RideAppLaunch';
+import { GetDesktopAppLink } from '@/components/RideAppLaunch';
 import { buttonFocusClassName } from '@/components/ui';
 import type { BluetoothBlocker } from '@/lib/ride/bluetooth-support';
 
@@ -17,13 +17,13 @@ export function BluetoothNotice({ blocker, className = '', live = true }: { bloc
   );
 }
 
-const APP_NAME = 'TempoBuilder Ride app';
+const APP_NAME = 'desktop app';
 
 /** Links the desktop app's name to its download page. */
 function FixText({ fix }: { fix: string }) {
   const at = fix.indexOf(APP_NAME);
   if (at < 0) return fix;
-  return <>{fix.slice(0, at)}<GetTempoBuilderRideLink>{APP_NAME}</GetTempoBuilderRideLink>{fix.slice(at + APP_NAME.length)}</>;
+  return <>{fix.slice(0, at)}<GetDesktopAppLink>{APP_NAME}</GetDesktopAppLink>{fix.slice(at + APP_NAME.length)}</>;
 }
 
 function CopyableFlag({ flag }: { flag: string }) {

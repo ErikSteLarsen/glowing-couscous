@@ -1,7 +1,8 @@
 const { parseWebUrl } = require('./urls.cjs')
 const { tempobuilderDefaultSite } = require('./package.json')
 
-const RIDE_PATH = '/athlete/ride'
+// The app is the website on the desktop, so it opens on the site's Home like a browser would.
+const HOME_PATH = '/'
 const DEFAULT_SITE = parseWebUrl(tempobuilderDefaultSite)?.origin
 
 const toOrigin = (value) => parseWebUrl(value)?.origin
@@ -26,9 +27,9 @@ function rememberSite(settings, origin) {
   return { ...settings, site: origin, origins }
 }
 
-/** Where a launch without a link goes: the saved site's ride home, or null for the start page. */
+/** Where a launch without a link goes: the saved site's Home, or null for the start page. */
 function launchTarget(settings) {
-  return settings.site ? new URL(RIDE_PATH, settings.site) : null
+  return settings.site ? new URL(HOME_PATH, settings.site) : null
 }
 
 /** The value the start page is prefilled with. */
@@ -36,4 +37,4 @@ function startPageSite({ settings, environmentOrigin, defaultSite = DEFAULT_SITE
   return settings.site ?? environmentOrigin ?? defaultSite ?? ''
 }
 
-module.exports = { DEFAULT_SITE, RIDE_PATH, launchTarget, parseSettings, rememberSite, startPageSite }
+module.exports = { DEFAULT_SITE, HOME_PATH, launchTarget, parseSettings, rememberSite, startPageSite }

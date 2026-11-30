@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { notFound, redirect } from 'next/navigation';
 import { ActionLink, EmptyState, PageShell, TopBar } from '@/components/ui';
+import { SignOutButton } from '@/components/SignOutButton';
 import { UnsavedRidesNotice } from '@/components/UnsavedRidesNotice';
 import { getCurrentUser } from '@/lib/auth-session';
 import { loginPathFor } from '@/lib/auth-callback';
@@ -32,11 +33,18 @@ export default async function AthleteRidePage({
 
   const [detail, account] = await Promise.all([athleteService.loadSessionDetail(user.id, parsedSessionId, { includeUnsaved: true }), accountService.getAccount(user.id)]);
   if (!detail) {
+    // A ride link can arrive from another browser or the desktop app, so name the account and offer to switch.
+    const back = resolveStartedBackTarget(from);
     return (
       <PageShell size="wide">
+        <TopBar back={back} title="Ride" />
         <div className="flex flex-col gap-6">
           <UnsavedRidesNotice userId={user.id} />
-          <EmptyState title="Can’t open this ride" description="This workout could not be loaded. It may have been removed from your Calendar." />
+          <EmptyState
+            title="Can’t open this ride"
+            description={<>This workout isn’t in the account you’re signed in to (<span className="text-[var(--text-secondary)]">{user.email}</span>), or it was removed. If you started it with another account, sign out and sign in with that one.</>}
+            action={<SignOutButton signedOutPath={loginPathFor(rideSessionPath(parsedSessionId, from))} />}
+          />
         </div>
       </PageShell>
     );

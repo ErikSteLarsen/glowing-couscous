@@ -48,7 +48,7 @@ const SAMPLE_MS = 3000;
  * smaller than 200 × 200. Nothing is drawn over the player. TempoBuilder starts playback only while the
  * ride runs (or Pause with ride is off), the tab is visible, the player is at least half on screen
  * and no dialog covers it; it pauses with the ride, under a dialog, when hidden and when scrolled away.
- * In the TempoBuilder Ride app the player is not controlled: the rider uses YouTube's own buttons.
+ * In the desktop app the player is not controlled: the rider uses YouTube's own buttons.
  */
 export function YouTubeWatch({
   video,
@@ -215,7 +215,7 @@ export function YouTubeWatch({
     };
   }, [video.id, video.title, errorCode, attempt, fits, mayPlay, controlled]);
 
-  // Playing, about to play, or paused only by TempoBuilder counts as watching. In the TempoBuilder Ride app the
+  // Playing, about to play, or paused only by TempoBuilder counts as watching. In the desktop app the
   // player's state is unknown, so an open video does.
   useEffect(() => {
     if (errorCode !== null || !fits) return;

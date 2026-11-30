@@ -14,8 +14,8 @@ function desktopEntry(appImagePath) {
   return [
     '[Desktop Entry]',
     'Type=Application',
-    'Name=TempoBuilder Ride',
-    'Comment=Desktop companion for TempoBuilder indoor bike workouts',
+    'Name=TempoBuilder',
+    'Comment=TempoBuilder on your desktop: plan, follow and ride your training',
     `Exec=${exec} %u`,
     'Icon=tempo-ride',
     'Terminal=false',
@@ -31,9 +31,10 @@ function run(command, args) {
 }
 
 /** When running as an AppImage, register (or re-point) the tempo-ride:// handler for this user. */
-async function registerAppImage({ appImagePath = process.env.APPIMAGE, iconPath, home = os.homedir(), runCommand = run } = {}) {
+async function registerAppImage({ appImagePath = process.env.APPIMAGE, iconPath, home = os.homedir(), dataHome = process.env.XDG_DATA_HOME || path.join(home, '.local', 'share'), runCommand = run } = {}) {
   if (!appImagePath) return false
-  const applications = path.join(home, '.local', 'share', 'applications')
+  // Same folder as scripts/install-linux.sh, so the two never leave competing launchers.
+  const applications = path.join(dataHome, 'applications')
   const desktopFile = path.join(applications, DESKTOP_NAME)
   const entry = desktopEntry(appImagePath)
   let current = null
@@ -44,7 +45,7 @@ async function registerAppImage({ appImagePath = process.env.APPIMAGE, iconPath,
   fs.writeFileSync(`${desktopFile}.tmp`, entry)
   fs.renameSync(`${desktopFile}.tmp`, desktopFile)
   if (iconPath && fs.existsSync(iconPath)) {
-    const icons = path.join(home, '.local', 'share', 'icons', 'hicolor', '512x512', 'apps')
+    const icons = path.join(dataHome, 'icons', 'hicolor', '512x512', 'apps')
     fs.mkdirSync(icons, { recursive: true })
     fs.copyFileSync(iconPath, path.join(icons, 'tempo-ride.png'))
   }

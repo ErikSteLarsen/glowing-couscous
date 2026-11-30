@@ -19,14 +19,14 @@ const PLAYABILITY_MESSAGES: Record<Exclude<YouTubeVideoLookup['playability'], 'p
   not_found: 'TempoBuilder couldn’t find this video. Check the link and try again.',
 };
 const NOT_CHECKED_MESSAGE = 'TempoBuilder can’t check this video without a YouTube API key, so it opens on YouTube.';
-const PLAYER_BLOCKED_MESSAGE = 'This version of TempoBuilder Ride can’t play videos, so it opens on YouTube.';
+const PLAYER_BLOCKED_MESSAGE = 'This version of the desktop app can’t play videos, so it opens on YouTube.';
 const NOT_A_VIDEO_MESSAGE = 'That isn’t a YouTube video link. Drag a video’s thumbnail or title, or copy its link.';
 const YOUTUBE_HOME = 'https://www.youtube.com/';
 
 /**
  * A named window of its own, so the ride tab stays visible beside it (a hidden tab would pause the
  * player and slow the ride screen) and pressing the button again returns to the same window. The
- * TempoBuilder Ride app opens it in the system browser instead.
+ * desktop app opens it in the system browser instead.
  */
 function openYouTubeWindow() {
   window.open(YOUTUBE_HOME, 'tempobuilder-youtube', 'popup,width=1100,height=800');

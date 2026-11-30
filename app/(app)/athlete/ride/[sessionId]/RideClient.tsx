@@ -378,7 +378,7 @@ export function RideClient({ userId, sessionId, sessionTitle, plan, plannedTss, 
   const active = status === 'running' || status === 'paused';
 
   // A YouTube video brought in from outside TempoBuilder (Send to TempoBuilder bookmark, a link sent to the
-  // TempoBuilder Ride app, a dropped or pasted link) turns on the YouTube view and waits there until the
+  // desktop app, a dropped or pasted link) turns on the YouTube view and waits there until the
   // view takes it. Desktop only: phones have no YouTube view.
   const [incomingVideo, setIncomingVideo] = useState<IncomingYouTubeVideo | null>(null);
   const incomingSeqRef = useRef(0);

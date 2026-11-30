@@ -31,7 +31,7 @@ test('each known case names the reason and the fix', () => {
   assert.deepEqual(diagnoseBluetooth(env(UA.linuxEdge))!.flags, ['edge://flags/#enable-web-bluetooth']);
 
   assert.match(diagnoseBluetooth(env(UA.linuxChrome, { secure: false, hasApi: true }))!.reason, /secure page/);
-  assert.match(diagnoseBluetooth(env(UA.winFirefox))!.fix!, /Chrome or Edge, or the TempoBuilder Ride app/);
+  assert.match(diagnoseBluetooth(env(UA.winFirefox))!.fix!, /Chrome or Edge, or the desktop app/);
   assert.equal(diagnoseBluetooth(env(UA.androidFirefox))!.fix, 'Use Chrome.');
   assert.match(diagnoseBluetooth(env(UA.macSafari))!.reason, /Safari/);
   assert.match(diagnoseBluetooth(env(UA.iphoneChrome))!.reason, /iPhone and iPad/);

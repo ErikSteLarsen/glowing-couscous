@@ -30,7 +30,11 @@ export default async function AthleteLivePage({
   if (!detail) {
     return (
       <PageShell size="wide">
-        <EmptyState title="Can’t open this workout" description="This workout could not be loaded." />
+        <TopBar back={resolveStartedBackTarget(from)} title="Block timer" />
+        <EmptyState
+          title="Can’t open this workout"
+          description={<>This workout isn’t in the account you’re signed in to (<span className="text-[var(--text-secondary)]">{user.email}</span>), or it was removed.</>}
+        />
       </PageShell>
     );
   }

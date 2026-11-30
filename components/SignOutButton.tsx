@@ -18,9 +18,11 @@ type SignOutButtonProps = {
   size?: 'default' | 'compact';
   /** `menu` renders as a sidebar row. */
   variant?: 'button' | 'menu';
+  /** Where to go after signing out; build it with `loginPathFor` so the next sign-in returns to the page. */
+  signedOutPath?: string;
 };
 
-export function SignOutButton({ tone = 'secondary', size = 'default', variant = 'button' }: SignOutButtonProps) {
+export function SignOutButton({ tone = 'secondary', size = 'default', variant = 'button', signedOutPath = '/login' }: SignOutButtonProps) {
   const [isSigningOut, setIsSigningOut] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
   const { data: session } = useSession();
@@ -33,7 +35,7 @@ export function SignOutButton({ tone = 'secondary', size = 'default', variant = 
       await signOut({ redirect: false });
       const userId = parseApplicationUserId(session?.user?.id);
       if (userId !== null) clearClientRecovery(userId);
-      loadSignedOutDocument('/login');
+      loadSignedOutDocument(signedOutPath);
     } catch {
       setIsSigningOut(false);
       setErrorMessage('Could not sign out. Try again.');

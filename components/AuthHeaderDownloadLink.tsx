@@ -2,13 +2,13 @@
 
 import Link from 'next/link';
 import { Download } from 'lucide-react';
-import { useInTempoBuilderRide } from '@/components/RideAppLaunch';
+import { useInDesktopApp } from '@/components/RideAppLaunch';
 import { ghostButtonClassName } from '@/components/ui';
 
-/** Points signed-out visitors at the desktop app; hidden inside TempoBuilder Ride itself. */
+/** Points signed-out visitors at the desktop app; hidden inside the desktop app itself. */
 export function AuthHeaderDownloadLink() {
-  const inTempoBuilderRide = useInTempoBuilderRide();
-  if (inTempoBuilderRide) return null;
+  const inDesktopApp = useInDesktopApp();
+  if (inDesktopApp) return null;
   return (
     <Link href="/download" className={ghostButtonClassName('compact')}>
       <Download aria-hidden="true" size={14} strokeWidth={1.7} />Desktop app

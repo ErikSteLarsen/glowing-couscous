@@ -4,6 +4,7 @@ import { useState, useTransition } from 'react';
 import { OVERVIEW_CARD_IDS, type OverviewCardId } from '@/lib/overview-preferences';
 import { Toggle } from '@/components/tempobuilder/Toggle';
 import Link from 'next/link';
+import { useInDesktopApp } from '@/components/RideAppLaunch';
 import { dangerTextClassName, successTextClassName, Surface, buttonFocusClassName, compactSecondaryButtonClassName, sectionHeadingClassName } from '@/components/ui';
 
 const personalOverviewCardIds = ['lastActivity', 'weekLoad', 'trend'] as const satisfies readonly OverviewCardId[];
@@ -108,16 +109,19 @@ export function SettingsClient({
 }
 
 export function DesktopAppSettings() {
+  const inDesktopApp = useInDesktopApp();
   return (
     <Surface>
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div className="min-w-0">
-          <h2 className={sectionHeadingClassName}>TempoBuilder Ride desktop app</h2>
+          <h2 className={sectionHeadingClassName}>TempoBuilder desktop app</h2>
           <p className="mt-1 text-[13px] leading-[1.5] text-[var(--text-secondary)]">
-            Ride indoor bike workouts with your Bluetooth trainer on Windows, macOS or Linux.
+            {inDesktopApp
+              ? 'You’re using it now. New versions are installed from the download page.'
+              : 'All of TempoBuilder in its own window, with your Bluetooth trainer, on Windows, macOS or Linux.'}
           </p>
         </div>
-        <Link href="/download" className={compactSecondaryButtonClassName}>Get the app</Link>
+        <Link href="/download" className={compactSecondaryButtonClassName}>{inDesktopApp ? 'Update the app' : 'Get the app'}</Link>
       </div>
     </Surface>
   );

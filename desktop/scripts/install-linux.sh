@@ -2,8 +2,8 @@
 set -euo pipefail
 
 desktop_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
-source_image=${1:-"$desktop_dir/dist/Tempo-Ride-Linux.AppImage"}
-app_image="$HOME/Applications/Tempo-Ride.AppImage"
+source_image=${1:-"$desktop_dir/dist/TempoBuilder-Linux.AppImage"}
+app_image="$HOME/Applications/TempoBuilder.AppImage"
 data_dir=${XDG_DATA_HOME:-"$HOME/.local/share"}
 applications="$data_dir/applications"
 icons="$data_dir/icons/hicolor/512x512/apps"
@@ -27,6 +27,11 @@ if [[ "$source_image" -ef "$app_image" ]]; then
 else
   install -m 0755 -- "$source_image" "$app_image"
 fi
+# Releases up to 0.3.0 installed here. Launching that copy would point tempo-ride:// links back at it.
+legacy_image="$HOME/Applications/Tempo-Ride.AppImage"
+if [[ -f "$legacy_image" ]] && ! [[ "$legacy_image" -ef "$app_image" ]]; then
+  rm -f -- "$legacy_image"
+fi
 install -m 0644 -- "$desktop_dir/build/icons/512x512.png" "$icons/tempo-ride.png"
 
 # Exec arguments use desktop string escaping, followed by quoted argument escaping.
@@ -39,8 +44,8 @@ fi
 cat > "$applications/tempo-ride.desktop" <<ENTRY
 [Desktop Entry]
 Type=Application
-Name=TempoBuilder Ride
-Comment=Desktop companion for TempoBuilder indoor bike workouts
+Name=TempoBuilder
+Comment=TempoBuilder on your desktop: plan, follow and ride your training
 Exec=$exec_field %u
 Icon=tempo-ride
 Terminal=false
