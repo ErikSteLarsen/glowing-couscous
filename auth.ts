@@ -36,7 +36,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         if (!user?.passwordHash) return null;
         const valid = await bcrypt.compare(password, user.passwordHash);
         if (!valid) return null;
-        return { id: String(user.id), email: user.email, name: user.name, role: user.role };
+        return { id: String(user.id), email: user.email, name: user.name, role: user.role, sessionVersion: user.sessionVersion };
       },
     }),
   ],
@@ -44,11 +44,16 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       async jwt({ token, user, trigger, account }) {
         if (user) {
           const userId = parseApplicationUserId(user.id);
-          if (userId === null) return token;
+          if (userId === null) return null;
+          // Keep the version read alongside the password hash. A reset during
+          // verification must invalidate this sign-in along with existing sessions.
+          const sessionVersion = account?.provider === 'credentials'
+            ? user.sessionVersion
+            : (await prisma.user.findUnique({ where: { id: userId }, select: { sessionVersion: true } }))?.sessionVersion;
+          if (sessionVersion === undefined) return null;
           token.userId = userId;
-          token.role = (user as { role?: string | null }).role ?? null;
-          const current = await prisma.user.findUnique({ where: { id: userId }, select: { sessionVersion: true } });
-          token.sessionVersion = current?.sessionVersion ?? 0;
+          token.role = user.role ?? null;
+          token.sessionVersion = sessionVersion;
           token.signInProvider = account?.provider;
           token.authenticatedAt = Date.now();
         }
@@ -58,22 +63,15 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
             where: { id: userId },
             select: { role: true, name: true, email: true, sessionVersion: true },
           });
-          if (!dbUser || dbUser.sessionVersion !== (token.sessionVersion ?? 0)) {
-            token.userId = undefined;
-            token.role = null;
-            token.sessionVersion = undefined;
-            token.name = undefined;
-            token.email = undefined;
-            return token;
-          }
+          if (!dbUser || dbUser.sessionVersion !== (token.sessionVersion ?? 0)) return null;
           if (trigger === 'update' || !token.role) {
             token.role = dbUser.role;
             token.name = dbUser.name;
             token.email = dbUser.email;
+          }
         }
-      }
-      return token;
+        return token;
+      },
+      session: authConfig.callbacks.session,
     },
-    session: authConfig.callbacks.session,
-  },
 });
