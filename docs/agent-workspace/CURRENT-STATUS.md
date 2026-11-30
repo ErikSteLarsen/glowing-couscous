@@ -7,6 +7,33 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
 
 ## Verification
 
+- Hardening pass (2026-11-30, branch `t3/hardening-integration`). Seven
+  parallel lanes fixed bugs without changing features. Security: credential
+  sessions bind to the password version read at sign-in; cross-site API
+  writes get 403 in `proxy.ts` (compared with the browser-addressed host);
+  auth, account-deletion and webhook bodies are size-limited before parsing;
+  HSTS, frame, nosniff, referrer and permissions headers; generic Strava
+  error messages. Data: multi-date saves are atomic, event edits guard races,
+  narrower Home and history queries, indexes on `Template.ownerId` and
+  `Session.templateId`. Strava: refresh-lease and webhook-receipt races,
+  private activities refused before streams, string `"false"`
+  deauthorization honored, 5 MiB uploads accepted. Ride: cancelled GATT
+  connections close, cadence clears after 3 s without crank data, recovery
+  copies survive storage failures, desktop pairing-dialog failures decline
+  (needs a desktop release). Domain: repeated-midnight day starts, swim fixed
+  pace shows `/100 m`, corrupt drafts skipped, training load uses the
+  athlete's day. Route IDs above 2^31-1 return 400. Not merged, pending a
+  product decision: refusing share links for completed sessions without a
+  planned baseline. Open: Strava webhook sender authentication, durable
+  sign-in throttling, coach request accept/reject race, duplicate weekly
+  plans, obsolete webhook receipts retrying, refresh error after a racing
+  reconnect, HRmax target rounding (`172–171 bpm`). Gates: typecheck, lint,
+  dead code, `pnpm test` (682 passed, 29 skipped), `pnpm test:db` (751
+  passed), `pnpm build` on local `tempo_dev`, and a Chromium smoke test at
+  390 and 1440 px (sign-up, sign-in/out, calendar workout and plan, Home,
+  ride, settings). An independent Sol review found no blockers; its findings
+  were fixed or listed above.
+
 - Desktop update reminders and OAuth (2026-11-30, branch
   `t3/desktop-updates-oauth`). Version 0.5.0 checks GitHub for a newer
   installer, offers per-system steps, and remembers a 24-hour deferral or
