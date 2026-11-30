@@ -3,6 +3,7 @@ import { authConfig } from '@/auth.config';
 import { NextResponse } from 'next/server';
 import { parseApplicationUserId } from '@/lib/auth-principal';
 import { loginPathFor } from '@/lib/auth-callback';
+import { isCrossOriginApiMutation } from '@/lib/auth-request';
 
 const { auth } = NextAuth(authConfig);
 
@@ -13,7 +14,12 @@ export default auth((req) => {
   const role = user?.role;
   const hasValidRole = role === 'COACH' || role === 'ATHLETE';
 
-  if (pathname.startsWith('/api/')) return NextResponse.next();
+  if (pathname.startsWith('/api/')) {
+    if (isCrossOriginApiMutation(req, req.nextUrl.origin)) {
+      return NextResponse.json({ error: 'Something went wrong. Reload the page and try again.' }, { status: 403 });
+    }
+    return NextResponse.next();
+  }
 
   if (!user || !hasValidUser) {
     if (pathname.startsWith('/coach') || pathname.startsWith('/athlete') || pathname === '/setup') {
