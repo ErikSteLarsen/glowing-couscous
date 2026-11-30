@@ -9,3 +9,5 @@ overrides:
   # deepmerge(); v8 breaking changes affect deepmergeInto and custom-merge typings.
   # Prisma 7's @prisma/config ships 8.0.2. Remove when Prisma is upgraded to 7.
   '@prisma/config>deepmerge-ts': 8.0.2
+  # GHSA-7589-6fvf-x4pw: Prisma 6.19.3 pins effect to 3.21.0.
+  '@prisma/config>effect': 3.22.1
