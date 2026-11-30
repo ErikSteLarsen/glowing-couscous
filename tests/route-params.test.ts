@@ -22,6 +22,9 @@ test('positive integer parser accepts canonical IDs and rejects malformed values
   assert.equal(parsePositiveInteger(Infinity), null);
   assert.equal(parsePositiveInteger(Number.MAX_SAFE_INTEGER + 1), null);
   assert.equal(parsePositiveInteger(null), null);
+  assert.equal(parsePositiveInteger('2147483647'), 2_147_483_647);
+  assert.equal(parsePositiveInteger('2147483648'), null);
+  assert.equal(parsePositiveInteger(2_147_483_648), null);
 });
 
 test('JSON object reader turns malformed and non-object bodies into a failed result', async () => {
