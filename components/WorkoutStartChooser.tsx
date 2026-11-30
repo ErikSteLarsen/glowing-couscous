@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import { Bike, Bluetooth, CalendarCheck, ChevronDown, ChevronRight, Monitor, Play, Timer, X, type LucideIcon } from 'lucide-react';
 import { Dialog, DialogBackdrop, DialogClose, DialogContent, DialogDescription, DialogTitle } from '@ui-sdk/react/dialog';
 import { BluetoothNotice } from '@/components/BluetoothNotice';
-import { getRideOs, GetTempoBuilderRideLink, RideAppInstallHelp, useRideAppLaunch } from '@/components/RideAppLaunch';
+import { getRideOs, GetDesktopAppLink, RideAppInstallHelp, useRideAppLaunch } from '@/components/RideAppLaunch';
 import { useCatalogRide } from '@/components/library/useCatalogRide';
 import {
   dangerTextClassName,
@@ -77,9 +77,9 @@ function StartControl({ workout, source, triggerClassName, triggerAriaLabel }: P
     app.reset();
     catalog.reset();
     const blocker = currentBluetoothBlocker();
-    const inTempoBuilderRide = window.tempoDesktop?.isDesktop === true;
-    setRuntime({ os: getRideOs(), webBluetooth: blocker === null, inTempoBuilderRide });
-    setBluetoothBlocker(workout.sport === 'BIKING' && !inTempoBuilderRide ? blocker ?? currentBluetoothCaution() : null);
+    const inDesktopApp = window.tempoDesktop?.isDesktop === true;
+    setRuntime({ os: getRideOs(), webBluetooth: blocker === null, inDesktopApp });
+    setBluetoothBlocker(workout.sport === 'BIKING' && !inDesktopApp ? blocker ?? currentBluetoothCaution() : null);
     setOpen(true);
   }
 
@@ -195,7 +195,7 @@ function StartControl({ workout, source, triggerClassName, triggerAriaLabel }: P
               {catalog.preparation.kind === 'error' ? (
                 <p role="alert" className={dangerTextClassName}>{catalog.preparation.message}</p>
               ) : null}
-              {app.state === 'opening' ? <p role="status" className="text-sm text-[var(--text-secondary)]">Opening TempoBuilder Ride…</p> : null}
+              {app.state === 'opening' ? <p role="status" className="text-sm text-[var(--text-secondary)]">Opening the desktop app…</p> : null}
               {app.state === 'attempted' && sessionId !== null ? (
                 <RideAppInstallHelp os={runtime.os} onRetry={() => openApp(sessionId)} />
               ) : null}
@@ -212,7 +212,7 @@ function StartControl({ workout, source, triggerClassName, triggerAriaLabel }: P
                         <Icon aria-hidden="true" size={16} strokeWidth={1.6} className="mt-0.5 text-[var(--text-muted)]" />
                         <span>
                           <span className="font-medium text-[var(--text)]">{option.label}.</span> {option.detail}
-                          {option.mode === 'app' ? <> <GetTempoBuilderRideLink /></> : null}
+                          {option.mode === 'app' ? <> <GetDesktopAppLink /></> : null}
                         </span>
                       </li>
                     );

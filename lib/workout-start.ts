@@ -1,7 +1,7 @@
 import type { RideOs } from './ride/launch.ts';
 
 export type WorkoutStartEligibility = { sport: string; status: string; hasSteps: boolean };
-export type WorkoutStartRuntime = { os: RideOs; webBluetooth: boolean; inTempoBuilderRide: boolean };
+export type WorkoutStartRuntime = { os: RideOs; webBluetooth: boolean; inDesktopApp: boolean };
 
 export type WorkoutStartMode = 'live' | 'ride' | 'app';
 
@@ -34,7 +34,7 @@ const blockTimer = {
 const openApp = {
   icon: 'desktop',
   mode: 'app',
-  label: 'Open in TempoBuilder Ride',
+  label: 'Open in the desktop app',
   hint: 'Desktop app for your trainer',
   detail: 'Connect your trainer and sensors in the desktop app.',
 } as const;
@@ -74,10 +74,10 @@ export function getWorkoutStartChoices(workout: WorkoutStartEligibility, runtime
   if (!canStartWorkout(workout)) return { recommended: null, others: [] };
   if (workout.sport !== 'BIKING') return { recommended: null, others: [blockTimer] };
 
-  if (runtime.inTempoBuilderRide) {
+  if (runtime.inDesktopApp) {
     return runtime.webBluetooth
-      ? recommend([{ ...browserRide, label: 'Ride in TempoBuilder Ride' }, blockTimer], 'Connect your trainer and sensors')
-      : recommend([{ ...withoutDevices, label: 'Ride in TempoBuilder Ride' }, blockTimer], 'Targets and time, no sensors');
+      ? recommend([{ ...browserRide, label: 'Ride with your trainer' }, blockTimer], 'Connect your trainer and sensors')
+      : recommend([withoutDevices, blockTimer], 'Targets and time, no sensors');
   }
 
   const desktop = runtime.os !== 'other';

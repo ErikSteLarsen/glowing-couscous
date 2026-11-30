@@ -15,7 +15,7 @@ export type BluetoothEnvironment = {
 /** One short reason and, when there is one, the fix. A flag is shown as copyable text: pages can't link to browser settings. */
 export type BluetoothBlocker = { reason: string; fix: string | null; flags: string[] };
 
-const APP_FIX = 'Use Chrome or Edge, or the TempoBuilder Ride app.';
+const APP_FIX = 'Use Chrome or Edge, or the desktop app.';
 
 /** The browser's name with its verb, and the scheme of its settings pages. Chromium-based browsers also open `chrome://`. */
 function linuxBrowser(userAgent: string, brands: string[]): { name: string; scheme: string } {
@@ -59,7 +59,7 @@ export function diagnoseBluetooth({ userAgent, secure, hasApi, brave, maxTouchPo
     const { name, scheme } = linuxBrowser(userAgent, brands);
     return {
       reason: `${name} Bluetooth off on Linux.`,
-      fix: 'Enable this setting and relaunch, or use the TempoBuilder Ride app.',
+      fix: 'Enable this setting and relaunch, or use the desktop app.',
       flags: [`${scheme}://flags/#enable-web-bluetooth`],
     };
   }

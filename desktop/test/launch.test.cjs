@@ -23,10 +23,10 @@ test('a deep-linked site becomes the last used site and stays trusted', () => {
   assert.deepEqual(rememberSite({ site: 'https://a.example', origins: [] }, 'https://a.example').origins, [])
 })
 
-test('a plain launch opens the saved site ride home, else the start page', () => {
+test('a plain launch opens the saved site Home, else the start page', () => {
   assert.equal(launchTarget({ origins: [] }), null)
   assert.equal(launchTarget({ site: 'https://tempobuilder.example', origins: [] }).href,
-    'https://tempobuilder.example/athlete/ride')
+    'https://tempobuilder.example/')
 })
 
 test('prefills the start page with saved site, then TEMPOBUILDER_URL, then the default', () => {

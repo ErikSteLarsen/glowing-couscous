@@ -30,7 +30,7 @@ const IMPORT_SOURCES = ['tcx-import', 'fit-import', 'gpx-import'];
 /** What each source tab holds, said once under the tabs. */
 const SOURCE_NOTES: Record<ActivitySourceGroup | 'all', string> = {
   all: 'Everything you’ve trained, newest first. Each card says where it came from.',
-  recorded: 'Rides recorded with TempoBuilder Ride and workouts you followed in the guided player.',
+  recorded: 'Rides recorded in TempoBuilder and workouts you followed in the guided player.',
   imported: 'Activity files you imported and activities from Strava.',
   manual: 'Activities you logged yourself and planned workouts you marked as done.',
 };

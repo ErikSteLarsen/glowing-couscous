@@ -149,7 +149,7 @@ const isHardBlock = (block: StravaPostBlock) => block.kind !== 'pause' && block.
 
 /**
  * Average power for each hard block as ridden. Uses the recorded laps when they line up one-to-one with
- * the plan (a TempoBuilder Ride recording without skips), otherwise the plan's timing when the ride lasted as
+ * the plan (a TempoBuilder ride recording without skips), otherwise the plan's timing when the ride lasted as
  * long as the plan. Returns null when neither is trustworthy, so the post never states a made-up number.
  */
 export function effortsFromRide(input: { points: ActivitySeriesPoint[]; durationSec: number; laps?: { startSec: number; endSec: number }[]; blocks: StravaPostBlock[] }): StravaPostEffort[] | null {

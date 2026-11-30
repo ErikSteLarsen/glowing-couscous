@@ -8,7 +8,7 @@ function ExternalTextLink({ href, children }: { href: string; children: string }
 
 const termsLink = <ExternalTextLink href="https://www.youtube.com/t/terms">YouTube Terms of Service</ExternalTextLink>;
 
-/** Unfolds in place: a page of its own would leave the ride in the TempoBuilder Ride app. */
+/** Unfolds in place: a page of its own would leave the ride in the desktop app. */
 function PrivacyNotice() {
   return (
     <details className="min-w-0 open:basis-full">

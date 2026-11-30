@@ -1,4 +1,4 @@
-/** Minimal Web Bluetooth surface used by TempoBuilder Ride (Chromium only). */
+/** Minimal Web Bluetooth surface used by the ride page (Chromium only). */
 declare global {
   type BluetoothServiceUUID = number | string;
   type BluetoothCharacteristicUUID = number | string;

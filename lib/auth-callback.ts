@@ -19,7 +19,7 @@ function sendCallbackPath(url: URL): string | null {
 
 /**
  * Local path to return to after sign-in, sign-up or setup. Share continuations,
- * ride pages and the Send to TempoBuilder window are allowed, so a TempoBuilder Ride deep link
+ * ride pages and the Send to TempoBuilder window are allowed, so a desktop app deep link
  * still opens its workout, and a sent video still reaches the ride, after the
  * visitor signs in. Anything else returns null.
  */

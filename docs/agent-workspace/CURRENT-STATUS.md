@@ -7,6 +7,39 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
 
 ## Verification
 
+- Desktop app renamed and made the website in a window (2026-11-30, branch
+  `t3/desktop-app`, not released). The desktop app is "TempoBuilder"
+  (installers `TempoBuilder-*`, version 0.4.0) and the website calls it "the
+  desktop app"; the `tempo-ride://` scheme, app ID, `Tempo Ride` data folder,
+  session partition and `tempo-ride.desktop` are unchanged. A plain launch and
+  the start page open the site's Home with the full navigation; Go → Back,
+  Forward and Home (browser keys, mouse buttons, macOS swipes) never return to
+  the local start page. The ride's "Can't open this ride" state, a dead end in
+  the chrome-less ride route, now has a Back link, names the signed-in email
+  and offers Sign out; `.page-back` stays in flow on full-bleed pages. Checked
+  in Electron 45 from source against local dev (signed-out link → sign-in →
+  ride, launch → Home, Start workout in the app, a link handed to the running
+  app landing on the error state) and in Chromium (chooser, app-not-opened
+  help, error state, download page). The packaged 0.4.0 AppImage opened Home;
+  Back/Forward/Home keys are unit-tested only. `pnpm test` (659), lint,
+  typecheck, dead code, build, desktop `node --test` (26) and
+  `pnpm dist:linux` passed. The site links to release `desktop-v0.4.0`, so the
+  tag must be published before this merges. Pre-release verification: a fresh
+  GPT 6.2 Sol review (no P0/P1; its P2/P3 findings fixed: sign-out keeps the
+  ride as callback, Back/Forward skip the start page in either direction,
+  AppImage registration honours `XDG_DATA_HOME`, update and Gatekeeper copy);
+  a sandboxed end-to-end run of the packaged AppImage (first run, sign-in,
+  site navigation, `xdg-open` tempo-ride:// hand-off, error path, Sign out and
+  return, page history, Connections) passed; a sandboxed 0.2.2 → 0.4.0 Linux
+  upgrade kept settings, sign-in, ride backups and the link handler; a browser
+  regression pass over every desktop-app page passed. The block timer's "Can't
+  open this workout" got the same back link and account line. Open risks: the
+  internal app name changed from "Tempo Ride", so on macOS (and Linux with a
+  keyring) the app may ask for one more sign-in after upgrading; macOS keeps
+  the old app until it is trashed; there is no auto-updater; Go-menu keys were
+  not exercised in a running app; Google sign-in and Strava linking don't work
+  inside the app (pre-existing).
+
 - Bluetooth notice and desktop picker (2026-11-30, branch
   `t3/bluetooth-notice`, not released). When Bluetooth can't work, the Start
   workout chooser and the ride's Connections dialog say why in one line and give

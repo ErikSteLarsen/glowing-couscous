@@ -101,7 +101,7 @@ function Way({ icon, title, children }: { icon: ReactNode; title: string; childr
 
 /**
  * The YouTube view before a video plays: open YouTube (the rider's own, signed-in site), then bring
- * a video back with the bookmark, a drag, or a pasted link. The TempoBuilder Ride app
+ * a video back with the bookmark, a drag, or a pasted link. The desktop app
  * opens YouTube in the rider's browser, where the bookmark sends the video to the app.
  */
 export function YouTubePick({
@@ -126,7 +126,7 @@ export function YouTubePick({
   /** TempoBuilder can check videos (a YouTube API key is set). null while unknown. */
   configured: boolean | null;
   desktopApp: boolean;
-  /** An older TempoBuilder Ride app, which blocks the player. */
+  /** An older desktop app, which blocks the player. */
   playerBlocked: boolean;
   recents: YouTubeVideoChoice[];
   notice: PickNotice | null;
@@ -174,7 +174,7 @@ export function YouTubePick({
 
           {playerBlocked ? (
             <p className={noticeBoxClassNames.info}>
-              This version of TempoBuilder Ride can’t play videos. Update the app, or ride in Chrome or Edge, to watch beside your stats.
+              This version of the desktop app can’t play videos. Update the app, or ride in Chrome or Edge, to watch beside your stats.
             </p>
           ) : configured === false ? (
             <p className={noticeBoxClassNames.info}>
@@ -198,7 +198,7 @@ export function YouTubePick({
               <Way icon={<Bookmark size={15} strokeWidth={1.7} />} title="Send it with a bookmark">
                 {desktopApp ? (
                   <>
-                    <p className="text-[13px] leading-snug text-[var(--text-secondary)]">Add it once in your browser. On any YouTube video, click it, then Send to the TempoBuilder Ride app.</p>
+                    <p className="text-[13px] leading-snug text-[var(--text-secondary)]">Add it once in your browser. On any YouTube video, click it, then Send to the desktop app.</p>
                     <button type="button" className={`${ghostButtonClassName('compact')} self-start`} onClick={onGetBookmark}>Get the bookmark</button>
                   </>
                 ) : (

@@ -5,7 +5,8 @@ const path = require('node:path')
 const { pathToFileURL } = require('node:url')
 const { wireBluetooth } = require('./bluetooth.cjs')
 const { openDesktopDialog } = require('./dialog.cjs')
-const { launchTarget, parseSettings, rememberSite, startPageSite } = require('./launch.cjs')
+const { HOME_PATH, launchTarget, parseSettings, rememberSite, startPageSite } = require('./launch.cjs')
+const { navigationKey } = require('./navigation-keys.cjs')
 const { createRecordingStore } = require('./recordings.cjs')
 const { SCHEME, isTrustedWebUrl, isYouTubeEmbedUrl, parseRideLink, parseVideoLink, parseWebUrl } = require('./urls.cjs')
 const { createVideoHandOff } = require('./video-hand-off.cjs')
@@ -78,6 +79,27 @@ function showStartPage(window, error = '') {
   window.loadFile(START_FILE).catch(() => {})
 }
 
+/**
+ * Back, Forward and Home act on the site like a browser's buttons. History traversal skips the
+ * navigation guard, so it moves to the nearest trusted page in that direction and passes over the local start page.
+ */
+function navigate(action) {
+  const contents = mainWindow?.webContents
+  if (!contents || !isTrusted(contents.getURL())) return
+  if (action === 'home') {
+    contents.loadURL(new URL(HOME_PATH, contents.getURL()).href).catch(() => {})
+    return
+  }
+  const history = contents.navigationHistory
+  const step = action === 'back' ? -1 : 1
+  for (let index = history.getActiveIndex() + step; index >= 0 && index < history.length(); index += step) {
+    if (isTrusted(history.getEntryAtIndex(index)?.url)) {
+      history.goToIndex(index)
+      return
+    }
+  }
+}
+
 function buildMenu() {
   const changeSite = {
     label: 'Change TempoBuilder site…',
@@ -89,6 +111,15 @@ function buildMenu() {
     { label: 'File', submenu: [changeSite, { type: 'separator' }, isMac ? { role: 'close' } : { role: 'quit' }] },
     { role: 'editMenu' },
     { role: 'viewMenu' },
+    {
+      label: 'Go',
+      submenu: [
+        // The window's before-input-event handles these keys; the menu only shows them.
+        { label: 'Back', accelerator: isMac ? 'Cmd+[' : 'Alt+Left', registerAccelerator: false, click: () => navigate('back') },
+        { label: 'Forward', accelerator: isMac ? 'Cmd+]' : 'Alt+Right', registerAccelerator: false, click: () => navigate('forward') },
+        { label: 'Home', accelerator: isMac ? 'Cmd+Shift+H' : 'Alt+Home', registerAccelerator: false, click: () => navigate('home') }
+      ]
+    },
     { role: 'windowMenu' }
   ]))
 }
@@ -153,7 +184,7 @@ function wireIpc(window) {
   function assertMainPage(event, isAllowed) {
     const frame = event.senderFrame
     if (!frame || frame !== contents.mainFrame || !isAllowed(frame.url)) {
-      throw new Error('TempoBuilder Ride denied access to this page.')
+      throw new Error('TempoBuilder denied access to this page.')
     }
   }
 
@@ -171,7 +202,7 @@ function wireIpc(window) {
     const url = parseWebUrl(value)
     if (!url) throw new Error('Enter a full TempoBuilder site URL starting with https:// or http://.')
 
-    openChosenSite(window, new URL('/athlete/ride', url.origin))
+    openChosenSite(window, new URL(HOME_PATH, url.origin))
   })
   ipc.handle('recording:save', (event, key, json) => {
     assertMainPage(event, isTrusted)
@@ -206,7 +237,7 @@ function showMainWindow() {
     const home = launchTarget(settings)
     const [width, height] = home ? RIDE_SIZE : START_SIZE
     const window = new BrowserWindow({
-      title: 'TempoBuilder Ride',
+      title: 'TempoBuilder',
       width,
       height,
       minWidth: 400,
@@ -230,6 +261,23 @@ function showMainWindow() {
     wireBluetooth(window, isTrusted)
     wireIpc(window)
 
+    // Browser keys work wherever focus is, including inside the ride page.
+    window.webContents.on('before-input-event', (event, input) => {
+      const action = navigationKey(input, process.platform)
+      if (!action) return
+      event.preventDefault()
+      navigate(action)
+    })
+    // Mouse back and forward buttons (Windows and Linux) and macOS three-finger swipes (when Trackpad allows them).
+    window.on('app-command', (_event, command) => {
+      if (command === 'browser-backward') navigate('back')
+      if (command === 'browser-forward') navigate('forward')
+    })
+    window.on('swipe', (_event, direction) => {
+      if (direction === 'right') navigate('back')
+      if (direction === 'left') navigate('forward')
+    })
+
     const blocker = powerSaveBlocker.start('prevent-display-sleep')
     window.on('closed', () => {
       powerSaveBlocker.stop(blocker)
@@ -239,7 +287,7 @@ function showMainWindow() {
     window.webContents.on('did-fail-load', (_event, code, _description, url, isMainFrame) => {
       const origin = parseWebUrl(url)?.origin
       if (!isMainFrame || code === ABORTED || !origin) return
-      showStartPage(window, `TempoBuilder Ride could not reach ${origin}. Check your connection and try again.`)
+      showStartPage(window, `TempoBuilder could not reach ${origin}. Check your connection and try again.`)
     })
     if (home) window.loadURL(home.href).catch(() => {})
     else window.loadFile(START_FILE).catch(() => {})
@@ -259,7 +307,7 @@ async function openLink(value) {
       dialog.showMessageBox(window, {
         type: 'info',
         message: 'No ride is open.',
-        detail: 'Start your ride in TempoBuilder Ride, then send the video again.'
+        detail: 'Start your ride in TempoBuilder, then send the video again.'
       }).catch(() => {})
     }
     return
@@ -269,7 +317,7 @@ async function openLink(value) {
   if (!url) {
     await dialog.showMessageBox(window, {
       type: 'warning',
-      message: 'TempoBuilder Ride could not open this link.',
+      message: 'TempoBuilder could not open this link.',
       detail: 'Open the ride again from the TempoBuilder website.'
     })
     return
@@ -292,7 +340,7 @@ function findLink(argv) {
 function start(startupLink) {
   function enqueueLink(link) {
     pendingLink = pendingLink.then(() => openLink(link)).catch((error) => {
-      dialog.showErrorBox('TempoBuilder Ride', error.message)
+      dialog.showErrorBox('TempoBuilder', error.message)
     })
   }
 
@@ -336,12 +384,12 @@ function start(startupLink) {
     if (startupLink) enqueueLink(startupLink)
     else showMainWindow()
   }).catch((error) => {
-    dialog.showErrorBox('TempoBuilder Ride', error.message)
+    dialog.showErrorBox('TempoBuilder', error.message)
     app.quit()
   })
 }
 
-app.setName('TempoBuilder Ride')
+app.setName('TempoBuilder')
 // Versions up to 0.3.0 were called Tempo Ride. Keep their folder so settings, sign-ins and ride backups carry over.
 app.setPath('userData', path.join(app.getPath('appData'), 'Tempo Ride'))
 if (isLinux) {

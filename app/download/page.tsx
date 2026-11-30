@@ -3,16 +3,16 @@ import { PageShell, TopBar } from '@/components/ui';
 import { RideDownloadPage } from '@/components/RideDownloadPage';
 
 export const metadata: Metadata = {
-  title: 'Download TempoBuilder Ride',
-  description: 'TempoBuilder Ride for Windows, macOS and Linux: indoor bike workouts with your Bluetooth trainer.',
+  title: 'Download the TempoBuilder desktop app',
+  description: 'TempoBuilder for Windows, macOS and Linux: the whole site in its own window, with your Bluetooth trainer.',
 };
 
 export default function DownloadPage() {
   return (
     <PageShell size="narrow">
       <TopBar
-        title="TempoBuilder Ride for desktop"
-        description="Ride your TempoBuilder workouts on an indoor bike, with trainer control, power, heart rate and cadence over Bluetooth."
+        title="TempoBuilder for desktop"
+        description="All of TempoBuilder in its own window, with trainer control, power, heart rate and cadence over Bluetooth on Windows, macOS and Linux."
       />
       <RideDownloadPage />
     </PageShell>

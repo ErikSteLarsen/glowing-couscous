@@ -59,7 +59,7 @@ function loadYouTubeIframeApi(): Promise<YouTubeNamespace> {
 
 /**
  * Controls the player in `iframe` (already in the page) with YouTube's IFrame Player API. Browsers
- * only: in the TempoBuilder Ride app its script would run next to the recording bridge.
+ * only: in the desktop app its script would run next to the recording bridge.
  */
 export function connectYouTubePlayer(iframe: HTMLIFrameElement, events: YouTubePlayerEvents): { destroy(): void } {
   let cancelled = false;

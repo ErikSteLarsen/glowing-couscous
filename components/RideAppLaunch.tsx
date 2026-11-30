@@ -27,17 +27,17 @@ export function useRideOs(): RideOs | null {
   return useSyncExternalStore(subscribeToNothing, getRideOs, () => null);
 }
 
-function isInTempoBuilderRide(): boolean {
+function isInDesktopApp(): boolean {
   return window.tempoDesktop?.isDesktop === true;
 }
 
-/** True inside the TempoBuilder Ride desktop app; false during server rendering. */
-export function useInTempoBuilderRide(): boolean {
-  return useSyncExternalStore(subscribeToNothing, isInTempoBuilderRide, () => false);
+/** True inside the TempoBuilder desktop app; false during server rendering. */
+export function useInDesktopApp(): boolean {
+  return useSyncExternalStore(subscribeToNothing, isInDesktopApp, () => false);
 }
 
 /** Link to the public download page; opens a new tab so an in-progress workout stays put. */
-export function GetTempoBuilderRideLink({ children = 'Get TempoBuilder Ride', className = 'text-[var(--brand)] underline-offset-4 hover:underline' }: { children?: ReactNode; className?: string }) {
+export function GetDesktopAppLink({ children = 'Get the desktop app', className = 'text-[var(--brand)] underline-offset-4 hover:underline' }: { children?: ReactNode; className?: string }) {
   return (
     <Link href="/download" target="_blank" rel="noopener" className={className}>
       {children}<span className="sr-only"> (opens in a new tab)</span>
@@ -116,9 +116,9 @@ export function RideAppInstallHelp({ os, onRetry }: { os: RideOs; onRetry: () =>
 
   return (
     <div className="space-y-3 border-t border-[var(--border)] pt-4 text-sm text-[var(--text-secondary)]">
-      <p role="status" className="font-medium text-[var(--text)]">TempoBuilder Ride may not have opened</p>
+      <p role="status" className="font-medium text-[var(--text)]">The desktop app may not have opened</p>
       <div className="flex flex-wrap gap-2">
-        <button type="button" className={compactSecondaryButtonClassName} onClick={onRetry}>Try opening TempoBuilder Ride again</button>
+        <button type="button" className={compactSecondaryButtonClassName} onClick={onRetry}>Try opening the desktop app again</button>
         {primary.map((download) => (
           <a key={download.id} href={download.url} className={compactSecondaryButtonClassName}>
             <Download aria-hidden="true" size={14} strokeWidth={1.7} />{download.label}
@@ -135,7 +135,7 @@ export function RideAppInstallHelp({ os, onRetry }: { os: RideOs; onRetry: () =>
             <li key={download.id}><a href={download.url} className="text-[var(--brand)] underline-offset-4 hover:underline">{download.label}</a></li>
           ))}
         </ul>
-        <p className="mt-2"><GetTempoBuilderRideLink>All downloads and install steps</GetTempoBuilderRideLink></p>
+        <p className="mt-2"><GetDesktopAppLink>All downloads and install steps</GetDesktopAppLink></p>
       </details>
     </div>
   );

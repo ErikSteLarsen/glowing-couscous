@@ -1,20 +1,20 @@
-/** Operating systems the TempoBuilder Ride desktop app ships installers for. */
+/** Operating systems the TempoBuilder desktop app ships installers for. */
 export type RideOs = 'windows' | 'macos' | 'linux' | 'other';
 
 export type RideDownload = { id: string; os: Exclude<RideOs, 'other'>; label: string; fileName: string; url: string };
 
-/** The released TempoBuilder Ride version the website links to. Must match `desktop/package.json` (a test enforces it). */
-export const RIDE_DESKTOP_VERSION = '0.3.0';
+/** The released TempoBuilder version the website links to. Must match `desktop/package.json` (a test enforces it). */
+export const RIDE_DESKTOP_VERSION = '0.4.0';
 
 /** Pinned to the release tag so the links never depend on which GitHub release is marked latest. */
 export const DEFAULT_RIDE_DOWNLOAD_BASE = `https://github.com/ErikSteLarsen/glowing-couscous/releases/download/desktop-v${RIDE_DESKTOP_VERSION}`;
 
 const DOWNLOADS: Array<Omit<RideDownload, 'url'>> = [
-  { id: 'windows', os: 'windows', label: 'Windows installer', fileName: 'Tempo-Ride-Windows-Setup.exe' },
-  { id: 'macos-arm64', os: 'macos', label: 'macOS (Apple silicon)', fileName: 'Tempo-Ride-macOS-arm64.dmg' },
-  { id: 'macos-x64', os: 'macos', label: 'macOS (Intel)', fileName: 'Tempo-Ride-macOS-x64.dmg' },
-  { id: 'linux-appimage', os: 'linux', label: 'Linux AppImage', fileName: 'Tempo-Ride-Linux.AppImage' },
-  { id: 'linux-deb', os: 'linux', label: 'Linux .deb (Debian, Ubuntu)', fileName: 'Tempo-Ride-Linux.deb' },
+  { id: 'windows', os: 'windows', label: 'Windows installer', fileName: 'TempoBuilder-Windows-Setup.exe' },
+  { id: 'macos-arm64', os: 'macos', label: 'macOS (Apple silicon)', fileName: 'TempoBuilder-macOS-arm64.dmg' },
+  { id: 'macos-x64', os: 'macos', label: 'macOS (Intel)', fileName: 'TempoBuilder-macOS-x64.dmg' },
+  { id: 'linux-appimage', os: 'linux', label: 'Linux AppImage', fileName: 'TempoBuilder-Linux.AppImage' },
+  { id: 'linux-deb', os: 'linux', label: 'Linux .deb (Debian, Ubuntu)', fileName: 'TempoBuilder-Linux.deb' },
 ];
 
 export type OsHints = { platform?: string | null; userAgent?: string | null; maxTouchPoints?: number };
@@ -70,21 +70,21 @@ export function rideInstallHints(os: RideOs): string[] {
     case 'windows':
       return [
         'Run the installer. If Windows warns about an unrecognized app, choose More info, then Run anyway.',
-        'After that, TempoBuilder can open TempoBuilder Ride for you.',
+        'After that, the website can open the desktop app for you.',
       ];
     case 'macos':
       return [
-        'Open the .dmg and drag TempoBuilder Ride to Applications.',
-        'The app isn’t signed yet. The first time, Control-click it in Applications, choose Open, then choose Open again.',
+        'Open the .dmg and drag TempoBuilder to Applications. If you have the older Tempo Ride or TempoBuilder Ride app, quit it and move it to the Trash first.',
+        'The app isn’t signed yet. If macOS won’t open it, go to System Settings → Privacy & Security and choose Open Anyway.',
       ];
     case 'linux':
       return [
-        'AppImage: move it to a folder you keep (for example ~/Applications), make it executable with chmod +x Tempo-Ride-Linux.AppImage, then open it once. After that, TempoBuilder can open it for you.',
-        'Or install the .deb with sudo apt install ./Tempo-Ride-Linux.deb.',
+        'AppImage: move it to a folder you keep (for example ~/Applications), make it executable with chmod +x TempoBuilder-Linux.AppImage, then open it once. After that, the website can open it for you. Delete the older Tempo Ride AppImage (Tempo-Ride-Linux.AppImage or Tempo-Ride.AppImage) so it can’t take over ride links.',
+        'Or install the .deb with sudo apt install ./TempoBuilder-Linux.deb.',
         'Allow Bluetooth access when asked. Your Linux user may need to be in the bluetooth group.',
       ];
     default:
-      return ['TempoBuilder Ride runs on Windows, macOS and Linux. On this device, ride in your browser instead.'];
+      return ['TempoBuilder runs on Windows, macOS and Linux. On this device, ride in your browser instead.'];
   }
 }
 
