@@ -33,3 +33,27 @@ test('cancels the active picker once and declines late scan updates during navig
   prompts[1].finish('trainer')
   assert.deepEqual(results.at(-1), ['next', 'trainer'])
 })
+
+test('rejects pairing if the dialog fails to open and accepts another pairing request', () => {
+  let requestPairing
+  const mainFrame = { url: 'https://tempobuilder.example/athlete/ride/42' }
+  const contents = Object.assign(new EventEmitter(), {
+    mainFrame,
+    session: { setBluetoothPairingHandler(handler) { requestPairing = handler } }
+  })
+  const window = Object.assign(new EventEmitter(), { webContents: contents, isDestroyed: () => false })
+  let finish
+  let prompts = 0
+  wireBluetooth(window, () => true, (_window, _state, onResult) => {
+    if (++prompts === 1) throw new Error('Could not create dialog')
+    finish = onResult
+    return { cancel: () => onResult('') }
+  })
+  const results = []
+  const pair = () => requestPairing({ frame: mainFrame, pairingKind: 'confirm' }, (result) => results.push(result))
+  pair()
+  assert.deepEqual(results, [{ confirmed: false }])
+  pair()
+  finish('confirm')
+  assert.deepEqual(results, [{ confirmed: false }, { confirmed: true }])
+})
