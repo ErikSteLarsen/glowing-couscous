@@ -1,5 +1,6 @@
 import { prisma } from './prisma.ts';
 import { parseActivityTelemetry } from './activity-metrics.ts';
+import { describeRideDistance } from './ride/distance-model.ts';
 import { parsePerformanceProfileJson } from './performance-profile.ts';
 import { buildWorkoutProfile, type WorkoutProfileBlock } from './workout-profile.ts';
 import type { WorkoutTarget, WorkoutTargetReference } from './workout-targets.ts';
@@ -33,6 +34,8 @@ export type StravaPostView = {
   hasSamples: boolean;
   access: StravaWriteAccess;
   draft: StravaPostDraft;
+  /** Rides recorded on a route: the distance and climbing the TCX carries, and how they were worked out. */
+  route: { distanceMeters: number; elevationGainMeters: number | null; label: string } | null;
 };
 
 export type StravaPostResult =
@@ -110,6 +113,14 @@ function tcxFor(activity: LoadedActivity, prepared: ReturnType<typeof prepare>) 
   };
 }
 
+function routeFor(activity: LoadedActivity, prepared: ReturnType<typeof prepare>): StravaPostView['route'] {
+  const model = prepared.telemetry?.distanceModel;
+  const distanceMeters = activity.distanceMeters ?? prepared.telemetry?.distanceMeters ?? null;
+  if (!model || distanceMeters === null || distanceMeters <= 0) return null;
+  const elevation = activity.elevationGainMeters ?? prepared.telemetry?.elevationGainMeters ?? null;
+  return { distanceMeters, elevationGainMeters: elevation === null ? null : Math.round(Number(elevation)), label: describeRideDistance(model) };
+}
+
 async function releaseClaim(activityId: number, data: { stravaPostUploadId?: string | null } = {}) {
   await prisma.activity.update({ where: { id: activityId }, data: { stravaPostStartedAt: null, ...data } });
 }
@@ -128,6 +139,7 @@ export const stravaPostService = {
       hasSamples: prepared.hasSamples,
       access,
       draft: prepared.draft,
+      route: routeFor(activity, prepared),
     };
   },
 

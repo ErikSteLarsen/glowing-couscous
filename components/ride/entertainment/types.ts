@@ -1,4 +1,14 @@
 import type { RideReading } from '@/lib/ride/recorder';
+import type { CourseId } from '@/lib/ride/virtual-course';
+
+/** Where the recorder has the rider on the route, as of its last recorded second. */
+export type RideCoursePosition = {
+  id: CourseId;
+  distanceM: number;
+  speedMps: number;
+  /** Wall-clock time (Date.now) of that second; null while paused or before the start. */
+  atMs: number | null;
+};
 
 /** What the active ride screen hands to an entertainment view. Updated about four times a second. */
 export type EntertainmentRide = {
@@ -24,6 +34,7 @@ export type EntertainmentRide = {
   blockCount: number;
   /** Intensity colour of the current block (CSS colour), for accents. */
   blockColor: string;
+  course: RideCoursePosition;
 };
 
 export type EntertainmentMode = 'youtube' | 'course';

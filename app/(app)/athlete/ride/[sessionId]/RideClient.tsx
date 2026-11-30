@@ -28,6 +28,7 @@ import {
   restoreRecording,
   resumeRecording,
   setBias,
+  setCourse,
   setErg,
   startRecording,
   summarizeLaps,
@@ -44,6 +45,9 @@ import { EntertainmentStage, type YouTubeInbox } from '@/components/ride/enterta
 import { EntertainmentMenu } from '@/components/ride/entertainment/EntertainmentMenu';
 import type { ActivityCheck, EntertainmentMode, EntertainmentRide, TrackActivity } from '@/components/ride/entertainment/types';
 import { useYouTubeInbox, type IncomingYouTubeVideo } from '@/components/ride/entertainment/youtube/use-youtube-inbox';
+import { RideSetupPicker } from '@/components/ride/RideSetupPicker';
+import { DEFAULT_COURSE_ID, isCourseId, type CourseId } from '@/lib/ride/virtual-course';
+import { describeRideDistance } from '@/lib/ride/distance-model';
 
 const CHECKPOINT_INTERVAL_MS = 5000;
 const SAMPLE_INTERVAL_MS = 250;
@@ -80,6 +84,18 @@ type EntertainmentSetting = 'off' | EntertainmentMode;
 type SentVideo = { videoId: string; startSec?: number };
 /** A change of view waiting for the rider's answer, with the video that asked for it, if any. */
 type PendingSwitch = { to: EntertainmentSetting; video?: SentVideo };
+
+const COURSE_KEY = 'tempo.ride.route';
+
+/** The route chosen last time, remembered per browser. */
+function readCourse(): CourseId {
+  try {
+    const value = typeof window === 'undefined' ? null : window.localStorage.getItem(COURSE_KEY);
+    return isCourseId(value) ? value : DEFAULT_COURSE_ID;
+  } catch {
+    return DEFAULT_COURSE_ID;
+  }
+}
 
 function readEntertainment(): EntertainmentSetting {
   try {
@@ -321,6 +337,13 @@ export function RideClient({ userId, sessionId, sessionTitle, plan, plannedTss, 
     if (entertainment !== 'off') lastModeRef.current = entertainment;
   }, [entertainment]);
   const [entertainmentMenuOpen, setEntertainmentMenuOpen] = useState(false);
+  // The setup screen renders on the server, so remembered choices show only after hydration.
+  const hydrated = useSyncExternalStore(subscribeNever, () => true, () => false);
+  const [courseChoice, setCourseChoice] = useState<CourseId>(readCourse);
+  const chooseCourse = useCallback((id: CourseId) => {
+    try { window.localStorage.setItem(COURSE_KEY, id); } catch { /* preference only */ }
+    setCourseChoice(id);
+  }, []);
 
   // Leaving a video that plays or a course under way asks first.
   const activityRef = useRef<ActivityCheck | null>(null);
@@ -493,8 +516,8 @@ export function RideClient({ userId, sessionId, sessionTitle, plan, plannedTss, 
 
   const start = useCallback(() => {
     lastCheckpointRef.current = Date.now();
-    commit(startRecording(recordingRef.current, plan, Date.now()), true);
-  }, [commit, plan]);
+    commit(startRecording(setCourse(recordingRef.current, courseChoice), plan, Date.now()), true);
+  }, [commit, plan, courseChoice]);
 
   const togglePause = useCallback(() => {
     const current = recordingRef.current;
@@ -842,8 +865,16 @@ export function RideClient({ userId, sessionId, sessionTitle, plan, plannedTss, 
           <Stat label="Max power" value={display(summary.maxPowerWatts)} unit="W" />
           <Stat label="Avg cadence" value={display(summary.averageCadenceRpm)} unit="rpm" />
           <Stat label="Distance" value={summary.distanceMeters > 0 ? formatDistance(summary.distanceMeters) : '--'} />
+          {summary.elevationGainMeters !== null ? <Stat label="Elevation" value={String(summary.elevationGainMeters)} unit="m" /> : null}
+          {summary.distanceModel && summary.distanceMeters > 0 && summary.timerSec > 0 ? <Stat label="Avg speed" value={((summary.distanceMeters / summary.timerSec) * 3.6).toFixed(1)} unit="km/h" /> : null}
           <Stat label="Elapsed" value={formatClock(summary.elapsedSec)} />
         </div>
+        {summary.distanceModel && summary.distanceMeters > 0 ? (
+          <p className="-mt-3 flex items-center gap-2 text-[13px] text-[var(--text-secondary)]">
+            <span aria-hidden="true" className="size-1.5 rounded-full bg-[var(--brand)]" />
+            {describeRideDistance(summary.distanceModel)}
+          </p>
+        ) : null}
 
         <section aria-label="Workout profile">
           <WorkoutProfileChart plan={plan} positionSec={null} buckets={buckets} domainSec={domainSec} heartRateMaxBpm={heartRateMaxBpm} className="h-52 sm:h-64" />
@@ -911,6 +942,15 @@ export function RideClient({ userId, sessionId, sessionTitle, plan, plannedTss, 
               <Stat label="FTP" value={display(plan.ftpWatts)} unit={plan.ftpWatts ? 'W' : undefined} />
               <Stat label={notPlanned ? 'TSS' : 'Planned TSS'} value={display(plannedTss)} />
             </div>
+            <div className="mt-6">
+              <RideSetupPicker
+                courseId={hydrated ? courseChoice : DEFAULT_COURSE_ID}
+                onCourse={chooseCourse}
+                screen={hydrated && !(isPhone && entertainment === 'youtube') ? entertainment : 'off'}
+                onScreen={setEntertainment}
+                allowVideo={!isPhone}
+              />
+            </div>
           </div>
           <div className="flex flex-col gap-3">
             <button type="button" className={`${primaryButtonClassName} min-h-11 gap-2`} onClick={start}>
@@ -918,6 +958,7 @@ export function RideClient({ userId, sessionId, sessionTitle, plan, plannedTss, 
               {anyDevice ? 'Start ride' : 'Start without devices'}
             </button>
             {connectionsRow}
+            <p className="max-w-xs text-[13px] text-[var(--text-secondary)]">Press V to switch between the data screen and your route or video.</p>
             <p className="max-w-xs text-[13px] text-[var(--text-secondary)]">
               {notPlanned ? 'Not in your plan. It’s added to your Calendar only when you finish and save the ride.' : 'In your plan. Saving the ride marks it as done.'}
             </p>
@@ -1040,6 +1081,12 @@ export function RideClient({ userId, sessionId, sessionTitle, plan, plannedTss, 
     blockNumber: currentStep ? stepIndex + 1 : null,
     blockCount: plan.steps.length,
     blockColor: intervalColor,
+    course: {
+      id: recording.course?.id ?? courseChoice,
+      distanceM: recording.distanceMeters,
+      speedMps: recording.course?.speedMps ?? recording.samples.at(-1)?.spd ?? 0,
+      atMs: status === 'running' ? recording.lastTickAtMs : null,
+    },
   };
   const entertainmentStage = entertainmentMode ? (
     <EntertainmentStage

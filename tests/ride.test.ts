@@ -206,7 +206,8 @@ test('summary computes power, heart rate, cadence, work and TSS', () => {
   assert.equal(summary.workKj, 12);
   assert.equal(summary.intensityFactor, 1);
   assert.equal(summary.tss, 2);
-  assert.equal(summary.distanceMeters, 600);
+  // Distance comes from 200 W through the bike model from a standing start, not the trainer's 10 m/s.
+  assert.ok(summary.distanceMeters > 400 && summary.distanceMeters < 520, String(summary.distanceMeters));
   assert.equal(normalizedPower([null, null]), null);
 });
 
@@ -226,7 +227,7 @@ test('import payload passes the activity import validator and downsamples long r
   assert.equal(payload.recorder, 'ride');
   assert.equal(validated.ok && validated.value.recorder, 'ride');
   assert.equal(validateActivityImport({ ...payload, recorder: 'garmin' }).ok, false);
-  const fromFile = validateActivityImport({ ...payload, recorder: undefined });
+  const fromFile = validateActivityImport({ ...payload, recorder: undefined, distanceModel: undefined });
   assert.equal(fromFile.ok && fromFile.value.recorder, undefined);
 
   const samples: RideSample[] = Array.from({ length: 45000 }, (_, t) => ({ t, p: t % 2 ? 100 : 200, hr: 150, cad: 90, spd: 9, d: t * 9, tgt: null }));
