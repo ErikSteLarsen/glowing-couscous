@@ -7,6 +7,14 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
 
 ## Verification
 
+- Strava post text (2026-11-30). The draft leads with hard efforts
+  (`4 × 4 min: 312, 305, 298, 301 W`), followed by `Avg 204 W, NP 235 W, TSS 72`
+  and `HR 139 avg, 168 max`. If the recorded efforts cannot be matched to the
+  plan, the draft shows planned durations without watts. Missing metrics are
+  omitted. The Strava tests cover max-only heart rate and check the exact
+  three-line draft in the multipart upload. `pnpm test` passed (659 passed,
+  24 skipped), as did `pnpm lint` and `pnpm build` on local disposable
+  PostgreSQL `tempo_acceptance`. Live Strava delivery remains unverified.
 - Desktop app renamed and made the website in a window (2026-11-30, branch
   `t3/desktop-app`, not released). The desktop app is "TempoBuilder"
   (installers `TempoBuilder-*`, version 0.4.0) and the website calls it "the
