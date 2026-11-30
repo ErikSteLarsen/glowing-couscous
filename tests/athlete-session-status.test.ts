@@ -471,3 +471,27 @@ test('training load keeps skipped sessions out of planned stress while listing t
   assert.equal(overview.sessions.find((session) => session.sessionId === 1)?.status, 'skipped');
   assert.equal(overview.sessions.find((session) => session.sessionId === 1)?.compliance, 'skipped');
 });
+
+test('training load places a completion on the athlete’s local day', async () => {
+  const overview = await createTrainingLoadService({
+    db: {
+      session: {
+        async findMany() {
+          return [{
+            id: 1,
+            date: new Date(2026, 5, 24, 7),
+            sport: 'RUNNING',
+            title: 'Late run',
+            status: 'planned',
+            adjusted: false,
+            coachBaselineJson: null,
+            blocks: [{ kind: 'work', zone: 2, durationSec: 1800, reps: null, skipped: false }],
+            activity: { completedAt: new Date('2026-06-24T23:30:00Z'), durationSec: 1800, tss: 30, compliancePct: null, metricsSource: 'manual', sourceTimezoneOffsetMinutes: null },
+          }];
+        },
+      },
+    } as never,
+  }).loadOverview(7, { now: new Date(2026, 5, 25, 12), timeZone: 'Europe/Oslo' });
+
+  assert.equal(overview.sessions[0]?.actualDay, '2026-06-25');
+});
