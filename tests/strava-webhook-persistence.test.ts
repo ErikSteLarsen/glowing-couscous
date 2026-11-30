@@ -75,41 +75,16 @@ test('Strava activity update and receipt commit together and redelivery preserve
       assert.equal(provider.mock.callCount() - beforePrivateCheck, 2);
       assert.equal(await db.activity.count({ where: { athleteId: athlete.id } }), 0);
     });
-  });
-});
 
-test('Strava deauthorization with the documented string payload removes the connection', { skip: disposableDatabaseSkip }, async (context) => {
-  const env = {
-    STRAVA_CLIENT_ID: 'test-client',
-    STRAVA_CLIENT_SECRET: 'test-secret',
-    STRAVA_TOKEN_ENCRYPTION_KEY: '35'.repeat(32),
-  };
-  for (const [key, value] of Object.entries(env)) {
-    const previous = process.env[key];
-    process.env[key] = value;
-    context.after(() => {
-      if (previous === undefined) delete process.env[key];
-      else process.env[key] = previous;
+    await context.test('deauthorization sent as the documented string removes the connection', async () => {
+      assert.equal(await db.stravaConnection.count({ where: { userId: athlete.id } }), 1);
+      const deauthorized = await stravaService.enqueueWebhookEvent({
+        ownerAthleteId: '99', objectId: '99', objectType: 'athlete', aspectType: 'update',
+        updates: { authorized: 'false' }, eventTime: Math.floor(Date.now() / 1000) + 60, subscriptionId: 1,
+      });
+      assert.ok(deauthorized);
+      await stravaService.processWebhookEvent(deauthorized);
+      assert.equal(await db.stravaConnection.count({ where: { userId: athlete.id } }), 0);
     });
-  }
-  context.mock.method(globalThis, 'fetch', async () => Response.json({
-    athlete: { id: 77 },
-    access_token: 'test-access',
-    refresh_token: 'test-refresh',
-    expires_at: Math.floor(Date.now() / 1000) + 7200,
-  }));
-
-  await withDisposableDatabase(async (db) => {
-    const athlete = await db.user.create({ data: { email: 'deauth@example.test', role: 'ATHLETE' } });
-    await stravaService.connectAccount(athlete.id, 'code', 'activity:read');
-    assert.equal(await db.stravaConnection.count(), 1);
-
-    const eventId = await stravaService.enqueueWebhookEvent({
-      ownerAthleteId: '77', objectId: '77', objectType: 'athlete', aspectType: 'update',
-      updates: { authorized: 'false' }, eventTime: Math.floor(Date.now() / 1000) + 60, subscriptionId: 1,
-    });
-    assert.ok(eventId);
-    await stravaService.processWebhookEvent(eventId);
-    assert.equal(await db.stravaConnection.count(), 0);
   });
 });
