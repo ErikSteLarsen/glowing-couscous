@@ -14,10 +14,18 @@ export function recoveryKey(draft: Pick<RecoveryDraft, 'userId' | 'surface' | 'r
 export function parseRecoveryDraft(raw: string | null, userId: number, surface: RecoveryDraft['surface'], now = Date.now()): RecoveryDraft | null {
   if (!raw || raw.length > DRAFT_MAX_BYTES) return null;
   try {
-    const value = JSON.parse(raw) as Partial<RecoveryDraft>;
+    const value: unknown = JSON.parse(raw);
+    if (!value || typeof value !== 'object') return null;
+    const { version, userId: storedUserId, surface: storedSurface, resource, writer, savedAt, baseline, payload } = value as Record<string, unknown>;
     const ttl = surface === 'live' ? 24 * 60 * 60 * 1000 : DRAFT_TTL_MS;
-    if (!value || value.version !== 1 || value.userId !== userId || value.surface !== surface || typeof value.resource !== 'string' || value.resource.length > 100 || typeof value.writer !== 'string' || !/^[a-zA-Z0-9-]{1,80}$/.test(value.writer) || typeof value.baseline !== 'string' || typeof value.payload !== 'string' || !Number.isFinite(value.savedAt) || value.savedAt! > now + 60_000 || now - value.savedAt! > ttl) return null;
-    return value as RecoveryDraft;
+    if (version !== 1 || storedUserId !== userId || storedSurface !== surface
+      || typeof resource !== 'string' || resource.length > 100
+      || typeof writer !== 'string' || !/^[a-zA-Z0-9-]{1,80}$/.test(writer)
+      || typeof baseline !== 'string' || typeof payload !== 'string'
+      || typeof savedAt !== 'number' || !Number.isFinite(savedAt) || savedAt > now + 60_000 || now - savedAt > ttl) return null;
+    // JSON permits lone surrogates, which cannot be encoded in a storage key.
+    encodeURIComponent(resource);
+    return { ...value, version, userId, surface, resource, writer, savedAt, baseline, payload };
   } catch { return null; }
 }
 

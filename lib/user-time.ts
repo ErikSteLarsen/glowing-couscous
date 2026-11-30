@@ -12,6 +12,7 @@ export const TIME_ZONE_COOKIE = 'tempo-tz';
 export const DEFAULT_TIME_ZONE = 'UTC';
 
 type DayKey = string;
+const DAY_MS = 86_400_000;
 
 const formatters = new Map<string, Intl.DateTimeFormat>();
 
@@ -93,14 +94,23 @@ export function hourInZone(timeZone: string, now: Date = new Date()): number {
 export function startOfDayInZone(day: DayKey, timeZone: string): Date {
   const parts = parseDayKey(day);
   const wallMidnight = Date.UTC(parts.year, parts.month - 1, parts.day);
-  // The offset can change between UTC midnight and local midnight; try both.
-  const candidates = [...new Set([
-    wallMidnight - zoneOffsetMs(wallMidnight, timeZone),
-    wallMidnight - zoneOffsetMs(wallMidnight - zoneOffsetMs(wallMidnight, timeZone), timeZone),
-  ])].sort((a, b) => a - b);
-  const onDay = candidates.find((candidate) => dayKeyInZone(new Date(candidate), timeZone) === day);
-  // Zones that skip midnight start the day at the end of the gap.
-  return new Date(onDay ?? candidates[candidates.length - 1]);
+  // Sample either side of local midnight so a repeated midnight has both candidates.
+  const before = wallMidnight - zoneOffsetMs(wallMidnight - DAY_MS, timeZone);
+  const after = wallMidnight - zoneOffsetMs(wallMidnight + DAY_MS, timeZone);
+  if (before === after) return new Date(before);
+
+  let earlier = Math.min(before, after);
+  let later = Math.max(before, after);
+  if (earlier + zoneOffsetMs(earlier, timeZone) === wallMidnight) return new Date(earlier);
+  if (later + zoneOffsetMs(later, timeZone) === wallMidnight) return new Date(later);
+
+  // Neither candidate is midnight in a gap. Find the first instant on or beyond the requested date.
+  while (later - earlier > 1) {
+    const middle = earlier + Math.floor((later - earlier) / 2);
+    if (dayKeyInZone(new Date(middle), timeZone) < day) earlier = middle;
+    else later = middle;
+  }
+  return new Date(later);
 }
 
 /** Last millisecond of the calendar day in the zone, as a UTC instant. */

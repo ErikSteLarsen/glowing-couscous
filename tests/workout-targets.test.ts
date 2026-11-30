@@ -51,6 +51,12 @@ test('missing values never resolve to zero and live profile updates refresh the 
   assert.equal(formatResolvedWorkoutTarget(target, normalizePerformanceProfile({ cycling: { ftpWatts: 300 } }), 'BIKING'), '264-276\u00A0W');
 });
 
+test('resolved fixed swim pace uses the same distance unit as the written target', () => {
+  const target: WorkoutTarget = { metric: 'pace', mode: 'absolute', reference: null, low: 100, high: 105 };
+  assert.equal(formatResolvedWorkoutTarget(target, null, 'SWIMMING'), '1:40-1:45\u00A0/100 m');
+  assert.equal(formatResolvedWorkoutTarget(target, null, 'RUNNING'), '1:40-1:45\u00A0/km');
+});
+
 test('new running and heart-rate presets resolve from private profile values', () => {
   const profile = normalizePerformanceProfile({
     heartRateMaxBpm: 195,

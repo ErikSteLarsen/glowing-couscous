@@ -8,6 +8,12 @@ export function powerTargetEndpoints(kind: TempoBlockKind, low: number, high: nu
   return { start: midpoint, end: midpoint };
 }
 
+/** Mean of x^n over a linear ramp from a to b. */
+export function rampPowerMean(a: number, b: number, n: number): number {
+  if (a === b) return a ** n;
+  return (b ** (n + 1) - a ** (n + 1)) / ((n + 1) * (b - a));
+}
+
 /** Integrates squared FTP fraction over a steady target or linear ramp. */
 export function powerStepTss(durationSec: number, start: number, end: number) {
   const meanSquare = (start ** 2 + start * end + end ** 2) / 3;

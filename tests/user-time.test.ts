@@ -52,3 +52,15 @@ test('a zone that skips midnight starts the day at the end of the gap', () => {
   assert.equal(dayKeyInZone(start, 'America/Santiago'), '2025-09-07');
   assert.equal(dayKeyInZone(new Date(start.getTime() - 1), 'America/Santiago'), '2025-09-06');
 });
+
+test('a repeated midnight uses the first occurrence for both adjoining day boundaries', () => {
+  const zone = 'Asia/Amman';
+  assert.equal(startOfDayInZone('2021-10-29', zone).toISOString(), '2021-10-28T21:00:00.000Z');
+  assert.equal(endOfDayInZone('2021-10-28', zone).toISOString(), '2021-10-28T20:59:59.999Z');
+});
+
+test('a skipped calendar date has an empty range at the next day boundary', () => {
+  const zone = 'Pacific/Apia';
+  assert.equal(startOfDayInZone('2011-12-30', zone).toISOString(), '2011-12-30T10:00:00.000Z');
+  assert.equal(endOfDayInZone('2011-12-30', zone).toISOString(), '2011-12-30T09:59:59.999Z');
+});

@@ -26,12 +26,13 @@ function notifyProgressChanged(key: string): void {
 }
 
 export function getExecutionProgress(key: string): string | null {
+  // A failed write can leave an older snapshot in readable storage.
+  const pending = fallbackProgress.get(key);
+  if (pending !== undefined) return pending;
   try {
-    const savedProgress = localStorage.getItem(key);
-    fallbackProgress.delete(key);
-    return savedProgress;
+    return localStorage.getItem(key);
   } catch {
-    return fallbackProgress.get(key) ?? null;
+    return null;
   }
 }
 
