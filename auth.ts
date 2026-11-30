@@ -36,40 +36,38 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         if (!user?.passwordHash) return null;
         const valid = await bcrypt.compare(password, user.passwordHash);
         if (!valid) return null;
-        return { id: String(user.id), email: user.email, name: user.name, role: user.role };
+        return { id: String(user.id), email: user.email, name: user.name, role: user.role, sessionVersion: user.sessionVersion };
       },
     }),
   ],
   callbacks: {
-      async jwt({ token, user, trigger, account }) {
-        if (user) {
-          const userId = parseApplicationUserId(user.id);
-          if (userId === null) return token;
-          token.userId = userId;
-          token.role = (user as { role?: string | null }).role ?? null;
-          const current = await prisma.user.findUnique({ where: { id: userId }, select: { sessionVersion: true } });
-          token.sessionVersion = current?.sessionVersion ?? 0;
-          token.signInProvider = account?.provider;
-          token.authenticatedAt = Date.now();
-        }
-        const userId = parseApplicationUserId(token.userId);
-        if (!user && userId !== null) {
-          const dbUser = await prisma.user.findUnique({
-            where: { id: userId },
-            select: { role: true, name: true, email: true, sessionVersion: true },
-          });
-          if (!dbUser || dbUser.sessionVersion !== (token.sessionVersion ?? 0)) {
-            token.userId = undefined;
-            token.role = null;
-            token.sessionVersion = undefined;
-            token.name = undefined;
-            token.email = undefined;
-            return token;
-          }
-          if (trigger === 'update' || !token.role) {
-            token.role = dbUser.role;
-            token.name = dbUser.name;
-            token.email = dbUser.email;
+    async jwt({ token, user, trigger, account }) {
+      if (user) {
+        const userId = parseApplicationUserId(user.id);
+        if (userId === null) return null;
+        // Keep the version read alongside the password hash. A reset during
+        // verification must invalidate this sign-in along with existing sessions.
+        const sessionVersion = account?.provider === 'credentials'
+          ? user.sessionVersion
+          : (await prisma.user.findUnique({ where: { id: userId }, select: { sessionVersion: true } }))?.sessionVersion;
+        if (sessionVersion === undefined) return null;
+        token.userId = userId;
+        token.role = user.role ?? null;
+        token.sessionVersion = sessionVersion;
+        token.signInProvider = account?.provider;
+        token.authenticatedAt = Date.now();
+      }
+      const userId = parseApplicationUserId(token.userId);
+      if (!user && userId !== null) {
+        const dbUser = await prisma.user.findUnique({
+          where: { id: userId },
+          select: { role: true, name: true, email: true, sessionVersion: true },
+        });
+        if (!dbUser || dbUser.sessionVersion !== (token.sessionVersion ?? 0)) return null;
+        if (trigger === 'update' || !token.role) {
+          token.role = dbUser.role;
+          token.name = dbUser.name;
+          token.email = dbUser.email;
         }
       }
       return token;

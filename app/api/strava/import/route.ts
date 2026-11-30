@@ -29,6 +29,6 @@ export async function POST(request: Request) {
       : NextResponse.json({ error: result.error }, { status: result.status });
   } catch (error) {
     const status = error instanceof StravaProviderError ? error.status : 502;
-    return NextResponse.json({ error: error instanceof Error ? error.message : 'Could not import this Strava activity. Try again.' }, { status });
+    return NextResponse.json({ error: error instanceof StravaProviderError ? error.message : 'Could not import this Strava activity. Try again.' }, { status });
   }
 }

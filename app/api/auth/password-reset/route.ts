@@ -2,6 +2,7 @@ import { after, NextRequest, NextResponse } from 'next/server';
 import { isJsonObject } from '@/lib/route-params';
 import { isPlausibleEmailAddress, normalizeEmailAddress } from '@/lib/email-address';
 import { passwordResetService } from '@/lib/password-reset-service';
+import { readLimitedJson } from '../../_request-body';
 
 const genericResponse = {
   ok: true,
@@ -9,12 +10,11 @@ const genericResponse = {
 };
 
 export async function POST(request: NextRequest) {
-  let body: unknown;
-  try {
-    body = await request.json();
-  } catch {
-    return NextResponse.json({ error: 'Something went wrong. Reload the page and try again.' }, { status: 400 });
+  const result = await readLimitedJson(request, 4096);
+  if (result.kind !== 'ok') {
+    return NextResponse.json({ error: 'Something went wrong. Reload the page and try again.' }, { status: result.kind === 'too-large' ? 413 : 400 });
   }
+  const { value: body } = result;
   if (!isJsonObject(body) || typeof body.email !== 'string') {
     return NextResponse.json({ error: 'Enter a valid email address' }, { status: 400 });
   }

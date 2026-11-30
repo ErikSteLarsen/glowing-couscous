@@ -12,6 +12,6 @@ export async function POST() {
     return NextResponse.json(result);
   } catch (error) {
     const status = error instanceof StravaProviderError ? error.status : 502;
-    return NextResponse.json({ error: error instanceof Error ? error.message : 'Could not check Strava. Try again.' }, { status });
+    return NextResponse.json({ error: error instanceof StravaProviderError ? error.message : 'Could not check Strava. Try again.' }, { status });
   }
 }
