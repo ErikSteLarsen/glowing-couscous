@@ -8,6 +8,10 @@ const pin = document.querySelector('#pin')
 const pinLabel = document.querySelector('label[for="pin"]')
 const cancel = document.querySelector('#cancel')
 const submit = document.querySelector('#submit')
+const steps = document.querySelector('#update-steps')
+const notes = document.querySelector('#notes')
+const skip = document.querySelector('#skip')
+const reopen = document.querySelector('#reopen')
 const deviceRows = new Map()
 const SLOW_SEARCH_MS = 12000
 let mode
@@ -35,6 +39,39 @@ function selectedDevice() {
 function updateSubmit() {
   submit.disabled = (mode === 'devices' && !selectedDevice()) ||
     (mode === 'providePin' && !pin.value.trim())
+}
+
+function showUpdate(state) {
+  title.textContent = `TempoBuilder ${state.version} is available`
+  status.textContent = `You have version ${state.currentVersion}. Your settings and ride backups carry over.`
+  const instructions = {
+    appimage: [
+      'Quit TempoBuilder.',
+      'Replace your current AppImage with the download at the same location and make it executable in your file manager.',
+      'Open the new AppImage.'
+    ],
+    deb: [
+      'Quit TempoBuilder.',
+      `Open the download in your software installer, or run sudo apt install ./${state.asset} from the download folder.`,
+      'Reopen TempoBuilder.'
+    ],
+    mac: [
+      'Quit TempoBuilder and move it from Applications to the Trash.',
+      'Open the download and drag TempoBuilder to Applications.',
+      'If macOS blocks the app, find Open Anyway under System Settings → Privacy & Security.'
+    ],
+    windows: [
+      'Quit TempoBuilder and run the installer. It will replace this version.',
+      'If SmartScreen appears, choose More info, then Run anyway if you trust the installer.'
+    ]
+  }[state.kind]
+  steps.replaceChildren(...[`Download ${state.asset}.`, ...instructions].map((instruction) => {
+    const item = document.createElement('li')
+    item.textContent = instruction
+    return item
+  }))
+  cancel.textContent = 'Remind me tomorrow'
+  submit.textContent = 'Download'
 }
 
 function deviceType(name) {
@@ -91,8 +128,23 @@ window.tempobuilderDialog.onUpdate((state) => {
   picker.hidden = mode !== 'devices'
   origin.hidden = mode !== 'trust'
   pin.hidden = pinLabel.hidden = mode !== 'providePin'
+  steps.hidden = notes.hidden = skip.hidden = mode !== 'update'
+  submit.hidden = mode === 'browser'
+  reopen.hidden = mode !== 'browser' || Boolean(state.expired)
+  cancel.textContent = 'Cancel'
 
-  if (mode === 'devices') {
+  if (mode === 'update') {
+    showUpdate(state)
+  } else if (mode === 'browser') {
+    title.textContent = state.expired ? 'Browser sign-in timed out' : 'Continue in your browser'
+    status.textContent = state.expired
+      ? `Close this dialog and start again with ${state.provider}.`
+      : `Continue with ${state.provider} in your browser. When prompted, open TempoBuilder to finish here.`
+    if (state.expired) {
+      cancel.textContent = 'Close'
+      cancel.focus()
+    }
+  } else if (mode === 'devices') {
     title.textContent = 'Connect a Bluetooth device'
     if (initial) {
       setTimeout(() => {
@@ -127,6 +179,9 @@ window.tempobuilderDialog.onUpdate((state) => {
 
 devices.addEventListener('change', updateSubmit)
 pin.addEventListener('input', updateSubmit)
+notes.addEventListener('click', () => window.tempobuilderDialog.action('notes'))
+skip.addEventListener('click', () => window.tempobuilderDialog.submit('skip'))
+reopen.addEventListener('click', () => window.tempobuilderDialog.action('open-browser'))
 cancel.addEventListener('click', () => window.tempobuilderDialog.submit(''))
 document.addEventListener('keydown', (event) => {
   if (event.key === 'Escape') window.tempobuilderDialog.submit('')
@@ -134,7 +189,7 @@ document.addEventListener('keydown', (event) => {
 document.querySelector('form').addEventListener('submit', (event) => {
   event.preventDefault()
   if (submit.disabled) return
-  const value = { devices: selectedDevice()?.value, providePin: pin.value }[mode] ?? 'confirm'
+  const value = { devices: selectedDevice()?.value, providePin: pin.value, update: 'download' }[mode] ?? 'confirm'
   window.tempobuilderDialog.submit(value)
 })
 

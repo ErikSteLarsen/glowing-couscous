@@ -1,9 +1,10 @@
 import { timingSafeEqual } from 'node:crypto';
 import { cookies } from 'next/headers';
-import { NextResponse } from 'next/server';
+import { NextRequest, NextResponse } from 'next/server';
 import { getCurrentUser, hasAppRole } from '@/lib/auth-session';
 import { stravaService, StravaConnectionConflictError } from '@/lib/strava-service';
 import { safeStravaReturnPath } from '@/lib/strava-post';
+import { desktopOAuthReturn, restoreDesktopCallback } from '@/lib/desktop-oauth';
 
 const STATE_COOKIE = 'tempobuilder_strava_oauth_state';
 const RETURN_COOKIE = 'tempobuilder_strava_return';
@@ -31,8 +32,13 @@ function matchesState(received: string, expected: string) {
   return left.length === right.length && timingSafeEqual(left, right);
 }
 
-export async function GET(request: Request) {
-  const url = new URL(request.url);
+export async function GET(request: NextRequest) {
+  const desktop = desktopOAuthReturn(request, 'strava');
+  if (desktop) return desktop;
+
+  const callback = restoreDesktopCallback(request, 'strava');
+  if (!callback) return redirectToImport(request, 'error:state');
+  const url = callback.nextUrl;
   const state = url.searchParams.get('state') ?? '';
   const code = url.searchParams.get('code') ?? '';
   const cookieStore = await cookies();

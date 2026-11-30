@@ -1,4 +1,5 @@
 const { parseWebUrl } = require('./urls.cjs')
+const { parseUpdateChoices } = require('./updates.cjs')
 const { tempobuilderDefaultSite } = require('./package.json')
 
 // The app is the website on the desktop, so it opens on the site's Home like a browser would.
@@ -7,7 +8,10 @@ const DEFAULT_SITE = parseWebUrl(tempobuilderDefaultSite)?.origin
 
 const toOrigin = (value) => parseWebUrl(value)?.origin
 
-/** Normalizes saved settings: `site` is the last opened origin, `origins` the trusted extras. */
+/**
+ * Normalizes saved settings: `site` is the last opened origin, `origins` the trusted extras, `update` the
+ * answers to the update reminder.
+ */
 function parseSettings(saved) {
   const site = toOrigin(saved?.site)
   return {
@@ -15,7 +19,8 @@ function parseSettings(saved) {
     origins: Array.isArray(saved?.origins) ? [...new Set(saved.origins.flatMap((value) => {
       const origin = toOrigin(value)
       return origin ? [origin] : []
-    }))] : []
+    }))] : [],
+    update: parseUpdateChoices(saved?.update)
   }
 }
 

@@ -6,6 +6,7 @@ if (process.isMainFrame && location.protocol === 'file:') {
       ipcRenderer.on('dialog:update', (_event, state) => listener(state))
     },
     ready: () => ipcRenderer.send('dialog:ready'),
-    submit: (value) => ipcRenderer.send('dialog:submit', value)
+    submit: (value) => ipcRenderer.send('dialog:submit', value),
+    action: (value) => ipcRenderer.send('dialog:action', value)
   })
 }

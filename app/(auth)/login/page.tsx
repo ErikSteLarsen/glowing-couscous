@@ -26,9 +26,14 @@ export default function LoginPage() {
 
   useEffect(() => {
     let active = true;
+    const oauthError = new URLSearchParams(window.location.search).get('error');
     getProviders()
       .then((providers) => {
-        if (active) setGoogleEnabled(Boolean(providers?.google));
+        if (!active) return;
+        setGoogleEnabled(Boolean(providers?.google));
+        if (oauthError === 'DesktopOAuthExpired' || oauthError === 'OAuthCallbackError') {
+          setError('Google sign-in did not finish. Choose Continue with Google to try again.');
+        }
       })
       .catch(() => undefined);
 

@@ -5,13 +5,16 @@ const { pathToFileURL } = require('node:url')
 const DIALOG_FILE = path.join(__dirname, 'ui', 'dialog.html')
 const DIALOG_URL = pathToFileURL(DIALOG_FILE).href
 
-function openDesktopDialog(parent, state, onResult) {
+const HEIGHTS = { devices: 470, update: 470, browser: 250 }
+
+/** Opens a modal app dialog. `onResult` gets the answer once; `onAction` gets actions that keep it open. */
+function openDesktopDialog(parent, state, onResult, onAction = () => {}) {
   const modal = new BrowserWindow({
     parent,
     modal: true,
     show: false,
     width: 440,
-    height: state.mode === 'devices' ? 470 : 320,
+    height: HEIGHTS[state.mode] ?? 320,
     // A fixed size lets tiling window managers such as Hyprland float the dialog instead of tiling it.
     resizable: false,
     minimizable: false,
@@ -53,6 +56,9 @@ function openDesktopDialog(parent, state, onResult) {
   })
   contents.ipc.on('dialog:submit', (event, value) => {
     if (isDialogPage(event) && typeof value === 'string') finish(value)
+  })
+  contents.ipc.on('dialog:action', (event, value) => {
+    if (isDialogPage(event) && typeof value === 'string' && !finished) onAction(value)
   })
   modal.once('closed', () => finish(''))
   modal.loadFile(DIALOG_FILE).catch(() => finish(''))
