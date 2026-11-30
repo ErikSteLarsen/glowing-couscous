@@ -131,6 +131,7 @@ async function getActiveAccessToken(connection: NonNullable<Awaited<ReturnType<t
     const claim = await prisma.stravaConnection.updateMany({
       where: {
         id: latest.id,
+        refreshTokenEncrypted: latest.refreshTokenEncrypted,
         expiresAt: { lte: refreshThreshold },
         OR: [{ refreshLockUntil: null }, { refreshLockUntil: { lte: now } }],
       },
@@ -147,6 +148,7 @@ async function getActiveAccessToken(connection: NonNullable<Awaited<ReturnType<t
       continue;
     }
 
+    const ownedClaim = { id: latest.id, refreshLockUntil: leaseUntil, refreshTokenEncrypted: latest.refreshTokenEncrypted };
     try {
       const previousRefresh = decryptToken(latest.refreshTokenEncrypted);
       const token = await postToken({ grant_type: 'refresh_token', refresh_token: previousRefresh });
@@ -154,8 +156,8 @@ async function getActiveAccessToken(connection: NonNullable<Awaited<ReturnType<t
       const refreshToken = asString(token.refresh_token);
       const expiresAt = asNumber(token.expires_at);
       if (!accessToken || !refreshToken || expiresAt === null) throw new Error('Strava didn’t respond as expected. Try again in a moment.');
-      await prisma.stravaConnection.update({
-        where: { id: latest.id },
+      const saved = await prisma.stravaConnection.updateMany({
+        where: ownedClaim,
         data: {
           accessTokenEncrypted: encryptToken(accessToken),
           refreshTokenEncrypted: encryptToken(refreshToken),
@@ -163,10 +165,10 @@ async function getActiveAccessToken(connection: NonNullable<Awaited<ReturnType<t
           refreshLockUntil: null,
         },
       });
-      return accessToken;
+      if (saved.count === 1) return accessToken;
     } catch (error) {
       await prisma.stravaConnection.updateMany({
-        where: { id: latest.id, refreshLockUntil: leaseUntil },
+        where: ownedClaim,
         data: { refreshLockUntil: null },
       });
       throw error;
@@ -396,6 +398,7 @@ export const stravaService = {
           accessTokenEncrypted: encryptToken(accessToken),
           refreshTokenEncrypted: encryptToken(refreshToken),
           expiresAt,
+          refreshLockUntil: null,
           scopes: acceptedScopes.join(' '),
           authorizedAt,
         },
@@ -429,6 +432,7 @@ export const stravaService = {
           accessTokenEncrypted: encryptToken(accessToken),
           refreshTokenEncrypted: encryptToken(refreshToken),
           expiresAt,
+          refreshLockUntil: null,
           scopes: acceptedScopes.join(' '),
           authorizedAt,
         },
