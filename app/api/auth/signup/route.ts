@@ -3,18 +3,14 @@ import bcrypt from 'bcryptjs';
 import { prisma } from '@/lib/prisma';
 import { isJsonObject } from '@/lib/route-params';
 import { isPlausibleEmailAddress, normalizeEmailAddress } from '@/lib/email-address';
+import { readLimitedJson } from '../../_request-body';
 
 export async function POST(req: NextRequest) {
-  let body: unknown;
-  try {
-    body = await req.json();
-  } catch {
-    return NextResponse.json({ error: 'Something went wrong. Reload the page and try again.' }, { status: 400 });
+  const body = await readLimitedJson(req, 16_384);
+  if (body.kind !== 'ok' || !isJsonObject(body.value)) {
+    return NextResponse.json({ error: 'Something went wrong. Reload the page and try again.' }, { status: body.kind === 'too-large' ? 413 : 400 });
   }
-  if (!isJsonObject(body)) {
-    return NextResponse.json({ error: 'Something went wrong. Reload the page and try again.' }, { status: 400 });
-  }
-  const { name, email, password } = body;
+  const { name, email, password } = body.value;
 
   if (typeof name !== 'string' || typeof email !== 'string' || typeof password !== 'string') {
     return NextResponse.json({ error: 'Something went wrong. Reload the page and try again.' }, { status: 400 });

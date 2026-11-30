@@ -63,6 +63,11 @@ test('TCX upload reader enforces actual streamed bytes without trusting Content-
     assert.equal(new TextDecoder().decode(validUpload.upload.bytes), tcx);
   }
 
+  const exactForm = new FormData();
+  exactForm.set('file', new Blob([new Uint8Array(MAX_TCX_BYTES)]), 'activity.tcx');
+  const exactUpload = await readTcxUpload(new Request('http://localhost/api/import', { method: 'POST', body: exactForm }));
+  assert.equal(exactUpload.ok && exactUpload.upload.bytes.byteLength, MAX_TCX_BYTES);
+
   const boundary = 'tcx-test-boundary';
   const body = `--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="activity.tcx"\r\nContent-Type: application/xml\r\n\r\n${'x'.repeat(MAX_TCX_BYTES + 1)}\r\n--${boundary}--\r\n`;
   const request = new Request('http://localhost/api/import', {
@@ -74,6 +79,12 @@ test('TCX upload reader enforces actual streamed bytes without trusting Content-
   const result = await readTcxUpload(request);
   assert.equal(result.ok, false);
   if (!result.ok) assert.match(result.error, /5 MB/);
+});
+
+test('TCX summary refuses duration overflow and nonfinite total distance', () => {
+  assert.equal(parseTcxActivity(tcx.replace('>2700<', '>2147483648<')).ok, false);
+  const overflowingDistance = tcx.replace('>8500.2<', '>1e308<').replace('</Lap>', '</Lap><Lap><DistanceMeters>1e308</DistanceMeters></Lap>');
+  assert.equal(parseTcxActivity(overflowingDistance).ok, false);
 });
 
 test('TCX import requires confirmation, scopes fingerprints per athlete, survives concurrent retry, and appears across history views', { skip: disposableDatabaseSkip }, async (t) => {

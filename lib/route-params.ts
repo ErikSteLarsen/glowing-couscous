@@ -1,11 +1,15 @@
+/** Largest value of a PostgreSQL `integer`, the type of every numeric record ID. */
+const MAX_RECORD_ID = 2_147_483_647;
+
+/** Parses a record ID; values the database can't store are rejected instead of failing the query. */
 export function parsePositiveInteger(value: unknown): number | null {
   if (typeof value === 'number') {
-    return Number.isSafeInteger(value) && value > 0 ? value : null;
+    return Number.isSafeInteger(value) && value > 0 && value <= MAX_RECORD_ID ? value : null;
   }
 
   if (typeof value !== 'string' || !/^[1-9]\d*$/.test(value)) return null;
   const parsed = Number(value);
-  return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : null;
+  return Number.isSafeInteger(parsed) && parsed > 0 && parsed <= MAX_RECORD_ID ? parsed : null;
 }
 
 export function isJsonObject(value: unknown): value is Record<string, unknown> {

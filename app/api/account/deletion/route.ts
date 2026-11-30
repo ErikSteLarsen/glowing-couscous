@@ -2,6 +2,8 @@ import { NextResponse } from 'next/server';
 import { auth } from '@/auth';
 import { parseSessionPrincipal } from '@/lib/auth-principal';
 import { accountDeletionService } from '@/lib/account-deletion-service';
+import { isJsonObject } from '@/lib/route-params';
+import { readLimitedJson } from '../../_request-body';
 
 const headers = { 'Cache-Control': 'no-store' };
 
@@ -18,11 +20,10 @@ export async function DELETE(request: Request) {
   const session = await auth();
   const user = parseSessionPrincipal(session?.user);
   if (!user || !Number.isSafeInteger(session?.user.sessionVersion)) return NextResponse.json({ error: 'Sign in again.' }, { status: 401, headers });
-  const text = await request.text();
-  if (text.length > 4096) return NextResponse.json({ error: 'That request is too large. Try again.' }, { status: 413, headers });
-  const body = (() => { try { return JSON.parse(text); } catch { return null; } })();
-  if (!body || typeof body !== 'object' || Array.isArray(body)) return NextResponse.json({ error: 'Something went wrong. Reload the page and try again.' }, { status: 400, headers });
-  const result = await accountDeletionService.deleteAccount(user.id, body, {
+  const body = await readLimitedJson(request, 4096);
+  if (body.kind === 'too-large') return NextResponse.json({ error: 'That request is too large. Try again.' }, { status: 413, headers });
+  if (body.kind !== 'ok' || !isJsonObject(body.value)) return NextResponse.json({ error: 'Something went wrong. Reload the page and try again.' }, { status: 400, headers });
+  const result = await accountDeletionService.deleteAccount(user.id, body.value, {
     sessionVersion: session!.user.sessionVersion!, signInProvider: session!.user.signInProvider, authenticatedAt: session!.user.authenticatedAt,
   });
   return NextResponse.json(result, { status: result.ok ? 200 : result.status, headers });

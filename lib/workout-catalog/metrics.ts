@@ -1,4 +1,4 @@
-import { powerStepTss, powerTargetEndpoints } from '../planned-power-load.ts';
+import { powerStepTss, powerTargetEndpoints, rampPowerMean } from '../planned-power-load.ts';
 import { deriveSessionMetrics } from '../session-math.ts';
 import type { TempoZone } from '../tempo-blocks.ts';
 import { ZONE_BANDS } from '../workout-zone-intensity.ts';
@@ -98,12 +98,6 @@ export function zoneForPct(pct: number): TempoZone {
 /** The single zone that guides a run or swim step. */
 export function catalogStepZone(step: Pick<CatalogStep, 'kind' | 'lowPct' | 'highPct'>): TempoZone {
   return step.kind === 'pause' ? 1 : zoneForPct((step.lowPct + step.highPct) / 2);
-}
-
-/** Mean of x^n over a linear ramp from a to b. */
-function rampPowerMean(a: number, b: number, n: number): number {
-  if (a === b) return a ** n;
-  return (b ** (n + 1) - a ** (n + 1)) / ((n + 1) * (b - a));
 }
 
 /** Seconds of a linear ramp that fall within [low, high). */

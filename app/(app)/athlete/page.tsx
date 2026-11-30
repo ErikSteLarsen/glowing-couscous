@@ -84,7 +84,7 @@ export default async function AthletePage() {
   const timeZone = await getRequestTimeZone();
   const [dashboard, load, account] = await Promise.all([
     athleteService.loadHomeDashboard(user.id, { timeZone }),
-    trainingLoadService.loadOverview(user.id, { now: fromDayKey(todayInZone(timeZone)) }),
+    trainingLoadService.loadOverview(user.id, { now: fromDayKey(todayInZone(timeZone)), timeZone }),
     accountService.getAccount(user.id),
   ]);
   if (!dashboard || !account) redirect('/login');

@@ -54,7 +54,10 @@ export function formatWorkoutTarget(target: WorkoutTarget, sport?: string): stri
 export function formatResolvedWorkoutTarget(target: WorkoutTarget, profile: PerformanceProfile | null | undefined, sport?: string): string | null {
   const resolved = resolveWorkoutTarget(target, profile, sport);
   if (!resolved) return null;
-  if (resolved.unit === 'pace') return `${formatPace(resolved.low)}${resolved.low === resolved.high ? '' : `-${formatPace(resolved.high)}`}${target.reference === 'css' ? '\u00A0/100 m' : '\u00A0/km'}`;
+  if (resolved.unit === 'pace') {
+    const distance = target.reference === 'css' || (target.mode === 'absolute' && sport === 'SWIMMING') ? '100 m' : 'km';
+    return `${formatPace(resolved.low)}${resolved.low === resolved.high ? '' : `-${formatPace(resolved.high)}`}\u00A0/${distance}`;
+  }
   return `${formatNumber(resolved.low)}${resolved.low === resolved.high ? '' : `-${formatNumber(resolved.high)}`}\u00A0${resolved.unit}`;
 }
 

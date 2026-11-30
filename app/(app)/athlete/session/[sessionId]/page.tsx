@@ -208,6 +208,7 @@ export default async function AthleteSessionPage({
         </p>
       </div>
       <ImportedActivityMeasurements
+        key={detail.session.importedActivityId}
         activityId={detail.session.importedActivityId}
         durationSec={detail.session.recordedDurationSec ?? detail.session.durationSec}
         sport={detail.session.sport}

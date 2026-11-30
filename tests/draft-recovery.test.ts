@@ -57,6 +57,16 @@ test('oversized or unavailable storage never overwrites an existing draft', () =
   assert.throws(() => saveRecoveryDraft(blocked, draft({ writer: 'new-tab' })));
 });
 
+test('a corrupt resource key does not hide other recoverable drafts', () => {
+  const store = storage();
+  const valid = draft({ resource: 'Workout 🚴' });
+  const corrupt = draft({ resource: '\ud800', writer: 'bad-tab' });
+  store.setItem(recoveryKey(draft({ writer: corrupt.writer })), JSON.stringify(corrupt));
+  store.setItem(recoveryKey(valid), JSON.stringify(valid));
+
+  assert.deepEqual(listRecoveryDrafts(store, 7, 'workout', now), [valid]);
+});
+
 test('profile recovery preserves unfinished pace/time input but rejects malformed objects', () => {
   const customizedZones = Object.fromEntries([1, 2, 3, 4, 5].map((zone) => [zone, true]));
   const paceDrafts = Object.fromEntries([1, 2, 3, 4, 5].map((zone) => [zone, { fastest: '4:', slowest: '' }]));

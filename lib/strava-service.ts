@@ -131,6 +131,7 @@ async function getActiveAccessToken(connection: NonNullable<Awaited<ReturnType<t
     const claim = await prisma.stravaConnection.updateMany({
       where: {
         id: latest.id,
+        refreshTokenEncrypted: latest.refreshTokenEncrypted,
         expiresAt: { lte: refreshThreshold },
         OR: [{ refreshLockUntil: null }, { refreshLockUntil: { lte: now } }],
       },
@@ -147,6 +148,7 @@ async function getActiveAccessToken(connection: NonNullable<Awaited<ReturnType<t
       continue;
     }
 
+    const ownedClaim = { id: latest.id, refreshLockUntil: leaseUntil, refreshTokenEncrypted: latest.refreshTokenEncrypted };
     try {
       const previousRefresh = decryptToken(latest.refreshTokenEncrypted);
       const token = await postToken({ grant_type: 'refresh_token', refresh_token: previousRefresh });
@@ -154,8 +156,8 @@ async function getActiveAccessToken(connection: NonNullable<Awaited<ReturnType<t
       const refreshToken = asString(token.refresh_token);
       const expiresAt = asNumber(token.expires_at);
       if (!accessToken || !refreshToken || expiresAt === null) throw new Error('Strava didn’t respond as expected. Try again in a moment.');
-      await prisma.stravaConnection.update({
-        where: { id: latest.id },
+      const saved = await prisma.stravaConnection.updateMany({
+        where: ownedClaim,
         data: {
           accessTokenEncrypted: encryptToken(accessToken),
           refreshTokenEncrypted: encryptToken(refreshToken),
@@ -163,10 +165,10 @@ async function getActiveAccessToken(connection: NonNullable<Awaited<ReturnType<t
           refreshLockUntil: null,
         },
       });
-      return accessToken;
+      if (saved.count === 1) return accessToken;
     } catch (error) {
       await prisma.stravaConnection.updateMany({
-        where: { id: latest.id, refreshLockUntil: leaseUntil },
+        where: ownedClaim,
         data: { refreshLockUntil: null },
       });
       throw error;
@@ -210,6 +212,7 @@ async function fetchDetailedForConnection(
   const activity = asRecord(await apiGet(token, `/activities/${stravaActivityId}`));
   const athlete = asRecord(activity.athlete);
   if (String(athlete.id ?? '') !== connection.athleteId) throw new StravaProviderError('This activity isn’t from your connected Strava account.', 404);
+  if (isPrivateActivity(activity)) throw new StravaProviderError('This Strava activity is no longer available. Choose Check Strava now, then try again.', 404);
   let streams: StravaStreams = {};
   try {
     const query = new URLSearchParams({ keys: STREAM_KEYS.join(','), key_by_type: 'true' });
@@ -234,14 +237,17 @@ async function detailsFromInbox(
   return { ...details, inboxFetchedAt: inboxItem.fetchedAt.toISOString() };
 }
 
-async function upsertInboxActivity(
-  connectionId: string,
+type WebhookClaim = { id: number; processingUntil: Date };
+
+async function writeInboxActivity(
+  connection: { id: string; userId: number },
   stravaActivityId: string,
-  activity: StravaRecord,
+  activity: StravaRecord | null,
+  event?: WebhookClaim & { aspectType: string },
 ) {
-  const summary = toStravaActivitySummary({ ...activity, id: stravaActivityId });
-  if (!summary.startedAt || summary.durationSec < 1) throw new Error('Strava sent an incomplete activity. Try again later.');
-  const data = {
+  const summary = activity && toStravaActivitySummary({ ...activity, id: stravaActivityId });
+  if (summary && (!summary.startedAt || summary.durationSec < 1)) throw new Error('Strava sent an incomplete activity. Try again later.');
+  const data = summary && {
     title: summary.title,
     sportType: summary.sportType,
     startedAt: new Date(summary.startedAt),
@@ -251,48 +257,29 @@ async function upsertInboxActivity(
     metadataJson: JSON.stringify(summary.metadata),
   };
   await prisma.$transaction(async (transaction) => {
+    const connectionId = connection.id;
     const lockedConnection = await transaction.$queryRaw<Array<{ id: string }>>`
       SELECT "id" FROM "StravaConnection" WHERE "id" = ${connectionId} FOR UPDATE
     `;
     if (lockedConnection.length === 0) return;
-    await transaction.stravaInboxActivity.upsert({
-      where: { connectionId_stravaActivityId: { connectionId, stravaActivityId } },
-      create: { connectionId, stravaActivityId, ...data },
-      update: { ...data, fetchedAt: new Date() },
-    });
-  });
-}
-
-async function deleteImportedStravaActivity(connection: { id: string; userId: number }, stravaActivityId: string) {
-  return prisma.$transaction(async (transaction) => {
-    const lockedConnection = await transaction.$queryRaw<Array<{ id: string }>>`
-      SELECT "id" FROM "StravaConnection" WHERE "id" = ${connection.id} FOR UPDATE
-    `;
-    if (lockedConnection.length === 0) return false;
-    const result = await activityImportService.deleteStravaActivityInTransaction(
-      transaction as unknown as ActivityImportTransaction,
-      connection.userId,
-      stravaActivityId,
-    );
-    return result.ok;
-  });
-}
-
-async function removeLocalStravaActivity(connection: { id: string; userId: number }, stravaActivityId: string) {
-  return prisma.$transaction(async (transaction) => {
-    const lockedConnection = await transaction.$queryRaw<Array<{ id: string }>>`
-      SELECT "id" FROM "StravaConnection" WHERE "id" = ${connection.id} FOR UPDATE
-    `;
-    if (lockedConnection.length === 0) return false;
-    await activityImportService.deleteStravaActivityInTransaction(
-      transaction as unknown as ActivityImportTransaction,
-      connection.userId,
-      stravaActivityId,
-    );
-    await transaction.stravaInboxActivity.deleteMany({
-      where: { connectionId: connection.id, stravaActivityId },
-    });
-    return true;
+    // Commit the receipt and its effects together so a retry cannot invalidate a fresh import.
+    if (event && !await markEventProcessed(event, transaction)) return;
+    if (!data || event?.aspectType === 'update') {
+      await activityImportService.deleteStravaActivityInTransaction(
+        transaction as unknown as ActivityImportTransaction,
+        connection.userId,
+        stravaActivityId,
+      );
+    }
+    if (data) {
+      await transaction.stravaInboxActivity.upsert({
+        where: { connectionId_stravaActivityId: { connectionId, stravaActivityId } },
+        create: { connectionId, stravaActivityId, ...data },
+        update: { ...data, fetchedAt: new Date() },
+      });
+    } else {
+      await transaction.stravaInboxActivity.deleteMany({ where: { connectionId, stravaActivityId } });
+    }
   });
 }
 
@@ -396,6 +383,7 @@ export const stravaService = {
           accessTokenEncrypted: encryptToken(accessToken),
           refreshTokenEncrypted: encryptToken(refreshToken),
           expiresAt,
+          refreshLockUntil: null,
           scopes: acceptedScopes.join(' '),
           authorizedAt,
         },
@@ -429,6 +417,7 @@ export const stravaService = {
           accessTokenEncrypted: encryptToken(accessToken),
           refreshTokenEncrypted: encryptToken(refreshToken),
           expiresAt,
+          refreshLockUntil: null,
           scopes: acceptedScopes.join(' '),
           authorizedAt,
         },
@@ -455,12 +444,12 @@ export const stravaService = {
     const privateActivities = activities.filter(({ activity }) => isPrivateActivity(activity));
     for (let index = 0; index < privateActivities.length; index += 10) {
       await Promise.all(privateActivities.slice(index, index + 10).map(async ({ id }) => {
-        await removeLocalStravaActivity(connection, id);
+        await writeInboxActivity(connection, id, null);
       }));
     }
     for (let index = 0; index < visibleActivities.length; index += 10) {
       await Promise.all(visibleActivities.slice(index, index + 10).map(({ id, activity }) =>
-        upsertInboxActivity(connection.id, id, activity),
+        writeInboxActivity(connection, id, activity),
       ));
     }
     return { synced: list.length };
@@ -515,65 +504,61 @@ export const stravaService = {
 
   async processWebhookEvent(eventId: number) {
     const now = new Date();
+    const processingUntil = new Date(now.getTime() + 120_000);
+    const ownedClaim = { id: eventId, status: 'processing', processingUntil };
     const claim = await prisma.stravaWebhookEvent.updateMany({
       where: { id: eventId, OR: [
         { status: 'pending', nextAttemptAt: { lte: now } },
         { status: 'processing', processingUntil: { lte: now } },
       ] },
-      data: { status: 'processing', processingUntil: new Date(now.getTime() + 120_000) },
+      data: { status: 'processing', processingUntil },
     });
     if (claim.count === 0) return;
-    const event = await prisma.stravaWebhookEvent.findUnique({ where: { id: eventId } });
-    if (!event || event.status === 'processed') return;
+    const event = await prisma.stravaWebhookEvent.findUnique({ where: ownedClaim });
+    if (!event) return;
     try {
       const connection = await prisma.stravaConnection.findUnique({ where: { athleteId: event.ownerAthleteId } });
       if (event.objectType === 'athlete') {
         const updates = parseMetadata(event.updatesJson);
-        if (updates.authorized === false) {
+        // Strava documents the string "false"; accept the boolean too.
+        if (updates.authorized === false || updates.authorized === 'false') {
           if (connection && connection.authorizedAt.getTime() > event.eventTime * 1000) {
-            await markEventProcessed(event.id);
+            await markEventProcessed(ownedClaim, prisma);
             return;
           }
           if (connection) await removeLocalConnectionData(connection);
           else await prisma.stravaWebhookEvent.deleteMany({ where: { ownerAthleteId: event.ownerAthleteId } });
           return;
         }
-        await markEventProcessed(event.id);
+        await markEventProcessed(ownedClaim, prisma);
         return;
       }
       if (!connection || event.objectType !== 'activity') {
-        await prisma.stravaWebhookEvent.delete({ where: { id: event.id } });
+        await prisma.stravaWebhookEvent.deleteMany({ where: ownedClaim });
         return;
       }
 
       const privateUpdate = parseMetadata(event.updatesJson).private;
       const isPrivate = privateUpdate === true || privateUpdate === 'true';
+      const activityEvent = { ...ownedClaim, aspectType: event.aspectType };
       if (event.aspectType === 'delete' || isPrivate) {
-        await removeLocalStravaActivity(connection, event.objectId);
+        await writeInboxActivity(connection, event.objectId, null, activityEvent);
       } else {
         const token = await getActiveAccessToken(connection);
         const detail = asRecord(await apiGet(token, `/activities/${event.objectId}`));
         const owner = asRecord(detail.athlete);
         if (String(owner.id ?? '') !== connection.athleteId) throw new StravaProviderError('Activity ownership did not match its connection.', 403);
-        if (isPrivateActivity(detail)) {
-          await removeLocalStravaActivity(connection, event.objectId);
-        } else {
-          await upsertInboxActivity(connection.id, event.objectId, detail);
-          if (event.aspectType === 'update') {
-            await deleteImportedStravaActivity(connection, event.objectId);
-          }
-        }
+        await writeInboxActivity(connection, event.objectId, isPrivateActivity(detail) ? null : detail, activityEvent);
       }
-      await markEventProcessed(event.id);
     } catch (error) {
-      await prisma.stravaWebhookEvent.update({
-        where: { id: event.id },
+      await prisma.stravaWebhookEvent.updateMany({
+        where: ownedClaim,
         data: {
           status: 'pending',
           processingUntil: null,
           nextAttemptAt: new Date(Date.now() + Math.min(3_600_000, 30_000 * 2 ** Math.min(event.attemptCount, 7))),
           attemptCount: { increment: 1 },
-          lastError: error instanceof Error ? error.message.slice(0, 300) : 'Strava event processing failed.',
+          lastError: error instanceof StravaProviderError ? error.message : 'Strava event processing failed.',
         },
       });
     }
@@ -658,11 +643,12 @@ async function removeLocalConnectionData(connection: { id: string; userId: numbe
   }, { timeout: 30_000 });
 }
 
-async function markEventProcessed(id: number) {
-  await prisma.stravaWebhookEvent.update({
-    where: { id },
+async function markEventProcessed({ id, processingUntil }: WebhookClaim, db: Pick<typeof prisma, 'stravaWebhookEvent'>) {
+  const result = await db.stravaWebhookEvent.updateMany({
+    where: { id, status: 'processing', processingUntil: { equals: processingUntil, gt: new Date() } },
     data: { status: 'processed', processedAt: new Date(), processingUntil: null, updatesJson: null, lastError: null },
   });
+  return result.count === 1;
 }
 
 function parseMetadata(value: string | null) {

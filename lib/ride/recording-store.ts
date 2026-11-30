@@ -27,25 +27,34 @@ function removeEverywhere(key: string) {
   window.tempoDesktop?.deleteRecording(key).catch(() => undefined);
 }
 
-const retiredLegacySessions = new Set<number>();
+const retiredDesktopLegacySessions = new Set<number>();
 
 /**
  * Writes the checkpoint to this browser and, inside the desktop app, to its disk store.
  * Only call it for a session the server has confirmed belongs to `userId`; a legacy copy of it is then retired.
  */
 export function saveRideCheckpoint(userId: number, recording: RideRecording): void {
+  const { sessionId } = recording;
   const json = serializeCheckpoint(recording, Date.now());
-  const key = rideStorageKey(userId, recording.sessionId);
+  const key = rideStorageKey(userId, sessionId);
+  const legacyKey = legacyRideStorageKey(sessionId);
   try {
     localStorage.setItem(key, json);
+    localStorage.removeItem(legacyKey);
   } catch {
-    // Storage can be full or blocked; the desktop copy and the in-memory ride remain.
+    // A full or blocked store keeps its legacy copy when the replacement write fails.
   }
-  window.tempoDesktop?.saveRecording(key, json).catch(() => undefined);
-  if (!retiredLegacySessions.has(recording.sessionId)) {
-    retiredLegacySessions.add(recording.sessionId);
-    removeEverywhere(legacyRideStorageKey(recording.sessionId));
-  }
+  const desktop = window.tempoDesktop;
+  if (!desktop) return;
+  void desktop.saveRecording(key, json).then(async () => {
+    if (retiredDesktopLegacySessions.has(sessionId)) return;
+    retiredDesktopLegacySessions.add(sessionId);
+    try {
+      await desktop.deleteRecording(legacyKey);
+    } catch {
+      retiredDesktopLegacySessions.delete(sessionId);
+    }
+  }).catch(() => undefined);
 }
 
 /** Removes the rider's copy and any legacy copy; only call it for a session confirmed to be the rider's. */

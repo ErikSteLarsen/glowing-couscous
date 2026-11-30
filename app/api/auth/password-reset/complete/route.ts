@@ -1,16 +1,16 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { isJsonObject } from '@/lib/route-params';
 import { passwordResetService } from '@/lib/password-reset-service';
+import { readLimitedJson } from '../../../_request-body';
 
 const invalidLinkMessage = 'This reset link doesn’t work or has expired. Request a new one to continue.';
 
 export async function POST(request: NextRequest) {
-  let body: unknown;
-  try {
-    body = await request.json();
-  } catch {
-    return NextResponse.json({ error: 'Something went wrong. Reload the page and try again.' }, { status: 400 });
+  const result = await readLimitedJson(request, 4096);
+  if (result.kind !== 'ok') {
+    return NextResponse.json({ error: 'Something went wrong. Reload the page and try again.' }, { status: result.kind === 'too-large' ? 413 : 400 });
   }
+  const { value: body } = result;
   if (!isJsonObject(body) || typeof body.token !== 'string' || typeof body.password !== 'string') {
     return NextResponse.json({ error: invalidLinkMessage }, { status: 400 });
   }

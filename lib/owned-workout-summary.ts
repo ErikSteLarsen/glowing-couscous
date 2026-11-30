@@ -1,4 +1,5 @@
 import type { PerformanceProfile } from './performance-profile.ts';
+import { rampPowerMean } from './planned-power-load.ts';
 import {
   createSessionEditorDraftFromPersisted,
   deriveSessionEditorMetrics,
@@ -49,11 +50,6 @@ export type OwnedWorkoutSummary = {
   /** Remaining paragraphs of the notes, for the detail page. */
   details: string[];
 };
-
-function rampPowerMean(a: number, b: number, n: number) {
-  if (a === b) return a ** n;
-  return (b ** (n + 1) - a ** (n + 1)) / ((n + 1) * (b - a));
-}
 
 export function splitWorkoutNotes(summary: string | null | undefined): { lead: string | null; details: string[] } {
   const paragraphs = (summary ?? '').split(/\n\s*\n/).map((paragraph) => paragraph.trim()).filter(Boolean);

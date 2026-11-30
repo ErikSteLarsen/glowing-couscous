@@ -2,15 +2,15 @@ import { createHash } from 'node:crypto';
 import { Prisma } from '@prisma/client';
 
 import { prisma } from './prisma.ts';
-import { createAthletePlannerService } from './athlete-planner-service.ts';
+import { athletePlannerService } from './athlete-planner-service.ts';
 import { parseCalendarDay } from './calendar-navigation.ts';
 import { workoutCatalog } from './workout-catalog/index.ts';
 import type { CatalogWorkout } from './workout-catalog/types.ts';
 import { findCatalogWorkout } from './workout-catalog/query.ts';
 import { catalogWorkoutToSessionInput } from './workout-catalog/session.ts';
 
-type PlannerPort = Pick<ReturnType<typeof createAthletePlannerService>, 'saveSession'>;
-type CatalogTransaction = Pick<Prisma.TransactionClient, 'session' | 'placementRequest' | '$executeRaw'>;
+type PlannerPort = Pick<typeof athletePlannerService, 'saveSession'>;
+type CatalogTransaction = Pick<Prisma.TransactionClient, 'plan' | 'session' | 'template' | 'placementRequest'>;
 type CatalogDatabase = Pick<typeof prisma, 'placementRequest'> & {
   $transaction<T>(run: (tx: CatalogTransaction) => Promise<T>): Promise<T>;
 };
@@ -66,7 +66,9 @@ function asRecord(input: unknown): Record<string, unknown> {
  */
 export function createWorkoutCatalogService({
   catalog = workoutCatalog,
-  plannerFor = (tx) => createAthletePlannerService({ db: tx as typeof prisma }),
+  plannerFor = (tx) => ({
+    saveSession: (athleteId, input, sessionId, lineage) => athletePlannerService.saveSession(athleteId, input, sessionId, lineage, tx),
+  }),
   db = prisma as unknown as CatalogDatabase,
 }: WorkoutCatalogDeps = {}) {
   function find(slug: string) {

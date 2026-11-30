@@ -5,6 +5,7 @@ import { parsePerformanceProfileJson } from './performance-profile.ts';
 import { deriveSessionEditorMetrics } from './session-editor.ts';
 import { deserializeSessionSnapshot } from './session-snapshot-service.ts';
 import { SKIPPED_SESSION_STATUS } from './athlete-session-status-service.ts';
+import { dayKeyInZone } from './user-time.ts';
 import {
   FITNESS_DAYS,
   addDayKeys,
@@ -25,6 +26,9 @@ import {
 } from './training-load.ts';
 
 type TrainingLoadDeps = { db?: typeof prisma };
+
+/** Sources whose completedAt is a calendar day stored at UTC noon, not an instant. */
+const MANUAL_DAY_SOURCES = new Set(['manual-unplanned', 'manual-paired']);
 
 export type SessionLoad = {
   sessionId: number;
@@ -102,7 +106,7 @@ export function createTrainingLoadService({ db = prisma }: TrainingLoadDeps = {}
      */
     async loadOverview(
       athleteId: number,
-      { now = new Date(), historyDays = 84, projectDays = 14 }: { now?: Date; historyDays?: number; projectDays?: number } = {},
+      { now = new Date(), historyDays = 84, projectDays = 14, timeZone }: { now?: Date; historyDays?: number; projectDays?: number; timeZone?: string } = {},
     ): Promise<TrainingLoadOverview> {
       const today = toDayKey(now);
       const from = addDayKeys(today, -historyDays);
@@ -152,7 +156,10 @@ export function createTrainingLoadService({ db = prisma }: TrainingLoadDeps = {}
             actualDay: record.activity
               ? ['tcx-import', 'fit-import', 'gpx-import'].includes(record.activity.metricsSource) && record.activity.sourceTimezoneOffsetMinutes !== null
                 ? toDayKeyAtOffset(record.activity.completedAt, record.activity.sourceTimezoneOffsetMinutes)
-                : toDayKey(record.activity.completedAt)
+                : MANUAL_DAY_SOURCES.has(record.activity.metricsSource)
+                  // Logged activities store the chosen calendar day at UTC noon.
+                  ? record.activity.completedAt.toISOString().slice(0, 10)
+                  : timeZone ? dayKeyInZone(record.activity.completedAt, timeZone) : toDayKey(record.activity.completedAt)
               : null,
             sport: record.sport,
             title: record.title,

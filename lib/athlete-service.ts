@@ -304,7 +304,11 @@ export function createAthleteService({ db = prisma, now = () => new Date() }: At
       const lookaheadEnd = endOfDay(addDays(today, 4));
       const athlete = await db.user.findUnique({
         where: { id: userId },
-        include: {
+        select: {
+          id: true,
+          name: true,
+          performanceProfileJson: true,
+          prefsJson: true,
           coach: {
             select: { id: true, name: true, email: true },
           },
@@ -319,15 +323,37 @@ export function createAthleteService({ db = prisma, now = () => new Date() }: At
               blocks: {
                 orderBy: { sortOrder: 'asc' },
               },
-              activity: true,
+              activity: {
+                select: {
+                  tss: true,
+                  durationSec: true,
+                  distanceMeters: true,
+                  rpe: true,
+                  notes: true,
+                  compliancePct: true,
+                  segmentsJson: true,
+                  metricsSource: true,
+                  zoneDistributionJson: true,
+                },
+              },
             },
             orderBy: { date: 'asc' },
           },
           activities: {
             orderBy: [{ completedAt: 'desc' }, { id: 'desc' }],
             take: 4,
-            include: {
-              session: true,
+            select: {
+              id: true,
+              sessionId: true,
+              completedAt: true,
+              durationSec: true,
+              tss: true,
+              metricsSource: true,
+              zoneDistributionJson: true,
+              importTitle: true,
+              rpe: true,
+              notes: true,
+              session: { select: { title: true, sport: true } },
             },
           },
           events: {
@@ -664,7 +690,25 @@ export function createAthleteService({ db = prisma, now = () => new Date() }: At
         const activities = await tx.activity.findMany({
           where: { id: { in: matches.map((match) => match.id) }, athleteId: userId },
           orderBy: [{ completedAt: 'desc' }, { id: 'desc' }],
-          include: { session: { select: { id: true, title: true, sport: true, coachBaselineJson: true, blocks: { orderBy: { sortOrder: 'asc' } } } } },
+          select: {
+            id: true,
+            sessionId: true,
+            importTitle: true,
+            importedSessionStatus: true,
+            completedAt: true,
+            startedAt: true,
+            sourceTimezoneOffsetMinutes: true,
+            durationSec: true,
+            distanceMeters: true,
+            tss: true,
+            compliancePct: true,
+            metricsSource: true,
+            recordedWith: true,
+            externalSource: true,
+            notes: true,
+            segmentsJson: true,
+            session: { select: { title: true, sport: true, coachBaselineJson: true, blocks: { orderBy: { sortOrder: 'asc' } } } },
+          },
         });
         return {
           athlete: {

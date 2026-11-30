@@ -3,7 +3,7 @@
 import { SessionRowText } from '@/components/tempobuilder/SessionRowText';
 import { SegmentedControl, SegmentedControlItem } from '@ui-sdk/react/segmented-control';
 
-import { useEffect, useRef, useState, useTransition } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, useTransition } from 'react';
 import { format } from 'date-fns';
 import { Ellipsis } from 'lucide-react';
 import Link from 'next/link';
@@ -53,7 +53,7 @@ export function StravaImportPanel({
     setConnection(initialConnection);
   }, [initialConnection]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!activeActivityId) return;
     const dialog = dialogRef.current;
     if (!dialog || dialog.open) return;
@@ -139,7 +139,7 @@ export function StravaImportPanel({
       setNotice(`${draft.title} was imported into TempoBuilder.`);
       setConnection((current) => ({ ...current, activities: current.activities.map((activity) => activity.id === activityId ? { ...activity, imported: true } : activity) }));
       router.refresh();
-      dialogRef.current?.close();
+      setActiveActivityId((current) => current === activityId ? null : current);
     } catch (reason) {
       setImportErrors((current) => ({
         ...current,
@@ -162,7 +162,7 @@ export function StravaImportPanel({
       if (!response.ok) throw new Error(result.error || 'Could not update this activity. Try again.');
       setConnection((current) => ({ ...current, activities: current.activities.map((activity) => activity.id === activityId ? { ...activity, dismissed: action === 'discard' } : activity) }));
       setNotice(action === 'discard' ? 'Hidden from your inbox. To bring it back or import it, switch to All activities.' : 'Back in Needs review.');
-      dialogRef.current?.close();
+      setActiveActivityId((current) => current === activityId ? null : current);
       router.refresh();
     } catch (reason) {
       setImportErrors((current) => ({ ...current, [activityId]: reason instanceof Error ? reason.message : 'Could not update this activity. Try again.' }));
@@ -264,9 +264,12 @@ export function StravaImportPanel({
         className={`${nativeDialogClassName} w-[min(48rem,calc(100%-2rem))] overflow-x-hidden border-[var(--border-strong)]`}
         aria-labelledby="strava-activity-details-title"
         aria-busy={Boolean(activeActivityId && loading[activeActivityId])}
-        onClose={() => setActiveActivityId(null)}
+        onCancel={(event) => {
+          event.preventDefault();
+          setActiveActivityId(null);
+        }}
         onClick={(event) => {
-          if (event.target === event.currentTarget) dialogRef.current?.close();
+          if (event.target === event.currentTarget) setActiveActivityId(null);
         }}
       >
         {activeActivity ? (
@@ -287,7 +290,7 @@ export function StravaImportPanel({
                   type="button"
                   className={`${secondaryButtonClassName} max-md:min-h-11`}
                   aria-label="Close activity details"
-                  onClick={() => dialogRef.current?.close()}
+                  onClick={() => setActiveActivityId(null)}
                 >
                   Close
                 </button>

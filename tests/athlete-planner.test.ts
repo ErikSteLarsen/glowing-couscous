@@ -142,6 +142,30 @@ test('athlete planner creates independent sessions for each selected date', asyn
   assert.equal(state.plans.length, 1);
 });
 
+test('a failed date leaves no sessions or weekly plans from a multi-date save', { skip: disposableDatabaseSkip }, async () => {
+  await withDisposableDatabase(async (db) => {
+    const athlete = await db.user.create({ data: { email: 'multi-date@example.test', role: 'ATHLETE' } });
+    const service = createAthletePlannerService({ db });
+    const input = {
+      dates: ['2026-08-24', '2026-08-31'],
+      sport: 'RUNNING',
+      title: 'Easy run',
+      blocks: sourceBlocks,
+    };
+    await db.$executeRaw`ALTER TABLE "Session" ADD CONSTRAINT "test_reject_second_date" CHECK ("date" <> TIMESTAMP '2026-08-31 00:00:00')`;
+
+    await assert.rejects(service.saveSession(athlete.id, input), /test_reject_second_date/);
+    assert.equal(await db.session.count({ where: { athleteId: athlete.id } }), 0);
+    assert.equal(await db.plan.count({ where: { athleteId: athlete.id } }), 0);
+
+    await db.$executeRaw`ALTER TABLE "Session" DROP CONSTRAINT "test_reject_second_date"`;
+    const result = await service.saveSession(athlete.id, input);
+    assert.ok(result.ok);
+    assert.equal(result.sessionIds.length, 2);
+    assert.equal(await db.session.count({ where: { athleteId: athlete.id } }), 2);
+  });
+});
+
 test('personal session saves copy block content without retaining source IDs or losing precision', async () => {
   const { service, state } = createPlacementHarness();
   const result = await service.saveSession(7, {

@@ -1,5 +1,5 @@
 import { format, isValid } from 'date-fns';
-import type { AthleteEvent } from '@prisma/client';
+import { Prisma, type AthleteEvent } from '@prisma/client';
 import { prisma } from './prisma.ts';
 import { getTcxCalendarDay } from './tcx-time.ts';
 import { DEFAULT_TIME_ZONE, todayInZone } from './user-time.ts';
@@ -8,6 +8,8 @@ const EVENT_SPORTS = ['RUNNING', 'BIKING', 'SWIMMING', 'TRIATHLON'] as const;
 const MAX_TITLE_LENGTH = 120;
 const MAX_NOTE_LENGTH = 500;
 const MAX_FINISH_SECONDS = 172_800;
+const FUTURE_MOVE_ERROR = 'An event with a result can’t be moved to a future date.';
+const FUTURE_RESULT_ERROR = 'You can add a result on or after the event date.';
 type EventDb = typeof prisma;
 type EventInput = { title?: unknown; sport?: unknown; eventDate?: unknown; targetFinishSec?: unknown };
 type ResultInput = { resultFinishSec?: unknown; resultNote?: unknown };
@@ -47,6 +49,20 @@ export function createAthleteEventService({ db = prisma, now = () => new Date() 
   async function ownedEvent(athleteId: number, eventId: number) {
     return db.athleteEvent.findFirst({ where: { id: eventId, athleteId } });
   }
+  async function writeOwnedEvent(
+    { where, data }: Pick<Prisma.AthleteEventUpdateArgs, 'where' | 'data'>,
+    conflictMessage: string,
+  ): Promise<EventError | EventSuccess<AthleteEvent>> {
+    try {
+      return { ok: true, value: await db.athleteEvent.update({ where, data }) };
+    } catch (error) {
+      if (!(error instanceof Prisma.PrismaClientKnownRequestError) || error.code !== 'P2025') throw error;
+      const event = await db.athleteEvent.findFirst({ where: { id: where.id, athleteId: where.athleteId }, select: { id: true } });
+      return event
+        ? { ok: false, status: 400, error: conflictMessage }
+        : { ok: false, status: 404, error: 'Event not found.' };
+    }
+  }
   return {
     async list(athleteId: number) {
       if (!await athleteExists(athleteId)) return null;
@@ -62,20 +78,25 @@ export function createAthleteEventService({ db = prisma, now = () => new Date() 
     async update(athleteId: number, eventId: number, input: EventInput, { timeZone = DEFAULT_TIME_ZONE }: { timeZone?: string } = {}): Promise<EventError | EventSuccess<AthleteEvent>> {
       const parsed = parseEvent(input);
       if ('error' in parsed) return { ok: false, status: 400, error: parsed.error };
-      const current = await ownedEvent(athleteId, eventId);
-      if (!current) return { ok: false, status: 404, error: 'Event not found.' };
-      if (current.resultFinishSec !== null && dateKey(parsed.value.eventDate) > todayInZone(timeZone, now())) return { ok: false, status: 400, error: 'An event with a result can’t be moved to a future date.' };
-      return { ok: true, value: await db.athleteEvent.update({ where: { id: current.id }, data: parsed.value }) };
+      const movingToFuture = dateKey(parsed.value.eventDate) > todayInZone(timeZone, now());
+      return writeOwnedEvent({
+        where: { id: eventId, athleteId, ...(movingToFuture ? { resultFinishSec: null } : {}) },
+        data: parsed.value,
+      }, FUTURE_MOVE_ERROR);
     },
     async recordResult(athleteId: number, eventId: number, input: ResultInput, { timeZone = DEFAULT_TIME_ZONE }: { timeZone?: string } = {}): Promise<EventError | EventSuccess<AthleteEvent>> {
       const current = await ownedEvent(athleteId, eventId);
       if (!current) return { ok: false, status: 404, error: 'Event not found.' };
-      if (dateKey(current.eventDate) > todayInZone(timeZone, now())) return { ok: false, status: 400, error: 'You can add a result on or after the event date.' };
+      const today = todayInZone(timeZone, now());
+      if (dateKey(current.eventDate) > today) return { ok: false, status: 400, error: FUTURE_RESULT_ERROR };
       const finish = parseFinishTime(input.resultFinishSec, false);
       if (!finish.ok) return { ok: false, status: 400, error: 'Result time must be between 1 second and 48 hours.' };
       if (input.resultNote !== null && input.resultNote !== undefined && (typeof input.resultNote !== 'string' || input.resultNote.length > MAX_NOTE_LENGTH)) return { ok: false, status: 400, error: `Result note must be ${MAX_NOTE_LENGTH} characters or fewer.` };
       const resultNote = typeof input.resultNote === 'string' && input.resultNote.trim() ? input.resultNote.trim() : null;
-      return { ok: true, value: await db.athleteEvent.update({ where: { id: current.id }, data: { resultFinishSec: finish.value, resultNote } }) };
+      return writeOwnedEvent({
+        where: { id: eventId, athleteId, eventDate: { lte: new Date(`${today}T23:59:59.999Z`) } },
+        data: { resultFinishSec: finish.value, resultNote },
+      }, FUTURE_RESULT_ERROR);
     },
     async searchActivities(athleteId: number, eventId: number, query: unknown, page: number) {
       const current = await ownedEvent(athleteId, eventId);
