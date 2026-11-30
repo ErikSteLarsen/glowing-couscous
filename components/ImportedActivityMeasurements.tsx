@@ -14,17 +14,17 @@ export function ImportedActivityMeasurements({ activityId, durationSec, sport }:
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    let active = true;
-    fetch(`/api/activity-imports/${activityId}`)
+    const controller = new AbortController();
+    fetch(`/api/activity-imports/${activityId}`, { signal: controller.signal })
       .then(async (response) => {
         const result = await response.json() as { error?: string; telemetry?: Telemetry };
         if (!response.ok || !result.telemetry) throw new Error(result.error || 'Could not load the recorded data.');
         return result.telemetry;
       })
-      .then((result) => { if (active) setTelemetry(result); })
-      .catch((reason: unknown) => { if (active) setError(reason instanceof Error ? reason.message : 'Could not load the recorded data.'); })
-      .finally(() => { if (active) setLoading(false); });
-    return () => { active = false; };
+      .then((result) => { if (!controller.signal.aborted) setTelemetry(result); })
+      .catch((reason: unknown) => { if (!controller.signal.aborted) setError(reason instanceof Error ? reason.message : 'Could not load the recorded data.'); })
+      .finally(() => { if (!controller.signal.aborted) setLoading(false); });
+    return () => controller.abort();
   }, [activityId]);
 
   if (loading) return <p role="status" className="text-[13px] text-[var(--text-secondary)]">Loading recorded data…</p>;
@@ -33,7 +33,7 @@ export function ImportedActivityMeasurements({ activityId, durationSec, sport }:
 
   return (
     <div className="space-y-5">
-      <ImportedWorkoutAnalysis key={activityId} activityId={activityId} />
+      <ImportedWorkoutAnalysis activityId={activityId} />
       <div className="flex flex-wrap gap-x-6 gap-y-2 text-[13px] text-[var(--text-secondary)]">
         {telemetry.distanceMeters !== null ? <span>Distance {(telemetry.distanceMeters / 1000).toFixed(2)}&nbsp;km</span> : null}
         {telemetry.elevationGainMeters !== null ? <span>Elevation gain {Math.round(telemetry.elevationGainMeters)}&nbsp;m</span> : null}
