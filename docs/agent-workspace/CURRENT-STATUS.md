@@ -7,6 +7,11 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
 
 ## Verification
 
+- Equal-height Home week cards (2026-12-01, branch `t3/equal-height-week-cards`).
+  Day cards in a row now stretch to the tallest card and pin Add to the bottom,
+  so past rest days without Add line up. Checked as Mara (local dev DB) at 1440,
+  1024 and 390 px, including a simulated three-workout day; the phone day picker
+  is unchanged. `pnpm lint`, `pnpm test` (611 pass, 0 fail) and `pnpm build` passed.
 - Friends readiness (2026-12-01, branch `t3/friends-production-readiness`).
   `/privacy` (linked from every auth screen) and Google sign-in are live;
   Google OAuth is published ("In production") with only basic scopes. Google
