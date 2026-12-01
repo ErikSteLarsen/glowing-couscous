@@ -8,6 +8,7 @@ import { isAppRole, normalizeStoredRole, parseApplicationUserId } from '@/lib/au
 import { loadValidSessionIdentity } from '@/lib/auth-session-identity';
 import { authConfig } from '@/auth.config';
 import { isPlausibleEmailAddress, normalizeEmailAddress } from '@/lib/email-address';
+import { authRateLimiter, authRateLimits, clientAddressOf } from '@/lib/auth-rate-limit';
 
 const googleClientId = process.env.AUTH_GOOGLE_ID ?? process.env.GOOGLE_CLIENT_ID;
 const googleClientSecret = process.env.AUTH_GOOGLE_SECRET ?? process.env.GOOGLE_CLIENT_SECRET;
@@ -33,17 +34,21 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         email: { label: 'Email', type: 'email' },
         password: { label: 'Password', type: 'password' },
       },
-      async authorize(credentials) {
+      async authorize(credentials, request) {
         if (!credentials?.email || !credentials?.password) return null;
         const email = normalizeEmailAddress(String(credentials.email));
         const password = String(credentials.password);
         if (!isPlausibleEmailAddress(email) || Buffer.byteLength(password, 'utf8') > 72) return null;
+        const withinClientLimit = await authRateLimiter.consume(authRateLimits.signInClient, clientAddressOf(request));
+        const withinEmailLimit = await authRateLimiter.consume(authRateLimits.signInEmail, email);
+        if (!withinClientLimit || !withinEmailLimit) return null;
         const user = await prisma.user.findFirst({
           where: { email: { equals: email, mode: 'insensitive' } },
         });
         if (!user?.passwordHash) return null;
         const valid = await bcrypt.compare(password, user.passwordHash);
         if (!valid) return null;
+        await authRateLimiter.clear(authRateLimits.signInEmail, email);
         return { id: String(user.id), email: user.email, name: user.name, role: user.role, sessionVersion: user.sessionVersion };
       },
     }),

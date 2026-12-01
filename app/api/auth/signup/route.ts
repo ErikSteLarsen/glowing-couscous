@@ -4,6 +4,7 @@ import { prisma } from '@/lib/prisma';
 import { isJsonObject } from '@/lib/route-params';
 import { isPlausibleEmailAddress, normalizeEmailAddress } from '@/lib/email-address';
 import { readLimitedJson } from '../../_request-body';
+import { authRateLimiter, authRateLimits, clientAddressOf } from '@/lib/auth-rate-limit';
 
 export async function POST(req: NextRequest) {
   const body = await readLimitedJson(req, 16_384);
@@ -28,6 +29,10 @@ export async function POST(req: NextRequest) {
   }
   if (Buffer.byteLength(password, 'utf8') > 72) {
     return NextResponse.json({ error: 'That password is too long. Use a shorter one.' }, { status: 400 });
+  }
+
+  if (!(await authRateLimiter.consume(authRateLimits.signUpClient, clientAddressOf(req)))) {
+    return NextResponse.json({ error: 'Too many sign-up attempts. Try again in an hour.' }, { status: 429 });
   }
 
   const existing = await prisma.user.findFirst({
