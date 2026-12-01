@@ -33,6 +33,7 @@ model User {
   stravaConnection                StravaConnection?
   passwordResetToken              PasswordResetToken?
   workoutSaveRequests             WorkoutSaveRequest[]
+  communityCopyRequests           CommunityCopyRequest[]
   deletionAttempts                AccountDeletionAttempt?
   retainedSessionAuthors          RetainedSessionAuthor[]
   sessionRemovals                 SessionRemoval[]
@@ -44,6 +45,21 @@ model AccountDeletionAttempt {
   windowStartedAt DateTime
   attemptCount    Int
   user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+/// One "Save a copy" of a shared workout or plan; a retry with the same key returns the first copy.
+model CommunityCopyRequest {
+  id             Int      @id @default(autoincrement())
+  userId         Int
+  requestKey     String
+  sourceKind     String
+  sourceId       Int
+  resultId       Int
+  copiedWorkouts Int      @default(0)
+  createdAt      DateTime @default(now())
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, requestKey])
 }
 
 model WorkoutSaveRequest {

@@ -114,7 +114,7 @@ rules, and existing service queries retain ownership and authorization checks.
 `prisma/schema.prisma` defines `User`, Auth.js `Account`, `Plan`,
 `Session`, `SessionRemoval`, `Block`, `Template`, `Activity`, `ShareLink`, `StravaConnection`,
 `StravaInboxActivity`, `StravaWebhookEvent`, `PasswordResetToken`,
-`PlacementRequest`, `WorkoutSaveRequest`, `AiProviderHealth`, `ActivityAnalysis`, and `AthleteEvent`.
+`PlacementRequest`, `WorkoutSaveRequest`, `CommunityCopyRequest`, `AiProviderHealth`, `ActivityAnalysis`, and `AthleteEvent`.
 
 - `User.role` controls access. Credentials signup sets `ATHLETE`. Accounts with a null role use setup.
 - `User.sessionVersion` invalidates older JWT sessions after a password reset or a signed-in change to the password or email. Server auth checks the version and loads the current database email, which also determines `ADMIN_EMAILS` access. After a signed-in change, the route passes a 60-second, `AUTH_SECRET`-signed proof (`lib/auth-session-rotation.ts`) to `unstable_update` to keep the initiating session signed in.
@@ -288,7 +288,9 @@ Public items are live: saved edits are visible, and deleting removes them.
 Community reads show content plus the author as first name and last initial,
 never notes, email or history. Copies are private and independent:
 `copyPlan` copies the plan's workout snapshots into the viewer's library and
-remaps the routine to them, so the copy can be edited and placed. Duplicates
+remaps the routine to them, so the copy can be edited and placed. Each copy request carries a client key recorded in
+`CommunityCopyRequest` inside the copy's transaction; repeating a key returns
+the first copy instead of creating another. Duplicates
 and Calendar copies never inherit `publishedAt`.
 
 Public links publish individual workout definitions. An Athlete can explicitly

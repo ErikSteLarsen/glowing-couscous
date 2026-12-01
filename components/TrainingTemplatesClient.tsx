@@ -15,6 +15,7 @@ import { CommunityTrainingPlans, type CommunityPlan } from '@/components/Communi
 import { PlanVisibilityDialogContent, type SharedPlanWorkout } from '@/components/PlanVisibilityDialogContent';
 import { SwitchTabs } from '@/components/tempobuilder/SwitchTabs';
 import { resolvePlanTab, trainingPlansHref, type PlanTab } from '@/lib/training-plan-tabs';
+import { createCopyRequestKeys } from '@/lib/community-copy-keys';
 import { selectPlanWorkouts, type BuiltInPlanPreview } from '@/lib/plan-catalog/selection';
 import { ROUTINE_DAYS, type RoutineSelection } from '@/lib/template-routine';
 import { getCalendarPlacementHref } from '@/lib/calendar-navigation';
@@ -66,6 +67,7 @@ export function TrainingTemplatesClient({ templates, workouts, builtInPlans, ope
   const [picker, setPicker] = useState<PlanWorkoutRequest | null>(null);
   const [notesOpen, setNotesOpen] = useState(false);
   const nextKey = useRef(0);
+  const [copyKeys] = useState(() => createCopyRequestKeys('plan'));
   const inFlight = useRef(false);
   const editorHeading = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
@@ -200,7 +202,9 @@ export function TrainingTemplatesClient({ templates, workouts, builtInPlans, ope
   }
 
   function copyCommunityPlan(plan: CommunityPlan) {
-    return mutate(`/api/athlete/community/plans/${plan.id}/copy`, 'POST', undefined, (result) => {
+    const requestKey = copyKeys.keyFor(plan.id);
+    return mutate(`/api/athlete/community/plans/${plan.id}/copy`, 'POST', { requestKey }, (result) => {
+      copyKeys.copied(plan.id, requestKey);
       selectTab('mine');
       const count = typeof result.copiedWorkouts === 'number' ? result.copiedWorkouts : 0;
       return `Saved “${plan.name}” to My plans${count ? ` and ${count} ${count === 1 ? 'workout' : 'workouts'} to My workouts` : ''}. Use Add to Calendar to put it on your weeks.`;

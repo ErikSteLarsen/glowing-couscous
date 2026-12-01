@@ -7,6 +7,8 @@ import { parseTemplateRoutine, type TemplateRoutine } from './template-routine.t
 const COMMUNITY_LIST_LIMIT = 300;
 
 type Failure = { ok: false; error: string; status: number };
+/** Client-generated key for one "Save a copy" intent; retries reuse it. */
+const COPY_REQUEST_KEY = /^[a-zA-Z0-9-]{16,80}$/;
 const fail = (error: string, status: number): Failure => ({ ok: false, error, status });
 
 /** Authors appear by first name and last initial ("Erik L."), never by email. */
@@ -62,6 +64,48 @@ function routineWorkoutIds(routine: TemplateRoutine) {
 }
 
 export function createCommunityService({ db = prisma, now = () => new Date() }: { db?: typeof prisma; now?: () => Date } = {}) {
+  /**
+   * Runs one copy per (viewer, requestKey). The request row is written in the copy's transaction,
+   * so a concurrent duplicate fails on the unique key, rolls back its copy and returns the first.
+   */
+  async function copyOnce(
+    viewerId: number, requestKey: unknown, sourceKind: 'workout' | 'plan', sourceId: number,
+    copy: (tx: Transaction) => Promise<{ resultId: number; copiedWorkouts: number } | Failure>,
+  ): Promise<{ ok: true; resultId: number; copiedWorkouts: number } | Failure> {
+    if (typeof requestKey !== 'string' || !COPY_REQUEST_KEY.test(requestKey)) return fail('Something went wrong. Reload the page and try again.', 400);
+    const identity = { userId_requestKey: { userId: viewerId, requestKey } };
+    const replay = async () => {
+      const prior = await db.communityCopyRequest.findUnique({ where: identity });
+      if (!prior) return null;
+      if (prior.sourceKind !== sourceKind || prior.sourceId !== sourceId) return fail('Something went wrong. Reload the page and try again.', 409);
+      // The first copy was saved and has since been deleted: say so once, then let the next try make a new copy.
+      const exists = sourceKind === 'plan'
+        ? await db.template.count({ where: { id: prior.resultId, ownerId: viewerId } })
+        : await db.session.count({ where: { id: prior.resultId, athleteId: viewerId } });
+      if (!exists) {
+        await db.communityCopyRequest.deleteMany({ where: { id: prior.id } });
+        return fail('You saved this copy earlier and then deleted it. Try again to save a new copy.', 410);
+      }
+      return { ok: true as const, resultId: prior.resultId, copiedWorkouts: prior.copiedWorkouts };
+    };
+    const prior = await replay();
+    if (prior) return prior;
+    try {
+      return await db.$transaction(async tx => {
+        const result = await copy(tx);
+        if ('ok' in result) return result;
+        await tx.communityCopyRequest.create({ data: { userId: viewerId, requestKey, sourceKind, sourceId, ...result } });
+        return { ok: true as const, ...result };
+      });
+    } catch (error) {
+      if (error && typeof error === 'object' && 'code' in error && error.code === 'P2002') {
+        const winner = await replay();
+        if (winner) return winner;
+      }
+      throw error;
+    }
+  }
+
   return {
     /** Workouts other athletes share, newest first. */
     async listWorkouts(viewerId: number) {
@@ -146,28 +190,34 @@ export function createCommunityService({ db = prisma, now = () => new Date() }: 
       });
     },
 
-    /** An independent copy in the viewer's My workouts. */
-    async copyWorkout(viewerId: number, workoutId: number) {
-      const source = await db.session.findFirst({
-        where: { id: workoutId, ...standalone, publishedAt: { not: null }, athleteId: { not: null } },
-        include: { blocks: { orderBy: { sortOrder: 'asc' } } },
+    /** An independent copy in the viewer's My workouts. A retry with the same `requestKey` returns the first copy. */
+    async copyWorkout(viewerId: number, workoutId: number, requestKey: unknown) {
+      const result = await copyOnce(viewerId, requestKey, 'workout', workoutId, async tx => {
+        const source = await tx.session.findFirst({
+          where: { id: workoutId, ...standalone, publishedAt: { not: null }, athleteId: { not: null } },
+          include: { blocks: { orderBy: { sortOrder: 'asc' } } },
+        });
+        if (!source) return fail('This workout is no longer shared.', 404);
+        const created = await tx.session.create({
+          data: {
+            athleteId: viewerId, ...standalone, sport: source.sport, title: source.title, summary: source.summary,
+            sportMetricsJson: source.sportMetricsJson, status: 'planned', source: 'athlete-library',
+            catalogWorkoutSlug: source.catalogWorkoutSlug,
+            blocks: { create: sourceBlockCreateData(source.blocks) },
+          },
+          select: { id: true },
+        });
+        return { resultId: created.id, copiedWorkouts: 1 };
       });
-      if (!source) return fail('This workout is no longer shared.', 404);
-      const created = await db.session.create({
-        data: {
-          athleteId: viewerId, ...standalone, sport: source.sport, title: source.title, summary: source.summary,
-          sportMetricsJson: source.sportMetricsJson, status: 'planned', source: 'athlete-library',
-          catalogWorkoutSlug: source.catalogWorkoutSlug,
-          blocks: { create: sourceBlockCreateData(source.blocks) },
-        },
-        select: { id: true },
-      });
-      return { ok: true as const, workoutId: created.id };
+      return result.ok ? { ok: true as const, workoutId: result.resultId } : result;
     },
 
-    /** Copies a shared plan into My training plans and its own workouts into My workouts, so the copy stays editable. */
-    async copyPlan(viewerId: number, templateId: number) {
-      return db.$transaction(async tx => {
+    /**
+     * Copies a shared plan into My training plans and its own workouts into My workouts, so the copy
+     * stays editable. A retry with the same `requestKey` returns the first copy.
+     */
+    async copyPlan(viewerId: number, templateId: number, requestKey: unknown) {
+      const result = await copyOnce(viewerId, requestKey, 'plan', templateId, async tx => {
         const source = await tx.template.findFirst({ where: { id: templateId, publishedAt: { not: null } } });
         const routine = source ? parseTemplateRoutine(source.routineJson) : null;
         if (!source || !routine) return fail('This training plan is no longer shared.', 404);
@@ -194,8 +244,9 @@ export function createCommunityService({ db = prisma, now = () => new Date() }: 
           },
           select: { id: true },
         });
-        return { ok: true as const, templateId: created.id, copiedWorkouts: copies.size };
+        return { resultId: created.id, copiedWorkouts: copies.size };
       });
+      return result.ok ? { ok: true as const, templateId: result.resultId, copiedWorkouts: result.copiedWorkouts } : result;
     },
   };
 }
