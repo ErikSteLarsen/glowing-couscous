@@ -207,8 +207,8 @@ an existing account or arrive through Google sign-in. Google joins an existing
 password account only from inside it (Profile → Account → Connect Google);
 Google sign-in with an email that already has a password shows that hint.
 
-Sign-in allows 50 attempts per client address and 10 per client and email in
-15 minutes, and 100 per email per hour from all clients;
+Sign-in allows 100 attempts per client address and 30 per client and email in
+15 minutes, and 200 per email per hour from all clients;
 sign-up allows 10 per client address per hour. Counters live in `AuthRateLimit`
 (hashed keys, no raw email or address) and rows older than a day are pruned
 during use, so an erased account's counters expire within a day. A correct

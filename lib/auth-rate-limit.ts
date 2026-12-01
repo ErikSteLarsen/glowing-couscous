@@ -8,10 +8,10 @@ const MINUTE = 60_000;
 
 /** Attempts allowed per fixed window. Counters live in AuthRateLimit so every server instance shares them. */
 export const authRateLimits = {
-  signInClient: { scope: 'sign-in:client', limit: 50, windowMs: 15 * MINUTE },
-  signInClientEmail: { scope: 'sign-in:client-email', limit: 10, windowMs: 15 * MINUTE },
+  signInClient: { scope: 'sign-in:client', limit: 100, windowMs: 15 * MINUTE },
+  signInClientEmail: { scope: 'sign-in:client-email', limit: 30, windowMs: 15 * MINUTE },
   // Loose account-wide cap against distributed guessing; one client cannot reach it alone.
-  signInEmail: { scope: 'sign-in:email', limit: 100, windowMs: 60 * MINUTE },
+  signInEmail: { scope: 'sign-in:email', limit: 200, windowMs: 60 * MINUTE },
   signUpClient: { scope: 'sign-up:client', limit: 10, windowMs: 60 * MINUTE },
 } satisfies Record<string, RateLimitRule>;
 
