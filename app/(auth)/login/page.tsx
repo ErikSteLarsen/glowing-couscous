@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import { getProviders, signIn } from 'next-auth/react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
@@ -10,6 +10,7 @@ import {
   formLabelClassName,
   primaryButtonClassName,
   secondaryButtonClassName,
+  successTextClassName,
   AuthPageShell,
   Surface,
   TopBar,
@@ -20,6 +21,7 @@ export default function LoginPage() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
+  const passwordChanged = useSyncExternalStore(subscribeToNothing, readPasswordChangedNotice, () => false);
   const [loading, setLoading] = useState(false);
   const [googleEnabled, setGoogleEnabled] = useState(false);
   const router = useRouter();
@@ -53,7 +55,9 @@ export default function LoginPage() {
     try {
       const result = await signIn('credentials', { email: email.trim().toLowerCase(), password, redirect: false });
       if (result?.error) {
-        setError('That email and password don’t match. Check them and try again.');
+        setError(result.code === 'rate_limited'
+          ? 'Too many sign-in attempts. Wait 15 minutes and try again.'
+          : 'That email and password don’t match. Check them and try again.');
         return;
       }
       router.push(callbackUrl ?? '/');
@@ -69,6 +73,7 @@ export default function LoginPage() {
       <TopBar title="Sign in" align="center" />
       <Surface className="mx-auto w-full max-w-md">
         <form onSubmit={handleSubmit} className="space-y-4">
+          {passwordChanged && !error ? <p className={successTextClassName} role="status">Your password was changed. Sign in with your new password.</p> : null}
           <div>
             <label htmlFor="login-email" className={formLabelClassName}>Email</label>
             <input
@@ -147,4 +152,10 @@ export default function LoginPage() {
 function readCallbackUrl() {
   if (typeof window === 'undefined') return null;
   return getSafeCallbackPath(new URLSearchParams(window.location.search).get('callbackUrl'));
+}
+
+const subscribeToNothing = () => () => undefined;
+
+function readPasswordChangedNotice() {
+  return new URLSearchParams(window.location.search).get('notice') === 'password-changed';
 }

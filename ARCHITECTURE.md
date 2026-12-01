@@ -60,7 +60,7 @@ rules, and existing service queries retain ownership and authorization checks.
 ### API areas
 
 - `/api/auth/*` - Auth.js, signup, role setup, and rate-limited password recovery
-- `/api/account/*` - account profile and preferences
+- `/api/account/*` - account profile and preferences, signed-in password and email changes
 - `/api/athlete/workouts/*` - standalone personal workouts
 - `/api/athlete/templates/*` - training plans built from saved and public workouts
 - `/api/athlete/library/[slug]/{ride,schedule}` - copy a catalog workout to today or chosen dates
@@ -81,7 +81,7 @@ rules, and existing service queries retain ownership and authorization checks.
 | Area | Owner | Responsibility |
 |---|---|---|
 | Authentication | `auth.ts`, `proxy.ts`, `lib/auth-session.ts`, `lib/auth-session-identity.ts`, `lib/api-auth.ts`, `lib/password-reset-service.ts` | Session shaping, redirects, current-user access, API role guards, and one-time password recovery |
-| Account | `lib/account-service.ts` | Profile, performance profile, and overview preference reads/writes |
+| Account | `lib/account-service.ts`, `lib/account-credentials-service.ts` | Profile, performance profile, and overview preference reads/writes; signed-in password and email changes checked against the current password |
 | Athlete reads | `lib/athlete-service.ts`, `lib/home-summary.ts` | Home, Calendar, Activity, profile, and session reads; Home reads current-week outcomes separately from the latest four activities and uses pure outcome/load summaries |
 | Athlete planning | `app/(app)/athlete/calendar/AthleteCalendar.tsx`, `lib/athlete-service.ts`, `lib/athlete-planner-service.ts`, `lib/template-service.ts`, `lib/workout-library-service.ts` | Week/month calendar review and rescheduling, in-page placement mode (`CalendarPlacement`), private dated copies and existing planner API mutations |
 | Shared planning metrics | `lib/planner-source-metrics.ts` | Persisted planner block conversion and canonical repeated source durations |
@@ -111,7 +111,7 @@ rules, and existing service queries retain ownership and authorization checks.
 `PlacementRequest`, `WorkoutSaveRequest`, `AiProviderHealth`, `ActivityAnalysis`, and `AthleteEvent`.
 
 - `User.role` controls access. Credentials signup sets `ATHLETE`. Accounts with a null role use setup.
-- `User.sessionVersion` invalidates previously issued JWT sessions after a credential password reset; server auth refreshes the version before accepting protected work.
+- `User.sessionVersion` invalidates previously issued JWT sessions after a credential password reset or signed-in password change; server auth refreshes the version before accepting protected work. After a change the route passes a 60-second, AUTH_SECRET-signed proof (`lib/auth-session-rotation.ts`) to `unstable_update`, so only the session that made the change moves to the new version.
 - `User.performanceProfileJson` is read and written through `lib/account-service.ts`. It stores maximum heart rate, sport thresholds, a running race result, and optional per-zone pace overrides; normalization retains existing version 1 values.
 - `Session` stores saved workouts, calendar entries, and completed workouts. A saved library workout has no date or `Plan`. Dated copies keep their own blocks.
 - `Block` is the structured source for workout content and derived metrics.
@@ -173,7 +173,14 @@ and order. Do not create another route or service-specific block serializer.
 
 Account controls live separately from the Profile training form. Sign-out
 everywhere increments User.sessionVersion; fresh sign-ins read its current
-value. Training export is deferred; no download route is exposed.
+value. Change password and Change email need the current password and share
+one per-account attempt limit (`credentialChangeUser`, five per 15 minutes).
+Email changes follow sign-up rules (normalized, unused, not in ADMIN_EMAILS)
+and are not verified, because there is no email delivery yet; Google-only
+accounts don't get either form. Throttled sign-in throws a `CredentialsSignin`
+with code `rate_limited` so the sign-in page can say so. `/forgot-password`
+checks reset email configuration at request time and explains the alternatives
+when it is off. Training export is deferred; no download route is exposed.
 
 `account-deletion-service` owns preview, owner-scoped unsharing and account
 erasure. Password attempts reserve a durable, row-locked counter before bcrypt

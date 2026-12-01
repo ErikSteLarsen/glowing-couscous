@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import bcrypt from 'bcryptjs';
 import { prisma } from '@/lib/prisma';
 import { isJsonObject } from '@/lib/route-params';
+import { newPasswordProblem } from '@/lib/password-rules';
 import { isPlausibleEmailAddress, normalizeEmailAddress } from '@/lib/email-address';
 import { readLimitedJson } from '../../_request-body';
 import { isAdminEmail } from '@/lib/admin';
@@ -25,11 +26,9 @@ export async function POST(req: NextRequest) {
   if (!isPlausibleEmailAddress(normalizedEmail)) {
     return NextResponse.json({ error: 'Enter a valid email address' }, { status: 400 });
   }
-  if (password.length < 8) {
-    return NextResponse.json({ error: 'Use at least 8 characters for your password.' }, { status: 400 });
-  }
-  if (Buffer.byteLength(password, 'utf8') > 72) {
-    return NextResponse.json({ error: 'That password is too long. Use a shorter one.' }, { status: 400 });
+  const passwordProblem = newPasswordProblem(password);
+  if (passwordProblem) {
+    return NextResponse.json({ error: passwordProblem }, { status: 400 });
   }
 
   // Admin access follows the email, so an admin address must come from an existing

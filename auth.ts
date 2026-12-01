@@ -1,4 +1,4 @@
-import NextAuth from 'next-auth';
+import NextAuth, { CredentialsSignin } from 'next-auth';
 import { PrismaAdapter } from '@auth/prisma-adapter';
 import type { Adapter, AdapterUser } from 'next-auth/adapters';
 import Google from 'next-auth/providers/google';
@@ -10,6 +10,16 @@ import { loadValidSessionIdentity } from '@/lib/auth-session-identity';
 import { authConfig } from '@/auth.config';
 import { isPlausibleEmailAddress, normalizeEmailAddress } from '@/lib/email-address';
 import { authRateLimiter, authRateLimits, clientAddressOf } from '@/lib/auth-rate-limit';
+import { acceptSessionRotation } from '@/lib/auth-session-rotation';
+
+/**
+ * Sign-in is throttled. Auth.js puts `code` in the redirect URL, and signIn(..., { redirect: false })
+ * returns it as `result.code`. Limits apply before the account lookup, so it says nothing about
+ * whether the account exists.
+ */
+class SignInRateLimited extends CredentialsSignin {
+  code = 'rate_limited';
+}
 
 const googleClientId = process.env.AUTH_GOOGLE_ID ?? process.env.GOOGLE_CLIENT_ID;
 const googleClientSecret = process.env.AUTH_GOOGLE_SECRET ?? process.env.GOOGLE_CLIENT_SECRET;
@@ -30,7 +40,7 @@ const adapter: Adapter = {
   },
 };
 
-export const { handlers, auth, signIn, signOut } = NextAuth({
+export const { handlers, auth, signIn, signOut, unstable_update } = NextAuth({
   ...authConfig,
   adapter,
   providers: [
@@ -46,9 +56,9 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         const password = String(credentials.password);
         if (!isPlausibleEmailAddress(email) || Buffer.byteLength(password, 'utf8') > 72) return null;
         const client = clientAddressOf(request);
-        if (!(await authRateLimiter.consume(authRateLimits.signInClient, client))) return null;
-        if (!(await authRateLimiter.consume(authRateLimits.signInClientEmail, client && `${client} ${email}`))) return null;
-        if (!(await authRateLimiter.consume(authRateLimits.signInEmail, email))) return null;
+        if (!(await authRateLimiter.consume(authRateLimits.signInClient, client))) throw new SignInRateLimited();
+        if (!(await authRateLimiter.consume(authRateLimits.signInClientEmail, client && `${client} ${email}`))) throw new SignInRateLimited();
+        if (!(await authRateLimiter.consume(authRateLimits.signInEmail, email))) throw new SignInRateLimited();
         const user = await prisma.user.findFirst({
           where: { email: { equals: email, mode: 'insensitive' } },
         });
@@ -65,7 +75,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       if (account?.provider === 'google') return profile?.email_verified === true;
       return true;
     },
-    async jwt({ token, user, trigger, account }) {
+    async jwt({ token, user, trigger, account, session }) {
       if (user) {
         const userId = parseApplicationUserId(user.id);
         if (userId === null) return null;
@@ -83,6 +93,9 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       }
       const userId = parseApplicationUserId(token.userId);
       if (!user && userId !== null) {
+        // Only the password-change route can produce this proof, for the session that made the change.
+        const rotatedVersion = trigger === 'update' ? acceptSessionRotation(session, token) : null;
+        if (rotatedVersion !== null) token.sessionVersion = rotatedVersion;
         const dbUser = await loadValidSessionIdentity(userId, token.sessionVersion);
         if (!dbUser) return null;
         if (trigger === 'update' || !isAppRole(token.role)) {

@@ -84,3 +84,60 @@ test('credential sign-in rejects an oversized form before passing it to Auth.js'
   }));
   assert.equal(response.status, 413);
 });
+
+test('throttled credential sign-in reports rate_limited without checking the password', async (t) => {
+  t.mock.method(prisma, '$queryRaw', async () => [{ count: 1_000 }]);
+  const findFirst = t.mock.method(prisma.user, 'findFirst', async () => null);
+  const csrf = await GET(request('csrf'));
+  const { csrfToken } = await csrf.json();
+  const response = await POST(request('callback/credentials', {
+    method: 'POST',
+    headers: { cookie: cookiesFrom(csrf), 'X-Auth-Return-Redirect': '1' },
+    body: new URLSearchParams({ email: 'nobody@example.test', password: 'fixture-password', csrfToken }),
+  }));
+  const { url } = await response.json();
+  const params = new URL(url).searchParams;
+  assert.equal(params.get('error'), 'CredentialsSignin');
+  assert.equal(params.get('code'), 'rate_limited');
+  assert.equal(findFirst.mock.callCount(), 0, 'the limit applies before any account lookup');
+});
+
+test('a password change keeps only the session holding the signed rotation proof', async (t) => {
+  const { signSessionRotation } = await import('../lib/auth-session-rotation.ts');
+  const user = { id: 14, role: 'ATHLETE', name: 'Rider', email: 'rider@example.test', passwordHash: 'fixture-password-hash', sessionVersion: 3 };
+  t.mock.method(prisma.user, 'findFirst', async () => ({ ...user }));
+  t.mock.method(prisma.user, 'findUnique', async () => ({ ...user }));
+  t.mock.method(bcrypt, 'compare', async () => true);
+
+  async function signIn() {
+    const csrf = await GET(request('csrf'));
+    const { csrfToken } = await csrf.json();
+    const result = await POST(request('callback/credentials', {
+      method: 'POST',
+      headers: { cookie: cookiesFrom(csrf) },
+      body: new URLSearchParams({ email: user.email, password: 'fixture-password', csrfToken }),
+    }));
+    return `${cookiesFrom(csrf)}; ${cookiesFrom(result)}`;
+  }
+  async function update(cookie, data) {
+    const csrfToken = decodeURIComponent(cookie.match(/authjs\.csrf-token=([^;]+)/)[1]).split('|')[0];
+    const response = await POST(request('session', {
+      method: 'POST',
+      headers: { cookie, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ csrfToken, data }),
+    }));
+    return { body: await response.json(), cookie: `${cookie}; ${cookiesFrom(response)}` };
+  }
+
+  const changing = await signIn();
+  const other = await signIn();
+  user.sessionVersion = 4;
+  const forged = await update(other, { sessionRotation: '14.3.4.9999999999999.forged' });
+  assert.equal(forged.body?.user?.id || null, null, 'a client cannot forge the proof');
+
+  const kept = await update(changing, { sessionRotation: signSessionRotation({ userId: 14, from: 3, to: 4 }) });
+  assert.equal(kept.body.user.id, 14);
+  assert.equal(kept.body.user.sessionVersion, 4);
+  const replayed = await update(other, { sessionRotation: signSessionRotation({ userId: 15, from: 3, to: 4 }) });
+  assert.equal(replayed.body?.user?.id || null, null, 'a proof for another account does not apply');
+});

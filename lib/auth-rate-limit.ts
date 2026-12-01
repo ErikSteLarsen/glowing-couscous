@@ -13,6 +13,8 @@ export const authRateLimits = {
   // Loose account-wide cap against distributed guessing; one client cannot reach it alone.
   signInEmail: { scope: 'sign-in:email', limit: 200, windowMs: 60 * MINUTE },
   signUpClient: { scope: 'sign-up:client', limit: 10, windowMs: 60 * MINUTE },
+  // Signed-in password checks for changing the password or email, per account.
+  credentialChangeUser: { scope: 'credential-change:user', limit: 5, windowMs: 15 * MINUTE },
 } satisfies Record<string, RateLimitRule>;
 
 const STALE_AFTER_MS = 24 * 60 * MINUTE;

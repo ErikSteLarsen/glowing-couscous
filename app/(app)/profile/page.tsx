@@ -4,6 +4,7 @@ import { ProfileClient } from './ProfileClient';
 import { getCurrentUser } from '@/lib/auth-session';
 import { accountService } from '@/lib/account-service';
 import { AccountControls } from '@/components/AccountControls';
+import { passwordResetService } from '@/lib/password-reset-service';
 
 export default async function ProfilePage() {
   const user = await getCurrentUser();
@@ -23,7 +24,7 @@ export default async function ProfilePage() {
       <ProfileClient account={account} />
       {controls ? (
         <div id="account" className="scroll-mt-20">
-          <AccountControls userId={user.id} controls={controls} />
+          <AccountControls userId={user.id} controls={controls} resetEmailAvailable={passwordResetService.isConfigured()} />
         </div>
       ) : null}
     </PageShell>
