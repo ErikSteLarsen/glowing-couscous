@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 
 import { SearchField } from '@/components/tempobuilder/SearchField';
 import { formSelectClassName } from '@/components/ui';
-import { getActivityHref, type ActivityFilters } from '@/lib/activity-navigation';
+import { createActivityFilterState, type ActivityFilters } from '@/lib/activity-navigation';
 import { getSportLabel, SPORT_OPTIONS, type SportType } from '@/lib/sport';
 
 /** Search and sport for My activities. Both apply as you change them and stay in the URL. */
@@ -21,9 +21,15 @@ export function ActivityFilterBar({ filters }: { filters: ActivityFilters }) {
     if (filters.query !== applied) setQuery(filters.query);
   }
 
+  // The latest requested filters, not the ones this render closed over: the URL lags a
+  // pending sport change, and the search debounce below fires after it.
+  const [filterState] = useState(() => createActivityFilterState(filters));
+  useEffect(() => filterState.sync(filters), [filterState, filters]);
+
   function apply(next: Partial<ActivityFilters>) {
     if (next.query !== undefined) setApplied(next.query);
-    startTransition(() => router.replace(getActivityHref({ ...filters, ...next }, 1), { scroll: false }));
+    const href = filterState.apply(next);
+    startTransition(() => router.replace(href, { scroll: false }));
   }
 
   // Typing settles for a moment before the list follows.

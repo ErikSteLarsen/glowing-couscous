@@ -28,3 +28,20 @@ export function getActivityHref(filters: ActivityFilters, page = filters.page) {
   const query = params.toString();
   return `/athlete/activity${query ? `?${query}` : ''}`;
 }
+
+/**
+ * The filters the athlete most recently asked for. A debounced search reads them when it
+ * fires, so a sport picked while the search was waiting is kept instead of reverted.
+ */
+export function createActivityFilterState(initial: ActivityFilters) {
+  let current = initial;
+  return {
+    /** Adopt the filters the URL now shows, such as after Clear filters or back navigation. */
+    sync(filters: ActivityFilters) { current = filters; },
+    /** Merges `next` into the latest filters and returns the page-1 feed URL for them. */
+    apply(next: Partial<ActivityFilters>) {
+      current = { ...current, ...next };
+      return getActivityHref(current, 1);
+    },
+  };
+}
