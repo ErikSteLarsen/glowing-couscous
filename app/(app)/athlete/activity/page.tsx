@@ -149,7 +149,7 @@ export default async function AthleteActivityPage({ searchParams }: {
                             ...(activity.distanceMeters === null ? [] : [{ label: 'Distance', value: formatDistance(activity.distanceMeters), hideLabel: true }]),
                             { label: comparable ? 'Compliance' : 'Plan', value: outcome },
                           ]}
-                          actions={comparable ? <SessionComparisonDialog sessionId={activity.sessionId} label="Compare" /> : null}
+                          actions={activity.canCompare ? <SessionComparisonDialog sessionId={activity.sessionId} label="Compare" /> : null}
                         />
                       </WorkoutCard>
                     </li>

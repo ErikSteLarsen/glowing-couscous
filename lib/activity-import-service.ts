@@ -21,6 +21,8 @@ import {
   MAX_ACTIVITY_IMPORT_SPAN_SEC,
 } from './activity-import-limits.ts';
 import { measuredPowerTssFromPoints } from './measured-power-load.ts';
+import { ACTIVITY_SPORT_OPTIONS } from './sport.ts';
+import { DELETABLE_METRICS_SOURCES, describeActivitySource, isActivityOnlySession } from './activity-source.ts';
 import { parseRideDistanceModel, type RideDistanceModel } from './ride/distance-model.ts';
 
 const MAX_TITLE_LENGTH = 140;
@@ -58,6 +60,8 @@ export type ImportedActivityHistory = {
   distanceMeters: number | null;
   elevationGainMeters: number | null;
   source: 'file' | 'strava';
+  /** How it got here, worded as on My activities: "Recorded with Ride", "Activity file", "From Strava". */
+  sourceLabel: string;
   sourceMetadata: Record<string, unknown> | null;
   telemetry: ActivityTelemetry | null;
 };
@@ -104,7 +108,7 @@ export function validateActivityImport(input: unknown): { ok: true; value: Activ
   const durationSec = value.durationSec;
   const points = value.points;
   if (!title || title.length > MAX_TITLE_LENGTH) return { ok: false, error: 'Enter a title up to 140 characters.' };
-  if (!['RUNNING', 'BIKING', 'SWIMMING', 'STRENGTH', 'STRETCHING', 'OTHER'].includes(sport)) {
+  if (!(ACTIVITY_SPORT_OPTIONS as readonly string[]).includes(sport)) {
     return { ok: false, error: 'Choose a sport for this activity.' };
   }
   if (!Number.isFinite(startedAtDate.getTime())) return { ok: false, error: 'This activity’s start time can’t be read.' };
@@ -211,6 +215,8 @@ export function createActivityImportService({ db = prisma as unknown as ImportDa
             distanceMeters: true,
             elevationGainMeters: true,
             metricsSource: true,
+            recordedWith: true,
+            externalSource: true,
             sourceMetadataJson: true,
             session: { select: { id: true, title: true, sport: true, date: true, source: true } },
           },
@@ -230,13 +236,18 @@ export function createActivityImportService({ db = prisma as unknown as ImportDa
             sessionId: numberValue(activity.sessionId),
             title: stringValue(activity.importTitle) || stringValue(session.title),
             sessionTitle: stringValue(session.title),
-            standalone: (stringValue(session.source) === 'activity-import' && activity.importedSessionStatus == null) || stringValue(session.source) === STARTED_WORKOUT_SOURCE,
+            standalone: isActivityOnlySession({ source: stringValue(session.source) }, activity.importedSessionStatus as string | null),
             sport: stringValue(session.sport),
             completedAt: dateValue(activity.completedAt)?.toISOString() ?? '',
             durationSec: numberValue(activity.durationSec),
             distanceMeters: numberOrNull(activity.distanceMeters),
             elevationGainMeters: numberOrNull(activity.elevationGainMeters),
             source: stringValue(activity.metricsSource) === 'strava-import' ? 'strava' : 'file',
+            sourceLabel: describeActivitySource({
+              metricsSource: stringValue(activity.metricsSource),
+              recordedWith: stringValue(activity.recordedWith) || null,
+              externalSource: stringValue(activity.externalSource) || null,
+            }).label,
             sourceMetadata: stringValue(activity.metricsSource) === 'strava-import'
               ? parseSourceMetadata(activity.sourceMetadataJson)
               : null,
@@ -261,11 +272,11 @@ export function createActivityImportService({ db = prisma as unknown as ImportDa
       return activity ? parseTelemetry(activity.telemetryJson) : null;
     },
 
-    async deleteImportedActivityForUser(userId: number, activityId: number) {
+    async deleteActivityForUser(userId: number, activityId: number) {
       if (!Number.isInteger(activityId) || activityId <= 0) {
         return { ok: false as const, status: 404 as const, error: 'Activity not found.' };
       }
-      return db.$transaction((transaction) => deleteImportedActivityInTransaction(transaction, userId, activityId));
+      return db.$transaction((transaction) => deleteActivityInTransaction(transaction, userId, activityId));
     },
 
     async deleteStravaActivityInTransaction(transaction: ActivityImportTransaction, userId: number, stravaActivityId: string) {
@@ -539,9 +550,9 @@ function isUniqueConflict(error: unknown) {
 
 export const activityImportService = createActivityImportService();
 
-async function deleteImportedActivityInTransaction(transaction: ActivityImportTransaction, userId: number, activityId: number) {
+async function deleteActivityInTransaction(transaction: ActivityImportTransaction, userId: number, activityId: number) {
   const activity = await transaction.activity.findFirst({
-    where: { id: activityId, athleteId: userId, metricsSource: { in: ['file-import', 'strava-import'] } },
+    where: { id: activityId, athleteId: userId, metricsSource: { in: [...DELETABLE_METRICS_SOURCES] } },
     select: {
       id: true,
       sessionId: true,
@@ -558,7 +569,7 @@ async function deleteImportedActivityInTransaction(transaction: ActivityImportTr
   }
   const sessionId = numberValue(activity.sessionId);
   // Sessions that exist only to hold this activity go with it.
-  if ((stringValue(session.source) === 'activity-import' && activity.importedSessionStatus == null) || stringValue(session.source) === STARTED_WORKOUT_SOURCE) {
+  if (isActivityOnlySession({ source: stringValue(session.source) }, activity.importedSessionStatus as string | null)) {
     await transaction.session.delete({ where: { id: sessionId } });
     return { ok: true as const, deletedSession: true };
   }
@@ -582,7 +593,7 @@ async function deleteStravaActivityInTransaction(transaction: ActivityImportTran
     select: { id: true },
   });
   return activity
-    ? deleteImportedActivityInTransaction(transaction, userId, numberValue(activity.id))
+    ? deleteActivityInTransaction(transaction, userId, numberValue(activity.id))
     : { ok: false as const, status: 404 as const, error: 'Activity not found.' };
 }
 
@@ -592,7 +603,7 @@ async function deleteAllStravaActivitiesInTransaction(transaction: ActivityImpor
     select: { id: true },
   });
   for (const activity of activities) {
-    await deleteImportedActivityInTransaction(transaction, userId, numberValue(activity.id));
+    await deleteActivityInTransaction(transaction, userId, numberValue(activity.id));
   }
   return activities.length;
 }

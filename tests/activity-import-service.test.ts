@@ -296,6 +296,18 @@ test('lists imported history and match candidates only for the signed-in owner a
   });
 });
 
+test('import history labels each activity the way My activities does', async () => {
+  const db = fakeDatabase([]);
+  const row = (id: number, metricsSource: string, recordedWith: string | null, externalSource: string | null) => ({
+    id, sessionId: id, importedSessionStatus: null, importTitle: `Activity ${id}`, completedAt: new Date('2026-09-25T10:00:00.000Z'),
+    durationSec: 600, distanceMeters: null, elevationGainMeters: null, metricsSource, recordedWith, externalSource, sourceMetadataJson: null,
+    session: { id, title: `Activity ${id}`, sport: 'BIKING', date: null, source: 'activity-import' },
+  });
+  db.activity.findMany = async (): Promise<never[]> => [row(1, 'file-import', 'ride', null), row(2, 'file-import', null, null), row(3, 'strava-import', null, 'STRAVA')] as never[];
+  const { activities } = await createActivityImportService({ db: db as never }).listForUser(7);
+  assert.deepEqual(activities.map((activity) => activity.sourceLabel), ['Recorded with Ride', 'Activity file', 'From Strava']);
+});
+
 test('removes imported measurements and restores a matched session to its prior state', async () => {
   const calls: Array<{ owner: string; args: Record<string, unknown> }> = [];
   const db = fakeDatabase(calls, {
@@ -311,11 +323,11 @@ test('removes imported measurements and restores a matched session to its prior 
   });
   const service = createActivityImportService({ db: db as never });
 
-  const result = await service.deleteImportedActivityForUser(7, 71);
+  const result = await service.deleteActivityForUser(7, 71);
 
   assert.deepEqual(result, { ok: true, deletedSession: false });
   assert.deepEqual(calls.find((call) => call.owner === 'activity.findFirst')?.args, {
-    where: { id: 71, athleteId: 7, metricsSource: { in: ['file-import', 'strava-import'] } },
+    where: { id: 71, athleteId: 7, metricsSource: { in: ['file-import', 'strava-import', 'manual-unplanned', 'manual-paired'] } },
     select: { id: true, sessionId: true, importedSessionStatus: true, importedSessionDate: true, session: { select: { id: true, athleteId: true, source: true } } },
   });
   assert.deepEqual(calls.find((call) => call.owner === 'activity.delete')?.args, { where: { id: 71 } });
@@ -358,7 +370,7 @@ test('removes a standalone imported session when its activity is deleted', async
   });
   const service = createActivityImportService({ db: db as never });
 
-  const result = await service.deleteImportedActivityForUser(7, 71);
+  const result = await service.deleteActivityForUser(7, 71);
 
   assert.deepEqual(result, { ok: true, deletedSession: true });
   assert.deepEqual(calls.find((call) => call.owner === 'session.delete')?.args, { where: { id: 27 } });
@@ -377,7 +389,7 @@ test('restores a re-imported standalone session when the activity was matched to
   });
   const service = createActivityImportService({ db: db as never });
 
-  const result = await service.deleteImportedActivityForUser(7, 71);
+  const result = await service.deleteActivityForUser(7, 71);
 
   assert.deepEqual(result, { ok: true, deletedSession: false });
   assert.deepEqual(calls.find((call) => call.owner === 'session.update')?.args, {
@@ -399,10 +411,46 @@ test('does not delete an import if its linked session belongs to a different use
   });
   const service = createActivityImportService({ db: db as never });
 
-  const result = await service.deleteImportedActivityForUser(7, 71);
+  const result = await service.deleteActivityForUser(7, 71);
 
   assert.deepEqual(result, { ok: false, status: 404, error: 'Activity not found.' });
   assert.equal(calls.some((call) => call.owner === 'session.delete'), false);
+});
+
+test('deletes a hand-logged activity on its own with its calendar entry', async () => {
+  const calls: Array<{ owner: string; args: Record<string, unknown> }> = [];
+  const db = fakeDatabase(calls, {
+    findActivityFirst: async () => ({ id: 71, sessionId: 27, importedSessionStatus: null, session: { id: 27, athleteId: 7, source: 'athlete-manual' } }),
+  });
+  const result = await createActivityImportService({ db: db as never }).deleteActivityForUser(7, 71);
+  assert.deepEqual(result, { ok: true, deletedSession: true });
+  assert.deepEqual(calls.find((call) => call.owner === 'session.delete')?.args, { where: { id: 27 } });
+});
+
+test('deleting a hand-logged activity matched to a plan restores the planned workout', async () => {
+  for (const [importedSessionStatus, status] of [['adjusted', 'adjusted'], [null, 'planned']] as const) {
+    const calls: Array<{ owner: string; args: Record<string, unknown> }> = [];
+    const db = fakeDatabase(calls, {
+      findActivityFirst: async () => ({ id: 71, sessionId: 27, importedSessionStatus, session: { id: 27, athleteId: 7, source: 'athlete' } }),
+    });
+    const result = await createActivityImportService({ db: db as never }).deleteActivityForUser(7, 71);
+    assert.deepEqual(result, { ok: true, deletedSession: false });
+    assert.deepEqual(calls.find((call) => call.owner === 'activity.delete')?.args, { where: { id: 71 } });
+    assert.deepEqual(calls.find((call) => call.owner === 'session.update')?.args, { where: { id: 27 }, data: { status } });
+    assert.equal(calls.some((call) => call.owner === 'session.delete'), false);
+  }
+});
+
+test('another athlete cannot delete an activity', async () => {
+  const calls: Array<{ owner: string; args: Record<string, unknown> }> = [];
+  const db = fakeDatabase(calls, { findActivityFirst: async (args) => {
+    calls.push({ owner: 'activity.findFirst', args: args as Record<string, unknown> });
+    return null;
+  } });
+  const result = await createActivityImportService({ db: db as never }).deleteActivityForUser(8, 71);
+  assert.deepEqual(result, { ok: false, status: 404, error: 'Activity not found.' });
+  assert.equal((calls[0].args as { where: { athleteId: number } }).where.athleteId, 8);
+  assert.equal(calls.some((call) => call.owner === 'session.delete' || call.owner === 'activity.delete'), false);
 });
 
 function fakeDatabase(

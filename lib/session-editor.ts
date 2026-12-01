@@ -1,7 +1,7 @@
 import { deriveSessionMetrics } from './session-math.ts';
 import { SPORT_OPTIONS, type SportType } from './sport.ts';
 import type { TempoBlock, TempoBlockKind, TempoZone } from './tempo-blocks.ts';
-import { normalizeWorkoutTarget, serializeDecimal, validateWorkoutTarget, type WorkoutTarget } from './workout-targets.ts';
+import { readWorkoutTargetShape, serializeDecimal, validateWorkoutTarget, type WorkoutTarget } from './workout-targets.ts';
 
 export type SessionEditorMode = 'create' | 'planned' | 'actual';
 export type SessionEditorTarget = WorkoutTarget;
@@ -444,7 +444,8 @@ function normalizeSessionEditorBlock(input: unknown, index: number, fallbackClie
 
 function normalizeTarget(value: Record<string, unknown>): SessionEditorTarget | null {
   const raw = asRecord(value.target);
-  return normalizeWorkoutTarget({
+  // Keep rule-breaking values (an inverted range, say) so the editor shows them; validateSessionEditorDraft blocks every save.
+  return readWorkoutTargetShape({
     metric: raw.metric ?? raw.type ?? value.targetType,
     mode: raw.mode ?? value.targetMode ?? 'absolute',
     reference: raw.reference ?? value.targetReference ?? null,

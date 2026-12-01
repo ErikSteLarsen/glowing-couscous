@@ -4,6 +4,8 @@ import type { ActivityLap } from './activity-laps.ts';
 export type ImportedActivityFile = {
   title: string;
   sport: string;
+  /** False when the file names no sport (a GPX without a type, a generic FIT, TCX "Other"); the rider chooses one before importing. */
+  sportDetected: boolean;
   startedAt: string;
   durationSec: number;
   distanceMeters: number | null;
@@ -60,6 +62,7 @@ export function parseActivityFile(filename: string, input: ArrayBuffer | string)
   return {
     title,
     sport,
+    sportDetected: !/^other$/i.test(parsed.sport.trim()),
     startedAt: new Date(startedAtMs).toISOString(),
     durationSec,
     distanceMeters,
@@ -411,8 +414,14 @@ function fitTime(value: number) {
   return FIT_EPOCH_MS + value * 1000;
 }
 
+/** Garmin FIT `sport` enum (Profile.types.sport in @garmin/fitsdk). 0 is generic: no sport recorded. */
+const FIT_SPORTS: Record<number, string> = {
+  1: 'Running', 2: 'Cycling', 3: 'Transition', 4: 'Fitness Equipment', 5: 'Swimming', 6: 'Basketball', 7: 'Soccer', 8: 'Tennis',
+  10: 'Training', 11: 'Walking', 12: 'Cross Country Skiing', 13: 'Alpine Skiing', 15: 'Rowing', 17: 'Hiking', 21: 'E-Biking',
+};
+
 function fitSport(value: number | null | undefined) {
-  return ({ 0: 'Running', 1: 'Biking', 2: 'Transition', 3: 'Fitness Equipment', 4: 'Swimming', 5: 'Basketball', 6: 'Soccer', 8: 'Hiking', 10: 'Walking', 11: 'Alpine Skiing', 17: 'Wheelchair' } as Record<number, string>)[value ?? -1] ?? null;
+  return FIT_SPORTS[value ?? -1] ?? null;
 }
 
 function inferGpxSport(xml: string) {

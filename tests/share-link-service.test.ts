@@ -6,6 +6,7 @@ import {
   createSharePath,
   createSharedWorkoutProjection,
   getSafeShareCallbackPath,
+  parseShareAction,
   parseSharedWorkoutProjection,
 } from '../lib/share-link.ts';
 import { createShareLinkService, hashShareToken } from '../lib/share-link-service.ts';
@@ -341,6 +342,11 @@ test('share continuation paths are local, token-bound, and action-bound', () => 
   assert.equal(getSafeShareCallbackPath(`/share/${token}?next=https://evil.example`), null);
   assert.equal(getSafeShareCallbackPath('/coach'), null);
   assert.equal(getSafeShareCallbackPath(`/share/${token}?action=planner&action=template`), null);
+  assert.equal(createSharePath(token, 'edit'), `/share/${token}?action=edit`);
+  assert.equal(getSafeShareCallbackPath(`/share/${token}?action=edit`), `/share/${token}?action=edit`);
+  assert.equal(parseShareAction('edit'), 'edit');
+  assert.equal(parseShareAction(['edit']), null);
+  assert.equal(parseShareAction('template'), null);
 });
 
 test('recipient copy commands sanitize ownership and delegate only after explicit save', async () => {

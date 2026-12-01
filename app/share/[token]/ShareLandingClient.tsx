@@ -37,8 +37,9 @@ import { getCalendarPlacementHref } from '@/lib/calendar-navigation';
 
 // Add a shared workout to the Calendar (a copy in My workouts, placed with the
 // Calendar's Add workout dialog), save it to My workouts after editing, or save
-// it as a training plan. Signing in from Add to Calendar comes back to this
-// preview with the continuable `planner` action (see lib/share-link.ts).
+// it as a training plan. Signing in comes back to this page with the action to
+// continue (see lib/share-link.ts): `planner` returns to the preview, `edit`
+// opens the editor for your own copy.
 type ShareCopyAction = 'library' | 'template';
 
 export function ShareLandingClient({
@@ -48,6 +49,7 @@ export function ShareLandingClient({
   userRole,
   performanceProfile = null,
   ownerDeleted = false,
+  openEditor = false,
 }: {
   token: string;
   projection: SharedWorkoutProjection;
@@ -55,11 +57,14 @@ export function ShareLandingClient({
   userRole: AppRole | null;
   performanceProfile?: PerformanceProfile | null;
   ownerDeleted?: boolean;
+  /** Back from sign-in through "Sign in to edit your own copy": open the editor straight away. */
+  openEditor?: boolean;
 }) {
   const router = useRouter();
-  const [action, setAction] = useState<ShareCopyAction | null>(null);
+  const [action, setAction] = useState<ShareCopyAction | null>(() => (openEditor && userRole === 'ATHLETE' ? 'library' : null));
   const [draft, setDraft] = useState<SessionEditorDraft>(() => createSessionEditorDraftFromSharedProjection(projection));
   const [message, setMessage] = useState('');
+  const [builderInputError, setBuilderInputError] = useState<string | null>(null);
   const [messageTone, setMessageTone] = useState<'success' | 'danger'>('success');
   const [isPending, startTransition] = useTransition();
   const [isDirty, setIsDirty] = useState(false);
@@ -109,7 +114,7 @@ export function ShareLandingClient({
   }
 
   function beginAction(nextAction: ShareCopyAction) {
-    if (isPending || !ensureAccount()) return;
+    if (isPending || !ensureAccount(nextAction === 'library' ? 'edit' : undefined)) return;
 
     setAction(nextAction);
     setDraft(createSessionEditorDraftFromSharedProjection(projection));
@@ -130,7 +135,7 @@ export function ShareLandingClient({
 
   function save() {
     if (!action || isPending) return;
-    const validationError = validateSessionEditorDraft(draft);
+    const validationError = builderInputError ?? validateSessionEditorDraft(draft);
     if (validationError) {
       setMessageTone('danger');
       setMessage(validationError);
@@ -229,7 +234,11 @@ export function ShareLandingClient({
                         Save as a training plan
                       </button>
                     </>
-                  ) : null}
+                  ) : (
+                    <button type="button" className={compactSecondaryButtonClassName} disabled={isPending} onClick={() => beginAction('library')}>
+                      {isSignedIn ? 'Finish setup to edit your own copy' : 'Sign in to edit your own copy'}
+                    </button>
+                  )}
                   {message && messageTone === 'danger' ? <p role="alert" className={dangerTextClassName}>{message}</p> : null}
                 </div>
               </Surface>
@@ -262,6 +271,7 @@ export function ShareLandingClient({
                 draft={draft}
                 onChange={(next) => { setDraft(next); setIsDirty(true); setMessage(''); }}
                 summaryPlaceholder="Notes"
+                onInputErrorChange={setBuilderInputError}
                 performanceProfile={performanceProfile}
               />
             </fieldset>

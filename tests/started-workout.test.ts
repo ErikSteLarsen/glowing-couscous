@@ -49,7 +49,7 @@ test('starting an unplanned workout shows nowhere until its ride is saved, and n
     const again = await started.start(athlete.id, { kind: 'catalog', slug: SLUG }, { date: DAY });
     assert.ok(again.ok && again.sessionId !== sessionId, 'a saved one is not reused');
 
-    assert.deepEqual(await imports.deleteImportedActivityForUser(athlete.id, saved.activityId), { ok: true, deletedSession: true });
+    assert.deepEqual(await imports.deleteActivityForUser(athlete.id, saved.activityId), { ok: true, deletedSession: true });
     assert.deepEqual(await calendarIds(), []);
   });
 });

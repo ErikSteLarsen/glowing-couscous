@@ -299,7 +299,7 @@ export function createAthleteManualActivityService({ db = prisma }: { db?: Manua
             const baseline = snapshotPlannedSession(session);
             const updated = await tx.session.updateMany({ where: { id: session.id, athleteId, sport: parsed.value.sport, date: dayRange, status: { in: ['planned', 'adjusted'] }, activity: { is: null } }, data: { status: 'completed', ...(session.coachBaselineJson === null ? { coachBaselineJson: baseline } : {}) } });
             if (updated.count !== 1) return { ok: false as const, status: 409 as const, error: 'That planned workout is no longer available. Choose another, or save this on its own.' };
-            const saved = await tx.activity.create({ data: { athleteId, sessionId: session.id, completedAt: parsed.value.completedAt, durationSec: parsed.value.durationSec, distanceMeters: parsed.value.distanceMeters, tss: null, compliancePct: null, zoneDistributionJson: '{}', segmentsJson: '[]', metricsSource: 'manual-paired', manualEntryKey: parsed.value.requestKey, notes: parsed.value.notes, rpe: parsed.value.rpe }, select: { completedAt: true } });
+            const saved = await tx.activity.create({ data: { athleteId, sessionId: session.id, completedAt: parsed.value.completedAt, durationSec: parsed.value.durationSec, distanceMeters: parsed.value.distanceMeters, tss: null, compliancePct: null, zoneDistributionJson: '{}', segmentsJson: '[]', metricsSource: 'manual-paired', importedSessionStatus: session.status, manualEntryKey: parsed.value.requestKey, notes: parsed.value.notes, rpe: parsed.value.rpe }, select: { completedAt: true } });
             return { ok: true as const, sessionId: session.id, completedAt: saved.completedAt };
           });
         }

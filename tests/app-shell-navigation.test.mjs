@@ -257,7 +257,8 @@ test('summary-only activity outcomes do not offer structured comparison or editi
 
   assert.match(activityPage, /const IMPORT_SOURCES = \['tcx-import', 'fit-import', 'gpx-import'\];/);
   assert.match(activityPage, /const comparable = !\['manual-unplanned', 'manual-paired', \.\.\.IMPORT_SOURCES\]\.includes\(activity\.metricsSource\);/);
-  assert.match(activityPage, /actions=\{comparable \? <SessionComparisonDialog/);
+  // Summary-only sources never compare: canCompareActivity (tests/session-comparison.test.ts) decides per activity.
+  assert.match(activityPage, /actions=\{activity\.canCompare \? <SessionComparisonDialog/);
   assert.match(athleteSession, /const isImportOrLogged = IMPORTED_OR_LOGGED_SOURCES\.includes\(detail\.session\.metricsSource \?\? ''\);/);
   assert.match(athleteSession, /shareable=\{!isImportOrLogged\}/);
   assert.match(athleteSession, /<Surface id="session-outcome" className="scroll-mt-20 space-y-3 md:scroll-mt-6">/);

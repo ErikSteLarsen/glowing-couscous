@@ -236,6 +236,8 @@ export default async function AthleteSessionPage({
     initialDraft={detail.session.editor}
     performanceProfile={account?.performanceProfile}
     compliancePct={detail.session.compliancePct}
+    canCompare={detail.session.canCompare}
+    canDeleteActivity={detail.session.deletableActivity !== null}
     isRecorded={detail.session.status === 'completed' && isRecordedOutcome(detail.session.metricsSource ? { metricsSource: detail.session.metricsSource } : null)}
   />;
 
@@ -272,7 +274,7 @@ export default async function AthleteSessionPage({
               statusAction={detail.session.statusAction}
               canDelete={detail.session.canDelete}
               returnHref={returnTarget.href}
-              deleteActivityId={unplanned ? detail.session.importedActivityId : null}
+              deleteActivity={detail.session.deletableActivity}
               downloadTcxHref={stravaPost?.hasSamples ? `/api/athlete/activities/${stravaPost.activityId}/tcx` : null}
             />
           }

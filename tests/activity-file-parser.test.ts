@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { Encoder, Profile } from '@garmin/fitsdk';
 import { parseActivityFile } from '../lib/activity-file-parser.ts';
 
 test('parses TCX activity metadata and sensor samples with namespaces', () => {
@@ -46,7 +47,7 @@ test('does not count the first elevation sample as climb when earlier data is mi
 test('decodes standard FIT session and record fields', () => {
   const bytes = buildFit([
     definition(1, 18, [[253, 4, 0x86], [5, 1, 0x00], [8, 4, 0x86], [9, 4, 0x86], [22, 2, 0x84]]),
-    data(1, [1_000_000, 0, 120_000, 10_000, 15], [4, 1, 4, 4, 2]),
+    data(1, [1_000_000, 1, 120_000, 10_000, 15], [4, 1, 4, 4, 2]),
     definition(0, 20, [[253, 4, 0x86], [3, 1, 0x02], [5, 4, 0x86], [6, 2, 0x84], [2, 2, 0x84], [7, 2, 0x84]]),
     data(0, [1_000_000, 135, 0, 0, 2900, 220], [4, 1, 4, 2, 2, 2]),
     compressedData(0, 145, 10_000, 3000, 2920, 240),
@@ -63,6 +64,44 @@ test('decodes standard FIT session and record fields', () => {
   assert.equal(parsed.points[0].elevationMeters, 80);
   assert.equal(parsed.points[1].powerWatts, 240);
   assert.equal(parsed.points[1].elapsedSec, 32);
+});
+
+function encodedFit(sport: string | null) {
+  const encoder = new Encoder();
+  const onMesg = (mesgNum: number, fields: Record<string, unknown>) => encoder.onMesg(mesgNum, fields as Parameters<Encoder['onMesg']>[1]);
+  const start = new Date('2026-11-07T08:00:00.000Z');
+  const finish = new Date('2026-11-07T09:00:00.000Z');
+  onMesg(Profile.MesgNum.FILE_ID, { type: 'activity', manufacturer: 'garmin', product: 1, timeCreated: start });
+  onMesg(Profile.MesgNum.RECORD, { timestamp: start, heartRate: 120, power: 180 });
+  onMesg(Profile.MesgNum.RECORD, { timestamp: finish, heartRate: 140, power: 200 });
+  onMesg(Profile.MesgNum.SESSION, { ...(sport ? { sport } : {}), startTime: start, timestamp: finish, totalElapsedTime: 3600, totalTimerTime: 3600, totalDistance: 30000 });
+  const bytes = encoder.close();
+  return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
+}
+
+test('reads the sport from Garmin FIT sport numbers', () => {
+  const expected: Array<[string, string, boolean]> = [
+    ['cycling', 'BIKING', true],
+    ['running', 'RUNNING', true],
+    ['swimming', 'SWIMMING', true],
+    ['eBiking', 'BIKING', true],
+    ['walking', 'OTHER', true],
+    ['generic', 'OTHER', false],
+  ];
+  for (const [fitSport, sport, sportDetected] of expected) {
+    const parsed = parseActivityFile('ride.fit', encodedFit(fitSport));
+    assert.equal(parsed.sport, sport, fitSport);
+    assert.equal(parsed.sportDetected, sportDetected, fitSport);
+  }
+  assert.equal(parseActivityFile('ride.fit', encodedFit(null)).sportDetected, false);
+});
+
+test('flags a GPX file without a type so the sport can be chosen', () => {
+  const gpx = `<gpx><trk><name>Loop</name><trkseg><trkpt lat="59.9" lon="10.7"><time>2026-09-25T10:00:00Z</time></trkpt><trkpt lat="59.901" lon="10.701"><time>2026-09-25T10:01:30Z</time></trkpt></trkseg></trk></gpx>`;
+  const parsed = parseActivityFile('loop.gpx', gpx);
+  assert.equal(parsed.sport, 'OTHER');
+  assert.equal(parsed.sportDetected, false);
+  assert.equal(parseActivityFile('loop.gpx', gpx.replace('<name>', '<type>running</type><name>')).sportDetected, true);
 });
 
 test('rejects unsupported and damaged activity files', () => {

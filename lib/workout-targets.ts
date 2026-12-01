@@ -32,6 +32,12 @@ export function getAvailableWorkoutTargets(sport: string): Array<{
 }
 
 export function normalizeWorkoutTarget(input: unknown): WorkoutTarget | null {
+  const target = readWorkoutTargetShape(input);
+  return target && validateWorkoutTarget(target) === null ? target : null;
+}
+
+/** A target with a known metric, mode and non-negative numbers, kept even when its values break a rule, so an editor can show what was typed and explain the problem. */
+export function readWorkoutTargetShape(input: unknown): WorkoutTarget | null {
   if (!input || typeof input !== 'object') return null;
   const value = input as Record<string, unknown>;
   const metric = value.metric ?? value.type;
@@ -40,13 +46,12 @@ export function normalizeWorkoutTarget(input: unknown): WorkoutTarget | null {
   const low = decimalNumber(value.low);
   const high = decimalNumber(value.high);
   if (!isMetric(metric) || !isMode(mode) || low === null || high === null) return null;
-  const target: WorkoutTarget = { metric, mode, reference: isReference(reference) ? reference : null, low, high };
-  return validateWorkoutTarget(target) === null ? target : null;
+  return { metric, mode, reference: isReference(reference) ? reference : null, low, high };
 }
 
 export function validateWorkoutTarget(target: WorkoutTarget, sport?: string): string | null {
   if (!Number.isFinite(target.low) || !Number.isFinite(target.high) || target.low < 0 || target.high < 0) return 'Targets can’t be negative.';
-  if (target.low > target.high) return 'The low target can’t be higher than the high target.';
+  if (target.low > target.high) return 'Low can’t be higher than High.';
   if (target.metric === 'rpe') {
     if (target.mode !== 'absolute' || target.reference !== null) return 'RPE targets can’t be based on your Profile.';
     if (target.low < 1 || target.high > 10) return 'RPE targets must be between 1 and 10.';

@@ -49,7 +49,7 @@ test('PostgreSQL analysis atomic import, owner isolation, concurrent workers, st
     // A deleted Activity must not be recreated by an in-flight interpretation.
     await db.activityAnalysis.update({ where: { activityId: imported.activityId }, data: { status: 'queued', attemptCount: 0 } });
     const deleting = createActivityAnalysisService({ db, interpret: async measured => {
-      await imports.deleteImportedActivityForUser(owner.id, imported.activityId); return measured;
+      await imports.deleteActivityForUser(owner.id, imported.activityId); return measured;
     } });
     await deleting.processOne(imported.activityId);
     assert.equal(await db.activityAnalysis.count({ where: { activity: { athleteId: owner.id } } }), 0);
@@ -60,7 +60,7 @@ test('PostgreSQL analysis atomic import, owner isolation, concurrent workers, st
     if (!matchedImport.ok) throw new Error(matchedImport.error);
     await service.processOne(matchedImport.activityId);
     assert.equal((await db.session.findUniqueOrThrow({ where: { id: matched.id }, include: { blocks: true } })).blocks[0].durationSec, 240);
-    await imports.deleteImportedActivityForUser(owner.id, matchedImport.activityId);
+    await imports.deleteActivityForUser(owner.id, matchedImport.activityId);
     assert.equal((await db.session.findUniqueOrThrow({ where: { id: matched.id } })).status, 'planned');
     assert.equal(await db.activityAnalysis.count({ where: { activity: { athleteId: owner.id } } }), 0);
 

@@ -1,13 +1,13 @@
 'use client';
 
 import { createContext, useContext, useState, type ReactNode } from 'react';
-import { useRouter } from 'next/navigation';
 import { CalendarClock, CircleSlash, Download, Ellipsis, Link2, SquarePen, Trash2 } from 'lucide-react';
+import { ActivityDeleteAction } from '@/components/ActivityDeleteAction';
 import { SessionDeleteAction } from '@/components/SessionDeleteAction';
 import { SessionRescheduleAction } from '@/components/SessionRescheduleAction';
 import { ShareLinkResult, useShareLink } from '@/components/ShareLinkButton';
 import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from '@/components/tempobuilder/Menu';
-import { dangerTextClassName, iconButtonClassName, primaryButtonClassName, secondaryButtonClassName } from '@/components/ui';
+import { iconButtonClassName, primaryButtonClassName, secondaryButtonClassName } from '@/components/ui';
 import { SessionStatusMessage, useSessionStatusAction, type SessionStatusAction } from './SessionStatusControl';
 
 const AdjustRequestContext = createContext<{ request: number; requestAdjust: () => void }>({ request: 0, requestAdjust: () => undefined });
@@ -71,7 +71,7 @@ export function SessionHeaderActions({
   canDelete,
   returnHref,
   downloadTcxHref = null,
-  deleteActivityId = null,
+  deleteActivity = null,
 }: {
   sessionId: number;
   title: string;
@@ -84,30 +84,17 @@ export function SessionHeaderActions({
   returnHref: string;
   /** The recorded data as a .tcx file, for uploading to Strava or another app by hand. */
   downloadTcxHref?: string | null;
-  /** An unplanned recorded ride, which deleting removes from the Calendar too. */
-  deleteActivityId?: number | null;
+  /** A recorded, imported or hand-logged activity the athlete can delete. */
+  deleteActivity?: { id: number; restoresPlan: boolean } | null;
 }) {
   const { requestAdjust } = useContext(AdjustRequestContext);
   const share = useShareLink('session', sessionId);
   const status = useSessionStatusAction(sessionId);
   const [moveOpen, setMoveOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
+  const [deleteActivityOpen, setDeleteActivityOpen] = useState(false);
   const canSkip = statusAction === 'skip';
-  const hasMenu = canAdjust || Boolean(move) || canSkip || shareable || canDelete || Boolean(downloadTcxHref) || deleteActivityId !== null;
-  const router = useRouter();
-  const [deleteError, setDeleteError] = useState('');
-
-  async function deleteRide() {
-    if (!window.confirm('Delete this ride? It’s removed from your Calendar and activities. This cannot be undone.')) return;
-    setDeleteError('');
-    const response = await fetch(`/api/activity-imports/${deleteActivityId}`, { method: 'DELETE' }).catch(() => null);
-    if (!response?.ok) {
-      setDeleteError('Could not delete this ride. Try again.');
-      return;
-    }
-    router.replace(returnHref);
-    router.refresh();
-  }
+  const hasMenu = canAdjust || Boolean(move) || canSkip || shareable || canDelete || Boolean(downloadTcxHref) || deleteActivity !== null;
 
   function adjust() {
     requestAdjust();
@@ -154,11 +141,11 @@ export function SessionHeaderActions({
                   <Download aria-hidden="true" size={16} strokeWidth={1.6} />Download .tcx file
                 </MenuItem>
               ) : null}
-              {deleteActivityId !== null ? (
+              {deleteActivity !== null ? (
                 <>
                   <MenuSeparator />
-                  <MenuItem destructive onSelect={() => void deleteRide()}>
-                    <Trash2 aria-hidden="true" size={16} strokeWidth={1.6} />Delete ride
+                  <MenuItem destructive onSelect={() => setDeleteActivityOpen(true)}>
+                    <Trash2 aria-hidden="true" size={16} strokeWidth={1.6} />Delete activity
                   </MenuItem>
                 </>
               ) : null}
@@ -176,12 +163,14 @@ export function SessionHeaderActions({
       </div>
       <div aria-live="polite" className="flex max-w-md flex-col gap-2 empty:hidden sm:items-end sm:text-right">
         <SessionStatusMessage status={status} />
-        {deleteError ? <p role="alert" className={dangerTextClassName}>{deleteError}</p> : null}
         <ShareLinkResult share={share} showAudience />
         {move ? (
           <SessionRescheduleAction sessionId={sessionId} title={title} currentDay={move.currentDay} today={move.today} open={moveOpen} onOpenChange={setMoveOpen} />
         ) : null}
       </div>
+      {deleteActivity ? (
+        <ActivityDeleteAction activityId={deleteActivity.id} title={title} restoresPlan={deleteActivity.restoresPlan} returnHref={returnHref} open={deleteActivityOpen} onOpenChange={setDeleteActivityOpen} />
+      ) : null}
       {canDelete ? <SessionDeleteAction sessionId={sessionId} title={title} returnHref={returnHref} open={deleteOpen} onOpenChange={setDeleteOpen} /> : null}
     </div>
   );

@@ -50,6 +50,8 @@ export function ManualActivityForm({ today }: { today: string }) {
       const body: unknown = await response.json();
       if (requestId === candidateRequest.current && response.ok && body && typeof body === 'object' && 'candidates' in body && Array.isArray(body.candidates)) {
         setCandidates(body.candidates);
+        // Nothing planned that day leaves one way to save, so choose it.
+        if (body.candidates.length === 0) setPairingChoice('separate');
         setCandidateState('ready');
       } else if (requestId === candidateRequest.current) setCandidateState('error');
     } catch {
