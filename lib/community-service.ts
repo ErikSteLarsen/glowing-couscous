@@ -78,6 +78,14 @@ export function createCommunityService({ db = prisma, now = () => new Date() }: 
       const prior = await db.communityCopyRequest.findUnique({ where: identity });
       if (!prior) return null;
       if (prior.sourceKind !== sourceKind || prior.sourceId !== sourceId) return fail('Something went wrong. Reload the page and try again.', 409);
+      // The first copy was saved and has since been deleted: say so once, then let the next try make a new copy.
+      const exists = sourceKind === 'plan'
+        ? await db.template.count({ where: { id: prior.resultId, ownerId: viewerId } })
+        : await db.session.count({ where: { id: prior.resultId, athleteId: viewerId } });
+      if (!exists) {
+        await db.communityCopyRequest.deleteMany({ where: { id: prior.id } });
+        return fail('You saved this copy earlier and then deleted it. Try again to save a new copy.', 410);
+      }
       return { ok: true as const, resultId: prior.resultId, copiedWorkouts: prior.copiedWorkouts };
     };
     const prior = await replay();

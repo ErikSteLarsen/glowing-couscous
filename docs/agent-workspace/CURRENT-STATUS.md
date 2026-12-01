@@ -29,7 +29,10 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
   copy sends a per-item request key; `CommunityCopyRequest` (migration
   `20261201180000_community_copy_request`) records it in the copy's
   transaction, so a retry or concurrent double submit returns the first copy.
-  A new key is used only after a copy succeeds.
+  Pending keys persist in localStorage per plan or workout, so a reload or the
+  detail page retries with the same key; a key clears only when its copy is
+  confirmed, and copied workouts stay "Saved" on the page. Replaying a copy the
+  viewer deleted returns 410 once, then allows a new copy.
 
 - Admin usage (2026-12-01, local branch `admin-usage-stats`). `/admin` shows
   aggregate registrations, unique successful sign-ins, and saved completions

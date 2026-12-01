@@ -1,6 +1,6 @@
 'use client';
 
-import { useDeferredValue, useMemo, useState, useTransition, type ReactNode } from 'react';
+import { useDeferredValue, useMemo, useRef, useState, useTransition, type ReactNode } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { CollectionControls, CollectionEmpty, sportWorkoutsLabel, type CollectionFilterKind, type CollectionQueryUpdate } from '@/components/library/CollectionToolbar';
@@ -38,9 +38,13 @@ export function useSaveCommunityWorkout() {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
   const [result, setResult] = useState<{ title: string; workoutId: number | null; error: string | null } | null>(null);
-  const [copyKeys] = useState(() => createCopyRequestKeys());
+  const [copyKeys] = useState(() => createCopyRequestKeys('workout'));
+  // Workouts copied on this page stay "Saved", so a late second click can't start another copy.
+  const [savedIds, setSavedIds] = useState<ReadonlySet<number>>(new Set());
+  const inFlight = useRef(false);
   function save(workout: { id: number; title: string }) {
-    if (isPending) return;
+    if (inFlight.current || savedIds.has(workout.id)) return;
+    inFlight.current = true;
     setResult(null);
     const requestKey = copyKeys.keyFor(workout.id);
     startTransition(async () => {
@@ -53,11 +57,14 @@ export function useSaveCommunityWorkout() {
           setResult({ title: workout.title, workoutId: null, error: payload.error ?? 'Could not save a copy of this workout. Try again.' });
           return;
         }
-        copyKeys.copied(workout.id);
+        copyKeys.copied(workout.id, requestKey);
+        setSavedIds(current => new Set(current).add(workout.id));
         setResult({ title: workout.title, workoutId: payload.workoutId, error: null });
         router.refresh();
       } catch {
         setResult({ title: workout.title, workoutId: null, error: 'Could not reach TempoBuilder. Check your connection and try again.' });
+      } finally {
+        inFlight.current = false;
       }
     });
   }
@@ -65,7 +72,7 @@ export function useSaveCommunityWorkout() {
     ? <p role="alert" className={dangerTextClassName}>{result.error}</p>
     : <p role="status" className={successTextClassName}>Saved “{result.title}” to My workouts. <Link className="underline underline-offset-4" href={myWorkoutHref(result.workoutId!)}>Open your copy</Link></p>
     : null;
-  return { save, isPending, message };
+  return { save, isPending, message, isSaved: (id: number) => savedIds.has(id) };
 }
 
 /** Community tab: workouts other athletes share, filtered by the page's shared sport, search and filters. */
@@ -133,8 +140,8 @@ export function CommunityWorkoutsBrowser({ workouts, performanceProfile, query, 
                       ...(summary.intensityFactor === null ? [] : [{ label: 'IF', value: summary.intensityFactor.toFixed(2) }]),
                     ]}
                     actions={
-                      <button type="button" disabled={saver.isPending} className={`${compactSecondaryButtonClassName} max-md:min-h-11`} onClick={() => saver.save(workout)}>
-                        Save copy<span className="sr-only">: {workout.title}</span>
+                      <button type="button" disabled={saver.isPending || saver.isSaved(workout.id)} className={`${compactSecondaryButtonClassName} max-md:min-h-11`} onClick={() => saver.save(workout)}>
+                        {saver.isSaved(workout.id) ? 'Saved' : 'Save copy'}<span className="sr-only">: {workout.title}</span>
                       </button>
                     }
                   />

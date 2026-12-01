@@ -200,6 +200,18 @@ test('PostgreSQL retried and double-submitted copies return the first copy inste
     assert.equal((await community.copyPlan(viewer.id, plan.id, failedKey)).ok, true);
     assert.deepEqual(await counts(), { plans: 3, workouts: 4 });
 
+    // Replaying a copy the viewer deleted reports it once; trying again makes a new copy.
+    const deleteKey = crypto.randomUUID();
+    const doomed = await community.copyWorkout(viewer.id, workout.id, deleteKey);
+    assert.equal(doomed.ok, true);
+    if (doomed.ok) await db.session.delete({ where: { id: doomed.workoutId } });
+    const gone = await community.copyWorkout(viewer.id, workout.id, deleteKey);
+    assert.equal(gone.ok, false);
+    assert.equal(gone.ok ? 0 : gone.status, 410);
+    const again = await community.copyWorkout(viewer.id, workout.id, deleteKey);
+    assert.equal(again.ok, true);
+    if (again.ok && doomed.ok) assert.notEqual(again.workoutId, doomed.workoutId);
+
     // Keys belong to one account: another viewer's key never returns this copy.
     const other = await db.user.create({ data: { email: 'retry-other@example.test', role: 'ATHLETE' } });
     const otherCopy = await community.copyPlan(other.id, plan.id, planKey);
