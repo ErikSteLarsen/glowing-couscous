@@ -1,9 +1,12 @@
+import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
 import { ActionLink, PageShell, TopBar } from '@/components/ui';
 import { ProfileClient } from './ProfileClient';
 import { getCurrentUser } from '@/lib/auth-session';
 import { accountService } from '@/lib/account-service';
 import { AccountControls } from '@/components/AccountControls';
+
+export const metadata: Metadata = { title: 'Profile' };
 
 export default async function ProfilePage() {
   const user = await getCurrentUser();

@@ -1,7 +1,8 @@
 'use client';
 
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
-import { buttonFocusClassName } from '@/components/ui';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { buttonFocusClassName, iconButtonClassName } from '@/components/ui';
 import { formatDurationExact } from '@/lib/format-duration';
 import { wattsForPct } from '@/lib/workout-catalog/metrics';
 import {
@@ -21,6 +22,8 @@ const WIDTH = 1000;
 const HEIGHT = 200;
 const ZONE_FLOOR = 0.2;
 const ZONE_STEP = 0.155;
+/** Narrower blocks also get Previous/Next block buttons, so every block has a full-size target. */
+const MIN_TARGET_PX = 44;
 
 function clockLabel(totalSec: number): string {
   const minutes = Math.round(totalSec / 60);
@@ -108,6 +111,13 @@ export function WorkoutProfile({
   const phaseFits = fitSpanLabels(phases.map((phase) => ({ ...phase, options: [[phase.title, phase.detail], [phase.title]] })), totalSec, measured);
   const interactive = Boolean(onSelectStep) && steps.length > 0;
   const focusIndex = selectedStep !== null && selectedStep < steps.length ? selectedStep : 0;
+  const narrowestPx = steps.reduce((least, step) => Math.min(least, (step.durationSec / totalSec) * measured), Infinity);
+  const showStepper = interactive && narrowestPx < MIN_TARGET_PX;
+
+  function stepBy(direction: -1 | 1) {
+    if (!onSelectStep) return;
+    onSelectStep(selectedStep === null ? (direction === 1 ? 0 : steps.length - 1) : Math.min(steps.length - 1, Math.max(0, selectedStep + direction)));
+  }
 
   function move(event: KeyboardEvent<HTMLDivElement>) {
     if (!onSelectStep) return;
@@ -262,6 +272,20 @@ export function WorkoutProfile({
           <span className="absolute right-0">{clockLabel(totalSec)}</span>
         </div>
       </div>
+
+      {showStepper ? (
+        <div className="ml-11 mt-3 flex items-center gap-2">
+          <button type="button" aria-label="Previous block" aria-controls={controlsId} disabled={selectedStep === 0} onClick={() => stepBy(-1)} className={iconButtonClassName}>
+            <ChevronLeft aria-hidden="true" size={18} strokeWidth={1.8} />
+          </button>
+          <p className="data min-w-0 flex-1 text-center text-[13px] text-[var(--text-secondary)]">
+            {selectedStep === null ? `${steps.length} blocks` : `Block ${selectedStep + 1} of ${steps.length}`}
+          </p>
+          <button type="button" aria-label="Next block" aria-controls={controlsId} disabled={selectedStep === steps.length - 1} onClick={() => stepBy(1)} className={iconButtonClassName}>
+            <ChevronRight aria-hidden="true" size={18} strokeWidth={1.8} />
+          </button>
+        </div>
+      ) : null}
     </div>
   );
 }

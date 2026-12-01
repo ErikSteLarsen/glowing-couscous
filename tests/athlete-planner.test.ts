@@ -599,10 +599,28 @@ test('personal rescheduling persists calendar days, preserves content, and enfor
       assert.ok(await db.session.findUnique({ where: { id: session.id } }));
       await db.activity.deleteMany({ where: { sessionId: session.id } });
 
+      await db.session.update({ where: { id: session.id }, data: { athleteNotes: 'Edited before removal', adjusted: true } });
+      const removedBefore = await db.session.findUniqueOrThrow({ where: { id: session.id }, include: { blocks: { orderBy: { sortOrder: 'asc' } } } });
       const deleted = await service.deleteSession(athlete.id, session.id);
-      assert.deepEqual(deleted, { ok: true, sessionId: session.id });
+      assert.equal(deleted.ok, true);
+      if (!deleted.ok) return;
+      assert.equal(deleted.sessionId, session.id);
       assert.equal(await db.session.findUnique({ where: { id: session.id } }), null);
       assert.equal(await db.block.count({ where: { sessionId: session.id } }), 0);
+
+      // Undo: the sealed snapshot round-trips through JSON and comes back with the same id, edits and blocks.
+      const snapshot: unknown = JSON.parse(JSON.stringify(deleted.snapshot));
+      const restored = await service.restoreSession(athlete.id, snapshot);
+      assert.equal(restored.ok, true);
+      const after = await db.session.findUniqueOrThrow({ where: { id: session.id }, include: { blocks: { orderBy: { sortOrder: 'asc' } } } });
+      assert.equal(after.athleteId, athlete.id);
+      assert.equal(after.athleteNotes, 'Edited before removal');
+      assert.equal(after.adjusted, true);
+      assert.deepEqual(after.date, removedBefore.date);
+      assert.deepEqual(after.blocks, removedBefore.blocks);
+      const again = await service.restoreSession(athlete.id, snapshot);
+      assert.deepEqual(again, { ok: false, error: 'This workout is already back on your Calendar.', status: 409 });
+      assert.equal((await service.restoreSession(athlete.id, { id: 'nope' })).ok, false);
     });
     });
   } finally {

@@ -182,7 +182,7 @@ export function AppSidebar(props: {
                 onClick={props.onToggleTheme}
                 aria-label={`Switch to ${props.theme === 'dark' ? 'light' : 'dark'} theme`}
                 title={props.theme === 'dark' ? 'Light theme' : 'Dark theme'}
-                className={`hidden min-h-9 w-full items-center gap-3 rounded-lg px-2.5 text-sm text-[var(--text-muted)] transition-colors hover:bg-[var(--nav-active)] hover:text-[var(--text)] md:flex ${buttonFocusClassName}`}
+                className={`flex min-h-11 w-full items-center gap-3 rounded-lg px-2.5 text-sm text-[var(--text-muted)] transition-colors hover:bg-[var(--nav-active)] hover:text-[var(--text)] md:min-h-9 ${buttonFocusClassName}`}
               >
                 {props.theme === 'dark' ? <Sun aria-hidden="true" size={16} strokeWidth={1.5} /> : <Moon aria-hidden="true" size={16} strokeWidth={1.5} />}
                 <span>{props.theme === 'dark' ? 'Light theme' : 'Dark theme'}</span>

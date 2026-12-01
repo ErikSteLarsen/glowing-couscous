@@ -1,9 +1,9 @@
 'use client';
 
-import { useId, useState, type ReactNode } from 'react';
+import { useEffect, useId, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { ChevronDown, ChevronRight } from 'lucide-react';
+import { ChevronDown, ChevronRight, Plus } from 'lucide-react';
 
 import { filterChipClassName } from '@/components/library/CollectionFilters';
 import { SportIcon } from '@/components/tempobuilder/SportBadge';
@@ -36,6 +36,9 @@ import { AddDialogFrame, usePlacementRequest } from '@/components/AddDialogFrame
 import type { AddablePlan } from '@/lib/placement-options';
 
 type Step = 'plan' | 'dates' | 'review';
+type ExistingSession = { id: number; day: string; title: string; sport: string; durationSec: number };
+/** What is already on the Calendar for one range of days; `sessions` is null when it could not be read. */
+type ExistingDays = { range: string; sessions: ExistingSession[] | null };
 const STEP_LABELS: { id: Step; label: string }[] = [
   { id: 'plan', label: 'Plan' },
   { id: 'dates', label: 'Dates' },
@@ -83,6 +86,7 @@ export function AddPlanDialog({
   const [weeks, setWeeks] = useState(initial?.defaultWeeks ?? 1);
   const [choices, setChoices] = useState<Record<string, string>>({});
   const { send, isPending, error, setError } = usePlacementRequest();
+  const [existing, setExisting] = useState<ExistingDays | null>(null);
 
   const plan = plans.find((entry) => entry.key === selectedKey) ?? null;
   // Replace, so Back after closing does not reopen the dialog.
@@ -91,6 +95,22 @@ export function AddPlanDialog({
     const order = STEP_LABELS.findIndex((entry) => entry.id === id) - STEP_LABELS.findIndex((entry) => entry.id === step);
     return { label, state: order < 0 ? 'done' as const : order === 0 ? 'current' as const : 'next' as const };
   });
+
+  // The review shows what each day already holds beside what the plan adds.
+  const reviewStart = step === 'review' && plan && parseCalendarDay(start) ? weekStartOf(start) : null;
+  const reviewRange = reviewStart ? `${reviewStart}:${addDayKeys(reviewStart, weeks * 7 - 1)}` : '';
+  useEffect(() => {
+    if (!reviewRange) return;
+    const [first, last] = reviewRange.split(':');
+    const controller = new AbortController();
+    fetch(`/api/athlete/planner/days?start=${first}&end=${last}`, { signal: controller.signal })
+      .then((response) => (response.ok ? response.json() : null))
+      .then((payload: { sessions?: ExistingSession[] } | null) => setExisting({ range: reviewRange, sessions: payload?.sessions ?? null }))
+      .catch(() => {
+        if (!controller.signal.aborted) setExisting({ range: reviewRange, sessions: null });
+      });
+    return () => controller.abort();
+  }, [reviewRange]);
 
   if (!plan || step === 'plan') {
     const mine = plans.filter((entry) => entry.origin === 'mine');
@@ -133,6 +153,8 @@ export function AddPlanDialog({
   const nextWeek = addDayKeys(thisWeek, 7);
   const alternatives = plan.slots.filter((slot) => slot.options.length > 1);
   const tooMany = placements.length > MAX_PLACEMENTS_PER_REQUEST;
+  const range = dates.length ? `${dates[0]}:${dates[dates.length - 1]}` : '';
+  const existingSessions = existing?.range === range ? existing.sessions : undefined;
 
   function add() {
     if (!plan || !dates.length || !placements.length) return;
@@ -254,35 +276,51 @@ export function AddPlanDialog({
           </p>
         </div>
 
+        {existingSessions === undefined ? <p role="status" className="text-[13px] text-[var(--text-muted)]">Checking what is already on your Calendar…</p> : null}
+        {existingSessions === null ? <p role="status" className="text-[13px] text-[var(--status-warning)]">Couldn’t check what is already on your Calendar. Days may hold more than shown here.</p> : null}
+
         <ol className="flex flex-col gap-3" aria-label="Workouts to add">
           {Array.from({ length: weeks }, (_, index) => {
             const weekDates = dates.slice(index * 7, index * 7 + 7);
             const weekPlacements = placements.filter((entry) => weekDates.includes(entry.date));
+            const weekExisting = existingSessions?.filter((entry) => weekDates.includes(entry.day)) ?? [];
             return (
               <li key={weekDates[0]}>
                 <details className="group rounded-xl border border-[var(--border)]" open={index === 0 || undefined}>
                   <summary className={`flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 rounded-xl px-4 py-2 text-sm hover:bg-[var(--raised)] [&::-webkit-details-marker]:hidden ${buttonFocusClassName}`}>
                     <span className="flex flex-wrap items-baseline gap-x-2">
                       <span className="font-medium text-[var(--text)]">Week {index + 1}</span>
-                      <span className="data text-[13px] text-[var(--text-muted)]">{getDateRangeLabel(weekDates)} · {weekPlacements.length} workouts</span>
+                      <span className="data text-[13px] text-[var(--text-muted)]">{getDateRangeLabel(weekDates)} · {weekPlacements.length} new{weekExisting.length ? ` · ${weekExisting.length} already planned` : ''}</span>
                     </span>
                     <ChevronDown aria-hidden="true" size={16} className="shrink-0 text-[var(--text-muted)] transition-transform group-open:rotate-180" />
                   </summary>
                   <ul className="divide-y divide-[var(--border)] border-t border-[var(--border)]">
                     {weekDates.map((date) => {
                       const onDay = weekPlacements.filter((entry) => entry.date === date);
+                      const already = weekExisting.filter((entry) => entry.day === date);
                       return (
                         <li key={date} className="grid grid-cols-[6.5rem_minmax(0,1fr)] gap-3 px-4 py-2 text-[13px]">
                           <span className="data text-[var(--text-muted)]">{formatPlacementDate(date)}</span>
                           <span className="flex min-w-0 flex-col gap-1">
-                            {onDay.length ? onDay.map((entry, entryIndex) => (
-                              <span key={entryIndex} className="flex min-w-0 items-center gap-2">
-                                <span className="text-[var(--text-secondary)]"><SportIcon sport={entry.sport} size={14} /></span>
-                                <span className="sr-only">{getSportLabel(entry.sport)}: </span>
-                                <span className="min-w-0 truncate text-[var(--text)]">{entry.title}</span>
+                            {already.map((entry) => (
+                              <span key={`existing-${entry.id}`} className="flex min-w-0 items-center gap-2 text-[var(--text-secondary)]">
+                                <SportIcon sport={entry.sport} size={14} />
+                                <span className="sr-only">Already planned, {getSportLabel(entry.sport)}: </span>
+                                <span className="min-w-0 truncate">{entry.title}</span>
+                                <span aria-hidden="true" className="shrink-0 rounded-full border border-[var(--border)] px-1.5 text-[11px] leading-4">Planned</span>
                                 <span className="data ml-auto shrink-0 text-[var(--text-muted)]">{formatDuration(entry.durationSec)}</span>
                               </span>
-                            )) : <span className="text-[var(--text-muted)]">Rest</span>}
+                            ))}
+                            {onDay.map((entry, entryIndex) => (
+                              <span key={entryIndex} className="flex min-w-0 items-center gap-2">
+                                <span className="text-[var(--text-secondary)]"><SportIcon sport={entry.sport} size={14} /></span>
+                                <span className="sr-only">New, {getSportLabel(entry.sport)}: </span>
+                                <span className="min-w-0 truncate text-[var(--text)]">{entry.title}</span>
+                                <span aria-hidden="true" className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-[var(--brand-tint)] px-1.5 text-[11px] leading-4 text-[var(--text)]"><Plus size={10} strokeWidth={2.4} />New</span>
+                                <span className="data ml-auto shrink-0 text-[var(--text-muted)]">{formatDuration(entry.durationSec)}</span>
+                              </span>
+                            ))}
+                            {!onDay.length && !already.length ? <span className="text-[var(--text-muted)]">{emptyDayLabel(existingSessions)}</span> : null}
                           </span>
                         </li>
                       );
@@ -301,6 +339,13 @@ export function AddPlanDialog({
       </div>
     </AddDialogFrame>
   );
+}
+
+/** A day with nothing new: Rest once we know nothing is planned there either. */
+function emptyDayLabel(existing: ExistingSession[] | null | undefined): string {
+  if (existing === undefined) return '…';
+  if (existing === null) return 'Nothing new';
+  return 'Rest';
 }
 
 function PlanList({ title, plans, selectedKey, onChoose, empty }: {

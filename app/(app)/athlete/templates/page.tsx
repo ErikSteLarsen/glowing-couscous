@@ -1,3 +1,4 @@
+import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
 
 import { PageShell, TopBar } from '@/components/ui';
@@ -9,6 +10,8 @@ import { loadAddableWorkouts } from '@/lib/placement-options';
 import { builtInPlanPreviews } from '@/lib/plan-catalog';
 import { parseTemplateRoutine } from '@/lib/template-routine';
 import { TrainingTemplatesClient } from '@/components/TrainingTemplatesClient';
+
+export const metadata: Metadata = { title: 'Training plans' };
 
 export default async function AthleteTemplatesPage({ searchParams }: { searchParams: Promise<{ plan?: string | string[] }> }) {
   const user = await getCurrentUser();

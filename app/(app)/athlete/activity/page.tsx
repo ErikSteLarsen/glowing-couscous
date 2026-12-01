@@ -67,8 +67,9 @@ export default async function AthleteActivityPage({ searchParams }: {
       <UnsavedRidesNotice userId={user.id} />
 
       <div className="flex flex-col gap-3">
-        <nav aria-label="Where activities came from" className="-mx-5 overflow-x-auto px-5 pb-1 [scrollbar-width:none] sm:mx-0 sm:px-0">
-          <div className={`${switchTrackClassName} w-max`}>
+        {/* Wraps on phones so every source stays visible; nothing hides off the edge. */}
+        <nav aria-label="Where activities came from" className="min-w-0">
+          <div className={`${switchTrackClassName} max-w-full flex-wrap`}>
             {tabs.map((tab) => {
               const active = filters.source === tab.id;
               const Icon = tab.id ? SOURCE_ICONS[tab.id] : null;
@@ -82,7 +83,8 @@ export default async function AthleteActivityPage({ searchParams }: {
                 >
                   {Icon ? <Icon aria-hidden="true" size={14} strokeWidth={1.8} /> : null}
                   {tab.label}
-                  <span className="data text-[12px] text-[var(--text-muted)]">{tab.count}</span>
+                  {/* Muted ink is too faint on the lifted selected option; secondary keeps the count legible in both themes. */}
+                  <span className={`data text-[12px] ${active ? 'text-[var(--text-secondary)]' : 'text-[var(--text-muted)]'}`}>{tab.count}</span>
                 </Link>
               );
             })}

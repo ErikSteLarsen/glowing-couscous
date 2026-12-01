@@ -1,3 +1,4 @@
+import type { Metadata } from 'next';
 import { notFound, redirect } from 'next/navigation';
 import { ActionLink, EmptyState, PageShell, secondaryButtonClassName, TopBar } from '@/components/ui';
 import { getCurrentUser } from '@/lib/auth-session';
@@ -8,6 +9,8 @@ import { createExecutionSteps } from '@/lib/athlete-execution';
 import { LiveSessionClient } from './LiveSessionClient';
 import { canStartWorkout } from '@/lib/workout-start';
 import { WorkoutStartChooser } from '@/components/WorkoutStartChooser';
+
+export const metadata: Metadata = { title: 'Block timer' };
 
 export default async function AthleteLivePage({
   params,

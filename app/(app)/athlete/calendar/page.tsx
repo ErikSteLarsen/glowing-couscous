@@ -22,18 +22,19 @@ import { AthleteCalendar, type CalendarDay, type CalendarWeek } from './AthleteC
 import { AddPlanDialog } from './AddPlanDialog';
 import { AddWorkoutDialog } from './AddWorkoutDialog';
 import { loadAddablePlans, loadAddableWorkouts } from '@/lib/placement-options';
+import { parsePositiveInteger } from '@/lib/route-params';
 
 export const metadata: Metadata = { title: 'Calendar' };
 
 export default async function AthleteCalendarPage({
   searchParams,
 }: {
-  searchParams: Promise<{ weekStart?: string; date?: string; view?: string; place?: string; source?: string; placed?: string; back?: string }>;
+  searchParams: Promise<{ weekStart?: string; date?: string; view?: string; place?: string; source?: string; placed?: string; moved?: string; back?: string }>;
 }) {
   const user = await getCurrentUser();
   if (!user || user.role !== 'ATHLETE') redirect('/login');
 
-  const { weekStart, date, view, place, source, placed, back } = await searchParams;
+  const { weekStart, date, view, place, source, placed, moved, back } = await searchParams;
   const selectedView = parseCalendarView(view);
   const timeZone = await getRequestTimeZone();
   const today = todayInZone(timeZone);
@@ -76,10 +77,11 @@ export default async function AthleteCalendarPage({
     summary: calendar.weekSummaries.find((summary) => summary.weekStart === row[0].isoDate) ?? null,
   }));
   const placedCount = parsePlacedCount(placed);
+  const movedSessionId = parsePositiveInteger(moved);
 
   return (
     <PageShell size="wall">
-      <AthleteCalendar key={`${selectedView}:${day}:${placedCount ?? ''}`} view={selectedView} day={day} today={today} weeks={weeks} initialShowTotals={showTotals} placedCount={placedCount} shortcutsEnabled={!placement} />
+      <AthleteCalendar key={`${selectedView}:${day}:${placedCount ?? ''}:${movedSessionId ?? ''}`} view={selectedView} day={day} today={today} weeks={weeks} initialShowTotals={showTotals} placedCount={placedCount} movedSessionId={movedSessionId} shortcutsEnabled={!placement} />
       {dialog}
     </PageShell>
   );
