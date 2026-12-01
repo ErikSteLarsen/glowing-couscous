@@ -169,7 +169,12 @@ export function TrainingTemplatesClient({ templates, workouts, builtInPlans, ope
 
   const editedPublic = draft?.id !== undefined && templates.some(template => template.id === draft?.id && template.isPublic);
 
-  function saveDraft() {
+  /** Saved workout ids a confirmation showed as becoming public. */
+  function approvedIds(workouts: SharedPlanWorkout[]) {
+    return workouts.filter(workout => workout.status === 'becomes-public').map(workout => Number(workout.key.slice('workout:'.length)));
+  }
+
+  function saveDraft(shareWorkoutIds: number[] = []) {
     if (!draft) return;
     return mutate(
       draft.id ? `/api/athlete/templates/${draft.id}` : '/api/athlete/templates',
@@ -178,6 +183,7 @@ export function TrainingTemplatesClient({ templates, workouts, builtInPlans, ope
         name: draft.name,
         summary: draft.summary,
         catalogPlanSlug: draft.catalogPlanSlug,
+        shareWorkoutIds,
         entries: draft.entries.map(({ weekday, workoutValue }) => workoutValue.startsWith('workout:')
           ? { weekday, workoutId: Number(workoutValue.slice('workout:'.length)) }
           : { weekday, catalogWorkoutSlug: workoutValue.slice('catalog:'.length) }),
@@ -185,8 +191,8 @@ export function TrainingTemplatesClient({ templates, workouts, builtInPlans, ope
     );
   }
 
-  function setPublic(template: Template, makePublic: boolean) {
-    return mutate(`/api/athlete/templates/${template.id}/visibility`, 'PUT', { public: makePublic }, (result) => {
+  function setPublic(template: Template, makePublic: boolean, shareWorkoutIds: number[] = []) {
+    return mutate(`/api/athlete/templates/${template.id}/visibility`, 'PUT', { public: makePublic, shareWorkoutIds }, (result) => {
       if (!makePublic) return `“${template.name}” is private again. Its workouts stay public; make them private from Workouts.`;
       const count = typeof result.sharedWorkouts === 'number' ? result.sharedWorkouts : 0;
       return `“${template.name}” is public in Community${count ? `, with ${count} of your ${count === 1 ? 'workout' : 'workouts'}` : ''}.`;
@@ -219,6 +225,7 @@ export function TrainingTemplatesClient({ templates, workouts, builtInPlans, ope
       />
       <p id="plans-tab-hint" className="text-sm text-[var(--text-secondary)]">{tabLabels[tab].hint}</p>
     </div>}
+    {!draft && (['built-in', 'mine', 'community'] as const).filter(id => id !== tab).map(id => <div key={id} role="tabpanel" id={`plans-panel-${id}`} aria-labelledby={`plans-tab-${id}`} hidden />)}
     {!draft && tab === 'built-in' && <div role="tabpanel" id="plans-panel-built-in" aria-labelledby="plans-tab-built-in"><BuiltInTrainingPlans openSlug={openPlanSlug} plans={builtInPlans} onCustomize={customize} busy={busy} /></div>}
     {!draft && tab === 'community' && <div role="tabpanel" id="plans-panel-community" aria-labelledby="plans-tab-community"><CommunityTrainingPlans plans={communityPlans} busy={busy} onCopy={(plan) => void copyCommunityPlan(plan)} /></div>}
     {draft ? <Surface className="space-y-6">
@@ -336,7 +343,7 @@ export function TrainingTemplatesClient({ templates, workouts, builtInPlans, ope
           </Menu>
         </div>
         {filledDays.length ? <dl className="grid gap-x-6 gap-y-2 md:grid-cols-2">{filledDays.map(({ day, titles }) => <div key={day} className="flex min-w-0 gap-3 text-sm"><dt className="w-24 shrink-0 text-[var(--text-secondary)]">{day}</dt><dd className="break-words min-w-0">{titles.join(', ')}</dd></div>)}</dl> : null}
-        <div className="max-md:[&>a]:min-h-11"><ActionLink href={getCalendarPlacementHref(`template:${template.id}`, { back: '/athlete/templates' })} size="compact">Add to Calendar<span className="sr-only">: {template.name}</span></ActionLink></div>
+        <div className="max-md:[&>a]:min-h-11"><ActionLink href={getCalendarPlacementHref(`template:${template.id}`, { back: trainingPlansHref('mine') })} size="compact">Add to Calendar<span className="sr-only">: {template.name}</span></ActionLink></div>
       </Surface>;
     })}</div> : <EmptyState title={templates.length ? 'No matching training plans' : 'Build your first training plan'} description={templates.length ? 'Try a different search.' : 'Choose workouts for the days you train. Days left empty add nothing when you apply it.'} />}
     </div> : null}
@@ -393,7 +400,7 @@ export function TrainingTemplatesClient({ templates, workouts, builtInPlans, ope
           pending={busy}
           error={notice?.error ? notice.text : undefined}
           finalFocus={() => confirmationTrigger.current ?? newTemplateButton.current}
-          onConfirm={() => void setPublic(confirmation.template, true)}
+          onConfirm={() => void setPublic(confirmation.template, true, approvedIds(confirmation.workouts))}
         />
       ) : confirmation?.kind === 'save-shared' && draft ? (
         <PlanVisibilityDialogContent
@@ -403,7 +410,7 @@ export function TrainingTemplatesClient({ templates, workouts, builtInPlans, ope
           pending={busy}
           error={notice?.error ? notice.text : undefined}
           finalFocus={() => confirmationTrigger.current ?? newTemplateButton.current}
-          onConfirm={() => void saveDraft()}
+          onConfirm={() => void saveDraft(approvedIds(confirmation.workouts))}
         />
       ) : null}
     </AlertDialog>

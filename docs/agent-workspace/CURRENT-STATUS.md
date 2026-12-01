@@ -7,6 +7,20 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
 
 ## Verification
 
+- Community sharing (2026-12-01, branch `t3/public-shared-plans`). Training
+  plans and saved workouts can be made public; making a plan public lists and
+  shares its saved workouts. Workouts and Training plans have Community tabs
+  where other athletes view and save independent copies. Visibility changes and
+  plan edits take a per-owner advisory lock, and publishing refuses workouts the
+  owner didn't confirm. `pnpm test:db` passed (729), and lint, typecheck, the
+  dead-code check and the build passed; the build applied
+  `20261201170000_public_sharing` to the local dev database. One earlier run hit
+  the known disposable-schema flake in `athlete-session-adjustment-service`,
+  which passed on rerun. Local Chromium at 1280 and 390 px checked the
+  make-public dialog, the blocked Make private, and a second account's
+  Community tabs, plan copy and workout copy. Copy retries are not idempotent
+  yet; a lost response can create a second copy.
+
 - Admin usage (2026-12-01, local branch `admin-usage-stats`). `/admin` shows
   aggregate registrations, unique successful sign-ins, and saved completions
   from five minutes, with Monday-start weeks in the request time zone. Sign-in

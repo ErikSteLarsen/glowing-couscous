@@ -12,8 +12,25 @@ const fail = (error: string, status: number): Failure => ({ ok: false, error, st
 /** Authors appear by first name and last initial ("Erik L."), never by email. */
 export function publicAuthorName(name: string | null | undefined) {
   const parts = (name ?? '').trim().split(/\s+/).filter(Boolean);
-  if (!parts.length) return 'A TempoBuilder athlete';
+  if (!parts.length || parts.some(part => part.includes('@'))) return 'A TempoBuilder athlete';
   return parts.length === 1 ? parts[0] : `${parts[0]} ${parts[parts.length - 1][0].toUpperCase()}.`;
+}
+
+type Transaction = Parameters<Parameters<typeof prisma.$transaction>[0]>[0];
+
+/**
+ * Serializes an owner's plan edits and visibility changes, so a shared plan
+ * never ends up using a workout made private at the same moment.
+ */
+export async function lockOwnerSharing(tx: Pick<Transaction, '$executeRaw'>, ownerId: number) {
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(${7_310_001}::int, ${ownerId}::int)`;
+}
+
+/** Saved workout ids the owner would newly share, private ones only. */
+export async function privateOwnWorkoutIds(tx: Pick<Transaction, 'session'>, ownerId: number, ids: number[]) {
+  if (!ids.length) return [];
+  const rows = await tx.session.findMany({ where: { id: { in: ids }, athleteId: ownerId, date: null, planId: null, publishedAt: null }, select: { id: true } });
+  return rows.map(row => row.id);
 }
 
 /** Saved workouts only: undated, outside any calendar week. */
@@ -81,29 +98,37 @@ export function createCommunityService({ db = prisma, now = () => new Date() }: 
     },
 
     async setWorkoutPublic(ownerId: number, workoutId: number, makePublic: boolean) {
-      const workout = await db.session.findFirst({ where: { id: workoutId, athleteId: ownerId, ...standalone }, select: { id: true, publishedAt: true } });
-      if (!workout) return fail('Workout not found.', 404);
-      if (makePublic) {
-        if (!workout.publishedAt) await db.session.update({ where: { id: workout.id }, data: { publishedAt: now() } });
+      return db.$transaction(async tx => {
+        await lockOwnerSharing(tx, ownerId);
+        const workout = await tx.session.findFirst({ where: { id: workoutId, athleteId: ownerId, ...standalone }, select: { id: true, publishedAt: true } });
+        if (!workout) return fail('Workout not found.', 404);
+        if (makePublic) {
+          if (!workout.publishedAt) await tx.session.update({ where: { id: workout.id }, data: { publishedAt: now() } });
+          return { ok: true as const };
+        }
+        // A shared plan shares its workouts, so they stay public while such a plan uses them.
+        const sharedPlans = await tx.template.findMany({ where: { ownerId, publishedAt: { not: null } }, select: { name: true, routineJson: true }, orderBy: { name: 'asc' } });
+        const usedBy = sharedPlans.filter(plan => {
+          const routine = parseTemplateRoutine(plan.routineJson);
+          return routine !== null && routineWorkoutIds(routine).includes(workout.id);
+        });
+        if (usedBy.length) {
+          const names = usedBy.map(plan => `“${plan.name}”`).join(', ');
+          return fail(`Your shared training ${usedBy.length === 1 ? 'plan' : 'plans'} ${names} ${usedBy.length === 1 ? 'uses' : 'use'} this workout. Make ${usedBy.length === 1 ? 'that plan' : 'those plans'} private first.`, 409);
+        }
+        if (workout.publishedAt) await tx.session.update({ where: { id: workout.id }, data: { publishedAt: null } });
         return { ok: true as const };
-      }
-      // A shared plan shares its workouts, so they stay public while such a plan uses them.
-      const sharedPlans = await db.template.findMany({ where: { ownerId, publishedAt: { not: null } }, select: { name: true, routineJson: true }, orderBy: { name: 'asc' } });
-      const usedBy = sharedPlans.filter(plan => {
-        const routine = parseTemplateRoutine(plan.routineJson);
-        return routine !== null && routineWorkoutIds(routine).includes(workout.id);
       });
-      if (usedBy.length) {
-        const names = usedBy.map(plan => `“${plan.name}”`).join(', ');
-        return fail(`Your shared training ${usedBy.length === 1 ? 'plan' : 'plans'} ${names} ${usedBy.length === 1 ? 'uses' : 'use'} this workout. Make ${usedBy.length === 1 ? 'that plan' : 'those plans'} private first.`, 409);
-      }
-      if (workout.publishedAt) await db.session.update({ where: { id: workout.id }, data: { publishedAt: null } });
-      return { ok: true as const };
     },
 
-    /** Sharing a plan also shares every saved workout it was built from. Making it private leaves those workouts shared. */
-    async setPlanPublic(ownerId: number, templateId: number, makePublic: boolean) {
+    /**
+     * Sharing a plan also shares every saved workout it was built from. `approvedWorkoutIds`
+     * are the private workouts the owner saw in the confirmation; if the plan now shares
+     * others, nothing changes and the owner reviews again. Making it private leaves those workouts shared.
+     */
+    async setPlanPublic(ownerId: number, templateId: number, makePublic: boolean, approvedWorkoutIds: readonly number[] = []) {
       return db.$transaction(async tx => {
+        await lockOwnerSharing(tx, ownerId);
         const template = await tx.template.findFirst({ where: { id: templateId, ownerId }, select: { id: true, routineJson: true, publishedAt: true } });
         if (!template) return fail('Training plan not found.', 404);
         if (!makePublic) {
@@ -112,12 +137,11 @@ export function createCommunityService({ db = prisma, now = () => new Date() }: 
         }
         const routine = parseTemplateRoutine(template.routineJson);
         if (!routine) return fail('This training plan can’t be read. Edit it and save again before sharing it.', 400);
+        const toShare = await privateOwnWorkoutIds(tx, ownerId, routineWorkoutIds(routine));
+        if (toShare.some(id => !approvedWorkoutIds.includes(id))) return fail('This training plan changed since you opened it. Reload the page and review which workouts it shares.', 409);
         const publishedAt = now();
         if (!template.publishedAt) await tx.template.update({ where: { id: template.id }, data: { publishedAt } });
-        const shared = await tx.session.updateMany({
-          where: { id: { in: routineWorkoutIds(routine) }, athleteId: ownerId, ...standalone, publishedAt: null },
-          data: { publishedAt },
-        });
+        const shared = await tx.session.updateMany({ where: { id: { in: toShare } }, data: { publishedAt } });
         return { ok: true as const, sharedWorkouts: shared.count };
       });
     },

@@ -12,6 +12,8 @@ test('authors appear by first name and last initial', () => {
   assert.equal(publicAuthorName('  Mara  '), 'Mara');
   assert.equal(publicAuthorName(null), 'A TempoBuilder athlete');
   assert.equal(publicAuthorName(''), 'A TempoBuilder athlete');
+  assert.equal(publicAuthorName('mara@example.test'), 'A TempoBuilder athlete');
+  assert.equal(publicAuthorName('Mara mara@example.test'), 'A TempoBuilder athlete');
 });
 
 test('PostgreSQL community sharing: plans share their workouts, others see and copy them, private stays private', { skip: disposableDatabaseSkip }, async () => {
@@ -39,7 +41,11 @@ test('PostgreSQL community sharing: plans share their workouts, others see and c
     assert.equal((await community.setPlanPublic(viewer.id, plan.id, true)).ok, false);
     assert.equal((await community.setWorkoutPublic(viewer.id, easy.id, true)).ok, false);
 
-    const shared = await community.setPlanPublic(author.id, plan.id, true);
+    // The owner must have reviewed every workout the plan would share.
+    const stale = await community.setPlanPublic(author.id, plan.id, true, []);
+    assert.equal(stale.ok, false);
+    assert.equal((await db.template.findUniqueOrThrow({ where: { id: plan.id } })).publishedAt, null);
+    const shared = await community.setPlanPublic(author.id, plan.id, true, [easy.id]);
     assert.deepEqual(shared, { ok: true, sharedWorkouts: 1 });
     const workouts = await community.listWorkouts(viewer.id);
     assert.deepEqual(workouts.map(workout => workout.title), ['Easy run']);
@@ -59,13 +65,12 @@ test('PostgreSQL community sharing: plans share their workouts, others see and c
     assert.equal(refused.ok, false);
     assert.match(refused.ok ? '' : refused.error, /Base week/);
 
-    // Editing a shared plan shares workouts added to it.
-    assert.deepEqual(await templates.saveForOwner(author.id, { name: 'Base week', entries: [{ weekday: 0, workoutId: easy.id }, { weekday: 3, workoutId: hills.id }] }, plan.id), { error: null });
+    // Editing a shared plan shares workouts added to it, once the owner confirmed them.
+    const edited = { name: 'Base week', entries: [{ weekday: 0, workoutId: easy.id }, { weekday: 3, workoutId: hills.id }] };
+    assert.ok((await templates.saveForOwner(author.id, edited, plan.id)).error);
+    assert.equal((await db.session.findUniqueOrThrow({ where: { id: hills.id } })).publishedAt, null);
+    assert.deepEqual(await templates.saveForOwner(author.id, { ...edited, shareWorkoutIds: [hills.id] }, plan.id), { error: null });
     assert.ok((await db.session.findUniqueOrThrow({ where: { id: hills.id } })).publishedAt);
-
-    // Editing a shared workout keeps it shared and shows the new version.
-    const before = await library.getForOwner(author.id, hills.id);
-    assert.ok(before?.publishedAt);
 
     // Copying a plan copies its own workouts so the copy stays editable and placeable.
     const copy = await community.copyPlan(viewer.id, plan.id);
@@ -89,9 +94,16 @@ test('PostgreSQL community sharing: plans share their workouts, others see and c
     assert.equal((await planner.assignSource(viewer.id, { sourceKind: 'template', sourceId: plan.id, requestKey: crypto.randomUUID(), dates: templateDatesForSelection('week', '2026-12-07') })).ok, false);
     assert.ok((await templates.saveForOwner(viewer.id, { name: 'Stolen', entries: [{ weekday: 0, workoutId: easy.id }] }, plan.id)).error);
 
-    // Copying one workout.
+    // Copying one workout; later edits to a shared workout are live, while copies keep the original.
     const single = await community.copyWorkout(viewer.id, hills.id);
     assert.equal(single.ok, true);
+    const original = await library.getForOwner(author.id, hills.id);
+    assert.ok(original?.publishedAt);
+    const saved = await library.saveForOwner(author.id, { mode: 'create', sport: 'RUNNING', title: 'Hill repeats', summary: 'Updated', blocks: [{ kind: 'work', zone: 4, durationSec: 90, reps: 8 }] }, hills.id);
+    assert.equal(saved.ok, true, JSON.stringify(saved));
+    assert.equal((await community.getWorkout(viewer.id, hills.id))?.title, 'Hill repeats');
+    assert.ok((await db.session.findUniqueOrThrow({ where: { id: hills.id } })).publishedAt, 'editing keeps a workout public');
+    if (single.ok) assert.equal((await library.getForOwner(viewer.id, single.workoutId))?.title, 'Hills');
 
     // Making the plan private keeps its workouts shared until each is made private.
     assert.deepEqual(await community.setPlanPublic(author.id, plan.id, false), { ok: true, sharedWorkouts: 0 });
@@ -99,12 +111,12 @@ test('PostgreSQL community sharing: plans share their workouts, others see and c
     assert.equal((await community.copyPlan(viewer.id, plan.id)).ok, false);
     assert.equal((await community.listWorkouts(viewer.id)).length, 2);
     assert.deepEqual(await community.setWorkoutPublic(author.id, easy.id, false), { ok: true });
-    assert.deepEqual((await community.listWorkouts(viewer.id)).map(workout => workout.title), ['Hills']);
+    assert.deepEqual((await community.listWorkouts(viewer.id)).map(workout => workout.title), ['Hill repeats']);
     assert.equal(await community.getWorkout(viewer.id, easy.id), null);
     assert.equal((await community.getWorkout(author.id, hills.id))?.mine, true);
 
     // Duplicating a shared plan makes a private copy; copies others saved survive deletion.
-    assert.deepEqual(await community.setPlanPublic(author.id, plan.id, true), { ok: true, sharedWorkouts: 1 });
+    assert.deepEqual(await community.setPlanPublic(author.id, plan.id, true, [easy.id]), { ok: true, sharedWorkouts: 1 });
     assert.deepEqual(await templates.duplicateForOwner(author.id, plan.id), { error: null });
     assert.equal((await db.template.findFirstOrThrow({ where: { ownerId: author.id, name: 'Base week (Copy)' } })).publishedAt, null);
     assert.deepEqual(await library.deleteForOwner(author.id, hills.id), { ok: true, sessionId: hills.id });
@@ -115,5 +127,29 @@ test('PostgreSQL community sharing: plans share their workouts, others see and c
     const scheduled = await planner.assignSource(author.id, { sourceKind: 'workout', sourceId: easy.id, requestKey: crypto.randomUUID(), dates: ['2026-12-08'] });
     assert.equal(scheduled.ok, true);
     if (scheduled.ok) assert.equal((await db.session.findUniqueOrThrow({ where: { id: scheduled.sessionIds[0] } })).publishedAt, null);
+  });
+});
+
+test('PostgreSQL concurrent plan sharing and workout unsharing never leave a shared plan on a private workout', { skip: disposableDatabaseSkip }, async () => {
+  await withDisposableDatabase(async (db) => {
+    const community = createCommunityService({ db });
+    const templates = createTemplateService({ db });
+    const owner = await db.user.create({ data: { email: 'race@example.test', name: 'Race Owner', role: 'ATHLETE' } });
+    const workout = await db.session.create({ data: { source: 'athlete-library', athleteId: owner.id, title: 'Tempo', sport: 'RUNNING', blocks: { create: [{ kind: 'work', zone: 3, durationSec: 1200, sortOrder: 0 }] } } });
+    assert.deepEqual(await templates.saveForOwner(owner.id, { name: 'Week', entries: [{ weekday: 1, workoutId: workout.id }] }), { error: null });
+    const plan = await db.template.findFirstOrThrow({ where: { ownerId: owner.id } });
+    for (let round = 0; round < 8; round++) {
+      await db.template.update({ where: { id: plan.id }, data: { publishedAt: null } });
+      await db.session.update({ where: { id: workout.id }, data: { publishedAt: new Date() } });
+      await Promise.all([
+        community.setPlanPublic(owner.id, plan.id, true, [workout.id]),
+        community.setWorkoutPublic(owner.id, workout.id, false),
+      ]);
+      const [planRow, workoutRow] = await Promise.all([
+        db.template.findUniqueOrThrow({ where: { id: plan.id } }),
+        db.session.findUniqueOrThrow({ where: { id: workout.id } }),
+      ]);
+      assert.ok(!planRow.publishedAt || workoutRow.publishedAt, `round ${round}: shared plan uses a private workout`);
+    }
   });
 });

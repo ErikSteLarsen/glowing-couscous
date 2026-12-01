@@ -20,7 +20,7 @@ test('routine service snapshots only owner library workouts and ignores submitte
 
 test('routine service refuses missing workouts, foreign templates and invalid weekdays before writes', async () => {
   let writes = 0;
-  const db: any = { session: { async findMany() { return []; } }, template: { async findFirst() { return null; }, async create() { writes++; } }, async $transaction(fn: any) { return fn(db); } };
+  const db: any = { session: { async findMany() { return []; } }, template: { async findFirst() { return null; }, async create() { writes++; } }, async $executeRaw() { return 1; }, async $transaction(fn: any) { return fn(db); } };
   const service = createTemplateService({ db });
   assert.ok((await service.saveForOwner(7, { name: 'Week', entries: [{ weekday: 0, workoutId: 99 }] })).error);
   assert.ok((await service.saveForOwner(7, { name: 'Week', entries: [{ weekday: 0, workoutId: 4 }] }, 90)).error);

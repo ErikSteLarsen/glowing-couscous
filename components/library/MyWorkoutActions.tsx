@@ -31,7 +31,7 @@ function confirmDeleteWorkout(title: string) {
  */
 export async function changeWorkoutVisibility(id: number, title: string, makePublic: boolean): Promise<string | null | 'cancelled'> {
   const workoutName = title.trim() || 'this workout';
-  if (makePublic && !window.confirm(`Make "${workoutName}" public?\n\nEvery TempoBuilder athlete can see it in Community and save their own copy. It shows your first name and last initial. Changes you save later are shared too.\n\nYou can make it private again; copies others saved stay theirs.`)) return 'cancelled';
+  if (makePublic && !window.confirm(`Make "${workoutName}" public?\n\nEvery TempoBuilder athlete can see it in Community and save their own copy, including its title, description, blocks and block notes. It shows your first name and last initial. Changes you save later are shared too.\n\nYou can make it private again; copies others saved stay theirs.`)) return 'cancelled';
   try {
     const response = await fetch(`/api/athlete/workouts/${id}/visibility`, {
       method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ public: makePublic }),

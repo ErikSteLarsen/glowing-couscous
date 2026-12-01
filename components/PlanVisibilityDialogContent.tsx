@@ -42,8 +42,8 @@ export function PlanVisibilityDialogContent({ mode, planName, workouts, pending,
         </AlertDialogTitle>
         <AlertDialogDescription className="text-sm leading-6 text-[var(--text-secondary)]">
           {mode === 'publish'
-            ? 'Every TempoBuilder athlete can see this plan in Community and save their own copy. It shows your first name and last initial. A shared plan shares its workouts too:'
-            : 'This plan is public, so the workouts you added are shared with it. Other athletes can see them in Community:'}
+            ? 'Every TempoBuilder athlete can see this plan in Community and save their own copy: its name, purpose or notes, and each workout’s title, description, blocks and block notes. It shows your first name and last initial. A shared plan shares its workouts too:'
+            : 'This plan is public, so the workouts you added are shared with it, including their descriptions and block notes. Other athletes can see them in Community:'}
         </AlertDialogDescription>
       </div>
       <ul aria-label="Workouts shared with this plan" className="max-h-64 divide-y divide-[var(--border)] overflow-y-auto rounded-lg border border-[var(--border)]">

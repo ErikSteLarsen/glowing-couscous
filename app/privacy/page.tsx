@@ -41,7 +41,8 @@ export default function PrivacyPage() {
         </section>
         <section className="space-y-2">
           <h2 className={sectionHeadingClassName}>Sharing</h2>
-          <p>Workouts are private unless you create a share link. Anyone with the link can see that workout until you turn the link off.</p>
+          <p>Workouts and training plans are private unless you share them. Anyone with a share link can see that workout until you turn the link off.</p>
+          <p>When you make a workout or training plan public, every signed-in TempoBuilder athlete can see it in Community and save their own copy: its title, description or notes, and blocks, with your first name and last initial. Making a plan public also makes its workouts public. You can make them private again at any time; copies others already saved stay theirs.</p>
         </section>
         <section className="space-y-2">
           <h2 className={sectionHeadingClassName}>Deleting your account</h2>
