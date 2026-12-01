@@ -7,6 +7,17 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
 
 ## Verification
 
+- Workout detail restructure (2026-12-01, branch `t3/restructure-workout-detail`).
+  `WorkoutDetail` (public library and saved workouts) now runs chart, stat
+  tiles (no longer collapsible, tags hidden), Blocks beside Time in zone from
+  `xl`, then How to ride it. Key efforts are labelled on the chart and drawn as
+  larger block rows with %FTP and an FTP bar; the selected-block readout shows
+  watts, %FTP and duration large. Checked as Mara (local dev DB, FTP 325 W) on
+  Long Bobbin, Four-Minute Ridge and a saved workout at 1440 px light and dark
+  and 390 px light. A Sol review found ranges shown as one midpoint value, power
+  rows losing %FTP beside heart-rate blocks, and narrow labels that could
+  overlap; all fixed. `pnpm lint`, `pnpm test` (612 pass, 0 fail) and
+  `pnpm build` passed.
 - Equal-height Home week cards (2026-12-01, branch `t3/equal-height-week-cards`).
   Day cards in a row now stretch to the tallest card and pin Add to the bottom,
   so past rest days without Add line up. Checked as Mara (local dev DB) at 1440,

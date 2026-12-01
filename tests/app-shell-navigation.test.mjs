@@ -149,8 +149,10 @@ test('Library detail keeps Start workout and Add to Calendar visible and adds th
   assert.match(menuSource, /href=\{customizeWorkoutHref\(slug, sport\)\}/);
   assert.match(menuSource, />Customize/);
   assert.match(detailSource, /<WorkoutDetail/);
-  assert.match(layoutSource, /Workout details/);
-  assert.ok(layoutSource.indexOf('workout-intervals') < layoutSource.indexOf('Workout details'));
+  // Chart, then the headline numbers, then blocks beside time in zone, then how to ride it; no tags.
+  const order = ['<WorkoutProfileExplorer', 'id="workout-details"', 'id="workout-blocks"', 'id="workout-zones"', 'id="workout-about"'].map((marker) => layoutSource.indexOf(marker));
+  assert.ok(order.every((index, position) => index > 0 && (position === 0 || index > order[position - 1])), String(order));
+  assert.doesNotMatch(layoutSource, /<details|workout-tags/);
   assert.match(detailSource, /label: 'Intensity factor'/);
   // The old Schedule URL opens the same Add workout dialog, on tomorrow by default.
   assert.match(scheduleSource, /redirect\(getCalendarPlacementHref\(`catalog:\$\{workout\.slug\}`, \{\n    date: day,/);

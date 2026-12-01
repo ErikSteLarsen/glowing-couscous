@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import { notFound, redirect } from 'next/navigation';
 import { LibraryWorkoutActions } from '@/components/library/LibraryWorkoutActions';
 import { FtpProfileNote, WorkoutDetail, type WorkoutDetailBlock } from '@/components/library/WorkoutDetail';
-import { backToLibrarySport, publicLibraryHref } from '@/lib/athlete-workouts-navigation';
+import { backToLibrarySport } from '@/lib/athlete-workouts-navigation';
 import { accountService } from '@/lib/account-service';
 import { parseBackOrigin, resolveBackTarget } from '@/lib/app-navigation';
 import { getCurrentUser } from '@/lib/auth-session';
@@ -12,10 +12,10 @@ import { workoutCatalog } from '@/lib/workout-catalog';
 import { catalogStepZone, catalogWorkoutMetrics, expandCatalogItems, isCatalogRepeat, wattsForPct } from '@/lib/workout-catalog/metrics';
 import { getTempoZoneMeta } from '@/lib/tempo-blocks';
 import { plansWithWorkout } from '@/lib/plan-catalog';
-import { catalogSportLabel, categoryLabel, EMPTY_CATALOG_QUERY, findCatalogWorkout, levelLabel } from '@/lib/workout-catalog/query';
+import { catalogSportLabel, categoryLabel, findCatalogWorkout, levelLabel } from '@/lib/workout-catalog/query';
 import type { CatalogSport, CatalogStep } from '@/lib/workout-catalog/types';
 import { catalogWorkoutToEditorBlocks } from '@/lib/workout-catalog/session';
-import { buildWorkoutProfile, levelColor, pctColor } from '@/lib/workout-profile';
+import { buildWorkoutProfile, isKeyEffort, levelColor, pctColor } from '@/lib/workout-profile';
 import { formatResolvedWorkoutTarget, formatWorkoutTarget } from '@/lib/workout-target-resolution';
 
 type Params = { params: Promise<{ slug: string }>; searchParams: Promise<{ from?: string }> };
@@ -52,11 +52,15 @@ export default async function LibraryWorkoutPage({ params, searchParams }: Param
   }), { sport: workout.sport, profile: performanceProfile, ftpWatts: ftp });
 
   const hardestZone = getTempoZoneMeta(Math.max(...steps.map(catalogStepZone)));
+  // Efforts are named by their zone ("Threshold"); the main ones are drawn larger.
+  const label = (step: CatalogStep) => step.kind === 'work' ? getTempoZoneMeta(catalogStepZone(step)).name : KIND_LABEL[step.kind];
+  const key = (step: CatalogStep) => isKeyEffort({ kind: step.kind, zone: catalogStepZone(step), durationSec: step.durationSec });
   const block = (step: CatalogStep): WorkoutDetailBlock => {
     if (!bike) {
       const zone = step.kind === 'pause' ? null : getTempoZoneMeta(catalogStepZone(step));
       return {
-        label: KIND_LABEL[step.kind],
+        label: label(step),
+        key: key(step),
         note: step.cue ?? null,
         durationSec: step.durationSec,
         distanceM: step.distanceM,
@@ -69,7 +73,9 @@ export default async function LibraryWorkoutPage({ params, searchParams }: Param
     const ramp = ranged && (step.kind === 'warmup' || step.kind === 'cooldown');
     const [start, end] = step.kind === 'cooldown' ? [step.highPct, step.lowPct] : [step.lowPct, step.highPct];
     return {
-      label: KIND_LABEL[step.kind],
+      label: label(step),
+      key: key(step),
+      pct: { low: step.lowPct, high: step.highPct },
       note: [step.cue, step.cadence ? `${step.cadence[0]}–${step.cadence[1]} rpm` : null].filter(Boolean).join(' – ') || null,
       durationSec: step.durationSec,
       target: ramp ? `${pct(start)} → ${pct(end)}` : ranged ? `${pct(step.lowPct)}–${pct(step.highPct)}` : pct(step.lowPct),
@@ -105,7 +111,6 @@ export default async function LibraryWorkoutPage({ params, searchParams }: Param
       ]}
       zoneSec={metrics.zoneSec}
       usedIn={plansWithWorkout(workout.slug).map((plan) => ({ label: plan.name, href: `/athlete/templates?plan=${plan.slug}#plan-${plan.slug}` }))}
-      tags={workout.tags.map((tag) => ({ label: tag, href: publicLibraryHref({ ...EMPTY_CATALOG_QUERY, sport: workout.sport, tags: [tag] }) }))}
     />
   );
 }

@@ -8,7 +8,7 @@ import {
 } from './session-editor.ts';
 import { durationBucketFor, type DurationBucket } from './workout-catalog/query.ts';
 import { groupSessionStructure } from './session-structure.ts';
-import { buildWorkoutProfile, levelColor, type WorkoutProfileModel } from './workout-profile.ts';
+import { buildWorkoutProfile, isKeyEffort, levelColor, stepTargetPct, stepTitle, type WorkoutProfileModel } from './workout-profile.ts';
 import { formatResolvedWorkoutTarget, formatWorkoutTarget } from './workout-target-resolution.ts';
 
 export type OwnedWorkoutRecord = {
@@ -95,9 +95,8 @@ export function summarizeOwnedWorkout(workout: OwnedWorkoutRecord, performancePr
   };
 }
 
-const KIND_LABEL: Record<string, string> = { warmup: 'Warm-up', work: 'Effort', recovery: 'Recovery', cooldown: 'Cool-down', pause: 'Pause' };
 
-export type OwnedDetailBlock = { label: string; note: string | null; durationSec: number; target: string | null; unit: string | null; color: string };
+export type OwnedDetailBlock = { label: string; note: string | null; durationSec: number; target: string | null; unit: string | null; color: string; key: boolean; pct: { low: number; high: number } | null };
 export type OwnedDetailItem = { repeat: number | null; blocks: OwnedDetailBlock[] };
 
 /**
@@ -113,15 +112,16 @@ export function ownedWorkoutDetailItems(profile: WorkoutProfileModel<OwnedProfil
     const block = profile.blocks[index];
     const step = profile.steps.find((entry) => entry.blockIndex === index);
     // Power targets read like a public workout's: watts (or % FTP), with ramps as start → end.
-    const power = step && profile.axis === 'power' && block.target?.metric === 'power' && block.kind !== 'pause';
-    const powerTarget = power
-      ? step.startPct !== step.endPct ? `${pct(step.startPct)} → ${pct(step.endPct)}`
-        : block.target!.low !== block.target!.high && !(block.kind === 'warmup' || block.kind === 'cooldown')
-          ? `${pct(block.target!.mode === 'absolute' && ftpWatts ? (block.target!.low / ftpWatts) * 100 : block.target!.low)}–${pct(block.target!.mode === 'absolute' && ftpWatts ? (block.target!.high / ftpWatts) * 100 : block.target!.high)}`
-          : pct(step.startPct)
-      : null;
+    // Each block reads its own target, so a power block keeps its %FTP beside heart-rate blocks.
+    const share = step ? stepTargetPct(block, step, ftpWatts) : null;
+    const powerTarget = !share ? null
+      : share.ramp ? `${pct(share.start)} → ${pct(share.end)}`
+        : share.start !== share.end ? `${pct(share.start)}–${pct(share.end)}`
+          : pct(share.start);
     return {
-      label: KIND_LABEL[block.kind] ?? 'Block',
+      label: step ? stepTitle(step) : 'Block',
+      key: step ? isKeyEffort(step) : false,
+      pct: share ? { low: Math.min(share.start, share.end), high: Math.max(share.start, share.end) } : null,
       note: block.note?.trim() || null,
       durationSec: block.durationSec,
       target: powerTarget ?? block.shortTarget ?? (block.kind === 'pause' ? null : `Z${block.zone}`),

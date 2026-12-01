@@ -469,6 +469,10 @@ drawn instance "× 2". A phase row under the profile names each stretch
 duration and zone, positioned by time; labels that do not fit drop their detail,
 then their text, and keep a tick and tooltip. Selectable profiles have one tab
 stop with arrow-key movement and show the selected step's target and note.
+On workout detail pages the readout puts watts, a zone-tinted %FTP pill and the
+duration in large numerals, and each key effort (work in Z3 or harder lasting
+at least a minute, `isKeyEffort`) carries its watts, %FTP and duration above its
+bar where they fit, or just the %FTP when the bar is narrow.
 The builder uses the full profile (with `chartHeight="short"`) as its editing
 canvas. Live outlines the current step instead of offering selection.
 `StatusBadge` shows planned, adjusted, or missed as text. Completed work does not
@@ -717,7 +721,12 @@ Workouts are one concept. Both tabs share the `WorkoutCard` grid (the same
 %FTP or zone profile, meta line, TSS, and IF where efforts have power targets), the search, Filters and sort
 toolbar, and the count row. Every card opens a detail page rendered by the
 shared `WorkoutDetail` layout: public at `/athlete/library/<slug>`, saved at
-`/athlete/workouts/<id>`. Saved workouts differ only where ownership does: the
+`/athlete/workouts/<id>`. Below the header it runs: Intensity profile, the
+headline stat tiles (always visible; tags are not shown), Blocks with Time in
+zone beside it from `xl`, then How to ride it (Notes for saved workouts).
+Blocks name efforts by zone ("Threshold"); key efforts are larger rows with
+watts, %FTP and a bar against FTP, while warm-up, recoveries and cool-down stay
+small. Saved workouts differ only where ownership does: the
 detail page shows **Edit** beside Start workout and Schedule, and ⋯ adds share
 link and Delete; public workouts offer **Customize** in ⋯ instead. Workout
 drafts kept on this device appear as an "N unsaved workouts" chip at the right of
