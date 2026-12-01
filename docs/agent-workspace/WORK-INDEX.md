@@ -40,8 +40,6 @@ means compatibility code, not the extension point for new work.
 
 
 ## Active work
-- [Retire coach and unused code](tasks/2026-11-30-cleanup.md)
-
 - [Desktop update reminders and browser sign-in](tasks/2026-11-30-desktop-updates-oauth.md) — release approval and live provider acceptance.
 
 - [Indoor ride screen redesign](tasks/2026-11-23-ride-screen-redesign.md) — local Focus candidate awaiting feedback.

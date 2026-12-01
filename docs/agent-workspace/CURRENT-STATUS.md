@@ -7,16 +7,20 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
 
 ## Verification
 
-- Staged coach rollout (2026-12-01). The compatible app passed a seeded
-  rehearsal before and after the removal migration with the same running
-  build. The old Prisma client still read the expanded schema, and the
-  compatible app preserved a late legacy assignment during account erasure.
-  HTTP checks covered existing coach credentials, legacy and revoked
-  sessions, roleless setup, owner isolation, and sharing before and after
-  the migration. Vercel deployed the compatible app at `e9ce797`. Live
-  credential sign-in, personal pages, and account-deletion preview passed.
-  Neon retained the old columns during that deployment. The removal
-  migration ships after the verified restore snapshot.
+- Staged coach rollout (2026-12-01). Vercel deployed the compatible app at
+  `e9ce797` before Neon removed the old schema at `b500fdb`. The removal
+  preserved all 6 accounts, 25 athlete sessions, and 6 activities. Both
+  migrations completed and the temporary triggers were removed. Production
+  credential sign-in, Home, Workouts, Calendar, Ride, Settings, Download,
+  and the signed-out front-page redirect passed. The account-deletion API
+  retired the demo account and revoked its session. Neon confirmed 5 accounts,
+  22 sessions, and 6 activities after demo retirement. The pre-removal
+  snapshot `snap-royal-dew-b2ghkk45` expires on 2026-12-08 at 12:00 UTC.
+  The same local build passed a seeded HTTP rehearsal on both schema
+  versions, and deleting a former coach during the compatible stage
+  preserved a late legacy assignment. Typecheck, lint, dead-code checks,
+  unit tests (604 passed, 29 skipped), database tests (673 passed), and a
+  fresh migration-bearing build passed.
 
 - Cleanup at `6f416e6` removes the coach role, unused code, three legacy
   redirects, and the demo sign-in hint. The coach migration passed on a fresh
