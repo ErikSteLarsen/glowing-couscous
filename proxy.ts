@@ -41,7 +41,7 @@ export default auth((req) => {
   }
 
   if (!hasValidRole && pathname !== '/setup') {
-    if (pathname.startsWith('/share/')) return NextResponse.next();
+    if (pathname.startsWith('/share/') || pathname === '/privacy') return NextResponse.next();
     return NextResponse.redirect(new URL('/setup', req.url));
   }
 

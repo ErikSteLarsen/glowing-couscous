@@ -33,6 +33,8 @@ export default function LoginPage() {
         setGoogleEnabled(Boolean(providers?.google));
         if (oauthError === 'DesktopOAuthExpired' || oauthError === 'OAuthCallbackError') {
           setError('Google sign-in did not finish. Choose Continue with Google to try again.');
+        } else if (oauthError === 'OAuthAccountNotLinked') {
+          setError('This email already has a TempoBuilder password. Sign in with your email and password.');
         }
       })
       .catch(() => undefined);
