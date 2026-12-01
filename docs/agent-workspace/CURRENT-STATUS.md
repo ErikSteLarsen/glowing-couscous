@@ -18,8 +18,18 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
   the known disposable-schema flake in `athlete-session-adjustment-service`,
   which passed on rerun. Local Chromium at 1280 and 390 px checked the
   make-public dialog, the blocked Make private, and a second account's
-  Community tabs, plan copy and workout copy. Copy retries are not idempotent
-  yet; a lost response can create a second copy.
+  Community tabs, plan copy and workout copy. Production (2026-12-01, deploy
+  `99dfe03` on glowing-couscous-delta.vercel.app): two temporary accounts
+  verified the make-public dialog listing both workouts, publishing, the
+  viewer's Community plan and workout tabs (author shown as "QA B."), and Save a
+  copy into My plans and My workouts; both accounts were then deleted through
+  account deletion.
+
+- Community copy retries (2026-12-01, branch `t3/community-copy-retry`). Save a
+  copy sends a per-item request key; `CommunityCopyRequest` (migration
+  `20261201180000_community_copy_request`) records it in the copy's
+  transaction, so a retry or concurrent double submit returns the first copy.
+  A new key is used only after a copy succeeds.
 
 - Admin usage (2026-12-01, local branch `admin-usage-stats`). `/admin` shows
   aggregate registrations, unique successful sign-ins, and saved completions

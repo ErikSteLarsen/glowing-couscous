@@ -2,15 +2,18 @@ import { NextRequest, NextResponse } from 'next/server';
 
 import { requireAthlete } from '@/lib/api-auth';
 import { communityService } from '@/lib/community-service';
-import { parsePositiveInteger } from '@/lib/route-params';
+import { parsePositiveInteger, readJsonObject } from '@/lib/route-params';
 
-export async function POST(_request: NextRequest, { params }: { params: Promise<{ templateId: string }> }) {
+/** `{ requestKey }` names one copy; retrying with the same key returns the first copy. */
+export async function POST(request: NextRequest, { params }: { params: Promise<{ templateId: string }> }) {
   try {
     const { user, error } = await requireAthlete();
     if (error) return error;
     const templateId = parsePositiveInteger((await params).templateId);
     if (templateId === null) return NextResponse.json({ error: 'This training plan is no longer shared.' }, { status: 404 });
-    const result = await communityService.copyPlan(user.id, templateId);
+    const body = await readJsonObject(request);
+    if (!body.ok) return NextResponse.json({ error: 'Something went wrong. Reload the page and try again.' }, { status: 400 });
+    const result = await communityService.copyPlan(user.id, templateId, body.value.requestKey);
     if (!result.ok) return NextResponse.json({ error: result.error }, { status: result.status });
     return NextResponse.json({ ok: true, templateId: result.templateId, copiedWorkouts: result.copiedWorkouts }, { status: 201 });
   } catch (error) {

@@ -9,6 +9,7 @@ import { WorkoutCard, WorkoutCardFooter, WorkoutCardGrid, WorkoutCardHeader, Wor
 import { SportBadge } from '@/components/tempobuilder/SportBadge';
 import { compactSecondaryButtonClassName, dangerTextClassName, EmptyState, successTextClassName } from '@/components/ui';
 import { communityWorkoutHref, myWorkoutHref } from '@/lib/athlete-workouts-navigation';
+import { createCopyRequestKeys } from '@/lib/community-copy-keys';
 import { formatDuration } from '@/lib/format-duration';
 import { summarizeOwnedWorkout, type OwnedWorkoutRecord, type OwnedWorkoutSummary } from '@/lib/owned-workout-summary';
 import type { PerformanceProfile } from '@/lib/performance-profile';
@@ -37,16 +38,22 @@ export function useSaveCommunityWorkout() {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
   const [result, setResult] = useState<{ title: string; workoutId: number | null; error: string | null } | null>(null);
+  const [copyKeys] = useState(() => createCopyRequestKeys());
   function save(workout: { id: number; title: string }) {
+    if (isPending) return;
     setResult(null);
+    const requestKey = copyKeys.keyFor(workout.id);
     startTransition(async () => {
       try {
-        const response = await fetch(`/api/athlete/community/workouts/${workout.id}/copy`, { method: 'POST' });
+        const response = await fetch(`/api/athlete/community/workouts/${workout.id}/copy`, {
+          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ requestKey }),
+        });
         const payload = await response.json().catch(() => ({})) as { error?: string; workoutId?: number };
         if (!response.ok || typeof payload.workoutId !== 'number') {
           setResult({ title: workout.title, workoutId: null, error: payload.error ?? 'Could not save a copy of this workout. Try again.' });
           return;
         }
+        copyKeys.copied(workout.id);
         setResult({ title: workout.title, workoutId: payload.workoutId, error: null });
         router.refresh();
       } catch {

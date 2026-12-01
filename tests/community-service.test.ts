@@ -34,8 +34,8 @@ test('PostgreSQL community sharing: plans share their workouts, others see and c
     // Everything starts private.
     assert.deepEqual(await community.listWorkouts(viewer.id), []);
     assert.deepEqual(await community.listPlans(viewer.id), []);
-    assert.equal((await community.copyWorkout(viewer.id, easy.id)).ok, false);
-    assert.equal((await community.copyPlan(viewer.id, plan.id)).ok, false);
+    assert.equal((await community.copyWorkout(viewer.id, easy.id, crypto.randomUUID())).ok, false);
+    assert.equal((await community.copyPlan(viewer.id, plan.id, crypto.randomUUID())).ok, false);
 
     // Only the owner can change visibility.
     assert.equal((await community.setPlanPublic(viewer.id, plan.id, true)).ok, false);
@@ -73,7 +73,7 @@ test('PostgreSQL community sharing: plans share their workouts, others see and c
     assert.ok((await db.session.findUniqueOrThrow({ where: { id: hills.id } })).publishedAt);
 
     // Copying a plan copies its own workouts so the copy stays editable and placeable.
-    const copy = await community.copyPlan(viewer.id, plan.id);
+    const copy = await community.copyPlan(viewer.id, plan.id, crypto.randomUUID());
     assert.equal(copy.ok, true);
     if (!copy.ok) return;
     assert.equal(copy.copiedWorkouts, 2);
@@ -95,7 +95,7 @@ test('PostgreSQL community sharing: plans share their workouts, others see and c
     assert.ok((await templates.saveForOwner(viewer.id, { name: 'Stolen', entries: [{ weekday: 0, workoutId: easy.id }] }, plan.id)).error);
 
     // Copying one workout; later edits to a shared workout are live, while copies keep the original.
-    const single = await community.copyWorkout(viewer.id, hills.id);
+    const single = await community.copyWorkout(viewer.id, hills.id, crypto.randomUUID());
     assert.equal(single.ok, true);
     const original = await library.getForOwner(author.id, hills.id);
     assert.ok(original?.publishedAt);
@@ -108,7 +108,7 @@ test('PostgreSQL community sharing: plans share their workouts, others see and c
     // Making the plan private keeps its workouts shared until each is made private.
     assert.deepEqual(await community.setPlanPublic(author.id, plan.id, false), { ok: true, sharedWorkouts: 0 });
     assert.deepEqual(await community.listPlans(viewer.id), []);
-    assert.equal((await community.copyPlan(viewer.id, plan.id)).ok, false);
+    assert.equal((await community.copyPlan(viewer.id, plan.id, crypto.randomUUID())).ok, false);
     assert.equal((await community.listWorkouts(viewer.id)).length, 2);
     assert.deepEqual(await community.setWorkoutPublic(author.id, easy.id, false), { ok: true });
     assert.deepEqual((await community.listWorkouts(viewer.id)).map(workout => workout.title), ['Hill repeats']);
@@ -151,5 +151,59 @@ test('PostgreSQL concurrent plan sharing and workout unsharing never leave a sha
       ]);
       assert.ok(!planRow.publishedAt || workoutRow.publishedAt, `round ${round}: shared plan uses a private workout`);
     }
+  });
+});
+
+test('PostgreSQL retried and double-submitted copies return the first copy instead of a duplicate', { skip: disposableDatabaseSkip }, async () => {
+  await withDisposableDatabase(async (db) => {
+    const community = createCommunityService({ db });
+    const templates = createTemplateService({ db });
+    const author = await db.user.create({ data: { email: 'retry-author@example.test', name: 'Retry Author', role: 'ATHLETE' } });
+    const viewer = await db.user.create({ data: { email: 'retry-viewer@example.test', name: 'Retry Viewer', role: 'ATHLETE' } });
+    const workout = await db.session.create({ data: { source: 'athlete-library', athleteId: author.id, title: 'Threshold', sport: 'BIKING', blocks: { create: [{ kind: 'work', zone: 4, durationSec: 1200, sortOrder: 0 }] } } });
+    assert.deepEqual(await templates.saveForOwner(author.id, { name: 'Week', entries: [{ weekday: 1, workoutId: workout.id }, { weekday: 4, workoutId: workout.id }] }), { error: null });
+    const plan = await db.template.findFirstOrThrow({ where: { ownerId: author.id } });
+    assert.equal((await community.setPlanPublic(author.id, plan.id, true, [workout.id])).ok, true);
+    const counts = async () => ({
+      plans: await db.template.count({ where: { ownerId: viewer.id } }),
+      workouts: await db.session.count({ where: { athleteId: viewer.id } }),
+    });
+
+    // A key is required, and a key can't be reused for a different item.
+    assert.equal((await community.copyPlan(viewer.id, plan.id, undefined)).ok, false);
+    assert.equal((await community.copyWorkout(viewer.id, workout.id, 'short')).ok, false);
+
+    // A retry after a lost response returns the same copy.
+    const planKey = crypto.randomUUID();
+    const first = await community.copyPlan(viewer.id, plan.id, planKey);
+    const retry = await community.copyPlan(viewer.id, plan.id, planKey);
+    assert.equal(first.ok, true);
+    assert.deepEqual(retry, first);
+    assert.deepEqual(await counts(), { plans: 1, workouts: 1 });
+    assert.equal((await community.copyWorkout(viewer.id, workout.id, planKey)).ok, false);
+
+    // Concurrent double submits create one copy and both get it.
+    const workoutKey = crypto.randomUUID();
+    const results = await Promise.all([1, 2, 3].map(() => community.copyWorkout(viewer.id, workout.id, workoutKey)));
+    assert.ok(results.every(result => result.ok));
+    assert.equal(new Set(results.map(result => result.ok ? result.workoutId : 0)).size, 1);
+    const planKey2 = crypto.randomUUID();
+    const plans = await Promise.all([1, 2].map(() => community.copyPlan(viewer.id, plan.id, planKey2)));
+    assert.deepEqual(plans[0], plans[1]);
+    assert.deepEqual(await counts(), { plans: 2, workouts: 3 });
+
+    // A failed copy records nothing, so retrying the same key after the item is shared again works.
+    await community.setPlanPublic(author.id, plan.id, false);
+    const failedKey = crypto.randomUUID();
+    assert.equal((await community.copyPlan(viewer.id, plan.id, failedKey)).ok, false);
+    await community.setPlanPublic(author.id, plan.id, true, []);
+    assert.equal((await community.copyPlan(viewer.id, plan.id, failedKey)).ok, true);
+    assert.deepEqual(await counts(), { plans: 3, workouts: 4 });
+
+    // Keys belong to one account: another viewer's key never returns this copy.
+    const other = await db.user.create({ data: { email: 'retry-other@example.test', role: 'ATHLETE' } });
+    const otherCopy = await community.copyPlan(other.id, plan.id, planKey);
+    assert.equal(otherCopy.ok, true);
+    if (otherCopy.ok && first.ok) assert.notEqual(otherCopy.templateId, first.templateId);
   });
 });
