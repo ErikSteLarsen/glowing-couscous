@@ -3,6 +3,7 @@ import { registerHooks } from 'node:module';
 import test from 'node:test';
 import bcrypt from 'bcryptjs';
 import { NextRequest } from 'next/server.js';
+import { isAdminEmail } from '../lib/admin.ts';
 
 process.env.AUTH_SECRET = 'test-auth-session-version-secret';
 process.env.AUTH_URL = 'http://localhost:3100';
@@ -102,7 +103,7 @@ test('throttled credential sign-in reports rate_limited without checking the pas
   assert.equal(findFirst.mock.callCount(), 0, 'the limit applies before any account lookup');
 });
 
-test('a password change keeps only the session holding the signed rotation proof', async (t) => {
+test('a credential change keeps only the session holding the signed rotation proof', async (t) => {
   const { signSessionRotation } = await import('../lib/auth-session-rotation.ts');
   const user = { id: 14, role: 'ATHLETE', name: 'Rider', email: 'rider@example.test', passwordHash: 'fixture-password-hash', sessionVersion: 3 };
   t.mock.method(prisma.user, 'findFirst', async () => ({ ...user }));
@@ -131,6 +132,13 @@ test('a password change keeps only the session holding the signed rotation proof
 
   const changing = await signIn();
   const other = await signIn();
+  const adminEmail = user.email;
+  user.email = 'updated-rider@example.test';
+  const refreshed = await GET(request('session', { headers: { cookie: changing } }));
+  const { user: currentIdentity } = await refreshed.json();
+  assert.equal(currentIdentity.email, user.email, 'a current JWT uses the database email for authorization');
+  assert.equal(isAdminEmail(currentIdentity.email, adminEmail), false);
+
   user.sessionVersion = 4;
   const forged = await update(other, { sessionRotation: '14.3.4.9999999999999.forged' });
   assert.equal(forged.body?.user?.id || null, null, 'a client cannot forge the proof');
@@ -138,6 +146,9 @@ test('a password change keeps only the session holding the signed rotation proof
   const kept = await update(changing, { sessionRotation: signSessionRotation({ userId: 14, from: 3, to: 4 }) });
   assert.equal(kept.body.user.id, 14);
   assert.equal(kept.body.user.sessionVersion, 4);
+  assert.equal(kept.body.user.email, user.email);
+  const expired = await GET(request('session', { headers: { cookie: other } }));
+  assert.equal((await expired.json())?.user?.id ?? null, null);
   const replayed = await update(other, { sessionRotation: signSessionRotation({ userId: 15, from: 3, to: 4 }) });
   assert.equal(replayed.body?.user?.id || null, null, 'a proof for another account does not apply');
 });

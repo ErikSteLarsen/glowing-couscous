@@ -1,12 +1,13 @@
-import NextAuth, { CredentialsSignin } from 'next-auth';
+import NextAuth, { CredentialsSignin, type NextAuthConfig } from 'next-auth';
 import { PrismaAdapter } from '@auth/prisma-adapter';
 import type { Adapter, AdapterUser } from 'next-auth/adapters';
+import { decode, type JWT } from 'next-auth/jwt';
 import Google from 'next-auth/providers/google';
 import Credentials from 'next-auth/providers/credentials';
 import bcrypt from 'bcryptjs';
 import { prisma } from '@/lib/prisma';
 import { isAppRole, normalizeStoredRole, parseApplicationUserId } from '@/lib/auth-principal';
-import { loadValidSessionIdentity } from '@/lib/auth-session-identity';
+import { loadOAuthSessionUser, loadValidSessionIdentity, lockSessionVersion } from '@/lib/auth-session-identity';
 import { authConfig } from '@/auth.config';
 import { isPlausibleEmailAddress, normalizeEmailAddress } from '@/lib/email-address';
 import { authRateLimiter, authRateLimits, clientAddressOf } from '@/lib/auth-rate-limit';
@@ -29,20 +30,10 @@ const googleProvider =
     : null;
 
 const prismaAdapter = PrismaAdapter(prisma);
-// Auth.js passes user IDs as strings (the session's `sub`), but User.id is an integer.
-// Without this, a signed-in Google link (Profile → Connect Google) can't find the
-// current user and falls back to the signed-out path.
-const adapter: Adapter = {
-  ...prismaAdapter,
-  async getUser(id) {
-    const userId = parseApplicationUserId(id);
-    return userId === null ? null : (await prisma.user.findUnique({ where: { id: userId } })) as AdapterUser | null;
-  },
-};
 
-export const { handlers, auth, signIn, signOut, unstable_update } = NextAuth({
+const config = {
   ...authConfig,
-  adapter,
+  adapter: prismaAdapter,
   providers: [
     ...(googleProvider ? [googleProvider] : []),
     Credentials({
@@ -92,20 +83,64 @@ export const { handlers, auth, signIn, signOut, unstable_update } = NextAuth({
         token.authenticatedAt = Date.now();
       }
       const userId = parseApplicationUserId(token.userId);
-      if (!user && userId !== null) {
-        // Only the password-change route can produce this proof, for the session that made the change.
+      if (!user) {
+        if (userId === null) return null;
+        // The credential change route signs this proof for the session that made the change.
         const rotatedVersion = trigger === 'update' ? acceptSessionRotation(session, token) : null;
         if (rotatedVersion !== null) token.sessionVersion = rotatedVersion;
         const dbUser = await loadValidSessionIdentity(userId, token.sessionVersion);
         if (!dbUser) return null;
+        token.email = dbUser.email;
         if (trigger === 'update' || !isAppRole(token.role)) {
           token.role = dbUser.role;
           token.name = dbUser.name;
-          token.email = dbUser.email;
         }
       }
       return token;
     },
     session: authConfig.callbacks.session,
   },
+} satisfies NextAuthConfig;
+
+export const { handlers, auth, signIn, signOut, unstable_update } = NextAuth((request) => {
+  if (!request) return config;
+
+  // Auth.js decodes the session and resolves its subject through getUser before
+  // calling jwt(). Keep that lookup tied to the version decoded in this request.
+  let sessionToken: JWT | null = null;
+  let linkSession: { userId: number; sessionVersion: number } | undefined;
+  const adapter: Adapter = {
+    ...prismaAdapter,
+    async getUser(subject) {
+      const user = await loadOAuthSessionUser(subject, sessionToken);
+      if (!user) return null;
+      linkSession = { userId: user.id, sessionVersion: user.sessionVersion };
+      // Keep the integer ID expected by the other Prisma adapter methods.
+      return user as unknown as AdapterUser;
+    },
+    async linkAccount(account) {
+      if (!linkSession) {
+        await prismaAdapter.linkAccount?.(account);
+        return;
+      }
+      const { userId, sessionVersion } = linkSession;
+      await prisma.$transaction(async (tx) => {
+        if (parseApplicationUserId(account.userId) !== userId || await lockSessionVersion(tx, userId) !== sessionVersion) {
+          throw new Error('The session changed before the Google account could be linked');
+        }
+        await tx.account.create({ data: { ...account, userId } });
+      }, { isolationLevel: 'ReadCommitted' });
+    },
+  };
+
+  return {
+    ...config,
+    adapter,
+    jwt: {
+      async decode(params) {
+        sessionToken = await decode(params);
+        return sessionToken;
+      },
+    },
+  };
 });

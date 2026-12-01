@@ -10,7 +10,7 @@ function signature(payload: string, secret: string) {
 
 /**
  * A short-lived, server-signed note that lets the session that changed its own
- * password move to the new session version while every other session is
+ * credentials move to the new session version while every other session is
  * rejected. Only server code sees it: it is passed to `unstable_update`, never
  * to the browser, and a client `update()` call cannot forge it without AUTH_SECRET.
  */

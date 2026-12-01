@@ -2,6 +2,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import bcrypt from 'bcryptjs';
 import { prisma } from './prisma.ts';
 import { isPlausibleEmailAddress, normalizeEmailAddress } from './email-address.ts';
+import { lockSessionVersion } from './auth-session-identity.ts';
 
 const TOKEN_LIFETIME_MS = 30 * 60 * 1000;
 const REQUEST_COOLDOWN_MS = 60 * 1000;
@@ -56,7 +57,7 @@ export function createPasswordResetService({
 
       const user = await db.user.findFirst({
         where: { email: { equals: email, mode: 'insensitive' } },
-        select: { id: true, email: true, passwordHash: true },
+        select: { id: true, email: true, passwordHash: true, sessionVersion: true },
       });
       if (!user?.passwordHash) return 'ignored' as const;
 
@@ -65,12 +66,14 @@ export function createPasswordResetService({
       const tokenHash = createHash('sha256').update(rawToken).digest('hex');
       const expiresAt = new Date(issuedAt.getTime() + TOKEN_LIFETIME_MS);
 
-      const canSend = await db.$transaction(async (tx) => {
+      const issuance = await db.$transaction(async (tx) => {
+        // Email and password changes lock the account before invalidating the token.
+        if (await lockSessionVersion(tx, user.id) !== user.sessionVersion) return 'ignored';
         const current = await tx.passwordResetToken.findUnique({ where: { userId: user.id } });
         if (current) {
-          if (issuedAt.getTime() - current.lastSentAt.getTime() < REQUEST_COOLDOWN_MS) return false;
+          if (issuedAt.getTime() - current.lastSentAt.getTime() < REQUEST_COOLDOWN_MS) return 'rate-limited';
           const insideWindow = issuedAt.getTime() - current.windowStartedAt.getTime() < REQUEST_WINDOW_MS;
-          if (insideWindow && current.requestCount >= MAX_REQUESTS_PER_WINDOW) return false;
+          if (insideWindow && current.requestCount >= MAX_REQUESTS_PER_WINDOW) return 'rate-limited';
           await tx.passwordResetToken.update({
             where: { userId: user.id },
             data: {
@@ -81,16 +84,15 @@ export function createPasswordResetService({
               windowStartedAt: insideWindow ? undefined : issuedAt,
             },
           });
-          return true;
+        } else {
+          await tx.passwordResetToken.create({
+            data: { userId: user.id, tokenHash, expiresAt, lastSentAt: issuedAt, windowStartedAt: issuedAt, requestCount: 1 },
+          });
         }
+        return 'issued';
+      }, { isolationLevel: 'ReadCommitted' });
 
-        await tx.passwordResetToken.create({
-          data: { userId: user.id, tokenHash, expiresAt, lastSentAt: issuedAt, windowStartedAt: issuedAt, requestCount: 1 },
-        });
-        return true;
-      }, { isolationLevel: 'Serializable' });
-
-      if (!canSend) return 'rate-limited' as const;
+      if (issuance !== 'issued') return issuance;
 
       const resetUrl = new URL('/reset-password', config.appOrigin);
       resetUrl.searchParams.set('token', rawToken);
@@ -122,8 +124,9 @@ export function createPasswordResetService({
 
       const passwordHash = await bcrypt.hash(password, 12);
       return db.$transaction(async (tx) => {
+        if (await lockSessionVersion(tx, token.userId) === undefined) return false;
         const consumed = await tx.passwordResetToken.deleteMany({
-          where: { userId: token.userId, tokenHash, expiresAt: { gt: issuedAt } },
+          where: { userId: token.userId, tokenHash, expiresAt: { gt: now() } },
         });
         if (consumed.count !== 1) return false;
         await tx.user.update({
@@ -131,7 +134,7 @@ export function createPasswordResetService({
           data: { passwordHash, sessionVersion: { increment: 1 } },
         });
         return true;
-      }, { isolationLevel: 'Serializable' });
+      }, { isolationLevel: 'ReadCommitted' });
     },
   };
 }

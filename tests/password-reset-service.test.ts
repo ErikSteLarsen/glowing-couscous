@@ -22,6 +22,7 @@ function harness(now = new Date('2026-09-27T12:00:00.000Z')) {
   const emailBodies: Array<{ to: string[]; text: string }> = [];
 
   const transaction = {
+    $queryRaw: async () => [{ sessionVersion: user.sessionVersion }],
     user: {
       findFirst: async () => user,
       update: async ({ data }: { where: { id: number }; data: { passwordHash: string; sessionVersion?: { increment: number } } }) => {

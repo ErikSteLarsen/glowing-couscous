@@ -93,13 +93,21 @@ export function createAccountCredentialsService({
       const existing = await db.user.findFirst({ where: { email: { equals: email, mode: 'insensitive' }, id: { not: userId } }, select: { id: true } });
       if (existing) return emailTaken();
       try {
-        const result = await db.user.updateMany({ where: { id: userId, sessionVersion: identity.sessionVersion }, data: { email } });
-        if (result.count !== 1) return fail(409, 'Your account changed while saving. Reload the page and try again.');
+        const changed = await db.$transaction(async (tx) => {
+          const result = await tx.user.updateMany({
+            where: { id: userId, sessionVersion: identity.sessionVersion },
+            data: { email, sessionVersion: { increment: 1 } },
+          });
+          if (result.count !== 1) return false;
+          await tx.passwordResetToken.deleteMany({ where: { userId } });
+          return true;
+        });
+        if (!changed) return fail(409, 'Your account changed while saving. Reload the page and try again.');
       } catch (error) {
-        if (error && typeof error === 'object' && (error as { code?: string }).code === 'P2002') return emailTaken();
+        if (error && typeof error === 'object' && 'code' in error && error.code === 'P2002') return emailTaken();
         throw error;
       }
-      return { ok: true as const, email };
+      return { ok: true as const, email, sessionVersion: { from: identity.sessionVersion, to: identity.sessionVersion + 1 } };
     },
   };
 }

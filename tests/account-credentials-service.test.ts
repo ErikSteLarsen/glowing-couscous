@@ -78,11 +78,15 @@ test('a signed-out session cannot change the password', async () => {
   assert.equal(users[0].passwordHash, 'hash:old-password');
 });
 
-test('change email fixes a typo after checking the current password', async () => {
-  const { service, users } = setup();
-  assert.deepEqual(await service.changeEmail(7, identity, { email: ' Rider@Example.com ', currentPassword: 'old-password' }), { ok: true, email: 'rider@example.com' });
+test('change email fixes the address, signs out other sessions and drops reset links', async () => {
+  const { service, users, calls } = setup();
+  assert.deepEqual(await service.changeEmail(7, identity, { email: ' Rider@Example.com ', currentPassword: 'old-password' }), {
+    ok: true, email: 'rider@example.com', sessionVersion: { from: 2, to: 3 },
+  });
   assert.equal(users[0].email, 'rider@example.com');
-  assert.equal(users[0].sessionVersion, 2, 'other sessions stay signed in');
+  assert.equal(users[0].sessionVersion, 3);
+  assert.equal(calls.resetTokensDeleted, 1);
+  assert.equal((await service.changeEmail(7, identity, { email: 'other@example.com', currentPassword: 'old-password' })).ok, false);
 });
 
 test('change email refuses invalid, unchanged, taken and admin addresses', async () => {

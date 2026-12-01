@@ -13,7 +13,7 @@ process.env.AUTH_URL = 'http://localhost:3100';
 process.env.AUTH_GOOGLE_ID = 'client.apps.googleusercontent.com';
 process.env.AUTH_GOOGLE_SECRET = 'client-secret';
 
-const user = { id: 5, role: 'ATHLETE', name: 'Erik', email: 'owner@example.test', passwordHash: 'hash', sessionVersion: 0, emailVerified: null, image: null };
+const user = { id: 5, role: 'ATHLETE', name: 'Erik', email: 'owner@example.test', passwordHash: 'hash', sessionVersion: 2, emailVerified: null, image: null };
 const linked = [];
 const prisma = {
   user: {
@@ -24,7 +24,10 @@ const prisma = {
     async findUnique() { return linked.length ? { ...linked[0], user: { ...user } } : null; },
     async create({ data }) { linked.push(data); return data; },
   },
-  async $queryRaw() { return [{ count: 1 }]; },
+  async $transaction(work) { return work(prisma); },
+  async $queryRaw(query) {
+    return query.join(' ').includes('FOR UPDATE') ? [{ sessionVersion: user.sessionVersion }] : [{ count: 1 }];
+  },
   async $executeRaw() { return 0; },
 };
 globalThis.prisma = prisma;
@@ -37,6 +40,7 @@ const hook = registerHooks({
   },
 });
 const { GET, POST } = await import('../app/api/auth/[...nextauth]/route.ts');
+const { loadOAuthSessionUser } = await import('../lib/auth-session-identity.ts');
 hook.deregister();
 delete globalThis.prisma;
 
@@ -52,6 +56,15 @@ function idToken(claims) {
   const body = `${b64({ alg: 'RS256', kid: 'k1', typ: 'JWT' })}.${b64(claims)}`;
   return `${body}.${createSign('RSA-SHA256').update(body).sign(privateKey).toString('base64url')}`;
 }
+
+test('the OAuth session lookup requires the current account session version', async () => {
+  const token = { sub: String(user.id), userId: user.id, sessionVersion: user.sessionVersion };
+  assert.equal((await loadOAuthSessionUser(token.sub, token))?.id, user.id);
+  assert.equal(await loadOAuthSessionUser(token.sub, { ...token, sessionVersion: token.sessionVersion - 1 }), null);
+  assert.equal(await loadOAuthSessionUser(token.sub, { ...token, sessionVersion: undefined }), null);
+  assert.equal(await loadOAuthSessionUser(token.sub, { ...token, userId: user.id + 1 }), null);
+  assert.equal(await loadOAuthSessionUser(token.sub, null), null);
+});
 
 test('Connect Google while signed in links Google to the signed-in account', async (t) => {
   t.mock.method(bcrypt, 'compare', async () => true);
