@@ -98,6 +98,7 @@ export default async function AthleteRidePage({
       back={back}
       sessionHref={withBackOrigin(`/athlete/session/${detail.session.id}`, parseBackOrigin('session', from))}
       notPlanned={detail.session.unsaved}
+      plannedDay={detail.session.unsaved ? null : detail.session.date.toISOString().slice(0, 10)}
       heartRateMaxBpm={profile?.heartRateMaxBpm ?? null}
     />
   );

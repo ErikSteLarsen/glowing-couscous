@@ -209,3 +209,21 @@ test('blocks show Olympiatoppen heart-rate ranges from the maximum heart rate', 
   assert.equal(hard.targetLabel, 'I-5\u00A0– 175-190\u00A0bpm');
   assert.equal(createExecutionSteps([zoneOnly], 'RUNNING', createEmptyPerformanceProfile())[0].targetLabel, null);
 });
+
+test('a ride step resolves heart-rate and power targets from the profile and names what is missing', () => {
+  const blocks = [
+    createSessionEditorBlock({ clientId: 'easy', kind: 'work', zone: 2, durationSec: 600, target: { metric: 'hr', mode: 'relative', reference: 'max-hr', low: 72, high: 82 } }),
+    createSessionEditorBlock({ clientId: 'tempo', kind: 'work', zone: 3, durationSec: 300, target: { metric: 'power', mode: 'relative', reference: 'ftp', low: 80, high: 90 } }),
+  ];
+  const profile = createEmptyPerformanceProfile();
+  profile.heartRateMaxBpm = 190;
+  const [easy, tempo] = createExecutionSteps(blocks, 'BIKING', profile);
+  assert.deepEqual(easy.resolvedTarget, { value: '137–155', unit: 'bpm' });
+  assert.equal(easy.missingReference, null);
+  assert.equal(tempo.resolvedTarget, null);
+  assert.equal(tempo.missingReference, 'ftp', 'a %FTP target without FTP asks for FTP');
+
+  const [unresolvedEasy] = createExecutionSteps(blocks, 'BIKING', createEmptyPerformanceProfile());
+  assert.equal(unresolvedEasy.resolvedTarget, null);
+  assert.equal(unresolvedEasy.missingReference, 'max-hr', 'a %HRmax target without max HR never asks for FTP');
+});

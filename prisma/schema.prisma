@@ -254,6 +254,8 @@ model Activity {
   importFingerprint    String?
   importTitle          String?
   importedSessionStatus String?
+  // The matched session's planned date when the import moved it to the day it was done.
+  importedSessionDate   DateTime?
   externalSource        String?
   externalActivityId    String?
   sourceMetadataJson    String?

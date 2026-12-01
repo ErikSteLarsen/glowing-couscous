@@ -15,6 +15,7 @@ import { getRequestTimeZone } from '@/lib/request-time-zone';
 import { todayInZone } from '@/lib/user-time';
 import { athleteService } from '@/lib/athlete-service';
 import { formatDuration } from '@/lib/format-duration';
+import { formatTss } from '@/lib/session-load';
 import { formatDistance } from '@/lib/format-distance';
 import { formatActivityDateTime } from '@/lib/tcx-time';
 import { getSportLabel } from '@/lib/sport';
@@ -144,7 +145,7 @@ export default async function AthleteActivityPage({ searchParams }: {
                         {activity.notes ? <WorkoutCardSummary lines={1}>{activity.notes}</WorkoutCardSummary> : null}
                         <WorkoutCardFooter
                           metrics={[
-                            { label: 'TSS', value: activity.tss ?? '—' },
+                            { label: 'Training load', value: formatTss(activity.tss), hideLabel: true },
                             ...(activity.distanceMeters === null ? [] : [{ label: 'Distance', value: formatDistance(activity.distanceMeters), hideLabel: true }]),
                             { label: comparable ? 'Compliance' : 'Plan', value: outcome },
                           ]}

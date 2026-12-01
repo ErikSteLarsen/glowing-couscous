@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getCurrentUser, hasAppRole } from '@/lib/auth-session';
 import { StravaProviderError, stravaService } from '@/lib/strava-service';
+import { getRequestTimeZone } from '@/lib/request-time-zone';
 
 export async function POST(request: Request) {
   const user = await getCurrentUser();
@@ -23,7 +24,7 @@ export async function POST(request: Request) {
   }
 
   try {
-    const result = await stravaService.importActivityForUser(user.id, stravaActivityId, plannedSessionId, title, sport);
+    const result = await stravaService.importActivityForUser(user.id, stravaActivityId, plannedSessionId, title, sport, await getRequestTimeZone());
     return result.ok
       ? NextResponse.json(result, { status: 201 })
       : NextResponse.json({ error: result.error }, { status: result.status });

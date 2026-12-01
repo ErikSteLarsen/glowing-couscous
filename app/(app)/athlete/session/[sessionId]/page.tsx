@@ -5,6 +5,7 @@ import { StatusBadge } from '@/components/tempobuilder/StatusBadge';
 import { getCurrentUser } from '@/lib/auth-session';
 import { athleteService } from '@/lib/athlete-service';
 import { formatDuration, formatDurationExact } from '@/lib/format-duration';
+import { formatTss } from '@/lib/session-load';
 import { formatDistance } from '@/lib/format-distance';
 import { formatActivityDateTime } from '@/lib/tcx-time';
 import { parseBackOrigin, resolveBackTarget, resolveStartedBackTarget } from '@/lib/app-navigation';
@@ -82,8 +83,10 @@ export default async function AthleteSessionPage({
   // Imported activities with no matched workout show their recorded data instead of a plan.
   const importedWithoutWorkout = detail.session.importedActivityId !== null && detail.session.blocks.length === 0;
   const unplanned = isStartedWorkout(detail.session);
-  // A started workout's own load is the workout's, not what was ridden.
-  const shownTss = unplanned ? detail.session.activityTss : detail.session.tss;
+  // Done: the load it recorded (or No TSS). A started workout without a saved result has none yet.
+  const shownTss = unplanned && detail.session.activityDurationSec === null ? null : detail.session.tss;
+  // The overview describes the plan, so a planned workout shows the plan's load there.
+  const overviewTss = importedWithoutWorkout || unplanned ? shownTss : detail.session.plannedTss;
   const scoreDurationSec = importedWithoutWorkout
     ? detail.session.recordedDurationSec ?? detail.session.durationSec
     : detail.session.durationSec;
@@ -129,8 +132,8 @@ export default async function AthleteSessionPage({
           <p className="metric-text mt-1 text-[20px] font-semibold text-[var(--text)]">{formatDurationExact(scoreDurationSec)}</p>
         </div>
         <div className={importedWithoutWorkout ? 'py-3 pl-4 sm:pl-6' : ''}>
-          <p className="text-[11px] font-medium text-[var(--text-muted)]">Training load</p>
-          <p className="metric-text mt-1 text-[20px] font-semibold text-[var(--text)]">{detail.session.loadAvailable === false || shownTss === null ? 'No data' : `${shownTss}\u00A0TSS`}</p>
+          <p className="text-[11px] font-medium text-[var(--text-muted)]">{importedWithoutWorkout || unplanned ? 'Training load' : 'Planned load'}</p>
+          <p className="metric-text mt-1 text-[20px] font-semibold text-[var(--text)]">{formatTss(overviewTss)}</p>
         </div>
       </div>
     </div>
@@ -280,7 +283,7 @@ export default async function AthleteSessionPage({
           <StatusBadge status={displayStatus} />
           {unplanned ? <span>Unplanned</span> : null}
           <MetricText>{formatDuration(detail.session.activityDurationSec ?? detail.session.durationSec)}</MetricText>
-          <MetricText>{shownTss === null ? 'No TSS' : `${shownTss}\u00A0TSS`}</MetricText>
+          <MetricText>{formatTss(shownTss)}</MetricText>
           {detail.session.metricsSource === 'manual-planned' ? <span className="text-[12px]">Estimated</span> : null}
           {detail.session.targetLabel ? <span>{detail.session.targetLabel}</span> : null}
         </div>

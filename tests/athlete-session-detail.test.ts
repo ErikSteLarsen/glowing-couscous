@@ -159,3 +159,35 @@ test('shared calendar summary skips omitted targets and preserves relative decim
   assert.equal(calendar.days.flatMap((day) => day.sessions)[0].targetLabel, '90.5-100% FTP');
   assert.equal(calendar.days.flatMap((day) => day.sessions)[0].canReschedule, true);
 });
+
+function completedRideService(activity: Record<string, unknown>) {
+  return createAthleteService({
+    now: () => new Date('2026-11-20T12:00:00.000Z'),
+    db: {
+      user: { async findUnique() { return { id: 7, role: 'ATHLETE', name: 'Mara', performanceProfileJson: JSON.stringify({ cycling: { ftpWatts: 250 } }) }; } },
+      session: { async findUnique() { return {
+        id: 42, athleteId: 7, date: new Date('2026-11-20T00:00:00.000Z'), timeLabel: null, title: 'Tempo', summary: null, sport: 'BIKING',
+        status: 'completed', adjusted: false, athleteNotes: '', athlete: { id: 7, name: 'Mara' },
+        blocks: [{ id: 1, kind: 'work', zone: 3, durationSec: 3600, reps: null, targetType: 'power', targetMode: 'relative', targetReference: 'ftp', targetLow: 80, targetHigh: 80, note: '', skipped: false, sortOrder: 0 }],
+        activity: {
+          id: 71, completedAt: new Date('2026-11-20T10:00:04.000Z'), durationSec: 4, distanceMeters: null, rpe: null, notes: null, compliancePct: null,
+          zoneDistributionJson: '[0,0,0,0,0]', segmentsJson: '[]', metricsSource: 'file-import', telemetryJson: null, recordedWith: 'ride', ...activity,
+        },
+      }; } },
+    } as never,
+  });
+}
+
+test('a completed workout shows only recorded load, never the plan scaled to the ride', async () => {
+  const noLoad = await completedRideService({ tss: null }).loadSessionDetail(7, 42);
+  assert.equal(noLoad?.session.tss, null);
+  assert.equal(noLoad?.session.loadAvailable, false);
+  assert.equal(noLoad?.session.plannedTss, 64);
+
+  const legacyZero = await completedRideService({ tss: 0 }).loadSessionDetail(7, 42);
+  assert.equal(legacyZero?.session.tss, null, 'an import with no samples stores 0 as “no load”');
+
+  const recorded = await completedRideService({ tss: 31, zoneDistributionJson: '[600,0,0,0,0]' }).loadSessionDetail(7, 42);
+  assert.equal(recorded?.session.tss, 31);
+  assert.equal(recorded?.session.loadAvailable, true);
+});

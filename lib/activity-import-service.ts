@@ -2,6 +2,8 @@ import { createHash } from 'node:crypto';
 import { format } from 'date-fns';
 import { parseCalendarDay } from './calendar-navigation.ts';
 import { STARTED_WORKOUT_SOURCE } from './started-workout.ts';
+import { findOrCreatePlan, type WeekPlanDatabase } from './athlete-planner-service.ts';
+import { dayKeyInZone } from './user-time.ts';
 import { prisma } from './prisma.ts';
 import { getTempoZoneMeta } from './tempo-blocks.ts';
 import { calculateOlympiatoppenHeartRateZones } from './profile-training-zones.ts';
@@ -78,6 +80,7 @@ type ImportDatabase = {
     create(args: unknown): Promise<{ id: number }>;
     delete(args: unknown): Promise<unknown>;
   };
+  plan: WeekPlanDatabase['plan'];
   stravaInboxActivity?: {
     findUnique(args: unknown): Promise<{ fetchedAt: Date } | null>;
   };
@@ -277,7 +280,7 @@ export function createActivityImportService({ db = prisma as unknown as ImportDa
     async importForUser(
       userId: number,
       input: unknown,
-      provenance: { sourceProvider?: 'STRAVA'; connectionId?: string; expectedInboxFetchedAt?: Date; externalActivityId?: string; metadata?: Record<string, unknown> } = {},
+      provenance: { sourceProvider?: 'STRAVA'; connectionId?: string; expectedInboxFetchedAt?: Date; externalActivityId?: string; metadata?: Record<string, unknown>; timeZone?: string } = {},
     ): Promise<ActivityImportResult> {
       const validated = validateActivityImport(input);
       if (!validated.ok) return { ok: false, status: 400, error: validated.error };
@@ -289,6 +292,8 @@ export function createActivityImportService({ db = prisma as unknown as ImportDa
       const summary = summarizeTelemetry(value.points, value.durationSec, profile.heartRateMaxBpm);
       const powerLoad = value.sport === 'BIKING' ? measuredPowerTssFromPoints(value.points, value.durationSec, profile.cycling.ftpWatts) : null;
       const startedAt = new Date(value.startedAt);
+      // The athlete's day for this activity: what the recorder reported, else its start in their zone.
+      const activityDay = value.localDay ?? (provenance.timeZone ? dayKeyInZone(startedAt, provenance.timeZone) : null);
       const activityData = {
         athleteId: userId,
         startedAt,
@@ -364,18 +369,23 @@ export function createActivityImportService({ db = prisma as unknown as ImportDa
             });
             if (!planned) return { ok: false as const, status: 409 as const, error: 'That planned workout is no longer available for this sport.' };
             sessionId = planned.id;
+            // A workout done on another day than planned moves to the day it was done,
+            // so Calendar, Home and My activities agree. Removing the import moves it back.
+            const movedFrom = planned.date && activityDay && planned.date.toISOString().slice(0, 10) !== activityDay ? planned.date : null;
+            const movePlan = movedFrom && activityDay ? await findOrCreatePlan(transaction, userId, activityDay) : null;
             // Claim the row checked above: a completion committed in between changes
             // its status, so the claim matches nothing instead of attaching.
             const claim = await transaction.session.updateMany({
-              where: { id: sessionId, status: planned.status, activity: { is: null } },
+              where: { id: sessionId, status: planned.status, ...(movedFrom ? { date: movedFrom } : {}), activity: { is: null } },
               data: {
                 status: 'completed',
-                ...(planned.date === null ? { date: new Date(`${value.localDay ?? value.startedAt.slice(0, 10)}T00:00:00.000Z`) } : {}),
+                ...(planned.date === null ? { date: new Date(`${activityDay ?? value.startedAt.slice(0, 10)}T00:00:00.000Z`) } : {}),
+                ...(movedFrom && movePlan && activityDay ? { date: sameTimeOnDay(movedFrom, activityDay), planId: movePlan.id } : {}),
               },
             });
             if (claim.count !== 1) return { ok: false as const, status: 409 as const, error: 'That planned workout is no longer available for this sport.' };
             const activity = await transaction.activity.create({
-              data: { ...activityData, sessionId, importedSessionStatus: planned.status },
+              data: { ...activityData, sessionId, importedSessionStatus: planned.status, importedSessionDate: movedFrom },
             });
             return { ok: true as const, activityId: activity.id, sessionId };
           }
@@ -409,6 +419,12 @@ export function createActivityImportService({ db = prisma as unknown as ImportDa
       }
     },
   };
+}
+
+/** `day` at the same UTC time of day as `date`; session dates keep their UTC-midnight day convention. */
+function sameTimeOnDay(date: Date, day: string) {
+  const timeOfDayMs = date.getTime() - Date.parse(`${date.toISOString().slice(0, 10)}T00:00:00.000Z`);
+  return new Date(Date.parse(`${day}T00:00:00.000Z`) + timeOfDayMs);
 }
 
 function summarizeTelemetry(points: ActivitySeriesPoint[], durationSec: number, heartRateMax: number | null) {
@@ -530,6 +546,7 @@ async function deleteImportedActivityInTransaction(transaction: ActivityImportTr
       id: true,
       sessionId: true,
       importedSessionStatus: true,
+      importedSessionDate: true,
       session: { select: { id: true, athleteId: true, source: true } },
     },
   });
@@ -547,9 +564,14 @@ async function deleteImportedActivityInTransaction(transaction: ActivityImportTr
   }
 
   await transaction.activity.delete({ where: { id: activityId } });
+  const plannedDate = dateValue(activity.importedSessionDate);
+  const plan = plannedDate ? await findOrCreatePlan(transaction, userId, plannedDate.toISOString().slice(0, 10)) : null;
   await transaction.session.update({
     where: { id: sessionId },
-    data: { status: stringValue(activity.importedSessionStatus) || 'planned' },
+    data: {
+      status: stringValue(activity.importedSessionStatus) || 'planned',
+      ...(plannedDate && plan ? { date: plannedDate, planId: plan.id } : {}),
+    },
   });
   return { ok: true as const, deletedSession: false };
 }

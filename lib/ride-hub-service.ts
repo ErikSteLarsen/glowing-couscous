@@ -6,6 +6,7 @@ import { createSessionEditorDraftFromPersisted, deriveSessionEditorMetrics } fro
 import { addDayKeys, toDayKey } from './training-load.ts';
 import { todayInZone } from './user-time.ts';
 import { workoutCatalog } from './workout-catalog/index.ts';
+import { recordedTss } from './session-load.ts';
 import type { CatalogWorkout } from './workout-catalog/types.ts';
 
 type RideHubDeps = { db?: typeof prisma; now?: () => Date; catalog?: readonly CatalogWorkout[] };
@@ -65,7 +66,7 @@ export function createRideHubService({ db = prisma, now = () => new Date(), cata
           where: { athleteId, session: { sport: 'BIKING' } },
           orderBy: [{ completedAt: 'desc' }, { id: 'desc' }],
           take: RECENT_LIMIT,
-          select: { sessionId: true, completedAt: true, durationSec: true, tss: true, distanceMeters: true, importTitle: true, session: { select: { title: true, catalogWorkoutSlug: true } } },
+          select: { sessionId: true, completedAt: true, durationSec: true, tss: true, metricsSource: true, zoneDistributionJson: true, distanceMeters: true, importTitle: true, session: { select: { title: true, catalogWorkoutSlug: true } } },
         }),
       ]);
 
@@ -89,7 +90,7 @@ export function createRideHubService({ db = prisma, now = () => new Date(), cata
           title: activity.session.title || activity.importTitle || 'Ride',
           completedAt: activity.completedAt.toISOString(),
           durationSec: activity.durationSec,
-          tss: activity.tss,
+          tss: recordedTss(activity),
           distanceMeters: activity.distanceMeters,
           catalogSlug: [activity.session.catalogWorkoutSlug].find((slug) => slug && bikeSlugs.has(slug)) ?? slugByName.get(activity.session.title) ?? null,
         })),

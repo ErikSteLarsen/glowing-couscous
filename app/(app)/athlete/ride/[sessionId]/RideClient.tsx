@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import Link from 'next/link';
+import { format, parseISO } from 'date-fns';
 import { ChevronDown, ChevronUp, Ellipsis, Maximize, Minimize, Minus, Pause, Play, Plus, Popcorn, SkipBack, SkipForward, Square } from 'lucide-react';
 import { BackLink, buttonFocusClassName, primaryButtonClassName, secondaryButtonClassName } from '@/components/ui';
 import type { BackTarget } from '@/lib/app-navigation';
@@ -9,6 +10,7 @@ import { UnsavedRidesNotice } from '@/components/UnsavedRidesNotice';
 import { MAX_ACTIVITY_IMPORT_DURATION_SEC } from '@/lib/activity-import-limits';
 import type { ExecutionStep } from '@/lib/athlete-execution';
 import { formatDistance } from '@/lib/format-distance';
+import { toDayKey } from '@/lib/training-load';
 import { intensityColor } from '@/lib/intensity-color';
 import { RideDeviceManager, type RideDeviceRole, type RideDeviceState } from '@/lib/ride/bluetooth';
 import { currentBluetoothBlocker, currentBluetoothCaution, type BluetoothBlocker } from '@/lib/ride/bluetooth-support';
@@ -246,7 +248,7 @@ function switchLabel({ to, video }: PendingSwitch): string {
   return to === 'course' ? 'Switch to the course' : 'Back to data only';
 }
 
-export function RideClient({ userId, sessionId, sessionTitle, plan, plannedTss, steps, back, sessionHref, notPlanned, heartRateMaxBpm }: {
+export function RideClient({ userId, sessionId, sessionTitle, plan, plannedTss, steps, back, sessionHref, notPlanned, plannedDay, heartRateMaxBpm }: {
   userId: number;
   sessionId: number;
   sessionTitle: string;
@@ -257,6 +259,8 @@ export function RideClient({ userId, sessionId, sessionTitle, plan, plannedTss, 
   sessionHref: string;
   /** Started without planning it: in the Calendar only once this ride is saved. */
   notPlanned: boolean;
+  /** The planned workout's day (yyyy-MM-dd); saving on another day moves it to the day ridden. */
+  plannedDay: string | null;
   heartRateMaxBpm: number | null;
 }) {
   const [manager] = useState(() => new RideDeviceManager());
@@ -725,6 +729,12 @@ export function RideClient({ userId, sessionId, sessionTitle, plan, plannedTss, 
     </dialog>
   );
 
+  // Saving files the ride on the day it started (the importer's local day), so name the move.
+  const rideDay = recording.startedAtMs === null ? null : toDayKey(new Date(recording.startedAtMs));
+  const latestDay = recording.lastTickAtMs === null ? rideDay : toDayKey(new Date(recording.lastTickAtMs));
+  const moveNote = !notPlanned && plannedDay !== null && rideDay !== null && plannedDay !== rideDay
+    ? `moves it from ${format(parseISO(plannedDay), 'EEE\u00A0d\u00A0MMM')} to ${rideDay === latestDay ? 'today' : format(parseISO(rideDay), 'EEE\u00A0d\u00A0MMM')}`
+    : null;
   const finishDialog = (
     <dialog
       ref={attachFinishDialog}
@@ -735,7 +745,7 @@ export function RideClient({ userId, sessionId, sessionTitle, plan, plannedTss, 
     >
       <h2 id="ride-finish-title" className="text-base font-medium">Finish this ride?</h2>
       <p id="ride-finish-text" className="mt-2 text-sm leading-relaxed text-[var(--text-secondary)]">
-        {notPlanned ? 'Saving adds it to your Calendar.' : 'Saving marks the planned workout as done.'} Discarding deletes this ride{notPlanned ? '' : ' and keeps the workout planned'}.
+        {notPlanned ? 'Saving adds it to your Calendar.' : `Saving marks the planned workout as done${moveNote ? ` and ${moveNote}` : ''}.`} Discarding deletes this ride{notPlanned ? '' : ' and keeps the workout planned'}.
       </p>
       <div className="mt-5 flex flex-wrap justify-end gap-2">
         <button type="button" className={`${secondaryButtonClassName} sm:mr-auto`} onClick={() => finishDialogRef.current?.close()}>Keep riding</button>
@@ -968,10 +978,12 @@ export function RideClient({ userId, sessionId, sessionTitle, plan, plannedTss, 
         <section aria-label="Workout profile" className="flex flex-col pb-4">
           <WorkoutProfileChart plan={plan} positionSec={null} buckets={[]} domainSec={plan.totalSec} heartRateMaxBpm={heartRateMaxBpm} className="h-[clamp(180px,35dvh,360px)]" />
         </section>
-        {!planHasPowerTargets(plan) ? (
+        {steps.some((step) => step.missingReference === 'ftp') ? (
           <p className="text-[14px] text-[var(--status-warning)]">
-            {plan.ftpWatts ? 'This workout has no power targets, so the trainer stays in free ride.' : <><Link href={PROFILE_FTP_HREF} className="underline underline-offset-2 hover:text-[var(--text)]">Add FTP in Profile</Link> to turn %FTP targets into watts. Until then the trainer stays in free ride.</>}
+            <Link href={PROFILE_FTP_HREF} className="underline underline-offset-2 hover:text-[var(--text)]">Add FTP in Profile</Link> to turn %FTP targets into watts. Until then {planHasPowerTargets(plan) ? 'those blocks stay' : 'the trainer stays'} in free ride.
           </p>
+        ) : !planHasPowerTargets(plan) ? (
+          <p className="text-[14px] text-[var(--status-warning)]">This workout has no power targets, so the trainer stays in free ride.</p>
         ) : null}
         {shortcutLegend}
       </div>
@@ -983,7 +995,14 @@ export function RideClient({ userId, sessionId, sessionTitle, plan, plannedTss, 
   const toneColor = TONE_VAR[tone];
   const delta = threeSecond !== null && targetWatts !== null ? threeSecond - targetWatts : null;
   const toneText = tone === 'on' ? 'On target' : tone === 'over' ? 'Above target' : 'Below target';
-  const prescribedTarget = targetWatts === null ? steps[stepIndex]?.prescribedTarget ?? null : null;
+  // Watts when the trainer has a power target; otherwise the target resolved from the profile, else as written.
+  const stepTarget = (watts: number | null, step: ExecutionStep | undefined) => watts !== null
+    ? { value: String(watts), unit: 'W' }
+    : step?.resolvedTarget ?? (step?.prescribedTarget ? { value: step.prescribedTarget, unit: null } : null);
+  const shownTarget = currentStep ? stepTarget(targetWatts, steps[stepIndex]) : null;
+  // Only a %FTP target without FTP asks for FTP; other targets ride by their own numbers.
+  const needsFtp = currentStep !== undefined && steps[stepIndex]?.missingReference === 'ftp';
+  const workoutFinished = plan.steps.length > 0 && !currentStep;
   const ergOn = recording.ergEnabled && devices.ergAvailable;
   const stepTime = currentStep
     ? currentStep.durationSec - stepElapsedSec
@@ -991,7 +1010,8 @@ export function RideClient({ userId, sessionId, sessionTitle, plan, plannedTss, 
   const stepProgress = currentStep && currentStep.durationSec > 0 ? stepElapsedSec / currentStep.durationSec : 0;
   const nextStep = plan.steps[stepIndex + 1];
   const nextTarget = targetWattsAt(nextStep, 0, recording.biasPct);
-  const nextPrescription = steps[stepIndex + 1]?.prescribedTarget ?? null;
+  const nextShownTarget = nextStep ? stepTarget(nextTarget, steps[stepIndex + 1]) : null;
+  const nextTargetText = nextShownTarget ? ` – ${nextShownTarget.value}${nextShownTarget.unit ? `\u00A0${nextShownTarget.unit}` : ''}` : null;
   const remainingSec = Math.max(0, plan.totalSec - positionSec);
   const deviation = delta !== null && targetWatts ? Math.max(-1, Math.min(1, delta / Math.max(20, targetWatts * 0.25))) : null;
   const intervalColor = currentStep?.kind === 'pause' ? 'var(--text-muted)' : currentStep ? intensityColor(stepIntensityZone(currentStep, plan.ftpWatts)) : 'var(--brand)';
@@ -1122,12 +1142,21 @@ export function RideClient({ userId, sessionId, sessionTitle, plan, plannedTss, 
       {toneText}{delta !== null && tone !== 'on' ? <> by <span className="data">{Math.abs(delta)}&nbsp;W</span></> : null}
     </p>
   ) : null;
-  const targetText = targetWatts !== null || prescribedTarget ? (
+  const targetText = shownTarget ? (
     <span className="text-[13px] text-[var(--text-secondary)]">
-      {ergOn ? 'ERG target' : 'Target'}{' '}
-      <span className="ride-numeral text-xl !text-[var(--text-secondary)]">{targetWatts ?? prescribedTarget}</span>
-      {targetWatts !== null ? <span className="ml-1 text-[12px] text-[var(--text-muted)]">W</span> : null}
+      {ergOn && targetWatts !== null ? 'ERG target' : 'Target'}{' '}
+      <span className="ride-numeral text-xl !text-[var(--text-secondary)]">{shownTarget.value}</span>
+      {shownTarget.unit ? <span className="ml-1 text-[12px] text-[var(--text-muted)]">{shownTarget.unit}</span> : null}
     </span>
+  ) : null;
+  const finishedBanner = workoutFinished ? (
+    <div role="status" className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-[var(--brand)] bg-[var(--brand-tint)] px-4 py-3 sm:px-7">
+      <p className="min-w-0 flex-1 basis-56 text-sm text-[var(--text)]">
+        <span className="font-medium">Workout finished.</span>{' '}
+        <span className="text-[var(--text-secondary)]">Keep riding in free ride, or save it now.{moveNote ? ` Saving ${moveNote}.` : ''}</span>
+      </p>
+      <button type="button" className={`${primaryButtonClassName} shrink-0`} onClick={finish}>Finish and save</button>
+    </div>
   ) : null;
 
   if (isPhone) {
@@ -1148,8 +1177,8 @@ export function RideClient({ userId, sessionId, sessionTitle, plan, plannedTss, 
       </div>
     );
     const nextText = currentStep
-      ? nextStep ? `next: ${stepLabel(stepIndex + 1)}${nextTarget !== null ? ` – ${nextTarget} W` : nextPrescription ? ` – ${nextPrescription}` : ''}` : 'free ride next'
-      : 'After workout plan';
+      ? nextStep ? `next: ${stepLabel(stepIndex + 1)}${nextTargetText ?? ''}` : 'free ride next'
+      : 'Workout finished, free ride';
 
     return (
       <div className="ride-mode flex h-dvh flex-col overflow-hidden">
@@ -1174,6 +1203,7 @@ export function RideClient({ userId, sessionId, sessionTitle, plan, plannedTss, 
           </p>
         ) : null}
         {status === 'paused' ? <p role="status" className="shrink-0 border-b border-[var(--border)] bg-[var(--raised)] px-4 py-1.5 text-[12px] text-[var(--text)]">Paused. The timer is stopped.</p> : null}
+        {finishedBanner}
 
         <main id="ride" aria-label="Ride" className="flex min-h-0 flex-1 flex-col px-4">
           <section aria-label="Current block" className="shrink-0 pt-3">
@@ -1200,11 +1230,11 @@ export function RideClient({ userId, sessionId, sessionTitle, plan, plannedTss, 
             <div className="pt-3">
               <div className="flex items-baseline justify-between gap-3 text-[12px] text-[var(--text-secondary)]">
                 <span>3 s power</span>
-                {targetWatts !== null || prescribedTarget ? (
+                {shownTarget ? (
                   <span>
-                    {ergOn ? 'ERG target' : 'Target'}{' '}
-                    <span className="ride-numeral text-xl !text-[var(--text-secondary)]">{targetWatts ?? prescribedTarget}</span>
-                    {targetWatts !== null ? <span className="ml-0.5 text-[var(--text-muted)]">W</span> : null}
+                    {ergOn && targetWatts !== null ? 'ERG target' : 'Target'}{' '}
+                    <span className="ride-numeral text-xl !text-[var(--text-secondary)]">{shownTarget.value}</span>
+                    {shownTarget.unit ? <span className="ml-0.5 text-[var(--text-muted)]">{shownTarget.unit}</span> : null}
                   </span>
                 ) : null}
               </div>
@@ -1224,7 +1254,7 @@ export function RideClient({ userId, sessionId, sessionTitle, plan, plannedTss, 
                 </div>
               ) : threeSecond === null ? (
                 <p className="mt-2 text-[13px] text-[var(--text-secondary)]">
-                  {prescribedTarget && !plan.ftpWatts ? 'Ride by feel. Add FTP in Profile to see watts.' : devices.trainer.status === 'connected' ? 'Waiting for power' : 'No power source connected'}
+                  {needsFtp ? 'Ride by feel. Add FTP in Profile to see watts.' : devices.trainer.status === 'connected' ? 'Waiting for power' : 'No power source connected'}
                 </p>
               ) : null}
             </div>
@@ -1359,6 +1389,7 @@ export function RideClient({ userId, sessionId, sessionTitle, plan, plannedTss, 
       {status === 'paused' ? (
         <p role="status" className="border-b border-[var(--border)] bg-[var(--raised)] px-5 py-2 text-[13px] text-[var(--text)] sm:px-7">Paused. The timer is stopped.</p>
       ) : null}
+      {finishedBanner}
     </>
   );
   const stateLabel = status === 'paused' ? 'Paused' : anyDevice ? 'Riding' : 'Riding, no devices';
@@ -1396,8 +1427,8 @@ export function RideClient({ userId, sessionId, sessionTitle, plan, plannedTss, 
               <div className="min-w-0 flex-1 basis-40">
                 <h2 className="truncate text-base font-medium text-[var(--text)]">{stepLabel(stepIndex)}</h2>
                 <p className="truncate text-[13px] text-[var(--text-secondary)]">
-                  {currentStep ? `Block ${stepIndex + 1} of ${plan.steps.length}` : 'After workout plan'}
-                  {currentStep ? <span className="data">{nextStep ? ` – next ${stepLabel(stepIndex + 1)}${nextTarget !== null ? ` – ${nextTarget} W` : ''}` : ' – free ride next'}</span> : null}
+                  {currentStep ? `Block ${stepIndex + 1} of ${plan.steps.length}` : workoutFinished ? 'Workout finished' : 'After workout plan'}
+                  {currentStep ? <span className="data">{nextStep ? ` – next ${stepLabel(stepIndex + 1)}${nextTargetText ?? ''}` : ' – free ride next'}</span> : null}
                 </p>
               </div>
               {rideClocks}
@@ -1454,11 +1485,11 @@ export function RideClient({ userId, sessionId, sessionTitle, plan, plannedTss, 
             <div className="flex flex-wrap items-baseline gap-x-6 gap-y-1">
               <span className="sr-only">Power</span>
               {nowValue(threeSecond, 'W', 'text-[4rem] lg:text-[4.5rem] xl:text-[6rem]')}
-              {targetWatts !== null || prescribedTarget ? (
+              {shownTarget ? (
                 <span className="whitespace-nowrap text-sm text-[var(--text-secondary)]">
-                  {ergOn ? 'ERG target' : 'Target'}{' '}
-                  <span className="ride-numeral ml-1 text-[2rem] xl:text-[2.25rem]">{targetWatts ?? prescribedTarget}</span>
-                  {targetWatts !== null ? <span className="ml-1 text-sm text-[var(--text-muted)]">W</span> : null}
+                  {ergOn && targetWatts !== null ? 'ERG target' : 'Target'}{' '}
+                  <span className="ride-numeral ml-1 text-[2rem] xl:text-[2.25rem]">{shownTarget.value}</span>
+                  {shownTarget.unit ? <span className="ml-1 text-sm text-[var(--text-muted)]">{shownTarget.unit}</span> : null}
                 </span>
               ) : null}
             </div>
@@ -1474,7 +1505,7 @@ export function RideClient({ userId, sessionId, sessionTitle, plan, plannedTss, 
               </div>
             ) : threeSecond === null ? (
               <p className="mt-3 text-sm text-[var(--text-secondary)]">
-                {prescribedTarget && !plan.ftpWatts ? (
+                {needsFtp ? (
                   <>Ride by feel. <Link href={PROFILE_FTP_HREF} className="text-[var(--text)] underline underline-offset-2 hover:text-[var(--brand)]">Add FTP in Profile</Link> to see watts.</>
                 ) : devices.trainer.status === 'connected' ? 'Waiting for power' : 'No power source connected'}
               </p>
@@ -1487,7 +1518,7 @@ export function RideClient({ userId, sessionId, sessionTitle, plan, plannedTss, 
           </section>
 
           <section aria-labelledby="ride-block" className={columnClassName}>
-            <ColumnHeading id="ride-block" title={currentStep ? 'This block' : 'Free ride'} detail={currentStep ? `${stepLabel(stepIndex)} – ${stepIndex + 1} of ${plan.steps.length}` : 'After workout plan'} />
+            <ColumnHeading id="ride-block" title={currentStep ? 'This block' : 'Free ride'} detail={currentStep ? `${stepLabel(stepIndex)} – ${stepIndex + 1} of ${plan.steps.length}` : workoutFinished ? 'Workout finished' : 'After workout plan'} />
             <ColumnClock value={formatClock(stepTime)} detail={currentStep ? `left of ${formatClock(currentStep.durationSec)}` : 'ridden'} />
             {currentStep ? <ProgressBar value={stepProgress} label="Block progress" color={intervalColor} className="mt-3.5 h-1.5" /> : <div aria-hidden="true" className="mt-3.5 h-1.5" />}
             <dl className="mt-4 grid grid-cols-2 gap-x-4 gap-y-4">
@@ -1498,7 +1529,7 @@ export function RideClient({ userId, sessionId, sessionTitle, plan, plannedTss, 
             {currentStep ? (
               <p className="mt-5 break-words text-base text-[var(--text)]">
                 <span className="text-[var(--text-secondary)]">Next </span>
-                {nextStep ? <>{stepLabel(stepIndex + 1)}<span className="data">{nextTarget !== null ? ` – ${nextTarget} W` : nextPrescription ? ` – ${nextPrescription}` : ` – Z${nextStep.zone}`} – {shortDuration(nextStep.durationSec)}</span></> : 'Free ride'}
+                {nextStep ? <>{stepLabel(stepIndex + 1)}<span className="data">{nextTargetText ?? ` – Z${nextStep.zone}`} – {shortDuration(nextStep.durationSec)}</span></> : 'Free ride'}
               </p>
             ) : null}
             <div role="group" aria-label="Block navigation" className="mt-3.5 flex flex-wrap items-center gap-2">

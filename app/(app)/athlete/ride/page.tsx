@@ -17,6 +17,7 @@ import { accountService } from '@/lib/account-service';
 import { getCurrentUser } from '@/lib/auth-session';
 import { getRequestTimeZone } from '@/lib/request-time-zone';
 import { formatDuration } from '@/lib/format-duration';
+import { formatTss } from '@/lib/session-load';
 import { rideHubService, type RideHubRecent, type RideHubSession } from '@/lib/ride-hub-service';
 import { fromDayKey } from '@/lib/training-load';
 import { workoutCatalog } from '@/lib/workout-catalog';
@@ -191,7 +192,7 @@ function RecentLine({ ride }: { ride: RideHubRecent }) {
       <Link href={`/athlete/session/${ride.sessionId}?from=ride`} className={`group flex min-w-0 flex-1 flex-col justify-center rounded-sm hover:bg-[var(--raised)] max-md:min-h-11 ${buttonFocusClassName}`}>
         <SessionRowText
           title={ride.title}
-          meta={[format(parseISO(ride.completedAt), 'EEE\u00A0d\u00A0MMM'), formatDuration(ride.durationSec), ride.tss === null ? null : `${ride.tss}\u00A0TSS`].filter(Boolean).join('\u00A0– ')}
+          meta={[format(parseISO(ride.completedAt), 'EEE\u00A0d\u00A0MMM'), formatDuration(ride.durationSec), formatTss(ride.tss)].filter(Boolean).join('\u00A0– ')}
           titleClassName="underline-offset-4 group-hover:underline"
         />
       </Link>
