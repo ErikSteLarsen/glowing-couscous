@@ -1,0 +1,61 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { getAdminUsageStats, recordUsageSignIn } from '../lib/admin-usage-service.ts';
+import { disposableDatabaseSkip, withDisposableDatabase } from './disposable-postgres.ts';
+
+test('admin usage counts distinct sign-ins and saved completions in local calendar windows', { skip: disposableDatabaseSkip }, async () => {
+  await withDisposableDatabase(async (db) => {
+    const monday = new Date('2026-03-29T22:00:00Z');
+    const wednesday = new Date('2026-03-31T22:00:00Z');
+    const priorWeek = new Date(monday.getTime() - 1);
+    const now = new Date('2026-04-01T12:00:00Z');
+    const future = new Date(now.getTime() + 1);
+    const report = () => getAdminUsageStats({ timeZone: 'Europe/Oslo', now }, db);
+
+    const empty = await report();
+    assert.equal(empty.accounts, 0);
+    assert.equal(empty.sessionsPerAccount, null);
+    assert.equal(empty.accountsWithSessionsShare, null);
+
+    const user = (name: string, createdAt: Date) => db.user.create({ data: { email: `${name}@example.test`, createdAt, updatedAt: createdAt } });
+    const [first, second, third, fourth] = await Promise.all([
+      user('first', priorWeek),
+      user('second', monday),
+      user('third', priorWeek),
+      user('fourth', priorWeek),
+    ]);
+    await recordUsageSignIn({ userId: first.id, sessionVersion: 0, signedInAt: wednesday }, db);
+    await recordUsageSignIn({ userId: first.id, sessionVersion: 0, signedInAt: now }, db);
+    await recordUsageSignIn({ userId: first.id, sessionVersion: 0, signedInAt: monday }, db);
+    await recordUsageSignIn({ userId: second.id, sessionVersion: 0, signedInAt: monday }, db);
+    await recordUsageSignIn({ userId: third.id, sessionVersion: 0, signedInAt: priorWeek }, db);
+    await recordUsageSignIn({ userId: fourth.id, sessionVersion: 1, signedInAt: now }, db);
+
+    const session = (athleteId: number, status: string) => db.session.create({
+      data: { athleteId, status, source: 'test', title: 'Workout', sport: 'BIKING' },
+    });
+    async function save(athleteId: number, status: string, durationSec: number, completedAt: Date) {
+      const { id } = await session(athleteId, status);
+      await db.activity.create({
+        data: { athleteId, sessionId: id, durationSec, completedAt, zoneDistributionJson: '{}', segmentsJson: '[]' },
+      });
+    }
+    await Promise.all([
+      save(first.id, 'completed', 300, monday),
+      save(first.id, 'completed', 480, now),
+      save(second.id, 'completed', 600, priorWeek),
+      save(third.id, 'completed', 299, now),
+      save(third.id, 'planned', 600, now),
+      save(third.id, 'completed', 600, future),
+      session(fourth.id, 'completed'),
+    ]);
+    assert.deepEqual(await report(), {
+      accounts: 4, signUpsThisWeek: 1, signedInToday: 1, signedInThisWeek: 2,
+      completedSessions: 3, completedThisWeek: 2, accountsWithSessions: 2,
+      accountsWithSessionsShare: 0.5, sessionsPerAccount: 0.75,
+    });
+    const updated = await db.user.findUniqueOrThrow({ where: { id: first.id } });
+    assert.equal(updated.lastSignInAt?.getTime(), now.getTime());
+    assert.equal(updated.updatedAt.getTime(), priorWeek.getTime());
+  });
+});

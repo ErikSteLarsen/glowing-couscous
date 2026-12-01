@@ -14,6 +14,7 @@ means compatibility code, not the extension point for new work.
 |---|---|---|---|---|
 | `AUTH-001` | Authentication and personal account setup | `shipped` | `auth.ts`, `proxy.ts`, `lib/auth-session.ts`, `lib/api-auth.ts`, `lib/auth-rate-limit.ts`, `lib/password-reset-service.ts`, `scripts/set-temporary-password.mjs` | `/privacy`, `/login`, `/signup`, `/setup`, `/forgot-password`, `/reset-password`, `/api/auth/*` |
 | `FEEDBACK-001` | In-app feedback and admin triage | `shipped` | `lib/feedback-service.ts`, `lib/admin.ts`, `components/FeedbackDialog.tsx`, `app/(app)/admin/*` | Send feedback in the app menu, `/api/feedback`, `/admin` and `/api/admin/feedback/[id]` for `ADMIN_EMAILS` |
+| `ADMIN-USAGE-001` | Aggregate app usage | `shipped` | `lib/admin-usage-service.ts`, `auth.ts`, `app/(app)/admin/UsageStats.tsx` | `/admin` for `ADMIN_EMAILS`; account totals, unique sign-ins, and saved completions |
 | `ACCOUNT-001` | Account controls and safe deletion | `in-progress` | `lib/account-service.ts`, `lib/account-deletion-service.ts`, `lib/account-deletion-privacy.ts`, `components/AccountControls.tsx`, `components/AccountDeletionControls.tsx`, `/api/account/*` | `/profile`, `/account-deleted`; identity-confirmed personal erasure, anonymized retained shares, unshare and session revocation; public trust/auth hardening/live-provider gates remain; downloads deferred |
 | `RECOVERY-001` | Browser draft and Live checkpoint recovery | `in-progress` | `lib/draft-recovery.ts`, `components/useDraftRecovery.ts`, `components/DraftRecoveryNotice.tsx`, `lib/profile-recovery.ts`, `lib/workout-recovery.ts`, `lib/athlete-execution-progress-store.ts`, `WorkoutSaveRequest`, `lib/workout-library-service.ts` | Profile, workout authoring and Live; independent writers, restore/discard, revision conflicts, duplicate-safe creation and paused checkpoints; rollout/device/failure gates remain |
 | `UI-001` | UI SDK interaction foundation | `shipped` | `components/ui.tsx`, `components/tempo/Menu.tsx`, `components/tempo/SearchField.tsx`, `components/tempo/ConfirmationDialogContent.tsx`, `components/tempo/Toggle.tsx` | Shared control styles, search, menus, dialogs, switches and segmented choices; [integration and acceptance](../UI-SDK.md) |
@@ -41,6 +42,7 @@ means compatibility code, not the extension point for new work.
 
 
 ## Active work
+
 - [Desktop update reminders and browser sign-in](tasks/2026-11-30-desktop-updates-oauth.md) — release approval and live provider acceptance.
 
 - [Indoor ride screen redesign](tasks/2026-11-23-ride-screen-redesign.md) — local Focus candidate awaiting feedback.
