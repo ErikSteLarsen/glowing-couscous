@@ -13,7 +13,14 @@ const googleClientId = process.env.AUTH_GOOGLE_ID ?? process.env.GOOGLE_CLIENT_I
 const googleClientSecret = process.env.AUTH_GOOGLE_SECRET ?? process.env.GOOGLE_CLIENT_SECRET;
 const googleProvider =
   googleClientId && googleClientSecret
-    ? Google({ clientId: googleClientId, clientSecret: googleClientSecret, checks: ['pkce', 'state'] })
+    ? Google({
+        clientId: googleClientId,
+        clientSecret: googleClientSecret,
+        checks: ['pkce', 'state'],
+        // Google proves ownership of the address; the signIn callback refuses
+        // unverified ones, so a Google login may join an existing account.
+        allowDangerousEmailAccountLinking: true,
+      })
     : null;
 
 export const { handlers, auth, signIn, signOut } = NextAuth({
@@ -42,6 +49,10 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
     }),
   ],
   callbacks: {
+    signIn({ account, profile }) {
+      if (account?.provider === 'google') return profile?.email_verified === true;
+      return true;
+    },
     async jwt({ token, user, trigger, account }) {
       if (user) {
         const userId = parseApplicationUserId(user.id);
