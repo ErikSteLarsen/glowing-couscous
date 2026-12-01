@@ -3,23 +3,27 @@
 import type { ComponentProps, KeyboardEvent, ReactNode } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { LibraryBrowser } from '@/components/library/LibraryBrowser';
+import { CommunityWorkoutsBrowser, describeCommunityWorkout, type CommunityWorkout } from '@/components/library/CommunityWorkoutsBrowser';
 import { useCollectionQuery } from '@/components/library/useCollectionQuery';
 import { WorkoutSportChooser } from '@/components/library/WorkoutSportChooser';
 import { WorkoutLibraryClient } from '@/components/WorkoutLibraryClient';
 import { TopBar, getSwitchOptionClassName, switchTrackClassName } from '@/components/ui';
 import { athleteWorkoutsHref, myWorkoutHref, resolveWorkoutTab, type WorkoutTab } from '@/lib/athlete-workouts-navigation';
-import { countCatalogBySport, emptySportCounts, parseCatalogQuery, switchCatalogSport, toWorkoutSport, type CatalogEntry, type WorkoutSport } from '@/lib/workout-catalog/query';
+import { countCatalogBySport, countCollectionBySport, emptySportCounts, parseCatalogQuery, switchCatalogSport, toWorkoutSport, type CatalogEntry, type WorkoutSport } from '@/lib/workout-catalog/query';
 
 const labels = {
   mine: { title: 'My workouts', hint: 'Workouts you’ve saved. Open one to start, schedule or edit it.' },
   library: { title: 'Public library', hint: 'Ready-made workouts. Customize one to save your own version.' },
+  community: { title: 'Community', hint: 'Workouts other athletes share. Save a copy to My workouts to start, schedule or change it.' },
 } satisfies Record<WorkoutTab, { title: string; hint: string }>;
 
 type Props = Omit<ComponentProps<typeof WorkoutLibraryClient>, 'listIntro' | 'collections' | 'designDirection' | 'workoutHref'> & {
   catalogEntries: CatalogEntry[] | null;
+  /** Workouts other athletes share; shown with the library. */
+  communityWorkouts: CommunityWorkout[];
 };
 
-export function FocusWorkouts({ catalogEntries, ...libraryProps }: Props) {
+export function FocusWorkouts({ catalogEntries, communityWorkouts, ...libraryProps }: Props) {
   const searchParams = useSearchParams();
   const tab = resolveWorkoutTab(searchParams.get('tab'), libraryProps.workouts.length);
   const [query, updateQuery] = useCollectionQuery(parseCatalogQuery(new URLSearchParams(searchParams)), tab);
@@ -27,10 +31,12 @@ export function FocusWorkouts({ catalogEntries, ...libraryProps }: Props) {
   const sportCounts: Record<WorkoutTab, Record<WorkoutSport, number>> = {
     mine: countOwnedBySport(libraryProps.workouts),
     library: catalogEntries ? countCatalogBySport(catalogEntries) : emptySportCounts(),
+    community: countCollectionBySport(communityWorkouts, (workout) => describeCommunityWorkout(workout, undefined)),
   };
   const tabs = [
     { id: 'mine', count: sportCounts.mine[query.sport] },
     { id: 'library', count: sportCounts.library[query.sport] },
+    { id: 'community', count: sportCounts.community[query.sport] },
   ] satisfies { id: WorkoutTab; count: number }[];
 
   function selectTab(next: WorkoutTab, focus = false) {
@@ -69,7 +75,7 @@ export function FocusWorkouts({ catalogEntries, ...libraryProps }: Props) {
             />
           ) : null}
           description={catalogEntries
-            ? 'Your saved workouts and a library of ready-made ones.'
+            ? 'Your saved workouts, ready-made ones, and workouts other athletes share.'
             : 'Workouts you can reuse. Adding one to your Calendar puts a copy there, so this version stays as it is.'}
         />
       </div>
@@ -119,6 +125,9 @@ export function FocusWorkouts({ catalogEntries, ...libraryProps }: Props) {
           otherPanels: [{
             id: 'library',
             content: ({ newWorkout }) => <LibraryBrowser entries={catalogEntries} query={query} onChange={updateQuery} action={newWorkout} />,
+          }, {
+            id: 'community',
+            content: ({ newWorkout }) => <CommunityWorkoutsBrowser workouts={communityWorkouts} performanceProfile={libraryProps.performanceProfile ?? null} query={query} onChange={updateQuery} action={newWorkout} />,
           }],
         } : null}
       />

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { backToLibrarySport, customizeWorkoutHref, editWorkoutHref, myWorkoutHref, myWorkoutsHref, resolveWorkoutTab } from '../lib/athlete-workouts-navigation.ts';
+import { backToLibrarySport, communityWorkoutHref, communityWorkoutsHref, customizeWorkoutHref, editWorkoutHref, myWorkoutHref, myWorkoutsHref, resolveWorkoutTab } from '../lib/athlete-workouts-navigation.ts';
 import { resolveBackTarget } from '../lib/app-navigation.ts';
 import { ownedWorkoutDetailItems, splitWorkoutNotes, summarizeOwnedWorkout } from '../lib/owned-workout-summary.ts';
 import { stepTargetPct } from '../lib/workout-profile.ts';
@@ -11,6 +11,13 @@ test('explicit workout tabs override the default based on the saved workout coun
   assert.equal(resolveWorkoutTab('bogus', 2), 'mine');
   assert.equal(resolveWorkoutTab('library', 2), 'library');
   assert.equal(resolveWorkoutTab('mine', 0), 'mine');
+  assert.equal(resolveWorkoutTab('community', 0), 'community');
+});
+
+test('Community links open the shared workout list and a shared workout’s page', () => {
+  assert.equal(communityWorkoutsHref(), '/athlete/workouts?tab=community');
+  assert.equal(communityWorkoutsHref('RUNNING'), '/athlete/workouts?tab=community&sport=run');
+  assert.equal(communityWorkoutHref(12), '/athlete/workouts/community/12');
 });
 
 test('Customize links open a catalog draft by slug', () => {

@@ -5,6 +5,7 @@ import { PageShell, TopBar } from '@/components/ui';
 import { MobileLibrarySwitch } from '@/components/MobileLibrarySwitch';
 import { getCurrentUser, hasAppRole } from '@/lib/auth-session';
 import { templateService } from '@/lib/template-service';
+import { communityService } from '@/lib/community-service';
 import { loadAddableWorkouts } from '@/lib/placement-options';
 
 import { builtInPlanPreviews } from '@/lib/plan-catalog';
@@ -19,23 +20,25 @@ export default async function AthleteTemplatesPage({ searchParams }: { searchPar
   if (!hasAppRole(user)) redirect('/setup');
 
   const { plan } = await searchParams;
-  const [templates, workouts] = await Promise.all([
+  const [templates, workouts, communityPlans] = await Promise.all([
     templateService.listForOwner(user.id),
     loadAddableWorkouts(user.id),
+    communityService.listPlans(user.id),
   ]);
 
   return (
     <PageShell>
       <TopBar
         title="Training plans"
-        description="Choose a built-in week or build your own with workouts from My workouts and the public library."
+        description="Choose a built-in week, build your own from your workouts and the public library, or start from a plan another athlete shares."
       />
       <MobileLibrarySwitch />
       <TrainingTemplatesClient
         openPlanSlug={typeof plan === 'string' ? plan : null}
         builtInPlans={builtInPlanPreviews}
-        templates={templates.map(({ id, name, summary, routineJson }) => ({
-          id, name, summary,
+        communityPlans={communityPlans}
+        templates={templates.map(({ id, name, summary, routineJson, publishedAt }) => ({
+          id, name, summary, isPublic: publishedAt !== null,
           entries: parseTemplateRoutine(routineJson)?.entries.map(({ weekday, title, sport, workoutId, catalogWorkoutSlug }) =>
             workoutId === undefined ? { weekday, title, sport, catalogWorkoutSlug } : { weekday, title, sport, workoutId },
           ) ?? null,

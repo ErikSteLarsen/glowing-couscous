@@ -646,25 +646,28 @@ function createSourceCopyData(input: {
     source: input.source,
     ...input.lineage,
     adjusted: false,
-    blocks: {
-      create: input.blocks.map((block) => ({
-        kind: block.kind,
-        zone: block.zone,
-        durationSec: block.durationSec,
-        reps: block.reps,
-        targetType: block.targetType,
-        targetMode: block.targetMode ?? 'absolute',
-        targetReference: block.targetReference ?? null,
-        targetLow: block.targetLow,
-        targetHigh: block.targetHigh,
-        targetLowDecimal: block.targetLowDecimal ?? (block.targetLow === null ? null : String(block.targetLow)),
-        targetHighDecimal: block.targetHighDecimal ?? (block.targetHigh === null ? null : String(block.targetHigh)),
-        note: block.note,
-        skipped: block.skipped ?? false,
-        sortOrder: block.sortOrder,
-      })),
-    },
+    blocks: { create: sourceBlockCreateData(input.blocks) },
   };
+}
+
+/** Block rows for an independent copy of stored or snapshotted workout blocks. */
+export function sourceBlockCreateData(blocks: Parameters<typeof createSourceCopyData>[0]['blocks']) {
+  return blocks.map((block) => ({
+    kind: block.kind,
+    zone: block.zone,
+    durationSec: block.durationSec,
+    reps: block.reps,
+    targetType: block.targetType,
+    targetMode: block.targetMode ?? 'absolute',
+    targetReference: block.targetReference ?? null,
+    targetLow: block.targetLow,
+    targetHigh: block.targetHigh,
+    targetLowDecimal: block.targetLowDecimal ?? (block.targetLow === null ? null : String(block.targetLow)),
+    targetHighDecimal: block.targetHighDecimal ?? (block.targetHigh === null ? null : String(block.targetHigh)),
+    note: block.note,
+    skipped: block.skipped ?? false,
+    sortOrder: block.sortOrder,
+  }));
 }
 
 function uniqueDates(values: unknown[]) {

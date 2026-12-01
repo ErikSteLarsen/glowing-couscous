@@ -21,7 +21,8 @@ export function createTemplateService({ db = prisma }: { db?: typeof prisma } = 
       if (!selections.every(isRoutineSelection)) return { error: 'Choose a workout and a day for every entry.' };
       if (templateId !== undefined && (!Number.isSafeInteger(templateId) || templateId <= 0)) return { error: 'Training plan not found.' };
       return db.$transaction(async tx => {
-        if (templateId !== undefined && !await tx.template.findFirst({ where: { id: templateId, ownerId } })) return { error: 'Training plan not found.' };
+        const existing = templateId === undefined ? null : await tx.template.findFirst({ where: { id: templateId, ownerId }, select: { publishedAt: true } });
+        if (templateId !== undefined && !existing) return { error: 'Training plan not found.' };
         const workouts = await tx.session.findMany({
           where: { id: { in: selections.flatMap(entry => entry.workoutId === undefined ? [] : [entry.workoutId]) }, athleteId: ownerId, date: null, planId: null },
           include: { blocks: { orderBy: { sortOrder: 'asc' } } },
@@ -52,6 +53,13 @@ export function createTemplateService({ db = prisma }: { db?: typeof prisma } = 
           });
         } else {
           await tx.template.update({ where: { id: templateId }, data });
+          // A shared plan shares its workouts, including ones added in this edit.
+          if (existing?.publishedAt) {
+            await tx.session.updateMany({
+              where: { id: { in: workouts.map(workout => workout.id) }, athleteId: ownerId, date: null, planId: null, publishedAt: null },
+              data: { publishedAt: new Date() },
+            });
+          }
         }
         return { error: null };
       });

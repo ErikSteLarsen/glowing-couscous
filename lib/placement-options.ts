@@ -20,6 +20,8 @@ export type AddableWorkout = {
   /** `workout:<id>` or `catalog:<slug>`, the same keys as `source=`. */
   key: string;
   origin: 'mine' | 'library';
+  /** A saved workout shared in Community; library workouts are always public. */
+  isPublic?: boolean;
   title: string;
   sport: string;
   summary: string | null;
@@ -77,6 +79,7 @@ export async function loadAddableWorkouts(userId: number) {
       return {
         key: `workout:${workout.id}`,
         origin: 'mine',
+        isPublic: workout.publishedAt !== null,
         title: workout.title,
         sport: workout.sport,
         summary: summary.lead ?? workout.summary,
