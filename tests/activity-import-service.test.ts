@@ -351,7 +351,7 @@ test('removing an import that moved its workout puts the workout back on its pla
   });
   const service = createActivityImportService({ db: db as never });
 
-  assert.deepEqual(await service.deleteImportedActivityForUser(7, 71), { ok: true, deletedSession: false });
+  assert.deepEqual(await service.deleteActivityForUser(7, 71), { ok: true, deletedSession: false });
   assert.deepEqual(calls.find((call) => call.owner === 'session.update')?.args, {
     where: { id: 27 },
     data: { status: 'planned', date: plannedDate, planId: 404 },
