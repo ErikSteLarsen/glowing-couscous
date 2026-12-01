@@ -6,6 +6,7 @@ import { activityImportService } from '@/lib/activity-import-service';
 import { stravaService } from '@/lib/strava-service';
 import { getCurrentUser, hasAppRole } from '@/lib/auth-session';
 import { resolveBackTarget } from '@/lib/app-navigation';
+import { getRequestTimeZone } from '@/lib/request-time-zone';
 
 import { ActivityImportForm } from './ActivityImportForm';
 
@@ -27,9 +28,10 @@ export default async function ImportPage({
   // Preserve the original account-management shortcut from Profile.
   if (query.from === 'profile') redirect('/settings#connections');
 
-  const [imports, strava] = await Promise.all([
+  const [imports, strava, timeZone] = await Promise.all([
     activityImportService.listForUser(user.id),
     stravaService.connectionForUser(user.id),
+    getRequestTimeZone(),
   ]);
   // Visiting Import also recovers this owner's due webhook work. The worker
   // remains responsible for retries while nobody is reviewing the inbox.
@@ -45,6 +47,7 @@ export default async function ImportPage({
           initialActivities={imports.activities}
           plannedSessions={imports.plannedSessions}
           initialStravaConnection={strava}
+          timeZone={timeZone}
         />
         <details open={query.summary === '1' || undefined} className="rounded-2xl border border-[var(--border)] px-5">
           <summary className={`min-h-11 rounded-lg py-3 hover:bg-[var(--raised)] text-sm font-medium text-[var(--text)] ${buttonFocusClassName}`}>Advanced options</summary>

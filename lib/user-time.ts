@@ -117,3 +117,20 @@ export function startOfDayInZone(day: DayKey, timeZone: string): Date {
 export function endOfDayInZone(day: DayKey, timeZone: string): Date {
   return new Date(startOfDayInZone(nextDayKey(day), timeZone).getTime() - 1);
 }
+
+const dateTimeFormatters = new Map<string, Intl.DateTimeFormat>();
+
+/**
+ * Wall-clock timestamp in the zone, such as `Mon 3 Mar 2025, 07:05` (non-breaking spaces
+ * inside the date). Pass the request zone from the server so both renders agree.
+ */
+export function formatDateTimeInZone(instant: Date, timeZone: string): string {
+  let formatter = dateTimeFormatters.get(timeZone);
+  if (!formatter) {
+    formatter = new Intl.DateTimeFormat('en-US', { timeZone, hourCycle: 'h23', weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+    dateTimeFormatters.set(timeZone, formatter);
+  }
+  const parts: Record<string, string> = {};
+  for (const part of formatter.formatToParts(instant)) parts[part.type] = part.value;
+  return `${[parts.weekday, parts.day, parts.month, parts.year].join('\u00A0')}, ${parts.hour}:${parts.minute}`;
+}

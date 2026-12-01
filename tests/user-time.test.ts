@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { DEFAULT_TIME_ZONE, dayKeyInZone, endOfDayInZone, hourInZone, resolveTimeZone, startOfDayInZone, todayInZone } from '../lib/user-time.ts';
+import { DEFAULT_TIME_ZONE, dayKeyInZone, endOfDayInZone, formatDateTimeInZone, hourInZone, resolveTimeZone, startOfDayInZone, todayInZone } from '../lib/user-time.ts';
 
 test('resolveTimeZone keeps valid IANA zones and falls back to UTC', () => {
   assert.equal(resolveTimeZone('Europe/Oslo'), 'Europe/Oslo');
@@ -63,4 +63,12 @@ test('a skipped calendar date has an empty range at the next day boundary', () =
   const zone = 'Pacific/Apia';
   assert.equal(startOfDayInZone('2011-12-30', zone).toISOString(), '2011-12-30T10:00:00.000Z');
   assert.equal(endOfDayInZone('2011-12-30', zone).toISOString(), '2011-12-30T09:59:59.999Z');
+});
+
+test('import timestamps render on the viewer wall clock, not the server zone', () => {
+  const instant = new Date('2025-03-02T23:30:00Z');
+  assert.equal(formatDateTimeInZone(instant, 'Europe/Oslo'), 'Mon 3 Mar 2025, 00:30');
+  assert.equal(formatDateTimeInZone(instant, 'America/New_York'), 'Sun 2 Mar 2025, 18:30');
+  assert.equal(formatDateTimeInZone(instant, 'UTC'), 'Sun 2 Mar 2025, 23:30');
+  assert.equal(formatDateTimeInZone(new Date('2025-09-01T07:05:00Z'), 'UTC'), 'Mon\u00A01\u00A0Sep\u00A02025, 07:05');
 });
