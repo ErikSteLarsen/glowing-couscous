@@ -290,7 +290,7 @@ export default async function AthletePage() {
               panel: (
                 <section
                   aria-labelledby={`home-day-${day.isoDate}`}
-                  className={`ink-day-channel min-w-0 rounded-xl border p-2 ${day.isToday ? 'ink-day-channel--today' : 'bg-[var(--surface)]'}`}
+                  className={`ink-day-channel flex h-full min-w-0 flex-col rounded-xl border p-2 ${day.isToday ? 'ink-day-channel--today' : 'bg-[var(--surface)]'}`}
                 >
                   <div className="flex items-baseline justify-between gap-2 px-0.5">
                     <h3 id={`home-day-${day.isoDate}`} className="text-xs text-[var(--text-muted)]">
@@ -310,7 +310,7 @@ export default async function AthletePage() {
                       </span>
                     ) : null}
                   </div>
-                  <div className="mt-1.5 space-y-1.5">
+                  <div className="mt-1.5 flex flex-1 flex-col gap-1.5">
                     {day.sessions.length > 0 ? (
                       // Phones show one full-width day, so its rows carry the workout's stats.
                       day.sessions.map((session) => (
@@ -330,7 +330,7 @@ export default async function AthletePage() {
                       <Link
                         href={addWorkoutHref(day.isoDate)}
                         aria-label={`Add a workout on ${weekday} ${day.dateLabel}`}
-                        className={`${ghostButtonClassName('compact')} w-full justify-start max-md:min-h-11`}
+                        className={`${ghostButtonClassName('compact')} mt-auto w-full justify-start max-md:min-h-11`}
                       >
                         <Plus aria-hidden="true" size={14} strokeWidth={1.8} />
                         Add

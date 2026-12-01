@@ -67,7 +67,7 @@ export function HomeWeekDays({ days }: { days: HomeWeekDay[] }) {
           );
         })}
       </div>
-      <div className="ink-week-track grid gap-2 md:grid-cols-4 md:items-start xl:grid-cols-7">
+      <div className="ink-week-track grid gap-2 md:grid-cols-4 xl:grid-cols-7">
         {days.map((day) => (
           <div key={day.isoDate} id={`home-day-panel-${day.isoDate}`} className={`min-w-0 ${day.isoDate === selected ? '' : 'max-md:hidden'}`}>
             {day.panel}
