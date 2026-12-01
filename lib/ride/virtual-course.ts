@@ -73,7 +73,7 @@ const RIVERSIDE_FLATS_POINTS: ReadonlyArray<readonly [number, number]> = [
   [5500, 34], [6300, 27], [7200, 25], [8000, 29], [8600, 27], [9300, 22], [10000, 20],
 ];
 
-export const riversideFlats = createCourse('Riverside Flats', RIVERSIDE_FLATS_POINTS);
+const riversideFlats = createCourse('Riverside Flats', RIVERSIDE_FLATS_POINTS);
 
 export type CourseId = 'lakeside' | 'riverside';
 
@@ -150,9 +150,9 @@ export type RiderPhysics = {
 
 /** Bike weight added to the rider's body weight. */
 export const BIKE_MASS_KG = 9;
-export const DEFAULT_RIDER_MASS_KG = 75;
+const DEFAULT_RIDER_MASS_KG = 75;
 
-export const defaultRiderPhysics: RiderPhysics = {
+const defaultRiderPhysics: RiderPhysics = {
   massKg: DEFAULT_RIDER_MASS_KG + BIKE_MASS_KG,
   rollingResistance: 0.004,
   dragAreaM2: 0.32,

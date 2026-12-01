@@ -11,15 +11,14 @@ test('account profile API keeps performance metrics in the account service and o
     readFile(path.join(root, 'app/(app)/profile/ProfileClient.tsx'), 'utf8'),
   ]);
   assert.match(service, /performanceProfileJson/);
-  assert.match(service, /updatePerformanceProfile/);
   assert.match(route, /accountService\.updateProfile/);
   assert.match(service, /validatePerformanceProfile/);
   assert.match(profile, /Training targets/);
   assert.match(profile, /Maximum heart rate/);
   assert.match(profile, /Running pace zones/);
-  const profileMethod = service.slice(service.indexOf('async updatePerformanceProfile'));
-  assert.match(profileMethod, /data: \{ performanceProfileJson: serializePerformanceProfile\(profile\) \}/);
-  assert.doesNotMatch(profileMethod, /data: \{ prefsJson/);
+  const profileMethod = service.slice(service.indexOf('async updateProfile'));
+  assert.match(profileMethod, /performanceProfileJson: serializePerformanceProfile\(normalizePerformanceProfile\(performanceProfile\)\)/);
+  assert.doesNotMatch(profileMethod, /prefsJson: JSON\.stringify\([^\n]*performanceProfile/);
 });
 
 test('Profile shows one row per sport and keeps validation and recovery visible', async () => {

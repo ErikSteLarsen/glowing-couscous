@@ -156,9 +156,8 @@ components:
 
 TempoBuilder is an operational training surface organized around the Monday-to-Sunday
 week. The week connects personal planning, session execution, completion, and
-review. The first MVP prioritizes people managing their own training; onboarding,
-empty states, and primary actions must make sense without a coach connection.
-Coach collaboration is secondary.
+review. Onboarding, empty states, and primary actions support people managing
+their own training.
 
 The interface is a dark, quiet instrument: one deep ground, hairline rules
 instead of heavy cards, tabular numbers wherever a value is read, and a single
@@ -375,8 +374,7 @@ Page headers do not repeat sibling destinations.
 ### Back navigation
 
 - **Top-level destinations have no back control.** These are the main nav items,
-  Profile, Settings, the coach roster, planner and workouts, and the Ride
-  home (`/athlete/ride`).
+  Profile, Settings, and the Ride home (`/athlete/ride`).
 - **Every page below them has exactly one**, the shared `BackLink`
   (`components/ui.tsx`), passed as `TopBar`'s `back`. It sits on its own row
   above the title, pinned to the content area's left edge next to the sidebar
@@ -825,9 +823,9 @@ Profile save actions; sync errors do not overlap notices.
 
 The DOM order is the phone order: header, Workout overview, the logging or
 result card (How did it go?, Result, Skipped, Your result
-or Activity notes), Steps, recorded data, Description, Coach. When the
+or Activity notes), Steps, recorded data, and Description. When the
 content area is at least 56rem wide (a container query, so the sidebar counts),
-the logging card and Coach move to a 320px side column beside the overview; it is
+the logging card moves to a 320px side column beside the overview; it is
 sticky on tall viewports unless it holds a recorded outcome. Opening the
 planned adjustment or outcome correction editor returns the page to one column.
 The header Mark as done link scrolls to the card and focuses the note.

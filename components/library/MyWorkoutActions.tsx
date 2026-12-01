@@ -20,7 +20,7 @@ export function myWorkoutScheduleHref(id: number) {
   return getCalendarPlacementHref(`workout:${id}`);
 }
 
-export function confirmDeleteWorkout(title: string) {
+function confirmDeleteWorkout(title: string) {
   const workoutName = title.trim() || 'this workout';
   return window.confirm(`Delete "${workoutName}" from My workouts? This can’t be undone. Workouts already on your Calendar stay.`);
 }

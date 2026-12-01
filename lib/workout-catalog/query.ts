@@ -206,7 +206,7 @@ export type CollectionItem = {
   tags?: readonly string[];
 };
 
-export function describeCatalogEntry({ workout, metrics, bucket }: CatalogEntry): CollectionItem {
+function describeCatalogEntry({ workout, metrics, bucket }: CatalogEntry): CollectionItem {
   return {
     key: workout.slug, name: workout.name, search: catalogSearchFields(workout), sport: workout.sport, bucket,
     durationSec: metrics.durationSec, tss: metrics.tss, intensityFactor: metrics.intensityFactor,

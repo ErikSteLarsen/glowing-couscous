@@ -43,19 +43,18 @@ try {
   assert.equal((await request('/setup')).status, 200, 'The roleless account can open setup.');
   const session = await (await request('/api/auth/session')).json();
   assert.equal(Number(session?.user?.id), user.id, 'Setup navigation must retain the authenticated session.');
-  for (const role of ['ATHLETE', 'ATHLETE', 'COACH']) {
+  for (const [role, status] of [['ATHLETE', 200], ['ATHLETE', 200], ['COACH', 400]]) {
     const result = await request('/api/auth/setup', {
       method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ role }),
     });
-    assert.equal(result.status, role === 'COACH' ? 409 : 200, 'Same-role retry succeeds; role switching is rejected.');
+    assert.equal(result.status, status, 'Same-role retry succeeds; any other role is rejected.');
   }
   const updated = await (await request('/api/auth/session', { method: 'POST',
     headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ csrfToken: csrf.csrfToken, data: { role: 'ATHLETE' } }),
   })).json();
   assert.equal(updated.user.role, 'ATHLETE', 'Session refresh reads the persisted role.');
   assert.equal((await request('/athlete')).status, 200, 'The personal workspace is accessible.');
-  assert.equal((await request('/coach')).status, 307, 'The athlete cannot enter the coach workspace.');
-  console.log('Roleless sign-in, setup, same-role retry, and role boundaries passed.');
+  console.log('Roleless sign-in, setup, same-role retry, and role validation passed.');
 } finally {
   if (user) await db.user.delete({ where: { id: user.id } });
   await db.$disconnect();

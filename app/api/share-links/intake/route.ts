@@ -19,19 +19,13 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: 'Something went wrong. Reload the page and try again.' }, { status: 400 });
   }
 
-  if (action === 'template' && user.role !== 'ATHLETE') {
-    return NextResponse.json({ error: 'Only athlete accounts can save a shared workout as a training plan.' }, { status: 403 });
-  }
-  if (action === 'library' && user.role !== 'ATHLETE') {
-    return NextResponse.json({ error: 'Coach accounts save shared workouts with Add to Workouts.' }, { status: 403 });
-  }
-  const result = await saveCopy(action as (typeof actions)[number], user.id, user.role, token, body.value.draft);
+  const result = await saveCopy(action as (typeof actions)[number], user.id, token, body.value.draft);
   if (!result.ok) return NextResponse.json({ error: result.error }, { status: result.status });
   return NextResponse.json({ ok: true, sessionIds: 'sessionIds' in result ? result.sessionIds : undefined }, { status: 201 });
 }
 
-function saveCopy(action: (typeof actions)[number], userId: number, role: 'ATHLETE' | 'COACH', token: string, draft: unknown) {
+function saveCopy(action: (typeof actions)[number], userId: number, token: string, draft: unknown) {
   if (action === 'template') return shareLinkService.saveTemplateCopy(userId, token, draft);
   if (action === 'library') return shareLinkService.saveLibraryCopy(userId, token, draft);
-  return shareLinkService.savePlannerCopy(userId, role, token, draft);
+  return shareLinkService.savePlannerCopy(userId, token, draft);
 }

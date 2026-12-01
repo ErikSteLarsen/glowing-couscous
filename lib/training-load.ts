@@ -13,7 +13,7 @@
  */
 
 export const FITNESS_DAYS = 42;
-export const FATIGUE_DAYS = 7;
+const FATIGUE_DAYS = 7;
 
 export type DayKey = string;
 

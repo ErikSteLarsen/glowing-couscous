@@ -128,7 +128,7 @@ test('GPX import persists summary-only activity, deduplicates by athlete, and ca
   await withDisposableDatabase(async (db) => {
     const athlete = await db.user.create({ data: { email: 'gpx-athlete@example.test', role: 'ATHLETE' } });
     const otherAthlete = await db.user.create({ data: { email: 'gpx-other@example.test', role: 'ATHLETE' } });
-    const coach = await db.user.create({ data: { email: 'gpx-coach@example.test', role: 'COACH' } });
+    const roleless = await db.user.create({ data: { email: 'gpx-roleless@example.test', role: null } });
     const service = createAthleteGpxImportService({ db });
     const activityBytes = bytes();
 
@@ -136,7 +136,7 @@ test('GPX import persists summary-only activity, deduplicates by athlete, and ca
       const preview = await service.preview(athlete.id, activityBytes, 'RUNNING');
       assert.equal(preview.ok, true);
       assert.equal(await db.session.count({ where: { athleteId: athlete.id } }), 0);
-      const denied = await service.preview(coach.id, activityBytes, 'RUNNING');
+      const denied = await service.preview(roleless.id, activityBytes, 'RUNNING');
       assert.equal(denied.ok, false);
       const unconfirmed = await service.import(athlete.id, activityBytes, 'RUNNING', false);
       assert.equal(unconfirmed.ok, false);

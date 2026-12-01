@@ -60,8 +60,6 @@ export function getCalendarPeriodLabel(view: CalendarView, day: DayKey): string 
 /** Which source list the Calendar's placement flow opens on. */
 export type CalendarPlacement = 'workout' | 'template';
 
-const PLACEMENT_SOURCE_PATTERN = /^(workout|template):\d+$/;
-
 export function parseCalendarPlacement(value: unknown): CalendarPlacement | null {
   return value === 'workout' || value === 'template' ? value : null;
 }
@@ -112,20 +110,6 @@ export function getCalendarPlacementHref(
   if (options.date) params.set('date', options.date);
   const href = `/athlete/calendar?${params.toString()}`;
   return options.back ? withCalendarReturn(href, options.back) : href;
-}
-
-/**
- * Maps a retired /athlete/planner URL to the same state on Calendar: the
- * month around `date`, with placement open on the preselected source.
- */
-export function getPlannerRedirectHref(params: { date?: string | string[]; source?: string | string[] }) {
-  const date = parseCalendarDay(params.date);
-  const source = typeof params.source === 'string' && PLACEMENT_SOURCE_PATTERN.test(params.source) ? params.source : null;
-  const next = new URLSearchParams({ view: 'month' });
-  if (date) next.set('date', date);
-  next.set('place', source?.startsWith('template:') ? 'template' : 'workout');
-  if (source) next.set('source', source);
-  return `/athlete/calendar?${next.toString()}`;
 }
 
 export type CalendarShortcut = { type: 'step'; direction: -1 | 1 } | { type: 'today' } | { type: 'view'; view: CalendarView };

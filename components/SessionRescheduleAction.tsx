@@ -3,15 +3,12 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { format } from 'date-fns';
-import { CalendarDays, Ellipsis } from 'lucide-react';
-import { Menu, MenuContent, MenuItem, MenuTrigger } from '@/components/tempobuilder/Menu';
 import { AddDialogFrame } from '@/components/AddDialogFrame';
 import { filterChipClassName } from '@/components/library/CollectionFilters';
 import {
   dangerTextClassName,
   formFieldClassName,
   formLabelClassName,
-  iconButtonClassName,
   primaryButtonClassName,
   secondaryButtonClassName,
   successTextClassName,
@@ -22,18 +19,12 @@ import { addDayKeys, fromDayKey } from '@/lib/training-load';
 type ActionProps = {
   sessionId: number;
   title: string;
-  onMoved?: (title: string, date: string) => void;
-} & (
-  | { mode: 'quick'; targetDay: string }
-  | {
-      mode: 'dialog';
-      currentDay: string;
-      today: string;
-      /** Controlled from another control, such as a menu item; no trigger is rendered. */
-      open?: boolean;
-      onOpenChange?: (open: boolean) => void;
-    }
-);
+  currentDay: string;
+  today: string;
+  /** Controlled from another control, such as a menu item; no trigger is rendered. */
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+};
 
 type MoveResult = { ok: true } | { ok: false; error: string };
 
@@ -60,46 +51,8 @@ function formatDay(day: string) {
   return format(fromDayKey(day), 'EEE\u00A0d\u00A0MMM');
 }
 
-function QuickMoveAction({ sessionId, title, targetDay, onMoved }: ActionProps & { mode: 'quick'; targetDay: string }) {
+export function SessionRescheduleAction({ sessionId, title, currentDay, today, open, onOpenChange }: ActionProps) {
   const router = useRouter();
-  const [isPending, setIsPending] = useState(false);
-  const [error, setError] = useState('');
-
-  async function moveToToday() {
-    setIsPending(true);
-    setError('');
-    const result = await moveSession(sessionId, targetDay);
-    setIsPending(false);
-    if (!result.ok) {
-      setError(result.error);
-      return;
-    }
-
-    onMoved?.(title, targetDay);
-    router.refresh();
-  }
-
-  return (
-    <div className="flex flex-col items-start gap-1">
-      <Menu>
-        <MenuTrigger className={iconButtonClassName} aria-label={`More actions for ${title}`} disabled={isPending}>
-          <Ellipsis size={16} aria-hidden="true" />
-        </MenuTrigger>
-        <MenuContent align="end">
-          <MenuItem onSelect={moveToToday}>
-            <CalendarDays size={16} aria-hidden="true" />
-            {isPending ? 'Moving…' : 'Move to today'}
-          </MenuItem>
-        </MenuContent>
-      </Menu>
-      {error ? <p role="alert" className={dangerTextClassName}>{error}</p> : null}
-    </div>
-  );
-}
-
-function RescheduleDialog({ sessionId, title, currentDay, today, open, onOpenChange }: ActionProps & { mode: 'dialog' }) {
-  const router = useRouter();
-  const [internalOpen, setInternalOpen] = useState(false);
   const tomorrow = addDayKeys(today, 1);
   // Today, or tomorrow when the workout is already on today.
   const suggestedDay = today === currentDay ? tomorrow : today;
@@ -107,23 +60,16 @@ function RescheduleDialog({ sessionId, title, currentDay, today, open, onOpenCha
   const [isPending, setIsPending] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
-  const controlled = open !== undefined;
-  const isOpen = controlled ? open : internalOpen;
   const quickDays = [
     { day: today, label: 'Today' },
     { day: tomorrow, label: 'Tomorrow' },
   ];
 
-  function setOpen(next: boolean) {
-    if (controlled) onOpenChange?.(next);
-    else setInternalOpen(next);
-  }
-
   // Each opening starts fresh on the suggested day.
-  const [seenOpen, setSeenOpen] = useState(isOpen);
-  if (seenOpen !== isOpen) {
-    setSeenOpen(isOpen);
-    if (isOpen) { setDate(suggestedDay); setError(''); }
+  const [seenOpen, setSeenOpen] = useState(open);
+  if (seenOpen !== open) {
+    setSeenOpen(open);
+    if (open) { setDate(suggestedDay); setError(''); }
   }
 
   async function moveTo(day: string) {
@@ -141,7 +87,7 @@ function RescheduleDialog({ sessionId, title, currentDay, today, open, onOpenCha
       return;
     }
 
-    setOpen(false);
+    onOpenChange(false);
     setNotice(`Moved ${title} to ${formatDay(day)}.`);
     router.refresh();
   }
@@ -149,21 +95,16 @@ function RescheduleDialog({ sessionId, title, currentDay, today, open, onOpenCha
   const canMove = Boolean(parseCalendarDay(date)) && date !== currentDay && !isPending;
   return (
     <>
-      {controlled ? null : (
-        <button type="button" className={`${secondaryButtonClassName} min-h-11`} onClick={() => setOpen(true)}>
-          Move to another day…
-        </button>
-      )}
       {notice ? <p role="status" className={successTextClassName}>{notice}</p> : null}
-      {isOpen ? (
+      {open ? (
         <AddDialogFrame
           size="compact"
           title="Move workout"
           description={<>“{title}” is on <span className="data">{formatDay(currentDay)}</span>. Its blocks and start time stay the same.</>}
           busy={isPending}
-          onClose={() => setOpen(false)}
+          onClose={() => onOpenChange(false)}
           footer={<>
-            <button type="button" className={`${secondaryButtonClassName} max-md:min-h-11`} disabled={isPending} onClick={() => setOpen(false)}>Cancel</button>
+            <button type="button" className={`${secondaryButtonClassName} max-md:min-h-11`} disabled={isPending} onClick={() => onOpenChange(false)}>Cancel</button>
             <button type="button" className={`${primaryButtonClassName} max-md:min-h-11`} disabled={!canMove} onClick={() => void moveTo(date)}>
               {isPending ? 'Moving…' : canMove ? `Move to ${formatDay(date)}` : 'Choose a new day'}
             </button>
@@ -197,10 +138,4 @@ function RescheduleDialog({ sessionId, title, currentDay, today, open, onOpenCha
       ) : null}
     </>
   );
-}
-
-export function SessionRescheduleAction(props: ActionProps) {
-  return props.mode === 'quick'
-    ? <QuickMoveAction {...props} />
-    : <RescheduleDialog {...props} />;
 }

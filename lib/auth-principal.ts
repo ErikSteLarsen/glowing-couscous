@@ -8,7 +8,11 @@ export type ParsedPrincipal = {
 };
 
 export function isAppRole(role: unknown): role is AppRole {
-  return role === 'COACH' || role === 'ATHLETE';
+  return role === 'ATHLETE';
+}
+
+export function normalizeStoredRole(role: string | null | undefined): string | null {
+  return role === 'COACH' ? 'ATHLETE' : role ?? null;
 }
 
 export function parseApplicationUserId(value: unknown): number | null {

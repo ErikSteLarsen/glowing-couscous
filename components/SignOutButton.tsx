@@ -5,24 +5,16 @@ import { signOut, useSession } from 'next-auth/react';
 import { LogOut } from 'lucide-react';
 import { parseApplicationUserId } from '@/lib/auth-principal';
 import { clearClientRecovery, loadSignedOutDocument } from '@/lib/client-recovery-cleanup';
-import {
-  buttonFocusClassName,
-  compactPrimaryButtonClassName,
-  compactSecondaryButtonClassName,
-  primaryButtonClassName,
-  secondaryButtonClassName,
-} from '@/components/ui';
+import { buttonFocusClassName, secondaryButtonClassName } from '@/components/ui';
 
 type SignOutButtonProps = {
-  tone?: 'primary' | 'secondary';
-  size?: 'default' | 'compact';
   /** `menu` renders as a sidebar row. */
   variant?: 'button' | 'menu';
   /** Where to go after signing out; build it with `loginPathFor` so the next sign-in returns to the page. */
   signedOutPath?: string;
 };
 
-export function SignOutButton({ tone = 'secondary', size = 'default', variant = 'button', signedOutPath = '/login' }: SignOutButtonProps) {
+export function SignOutButton({ variant = 'button', signedOutPath = '/login' }: SignOutButtonProps) {
   const [isSigningOut, setIsSigningOut] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
   const { data: session } = useSession();
@@ -66,15 +58,7 @@ export function SignOutButton({ tone = 'secondary', size = 'default', variant = 
         type="button"
         onClick={handleSignOut}
         disabled={isSigningOut}
-        className={
-          size === 'compact'
-            ? tone === 'primary'
-              ? compactPrimaryButtonClassName
-              : compactSecondaryButtonClassName
-            : tone === 'primary'
-              ? primaryButtonClassName
-              : secondaryButtonClassName
-        }
+        className={secondaryButtonClassName}
       >
         {isSigningOut ? 'Signing out…' : 'Sign out'}
       </button>

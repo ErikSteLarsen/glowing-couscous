@@ -19,11 +19,7 @@ export async function PATCH(
     const body = await readJsonObject(request);
     if (!body.ok) return NextResponse.json({ error: 'Something went wrong. Reload the page and try again.' }, { status: 400 });
 
-    const result = await athleteCompletionService.saveActualOutcome(
-      { role: 'ATHLETE', userId: user.id },
-      parsedSessionId,
-      body.value,
-    );
+    const result = await athleteCompletionService.saveActualOutcome(user.id, parsedSessionId, body.value);
     if (!result.ok) return NextResponse.json({ error: result.error }, { status: result.status });
 
     return NextResponse.json({ ok: true, sessionId: result.sessionId, completedAt: result.completedAt.toISOString() });

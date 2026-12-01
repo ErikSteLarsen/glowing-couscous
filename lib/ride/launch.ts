@@ -7,7 +7,7 @@ export type RideDownload = { id: string; os: Exclude<RideOs, 'other'>; label: st
 export const RIDE_DESKTOP_VERSION = '0.5.1';
 
 /** Pinned to the release tag so the links never depend on which GitHub release is marked latest. */
-export const DEFAULT_RIDE_DOWNLOAD_BASE = `https://github.com/ErikSteLarsen/glowing-couscous/releases/download/desktop-v${RIDE_DESKTOP_VERSION}`;
+const DEFAULT_RIDE_DOWNLOAD_BASE = `https://github.com/ErikSteLarsen/glowing-couscous/releases/download/desktop-v${RIDE_DESKTOP_VERSION}`;
 
 const DOWNLOADS: Array<Omit<RideDownload, 'url'>> = [
   { id: 'windows', os: 'windows', label: 'Windows installer', fileName: 'TempoBuilder-Windows-Setup.exe' },

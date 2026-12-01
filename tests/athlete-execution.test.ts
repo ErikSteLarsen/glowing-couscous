@@ -3,9 +3,6 @@ import assert from 'node:assert/strict';
 
 import {
   advanceExecution,
-  advanceTimedExecution,
-  blockExecutionDurationSec,
-  completeCurrentExecution,
   createExecutionState,
   createExecutionSteps,
   executionElapsedSeconds,
@@ -17,11 +14,9 @@ import {
   pauseExecutionTimer,
   previousExecution,
   remainingExecutionSeconds,
-  resolveExecutionTimer,
   restartExecution,
   serializeExecutionProgress,
   settleExecution,
-  skipCurrentExecution,
   startExecutionBlock,
   startExecutionTimer,
 } from '../lib/athlete-execution.ts';
@@ -46,42 +41,17 @@ test('previous rewinds the previous block and clears progress after it', () => {
   assert.deepEqual(previousExecution(previousExecution(state)), { currentIndex: 0, completed: [false, false, false], skipped: [false, false, false] });
 });
 
-test('complete current and restart transitions are immutable', () => {
-  const state = createExecutionState(2);
-  const completed = completeCurrentExecution(state);
-  assert.deepEqual(state, { currentIndex: 0, completed: [false, false], skipped: [false, false] });
-  assert.deepEqual(completed, { currentIndex: 0, completed: [true, false], skipped: [false, false] });
-  assert.deepEqual(restartExecution(advanceExecution(completed)), { currentIndex: 0, completed: [false, false], skipped: [false, false] });
+test('restart clears progress without changing the previous state', () => {
+  const state = advanceExecution(createExecutionState(2));
+  assert.deepEqual(restartExecution(state), { currentIndex: 0, completed: [false, false], skipped: [false, false] });
+  assert.deepEqual(state, { currentIndex: 1, completed: [true, false], skipped: [false, false] });
 });
 
-test('skip advances without counting a block as completed', () => {
-  const skipped = skipCurrentExecution(createExecutionState(2));
-
-  assert.deepEqual(skipped, { currentIndex: 1, completed: [false, false], skipped: [true, false] });
-  assert.equal(isExecutionComplete(skipped), false);
-  assert.equal(isExecutionComplete(skipCurrentExecution(skipped)), true);
-});
-
-test('live durations include repeats and remaining time excludes handled blocks', () => {
-  assert.equal(blockExecutionDurationSec({ durationSec: 45, reps: 4 }), 180);
-  assert.equal(blockExecutionDurationSec({ durationSec: 45, reps: null }), 45);
-
+test('remaining time excludes handled blocks', () => {
   const state = advanceExecution(createExecutionState(3));
   assert.equal(remainingExecutionSeconds(state, 20, [60, 90, 120]), 140);
-  assert.equal(remainingExecutionSeconds(skipCurrentExecution(state), 120, [60, 90, 120]), 120);
-});
-
-test('timer catches up through elapsed blocks after the page was backgrounded', () => {
-  const result = advanceTimedExecution(createExecutionState(3), 75, [60, 90, 120]);
-
-  assert.deepEqual(result, {
-    state: { currentIndex: 1, completed: [true, false, false], skipped: [false, false, false] },
-    remainingSec: 15,
-  });
-  assert.deepEqual(advanceTimedExecution(createExecutionState(1), 90, [60]), {
-    state: { currentIndex: 0, completed: [true], skipped: [false] },
-    remainingSec: 0,
-  });
+  const skipped = { currentIndex: 2, completed: [true, false, false], skipped: [false, true, false] };
+  assert.equal(remainingExecutionSeconds(skipped, 120, [60, 90, 120]), 120);
 });
 
 test('saved live progress resumes only for the same ordered workout steps', () => {
@@ -117,7 +87,7 @@ test('timed steps use timestamps for start, pause, resume, and expiration', () =
   assert.equal(getExecutionTimerRemainingMs(paused, 5, 50_000), 3_000, 'a paused timer does not lose time while away');
   const resumed = startExecutionTimer(paused, 5, 50_000);
   assert.equal(getExecutionTimerRemainingMs(resumed, 5, 52_999), 1);
-  assert.deepEqual(resolveExecutionTimer(resumed, 53_000), { kind: 'elapsed', durationSec: 5 });
+  assert.equal(getExecutionTimerRemainingMs(resumed, 5, 53_000), 0);
   assert.deepEqual(state.completed, [false, false], 'timer expiry alone does not mark work complete');
   assert.deepEqual(pauseExecutionTimer(resumed, 53_000), { kind: 'elapsed', durationSec: 5 }, 'pausing at the deadline resolves to elapsed');
   assert.deepEqual(startExecutionTimer(idleExecutionTimer, 0, 10_000), idleExecutionTimer, 'untimed steps cannot start a countdown');
@@ -125,7 +95,7 @@ test('timed steps use timestamps for start, pause, resume, and expiration', () =
   const persisted = serializeExecutionProgress(steps, state, resumed);
   const restored = parseExecutionTimer(persisted, steps, state);
   assert.deepEqual(restored, resumed, 'reload resumes from the stored deadline instead of an accumulated tick count');
-  assert.deepEqual(resolveExecutionTimer(restored, 53_000), { kind: 'elapsed', durationSec: 5 }, 'time away still counts for an active countdown');
+  assert.deepEqual(pauseExecutionTimer(restored, 53_000), { kind: 'elapsed', durationSec: 5 }, 'time away still counts for an active countdown');
   const afterManualAdvance = advanceExecution(state);
   assert.deepEqual(parseExecutionTimer(serializeExecutionProgress(steps, afterManualAdvance), steps, afterManualAdvance), idleExecutionTimer, 'manual step changes reset the timer');
   assert.deepEqual(parseExecutionTimer(persisted, steps, { ...state, completed: [true, false] }), idleExecutionTimer, 'completed steps do not restore an active timer');

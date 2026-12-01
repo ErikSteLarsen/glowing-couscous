@@ -6,12 +6,9 @@ import type { ComponentProps, ReactNode } from 'react';
  * The title owns the card's one primary target and stretches over the whole card;
  * footer actions sit above that overlay. Compose with the parts below.
  */
-export function WorkoutCard({ children, current = false }: { children: ReactNode; current?: boolean }) {
+export function WorkoutCard({ children }: { children: ReactNode }) {
   return (
-    <article
-      data-current={current || undefined}
-      className="tile tile--interactive group relative flex h-full flex-col rounded-2xl p-4 has-[[data-card-target]:focus-visible]:border-[var(--brand)] data-[current]:border-[var(--brand)]"
-    >
+    <article className="tile tile--interactive group relative flex h-full flex-col rounded-2xl p-4 has-[[data-card-target]:focus-visible]:border-[var(--brand)]">
       {children}
     </article>
   );

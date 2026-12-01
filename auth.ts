@@ -4,7 +4,8 @@ import Google from 'next-auth/providers/google';
 import Credentials from 'next-auth/providers/credentials';
 import bcrypt from 'bcryptjs';
 import { prisma } from '@/lib/prisma';
-import { parseApplicationUserId } from '@/lib/auth-principal';
+import { isAppRole, normalizeStoredRole, parseApplicationUserId } from '@/lib/auth-principal';
+import { loadValidSessionIdentity } from '@/lib/auth-session-identity';
 import { authConfig } from '@/auth.config';
 import { isPlausibleEmailAddress, normalizeEmailAddress } from '@/lib/email-address';
 
@@ -52,19 +53,16 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
           : (await prisma.user.findUnique({ where: { id: userId }, select: { sessionVersion: true } }))?.sessionVersion;
         if (sessionVersion === undefined) return null;
         token.userId = userId;
-        token.role = user.role ?? null;
+        token.role = normalizeStoredRole(user.role);
         token.sessionVersion = sessionVersion;
         token.signInProvider = account?.provider;
         token.authenticatedAt = Date.now();
       }
       const userId = parseApplicationUserId(token.userId);
       if (!user && userId !== null) {
-        const dbUser = await prisma.user.findUnique({
-          where: { id: userId },
-          select: { role: true, name: true, email: true, sessionVersion: true },
-        });
-        if (!dbUser || dbUser.sessionVersion !== (token.sessionVersion ?? 0)) return null;
-        if (trigger === 'update' || !token.role) {
+        const dbUser = await loadValidSessionIdentity(userId, token.sessionVersion);
+        if (!dbUser) return null;
+        if (trigger === 'update' || !isAppRole(token.role)) {
           token.role = dbUser.role;
           token.name = dbUser.name;
           token.email = dbUser.email;

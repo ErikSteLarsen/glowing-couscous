@@ -34,7 +34,7 @@ export function createStartedWorkoutService({ db = prisma, catalog = workoutCata
       return { draft: normalizeSessionEditorDraft({ ...catalogWorkoutToSessionInput(workout), mode: 'create', athleteId }), lineage };
     }
     const workout = await db.session.findFirst({
-      where: { id: source.id, athleteId, coachOwnerId: null, trainingPlanId: null, planId: null, date: null },
+      where: { id: source.id, athleteId, planId: null, date: null },
       include: { blocks: { orderBy: { sortOrder: 'asc' } } },
     });
     return workout

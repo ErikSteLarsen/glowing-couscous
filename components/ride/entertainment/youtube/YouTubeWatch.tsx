@@ -25,7 +25,7 @@ function readPauseWithRide(): boolean {
 const PLAYER_UNAVAILABLE = -1;
 
 /** What the rider sees for each IFrame API error code. */
-export function playerErrorMessage(code: number): string {
+function playerErrorMessage(code: number): string {
   if (code === 101 || code === 150) return 'This video can’t be played inside other apps.';
   if (code === 100) return 'This video is private or was removed.';
   if (code === 2) return 'This video link doesn’t work. Check the link and try again.';

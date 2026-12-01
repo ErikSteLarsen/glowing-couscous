@@ -51,18 +51,12 @@ test('planner source duration expands repetitions with the canonical session mat
   );
 });
 
-test('athlete and coach planners use canonical source duration instead of raw block sums', async () => {
-  const athletePlanner = await readFile(
+test('the Calendar planner uses canonical source duration instead of raw block sums', async () => {
+  const planner = await readFile(
     path.join(process.cwd(), 'lib/placement-options.ts'),
     'utf8',
   );
-  const coachPlanner = await readFile(
-    path.join(process.cwd(), 'app/(app)/coach/planner/PlannerClient.tsx'),
-    'utf8',
-  );
 
-  for (const planner of [athletePlanner, coachPlanner]) {
-    assert.match(planner, /derivePlannerSourceDurationSec/);
-    assert.doesNotMatch(planner, /blocks\.reduce/);
-  }
+  assert.match(planner, /derivePlannerSourceDurationSec/);
+  assert.doesNotMatch(planner, /blocks\.reduce/);
 });

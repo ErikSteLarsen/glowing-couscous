@@ -2,7 +2,7 @@ import { addDays, endOfMonth, format, getDaysInMonth, isValid, parseISO, startOf
 
 export type TemplatePeriod = 'week' | 'month';
 
-export function getTemplateDurationDays(period: TemplatePeriod, dateInput: string) {
+function getTemplateDurationDays(period: TemplatePeriod, dateInput: string) {
   if (period === 'week') return 7;
   return getDaysInMonth(parseISO(`${dateInput}T00:00:00`));
 }

@@ -48,7 +48,6 @@ async function createSessionWithBlocks(data) {
       athleteId: data.athleteId,
       planId: data.planId ?? null,
       templateId: data.templateId ?? null,
-      assignedById: data.assignedById ?? null,
       date: data.date,
       timeLabel: data.timeLabel ?? null,
       sport: data.sport,
@@ -239,18 +238,13 @@ function snapshotJson({ sport, title, summary, date, timeLabel, athleteId, notes
     snapshotVersion: 1,
     id: null,
     athleteId,
-    coachOwnerId: null,
-    trainingPlanId: null,
     planId: null,
     templateId: null,
-    assignedById: null,
     scheduledDate: date.toISOString(),
-    planWeekday: null,
     timeLabel,
     sport,
     title,
     summary,
-    coachNotes: null,
     athleteNotes: notes,
     rpe,
     sportMetrics: {},
@@ -419,37 +413,13 @@ async function seedMaraTrainingHistory(mara) {
 async function main() {
   const passwordHash = await bcrypt.hash('demo1234', 12);
 
-  await prisma.assignment.deleteMany();
   await prisma.activity.deleteMany();
   await prisma.block.deleteMany();
   await prisma.session.deleteMany();
   await prisma.plan.deleteMany();
   await prisma.template.deleteMany();
-  await prisma.coachRequest.deleteMany();
   await prisma.account.deleteMany();
   await prisma.user.deleteMany();
-
-  const coachErik = await prisma.user.create({
-    data: {
-      email: 'coach@demo.local',
-      name: 'Erik Krogh',
-      role: 'COACH',
-      selfCoached: false,
-      passwordHash,
-      prefsJson: overviewCards(),
-    },
-  });
-
-  const coachNora = await prisma.user.create({
-    data: {
-      email: 'nora@demo.local',
-      name: 'Nora Skaret',
-      role: 'COACH',
-      selfCoached: false,
-      passwordHash,
-      prefsJson: overviewCards(),
-    },
-  });
 
   const mara = await prisma.user.create({
     data: {
@@ -457,10 +427,8 @@ async function main() {
       name: 'Mara Holt',
       performanceProfileJson: JSON.stringify({ heartRateMaxBpm: 190 }),
       role: 'ATHLETE',
-      selfCoached: false,
-      coachId: coachErik.id,
       passwordHash,
-      prefsJson: overviewCards('coachNote', 'lastActivity', 'weekLoad', 'trend'),
+      prefsJson: overviewCards('lastActivity', 'weekLoad', 'trend'),
     },
   });
 
@@ -469,10 +437,8 @@ async function main() {
       email: 'jonas@demo.local',
       name: 'Jonas Berg',
       role: 'ATHLETE',
-      selfCoached: false,
-      coachId: coachErik.id,
       passwordHash,
-      prefsJson: overviewCards('coachNote', 'weekLoad'),
+      prefsJson: overviewCards('weekLoad'),
     },
   });
 
@@ -481,18 +447,8 @@ async function main() {
       email: 'sofie@demo.local',
       name: 'Sofie Lind',
       role: 'ATHLETE',
-      selfCoached: true,
       passwordHash,
       prefsJson: overviewCards('lastActivity', 'weekLoad', 'trend'),
-    },
-  });
-
-  await prisma.coachRequest.create({
-    data: {
-      athleteId: sofie.id,
-      coachId: coachNora.id,
-      pendingAthleteId: sofie.id,
-      status: 'PENDING',
     },
   });
 
@@ -503,7 +459,6 @@ async function main() {
         name: 'Oslo Marathon Build',
         startDate: subWeeks(weekStart, 2),
         endDate: addDays(endOfWeek(weekStart, { weekStartsOn: 1 }), 70),
-        goalRace: 'Oslo Marathon',
       },
     }),
     prisma.plan.create({
@@ -512,16 +467,14 @@ async function main() {
         name: '70.3 Progression',
         startDate: subWeeks(weekStart, 1),
         endDate: addDays(endOfWeek(weekStart, { weekStartsOn: 1 }), 84),
-        goalRace: 'Haugesund 70.3',
       },
     }),
     prisma.plan.create({
       data: {
         athleteId: sofie.id,
-        name: 'Self-Coached 10K',
+        name: '10K build',
         startDate: subWeeks(weekStart, 1),
         endDate: addDays(endOfWeek(weekStart, { weekStartsOn: 1 }), 56),
-        goalRace: 'Autumn 10K',
       },
     }),
   ]);
@@ -582,26 +535,24 @@ async function main() {
   const maraToday = await createSessionWithBlocks({
     athleteId: mara.id,
     planId: maraPlan.id,
-    assignedById: coachErik.id,
     date: addHours(addDays(weekStart, 0), 6),
     timeLabel: '06:30',
     sport: 'RUNNING',
     title: 'Threshold 4×8′',
     summary: 'Keep the threshold reps controlled and negative-split the last two.',
-    source: 'coach',
+    source: 'athlete',
     blocks: maraThresholdBlocks,
   });
 
   const maraEvening = await createSessionWithBlocks({
     athleteId: mara.id,
     planId: maraPlan.id,
-    assignedById: coachErik.id,
     date: addHours(addDays(weekStart, 0), 17),
     timeLabel: '17:00',
     sport: 'BIKING',
     title: 'Easy spin',
     summary: 'Flush the legs after the morning quality session.',
-    source: 'coach',
+    source: 'athlete',
     blocks: [
       { kind: 'work', zone: 2, durationSec: 2700, targetType: 'hr', targetMode: 'relative', targetReference: 'max-hr', targetLow: 72, targetHigh: 82, note: 'Continuous easy spinning' },
     ],
@@ -610,13 +561,12 @@ async function main() {
   const maraNext = await createSessionWithBlocks({
     athleteId: mara.id,
     planId: maraPlan.id,
-    assignedById: coachErik.id,
     date: addHours(addDays(weekStart, 3), 7),
     timeLabel: '07:00',
     sport: 'RUNNING',
     title: 'VO2 6×3′',
     summary: 'Short and sharp, stay relaxed between reps.',
-    source: 'coach',
+    source: 'athlete',
     blocks: [
       { kind: 'warmup', zone: 1, durationSec: 900, note: '15 min easy' },
       { kind: 'work', zone: 5, durationSec: 180, reps: 6, targetType: 'hr', targetMode: 'relative', targetReference: 'max-hr', targetLow: 92, targetHigh: 100, note: '6 x 3 min hard' },
@@ -628,13 +578,12 @@ async function main() {
   const jonasSession = await createSessionWithBlocks({
     athleteId: jonas.id,
     planId: jonasPlan.id,
-    assignedById: coachErik.id,
     date: addHours(addDays(weekStart, 1), 7),
     timeLabel: '07:00',
     sport: 'BIKING',
     title: 'Endurance 90′',
     summary: 'Comfortable aerobic work with smooth cadence.',
-    source: 'coach',
+    source: 'athlete',
     blocks: enduranceWorkout.blocks.map(({ kind, zone, durationSec, reps, targetType, targetMode, targetReference, targetLow, targetHigh, note }) => ({
       kind,
       zone,
@@ -656,7 +605,7 @@ async function main() {
     timeLabel: '18:00',
     sport: 'RUNNING',
     title: 'Tempo 2×20′',
-    summary: 'Self-coached tempo session with smooth pacing.',
+    summary: 'Tempo session with smooth pacing.',
     source: 'self',
     adjusted: true,
     blocks: [
@@ -664,15 +613,6 @@ async function main() {
       { kind: 'work', zone: 3, durationSec: 1200, reps: 2, targetType: 'pace', targetLow: 255, targetHigh: 265, note: '2 x 20 min tempo' },
       { kind: 'recovery', zone: 2, durationSec: 300, note: '5 min float between reps' },
       { kind: 'cooldown', zone: 1, durationSec: 600, note: '10 min easy' },
-    ],
-  });
-
-  await prisma.assignment.createMany({
-    data: [
-      { sessionId: maraToday.id, athleteId: mara.id, assignedBy: coachErik.id },
-      { sessionId: maraEvening.id, athleteId: mara.id, assignedBy: coachErik.id },
-      { sessionId: maraNext.id, athleteId: mara.id, assignedBy: coachErik.id },
-      { sessionId: jonasSession.id, athleteId: jonas.id, assignedBy: coachErik.id },
     ],
   });
 

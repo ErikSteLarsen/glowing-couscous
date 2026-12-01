@@ -4,8 +4,6 @@ TempoBuilder is an app for planning and following your own endurance training. T
 first MVP focuses on creating reusable workouts, scheduling them in a
 Monday-based calendar, following sessions, and recording and reviewing outcomes
 without needing a coach. The Athlete workspace is the personal experience.
-Existing coach code is secondary compatibility; preserve its authorization
-boundaries.
 
 ## Start locally
 
@@ -56,7 +54,6 @@ The seed command creates these local accounts:
 
 | Role | Email | Password |
 |---|---|---|
-| Coach | `coach@demo.local` | `demo1234` |
 | Athlete | `mara@demo.local` | `demo1234` |
 | Athlete | `jonas@demo.local` | `demo1234` |
 | Athlete | `sofie@demo.local` | `demo1234` |

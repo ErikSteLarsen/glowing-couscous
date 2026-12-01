@@ -265,18 +265,9 @@ export function createActivityImportService({ db = prisma as unknown as ImportDa
       return db.$transaction((transaction) => deleteImportedActivityInTransaction(transaction, userId, activityId));
     },
 
-    async deleteStravaActivityForUser(userId: number, stravaActivityId: string) {
-      if (!/^\d{1,20}$/.test(stravaActivityId)) return { ok: false as const, status: 404 as const, error: 'Activity not found.' };
-      return db.$transaction((transaction) => deleteStravaActivityInTransaction(transaction, userId, stravaActivityId));
-    },
-
     async deleteStravaActivityInTransaction(transaction: ActivityImportTransaction, userId: number, stravaActivityId: string) {
       if (!/^\d{1,20}$/.test(stravaActivityId)) return { ok: false as const, status: 404 as const, error: 'Activity not found.' };
       return deleteStravaActivityInTransaction(transaction, userId, stravaActivityId);
-    },
-
-    async deleteAllStravaActivitiesForUser(userId: number) {
-      return db.$transaction((transaction) => deleteAllStravaActivitiesInTransaction(transaction, userId));
     },
 
     async deleteAllStravaActivitiesInTransaction(transaction: ActivityImportTransaction, userId: number) {

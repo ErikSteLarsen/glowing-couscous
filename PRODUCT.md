@@ -15,8 +15,7 @@ web
 
 ## Users
 
-- **Primary: people managing their own training.** They create workouts and reusable training plans, plan their calendar, follow sessions, and record and review outcomes. The current implementation calls this role Athlete.
-- **Secondary: coaches and coached athletes.** Existing collaboration supports rosters, reusable content, and assignments. Coach discovery and connection are deferred from the current personal navigation.
+People managing their own training use the Athlete workspace. They create workouts and reusable training plans, plan their calendar, follow sessions, and record and review outcomes.
 
 ## Product Purpose
 
@@ -24,7 +23,7 @@ Workout Planner is a self-directed endurance training planner. It helps people c
 
 ## Positioning
 
-Workout Planner joins reusable structured workout authoring, Monday-first personal planning, guided session execution, and saved outcome review in one continuous self-directed workflow. Coach services remain compatibility paths; current page redirects keep the primary experience personal.
+Workout Planner joins reusable structured workout authoring, Monday-first personal planning, guided session execution, and saved outcome review in one continuous self-directed workflow.
 
 ## Operating Context
 
@@ -94,8 +93,8 @@ apply those limits or data-retention descriptions to the current Import
 workspace. Source owners and provenance rules live in ARCHITECTURE.md.
 
 Manual logging may also attach to an eligible same-sport, same-date open
-self-planned session by explicit athlete choice. Keep the separate-activity
-option available and do not offer coach-assigned sessions. Save the entered
+session they own by explicit choice. Keep the separate-activity option
+available. Save the entered
 duration, optional distance, effort, and note atomically with completion while
 preserving the planned workout and its baseline. A manual summary does not
 create actual intervals or infer TSS; paired review reports duration only.
@@ -123,12 +122,6 @@ shared Planner source selection, date ranges, month navigation, and session
 state handling before expanding scope. These are acceptance targets, not a
 claim that all browser checks have passed.
 
-Coach-only authoring, roster management, requests, and multi-athlete planning
-are secondary work and do not define first-MVP completeness. Preserve existing
-coach behavior and access boundaries when changing shared code. Fix shared
-regressions and data/security issues regardless of role, but defer coach feature
-expansion until personal use is complete or explicitly requested.
-
 ## Product Model
 
 - A `Session` is structured content made from ordered workout blocks.
@@ -142,11 +135,11 @@ expansion until personal use is complete or explicitly requested.
   and opens on bike. Runs start with the Block timer only. Swims can't be started yet;
   they are scheduled and marked done.
   **Customize** starts a draft that becomes an owned workout when saved.
-- Personal `Calendar` provides week/month review and rescheduling, handing selected dates to the separate `Planner` desk to schedule independent copies. Coach `Planner` places content onto athlete dates or training-plan weekdays. Workouts can target multiple dates; training plans apply their weekday schedule to a complete week or calendar month.
+- Calendar supports week and month review, rescheduling, and placement of independent workout copies. Place workouts on multiple dates or apply a training plan to the calendar.
 - **Training plans** offers built-in one-week triathlon plans and reusable personal plans. Athletes choose workout alternatives and a Monday-starting week before applying a built-in plan. **Customize** opens a draft with the built-in plan's default workouts. Saving makes an editable personal copy.
 - Personal plans group saved and public workouts into a Monday-to-Sunday schedule. Apply a plan to one week or repeat it through a calendar month. Order multiple workouts on the same day or leave days empty.
 - Saving a training plan captures snapshots of the selected workouts. Later edits or deletions of the source workouts leave those snapshots in place. Saving the plan again captures the current workouts. Scheduled sessions are independent copies. Relative targets resolve against the person's Profile. Absolute targets stay fixed.
-- Block-backed templates, cadence settings, workout-editor template loading, and coach template assignment are removed. An Athlete may explicitly save a shared workout into their library and a one-entry Monday training plan; public links still publish workout definitions only. Public sharing supports individual workouts only.
+- Public links publish individual workout definitions. An athlete can save a shared workout to their library and a one-entry Monday training plan.
 - Completion stores performed metrics, notes, and the latest actual snapshot in `Activity`.
 - Home separates scheduled structure by Session date from completed outcomes by
   Activity date. Standalone imports contribute only to completed totals; matched
@@ -164,9 +157,7 @@ expansion until personal use is complete or explicitly requested.
 ## Current Capabilities
 
 - Credentials authentication, direct personal signup, compatibility role setup for accounts without a role, and optional Google OAuth.
-- Dormant coach roster, athlete detail, discovery and request services; current coach/discovery pages redirect to the personal workspace.
-- Coach and athlete workout libraries with a shared visual editor.
-- Coach planner, reusable training plans, source-copy assignment, and personal Calendar review and Planner scheduling.
+- A personal workout library with a visual editor, reusable training plans, and Calendar scheduling.
 - Athlete Home, Calendar, Workouts, Session, Live, Activity, Profile, and Settings surfaces.
 - Personal maximum-heart-rate and race-based pace zones that resolve in workout creation.
 - Planned session adjustments, actual outcome editing, baseline and actual comparison, and completion.
@@ -179,7 +170,7 @@ expansion until personal use is complete or explicitly requested.
 - The Block timer (Live) is a local workout clock: one Start, then each timed block runs into the next by itself, with optional soft beeps and spoken cues (both off by default). Blocks without their own target show the zone's Olympiatoppen heart-rate range when a maximum heart rate is set. Blocks without a set time wait for Next block. It does not collect device or sensor telemetry.
 - Activity recording imports support both user-selected files and a Strava OAuth/webhook review flow. Users choose whether to import a Strava activity and may match it to an unfinished planned session.
 - A saved activity with recorded data can be posted to Strava from its workout page or the ride summary, after an editable preview (title, one stats line, one block line, chart image). Each activity is posted at most once; the page then shows **Posted to Strava** with a **View on Strava** link. Activities that came from Strava are never posted back. Strava's API cannot attach photos, so the chart image is offered as a download, and a .tcx download covers manual upload.
-- Messaging, multi-coach collaboration, shared business accounts, custom sports, and deep analytics are not implemented.
+- Messaging, shared business accounts, custom sports, and deep analytics are not implemented.
 - Routine application repeats one weekly pattern over a chosen calendar month. Different patterns for successive weeks, open-ended recurrence, automatic progression and public routine distribution remain outside the current model. Application adds sessions alongside existing calendar content; it does not replace a plan.
 - Public sharing exposes only a sanitized workout definition; it never exposes ownership, relationship, private notes, or actual data.
 
@@ -193,7 +184,6 @@ The repository contains implemented authenticated product routes, shared UI comp
 
 ## Product Principles
 
-- Complete the self-directed training loop before expanding coach-only features.
 - Keep reusable definitions separate from independently scheduled copies.
 - Make persisted state, ownership, and authorization boundaries explicit and reliable.
 - Keep the next training action understandable without requiring a coach or seeded content.

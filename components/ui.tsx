@@ -10,9 +10,9 @@ const pageShellWidthClasses = {
   wall: 'max-w-[1440px]',
 } as const;
 
-export const pageHeadingClassName = 'text-[1.75rem] font-medium leading-tight tracking-[-0.02em] text-balance text-[var(--text)] sm:text-3xl';
+const pageHeadingClassName = 'text-[1.75rem] font-medium leading-tight tracking-[-0.02em] text-balance text-[var(--text)] sm:text-3xl';
 export const sectionHeadingClassName = 'text-base font-medium tracking-[-0.01em] text-[var(--text)]';
-export const eyebrowClassName = 'text-xs font-medium text-[var(--text-muted)]';
+const eyebrowClassName = 'text-xs font-medium text-[var(--text-muted)]';
 export const formLabelClassName = 'mb-1.5 block text-[13px] font-medium text-[var(--text-secondary)]';
 const fieldBaseClassName =
   'w-full rounded-lg border border-[var(--field-border)] bg-[var(--field-surface)] px-3 text-sm text-[var(--text)] outline-none transition-colors placeholder:text-[var(--text-muted)] control-hover:border-[var(--field-border-hover)] focus:border-[var(--field-focus)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--field-focus)]/40 disabled:cursor-not-allowed disabled:opacity-60';

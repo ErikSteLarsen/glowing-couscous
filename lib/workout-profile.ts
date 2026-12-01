@@ -89,7 +89,7 @@ function toZone(zone: number): TempoZone {
 }
 
 /** Continuous zone position for a %FTP value: 0.5 is the middle of Z1, 4.5 the middle of Z5. */
-export function levelForPct(pct: number): number {
+function levelForPct(pct: number): number {
   const zone = zoneForPct(pct);
   const band = ZONE_BANDS.power[zone];
   return zone - 1 + Math.min(1, Math.max(0, (pct - band.low) / (band.high - band.low)));

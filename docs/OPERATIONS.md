@@ -158,13 +158,21 @@ The PostgreSQL baseline migration creates a new Neon database from the current
 schema. It does not convert the ignored legacy `prisma/dev.db` file; migrate
 existing SQLite data separately before switching a production user base.
 
+Release coach retirement in two production deployments. Deploy the compatible
+app with only `20261130140000_prepare_coach_retirement` first. Verify that
+production serves that commit and that sign-in and the personal workspace
+work. The migration keeps the old schema available during that deployment.
+Keep a verified database restore point before deploying
+`20261130150000_remove_coach_role`. The second migration converts the stored
+roles and drops coach-only columns and tables. After that migration, use the
+compatible app deployment as the application rollback target.
+
 ## Demo Accounts
 
 The seed command creates these local accounts:
 
 | Role | Email | Password |
 |---|---|---|
-| Coach | `coach@demo.local` | `demo1234` |
 | Athlete | `mara@demo.local` | `demo1234` |
 | Athlete | `jonas@demo.local` | `demo1234` |
 | Athlete | `sofie@demo.local` | `demo1234` |

@@ -48,7 +48,7 @@ export function isCatalogRepeat(item: CatalogItem): item is Extract<CatalogItem,
  * Ramps follow the ride plan: warm-ups with a range rise low → high, cool-downs fall
  * high → low, and every other ranged step is ridden at its midpoint.
  */
-export function stepEndpoints(step: Pick<CatalogStep, 'kind' | 'lowPct' | 'highPct'>): { startPct: number; endPct: number; ramp: boolean } {
+function stepEndpoints(step: Pick<CatalogStep, 'kind' | 'lowPct' | 'highPct'>): { startPct: number; endPct: number; ramp: boolean } {
   const { start, end } = powerTargetEndpoints(step.kind, step.lowPct, step.highPct);
   return { startPct: start, endPct: end, ramp: start !== end };
 }

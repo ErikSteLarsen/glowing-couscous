@@ -19,7 +19,6 @@ import {
   TopBar,
 } from '@/components/ui';
 import { formatDuration } from '@/lib/format-duration';
-import { createPlannerEditorDraftFromSharedProjection } from '@/lib/session-editor-adapters';
 import {
   serializeSessionEditorDraft,
   validateSessionEditorDraft,
@@ -36,18 +35,17 @@ import { getSportLabel } from '@/lib/sport';
 import type { PerformanceProfile } from '@/lib/performance-profile';
 import { getCalendarPlacementHref } from '@/lib/calendar-navigation';
 
-// Athletes add a shared workout to their Calendar (a copy in My workouts, placed
-// with the Calendar's Add workout dialog), save it to My workouts after editing,
-// or save it as a training plan. Coaches save it to Workouts (`planner`). Only
-// `planner` is a continuable sign-in action (see lib/share-link.ts).
-type ShareCopyAction = ShareLinkAction | 'library' | 'template';
+// Add a shared workout to the Calendar (a copy in My workouts, placed with the
+// Calendar's Add workout dialog), save it to My workouts after editing, or save
+// it as a training plan. Signing in from Add to Calendar comes back to this
+// preview with the continuable `planner` action (see lib/share-link.ts).
+type ShareCopyAction = 'library' | 'template';
 
 export function ShareLandingClient({
   token,
   projection,
   isSignedIn,
   userRole,
-  initialAction,
   performanceProfile = null,
   ownerDeleted = false,
 }: {
@@ -55,25 +53,21 @@ export function ShareLandingClient({
   projection: SharedWorkoutProjection;
   isSignedIn: boolean;
   userRole: AppRole | null;
-  initialAction: ShareLinkAction | null;
   performanceProfile?: PerformanceProfile | null;
   ownerDeleted?: boolean;
 }) {
   const router = useRouter();
-  // Athletes come back from sign-in to the preview and choose Add to Calendar there.
-  const availableInitialAction: ShareCopyAction | null = initialAction && isSignedIn && userRole === 'COACH' ? initialAction : null;
-  const [action, setAction] = useState<ShareCopyAction | null>(availableInitialAction);
-  const [draft, setDraft] = useState<SessionEditorDraft>(() => createInitialDraft(projection, userRole, availableInitialAction));
+  const [action, setAction] = useState<ShareCopyAction | null>(null);
+  const [draft, setDraft] = useState<SessionEditorDraft>(() => createSessionEditorDraftFromSharedProjection(projection));
   const [message, setMessage] = useState('');
   const [messageTone, setMessageTone] = useState<'success' | 'danger'>('success');
   const [isPending, startTransition] = useTransition();
   const [isDirty, setIsDirty] = useState(false);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
-  const plannerDestination = userRole === 'COACH' ? 'Workouts' : 'Calendar';
 
   /** Sends a signed-out or unfinished account to sign in first; true when it can go on. */
-  function ensureAccount(nextAction: ShareCopyAction) {
-    const callbackPath = createSharePath(token, nextAction === 'planner' ? nextAction : undefined);
+  function ensureAccount(continueAction?: ShareLinkAction) {
+    const callbackPath = createSharePath(token, continueAction);
     if (!isSignedIn) {
       router.push(`/login?callbackUrl=${encodeURIComponent(callbackPath)}`);
       return false;
@@ -86,12 +80,11 @@ export function ShareLandingClient({
   }
 
   /**
-   * Athletes: save the shared workout as it is to My workouts, then open the
-   * Calendar's Add workout dialog on it. Cancel there comes back here.
+   * Save the shared workout as it is to My workouts, then open the Calendar's
+   * Add workout dialog on it. Cancel there comes back here.
    */
   function addToCalendar() {
     if (isPending || !ensureAccount('planner')) return;
-    if (userRole === 'COACH') { beginAction('planner'); return; }
     startTransition(async () => {
       try {
         setMessage('');
@@ -116,10 +109,10 @@ export function ShareLandingClient({
   }
 
   function beginAction(nextAction: ShareCopyAction) {
-    if (isPending || !ensureAccount(nextAction)) return;
+    if (isPending || !ensureAccount()) return;
 
     setAction(nextAction);
-    setDraft(createInitialDraft(projection, userRole, nextAction));
+    setDraft(createSessionEditorDraftFromSharedProjection(projection));
     setMessage('');
     setIsDirty(false);
     setConfirmDiscard(false);
@@ -160,8 +153,8 @@ export function ShareLandingClient({
         }
 
         setMessageTone('success');
-        setMessage(savedMessage(action, plannerDestination));
-        router.push(savedDestination(action, userRole));
+        setMessage(savedMessage(action));
+        router.push(savedDestination(action));
         router.refresh();
       } catch {
         setMessageTone('danger');
@@ -219,14 +212,14 @@ export function ShareLandingClient({
                 <div>
                   <h2 className="text-base font-medium text-[var(--text)]">Save your own copy</h2>
                   <p className="mt-2 text-sm leading-[1.55] text-[var(--text-secondary)]">
-                    {userRole === 'COACH' ? 'Pick one. You can edit the workout before anything is saved.' : 'Put it on a day in your Calendar, or edit your own copy first.'}
+                    Put it on a day in your Calendar, or edit your own copy first.
                   </p>
                 </div>
                 <div className="grid gap-3">
                   <button type="button" className={primaryButtonClassName} disabled={isPending} onClick={addToCalendar}>
-                    {isPending ? 'Adding…' : `Add to ${plannerDestination}`}
+                    {isPending ? 'Adding…' : 'Add to Calendar'}
                   </button>
-                  {userRole !== 'COACH' ? <p className="-mt-1 text-[13px] text-[var(--text-muted)]">Saves a copy to My workouts and lets you pick the day.</p> : null}
+                  <p className="-mt-1 text-[13px] text-[var(--text-muted)]">Saves a copy to My workouts and lets you pick the day.</p>
                   {userRole === 'ATHLETE' ? (
                     <>
                       <button type="button" className={compactSecondaryButtonClassName} disabled={isPending} onClick={() => beginAction('library')}>
@@ -247,7 +240,7 @@ export function ShareLandingClient({
             <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
               <div>
                 <h2 className="text-lg font-medium text-[var(--text)]">
-                  {editorTitle(action, plannerDestination)}
+                  {editorTitle(action)}
                 </h2>
               </div>
               <button type="button" className={compactSecondaryButtonClassName} onClick={closeEditor} disabled={isPending}>
@@ -268,19 +261,13 @@ export function ShareLandingClient({
                 key={action}
                 draft={draft}
                 onChange={(next) => { setDraft(next); setIsDirty(true); setMessage(''); }}
-                showSchedule={action === 'planner' && userRole === 'ATHLETE'}
                 summaryPlaceholder="Notes"
                 performanceProfile={performanceProfile}
               />
             </fieldset>
-            {action === 'planner' ? (
-              <p className="text-sm text-[var(--text-secondary)]">
-                {userRole === 'COACH' ? 'This saves a private copy to your Workouts.' : 'This adds a private copy to your Calendar on the date you choose.'}
-              </p>
-            ) : null}
             <div className="sticky bottom-0 z-10 -mx-5 flex flex-wrap items-center gap-3 border-t border-[var(--border)] bg-[var(--surface)] px-5 py-3">
               <button type="button" className={primaryButtonClassName} onClick={save} disabled={isPending || confirmDiscard}>
-                {isPending ? 'Saving…' : saveLabel(action, plannerDestination)}
+                {isPending ? 'Saving…' : saveLabel(action)}
               </button>
               {message ? <p role={messageTone === 'success' ? 'status' : 'alert'} className={messageTone === 'success' ? successTextClassName : dangerTextClassName}>{message}</p> : null}
             </div>
@@ -295,38 +282,18 @@ export function ShareLandingClient({
   );
 }
 
-function editorTitle(action: ShareCopyAction, plannerDestination: string) {
-  if (action === 'planner') return `Edit before saving to ${plannerDestination}`;
-  if (action === 'library') return 'Edit before saving to My workouts';
-  return 'Edit before saving as a training plan';
+function editorTitle(action: ShareCopyAction) {
+  return action === 'library' ? 'Edit before saving to My workouts' : 'Edit before saving as a training plan';
 }
 
-function saveLabel(action: ShareCopyAction, plannerDestination: string) {
-  if (action === 'planner') return `Save to ${plannerDestination}`;
-  if (action === 'library') return 'Save to My workouts';
-  return 'Save as a training plan';
+function saveLabel(action: ShareCopyAction) {
+  return action === 'library' ? 'Save to My workouts' : 'Save as a training plan';
 }
 
-function savedMessage(action: ShareCopyAction, plannerDestination: string) {
-  if (action === 'template') return 'Saved to My workouts and as a new training plan.';
-  if (action === 'library') return 'Workout saved to My workouts.';
-  return `Workout saved to your ${plannerDestination}.`;
+function savedMessage(action: ShareCopyAction) {
+  return action === 'library' ? 'Workout saved to My workouts.' : 'Saved to My workouts and as a new training plan.';
 }
 
-function savedDestination(action: ShareCopyAction, userRole: AppRole | null) {
-  const coach = userRole === 'COACH';
-  if (action === 'template') return coach ? '/coach/templates' : '/athlete/templates';
-  if (action === 'library') return '/athlete/workouts';
-  return coach ? '/coach/workouts' : '/athlete/calendar';
-}
-
-function createInitialDraft(
-  projection: SharedWorkoutProjection,
-  userRole: AppRole | null,
-  action: ShareCopyAction | null,
-) {
-  if (action === 'template' || action === 'library') return createSessionEditorDraftFromSharedProjection(projection);
-  return createPlannerEditorDraftFromSharedProjection(projection, {
-    ownershipMode: userRole === 'COACH' ? 'coach-library' : 'athlete',
-  });
+function savedDestination(action: ShareCopyAction) {
+  return action === 'library' ? '/athlete/workouts' : '/athlete/templates';
 }

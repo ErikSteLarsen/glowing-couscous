@@ -32,9 +32,6 @@ export async function listImportPairingCandidates(db: typeof import('./prisma.ts
       date: dateRangeForDay(activity.completedOn),
       sport: activity.sport,
       status: { in: ['planned', 'adjusted'] },
-      coachOwnerId: null,
-      assignedById: null,
-      trainingPlanId: null,
       activity: { is: null },
     },
     select: {
@@ -67,7 +64,6 @@ export function snapshotPlannedSession(session: {
   sport: string;
   title: string;
   summary: string | null;
-  coachNotes: string | null;
   athleteNotes: string | null;
   sportMetricsJson: string | null;
   rpe: number | null;
@@ -127,7 +123,7 @@ export async function attachImportedActivity({
     });
     if (!session || session.athleteId !== athleteId || session.sport !== activity.sport) return 'stale';
     const dayRange = dateRangeForDay(activity.completedOn);
-    if (!session.date || session.date < dayRange.gte || session.date >= dayRange.lt || (session.status !== 'planned' && session.status !== 'adjusted') || session.activity || session.coachOwnerId !== null || session.assignedById !== null || session.trainingPlanId !== null) return 'stale';
+    if (!session.date || session.date < dayRange.gte || session.date >= dayRange.lt || (session.status !== 'planned' && session.status !== 'adjusted') || session.activity) return 'stale';
 
     const coachBaselineJson = snapshotPlannedSession(session);
     const claimed = await tx.session.updateMany({
@@ -137,9 +133,6 @@ export async function attachImportedActivity({
         sport: session.sport,
         date: dateRangeForDay(session.date.toISOString().slice(0, 10)),
         status: { in: ['planned', 'adjusted'] },
-        coachOwnerId: null,
-        assignedById: null,
-        trainingPlanId: null,
       },
       data: {
         status: 'completed',

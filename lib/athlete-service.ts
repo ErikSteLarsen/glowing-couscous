@@ -71,21 +71,9 @@ function buildActivityIntensityTimeline(
 }
 
 
-/** Sessions the athlete placed themselves; coach-owned work keeps its coach's schedule. */
-export function isSelfPlanned(session: { coachOwnerId?: number | null; assignedById?: number | null; trainingPlanId?: number | null }) {
-  return !session.coachOwnerId && !session.assignedById && !session.trainingPlanId;
-}
-
-function selectPrimaryRequest<T extends { status: string }>(requests: T[]) {
-  return requests.find((request) => request.status === 'PENDING') ?? requests[0] ?? null;
-}
-
 function isOverdueSession(session: {
   date: Date | null;
   status: string;
-  coachOwnerId?: number | null;
-  assignedById?: number | null;
-  trainingPlanId?: number | null;
   activity?: unknown;
 }, today: Date) {
   return Boolean(
@@ -93,7 +81,6 @@ function isOverdueSession(session: {
       !session.activity &&
       session.status !== 'completed' &&
       session.status !== SKIPPED_SESSION_STATUS &&
-      isSelfPlanned(session) &&
       toDayKey(session.date) < toDayKey(today),
   );
 }
@@ -126,9 +113,6 @@ export function createAthleteService({ db = prisma, now = () => new Date() }: At
     status: string;
     source?: string | null;
     adjusted: boolean;
-    coachOwnerId?: number | null;
-    assignedById?: number | null;
-    trainingPlanId?: number | null;
     coachBaselineJson?: string | null;
     blocks: Array<{
       id: number;
@@ -239,35 +223,12 @@ export function createAthleteService({ db = prisma, now = () => new Date() }: At
     };
   }
 
-  async function listRequestsForAthlete(userId: number) {
-    const requests = await db.coachRequest.findMany({
-      where: { athleteId: userId },
-      include: {
-        coach: {
-          select: {
-            id: true,
-            name: true,
-            email: true,
-          },
-        },
-      },
-      orderBy: [{ updatedAt: 'desc' }, { id: 'desc' }],
-    });
-
-    return requests.map((request) => ({
-      ...request,
-      coach: { ...request.coach, name: request.coach.name ?? '' },
-    }));
-  }
-
   async function loadAthleteIdentity(userId: number) {
     return db.user.findUnique({
       where: { id: userId },
       select: {
         id: true,
         role: true,
-        coachId: true,
-        selfCoached: true,
         name: true,
         email: true,
         performanceProfileJson: true,
@@ -276,25 +237,6 @@ export function createAthleteService({ db = prisma, now = () => new Date() }: At
   }
 
   return {
-    async findProfileByUserId(userId: number) {
-      const athlete = await loadAthleteIdentity(userId);
-      if (!athlete) {
-        return null;
-      }
-
-      if (!athlete.coachId && !athlete.selfCoached) {
-        return null;
-      }
-
-      return {
-        id: athlete.id,
-        coachId: athlete.coachId,
-        selfCoached: athlete.selfCoached,
-        name: athlete.name ?? '',
-        email: athlete.email,
-      };
-    },
-
     async loadHomeDashboard(userId: number, { timeZone }: { timeZone?: string } = {}) {
       const todayKey = currentDayKey(timeZone);
       const today = fromDayKey(todayKey);
@@ -309,9 +251,6 @@ export function createAthleteService({ db = prisma, now = () => new Date() }: At
           name: true,
           performanceProfileJson: true,
           prefsJson: true,
-          coach: {
-            select: { id: true, name: true, email: true },
-          },
           sessions: {
             where: {
               date: {
@@ -390,7 +329,6 @@ export function createAthleteService({ db = prisma, now = () => new Date() }: At
       }));
       const todaySessions = sessions.filter((session) => isSameDay(session.date, today));
       const nextSession = todaySessions.find((session) => session.status !== 'completed' && session.status !== SKIPPED_SESSION_STATUS);
-      const todayCoachNote = datedSessions.find((session) => session.id === nextSession?.id);
       const weekDays = Array.from({ length: 7 }, (_, index) => {
         const day = addDays(currentWeekStart, index);
         return {
@@ -442,9 +380,6 @@ export function createAthleteService({ db = prisma, now = () => new Date() }: At
           id: athlete.id,
           name: athlete.name ?? '',
         },
-        coach: athlete.coach
-          ? { ...athlete.coach, name: athlete.coach.name ?? '' }
-          : null,
         overviewCards,
         todayKey,
         nextEvent: upcomingEvents[0] ? {
@@ -474,39 +409,7 @@ export function createAthleteService({ db = prisma, now = () => new Date() }: At
         scheduledTotals,
         completedTotals: summarizeHomeActivities(completedActivities),
         weekTotals,
-        coachNote:
-          athlete.coach && todayCoachNote?.coachNotes
-            ? { sessionTitle: todayCoachNote.title, text: todayCoachNote.coachNotes.trim() }
-            : null,
       };
-    },
-
-    async listForAthlete(userId: number) {
-      return listRequestsForAthlete(userId);
-    },
-
-    async loadCoachSearchState(userId: number) {
-      const [profile, requests] = await Promise.all([
-        this.findProfileByUserId(userId),
-        listRequestsForAthlete(userId),
-      ]);
-
-      return {
-        profile,
-        requests,
-        latestRequest: selectPrimaryRequest(requests),
-      };
-    },
-
-    async loadProfileState(userId: number) {
-      const profile = await this.findProfileByUserId(userId);
-      if (profile) {
-        return { profile, latestRequest: null };
-      }
-
-      const latestRequest = selectPrimaryRequest(await listRequestsForAthlete(userId));
-
-      return { profile: null, latestRequest };
     },
 
     async loadCalendarView(userId: number, dateRef: Date | string, view: 'week' | 'month' = 'week', { timeZone }: { timeZone?: string } = {}) {
@@ -532,9 +435,6 @@ export function createAthleteService({ db = prisma, now = () => new Date() }: At
       const athlete = await db.user.findUnique({
         where: { id: userId },
         include: {
-          coach: {
-            select: { id: true, name: true },
-          },
           sessions: {
             where: {
               date: {
@@ -591,7 +491,7 @@ export function createAthleteService({ db = prisma, now = () => new Date() }: At
             ftpWatts: profile.cycling.ftpWatts,
           }),
           // Only the athlete's own open sessions can be moved from the calendar.
-          canReschedule: !session.activity && session.status !== 'completed' && isSelfPlanned(session),
+          canReschedule: !session.activity && session.status !== 'completed',
         }));
       const buildDay = (date: Date) => ({
         label: format(date, 'EEE'),
@@ -637,7 +537,6 @@ export function createAthleteService({ db = prisma, now = () => new Date() }: At
           id: athlete.id,
           name: athlete.name ?? '',
         },
-        coachName: athlete.coach?.name ?? null,
         view: resolvedView,
         weekSummaries,
         period: {
@@ -775,33 +674,12 @@ export function createAthleteService({ db = prisma, now = () => new Date() }: At
             select: {
               id: true,
               name: true,
-              coach: {
-                select: { id: true, name: true },
-              },
             },
           },
           blocks: {
             orderBy: { sortOrder: 'asc' },
           },
           activity: true,
-          assignments: {
-            where: { athleteId: userId },
-            take: 1,
-            include: {
-              sourceSession: {
-                select: {
-                  id: true,
-                  title: true,
-                  athleteId: true,
-                  coachOwnerId: true,
-                  date: true,
-                  planId: true,
-                  trainingPlanId: true,
-                  activity: { select: { id: true } },
-                },
-              },
-            },
-          },
         },
       });
 
@@ -816,16 +694,6 @@ export function createAthleteService({ db = prisma, now = () => new Date() }: At
 
       const profile = parsePerformanceProfileJson(athlete.performanceProfileJson);
       const summary = mapSessionSummary({ ...session, date }, { ftpWatts: profile.cycling.ftpWatts, today });
-      const sourceWorkout = session.assignments[0]?.sourceSession;
-      const editableSourceWorkout = sourceWorkout
-        && sourceWorkout.athleteId === userId
-        && sourceWorkout.coachOwnerId === null
-        && sourceWorkout.date === null
-        && sourceWorkout.planId === null
-        && sourceWorkout.trainingPlanId === null
-        && sourceWorkout.activity === null
-        ? { id: sourceWorkout.id, title: sourceWorkout.title }
-        : null;
       const editor = createSessionEditorDraftFromPersisted(session.activity ? 'actual' : 'planned', {
         ...session,
         scheduledDate: date,
@@ -837,14 +705,13 @@ export function createAthleteService({ db = prisma, now = () => new Date() }: At
           id: session.athlete.id,
           name: session.athlete.name ?? '',
         },
-        coachName: session.athlete.coach?.name ?? null,
         session: {
           ...summary,
           source: session.source,
           /** Started without planning it, and nothing is saved yet. */
           unsaved,
-          canDelete: isSelfPlanned(session) && !session.activity && session.status !== 'completed',
-          canReschedule: isSelfPlanned(session) && !session.activity && session.status !== 'completed',
+          canDelete: !session.activity && session.status !== 'completed',
+          canReschedule: !session.activity && session.status !== 'completed',
           statusAction: getSessionStatusAction(session, userId),
           importedActivityId: session.activity && ['file-import', 'strava-import'].includes(session.activity.metricsSource)
             ? session.activity.id
@@ -855,7 +722,6 @@ export function createAthleteService({ db = prisma, now = () => new Date() }: At
           activityStartedAt: session.activity?.startedAt ?? null,
           activityCompletedAt: session.activity?.completedAt ?? null,
           activityTimezoneOffsetMinutes: session.activity?.sourceTimezoneOffsetMinutes ?? null,
-          sourceWorkout: editableSourceWorkout,
           editor,
           blocks: session.blocks.map((block) => {
             const meta = getTempoZoneMeta(block.zone as 1 | 2 | 3 | 4 | 5);

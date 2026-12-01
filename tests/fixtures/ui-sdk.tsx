@@ -21,7 +21,7 @@ function Fixture() {
     <Toggle checked={checked} onChange={setChecked} label="Weekly summary" />
     <Toggle checked disabled onChange={setChecked} label="Disabled setting" />
     <SessionDeleteAction sessionId={1} title="Morning run" onDeleted={setDeleted} />
-    <SessionComparisonDialog sessionId={1} endpoint="/comparison" />
+    <SessionComparisonDialog sessionId={1} />
     <output>{deleted}</output>
     <button>Outside control</button>
   </>;

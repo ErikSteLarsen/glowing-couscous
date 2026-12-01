@@ -22,7 +22,7 @@ export function sportWorkoutsLabel(sport: WorkoutSport, count?: number) {
 
 
 /** Search or a filter this tab supports is narrowing the list. */
-export function collectionFilters(query: CatalogQuery, filters: readonly CollectionFilterKind[], onChange: CollectionQueryUpdate) {
+function collectionFilters(query: CatalogQuery, filters: readonly CollectionFilterKind[], onChange: CollectionQueryUpdate) {
   const chips = listCatalogFilters(query).filter((chip) => filters.includes(chip.key.split(':')[0] as CollectionFilterKind));
   const active = chips.map((chip) => ({ key: chip.key, label: chip.label, onRemove: () => onChange(chip.remove) }));
   // Clearing touches only what this tab shows, so the other tab's hidden filters survive.
@@ -125,7 +125,7 @@ export function CollectionEmpty({ query, onChange, filters, searchCounts, title,
 }
 
 /** Result count under the toolbar, with an optional reset action on the right. */
-export function CollectionSummary({ heading, children, action }: { heading: string; children: ReactNode; action?: ReactNode }) {
+function CollectionSummary({ heading, children, action }: { heading: string; children: ReactNode; action?: ReactNode }) {
   return (
     <div className="flex min-h-8 flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b border-[var(--border)] pb-3">
       <h2 className="sr-only">{heading}</h2>

@@ -106,10 +106,3 @@ export async function readActivityUpload(request: Request): Promise<{ ok: true; 
     body.pipe(parser);
   });
 }
-
-/** @deprecated Use readActivityUpload for TCX, FIT, and GPX imports. */
-export async function readTcxUpload(request: Request) {
-  const result = await readActivityUpload(request);
-  if (result.ok && result.upload.format !== 'tcx') return { ok: false as const, error: 'Choose a .tcx activity file.' };
-  return result;
-}

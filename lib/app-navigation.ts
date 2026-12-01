@@ -1,10 +1,11 @@
-export type AppRole = 'COACH' | 'ATHLETE';
+export type AppRole = 'ATHLETE';
 
 export type NavItem = {
   label: string;
   description?: string;
   href: string;
   matchPrefix: string;
+  /** A trailing slash matches descendants only. */
   activeMatchPrefixes?: readonly string[];
   exact?: boolean;
 };
@@ -15,7 +16,11 @@ function getMatchPrefixes(item: NavItem) {
 
 function matchesPath(pathname: string, item: NavItem) {
   if (item.exact) return pathname === item.href;
-  return pathname === item.href || getMatchPrefixes(item).some((prefix) => pathname === prefix || pathname.startsWith(prefix + '/'));
+  return pathname === item.href || getMatchPrefixes(item).some((prefix) => (
+    prefix.endsWith('/')
+      ? pathname.length > prefix.length && pathname.startsWith(prefix)
+      : pathname === prefix || pathname.startsWith(prefix + '/')
+  ));
 }
 
 function getMatchSpecificity(item: NavItem) {
@@ -26,7 +31,7 @@ export function getPrimaryNavigation(): NavItem[] {
   return [
     { label: 'Home', description: "Today's overview", href: '/athlete', matchPrefix: '/athlete', exact: true },
     { label: 'Calendar', description: 'Your planned workouts', href: '/athlete/calendar', matchPrefix: '/athlete/calendar' },
-    { label: 'Workouts', description: 'Yours & public library', href: '/athlete/workouts', matchPrefix: '/athlete/workouts', activeMatchPrefixes: ['/athlete/library'] },
+    { label: 'Workouts', description: 'Yours & public library', href: '/athlete/workouts', matchPrefix: '/athlete/workouts', activeMatchPrefixes: ['/athlete/library/'] },
     { label: 'Training plans', description: 'Weekly training patterns', href: '/athlete/templates', matchPrefix: '/athlete/templates' },
     { label: 'My activities', description: 'Recorded, imported and logged', href: '/athlete/activity', matchPrefix: '/athlete/activity', activeMatchPrefixes: ['/athlete/import'] },
     { label: 'Events', description: 'Goals and results', href: '/athlete/events', matchPrefix: '/athlete/events' },
@@ -75,7 +80,6 @@ const backDestinations = {
   ride: { href: '/athlete/ride', destination: 'Ride' },
   profile: { href: '/profile', destination: 'Profile' },
   settings: { href: '/settings#connections', destination: 'Settings' },
-  roster: { href: '/coach', destination: 'Athletes' },
 } as const;
 
 export type BackOrigin = keyof typeof backDestinations;
@@ -89,15 +93,13 @@ const backRoutes = {
   'session-ride': sessionOrigins,
   'library-workout': ['library', 'ride'],
   import: ['activity', 'profile', 'settings'],
-  'coach-athlete': ['roster', 'planner'],
 } as const satisfies Record<string, readonly [BackOrigin, ...BackOrigin[]]>;
 
 export type BackRoute = keyof typeof backRoutes;
 
 export type BackRouteInput =
   | { route: 'session' | 'library-workout' | 'import'; from?: string }
-  | { route: 'session-live' | 'session-ride'; sessionId: number; from?: string }
-  | { route: 'coach-athlete'; athleteId: number; from?: string; date?: string };
+  | { route: 'session-live' | 'session-ride'; sessionId: number; from?: string };
 
 export type BackTarget = { href: string; label: string; destination: string };
 
@@ -126,12 +128,6 @@ export function resolveBackTarget(input: BackRouteInput): BackTarget {
     return target(withBackOrigin(`/athlete/session/${input.sessionId}`, origin), 'Workout');
   }
 
-  if (input.route === 'coach-athlete' && origin === 'planner') {
-    const params = new URLSearchParams({ athleteId: String(input.athleteId) });
-    if (isCalendarDate(input.date)) params.set('date', input.date!);
-    return target(`/coach/planner?${params.toString()}`, 'Planner');
-  }
-
   const { href, destination } = backDestinations[origin ?? backRoutes[input.route][0]];
   return target(href, destination);
 }
@@ -141,12 +137,4 @@ export function resolveStartedBackTarget(from: string | undefined): BackTarget {
   const origin = parseBackOrigin('session', from);
   const { href, destination } = origin ? backDestinations[origin] : { href: '/athlete/workouts', destination: 'Workouts' };
   return target(href, destination);
-}
-
-function isCalendarDate(value?: string) {
-  if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
-
-  const [year, month, day] = value.split('-').map(Number);
-  const date = new Date(Date.UTC(year, month - 1, day));
-  return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day;
 }

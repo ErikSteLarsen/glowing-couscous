@@ -3,9 +3,9 @@ import { isCatalogCategory, isCatalogLevel, isCatalogSport } from './query.ts';
 import type { CatalogStep, CatalogWorkout } from './types.ts';
 
 const STEP_KINDS = new Set(['warmup', 'work', 'recovery', 'cooldown', 'pause']);
-export const CATALOG_SLUG_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
-export const CATALOG_MIN_PCT = 30;
-export const CATALOG_MAX_PCT = 300;
+const CATALOG_SLUG_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+const CATALOG_MIN_PCT = 30;
+const CATALOG_MAX_PCT = 300;
 
 function validateStep(step: CatalogStep, where: string): string[] {
   const errors: string[] = [];

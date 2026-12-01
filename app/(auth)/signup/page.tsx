@@ -78,7 +78,7 @@ export default function SignupPage() {
     <AuthPageShell>
       <TopBar
         title="Create account"
-        description="Plan, follow, and review your own training. You can start without a coach."
+        description="Plan, follow, and review your own training."
         align="center"
       />
       <Surface className="mx-auto w-full max-w-md">

@@ -16,10 +16,10 @@
 import { isYouTubeVideoId } from './youtube-url.ts';
 
 export const SEND_PATH = '/athlete/ride/send';
-export const RIDE_YOUTUBE_CHANNEL = 'tempobuilder-ride-youtube';
-export const SEND_KEY_STORAGE = 'tempo.ride.sendKey';
+const RIDE_YOUTUBE_CHANNEL = 'tempobuilder-ride-youtube';
+const SEND_KEY_STORAGE = 'tempo.ride.sendKey';
 /** How long the send window waits for a ride tab to take the video. */
-export const ACK_TIMEOUT_MS = 1500;
+const ACK_TIMEOUT_MS = 1500;
 const MAX_START_SEC = 24 * 60 * 60;
 const SEND_KEY = /^[A-Za-z0-9-]{8,64}$/;
 const MESSAGE_ID = /^[\w-]{1,100}$/;
@@ -33,7 +33,7 @@ export type RidePlayMessage = { type: 'play'; id: string; tabId: string; videoId
 /** That tab took it. */
 export type RideAckMessage = { type: 'ack'; id: string; tabId: string };
 
-export function isSendKey(value: unknown): value is string {
+function isSendKey(value: unknown): value is string {
   return typeof value === 'string' && SEND_KEY.test(value);
 }
 

@@ -43,13 +43,13 @@ test('public share route is outside the signed-in shell and hardens metadata', a
   assert.match(page, /shareLinkService\.loadPreview/);
   assert.doesNotMatch(page, /AppShell/);
   assert.doesNotMatch(page, /prisma\./);
-  assert.match(client, /`Add to \$\{plannerDestination\}`/);
-  // Athletes add through the Calendar's Add workout dialog, coming back here on Cancel.
+  assert.match(client, /'Add to Calendar'/);
+  // Add to Calendar goes through the Calendar's Add workout dialog, coming back here on Cancel.
   assert.match(client, /action: 'library', draft: serializeSessionEditorDraft\(createSessionEditorDraftFromSharedProjection\(projection\)\)/);
   assert.match(client, /router\.push\(getCalendarPlacementHref\(`workout:\$\{workoutId\}`, \{ back: createSharePath\(token\) \}\)\)/);
-  assert.match(client, /const plannerDestination = userRole === 'COACH' \? 'Workouts' : 'Calendar'/);
+  assert.doesNotMatch(client, /COACH|coach/);
   assert.doesNotMatch(client, /Save as Template/);
-  assert.match(client, /You can edit the workout before anything is saved/);
+  assert.match(client, /Put it on a day in your Calendar, or edit your own copy first/);
   assert.match(client, /Edit and save to My workouts/);
   assert.match(client, /api\/share-links\/intake/);
   assert.match(appLayout, /AppShell/);
@@ -74,8 +74,6 @@ test('supported source surfaces expose share controls with copy and failure stat
   const button = await read('components/ShareLinkButton.tsx');
   const templateClient = await read('components/TrainingTemplatesClient.tsx');
   const athleteSession = await read('app/(app)/athlete/session/[sessionId]/page.tsx');
-  const coachDetail = await read('app/(app)/coach/athletes/[athleteId]/page.tsx');
-  const planner = await read('app/(app)/coach/planner/PlannerClient.tsx');
 
   assert.match(button, /api\/share-links/);
   assert.match(button, /Creating share link/);
@@ -86,7 +84,4 @@ test('supported source surfaces expose share controls with copy and failure stat
   assert.match(athleteSession, /shareable=\{!isImportOrLogged\}/);
   assert.match(athleteSessionActions, /useShareLink\('session', sessionId\)/);
   assert.match(athleteSessionActions, /<ShareLinkResult share=\{share\} showAudience \/>/);
-  assert.match(coachDetail, /ShareLinkButton/);
-  assert.doesNotMatch(planner, /ShareLinkButton/);
-  assert.match(planner, /PlannerDesk/);
 });

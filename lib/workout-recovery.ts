@@ -18,7 +18,7 @@ function savedRevision(workout: SavedWorkout) {
 }
 
 function comparable(draft: SessionEditorDraft) {
-  return JSON.stringify({ ...serializeSessionEditorDraft(draft), id: null, scheduledDate: null, planWeekday: null });
+  return JSON.stringify({ ...serializeSessionEditorDraft(draft), id: null, scheduledDate: null });
 }
 
 /** The name a person recognises a workout draft by: its own title, else the saved workout's. */

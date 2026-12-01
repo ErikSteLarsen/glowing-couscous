@@ -76,8 +76,6 @@ export function createWorkoutCatalogService({
   }
 
   return {
-    find,
-
     /** Places independent copies on one or more chosen dates. */
     async schedule(athleteId: number, slug: string, input: unknown): Promise<{ ok: true; sessionIds: number[]; dates: string[] } | Failure> {
       const workout = find(slug);

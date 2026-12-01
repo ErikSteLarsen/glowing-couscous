@@ -2,9 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import {
-  createPlannerEditorDraftFromSharedProjection,
-} from '../lib/session-editor-adapters.ts';
-import {
+  createSessionEditorDraftFromSharedProjection,
   createSharePath,
   createSharedWorkoutProjection,
   getSafeShareCallbackPath,
@@ -99,34 +97,18 @@ test('shared import creates independent canonical drafts with no source identity
     blocks: [{ kind: 'work', zone: 3, durationSec: 600, sortOrder: 0 }],
   });
 
-  const athleteDraft = createPlannerEditorDraftFromSharedProjection(projection, {
-    ownershipMode: 'athlete',
-    athleteId: 12,
-    scheduledDate: '2026-09-04',
-  });
-  const coachDraft = createPlannerEditorDraftFromSharedProjection(projection, {
-    ownershipMode: 'coach-library',
-    scheduledDate: '2026-09-04',
-  });
+  const draft = createSessionEditorDraftFromSharedProjection(projection);
 
-  for (const draft of [athleteDraft, coachDraft]) {
-    assert.equal(draft.mode, 'create');
-    assert.equal(draft.id, null);
-    assert.equal(draft.templateId, null);
-    assert.equal(draft.coachOwnerId, null);
-    assert.equal(draft.planId, null);
-    assert.equal(draft.trainingPlanId, null);
-    assert.equal(draft.assignedById, null);
-    assert.equal(draft.status, 'planned');
-    assert.equal(draft.source, 'share');
-    assert.equal(draft.coachNotes, '');
-    assert.equal(draft.athleteNotes, '');
-    assert.equal(draft.rpe, null);
-  }
-  assert.equal(athleteDraft.athleteId, 12);
-  assert.equal(athleteDraft.scheduledDate, '2026-09-04');
-  assert.equal(coachDraft.scheduledDate, '2026-09-04');
-  assert.equal(coachDraft.ownershipMode, 'coach-library');
+  assert.equal(draft.mode, 'create');
+  assert.equal(draft.id, null);
+  assert.equal(draft.athleteId, null);
+  assert.equal(draft.templateId, null);
+  assert.equal(draft.planId, null);
+  assert.equal(draft.scheduledDate, null);
+  assert.equal(draft.status, 'planned');
+  assert.equal(draft.source, 'share');
+  assert.equal(draft.athleteNotes, '');
+  assert.equal(draft.rpe, null);
 });
 
 test('shared projection parser rejects malformed snapshots', () => {
@@ -167,7 +149,7 @@ test('share link creation hashes an opaque token and stores exactly one sanitize
         async findUnique() {
           return {
             id: 17,
-            athleteId: 2, coachOwnerId: null, trainingPlanId: null, coachBaselineJson: null, status: 'planned', athlete: null,
+            athleteId: 2, coachBaselineJson: null, status: 'planned', athlete: null,
             title: 'Private workout',
             sport: 'RUNNING',
             summary: 'Public summary',
@@ -202,7 +184,7 @@ test('share link creation hashes an opaque token and stores exactly one sanitize
   assert.equal('createdById' in snapshot, false);
 });
 
-test('share link session access allows the athlete or roster coach but not unrelated users', async () => {
+test('share link session access allows only the athlete who owns the session', async () => {
   const session = {
     id: 22,
     athleteId: 7,
@@ -213,7 +195,6 @@ test('share link session access allows the athlete or roster coach but not unrel
     title: 'Assigned ride',
     summary: 'Planned only',
     blocks: [{ kind: 'work', zone: 2, durationSec: 1200, sortOrder: 0 }],
-    athlete: { coachId: 3 },
   };
   const createArgs: Array<{ data: Record<string, unknown> }> = [];
   const service = createShareLinkService({
@@ -225,59 +206,14 @@ test('share link session access allows the athlete or roster coach but not unrel
   });
 
   assert.equal((await service.createForUser(7, 'session', 22)).ok, true);
-  assert.equal((await service.createForUser(3, 'session', 22)).ok, true);
-  assert.deepEqual(await service.createForUser(99, 'session', 22), {
-    ok: false,
-    error: 'Share link not found.',
-    status: 404,
-  });
-  assert.equal(createArgs.length, 2);
-});
-
-test('standalone coach sessions are owner-scoped and training-plan children are deferred', async () => {
-  const standalone = {
-    id: 23,
-    athleteId: null,
-    coachOwnerId: 4,
-    trainingPlanId: null,
-    coachBaselineJson: null,
-    sport: 'STRENGTH',
-    title: 'Coach library session',
-    summary: null,
-    blocks: [{ kind: 'work', zone: 3, durationSec: 600, sortOrder: 0 }],
-    athlete: null,
-  };
-  const trainingPlanChild = { ...standalone, id: 24, trainingPlanId: 8 };
-  const created: number[] = [];
-  const service = createShareLinkService({
-    createToken: () => 'f'.repeat(43),
-    db: {
-      session: {
-        async findUnique(args: { where: { id: number } }) {
-          return args.where.id === 23 ? standalone : trainingPlanChild;
-        },
-      },
-      shareLink: {
-        async create() {
-          created.push(1);
-          return { id: created.length };
-        },
-      },
-    } as never,
-  });
-
-  assert.equal((await service.createForUser(4, 'session', 23)).ok, true);
-  assert.deepEqual(await service.createForUser(5, 'session', 23), {
-    ok: false,
-    error: 'Share link not found.',
-    status: 404,
-  });
-  assert.deepEqual(await service.createForUser(4, 'session', 24), {
-    ok: false,
-    error: 'Share link not found.',
-    status: 404,
-  });
-  assert.equal(created.length, 1);
+  for (const userId of [3, 99]) {
+    assert.deepEqual(await service.createForUser(userId, 'session', 22), {
+      ok: false,
+      error: 'Share link not found.',
+      status: 404,
+    });
+  }
+  assert.equal(createArgs.length, 1);
 });
 
 test('completed sessions use the stored planned baseline and never expose actual or private fields', async () => {
@@ -309,7 +245,6 @@ test('completed sessions use the stored planned baseline and never expose actual
             title: 'Mutable current title',
             summary: 'Current summary',
             blocks: [{ kind: 'work', zone: 1, durationSec: 60, note: 'Current data', sortOrder: 0 }],
-            athlete: { coachId: 3 },
           };
         },
       },
@@ -355,7 +290,6 @@ test('planned sessions share current planned fields instead of a stale coach bas
             title: 'Current adjusted version',
             summary: 'Current summary',
             blocks: [{ kind: 'work', zone: 4, durationSec: 900, sortOrder: 0 }],
-            athlete: { coachId: 3 },
           };
         },
       },
@@ -418,7 +352,6 @@ test('recipient copy commands sanitize ownership and delegate only after explici
     blocks: [{ kind: 'work', zone: 3, durationSec: 600, sortOrder: 0 }],
   }));
   let athleteInput: Record<string, unknown> | undefined;
-  let coachInput: Record<string, unknown> | undefined;
   const db = {
     shareLink: {
       async findUnique() {
@@ -432,12 +365,6 @@ test('recipient copy commands sanitize ownership and delegate only after explici
       async saveSession(_ownerId: number, input: Record<string, unknown>) {
         athleteInput = input;
         return { ok: true, sessionIds: [31] };
-      },
-    } as never,
-    workoutLibraryPersistence: {
-      async saveForOwner(_owner: string, _ownerId: number, input: Record<string, unknown>) {
-        coachInput = input;
-        return { ok: true, sessionId: 32 };
       },
     } as never,
   });
@@ -458,9 +385,7 @@ test('recipient copy commands sanitize ownership and delegate only after explici
     blocks: [{ kind: 'work', zone: 3, durationSec: 900, sortOrder: 0 }],
   };
 
-  assert.deepEqual(await service.savePlannerCopy(50, 'ATHLETE', token, draft), { ok: true, sessionIds: [31] });
-  assert.deepEqual(await service.savePlannerCopy(51, 'COACH', token, draft), { ok: true, sessionIds: [32] });
+  assert.deepEqual(await service.savePlannerCopy(50, token, draft), { ok: true, sessionIds: [31] });
   assert.equal((athleteInput?.templateId ?? null), null);
-  assert.equal((athleteInput?.coachOwnerId ?? null), null);
-  assert.equal((coachInput?.athleteId ?? null), null);
+  assert.equal(Object.hasOwn(athleteInput ?? {}, "coachOwnerId"), false);
 });

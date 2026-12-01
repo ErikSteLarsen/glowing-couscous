@@ -54,10 +54,6 @@ test('JSON object reader turns malformed and non-object bodies into a failed res
 test('protected API routes declare a role guard', async () => {
   const protectedRoutes = [
     'app/api/account/profile/route.ts',
-    'app/api/coaches/route.ts',
-    'app/api/athlete/calendar/route.ts',
-    'app/api/athlete/coach-requests/route.ts',
-    'app/api/athlete/planner/sessions/route.ts',
     'app/api/athlete/planner/assignments/route.ts',
     'app/api/athlete/planner/sessions/[sessionId]/route.ts',
     'app/api/athlete/planner/sessions/[sessionId]/schedule/route.ts',
@@ -65,40 +61,21 @@ test('protected API routes declare a role guard', async () => {
     'app/api/athlete/templates/route.ts',
     'app/api/athlete/templates/[templateId]/route.ts',
     'app/api/athlete/templates/[templateId]/duplicate/route.ts',
-    'app/api/coach/assignments/route.ts',
-    'app/api/coach/planner/library-sessions/route.ts',
-    'app/api/coach/planner/library-sessions/[sessionId]/route.ts',
-    'app/api/coach/planner/sessions/route.ts',
-    'app/api/coach/planner/sessions/[sessionId]/route.ts',
-    'app/api/coach/planner/training-plans/route.ts',
-    'app/api/coach/planner/training-plans/[planId]/route.ts',
-    'app/api/coach/planner/training-plans/[planId]/sessions/route.ts',
-    'app/api/coach/planner/training-plans/[planId]/sessions/[sessionId]/route.ts',
-    'app/api/coach/requests/route.ts',
-    'app/api/coach/requests/[requestId]/route.ts',
-    'app/api/coach/sessions/[sessionId]/route.ts',
   ];
 
   for (const routePath of protectedRoutes) {
     const source = await readRoute(routePath);
-    assert.match(source, /require(?:Coach|Athlete|SignedInUser)/, routePath);
+    assert.match(source, /require(?:Athlete|SignedInUser)/, routePath);
   }
 });
 
 test('dynamic API routes use strict positive-integer parsing', async () => {
   const dynamicRoutes = [
     ['app/api/athlete/sessions/[sessionId]/completion/route.ts', 2],
-    ['app/api/athlete/planner/sessions/[sessionId]/route.ts', 3],
+    ['app/api/athlete/planner/sessions/[sessionId]/route.ts', 2],
     ['app/api/athlete/planner/sessions/[sessionId]/schedule/route.ts', 2],
     ['app/api/athlete/templates/[templateId]/route.ts', 3],
     ['app/api/athlete/templates/[templateId]/duplicate/route.ts', 2],
-    ['app/api/coach/planner/library-sessions/[sessionId]/route.ts', 3],
-    ['app/api/coach/planner/sessions/[sessionId]/route.ts', 3],
-    ['app/api/coach/planner/training-plans/[planId]/route.ts', 3],
-    ['app/api/coach/planner/training-plans/[planId]/sessions/route.ts', 2],
-    ['app/api/coach/planner/training-plans/[planId]/sessions/[sessionId]/route.ts', 5],
-    ['app/api/coach/requests/[requestId]/route.ts', 2],
-    ['app/api/coach/sessions/[sessionId]/route.ts', 3],
   ] as const;
 
   for (const [routePath, expectedParserUses] of dynamicRoutes) {

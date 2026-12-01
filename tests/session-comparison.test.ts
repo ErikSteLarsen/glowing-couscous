@@ -18,9 +18,8 @@ function createDrafts() {
       id: 40,
       athleteId: 7,
       scheduledDate: '2026-08-24',
-      title: 'Coach baseline',
+      title: 'Planned baseline',
       summary: 'Original plan',
-      coachNotes: 'Stay smooth.',
     }),
     { kind: 'work', zone: 3, durationSec: 900, note: 'Original work' },
   );
@@ -42,7 +41,7 @@ function createDb(actualSnapshotJson: string | null) {
           athleteId: 7,
           coachBaselineJson: serializeSessionSnapshot(baseline),
           activity: actualSnapshotJson ? { actualSnapshotJson } : null,
-          athlete: { coachId: 2 },
+          athlete: null,
         };
       },
     },
@@ -50,27 +49,25 @@ function createDb(actualSnapshotJson: string | null) {
   return { db, baseline };
 }
 
-test('comparison exposes separate baseline and actual drafts for an authorized athlete or coach', async () => {
+test('comparison exposes separate baseline and actual drafts for the athlete', async () => {
   const { actual } = createDrafts();
   const { db } = createDb(serializeSessionSnapshot(actual));
   const service = createSessionComparisonService({ db: db as never });
 
-  const athlete = await service.loadComparison({ role: 'ATHLETE', userId: 7 }, 40);
-  const coach = await service.loadComparison({ role: 'COACH', userId: 2 }, 40);
+  const athlete = await service.loadComparison(7, 40);
 
   assert.equal(athlete.ok, true);
-  assert.equal(athlete.baseline?.title, 'Coach baseline');
+  assert.equal(athlete.baseline?.title, 'Planned baseline');
   assert.equal(athlete.actual?.athleteNotes, 'Stopped early.');
+  assert.equal(athlete.actual?.blocks[0]?.skipped, true);
   assert.equal(athlete.hasDifference, true);
-  assert.equal(coach.ok, true);
-  assert.equal(coach.actual?.blocks[0]?.skipped, true);
 });
 
 test('comparison hides equal actuals, supports missing baselines, and rejects unrelated users', async () => {
   const { baseline } = createDrafts();
   const equalDb = createDb(serializeSessionSnapshot({ ...baseline, mode: 'actual' }));
   const equalService = createSessionComparisonService({ db: equalDb.db as never });
-  const equal = await equalService.loadComparison({ role: 'ATHLETE', userId: 7 }, 40);
+  const equal = await equalService.loadComparison(7, 40);
   assert.equal(equal.ok, true);
   assert.equal(equal.actual, null);
   assert.equal(equal.hasDifference, false);
@@ -83,23 +80,18 @@ test('comparison hides equal actuals, supports missing baselines, and rejects un
           athleteId: 7,
           coachBaselineJson: null,
           activity: { actualSnapshotJson: serializeSessionSnapshot({ ...baseline, mode: 'actual' }) },
-          athlete: { coachId: 2 },
+          athlete: null,
         };
       },
     },
   };
-  const missing = await createSessionComparisonService({ db: missingBaselineDb as never }).loadComparison({ role: 'ATHLETE', userId: 7 }, 40);
+  const missing = await createSessionComparisonService({ db: missingBaselineDb as never }).loadComparison(7, 40);
   assert.equal(missing.ok, true);
   if (!missing.ok) return;
   assert.equal(missing.baseline, null);
   assert.ok(missing.actual);
 
-  assert.deepEqual(await equalService.loadComparison({ role: 'ATHLETE', userId: 8 }, 40), {
-    ok: false,
-    status: 404,
-    error: 'Workout not found.',
-  });
-  assert.deepEqual(await equalService.loadComparison({ role: 'COACH', userId: 99 }, 40), {
+  assert.deepEqual(await equalService.loadComparison(8, 40), {
     ok: false,
     status: 404,
     error: 'Workout not found.',
@@ -116,39 +108,33 @@ test('summary-only activity comparison does not expose a structured actual draft
           athleteId: 7,
           coachBaselineJson: serializeSessionSnapshot(actual),
           activity: { actualSnapshotJson: null, metricsSource: 'manual-paired' },
-          athlete: { coachId: 2 },
+          athlete: null,
         };
       },
     },
   };
-  assert.deepEqual(await createSessionComparisonService({ db: summaryDb as never }).loadComparison({ role: 'ATHLETE', userId: 7 }, 40), {
+  assert.deepEqual(await createSessionComparisonService({ db: summaryDb as never }).loadComparison(7, 40), {
     ok: false,
     status: 404,
     error: 'There’s nothing to compare for an activity that only has totals.',
   });
 });
 
-test('comparison routes and history outcomes preserve both role adapters and comparison access', async () => {
+test('the comparison route and history outcomes keep comparison access', async () => {
   const athleteRoute = await readFile(path.join(process.cwd(), 'app/api/athlete/sessions/[sessionId]/comparison/route.ts'), 'utf8');
-  const coachRoute = await readFile(path.join(process.cwd(), 'app/api/coach/sessions/[sessionId]/comparison/route.ts'), 'utf8');
   const dialog = await readFile(path.join(process.cwd(), 'components/SessionComparisonDialog.tsx'), 'utf8');
   const athleteDetail = await readFile(path.join(process.cwd(), 'app/(app)/athlete/session/[sessionId]/SessionDetailClient.tsx'), 'utf8');
   const activityPage = await readFile(path.join(process.cwd(), 'app/(app)/athlete/activity/page.tsx'), 'utf8');
-  const coachDetail = await readFile(path.join(process.cwd(), 'app/(app)/coach/athletes/[athleteId]/page.tsx'), 'utf8');
 
   assert.match(athleteRoute, /requireAthlete/);
   assert.match(athleteRoute, /loadComparison/);
-  assert.match(coachRoute, /requireCoach/);
-  assert.match(coachRoute, /loadComparison/);
-  assert.match(dialog, /Coach’s plan/);
-  assert.match(dialog, /Athlete’s result/);
-  assert.match(dialog, /perspective === 'coach'/);
-  assert.match(dialog, /'Plan'/);
+  assert.doesNotMatch(dialog, /coach/i);
+  assert.match(dialog, /`\/api\/athlete\/sessions\/\$\{sessionId\}\/comparison`/);
+  assert.match(dialog, /aria-label="Show plan or result"/);
   assert.match(dialog, /<dialog/);
   assert.match(dialog, /showModal\(\)/);
   assert.match(dialog, /Loading comparison/);
   assert.match(dialog, /Close comparison/);
   assert.match(athleteDetail, /SessionComparisonDialog/);
   assert.match(activityPage, /`\/athlete\/session\/\$\{activity\.sessionId\}\?from=activity`/);
-  assert.match(coachDetail, /SessionComparisonDialog/);
 });

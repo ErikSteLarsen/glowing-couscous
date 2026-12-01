@@ -250,14 +250,14 @@ test('customized workouts preserve validated lineage through edits, placement an
     const planner = createAthletePlannerService({ db });
     const shares = createShareLinkService({ db, workoutLibraryPersistence: library, athletePlannerPersistence: planner });
     const forged = { catalogWorkoutSlug: 'does-not-exist', catalogPlanSlug: 'triathlon-build', catalogPlanVersion: 99 };
-    const invalid = await library.saveForOwner('athlete', owner.id, { ...savedWorkoutDraft, ...forged });
+    const invalid = await library.saveForOwner(owner.id, { ...savedWorkoutDraft, ...forged });
     assert.ok(invalid.ok);
     assert.deepEqual(catalogLineageOf(await db.session.findUniqueOrThrow({ where: { id: invalid.sessionId } })), {
       catalogWorkoutSlug: null, catalogPlanSlug: null, catalogPlanVersion: null,
     });
-    const saved = await library.saveForOwner('athlete', owner.id, { ...savedWorkoutDraft, ...forged, catalogWorkoutSlug: 'long-ride' });
+    const saved = await library.saveForOwner(owner.id, { ...savedWorkoutDraft, ...forged, catalogWorkoutSlug: 'long-ride' });
     assert.ok(saved.ok);
-    assert.ok((await library.saveForOwner('athlete', owner.id, {
+    assert.ok((await library.saveForOwner(owner.id, {
       ...savedWorkoutDraft, title: 'My revised ride', ...forged, catalogWorkoutSlug: 'easy-ride',
     }, saved.sessionId)).ok);
     const workout = await db.session.findUniqueOrThrow({ where: { id: saved.sessionId } });
@@ -276,12 +276,12 @@ test('customized workouts preserve validated lineage through edits, placement an
     const preview = await shares.loadPreview(token);
     assert.ok(preview);
     assert.equal('catalogLineage' in preview, false);
-    const shared = await shares.savePlannerCopy(recipient.id, 'ATHLETE', token, { scheduledDate: week[2], ...forged });
+    const shared = await shares.savePlannerCopy(recipient.id, token, { scheduledDate: week[2], ...forged });
     assert.ok(shared.ok);
     assert.deepEqual(catalogLineageOf(await db.session.findUniqueOrThrow({ where: { id: shared.sessionIds[0] } })), catalogLineageOf(workout));
 
     await db.shareLink.update({ where: { tokenHash: hashShareToken(token) }, data: { snapshotJson: JSON.stringify(preview) } });
-    const legacyShare = await shares.savePlannerCopy(recipient.id, 'ATHLETE', token, { scheduledDate: week[3] });
+    const legacyShare = await shares.savePlannerCopy(recipient.id, token, { scheduledDate: week[3] });
     assert.ok(legacyShare.ok);
     assert.deepEqual(catalogLineageOf(await db.session.findUniqueOrThrow({ where: { id: legacyShare.sessionIds[0] } })), catalogLineageOf(workout));
   });
@@ -318,7 +318,7 @@ test('personal plan copies snapshot public and saved workouts, and keep catalog 
     assert.equal(routine.entries[0].blocks.reduce((sum, block) => sum + block.durationSec, 0), 75 * 60);
     assert.equal(await db.session.count(), 0);
 
-    const saved = await library.saveForOwner('athlete', owner.id, { ...savedWorkoutDraft, catalogWorkoutSlug: 'long-ride' });
+    const saved = await library.saveForOwner(owner.id, { ...savedWorkoutDraft, catalogWorkoutSlug: 'long-ride' });
     assert.ok(saved.ok);
     assert.equal((await templates.saveForOwner(owner.id, {
       name: 'Edited copy', catalogPlanSlug: 'triathlon-build', catalogPlanVersion: 2,

@@ -17,19 +17,9 @@ const MAX_PASSWORD_ATTEMPTS = 5;
 const GOOGLE_PROOF_LIFETIME_MS = 5 * 60_000;
 const MAX_TRANSACTION_RETRIES = 3;
 
-function authoredSessionScope(userId: number): Prisma.SessionWhereInput {
-  return {
-    OR: [
-      { coachOwnerId: userId },
-      { assignedById: userId },
-      { trainingPlan: { is: { coachOwnerId: userId } } },
-    ],
-  };
-}
-
 async function retainSharedLinks(tx: Prisma.TransactionClient, userId: number) {
   const links = await tx.shareLink.findMany({
-    where: { OR: [accountShareScope(userId), { session: { is: authoredSessionScope(userId) } }] },
+    where: accountShareScope(userId),
   });
   for (const link of links) {
     await tx.shareLink.update({
@@ -44,25 +34,23 @@ async function retainSharedLinks(tx: Prisma.TransactionClient, userId: number) {
   }
 }
 
-async function detachRecipientSessions(tx: Prisma.TransactionClient, userId: number) {
-  // Coach-owned assignments belong to their recipients. Prevent cascades from erasing history.
-  const recipients = await tx.session.findMany({
-    where: { athleteId: { not: userId }, ...authoredSessionScope(userId) },
-    include: {
-      trainingPlan: { select: { coachOwnerId: true } },
+async function redactRetainedAssignments(tx: Prisma.TransactionClient, userId: number) {
+  const sessions = await tx.session.findMany({
+    where: { retainedAuthors: { some: { userId } } },
+    select: {
+      id: true,
+      sport: true,
+      coachBaselineJson: true,
       activity: { select: { id: true, actualSnapshotJson: true } },
+      shareLinks: { select: { id: true, snapshotJson: true } },
     },
   });
-  for (const session of recipients) {
+  for (const session of sessions) {
     await tx.session.update({
       where: { id: session.id },
       data: {
-        coachOwnerId: session.coachOwnerId === userId ? null : session.coachOwnerId,
-        assignedById: session.assignedById === userId ? null : session.assignedById,
-        trainingPlanId: session.trainingPlan?.coachOwnerId === userId ? null : session.trainingPlanId,
         title: 'Workout',
         summary: null,
-        coachNotes: null,
         timeLabel: null,
         sport: safeRetainedSport(session.sport),
         coachBaselineJson: anonymizeAssignedSnapshot(session.coachBaselineJson, false),
@@ -73,6 +61,12 @@ async function detachRecipientSessions(tx: Prisma.TransactionClient, userId: num
       await tx.activity.update({
         where: { id: session.activity.id },
         data: { actualSnapshotJson: anonymizeAssignedSnapshot(session.activity.actualSnapshotJson, true) },
+      });
+    }
+    for (const link of session.shareLinks) {
+      await tx.shareLink.update({
+        where: { id: link.id },
+        data: { snapshotJson: anonymizeSharedWorkout(link.snapshotJson) },
       });
     }
   }
@@ -152,7 +146,7 @@ export function createAccountDeletionService({
       }
 
       await retainSharedLinks(tx, userId);
-      await detachRecipientSessions(tx, userId);
+      await redactRetainedAssignments(tx, userId);
       if (user.stravaConnection) {
         await tx.stravaWebhookEvent.deleteMany({ where: { ownerAthleteId: user.stravaConnection.athleteId } });
       }

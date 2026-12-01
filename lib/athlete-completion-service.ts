@@ -33,7 +33,6 @@ type OutcomeSession = {
   sport: string;
   title: string;
   summary: string | null;
-  coachNotes: string | null;
   athleteNotes: string | null;
   sportMetricsJson: string | null;
   rpe: number | null;
@@ -64,7 +63,6 @@ type OutcomeSession = {
     notes: string | null;
     metricsSource: string;
   } | null;
-  athlete: { coachId: number | null } | null;
 };
 
 type CompletionTransaction = {
@@ -111,7 +109,6 @@ function claimValidatedSession(tx: CompletionTransaction, session: OutcomeSessio
 /** `localDay` is the athlete's day, for a started workout that gets its date from this result. */
 /** `via: 'live'` when the athlete finished it in the guided player, so it counts as recorded here. */
 export type CompletionInput = { notes?: string; localDay?: string; via?: 'live' };
-export type ActualActor = { role: 'ATHLETE' | 'COACH'; userId: number };
 
 export type CompletionResult =
   | { ok: true; sessionId: number; isDone: boolean; notes: string; completedAt: Date | null }
@@ -137,20 +134,13 @@ export function createAthleteCompletionService({
       include: {
         blocks: { orderBy: { sortOrder: 'asc' } },
         activity: true,
-        athlete: { select: { coachId: true } },
       },
     });
     return session && session.athleteId === athleteId ? session : null;
   }
 
-  function canEditActual(actor: ActualActor, session: OutcomeSession) {
-    return actor.role === 'ATHLETE'
-      ? session.athleteId === actor.userId
-      : session.athlete?.coachId === actor.userId;
-  }
-
   async function saveActualForSession(
-    actor: ActualActor,
+    athleteId: number,
     session: OutcomeSession,
     draft: SessionEditorDraft,
     recordedWith?: 'live',
@@ -160,7 +150,7 @@ export function createAthleteCompletionService({
     }
     const validationError = validateSessionSnapshotDraft(draft);
     if (validationError) return { ok: false, status: 400, error: validationError };
-    if (!canEditActual(actor, session)) {
+    if (session.athleteId !== athleteId) {
       return { ok: false, status: 404, error: 'Workout not found.' };
     }
     if (session.status === SKIPPED_SESSION_STATUS) {
@@ -196,7 +186,6 @@ export function createAthleteCompletionService({
           sport: serialized.sport,
           title: serialized.title,
           summary: serialized.summary,
-          coachNotes: actor.role === 'COACH' ? serialized.coachNotes : session.coachNotes,
           athleteNotes: serialized.athleteNotes,
           sportMetricsJson: JSON.stringify(serialized.sportMetrics),
           rpe: serialized.rpe,
@@ -224,7 +213,7 @@ export function createAthleteCompletionService({
         },
         create: {
           sessionId: session.id,
-          athleteId: session.athleteId ?? actor.userId,
+          athleteId,
           completedAt,
           durationSec: metrics.durationSec,
           tss: metrics.tss,
@@ -246,21 +235,12 @@ export function createAthleteCompletionService({
   }
 
   return {
-    async saveActualOutcome(actor: ActualActor, sessionId: number, input: unknown): Promise<ActualOutcomeResult> {
+    async saveActualOutcome(athleteId: number, sessionId: number, input: unknown): Promise<ActualOutcomeResult> {
       const parsed = sessionEditorInput.safeParse(input);
       if (!parsed.success) return { ok: false, status: 400, error: 'Some details are missing or wrong. Check them and try again.' };
-      const session = await db.session.findUnique({
-        where: { id: sessionId },
-        include: {
-          blocks: { orderBy: { sortOrder: 'asc' } },
-          activity: true,
-          athlete: { select: { coachId: true } },
-        },
-      });
-      if (!session || !canEditActual(actor, session)) {
-        return { ok: false, status: 404, error: 'Workout not found.' };
-      }
-      return saveActualForSession(actor, session, parsed.data);
+      const session = await loadSessionForAthlete(athleteId, sessionId);
+      if (!session) return { ok: false, status: 404, error: 'Workout not found.' };
+      return saveActualForSession(athleteId, session, parsed.data);
     },
 
     async completeSession(athleteId: number, sessionId: number, input: CompletionInput): Promise<CompletionResult> {
@@ -297,7 +277,7 @@ export function createAthleteCompletionService({
         athleteNotes: retainedNotes,
         blocks: session.blocks,
       });
-      const result = await saveActualForSession({ role: 'ATHLETE', userId: athleteId }, session, draft, input.via);
+      const result = await saveActualForSession(athleteId, session, draft, input.via);
       if (!result.ok) return { ok: false, status: result.status, error: result.error };
       return { ok: true, sessionId: result.sessionId, isDone: true, notes: retainedNotes ?? '', completedAt: result.completedAt };
     },

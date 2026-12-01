@@ -204,7 +204,7 @@ export function nudgeDuration(durationSec: number, direction: -1 | 1, large = fa
 }
 
 /** A new step's target: cycling gets %FTP so it draws on the power profile; other sports start on the zone alone. */
-export function defaultStepTarget(sport: string, zone: TempoZone, profile: PerformanceProfile | null): WorkoutTarget | null {
+function defaultStepTarget(sport: string, zone: TempoZone, profile: PerformanceProfile | null): WorkoutTarget | null {
   return sport === 'BIKING' ? presetTarget(sport, zone, profile, 'power', 'relative', 'ftp') : null;
 }
 

@@ -1,5 +1,5 @@
 import type { BackTarget } from './app-navigation.ts';
-import { EMPTY_CATALOG_QUERY, isCatalogSport, parseCatalogQuery, serializeCatalogQuery, toWorkoutSport, type CatalogQuery } from './workout-catalog/query.ts';
+import { EMPTY_CATALOG_QUERY, isCatalogSport, serializeCatalogQuery, toWorkoutSport, type CatalogQuery } from './workout-catalog/query.ts';
 import type { CatalogSport } from './workout-catalog/types.ts';
 
 export type WorkoutTab = 'mine' | 'library';
@@ -24,10 +24,6 @@ export function backToLibrarySport(back: BackTarget, sport: string): BackTarget 
   return back.href === publicLibraryHref() && isCatalogSport(sport)
     ? { ...back, href: publicLibraryHref({ ...EMPTY_CATALOG_QUERY, sport }) }
     : back;
-}
-
-export function legacyLibraryRedirectHref(params: Record<string, string | string[] | undefined>) {
-  return publicLibraryHref(parseCatalogQuery(params));
 }
 
 /** Keeps the sport in the URL, so closing the editor returns to the list the workout came from. */

@@ -68,7 +68,6 @@ function buildDraft(input: GuidedWorkoutInput, profile: PerformanceProfile | nul
     title,
     summary,
     scheduledDate: null,
-    planWeekday: null,
     source: 'athlete-library',
     blocks: blocks.filter((block) => block.seconds > 0).map((block) => createSessionEditorBlock({
       kind: block.kind,

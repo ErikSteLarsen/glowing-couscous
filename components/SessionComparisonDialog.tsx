@@ -23,14 +23,10 @@ type ComparisonData = {
 
 export function SessionComparisonDialog({
   sessionId,
-  endpoint,
   label = 'Compare plan and result',
-  perspective = 'personal',
 }: {
   sessionId: number;
-  endpoint: string;
   label?: string;
-  perspective?: 'personal' | 'coach';
 }) {
   const [isOpen, setIsOpen] = useState(false);
   const [data, setData] = useState<ComparisonData | null>(null);
@@ -44,7 +40,7 @@ export function SessionComparisonDialog({
   useEffect(() => {
     if (!isOpen) return;
     let active = true;
-    fetch(endpoint)
+    fetch(`/api/athlete/sessions/${sessionId}/comparison`)
       .then(async (response) => {
         const payload = (await response.json().catch(() => ({}))) as ComparisonData & { error?: string };
         if (!response.ok) throw new Error(payload.error ?? 'Could not load the comparison. Try again.');
@@ -65,7 +61,7 @@ export function SessionComparisonDialog({
     return () => {
       active = false;
     };
-  }, [endpoint, isOpen]);
+  }, [sessionId, isOpen]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -158,13 +154,13 @@ export function SessionComparisonDialog({
                       value="baseline"
                       className={getSegmentedChoiceClassName(selectedVersion === 'baseline', 'compact')}
                     >
-                      {perspective === 'coach' ? 'Coach’s plan' : 'Plan'}
+                      Plan
                     </SegmentedControlItem>
                     <SegmentedControlItem
                       value="actual"
                       className={getSegmentedChoiceClassName(selectedVersion === 'actual', 'compact')}
                     >
-                      {perspective === 'coach' ? 'Athlete’s result' : 'Result'}
+                      Result
                     </SegmentedControlItem>
                   </SegmentedControl>
                 ) : (
@@ -203,10 +199,9 @@ function SnapshotView({ draft, ftpWatts }: { draft: SessionEditorDraft; ftpWatts
         ftpWatts={ftpWatts ?? null}
         label={`${draft.title} workout profile`}
       />
-      {draft.coachNotes || draft.athleteNotes ? (
+      {draft.athleteNotes ? (
         <div className="grid gap-3 sm:grid-cols-2">
-          {draft.coachNotes ? <p className="rounded-[3px] bg-[var(--brand-tint)] px-3 py-2 text-sm text-[var(--text)]"><strong>Coach note:</strong> {draft.coachNotes}</p> : null}
-          {draft.athleteNotes ? <p className="rounded-[3px] bg-[var(--brand-tint)] px-3 py-2 text-sm text-[var(--text)]"><strong>Athlete note:</strong> {draft.athleteNotes}</p> : null}
+          <p className="rounded-[3px] bg-[var(--brand-tint)] px-3 py-2 text-sm text-[var(--text)]"><strong>Athlete note:</strong> {draft.athleteNotes}</p>
         </div>
       ) : null}
       <div className="space-y-2">

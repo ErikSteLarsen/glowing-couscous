@@ -21,13 +21,13 @@ function linePath(values: number[], x: (index: number) => number, y: (value: num
   return path;
 }
 
-function LegendValue({ color, label, value, dashed = false }: { color: string; label: string; value: string; dashed?: boolean }) {
+function LegendValue({ color, label, value }: { color: string; label: string; value: string }) {
   return (
     <span className="inline-flex items-baseline gap-2">
       <span
         aria-hidden="true"
         className="inline-block h-0.5 w-3.5 translate-y-[-3px] rounded-full"
-        style={dashed ? { backgroundImage: `linear-gradient(90deg, ${color} 60%, transparent 0)`, backgroundSize: '5px 2px' } : { background: color }}
+        style={{ background: color }}
       />
       <span className="text-[var(--text-muted)]">{label}</span>
       <span className="data text-[var(--text)]">{value}</span>

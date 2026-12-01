@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { homeActivityLoadAvailable, homeActivityReadout, homeLoadBarPercent, homeLoadLabel, summarizeHomeActivities, type HomeActivity } from '../lib/home-summary.ts';
+import { homeActivityLoadAvailable, homeActivityReadout, summarizeHomeActivities, type HomeActivity } from '../lib/home-summary.ts';
 import { createAthleteService } from '../lib/athlete-service.ts';
 
 function outcome(overrides: Partial<HomeActivity> = {}): HomeActivity {
@@ -11,7 +11,6 @@ test('completed totals use saved durations, count a matched outcome once and inc
   const matched = outcome();
   const standalone = outcome({ id: 2, sessionId: 12, durationSec: 1800, tss: 0, metricsSource: 'strava-import' });
   assert.deepEqual(summarizeHomeActivities([matched, matched, standalone]), { count: 2, durationSec: 4500, tss: 35, loadUnavailableCount: 1 });
-  assert.equal(homeLoadLabel(summarizeHomeActivities([matched, standalone])), '35 estimated TSS, some TSS missing');
 });
 
 test('unknown import load is not a measured zero; rounded calibrated and manual zero remain valid', () => {
@@ -26,14 +25,11 @@ test('unknown import load is not a measured zero; rounded calibrated and manual 
   assert.equal(summarizeHomeActivities([outcome({ tss: 0 })]).tss, 0);
   const missing = summarizeHomeActivities([outcome({ tss: 0, metricsSource: 'file-import' })]);
   assert.equal(missing.tss, null);
-  assert.equal(homeLoadLabel(missing), 'No TSS');
   assert.deepEqual(summarizeHomeActivities([]), { count: 0, durationSec: 0, tss: 0, loadUnavailableCount: 0 });
 });
 
-test('recent loads scale proportionally without clipping and preserve activity identity on the same date', () => {
-  const points = [homeActivityReadout(outcome({ tss: 100 })), homeActivityReadout(outcome({ id: 2, tss: 200 })), homeActivityReadout(outcome({ id: 3, tss: 0, metricsSource: 'strava-import' }))];
-  assert.deepEqual(points.map((point) => homeLoadBarPercent(point, points)), [50, 100, 0]);
-  assert.equal(homeLoadBarPercent(homeActivityReadout(outcome({ tss: 0 })), []), 0);
+test('recent activity readouts keep imported titles, sources and identity', () => {
+  assert.equal(homeActivityReadout(outcome({ id: 3, tss: 0, metricsSource: 'strava-import' })).loadAvailable, false);
   const imported = homeActivityReadout(outcome({ importTitle: 'Recorded morning run', metricsSource: 'strava-import' }));
   assert.equal(imported.title, 'Recorded morning run');
   assert.equal(imported.sourceLabel, 'Strava');
@@ -58,7 +54,7 @@ test('Home independently queries week outcomes and keeps scheduled structure sep
     user: { async findUnique(args: { where: { id: number }; select: { activities: { take: number } } }) {
       assert.equal(args.where.id, 7);
       assert.equal(args.select.activities.take, 4);
-      return { id: 7, name: 'Runner', coach: null, prefsJson: null, sessions, activities: [crossWeek, standalone, matched] };
+      return { id: 7, name: 'Runner', prefsJson: null, sessions, activities: [crossWeek, standalone, matched] };
     } },
     activity: { async findMany(args: { where: { athleteId: number; completedAt: { gte: Date; lte: Date } } }) {
       weekQueries += 1;

@@ -169,7 +169,6 @@ export function SessionDetailClient({
         <div className="flex flex-wrap gap-3 max-md:[&>button]:min-h-11">
           <SessionComparisonDialog
             sessionId={sessionId}
-            endpoint={`/api/athlete/sessions/${sessionId}/comparison`}
             label={unplanned ? 'Compare workout and result' : undefined}
           />
           {isRecorded ? null : (
@@ -268,7 +267,6 @@ export function SessionDetailClient({
             {isDone ? null : (
               <SessionComparisonDialog
                 sessionId={sessionId}
-                endpoint={`/api/athlete/sessions/${sessionId}/comparison`}
               />
             )}
           </div>

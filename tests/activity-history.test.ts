@@ -2,9 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createAthleteService } from '../lib/athlete-service.ts';
 import { createAthleteManualActivityService } from '../lib/athlete-manual-activity-service.ts';
-import { createAthletePlannerService } from '../lib/athlete-planner-service.ts';
 import { createTrainingLoadService } from '../lib/training-load-service.ts';
-import { createCoachService } from '../lib/coach-service.ts';
 import { getActivityHref, parseActivityFilters } from '../lib/activity-navigation.ts';
 import { describeActivitySource } from '../lib/activity-source.ts';
 import { disposableDatabaseSkip, withDisposableDatabase } from './disposable-postgres.ts';
@@ -41,7 +39,7 @@ test('activity history pages and filtered totals retain outcomes and athlete iso
   await withDisposableDatabase(async (db) => {
     const athlete = await db.user.create({ data: { email: 'history@example.test', role: 'ATHLETE' } });
     const other = await db.user.create({ data: { email: 'foreign@example.test', role: 'ATHLETE' } });
-    const coach = await db.user.create({ data: { email: 'coach@example.test', role: 'COACH' } });
+    const roleless = await db.user.create({ data: { email: 'roleless@example.test', role: null } });
     for (let index = 0; index < 27; index++) {
       const running = index % 2 === 0;
       const owner = index === 26 ? other.id : athlete.id;
@@ -101,7 +99,7 @@ test('activity history pages and filtered totals retain outcomes and athlete iso
       assert.ok(stale);
       assert.equal(stale.page, 3);
       assert.equal(stale.activities.length, 2);
-      assert.equal(await service.loadActivityFeed(coach.id), null);
+      assert.equal(await service.loadActivityFeed(roleless.id), null);
       assert.equal(await service.loadActivityFeed(9999), null);
     });
 
@@ -155,8 +153,6 @@ test('activity history pages and filtered totals retain outcomes and athlete iso
       assert.equal(session.status, 'completed');
       assert.equal(session.source, 'athlete-manual');
       assert.equal(session.date?.toISOString().slice(0, 10), '2026-11-07');
-      assert.equal(session.coachOwnerId, null);
-      assert.equal(session.assignedById, null);
       assert.equal(session.coachBaselineJson, null);
       assert.deepEqual(session.blocks, []);
       assert.equal(session.activity?.durationSec, 2820);
@@ -186,13 +182,13 @@ test('activity history pages and filtered totals retain outcomes and athlete iso
       assert.equal(detail.session.plannedTss, 0);
       assert.equal(detail.session.compliance, 'unplanned');
 
-      const planner = createAthletePlannerService({ db });
-      const calendar = await planner.loadWorkspace(athlete.id, '2026-11-07');
-      const calendarEntry = calendar.days.flatMap((day) => day.sessions).find((item) => item.id === created.sessionId);
+      const calendar = await activityService.loadCalendarView(athlete.id, '2026-11-07');
+      const calendarDay = calendar?.days.find((day) => day.sessions.some((item) => item.id === created.sessionId));
+      const calendarEntry = calendarDay?.sessions.find((item) => item.id === created.sessionId);
       assert.ok(calendarEntry);
-      assert.equal(calendarEntry.scheduledDate, '2026-11-07');
-      assert.equal(calendarEntry.durationSec, 2820);
-      assert.equal(calendarEntry.tss, null);
+      assert.equal(calendarDay?.isoDate, '2026-11-07');
+      assert.equal(calendarEntry.actualDurationSec, 2820);
+      assert.equal(calendarEntry.actualTss, null);
 
       const training = await createTrainingLoadService({ db }).loadOverview(athlete.id, { now: new Date('2026-11-10T12:00:00Z') });
       const week = training.weeks.find((item) => item.weekStart === '2026-11-02');
@@ -201,14 +197,6 @@ test('activity history pages and filtered totals retain outcomes and athlete iso
       assert.equal(week.completed.tss, 0);
       assert.equal(week.completed.unknownLoadSessions, 1);
       assert.equal(training.sessions.find((item) => item.sessionId === created.sessionId)?.compliance, 'unplanned');
-
-      await db.user.update({ where: { id: athlete.id }, data: { coachId: coach.id } });
-      const coachDetail = await createCoachService({ db, now: () => new Date('2026-11-10T12:00:00Z') }).getAthleteDetail(coach.id, athlete.id);
-      assert.ok(coachDetail);
-      const coachActivity = coachDetail.recentSessions.find((item) => item.id === created.sessionId);
-      assert.ok(coachActivity);
-      assert.equal(coachActivity.tss, null);
-      assert.equal(coachActivity.metricsSource, 'manual-unplanned');
 
       const absentDistance = await manualService.create(athlete.id, {
         ...input,
@@ -239,8 +227,8 @@ test('activity history pages and filtered totals retain outcomes and athlete iso
         const result = await manualService.create(athlete.id, input);
         assert.equal(result.ok, false);
       }
-      const coachResult = await manualService.create(coach.id, { ...base, requestKey: 'd664e1b1-b269-48c9-8fe9-dc4143549ac4' });
-      assert.equal(coachResult.ok, false);
+      const rolelessResult = await manualService.create(roleless.id, { ...base, requestKey: 'd664e1b1-b269-48c9-8fe9-dc4143549ac4' });
+      assert.equal(rolelessResult.ok, false);
       assert.equal(await db.session.count({ where: { athleteId: athlete.id, title: 'Rejected' } }), 0);
     });
 
@@ -305,12 +293,13 @@ test('activity history pages and filtered totals retain outcomes and athlete iso
       assert.equal(detail.session.activityId, activity.id);
       assert.ok(detail.session.activityUpdatedAt);
 
-      const calendar = await createAthletePlannerService({ db }).loadWorkspace(athlete.id, '2026-11-08');
-      const calendarEntry = calendar.days.flatMap((day) => day.sessions).find((item) => item.id === created.sessionId);
+      const calendar = await activityService.loadCalendarView(athlete.id, '2026-11-08');
+      const calendarDay = calendar?.days.find((day) => day.sessions.some((item) => item.id === created.sessionId));
+      const calendarEntry = calendarDay?.sessions.find((item) => item.id === created.sessionId);
       assert.ok(calendarEntry);
-      assert.equal(calendarEntry.scheduledDate, '2026-11-08');
-      assert.equal(calendarEntry.durationSec, 3120);
-      assert.equal(calendarEntry.tss, null);
+      assert.equal(calendarDay?.isoDate, '2026-11-08');
+      assert.equal(calendarEntry.actualDurationSec, 3120);
+      assert.equal(calendarEntry.actualTss, null);
 
       const training = await createTrainingLoadService({ db }).loadOverview(athlete.id, { now: new Date('2026-11-10T12:00:00Z') });
       const correctedLoad = training.sessions.find((item) => item.sessionId === created.sessionId);
@@ -382,13 +371,6 @@ test('activity history pages and filtered totals retain outcomes and athlete iso
       const training = await createTrainingLoadService({ db }).loadOverview(athlete.id, { now: new Date('2026-11-10T12:00:00Z') });
       assert.equal(training.sessions.find((item) => item.sessionId === planned.id)?.compliance, 'duration-only');
 
-      const coachAssigned = await db.session.create({ data: {
-        athleteId: athlete.id, coachOwnerId: coach.id, sport: 'RUNNING', title: 'Coach session', date: new Date('2026-11-08T09:00:00Z'), status: 'planned', source: 'coach',
-      } });
-      assert.equal((await manualService.candidates(athlete.id, 'RUNNING', '2026-11-08')).some((item) => item.id === coachAssigned.id), false);
-      const stale = await manualService.create(athlete.id, { ...input, title: 'Coach session attempt', requestKey: 'f8a291b9-5c3b-4f72-ab7d-321f9c373e22', pairingChoice: coachAssigned.id });
-      assert.deepEqual(stale, { ok: false, status: 409, error: 'That planned workout is no longer available. Choose another, or save this on its own.' });
-      assert.equal((await db.session.findUnique({ where: { id: coachAssigned.id } }))?.status, 'planned');
 
       const pairedActivity = await db.activity.findUnique({ where: { sessionId: planned.id } });
       assert.ok(pairedActivity);

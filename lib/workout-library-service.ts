@@ -10,22 +10,13 @@ import {
   validateSessionEditorDraft,
 } from './session-editor.ts';
 
-export type WorkoutLibraryOwner = 'coach' | 'athlete';
-
 type WorkoutLibraryDeps = {
   db?: typeof prisma;
 };
 
-function ownerWhere(owner: WorkoutLibraryOwner, ownerId: number) {
-  return owner === 'coach'
-    ? { coachOwnerId: ownerId, athleteId: null }
-    : { athleteId: ownerId, coachOwnerId: null };
-}
-
-function standaloneWhere(owner: WorkoutLibraryOwner, ownerId: number) {
+function standaloneWhere(ownerId: number) {
   return {
-    ...ownerWhere(owner, ownerId),
-    trainingPlanId: null,
+    athleteId: ownerId,
     planId: null,
     date: null,
   };
@@ -42,31 +33,27 @@ function normalizeWorkoutDraft(input: unknown) {
     return { draft, error: 'Saved workouts don’t have a date. Add the workout to your Calendar instead.' };
   }
 
-  if (draft.planWeekday !== null) {
-    return { draft, error: 'Saved workouts don’t have a day. Add the workout to your Calendar instead.' };
-  }
-
   return { draft, error: validateSessionEditorDraft(draft) };
 }
 
 export function createWorkoutLibraryService({ db = prisma }: WorkoutLibraryDeps = {}) {
   return {
-    async listForOwner(owner: WorkoutLibraryOwner, ownerId: number) {
+    async listForOwner(ownerId: number) {
       return db.session.findMany({
-        where: standaloneWhere(owner, ownerId),
+        where: standaloneWhere(ownerId),
         include: { blocks: { orderBy: { sortOrder: 'asc' } } },
         orderBy: [{ title: 'asc' }, { id: 'asc' }],
       });
     },
 
-    async getForOwner(owner: WorkoutLibraryOwner, ownerId: number, sessionId: number) {
+    async getForOwner(ownerId: number, sessionId: number) {
       return db.session.findFirst({
-        where: { id: sessionId, ...standaloneWhere(owner, ownerId) },
+        where: { id: sessionId, ...standaloneWhere(ownerId) },
         include: { blocks: { orderBy: { sortOrder: 'asc' } } },
       });
     },
 
-    async saveForOwner(owner: WorkoutLibraryOwner, ownerId: number, input: unknown, sessionId?: number, lineage?: CatalogLineage) {
+    async saveForOwner(ownerId: number, input: unknown, sessionId?: number, lineage?: CatalogLineage) {
       const safety = input && typeof input === 'object' ? input as { requestKey?: unknown; expectedUpdatedAt?: unknown; catalogWorkoutSlug?: unknown } : {};
       if (safety.requestKey !== undefined && (typeof safety.requestKey !== 'string' || !/^[a-zA-Z0-9-]{16,80}$/.test(safety.requestKey))) return { ok: false as const, error: 'Something went wrong. Reload the page and try again.', status: 400 };
       if (safety.expectedUpdatedAt !== undefined && (typeof safety.expectedUpdatedAt !== 'string' || !Number.isFinite(Date.parse(safety.expectedUpdatedAt)))) return { ok: false as const, error: 'Something went wrong. Reload the page and try again.', status: 400 };
@@ -79,7 +66,7 @@ export function createWorkoutLibraryService({ db = prisma }: WorkoutLibraryDeps 
       const serialized = serializeSessionEditorDraft(draft);
       const existing = sessionId
         ? await db.session.findFirst({
-            where: { id: sessionId, ...standaloneWhere(owner, ownerId) },
+            where: { id: sessionId, ...standaloneWhere(ownerId) },
             select: { id: true, updatedAt: true, activity: { select: { id: true } } },
           })
         : null;
@@ -94,35 +81,36 @@ export function createWorkoutLibraryService({ db = prisma }: WorkoutLibraryDeps 
       if (existing && typeof safety.expectedUpdatedAt === 'string' && existing.updatedAt.getTime() !== Date.parse(safety.expectedUpdatedAt)) return { ok: false as const, error: 'This workout was changed in another tab or window. Reload the page, or restore your changes as a new workout.', status: 409 };
 
       const data = {
-        ...ownerWhere(owner, ownerId),
-        trainingPlanId: null,
+        athleteId: ownerId,
         planId: null,
         date: null,
         timeLabel: null,
         templateId: null,
-        assignedById: null,
         sport: serialized.sport,
         title: serialized.title,
         summary: serialized.summary,
         sportMetricsJson: JSON.stringify(serialized.sportMetrics),
         status: 'planned',
-        source: owner === 'coach' ? 'coach-library' : 'athlete-library',
+        source: 'athlete-library',
         adjusted: false,
         blocks: { create: createSessionEditorBlockData(serialized.blocks) },
       };
 
       if (!sessionId) {
-        const catalogWorkout = owner === 'athlete' && typeof safety.catalogWorkoutSlug === 'string'
+        const catalogWorkout = typeof safety.catalogWorkoutSlug === 'string'
           ? findCatalogWorkout(workoutCatalog, safety.catalogWorkoutSlug)
           : null;
         const createData = { ...data, ...(lineage ?? (catalogWorkout ? { catalogWorkoutSlug: catalogWorkout.slug } : {})) };
         if (typeof safety.requestKey === 'string') {
-          const identity = { userId: ownerId, owner, requestKey: safety.requestKey };
-          const payloadHash = createHash('sha256').update(JSON.stringify(createData)).digest('hex');
+          const identity = { userId: ownerId, owner: 'athlete', requestKey: safety.requestKey };
+          // Preserve the fingerprint used by personal saves made before coach fields were removed.
+          const { athleteId, planId, date, timeLabel, templateId, ...workout } = createData;
+          const fingerprint = { athleteId, coachOwnerId: null, trainingPlanId: null, planId, date, timeLabel, templateId, assignedById: null, ...workout };
+          const payloadHash = createHash('sha256').update(JSON.stringify(fingerprint)).digest('hex');
           const replay = async () => {
             const prior = await db.workoutSaveRequest.findUnique({ where: { userId_owner_requestKey: identity } });
             if (!prior || prior.payloadHash !== payloadHash || prior.sessionId === null) return { ok: false as const, error: 'TempoBuilder couldn’t confirm your earlier save. Keep your changes and save again.', status: 409 };
-            const saved = await db.session.findFirst({ where: { id: prior.sessionId, ...standaloneWhere(owner, ownerId) }, select: { id: true, updatedAt: true } });
+            const saved = await db.session.findFirst({ where: { id: prior.sessionId, ...standaloneWhere(ownerId) }, select: { id: true, updatedAt: true } });
             return saved ? { ok: true as const, sessionId: saved.id, updatedAt: saved.updatedAt.toISOString() } : { ok: false as const, error: 'The workout you saved earlier was deleted.', status: 409 };
           };
           if (await db.workoutSaveRequest.findUnique({ where: { userId_owner_requestKey: identity } })) return replay();
@@ -145,7 +133,7 @@ export function createWorkoutLibraryService({ db = prisma }: WorkoutLibraryDeps 
       if (existing && typeof safety.expectedUpdatedAt === 'string') {
         return db.$transaction(async (tx) => {
           const updatedAt = new Date(Math.max(Date.now(), existing.updatedAt.getTime() + 1));
-          const claimed = await tx.session.updateMany({ where: { id: sessionId, ...standaloneWhere(owner, ownerId), updatedAt: existing.updatedAt, activity: { is: null } }, data: { updatedAt } });
+          const claimed = await tx.session.updateMany({ where: { id: sessionId, ...standaloneWhere(ownerId), updatedAt: existing.updatedAt, activity: { is: null } }, data: { updatedAt } });
           if (claimed.count !== 1) return { ok: false as const, error: 'This workout changed while you were saving. Keep your changes and reload the page.', status: 409 };
           await tx.block.deleteMany({ where: { sessionId } });
           await tx.session.update({ where: { id: sessionId }, data: { ...data, updatedAt } });
@@ -160,9 +148,9 @@ export function createWorkoutLibraryService({ db = prisma }: WorkoutLibraryDeps 
       return { ok: true as const, sessionId };
     },
 
-    async deleteForOwner(owner: WorkoutLibraryOwner, ownerId: number, sessionId: number) {
+    async deleteForOwner(ownerId: number, sessionId: number) {
       const existing = await db.session.findFirst({
-        where: { id: sessionId, ...standaloneWhere(owner, ownerId) },
+        where: { id: sessionId, ...standaloneWhere(ownerId) },
         select: { id: true, activity: { select: { id: true } } },
       });
 

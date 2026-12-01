@@ -19,7 +19,7 @@ async function loadWorkout(id: string) {
   const user = await getCurrentUser();
   if (!user || user.role !== 'ATHLETE') redirect('/login');
   const workoutId = parsePositiveInteger(id);
-  const workout = workoutId === null ? null : await workoutLibraryService.getForOwner('athlete', user.id, workoutId);
+  const workout = workoutId === null ? null : await workoutLibraryService.getForOwner(user.id, workoutId);
   return { user, workout };
 }
 

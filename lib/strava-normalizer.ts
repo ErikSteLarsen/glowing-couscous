@@ -48,7 +48,7 @@ export function normalizeStravaSport(sportType: string) {
   return 'OTHER';
 }
 
-export function normalizeStravaMetadata(activity: StravaRecord) {
+function normalizeStravaMetadata(activity: StravaRecord) {
   const mapping: Array<[string, string]> = [
     ['sportType', 'sport_type'], ['workoutType', 'workout_type'], ['deviceName', 'device_name'],
     ['trainer', 'trainer'], ['commute', 'commute'], ['calories', 'calories'],

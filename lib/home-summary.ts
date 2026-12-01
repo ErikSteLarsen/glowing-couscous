@@ -59,13 +59,3 @@ export function homeActivityReadout(activity: HomeActivity) {
     sourceLabel: activity.metricsSource === 'strava-import' ? 'Strava' : activity.metricsSource === 'file-import' ? 'Activity file' : 'Logged by hand',
   };
 }
-
-export function homeLoadLabel(totals: Pick<HomeTotals, 'tss' | 'loadUnavailableCount'>) {
-  if (totals.tss === null) return 'No TSS';
-  return `${totals.tss} estimated TSS${totals.loadUnavailableCount > 0 ? ', some TSS missing' : ''}`;
-}
-
-export function homeLoadBarPercent(point: { tss: number | null; loadAvailable: boolean }, points: Array<{ tss: number | null; loadAvailable: boolean }>) {
-  const max = Math.max(0, ...points.filter((entry) => entry.loadAvailable).map((entry) => entry.tss ?? 0));
-  return point.loadAvailable && point.tss !== null && max > 0 ? (point.tss / max) * 100 : 0;
-}

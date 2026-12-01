@@ -6,7 +6,7 @@ import { getCurrentUser } from '@/lib/auth-session';
 import { athleteService } from '@/lib/athlete-service';
 import { formatDuration, formatDurationExact } from '@/lib/format-duration';
 import { formatDistance } from '@/lib/format-distance';
-import { formatTcxDateTime } from '@/lib/tcx-time';
+import { formatActivityDateTime } from '@/lib/tcx-time';
 import { parseBackOrigin, resolveBackTarget, resolveStartedBackTarget } from '@/lib/app-navigation';
 import { SessionDetailClient } from './SessionDetailClient';
 import { isRecordedOutcome } from '@/lib/athlete-completion-service';
@@ -173,8 +173,8 @@ export default async function AthleteSessionPage({
         && detail.session.activityCompletedAt
         && detail.session.activityTimezoneOffsetMinutes !== null ? (
           <div className="space-y-1 text-sm text-[var(--text-secondary)]">
-            <p>Recorded start <MetricText>{formatTcxDateTime(detail.session.activityStartedAt, detail.session.activityTimezoneOffsetMinutes)}</MetricText></p>
-            <p>{detail.session.metricsSource === 'tcx-import' ? 'Estimated finish' : 'Recorded finish'} <MetricText>{formatTcxDateTime(detail.session.activityCompletedAt, detail.session.activityTimezoneOffsetMinutes)}</MetricText></p>
+            <p>Recorded start <MetricText>{formatActivityDateTime(detail.session.activityStartedAt, detail.session.activityTimezoneOffsetMinutes)}</MetricText></p>
+            <p>{detail.session.metricsSource === 'tcx-import' ? 'Estimated finish' : 'Recorded finish'} <MetricText>{formatActivityDateTime(detail.session.activityCompletedAt, detail.session.activityTimezoneOffsetMinutes)}</MetricText></p>
             <p className="text-xs text-[var(--text-muted)]">{detail.session.metricsSource === 'fit-import' ? 'Times use the time zone saved in the FIT file.' : detail.session.metricsSource === 'gpx-import' ? 'Times and time zone come from the GPX file.' : 'Finish time is worked out from the start time and duration.'}</p>
           </div>
         ) : null}
@@ -249,25 +249,6 @@ export default async function AthleteSessionPage({
     <SessionWorkoutProfileCard model={profile} header={overviewHeader} ftpWatts={ftpWatts} title={title} />
   );
 
-  // Rendered in two places (beside the overview, or last on narrow screens); build fresh elements for each.
-  const sourceCards = () => (
-    <>
-      {detail.session.sourceWorkout ? (
-        <Surface className="space-y-2">
-          <h2 className={sectionHeadingClassName}>Saved workout</h2>
-          <p className="break-words text-[13px] font-medium text-[var(--text)]">{detail.session.sourceWorkout.title}</p>
-          <p className="text-[12px] leading-[1.5] text-[var(--text-secondary)]">
-            This is a copy. If you edit the original from the ⋯ menu, this workout won’t change.
-          </p>
-        </Surface>
-      ) : null}
-      <Surface>
-        <p className="text-xs font-medium text-[var(--text-muted)]">Coach</p>
-        <p className="mt-3 text-base font-semibold text-[var(--text)]">{detail.coachName ?? 'Self-coached'}</p>
-      </Surface>
-    </>
-  );
-
   // Recorded outcomes can hold a correction form; keep those in normal flow instead of pinning them.
   const pinSide = !isImportOrLogged && !importedWithoutWorkout;
 
@@ -284,7 +265,6 @@ export default async function AthleteSessionPage({
               primary={primary}
               shareable={!isImportOrLogged}
               canAdjust={logCompletion}
-              sourceWorkoutId={detail.session.sourceWorkout?.id ?? null}
               move={detail.session.canReschedule ? { currentDay: toDayKey(detail.session.date), today: todayInZone(timeZone) } : null}
               statusAction={detail.session.statusAction}
               canDelete={detail.session.canDelete}
@@ -307,7 +287,7 @@ export default async function AthleteSessionPage({
 
         {/*
           DOM order is the narrow-screen order: overview, logging or outcome, details,
-          description, coach. When the content area is wide enough the outcome column moves
+          description, original workout. When the content area is wide enough the outcome column moves
           beside the overview; while the adjustment editor is open it spans the full width
           and replaces the overview.
         */}
@@ -320,7 +300,6 @@ export default async function AthleteSessionPage({
               <div className={`min-w-0 space-y-4 @4xl:[grid-area:side] @4xl:self-start ${pinSide ? '[@media(min-height:46rem)]:@4xl:sticky [@media(min-height:46rem)]:@4xl:top-6 @4xl:has-[[data-session-editing]]:static' : ''}`}>
                 {recordedOutcome}
                 {completion}
-                <div className="hidden space-y-4 @4xl:block">{sourceCards()}</div>
               </div>
 
               <div className="min-w-0 space-y-6 @4xl:[grid-area:rest]">
@@ -333,8 +312,6 @@ export default async function AthleteSessionPage({
                   </section>
                 ) : null}
               </div>
-
-              <aside className="space-y-4 @4xl:hidden" aria-label="Original workout and coach">{sourceCards()}</aside>
             </div>
           </div>
         </SessionStructureProvider>

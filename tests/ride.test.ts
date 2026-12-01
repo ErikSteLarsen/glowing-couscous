@@ -3,15 +3,16 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 
 import { cadenceFromCrank, parseCscMeasurement, parseCyclingPowerMeasurement, parseHeartRateMeasurement, parseIndoorBikeData, speedFromWheel } from '../lib/ride/ble-parsers.ts';
-import { encodeRequestControl, encodeReset, encodeSetIndoorBikeSimulation, encodeSetTargetPower, encodeSetTargetResistance, encodeStartOrResume, encodeStopOrPause, parseControlPointResponse } from '../lib/ride/ftms-control.ts';
+import { encodeRequestControl, encodeSetIndoorBikeSimulation, encodeSetTargetPower, encodeStartOrResume, parseControlPointResponse } from '../lib/ride/ftms-control.ts';
 import { applyBias, createRidePlan, ergTargetChanged, planHasPowerTargets, targetWattsAt } from '../lib/ride/ride-plan.ts';
 import {
-  addReading, advanceStep, createRecording, downsampleSamples, finishRecording, normalizedPower, parseCheckpoint, pauseRecording, previousStep, recordReading,
+  addReading, advanceStep, createRecording, downsampleSamples, finishRecording, parseCheckpoint, pauseRecording, previousStep, recordReading,
   restoreRecording, resumeRecording, serializeCheckpoint, startRecording, summarizeRecording, tick, toImportPayload, type RideSample,
 } from '../lib/ride/recorder.ts';
 import { createSessionEditorBlock } from '../lib/session-editor.ts';
 import { createEmptyPerformanceProfile } from '../lib/performance-profile.ts';
 import { validateActivityImport } from '../lib/activity-import-service.ts';
+import { normalizedPowerFrom } from '../lib/measured-power-load.ts';
 
 function bytes(...values: number[]) {
   return Uint8Array.from(values);
@@ -88,10 +89,7 @@ test('heart rate measurement reads uint8 and uint16 formats', () => {
 
 test('FTMS control point encoders and responses', () => {
   assert.deepEqual([...encodeRequestControl()], [0x00]);
-  assert.deepEqual([...encodeReset()], [0x01]);
   assert.deepEqual([...encodeStartOrResume()], [0x07]);
-  assert.deepEqual([...encodeStopOrPause('stop')], [0x08, 0x01]);
-  assert.deepEqual([...encodeStopOrPause('pause')], [0x08, 0x02]);
   assert.deepEqual([...encodeSetTargetPower(300)], [0x05, 0x2c, 0x01]);
   assert.deepEqual([...encodeSetTargetPower(-5)], [0x05, 0xfb, 0xff]);
   assert.deepEqual([...encodeSetTargetPower(40000)], [0x05, 0xff, 0x7f]);
@@ -99,11 +97,6 @@ test('FTMS control point encoders and responses', () => {
   assert.deepEqual(parseControlPointResponse(bytes(0x80, 0x05, 0x01)), { requestOpcode: 0x05, result: 'success' });
   assert.deepEqual(parseControlPointResponse(bytes(0x80, 0x00, 0x05)), { requestOpcode: 0x00, result: 'control-not-permitted' });
   assert.equal(parseControlPointResponse(bytes(0x05, 0x00)), null);
-});
-
-test('FTMS target resistance is a signed little-endian value in tenths', () => {
-  assert.deepEqual([...encodeSetTargetResistance(30)], [0x04, 0x2c, 0x01]);
-  assert.deepEqual([...encodeSetTargetResistance(-1.5)], [0x04, 0xf1, 0xff]);
 });
 
 function profileWithFtp(ftpWatts: number | null) {
@@ -208,7 +201,7 @@ test('summary computes power, heart rate, cadence, work and TSS', () => {
   assert.equal(summary.tss, 2);
   // Distance comes from 200 W through the bike model from a standing start, not the trainer's 10 m/s.
   assert.ok(summary.distanceMeters > 400 && summary.distanceMeters < 520, String(summary.distanceMeters));
-  assert.equal(normalizedPower([null, null]), null);
+  assert.equal(normalizedPowerFrom(2, () => null), null);
 });
 
 test('import payload passes the activity import validator and downsamples long rides', () => {

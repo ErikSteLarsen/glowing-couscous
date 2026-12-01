@@ -31,7 +31,7 @@ test('starting an unplanned workout shows nowhere until its ride is saved, and n
     assert.equal(ids.size, 1, 'concurrent starts share a session');
     const [sessionId] = ids;
     assert.deepEqual(await calendarIds(), []);
-    assert.deepEqual(await createWorkoutLibraryService({ db }).listForOwner('athlete', athlete.id), []);
+    assert.deepEqual(await createWorkoutLibraryService({ db }).listForOwner(athlete.id), []);
     assert.equal(await athletes.loadSessionDetail(athlete.id, sessionId), null);
     assert.equal((await athletes.loadSessionDetail(athlete.id, sessionId, { includeUnsaved: true }))?.session.unsaved, true);
     assert.deepEqual((await athletes.listRideSessionStates(athlete.id, [sessionId])).map(({ status }) => status), ['planned']);

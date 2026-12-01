@@ -123,7 +123,7 @@ test('FIT import previews without writes, persists safe summary, deduplicates by
   await withDisposableDatabase(async (db) => {
     const athlete = await db.user.create({ data: { email: 'fit-athlete@example.test', role: 'ATHLETE' } });
     const otherAthlete = await db.user.create({ data: { email: 'fit-other@example.test', role: 'ATHLETE' } });
-    const coach = await db.user.create({ data: { email: 'fit-coach@example.test', role: 'COACH' } });
+    const roleless = await db.user.create({ data: { email: 'fit-roleless@example.test', role: null } });
     const service = createAthleteFitImportService({ db });
     const bytes = makeFit();
 
@@ -132,8 +132,8 @@ test('FIT import previews without writes, persists safe summary, deduplicates by
       assert.equal(preview.ok, true);
       assert.equal(await db.session.count({ where: { athleteId: athlete.id } }), 0);
       assert.equal(await db.activity.count({ where: { athleteId: athlete.id } }), 0);
-      assert.equal((await service.preview(coach.id, bytes)).ok, false);
-      assert.equal((await service.import(coach.id, bytes, true)).ok, false);
+      assert.equal((await service.preview(roleless.id, bytes)).ok, false);
+      assert.equal((await service.import(roleless.id, bytes, true)).ok, false);
       assert.equal((await service.import(athlete.id, bytes, false)).ok, false);
       assert.equal(await db.session.count({ where: { athleteId: athlete.id } }), 0);
     });
@@ -156,7 +156,6 @@ test('FIT import previews without writes, persists safe summary, deduplicates by
       assert.equal(session.date?.toISOString(), '2026-11-07T12:00:00.000Z');
       assert.equal(session.coachBaselineJson, null);
       assert.equal(session.planId, null);
-      assert.equal(session.coachOwnerId, null);
       assert.equal(session.blocks.length, 0);
       assert.equal(session.activity.metricsSource, 'fit-import');
       assert.equal(session.activity.startedAt?.toISOString(), '2026-11-07T23:30:00.000Z');

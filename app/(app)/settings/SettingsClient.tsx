@@ -7,9 +7,7 @@ import Link from 'next/link';
 import { useInDesktopApp } from '@/components/RideAppLaunch';
 import { dangerTextClassName, successTextClassName, Surface, buttonFocusClassName, compactSecondaryButtonClassName, sectionHeadingClassName } from '@/components/ui';
 
-const personalOverviewCardIds = ['lastActivity', 'weekLoad', 'trend'] as const satisfies readonly OverviewCardId[];
-
-const overviewLabels: Record<(typeof personalOverviewCardIds)[number], { title: string; description: string }> = {
+const overviewLabels: Record<OverviewCardId, { title: string; description: string }> = {
   lastActivity: {
     title: 'Last activity',
     description: 'Show your most recent activity on Home.',
@@ -74,7 +72,7 @@ export function SettingsClient({
         Home display
       </h2>
       <div className="mt-4 divide-y divide-[var(--border)]">
-        {personalOverviewCardIds.map((cardId) => {
+        {OVERVIEW_CARD_IDS.map((cardId) => {
           const meta = overviewLabels[cardId];
           const checked = overviewCards.includes(cardId);
 

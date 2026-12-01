@@ -26,6 +26,9 @@ test('catalog detail and schedule belong to Workouts in the navigation', () => {
   const workouts = items.find((item) => item.label === 'Workouts');
   assert.ok(workouts);
   assert.equal(workouts.description, 'Yours & public library');
+  for (const path of ['/athlete/library', '/athlete/library/']) {
+    assert.equal(items.some((item) => isNavigationItemActive(path, item, items)), false);
+  }
   for (const path of ['/athlete/workouts', '/athlete/library/gentle-spin-30', '/athlete/library/gentle-spin-30/schedule']) {
     assert.deepEqual(items.filter((item) => isNavigationItemActive(path, item, items)), [workouts]);
   }
@@ -75,14 +78,6 @@ test('import returns to Settings, Profile or Activity', () => {
   assert.deepEqual(resolveBackTarget({ route: 'import', from: 'activity' }), back('/athlete/activity', 'My activities'));
   assert.deepEqual(resolveBackTarget({ route: 'import' }), back('/athlete/activity', 'My activities'));
   assert.deepEqual(resolveBackTarget({ route: 'import', from: 'ride' }), back('/athlete/activity', 'My activities'));
-});
-
-test('coach athlete detail restores the planner selection and falls back to the roster', () => {
-  assert.deepEqual(resolveBackTarget({ route: 'coach-athlete', athleteId: 23, from: 'planner', date: '2026-09-26' }), back('/coach/planner?athleteId=23&date=2026-09-26', 'Planner'));
-  assert.deepEqual(resolveBackTarget({ route: 'coach-athlete', athleteId: 23, from: 'planner', date: '2026-02-30' }), back('/coach/planner?athleteId=23', 'Planner'));
-  assert.deepEqual(resolveBackTarget({ route: 'coach-athlete', athleteId: 23, from: 'roster' }), back('/coach', 'Athletes'));
-  assert.deepEqual(resolveBackTarget({ route: 'coach-athlete', athleteId: 23 }), back('/coach', 'Athletes'));
-  assert.deepEqual(resolveBackTarget({ route: 'coach-athlete', athleteId: 23, from: 'home' }), back('/coach', 'Athletes'));
 });
 
 test('origins are parsed against the route allowlist only', () => {

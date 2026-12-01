@@ -1,9 +1,8 @@
 'use client';
 
 import { createContext, useContext, useState, type ReactNode } from 'react';
-import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { CalendarClock, CircleSlash, Download, Ellipsis, Link2, PencilLine, SquarePen, Trash2 } from 'lucide-react';
+import { CalendarClock, CircleSlash, Download, Ellipsis, Link2, SquarePen, Trash2 } from 'lucide-react';
 import { SessionDeleteAction } from '@/components/SessionDeleteAction';
 import { SessionRescheduleAction } from '@/components/SessionRescheduleAction';
 import { ShareLinkResult, useShareLink } from '@/components/ShareLinkButton';
@@ -67,7 +66,6 @@ export function SessionHeaderActions({
   primary,
   shareable,
   canAdjust,
-  sourceWorkoutId,
   move,
   statusAction,
   canDelete,
@@ -80,7 +78,6 @@ export function SessionHeaderActions({
   primary?: ReactNode;
   shareable: boolean;
   canAdjust: boolean;
-  sourceWorkoutId: number | null;
   move: { currentDay: string; today: string } | null;
   statusAction: SessionStatusAction | null;
   canDelete: boolean;
@@ -96,7 +93,7 @@ export function SessionHeaderActions({
   const [moveOpen, setMoveOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const canSkip = statusAction === 'skip';
-  const hasMenu = canAdjust || Boolean(move) || canSkip || sourceWorkoutId !== null || shareable || canDelete || Boolean(downloadTcxHref) || deleteActivityId !== null;
+  const hasMenu = canAdjust || Boolean(move) || canSkip || shareable || canDelete || Boolean(downloadTcxHref) || deleteActivityId !== null;
   const router = useRouter();
   const [deleteError, setDeleteError] = useState('');
 
@@ -147,11 +144,6 @@ export function SessionHeaderActions({
                   <CircleSlash aria-hidden="true" size={16} strokeWidth={1.6} />Skip workout
                 </MenuItem>
               ) : null}
-              {sourceWorkoutId !== null ? (
-                <MenuItem render={<Link href={`/athlete/workouts?edit=${sourceWorkoutId}`} />}>
-                  <PencilLine aria-hidden="true" size={16} strokeWidth={1.6} />Edit original workout
-                </MenuItem>
-              ) : null}
               {shareable ? (
                 <MenuItem onSelect={share.createLink}>
                   <Link2 aria-hidden="true" size={16} strokeWidth={1.6} />Create share link
@@ -187,7 +179,7 @@ export function SessionHeaderActions({
         {deleteError ? <p role="alert" className={dangerTextClassName}>{deleteError}</p> : null}
         <ShareLinkResult share={share} showAudience />
         {move ? (
-          <SessionRescheduleAction mode="dialog" sessionId={sessionId} title={title} currentDay={move.currentDay} today={move.today} open={moveOpen} onOpenChange={setMoveOpen} />
+          <SessionRescheduleAction sessionId={sessionId} title={title} currentDay={move.currentDay} today={move.today} open={moveOpen} onOpenChange={setMoveOpen} />
         ) : null}
       </div>
       {canDelete ? <SessionDeleteAction sessionId={sessionId} title={title} returnHref={returnHref} open={deleteOpen} onOpenChange={setDeleteOpen} /> : null}

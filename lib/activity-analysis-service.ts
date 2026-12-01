@@ -9,7 +9,7 @@ import { interpretActivityEvidence } from './activity-analysis-llm.ts';
 export type AnalysisCorrection = { repetitions: number; durationSec: number; recoverySec: number | null; paceSecPerKm: number | null };
 export type ActivityAnalysisView = { eligible: boolean; status: string; result: ActivityAnalysisResult | null;
   correction: AnalysisCorrection | null; updatedAt: string | null; error: string | null; profileChanged: boolean };
-export function validateAnalysisCorrection(input: unknown): AnalysisCorrection | null {
+function validateAnalysisCorrection(input: unknown): AnalysisCorrection | null {
   if (!input || typeof input !== 'object') return null;
   const value = input as Record<string, unknown>;
   const valid = (n: unknown, min: number, max: number) => typeof n === 'number' && Number.isInteger(n) && n >= min && n <= max;

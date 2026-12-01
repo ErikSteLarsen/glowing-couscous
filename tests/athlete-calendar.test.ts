@@ -62,7 +62,6 @@ test('athlete calendar week view shapes the selected week and keeps session days
             id: 7,
             role: 'ATHLETE',
             name: 'Mara Holt',
-            coach: { id: 2, name: 'Erik Krogh' },
             sessions: [
               createSession(11, 'Easy run', '2026-06-22T07:00:00.000Z'),
               createSession(12, 'Tempo intervals', '2026-06-24T07:00:00.000Z'),
@@ -98,7 +97,6 @@ test('athlete Home keeps every session assigned to an upcoming day', async () =>
             role: 'ATHLETE',
             name: 'Mara Holt',
             prefsJson: null,
-            coach: { id: 2, name: 'Erik Krogh', email: 'erik@example.com' },
             sessions: [
               createSession(31, 'Morning intervals', nextDay),
               createSession(32, 'Evening strength', nextDay),
@@ -130,7 +128,6 @@ test('athlete calendar month view returns a full Monday-first month grid with se
             id: 7,
             role: 'ATHLETE',
             name: 'Mara Holt',
-            coach: { id: 2, name: 'Erik Krogh' },
             sessions: [
               createSession(21, 'Threshold run', '2026-05-01T07:00:00.000Z'),
               createSession(22, 'Long run', '2026-05-30T07:00:00.000Z'),
@@ -161,8 +158,9 @@ test('athlete calendar week view summarizes planned and completed work and flags
     ...createSession(41, 'Done run', '2026-06-22T07:00:00.000Z'),
     activity: { tss: 40, durationSec: 1500, compliancePct: null, segmentsJson: null, metricsSource: 'manual' },
   };
-  const coachAssigned = { ...createSession(42, 'Coach intervals', '2026-06-23T07:00:00.000Z'), coachOwnerId: 2, assignedById: 2 };
+  const formerAssignment = { ...createSession(42, 'Intervals', '2026-06-23T07:00:00.000Z'), source: 'assigned' };
   const athleteService = createAthleteService({
+    now: () => new Date('2026-06-26T12:00:00.000Z'),
     db: {
       user: {
         async findUnique() {
@@ -170,8 +168,7 @@ test('athlete calendar week view summarizes planned and completed work and flags
             id: 7,
             role: 'ATHLETE',
             name: 'Mara Holt',
-            coach: null,
-            sessions: [completed, coachAssigned, createSession(43, 'Easy run', '2026-06-25T07:00:00.000Z')],
+            sessions: [completed, formerAssignment, createSession(43, 'Easy run', '2026-06-25T07:00:00.000Z')],
           };
         },
       },
@@ -191,14 +188,14 @@ test('athlete calendar week view summarizes planned and completed work and flags
   assert.equal(summary.missed, 2, 'past open sessions count as missed');
   const sessions = new Map(calendar.days.flatMap((day) => day.sessions).map((session) => [session.id, session]));
   assert.equal(sessions.get(41)?.canReschedule, false, 'completed sessions stay put');
-  assert.equal(sessions.get(42)?.canReschedule, false, 'coach-assigned sessions stay put');
+  assert.equal(sessions.get(42)?.canReschedule, true, 'retained assignments are movable by their owner');
   assert.equal(sessions.get(43)?.canReschedule, true);
   assert.equal(sessions.get(43)?.timeLabel, null, 'untimed sessions remain untimed in the calendar payload');
 });
 
 test('athlete calendar month view returns one Monday-first summary per grid row', async () => {
   const athleteService = createAthleteService({
-    db: { user: { async findUnique() { return { id: 7, role: 'ATHLETE', name: 'Mara', coach: null, sessions: [] }; } } } as never,
+    db: { user: { async findUnique() { return { id: 7, role: 'ATHLETE', name: 'Mara', sessions: [] }; } } } as never,
   });
 
   const calendar = await athleteService.loadCalendarView(7, '2026-11-09', 'month');
@@ -274,7 +271,7 @@ test('calendar cards open from the card itself; the overflow menu only moves or 
 test('calendar never offers movement for completed status without an Activity', async () => {
   const service = createAthleteService({
     db: { user: { async findUnique() { return {
-      id: 7, role: 'ATHLETE', name: 'Mara', coach: null,
+      id: 7, role: 'ATHLETE', name: 'Mara',
       sessions: [{ ...createSession(44, 'Legacy completed', '2026-06-26T07:00:00.000Z'), status: 'completed' }],
     }; } } } as never,
   });

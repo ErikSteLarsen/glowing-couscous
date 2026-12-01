@@ -4,8 +4,8 @@ import { createAthleteService } from '../lib/athlete-service.ts';
 import { createAthleteTcxImportService } from '../lib/athlete-tcx-import-service.ts';
 import { createTrainingLoadService } from '../lib/training-load-service.ts';
 import { MAX_TCX_BYTES, parseTcxActivity } from '../lib/tcx-activity.ts';
-import { formatTcxDateTime } from '../lib/tcx-time.ts';
-import { readTcxUpload } from '../lib/tcx-upload.ts';
+import { formatActivityDateTime } from '../lib/tcx-time.ts';
+import { readActivityUpload } from '../lib/tcx-upload.ts';
 import { disposableDatabaseSkip, withDisposableDatabase } from './disposable-postgres.ts';
 
 const tcx = `<?xml version="1.0"?>
@@ -29,7 +29,7 @@ test('TCX parser accepts namespaced lap summaries while rejecting unsafe, unsupp
   assert.equal(parsed.activity.completedAt.toISOString(), '2026-11-07T09:45:00.000Z');
   assert.equal(parsed.activity.completedOn, '2026-11-07');
   assert.equal(parsed.activity.sourceTimezoneOffsetMinutes, 0);
-  assert.match(formatTcxDateTime(parsed.activity.startedAt, parsed.activity.sourceTimezoneOffsetMinutes), /UTC\)$/);
+  assert.match(formatActivityDateTime(parsed.activity.startedAt, parsed.activity.sourceTimezoneOffsetMinutes), /UTC\)$/);
   const acrossLocalMidnight = parseTcxActivity(tcx.replaceAll('2026-11-07T09:00:00Z', '2026-11-07T23:30:00-05:00'));
   assert.equal(acrossLocalMidnight.ok, true);
   if (acrossLocalMidnight.ok) {
@@ -37,7 +37,7 @@ test('TCX parser accepts namespaced lap summaries while rejecting unsafe, unsupp
     assert.equal(acrossLocalMidnight.activity.completedAt.toISOString(), '2026-11-08T05:15:00.000Z');
     assert.equal(acrossLocalMidnight.activity.completedOn, '2026-11-08');
     assert.equal(acrossLocalMidnight.activity.sourceTimezoneOffsetMinutes, -300);
-    assert.match(formatTcxDateTime(acrossLocalMidnight.activity.completedAt, -300), /UTC-05:00\)$/);
+    assert.match(formatActivityDateTime(acrossLocalMidnight.activity.completedAt, -300), /UTC-05:00\)$/);
   }
   assert.equal(parseTcxActivity(`${tcx}${' '.repeat(MAX_TCX_BYTES - Buffer.byteLength(tcx))}`).ok, true);
   const tooLarge = parseTcxActivity(`${tcx}${' '.repeat(MAX_TCX_BYTES + 1)}`);
@@ -56,16 +56,17 @@ test('TCX upload reader enforces actual streamed bytes without trusting Content-
   form.set('file', new Blob([tcx]), 'activity.tcx');
   form.set('confirmed', 'true');
   const validRequest = new Request('http://localhost/api/import', { method: 'POST', body: form });
-  const validUpload = await readTcxUpload(validRequest);
+  const validUpload = await readActivityUpload(validRequest);
   assert.equal(validUpload.ok, true);
   if (validUpload.ok) {
+    assert.equal(validUpload.upload.format, 'tcx');
     assert.equal(validUpload.upload.confirmed, true);
     assert.equal(new TextDecoder().decode(validUpload.upload.bytes), tcx);
   }
 
   const exactForm = new FormData();
   exactForm.set('file', new Blob([new Uint8Array(MAX_TCX_BYTES)]), 'activity.tcx');
-  const exactUpload = await readTcxUpload(new Request('http://localhost/api/import', { method: 'POST', body: exactForm }));
+  const exactUpload = await readActivityUpload(new Request('http://localhost/api/import', { method: 'POST', body: exactForm }));
   assert.equal(exactUpload.ok && exactUpload.upload.bytes.byteLength, MAX_TCX_BYTES);
 
   const boundary = 'tcx-test-boundary';
@@ -76,7 +77,7 @@ test('TCX upload reader enforces actual streamed bytes without trusting Content-
     body,
   });
   assert.equal(request.headers.has('content-length'), false);
-  const result = await readTcxUpload(request);
+  const result = await readActivityUpload(request);
   assert.equal(result.ok, false);
   if (!result.ok) assert.match(result.error, /5 MB/);
 });
@@ -91,7 +92,7 @@ test('TCX import requires confirmation, scopes fingerprints per athlete, survive
   await withDisposableDatabase(async (db) => {
     const athlete = await db.user.create({ data: { email: 'tcx-athlete@example.test', role: 'ATHLETE' } });
     const otherAthlete = await db.user.create({ data: { email: 'tcx-other@example.test', role: 'ATHLETE' } });
-    const coach = await db.user.create({ data: { email: 'tcx-coach@example.test', role: 'COACH' } });
+    const roleless = await db.user.create({ data: { email: 'tcx-roleless@example.test', role: null } });
     const service = createAthleteTcxImportService({ db });
     const bytes = new TextEncoder().encode(tcx);
 
@@ -116,7 +117,6 @@ test('TCX import requires confirmation, scopes fingerprints per athlete, survive
       assert.equal(session.status, 'completed');
       assert.equal(session.coachBaselineJson, null);
       assert.equal(session.planId, null);
-      assert.equal(session.coachOwnerId, null);
       assert.equal(session.sportMetricsJson, null);
       assert.equal(session.blocks.length, 0);
       assert.equal(session.activity?.metricsSource, 'tcx-import');
@@ -132,8 +132,8 @@ test('TCX import requires confirmation, scopes fingerprints per athlete, survive
       const foreign = await service.import(otherAthlete.id, bytes, true);
       assert.equal(foreign.ok && foreign.duplicate, false);
       assert.equal(await db.session.count({ where: { athleteId: otherAthlete.id } }), 1);
-      assert.equal((await service.preview(coach.id, bytes)).ok, false);
-      assert.equal((await service.import(coach.id, bytes, true)).ok, false);
+      assert.equal((await service.preview(roleless.id, bytes)).ok, false);
+      assert.equal((await service.import(roleless.id, bytes, true)).ok, false);
     });
 
     await t.test('preview offers only eligible same-day sessions and pairing preserves the planned workout', async () => {
@@ -161,13 +161,10 @@ test('TCX import requires confirmation, scopes fingerprints per athlete, survive
           adjusted: false,
         },
       });
-      const coachPlan = await db.trainingPlan.create({ data: { coachOwnerId: coach.id, name: 'Coach plan', sport: 'RUNNING' } });
       await db.session.createMany({
         data: [
           { athleteId: athlete.id, date: new Date('2026-11-07T12:00:00.000Z'), sport: 'BIKING', title: 'Different sport', status: 'planned', source: 'athlete-planner' },
           { athleteId: athlete.id, date: new Date('2026-11-08T12:00:00.000Z'), sport: 'RUNNING', title: 'Different date', status: 'planned', source: 'athlete-planner' },
-          { athleteId: athlete.id, date: new Date('2026-11-07T12:00:00.000Z'), sport: 'RUNNING', title: 'Coach assignment', status: 'planned', source: 'coach-assignment', assignedById: coach.id },
-          { athleteId: athlete.id, date: new Date('2026-11-07T12:00:00.000Z'), sport: 'RUNNING', title: 'Training plan', status: 'planned', source: 'training-plan', trainingPlanId: coachPlan.id },
           { athleteId: athlete.id, date: new Date('2026-11-07T12:00:00.000Z'), sport: 'RUNNING', title: 'Missed session', status: 'missed', source: 'athlete-planner' },
         ],
       });

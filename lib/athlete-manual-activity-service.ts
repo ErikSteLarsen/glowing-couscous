@@ -208,10 +208,7 @@ export function createAthleteManualActivityService({ db = prisma }: { db?: Manua
 
           const session = activity.session;
           const isSelfOwnedCompletedSession = session.athleteId === athleteId
-            && session.status === 'completed'
-            && session.coachOwnerId === null
-            && session.assignedById === null
-            && session.trainingPlanId === null;
+            && session.status === 'completed';
           if (!isSelfOwnedCompletedSession || activity.actualSnapshotJson !== null || activity.importFingerprint !== null) {
             return { ok: false as const, status: 409 as const, error: 'This activity can’t be edited here anymore.' };
           }
@@ -228,9 +225,6 @@ export function createAthleteManualActivityService({ db = prisma }: { db?: Manua
                 source: 'athlete-manual',
                 status: 'completed',
                 planId: null,
-                coachOwnerId: null,
-                assignedById: null,
-                trainingPlanId: null,
                 updatedAt: session.updatedAt,
               },
               data: {
@@ -259,9 +253,6 @@ export function createAthleteManualActivityService({ db = prisma }: { db?: Manua
                       athleteId,
                       status: 'completed',
                       updatedAt: session.updatedAt,
-                      coachOwnerId: null,
-                      assignedById: null,
-                      trainingPlanId: null,
                     },
                   },
                 },
@@ -304,9 +295,9 @@ export function createAthleteManualActivityService({ db = prisma }: { db?: Manua
           const dayRange = dateRangeForDay(parsed.value.completedAt.toISOString().slice(0, 10));
           return await db.$transaction(async (tx) => {
             const session = await tx.session.findUnique({ where: { id: pairingSessionId }, include: { blocks: { orderBy: { sortOrder: 'asc' } }, activity: true } });
-            if (!session || session.athleteId !== athleteId || session.sport !== parsed.value.sport || !session.date || session.date < dayRange.gte || session.date >= dayRange.lt || (session.status !== 'planned' && session.status !== 'adjusted') || session.activity || session.coachOwnerId !== null || session.assignedById !== null || session.trainingPlanId !== null) return { ok: false as const, status: 409 as const, error: 'That planned workout is no longer available. Choose another, or save this on its own.' };
+            if (!session || session.athleteId !== athleteId || session.sport !== parsed.value.sport || !session.date || session.date < dayRange.gte || session.date >= dayRange.lt || (session.status !== 'planned' && session.status !== 'adjusted') || session.activity) return { ok: false as const, status: 409 as const, error: 'That planned workout is no longer available. Choose another, or save this on its own.' };
             const baseline = snapshotPlannedSession(session);
-            const updated = await tx.session.updateMany({ where: { id: session.id, athleteId, sport: parsed.value.sport, date: dayRange, status: { in: ['planned', 'adjusted'] }, coachOwnerId: null, assignedById: null, trainingPlanId: null, activity: { is: null } }, data: { status: 'completed', ...(session.coachBaselineJson === null ? { coachBaselineJson: baseline } : {}) } });
+            const updated = await tx.session.updateMany({ where: { id: session.id, athleteId, sport: parsed.value.sport, date: dayRange, status: { in: ['planned', 'adjusted'] }, activity: { is: null } }, data: { status: 'completed', ...(session.coachBaselineJson === null ? { coachBaselineJson: baseline } : {}) } });
             if (updated.count !== 1) return { ok: false as const, status: 409 as const, error: 'That planned workout is no longer available. Choose another, or save this on its own.' };
             const saved = await tx.activity.create({ data: { athleteId, sessionId: session.id, completedAt: parsed.value.completedAt, durationSec: parsed.value.durationSec, distanceMeters: parsed.value.distanceMeters, tss: null, compliancePct: null, zoneDistributionJson: '{}', segmentsJson: '[]', metricsSource: 'manual-paired', manualEntryKey: parsed.value.requestKey, notes: parsed.value.notes, rpe: parsed.value.rpe }, select: { completedAt: true } });
             return { ok: true as const, sessionId: session.id, completedAt: saved.completedAt };

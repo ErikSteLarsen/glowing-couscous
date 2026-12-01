@@ -31,12 +31,13 @@ test('role setup assigns only a roleless user', async () => {
   });
 
   assert.deepEqual(await service.assignRole(7, 'ATHLETE'), { ok: true, role: 'ATHLETE' });
-  assert.deepEqual(await service.assignRole(7, 'COACH'), {
+  assert.equal(role, 'ATHLETE');
+  role = 'COACH';
+  assert.deepEqual(await service.assignRole(7, 'ATHLETE'), {
     ok: false,
     status: 409,
     error: 'Role is already set',
   });
-  assert.equal(role, 'ATHLETE');
 });
 
 test('same-role setup retries succeed without rewriting an assigned role', async () => {
@@ -58,8 +59,7 @@ test('same-role setup retries succeed without rewriting an assigned role', async
 
   assert.deepEqual(await service.assignRole(7, 'ATHLETE'), { ok: true, role: 'ATHLETE' });
   assert.deepEqual(await service.assignRole(7, 'ATHLETE'), { ok: true, role: 'ATHLETE' });
-  assert.deepEqual(await service.assignRole(7, 'COACH'), { ok: false, status: 409, error: 'Role is already set' });
-  assert.equal(writes, 3, 'every write remains conditional on the account having no role');
+  assert.equal(writes, 2, 'every write remains conditional on the account having no role');
 });
 
 test('role setup returns not found when the account no longer exists', async () => {
@@ -92,20 +92,35 @@ test('competing role setup requests resolve to one winner', async () => {
     },
   });
 
+  let writes = 0;
+  const counted = createAuthRoleService({
+    db: {
+      user: {
+        async updateMany(args) {
+          if (role !== null) return { count: 0 };
+          writes += 1;
+          role = args.data.role;
+          return { count: 1 };
+        },
+        async findUnique() { return { role }; },
+      },
+    },
+  });
   const results = await Promise.all([
+    counted.assignRole(7, 'ATHLETE'),
     service.assignRole(7, 'ATHLETE'),
-    service.assignRole(7, 'COACH'),
   ]);
 
-  assert.equal(results.filter((result) => result.ok).length, 1);
-  assert.equal(results.filter((result) => !result.ok && result.status === 409).length, 1);
-  assert.ok(role === 'ATHLETE' || role === 'COACH');
+  assert.equal(results.every((result) => result.ok), true);
+  assert.equal(writes, 1);
+  assert.equal(role, 'ATHLETE');
 });
 
 test('principal parsing rejects malformed IDs and roles', () => {
-  assert.equal(parseSessionPrincipal({ id: 0, role: 'COACH' }), null);
-  assert.equal(parseSessionPrincipal({ id: '1.5', role: 'COACH' }), null);
+  assert.equal(parseSessionPrincipal({ id: 0, role: 'ATHLETE' }), null);
+  assert.equal(parseSessionPrincipal({ id: '1.5', role: 'ATHLETE' }), null);
   assert.equal(parseSessionPrincipal({ id: 1, role: 'ADMIN' }), null);
+  assert.equal(parseSessionPrincipal({ id: 1, role: 'COACH' }), null, 'the retired coach role is not an app role');
   assert.deepEqual(parseSessionPrincipal({ id: '1', role: null }), {
     id: 1,
     role: null,

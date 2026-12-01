@@ -15,7 +15,7 @@ export async function GET(
     const parsedSessionId = parsePositiveInteger(sessionId);
     if (parsedSessionId === null) return NextResponse.json({ error: 'Workout not found.' }, { status: 400 });
 
-    const result = await sessionComparisonService.loadComparison({ role: 'ATHLETE', userId: user.id }, parsedSessionId);
+    const result = await sessionComparisonService.loadComparison(user.id, parsedSessionId);
     if (!result.ok) return NextResponse.json({ error: result.error }, { status: result.status });
     return NextResponse.json(result);
   } catch (error) {

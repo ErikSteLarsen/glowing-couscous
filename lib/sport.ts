@@ -2,7 +2,7 @@ export const SPORT_OPTIONS = ['RUNNING', 'BIKING', 'SWIMMING', 'STRENGTH', 'STRE
 
 export type SportType = (typeof SPORT_OPTIONS)[number];
 
-export const sportLabels: Record<SportType, string> = {
+const sportLabels: Record<SportType, string> = {
   RUNNING: 'Running',
   BIKING: 'Cycling',
   SWIMMING: 'Swimming',

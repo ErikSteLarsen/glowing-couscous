@@ -3,7 +3,6 @@
 import { useState, useTransition } from 'react';
 
 import {
-  compactSecondaryButtonClassName,
   dangerTextClassName,
   formFieldClassName,
   secondaryButtonClassName,
@@ -77,27 +76,5 @@ export function ShareLinkResult({ share, showAudience = false }: { share: ShareL
       {share.isPending ? <p role="status" className="text-xs text-[var(--text-secondary)]">Creating share link…</p> : null}
       {share.message ? <p role={share.messageTone === 'success' ? 'status' : 'alert'} aria-live="polite" className={share.messageTone === 'success' ? successTextClassName : dangerTextClassName}>{share.message}</p> : null}
     </>
-  );
-}
-
-export function ShareLinkButton({
-  sourceKind,
-  sourceId,
-  ariaLabel,
-}: {
-  sourceKind: 'session';
-  sourceId: number;
-  ariaLabel?: string;
-}) {
-  const share = useShareLink(sourceKind, sourceId);
-
-  return (
-    <div className="space-y-2">
-      <button type="button" aria-label={ariaLabel} className={compactSecondaryButtonClassName} onClick={share.createLink} disabled={share.isPending}>
-        {share.isPending ? 'Creating share link…' : 'Create share link'}
-      </button>
-      <p className="text-[11px] leading-[1.4] text-[var(--text-muted)]">Anyone with this link can see this workout.</p>
-      <ShareLinkResult share={{ ...share, isPending: false }} />
-    </div>
   );
 }

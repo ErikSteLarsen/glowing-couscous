@@ -1,7 +1,7 @@
 /** Bump when the notice changes in a way riders must agree to again. */
 const VERSION = '1';
 
-export const youTubeConsentKey = (userId: number) => `tempo.ride.youtube.consent.${userId}`;
+const youTubeConsentKey = (userId: number) => `tempo.ride.youtube.consent.${userId}`;
 
 /** Whether this account agreed, in this browser, to YouTube's terms and the YouTube privacy notice. */
 export function hasYouTubeConsent(userId: number): boolean {

@@ -22,7 +22,7 @@ export async function PATCH(req: NextRequest) {
   const { value } = body;
   const role = value && typeof value === 'object' && 'role' in value ? value.role : null;
   if (!isAppRole(role)) {
-    return NextResponse.json({ error: 'Choose a role.' }, { status: 400 });
+    return NextResponse.json({ error: 'Something went wrong. Reload the page and try again.' }, { status: 400 });
   }
 
   const result = await authRoleService.assignRole(userId, role);

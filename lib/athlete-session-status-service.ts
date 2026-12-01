@@ -7,9 +7,6 @@ export const SESSION_CHANGED_ERROR = 'This workout changed while you had it open
 type StatusSession = {
   id: number;
   athleteId: number | null;
-  coachOwnerId: number | null;
-  trainingPlanId: number | null;
-  assignedById: number | null;
   status: string;
   activity: { id: number } | null;
 };
@@ -18,7 +15,7 @@ export type SessionStatusAction = 'skip' | 'plan-again';
 
 export type SessionStatusResult =
   | { ok: true; sessionId: number; status: 'planned' | 'skipped' }
-  | { ok: false; status: 403 | 404 | 409; error: string };
+  | { ok: false; status: 404 | 409; error: string };
 
 type StatusDatabase = {
   session: {
@@ -26,19 +23,6 @@ type StatusDatabase = {
     updateMany(args: unknown): Promise<{ count: number }>;
   };
 };
-
-/**
- * A personal session is one the athlete created or copied for themselves in
- * Planner. Coach-owned, training-plan, and coach-assigned sessions are not.
- */
-export function isPersonalSession(session: Pick<StatusSession, 'athleteId' | 'coachOwnerId' | 'trainingPlanId' | 'assignedById'>, athleteId: number) {
-  return (
-    session.athleteId === athleteId
-    && session.coachOwnerId === null
-    && session.trainingPlanId === null
-    && session.assignedById === null
-  );
-}
 
 export type SessionDisplayStatus = 'planned' | 'completed' | 'adjusted' | 'missed' | 'skipped';
 
@@ -56,10 +40,10 @@ export function getSessionDisplayStatus(session: {
 
 /** Returns the status action the athlete may take from the session detail page, or null. */
 export function getSessionStatusAction(
-  session: Pick<StatusSession, 'athleteId' | 'coachOwnerId' | 'trainingPlanId' | 'assignedById' | 'status' | 'activity'>,
+  session: Pick<StatusSession, 'athleteId' | 'status' | 'activity'>,
   athleteId: number,
 ): SessionStatusAction | null {
-  if (!isPersonalSession(session, athleteId) || session.activity || session.status === 'completed') return null;
+  if (session.athleteId !== athleteId || session.activity || session.status === 'completed') return null;
   if (session.status === 'planned') return 'skip';
   if (session.status === SKIPPED_SESSION_STATUS) return 'plan-again';
   return null;
@@ -79,18 +63,12 @@ export function createAthleteSessionStatusService({
       select: {
         id: true,
         athleteId: true,
-        coachOwnerId: true,
-        trainingPlanId: true,
-        assignedById: true,
         status: true,
         activity: { select: { id: true } },
       },
     });
     if (!session || session.athleteId !== athleteId) {
       return { ok: false, status: 404, error: 'Workout not found.' };
-    }
-    if (!isPersonalSession(session, athleteId)) {
-      return { ok: false, status: 403, error: 'Only your coach can change workouts they planned.' };
     }
     if (session.activity || session.status === 'completed') {
       return {

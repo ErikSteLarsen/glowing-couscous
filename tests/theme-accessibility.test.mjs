@@ -32,7 +32,6 @@ test('shared form tokens and helpers support the light theme', async () => {
 test('shared action tokens keep interactive colors explicit and reusable', async () => {
   const uiSource = await read('components/ui.tsx');
   const signOutSource = await read('components/SignOutButton.tsx');
-  const requestsSource = await read('components/CoachRequestsPanel.tsx');
 
   assert.match(uiSource, /export const dangerButtonClassName/);
   assert.match(uiSource, /export const compactPrimaryButtonClassName/);
@@ -41,9 +40,7 @@ test('shared action tokens keep interactive colors explicit and reusable', async
   assert.match(uiSource, /export const compactListButtonClassName/);
   assert.match(uiSource, /focus-visible:ring-2/);
   assert.doesNotMatch(uiSource, /brand-strong/);
-  assert.match(signOutSource, /primaryButtonClassName/);
   assert.match(signOutSource, /secondaryButtonClassName/);
-  assert.match(requestsSource, /compactDangerButtonClassName/);
 });
 
 test('anchor color inheritance stays in the base layer so link utilities can win', async () => {
@@ -53,7 +50,7 @@ test('anchor color inheritance stays in the base layer so link utilities can win
   assert.doesNotMatch(globalsSource, /(?:^|\n)a \{\n  color: inherit;/);
 });
 
-test('auth pages reuse shared accessible form styling and document demo athlete access', async () => {
+test('auth pages reuse shared accessible form styling', async () => {
   const loginSource = await read('app/(auth)/login/page.tsx');
   const signupSource = await read('app/(auth)/signup/page.tsx');
   const setupSource = await read('app/(auth)/setup/page.tsx');
@@ -65,9 +62,6 @@ test('auth pages reuse shared accessible form styling and document demo athlete 
   assert.match(loginSource, /formFieldClassName/);
   assert.match(loginSource, /primaryButtonClassName/);
   assert.match(loginSource, /secondaryButtonClassName/);
-  assert.match(loginSource, /Demo athlete/);
-  assert.match(loginSource, /mara@demo\.local/);
-  assert.match(loginSource, /demo1234/);
 
   assert.match(signupSource, /formFieldClassName/);
   assert.match(signupSource, /primaryButtonClassName/);
@@ -80,9 +74,9 @@ test('auth pages reuse shared accessible form styling and document demo athlete 
 test('input-heavy app screens reuse shared form field helpers', async () => {
   const profileSource = await read('app/(app)/profile/ProfileClient.tsx');
   const sessionDetailSource = await read('app/(app)/athlete/session/[sessionId]/SessionDetailClient.tsx');
-  const coachTemplatesSource = await read('components/TrainingTemplatesClient.tsx');
+  const templatesSource = await read('components/TrainingTemplatesClient.tsx');
 
-  for (const source of [profileSource, coachTemplatesSource]) {
+  for (const source of [profileSource, templatesSource]) {
     assert.match(source, /form(Field|Textarea|Select)ClassName/);
   }
   // Session detail owns its editing fields, so it reuses the shared helpers rather than bespoke controls.

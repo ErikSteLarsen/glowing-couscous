@@ -22,7 +22,7 @@ export default async function AthleteWorkoutsPage({
   const parsedWorkoutId = typeof edit === 'string' && /^[1-9]\d*$/.test(edit) ? Number(edit) : null;
   const initialWorkoutId = parsedWorkoutId !== null && Number.isSafeInteger(parsedWorkoutId) ? parsedWorkoutId : null;
   const [workouts, account] = await Promise.all([
-    workoutLibraryService.listForOwner('athlete', user.id),
+    workoutLibraryService.listForOwner(user.id),
     accountService.getAccount(user.id),
   ]);
 

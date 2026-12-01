@@ -23,7 +23,7 @@ export type StravaPostEffort = { durationSec: number; averagePowerWatts: number 
 export type StravaPostDraft = { name: string; description: string; statsLine: string; blockLine: string | null };
 
 /** "4 min", "30 s", "3:30", "90 min", "1:05:30". */
-export function formatPostDuration(durationSec: number) {
+function formatPostDuration(durationSec: number) {
   const total = Math.max(0, Math.round(durationSec));
   const hours = Math.floor(total / 3600);
   const minutes = Math.floor((total % 3600) / 60);
@@ -210,7 +210,7 @@ function formatPostDescription(input: { stats: StravaPostStats; efforts: StravaP
   return [work, load, heart ? `HR ${heart}` : null].filter(Boolean).join('\n');
 }
 
-export function formatStatsLine(stats: StravaPostStats) {
+function formatStatsLine(stats: StravaPostStats) {
   return [
     formatRideTime(stats.durationSec),
     stats.averagePowerWatts !== null ? `${stats.averagePowerWatts} W avg` : null,
@@ -247,7 +247,7 @@ export function validateStravaPostText(input: unknown): { ok: true; name: string
 }
 
 /** Strava returns granted scopes space- or comma-separated. */
-export function parseStravaScopes(scopes: string | null | undefined) {
+function parseStravaScopes(scopes: string | null | undefined) {
   return (scopes ?? '').split(/[\s,]+/).filter(Boolean);
 }
 
@@ -319,7 +319,7 @@ function stripHtml(value: string) {
 }
 
 /** Turns one upload status record into an outcome; `null` while Strava is still processing. */
-export function interpretUpload(record: UploadRecord): StravaUploadOutcome | null {
+function interpretUpload(record: UploadRecord): StravaUploadOutcome | null {
   const error = typeof record.error === 'string' && record.error.trim() ? record.error : null;
   if (error) {
     const duplicate = duplicateActivityId(error);

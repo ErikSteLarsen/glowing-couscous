@@ -9,16 +9,12 @@ import {
 import { createAthleteCompletionService } from '../lib/athlete-completion-service.ts';
 import { createAthleteSessionAdjustmentService } from '../lib/athlete-session-adjustment-service.ts';
 import { createAthleteService } from '../lib/athlete-service.ts';
-import { createCoachService } from '../lib/coach-service.ts';
 import { createTrainingLoadService } from '../lib/training-load-service.ts';
 import { addSessionEditorBlock, createEmptySessionEditorDraft } from '../lib/session-editor.ts';
 
 type FakeSession = {
   id: number;
   athleteId: number | null;
-  coachOwnerId: number | null;
-  trainingPlanId: number | null;
-  assignedById: number | null;
   status: string;
   activity: { id: number } | null;
   date?: Date | null;
@@ -29,7 +25,6 @@ type FakeSession = {
   summary?: string | null;
   timeLabel?: string | null;
   coachBaselineJson?: string | null;
-  coachNotes?: string | null;
   athleteNotes?: string | null;
   sportMetricsJson?: string | null;
   rpe?: number | null;
@@ -42,9 +37,6 @@ function personalSession(overrides: Partial<FakeSession> = {}): FakeSession {
   return {
     id: 40,
     athleteId: 7,
-    coachOwnerId: null,
-    trainingPlanId: null,
-    assignedById: null,
     status: 'planned',
     activity: null,
     ...overrides,
@@ -121,7 +113,7 @@ test('completed sessions cannot be skipped or planned again', async () => {
   assert.equal(completedWithActivity.calls.updateMany.length, 0);
 });
 
-test('other owners sessions are not found and coach-assigned sessions are refused', async () => {
+test('other owners’ sessions are not found', async () => {
   const otherOwner = createStatusDb(personalSession({ athleteId: 9 }));
   const otherService = createAthleteSessionStatusService({ db: otherOwner.db as never });
   assert.deepEqual(await otherService.skipSession(7, 40), {
@@ -131,17 +123,6 @@ test('other owners sessions are not found and coach-assigned sessions are refuse
   });
   assert.equal(otherOwner.calls.updateMany.length, 0);
 
-  const coachAssigned = createStatusDb(personalSession({ assignedById: 2 }));
-  const coachService = createAthleteSessionStatusService({ db: coachAssigned.db as never });
-  const refused = await coachService.skipSession(7, 40);
-  assert.equal(refused.ok, false);
-  assert.equal(refused.ok ? '' : refused.status, 403);
-  assert.equal(refused.ok ? '' : refused.error, 'Only your coach can change workouts they planned.');
-  assert.equal(coachAssigned.calls.updateMany.length, 0);
-
-  const trainingPlan = createStatusDb(personalSession({ trainingPlanId: 3 }));
-  const planService = createAthleteSessionStatusService({ db: trainingPlan.db as never });
-  assert.equal((await planService.skipSession(7, 40)).ok, false);
 });
 
 test('a concurrent change between read and write is reported instead of overwritten', async () => {
@@ -165,7 +146,6 @@ test('session action is offered only for open personal sessions', () => {
   assert.equal(getSessionStatusAction(personalSession(), 7), 'skip');
   assert.equal(getSessionStatusAction(personalSession({ status: 'skipped' }), 7), 'plan-again');
   assert.equal(getSessionStatusAction(personalSession({ status: 'completed', activity: { id: 1 } }), 7), null);
-  assert.equal(getSessionStatusAction(personalSession({ assignedById: 2 }), 7), null);
   assert.equal(getSessionStatusAction(personalSession(), 8), null);
 });
 
@@ -175,7 +155,7 @@ test('skipped sessions cannot record an outcome or be reopened into planned', as
   const db = {
     session: {
       async findUnique() {
-        return { ...session, blocks: [], athlete: { coachId: null }, date: new Date('2026-08-24T00:00:00.000Z') };
+        return { ...session, blocks: [], date: new Date('2026-08-24T00:00:00.000Z') };
       },
       async update() {
         calls.push('update');
@@ -212,18 +192,13 @@ test('planned edits keep a skipped session skipped instead of silently restoring
         return {
           id: 40,
           athleteId: 7,
-          coachOwnerId: null,
-          trainingPlanId: null,
           planId: null,
           templateId: null,
-          assignedById: null,
           date: new Date('2026-08-24T00:00:00.000Z'),
-          planWeekday: null,
           timeLabel: null,
           sport: 'RUNNING',
           title: 'Easy run',
           summary: null,
-          coachNotes: null,
           athleteNotes: null,
           sportMetricsJson: null,
           rpe: null,
@@ -248,7 +223,6 @@ test('planned edits keep a skipped session skipped instead of silently restoring
       async create() { return { id: 11 }; },
     },
     block: { async deleteMany() { return {}; } },
-    assignment: { async updateMany() { return {}; } },
     async $transaction(run: (tx: unknown) => Promise<unknown>) {
       return run(db);
     },
@@ -327,52 +301,6 @@ test('Home weekly load and the next action ignore skipped sessions', async () =>
   assert.equal(mondayCard?.status, 'skipped');
 });
 
-test('coach compliance and planned counts exclude skipped sessions', async () => {
-  const weekStart = startOfWeek(new Date(), { weekStartsOn: 1 });
-  const block = { id: 1, kind: 'work', zone: 2, durationSec: 1800, reps: null, targetType: null, targetLow: null, targetHigh: null, targetMode: 'absolute', targetReference: null, note: null, skipped: false, sortOrder: 0 };
-  const weekSession = (id: number, status: string, activity: null | { durationSec: number; tss: number; compliancePct: null; segmentsJson: null; metricsSource: string }) => ({
-    id,
-    title: `Session ${id}`,
-    sport: 'RUNNING',
-    date: addDays(weekStart, id % 7),
-    status,
-    adjusted: false,
-    blocks: [{ ...block, id: id * 10 }],
-    activity: activity ? { ...activity, completedAt: weekStart } : null,
-  });
-  const sessions = [
-    weekSession(1, 'completed', { durationSec: 1800, tss: 40, compliancePct: null, segmentsJson: null, metricsSource: 'manual-actual' }),
-    weekSession(2, 'planned', null),
-    weekSession(3, 'skipped', null),
-  ];
-  const service = createCoachService({
-    now: () => new Date(),
-    db: {
-      user: {
-        async findUnique() {
-          return null;
-        },
-        async findFirst() {
-          return { id: 7, name: 'Mara', email: 'mara@example.test', plans: [], coach: { name: 'Coach' } };
-        },
-      },
-      session: {
-        async findMany(args: { where: { date?: { gte?: Date } } }) {
-          return args.where.date?.gte ? sessions : [];
-        },
-      },
-    } as never,
-  });
-
-  const detail = await service.getAthleteDetail(2, 7);
-
-  assert.ok(detail);
-  assert.equal(detail.stats.plannedCount, 2);
-  assert.equal(detail.stats.completedCount, 1);
-  assert.equal(detail.stats.compliancePct, 50);
-  assert.equal(detail.stats.plannedDurationSec, 1800 + 1800);
-});
-
 test('calendar shows a skipped session as Skipped and leaves it out of week summaries', async () => {
   // Anchor to next week so the planned session is upcoming rather than missed.
   const monday = startOfWeek(addDays(new Date(), 7), { weekStartsOn: 1 });
@@ -420,14 +348,14 @@ test('calendar shows a skipped session as Skipped and leaves it out of week summ
 test('session detail offers Skip for an open personal session and Plan again for a skipped one', async () => {
   const detailFor = (status: string) => createAthleteService({
     db: {
-      user: { async findUnique() { return { id: 7, role: 'ATHLETE', selfCoached: true, coachId: null }; } },
+      user: { async findUnique() { return { id: 7, role: 'ATHLETE' }; } },
       session: {
         async findUnique() {
           return {
-            id: 42, athleteId: 7, coachOwnerId: null, trainingPlanId: null, assignedById: null,
+            id: 42, athleteId: 7,
             date: new Date(2026, 10, 12, 8), title: 'Easy run', sport: 'RUNNING', summary: null,
-            status, adjusted: false, timeLabel: null, athleteNotes: null, coachNotes: null,
-            athlete: { id: 7, name: 'Mara', coach: null }, activity: null, assignments: [],
+            status, adjusted: false, timeLabel: null, athleteNotes: null,
+            athlete: { id: 7, name: 'Mara' }, activity: null,
             blocks: [{ id: 3, kind: 'work', zone: 2, durationSec: 600, reps: 1, targetType: null, targetMode: 'absolute', targetReference: null,
               targetLow: null, targetHigh: null, targetLowDecimal: null, targetHighDecimal: null, note: null, skipped: false, sortOrder: 0 }],
           };

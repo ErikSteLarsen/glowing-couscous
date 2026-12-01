@@ -15,7 +15,7 @@ const labels = {
   library: { title: 'Public library', hint: 'Ready-made workouts. Customize one to save your own version.' },
 } satisfies Record<WorkoutTab, { title: string; hint: string }>;
 
-type Props = Omit<ComponentProps<typeof WorkoutLibraryClient>, 'role' | 'listIntro' | 'collections' | 'designDirection' | 'workoutHref'> & {
+type Props = Omit<ComponentProps<typeof WorkoutLibraryClient>, 'listIntro' | 'collections' | 'designDirection' | 'workoutHref'> & {
   catalogEntries: CatalogEntry[] | null;
 };
 
@@ -107,7 +107,6 @@ export function FocusWorkouts({ catalogEntries, ...libraryProps }: Props) {
     <main className="study-workouts study-workouts--nocturne">
       <WorkoutLibraryClient
         {...libraryProps}
-        role="ATHLETE"
         designDirection="nocturne"
         listIntro={listIntro}
         workoutHref={catalogEntries ? myWorkoutHref : null}

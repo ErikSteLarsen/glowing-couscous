@@ -172,11 +172,6 @@ export function pauseExecutionTimer(timer: ExecutionTimer, now: number): Executi
     : { kind: 'paused', remainingMs, durationSec: timer.durationSec };
 }
 
-export function resolveExecutionTimer(timer: ExecutionTimer, now: number): ExecutionTimer {
-  if (timer.kind === 'running' && timer.endsAt <= now) return { kind: 'elapsed', durationSec: timer.durationSec };
-  return timer;
-}
-
 export function getExecutionTimerRemainingMs(timer: ExecutionTimer, durationSec: number, now: number): number {
   if (timer.kind === 'running') return Math.max(0, timer.endsAt - now);
   if (timer.kind === 'paused') return timer.remainingMs;
@@ -216,33 +211,8 @@ export function restartExecution(state: ExecutionState): ExecutionState {
   return createExecutionState(state.completed.length);
 }
 
-export function completeCurrentExecution(state: ExecutionState): ExecutionState {
-  if (state.completed.length === 0) return state;
-  return {
-    ...state,
-    completed: state.completed.map((value, index) => index === state.currentIndex ? true : value),
-    skipped: state.skipped.map((value, index) => index === state.currentIndex ? false : value),
-  };
-}
-
-export function skipCurrentExecution(state: ExecutionState): ExecutionState {
-  if (state.skipped.length === 0) return state;
-  return {
-    ...state,
-    currentIndex: Math.min(state.currentIndex + 1, state.skipped.length - 1),
-    completed: state.completed.map((value, index) => index === state.currentIndex ? false : value),
-    skipped: state.skipped.map((value, index) => index === state.currentIndex ? true : value),
-  };
-}
-
 export function isExecutionComplete(state: ExecutionState): boolean {
   return state.completed.every((done, index) => done || state.skipped[index]);
-}
-
-export function blockExecutionDurationSec(block: { durationSec: number; reps?: number | null }): number {
-  const durationSec = Number.isFinite(block.durationSec) ? Math.max(0, block.durationSec) : 0;
-  const reps = Number.isInteger(block.reps) && (block.reps ?? 0) > 0 ? block.reps! : 1;
-  return durationSec * reps;
 }
 
 export function remainingExecutionSeconds(
@@ -258,26 +228,6 @@ export function remainingExecutionSeconds(
     return remaining + Math.max(0, duration);
   }, 0);
   return current + upcoming;
-}
-
-export function advanceTimedExecution(
-  state: ExecutionState,
-  elapsedPastDeadlineSec: number,
-  blockDurationsSec: number[],
-): { state: ExecutionState; remainingSec: number } {
-  let nextState = advanceExecution(state);
-  let elapsed = Math.max(0, elapsedPastDeadlineSec);
-
-  while (!isExecutionComplete(nextState)) {
-    const nextDuration = Math.max(1, blockDurationsSec[nextState.currentIndex] ?? 1);
-    if (elapsed < nextDuration) {
-      return { state: nextState, remainingSec: nextDuration - elapsed };
-    }
-    elapsed -= nextDuration;
-    nextState = advanceExecution(nextState);
-  }
-
-  return { state: nextState, remainingSec: 0 };
 }
 
 /** Starts the current block: a countdown for a timed block, or an open block that waits for Next. */

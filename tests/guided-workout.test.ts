@@ -22,7 +22,6 @@ test('every guided option produces two valid, exact-length drafts', () => {
       assert.equal(validateSessionEditorDraft(draft), null);
       assert.equal(deriveSessionEditorMetrics(draft).durationSec, durationMinutes * 60);
       assert.equal(draft.scheduledDate, null);
-      assert.equal(draft.planWeekday, null);
       assert.equal(draft.sport, sport);
       if (intervals) assert.equal(draft.blocks.some((block) => block.kind === 'recovery'), true);
       if (intensity === 'hard' && !intervals) assert.equal(draft.blocks.filter((block) => block.zone === 4).reduce((sum, block) => sum + block.durationSec, 0) <= 18 * 60, true);

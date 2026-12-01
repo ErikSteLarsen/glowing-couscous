@@ -16,29 +16,16 @@ model User {
   emailVerified                   DateTime?
   image                           String?
   sessionVersion                  Int                      @default(0)
-  selfCoached                     Boolean                  @default(false)
-  coachId                         Int?
   prefsJson                       String?
   performanceProfileJson          String?
   passwordHash                    String?
   createdAt                       DateTime                 @default(now())
   updatedAt                       DateTime                 @updatedAt
-  coach                           User?                    @relation("CoachAthletes", fields: [coachId], references: [id], onDelete: SetNull)
-  athletes                        User[]                   @relation("CoachAthletes")
   plans                           Plan[]                   @relation("AthletePlans")
   sessions                        Session[]                @relation("AthleteSessions")
-  coachOwnedSessions              Session[]                @relation("CoachOwnedSessions")
-  trainingPlans                   TrainingPlan[]           @relation("CoachTrainingPlans")
-  assignedSessions                Session[]                @relation("AssignedBySessions")
   templates                       Template[]               @relation("TemplateOwner")
   activities                      Activity[]               @relation("AthleteActivities")
-  receivedAssignments             Assignment[]             @relation("AssignmentAthlete")
-  sentAssignments                 Assignment[]             @relation("AssignmentAssigner")
   accounts                        Account[]
-  coachRequests                   CoachRequest[]           @relation("CoachRequests")
-  athleteRequests                 CoachRequest[]           @relation("AthleteRequests")
-  trainingPlanAssignmentsReceived TrainingPlanAssignment[] @relation("TrainingPlanAssignmentAthlete")
-  trainingPlanAssignmentsSent     TrainingPlanAssignment[] @relation("TrainingPlanAssignmentAssigner")
   shareLinksCreated               ShareLink[]              @relation("ShareLinkCreator")
   events                          AthleteEvent[]             @relation("AthleteEvents")
   placementRequests               PlacementRequest[]
@@ -46,6 +33,7 @@ model User {
   passwordResetToken              PasswordResetToken?
   workoutSaveRequests             WorkoutSaveRequest[]
   deletionAttempts                AccountDeletionAttempt?
+  retainedSessionAuthors          RetainedSessionAuthor[]
 }
 
 model AccountDeletionAttempt {
@@ -119,27 +107,12 @@ model Account {
   @@unique([provider, providerAccountId])
 }
 
-model CoachRequest {
-  id               Int      @id @default(autoincrement())
-  athleteId        Int
-  coachId          Int
-  pendingAthleteId Int?     @unique
-  status           String   @default("PENDING")
-  createdAt        DateTime @default(now())
-  updatedAt        DateTime @updatedAt
-  athlete          User     @relation("AthleteRequests", fields: [athleteId], references: [id], onDelete: Cascade)
-  coach            User     @relation("CoachRequests", fields: [coachId], references: [id], onDelete: Cascade)
-
-  @@unique([athleteId, coachId])
-}
-
 model Plan {
   id        Int       @id @default(autoincrement())
   athleteId Int
   name      String
   startDate DateTime
   endDate   DateTime
-  goalRace  String?
   createdAt DateTime  @default(now())
   updatedAt DateTime  @updatedAt
   athlete   User      @relation("AthletePlans", fields: [athleteId], references: [id], onDelete: Cascade)
@@ -148,36 +121,16 @@ model Plan {
   @@index([athleteId, startDate, endDate])
 }
 
-model TrainingPlan {
-  id           Int                      @id @default(autoincrement())
-  coachOwnerId Int
-  name         String
-  summary      String?
-  sport        String
-  createdAt    DateTime                 @default(now())
-  updatedAt    DateTime                 @updatedAt
-  coachOwner   User                     @relation("CoachTrainingPlans", fields: [coachOwnerId], references: [id], onDelete: Cascade)
-  sessions     Session[]                @relation("TrainingPlanSessions")
-  assignments  TrainingPlanAssignment[]
-
-  @@index([coachOwnerId, sport])
-}
-
 model Session {
   id                Int           @id @default(autoincrement())
   athleteId         Int?
-  coachOwnerId      Int?
-  trainingPlanId    Int?
   planId            Int?
   templateId        Int?
-  assignedById      Int?
   date              DateTime?
-  planWeekday       Int?
   timeLabel         String?
   sport             String
   title             String
   summary           String?
-  coachNotes        String?
   athleteNotes      String?
   coachBaselineJson String?
   rpe               Int?
@@ -191,24 +144,28 @@ model Session {
   createdAt         DateTime      @default(now())
   updatedAt         DateTime      @updatedAt
   athlete           User?         @relation("AthleteSessions", fields: [athleteId], references: [id], onDelete: Cascade)
-  coachOwner        User?         @relation("CoachOwnedSessions", fields: [coachOwnerId], references: [id], onDelete: Cascade)
-  trainingPlan      TrainingPlan? @relation("TrainingPlanSessions", fields: [trainingPlanId], references: [id], onDelete: Cascade)
   plan              Plan?         @relation(fields: [planId], references: [id], onDelete: SetNull)
   template          Template?     @relation(fields: [templateId], references: [id], onDelete: SetNull)
-  assignedBy        User?         @relation("AssignedBySessions", fields: [assignedById], references: [id], onDelete: SetNull)
   blocks            Block[]
   activity          Activity?
-  assignments       Assignment[]
-  sourceAssignments Assignment[]  @relation("SourceSessionAssignments")
   shareLinks        ShareLink[]   @relation("SessionShareLinks")
+  retainedAuthors   RetainedSessionAuthor[]
 
   @@index([athleteId, date])
   @@index([planId, date])
-  @@index([coachOwnerId, date])
   @@index([templateId])
-  @@index([trainingPlanId, planWeekday])
   @@index([catalogWorkoutSlug])
   @@index([catalogPlanSlug, catalogPlanVersion])
+}
+
+model RetainedSessionAuthor {
+  userId    Int
+  sessionId Int
+  user      User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  session   Session @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@id([userId, sessionId])
+  @@index([sessionId])
 }
 
 model Block {
@@ -401,42 +358,6 @@ model StravaWebhookEvent {
 
   @@index([status, createdAt])
   @@index([ownerAthleteId, objectId])
-}
-
-model TrainingPlanAssignment {
-  id             Int          @id @default(autoincrement())
-  trainingPlanId Int
-  athleteId      Int
-  weekStart      DateTime
-  assignedBy     Int
-  assignedAt     DateTime     @default(now())
-  trainingPlan   TrainingPlan @relation(fields: [trainingPlanId], references: [id], onDelete: Cascade)
-  athlete        User         @relation("TrainingPlanAssignmentAthlete", fields: [athleteId], references: [id], onDelete: Cascade)
-  assigner       User         @relation("TrainingPlanAssignmentAssigner", fields: [assignedBy], references: [id], onDelete: Cascade)
-  assignments    Assignment[]
-
-  @@unique([trainingPlanId, athleteId, weekStart])
-  @@index([athleteId, weekStart])
-}
-
-model Assignment {
-  id                       Int                     @id @default(autoincrement())
-  sessionId                Int
-  athleteId                Int
-  assignedBy               Int
-  assignedAt               DateTime                @default(now())
-  sourceSessionId          Int?
-  targetDate               DateTime?
-  trainingPlanAssignmentId Int?
-  session                  Session                 @relation(fields: [sessionId], references: [id], onDelete: Cascade)
-  athlete                  User                    @relation("AssignmentAthlete", fields: [athleteId], references: [id], onDelete: Cascade)
-  assigner                 User                    @relation("AssignmentAssigner", fields: [assignedBy], references: [id], onDelete: Cascade)
-  sourceSession            Session?                @relation("SourceSessionAssignments", fields: [sourceSessionId], references: [id], onDelete: SetNull)
-  trainingPlanAssignment   TrainingPlanAssignment? @relation(fields: [trainingPlanAssignmentId], references: [id], onDelete: SetNull)
-
-  @@unique([sessionId, athleteId])
-  @@unique([sourceSessionId, athleteId, targetDate])
-  @@index([athleteId, assignedAt])
 }
 
 model AthleteEvent {

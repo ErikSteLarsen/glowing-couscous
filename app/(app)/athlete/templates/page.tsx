@@ -27,7 +27,7 @@ export default async function AthleteTemplatesPage({ searchParams }: { searchPar
         title="Training plans"
         description="Choose a built-in week or build your own with workouts from My workouts and the public library."
       />
-      <MobileLibrarySwitch active="templates" />
+      <MobileLibrarySwitch />
       <TrainingTemplatesClient
         openPlanSlug={typeof plan === 'string' ? plan : null}
         builtInPlans={builtInPlanPreviews}

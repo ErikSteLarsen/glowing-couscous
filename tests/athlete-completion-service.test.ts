@@ -96,17 +96,15 @@ function plannedSession(activity: Record<string, unknown> | null = null, overrid
     sport: 'RUNNING',
     title: 'Planned workout',
     summary: null,
-    coachNotes: null,
     athleteNotes: null,
     sportMetricsJson: null,
     rpe: null,
     status: 'planned',
-    source: 'coach',
+    source: 'athlete',
     adjusted: false,
     coachBaselineJson: null,
     blocks,
     activity: activity && { metricsSource: 'manual-actual', ...activity },
-    athlete: { coachId: 2 },
     ...overrides,
   };
 }
@@ -213,7 +211,7 @@ test('completion enforces ownership and bounded notes', async () => {
 });
 
 test('direct actual correction replaces Session blocks and Activity metrics while retaining completed status', async () => {
-  const baselineJson = JSON.stringify({ title: 'Coach baseline' });
+  const baselineJson = JSON.stringify({ title: 'Planned baseline' });
   const { service, calls } = createService(
     plannedSession(
       {
@@ -225,7 +223,7 @@ test('direct actual correction replaces Session blocks and Activity metrics whil
     ),
   );
 
-  const result = await service.saveActualOutcome({ role: 'ATHLETE', userId: 7 }, 11, actualDraft());
+  const result = await service.saveActualOutcome(7, 11, actualDraft());
 
   assert.equal(result.ok, true);
   assert.equal(calls.blockDeleteMany && (calls.blockDeleteMany as any).where.sessionId, 11);
@@ -249,35 +247,31 @@ test('legacy completed sessions without a baseline do not mislabel old actual da
     ),
   );
 
-  const result = await service.saveActualOutcome({ role: 'ATHLETE', userId: 7 }, 11, actualDraft());
+  const result = await service.saveActualOutcome(7, 11, actualDraft());
 
   assert.equal(result.ok, true);
   assert.equal((calls.sessionUpdate as any).data.coachBaselineJson, null);
 });
 
-test('actual correction permits the roster coach, rejects unrelated coaches, and validates actual drafts', async () => {
+test('actual correction is limited to the athlete and validates actual drafts', async () => {
   const { service } = createService(plannedSession({ id: 20, completedAt: new Date('2026-08-21T08:00:00.000Z') }, { status: 'completed' }));
 
-  assert.equal((await service.saveActualOutcome({ role: 'COACH', userId: 2 }, 11, actualDraft())).ok, true);
-  assert.deepEqual(await service.saveActualOutcome({ role: 'COACH', userId: 99 }, 11, actualDraft()), {
+  assert.equal((await service.saveActualOutcome(7, 11, actualDraft())).ok, true);
+  assert.deepEqual(await service.saveActualOutcome(99, 11, actualDraft()), {
     ok: false,
     status: 404,
     error: 'Workout not found.',
   });
-  assert.deepEqual(await service.saveActualOutcome({ role: 'ATHLETE', userId: 7 }, 11, { ...actualDraft(), rpe: 11 }), {
+  assert.deepEqual(await service.saveActualOutcome(7, 11, { ...actualDraft(), rpe: 11 }), {
     ok: false,
     status: 400,
     error: 'RPE must be a whole number from 1 to 10.',
   });
 });
 
-test('actual outcome routes keep role guards while session detail stays read-only', async () => {
+test('the actual outcome route keeps its guard while session detail stays read-only', async () => {
   const athleteRoute = await readFile(
     path.join(process.cwd(), 'app/api/athlete/sessions/[sessionId]/actual/route.ts'),
-    'utf8',
-  );
-  const coachRoute = await readFile(
-    path.join(process.cwd(), 'app/api/coach/sessions/[sessionId]/actual/route.ts'),
     'utf8',
   );
   const detailClient = await readFile(
@@ -291,8 +285,6 @@ test('actual outcome routes keep role guards while session detail stays read-onl
 
   assert.match(athleteRoute, /requireAthlete/);
   assert.match(athleteRoute, /saveActualOutcome/);
-  assert.match(coachRoute, /requireCoach/);
-  assert.match(coachRoute, /saveActualOutcome/);
   assert.match(detailClient, /SessionComparisonDialog/);
   // Planned completions keep the actual-correction editor; activity-derived outcomes
   // are read-only here and are corrected through their own forms.
@@ -308,7 +300,7 @@ test('actual corrections preserve decimal targets in snapshots and integer compa
   const draft = actualDraft();
   draft.blocks[0].target = { metric: 'pace', mode: 'relative', reference: 'threshold-pace', low: 87.5, high: 92.5 };
 
-  assert.equal((await service.saveActualOutcome({ role: 'ATHLETE', userId: 7 }, 11, draft)).ok, true);
+  assert.equal((await service.saveActualOutcome(7, 11, draft)).ok, true);
   assert.partialDeepStrictEqual(calls.sessionUpdate, { data: { blocks: { create: [
     { targetLow: 88, targetHigh: 93, targetLowDecimal: '87.5', targetHighDecimal: '92.5', targetReference: 'threshold-pace' },
   ] } } });
@@ -320,8 +312,7 @@ test('actual corrections preserve decimal targets in snapshots and integer compa
 
 test('updating the note on a recorded outcome keeps the recorded duration, source, measurements and load', { skip: disposableDatabaseSkip }, async () => {
   await withDisposableDatabase(async (db) => {
-    const coach = await db.user.create({ data: { email: 'recorded-coach@example.test', role: 'COACH' } });
-    const athlete = await db.user.create({ data: { email: 'recorded@example.test', role: 'ATHLETE', coachId: coach.id } });
+    const athlete = await db.user.create({ data: { email: 'recorded@example.test', role: 'ATHLETE' } });
     const completedAt = new Date('2026-11-20T08:25:00.000Z');
     const session = await db.session.create({ data: {
       athleteId: athlete.id,
@@ -368,8 +359,8 @@ test('updating the note on a recorded outcome keeps the recorded duration, sourc
     const reopen = await service.reopenSession(athlete.id, session.id, {});
     assert.equal(reopen.ok, false);
     assert.equal(!reopen.ok && reopen.status, 409);
-    const coachCorrection = await service.saveActualOutcome({ role: 'COACH', userId: coach.id }, session.id, actualDraftFor(session.id, athlete.id));
-    assert.equal(!coachCorrection.ok && coachCorrection.status, 409);
+    const correction = await service.saveActualOutcome(athlete.id, session.id, actualDraftFor(session.id, athlete.id));
+    assert.equal(!correction.ok && correction.status, 409);
     const stillRecorded = await db.activity.findUniqueOrThrow({ where: { sessionId: session.id } });
     assert.equal(stillRecorded.durationSec, 1500);
     assert.equal(stillRecorded.metricsSource, 'file-import');
@@ -392,13 +383,11 @@ test('recorded outcomes accept note-only updates and reject rebuilds, removal an
     assert.equal((await reopen.service.reopenSession(7, 11, {}) as { status?: number }).status, 409);
     assert.equal(reopen.calls.activityDelete, undefined);
 
-    for (const actor of [{ role: 'ATHLETE' as const, userId: 7 }, { role: 'COACH' as const, userId: 2 }]) {
-      const replace = createService(recorded());
-      assert.equal((await replace.service.saveActualOutcome(actor, 11, actualDraft()) as { status?: number }).status, 409);
-      assert.equal(replace.calls.activityUpsert, undefined);
-    }
-    const foreignCoach = createService(recorded());
-    assert.equal((await foreignCoach.service.saveActualOutcome({ role: 'COACH', userId: 99 }, 11, actualDraft()) as { status?: number }).status, 404);
+    const replace = createService(recorded());
+    assert.equal((await replace.service.saveActualOutcome(7, 11, actualDraft()) as { status?: number }).status, 409);
+    assert.equal(replace.calls.activityUpsert, undefined);
+    const foreignUser = createService(recorded());
+    assert.equal((await foreignUser.service.saveActualOutcome(99, 11, actualDraft()) as { status?: number }).status, 404);
     assert.equal((await createService(recorded()).service.completeSession(8, 11, { notes: 'x' }) as { status?: number }).status, 404);
   }
 });

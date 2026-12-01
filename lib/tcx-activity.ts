@@ -3,7 +3,6 @@ import { isValid, parseISO } from 'date-fns';
 import { getTcxCalendarDay } from './tcx-time.ts';
 import { MAX_ACTIVITY_IMPORT_BYTES } from './activity-import-limits.ts';
 
-export { MAX_ACTIVITY_IMPORT_BYTES };
 export const MAX_TCX_BYTES = MAX_ACTIVITY_IMPORT_BYTES;
 const MAX_PERSISTED_DURATION_SEC = 2_147_483_647;
 

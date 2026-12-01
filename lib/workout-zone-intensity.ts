@@ -13,11 +13,11 @@ export const ZONE_BANDS: Record<WorkoutTargetMetric, Record<TempoZone, ZoneBand>
   rpe: { 1: { low: 1, high: 3 }, 2: { low: 3, high: 4 }, 3: { low: 4, high: 6 }, 4: { low: 6, high: 8 }, 5: { low: 8, high: 10 } },
 };
 
-export function defaultTargetMetric(sport: string): WorkoutTargetMetric {
+function defaultTargetMetric(sport: string): WorkoutTargetMetric {
   return sport === 'BIKING' ? 'power' : sport === 'RUNNING' || sport === 'SWIMMING' ? 'pace' : 'rpe';
 }
 
-export function referenceValue(sport: string, metric: WorkoutTargetMetric, profile: PerformanceProfile | null, reference?: WorkoutTargetReference | null): number | null {
+function referenceValue(sport: string, metric: WorkoutTargetMetric, profile: PerformanceProfile | null, reference?: WorkoutTargetReference | null): number | null {
   if (!profile) return null;
   if (metric === 'power') return sport === 'BIKING' ? profile.cycling.ftpWatts : null;
   if (metric === 'pace') {
@@ -72,7 +72,7 @@ export function presetTarget(sport: string, zone: TempoZone, profile: Performanc
   return { metric, mode: 'relative', reference: targetReference, low: center, high: center };
 }
 
-export function targetEffortPercent(target: WorkoutTarget, sport: string, profile: PerformanceProfile | null): number | null {
+function targetEffortPercent(target: WorkoutTarget, sport: string, profile: PerformanceProfile | null): number | null {
   const center = (target.low + target.high) / 2;
   if (target.metric === 'rpe' || target.mode === 'relative') return center;
   if (target.metric === 'hr' && profile?.heartRateMaxBpm) return center / profile.heartRateMaxBpm * 100;

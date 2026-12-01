@@ -9,7 +9,7 @@ import {
 import { normalizeWorkoutTarget } from './workout-targets.ts';
 
 export const SHARED_WORKOUT_SNAPSHOT_VERSION = 1 as const;
-export const SHARE_TOKEN_PATTERN = /^[A-Za-z0-9_-]{43,128}$/;
+const SHARE_TOKEN_PATTERN = /^[A-Za-z0-9_-]{43,128}$/;
 
 export type ShareLinkAction = 'planner';
 
@@ -45,7 +45,7 @@ export type SharedWorkoutSource = {
   blocks?: PersistedSessionBlock[] | null;
 };
 
-export function isShareAction(input: unknown): input is ShareLinkAction {
+function isShareAction(input: unknown): input is ShareLinkAction {
   return input === 'planner';
 }
 
@@ -120,7 +120,7 @@ export function createSessionEditorDraftFromSharedProjection(
   });
 }
 
-export function isSharedWorkoutProjection(input: unknown): input is SharedWorkoutProjection {
+function isSharedWorkoutProjection(input: unknown): input is SharedWorkoutProjection {
   if (!input || typeof input !== 'object') return false;
   const value = input as Record<string, unknown>;
   return (

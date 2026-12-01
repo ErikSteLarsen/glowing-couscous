@@ -21,7 +21,6 @@ import { templateService } from './template-service.ts';
 import { workoutLibraryService } from './workout-library-service.ts';
 
 export type ShareLinkSourceKind = 'session';
-export type ShareLinkRole = 'COACH' | 'ATHLETE';
 
 type ShareLinkDatabase = typeof prisma;
 
@@ -36,15 +35,12 @@ type ShareLinkServiceDeps = {
 type SessionShareSource = CatalogLineage & {
   id: number;
   athleteId: number | null;
-  coachOwnerId: number | null;
-  trainingPlanId: number | null;
   coachBaselineJson: string | null;
   status: string;
   sport: string;
   title: string;
   summary: string | null;
   blocks: Array<Record<string, unknown>>;
-  athlete: { coachId: number | null } | null;
 };
 
 const NOT_FOUND = 'Share link not found.';
@@ -120,7 +116,7 @@ export function createShareLinkService({
 
       // The plan references the saved recipient copy of the shared workout.
       const serialized = serializeSessionEditorDraft(draftResult.draft);
-      const workout = await workoutLibraryPersistence.saveForOwner('athlete', userId, {
+      const workout = await workoutLibraryPersistence.saveForOwner(userId, {
         ...serialized,
         scheduledDate: null,
         templateId: null,
@@ -141,7 +137,7 @@ export function createShareLinkService({
       if (!snapshot) return { ok: false as const, error: NOT_FOUND, status: 404 };
       const draftResult = createImportedDraft(snapshot.projection, input, null);
       if (!draftResult.ok) return draftResult;
-      const result = await workoutLibraryPersistence.saveForOwner('athlete', userId, {
+      const result = await workoutLibraryPersistence.saveForOwner(userId, {
         ...serializeSessionEditorDraft(draftResult.draft),
         scheduledDate: null,
         templateId: null,
@@ -150,30 +146,20 @@ export function createShareLinkService({
       return { ok: true as const, sessionIds: [result.sessionId] };
     },
 
-    async savePlannerCopy(userId: number, role: ShareLinkRole, token: string, input: unknown) {
+    async savePlannerCopy(userId: number, token: string, input: unknown) {
       const snapshot = await loadSnapshot(token);
       if (!snapshot) return { ok: false as const, error: NOT_FOUND, status: 404 };
-      const draftResult = createImportedDraft(snapshot.projection, input, role === 'ATHLETE' ? 'planner' : null);
+      const draftResult = createImportedDraft(snapshot.projection, input, 'planner');
       if (!draftResult.ok) return draftResult;
 
       const serialized = serializeSessionEditorDraft(draftResult.draft);
-      if (role === 'ATHLETE') {
-        const result = await athletePlannerPersistence.saveSession(userId, {
-          ...serialized,
-          dates: serialized.scheduledDate ? [serialized.scheduledDate] : [],
-          templateId: null,
-        }, undefined, snapshot.lineage);
-        if (!result.ok) return result;
-        return { ok: true as const, sessionIds: result.sessionIds };
-      }
-
-      const result = await workoutLibraryPersistence.saveForOwner('coach', userId, {
+      const result = await athletePlannerPersistence.saveSession(userId, {
         ...serialized,
-        scheduledDate: null,
+        dates: serialized.scheduledDate ? [serialized.scheduledDate] : [],
         templateId: null,
       }, undefined, snapshot.lineage);
       if (!result.ok) return result;
-      return { ok: true as const, sessionIds: [result.sessionId] };
+      return { ok: true as const, sessionIds: result.sessionIds };
     },
   };
 }
@@ -182,7 +168,7 @@ export function hashShareToken(token: string) {
   return createHash('sha256').update(token, 'utf8').digest('hex');
 }
 
-export function isShareToken(token: unknown): token is string {
+function isShareToken(token: unknown): token is string {
   return isOpaqueShareToken(token);
 }
 
@@ -199,12 +185,8 @@ function createImportedDraft(
     mode: 'create',
     id: null,
     athleteId: null,
-    coachOwnerId: null,
-    trainingPlanId: null,
     planId: null,
     templateId: null,
-    assignedById: null,
-    planWeekday: null,
     sport: rawRecord.sport ?? sourceDraft.sport,
     title: rawRecord.title ?? sourceDraft.title,
     summary: rawRecord.summary ?? sourceDraft.summary,
@@ -212,7 +194,6 @@ function createImportedDraft(
     status: 'planned',
     source: 'share',
     adjusted: false,
-    coachNotes: '',
     athleteNotes: '',
     rpe: null,
     scheduledDate: action === 'planner' ? rawRecord.scheduledDate ?? null : null,
@@ -249,27 +230,12 @@ async function loadAccessibleSource(
   if (sourceKind !== 'session') return null;
   const session = await db.session.findUnique({
     where: { id: sourceId },
-    include: {
-      blocks: { orderBy: { sortOrder: 'asc' } },
-      athlete: { select: { coachId: true } },
-    },
+    include: { blocks: { orderBy: { sortOrder: 'asc' } } },
   });
-  if (!session || session.trainingPlanId !== null || !canAccessSession(userId, session as unknown as SessionShareSource)) {
+  if (!session || session.athleteId !== userId) {
     return null;
   }
   return { kind: 'session', value: session as unknown as SessionShareSource };
-}
-
-function canAccessSession(userId: number, session: SessionShareSource) {
-  if (session.athleteId === userId) return true;
-  if (
-    session.athleteId === null &&
-    session.trainingPlanId === null &&
-    session.coachOwnerId === userId
-  ) {
-    return true;
-  }
-  return session.athlete?.coachId === userId;
 }
 
 export const shareLinkService = createShareLinkService();

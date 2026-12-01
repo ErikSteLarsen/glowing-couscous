@@ -16,7 +16,7 @@ import {
   validateSessionEditorDraft,
 } from '../lib/session-editor.ts';
 
-test('session editor creates an empty coach draft without inventing session content', () => {
+test('session editor creates an empty workout draft without inventing session content', () => {
   const draft = createEmptySessionEditorDraft({ scheduledDate: '2026-08-25' });
 
   assert.equal(draft.mode, 'create');
@@ -25,7 +25,6 @@ test('session editor creates an empty coach draft without inventing session cont
   assert.equal(draft.sport, 'RUNNING');
   assert.equal(draft.title, '');
   assert.equal(draft.summary, '');
-  assert.equal(draft.coachNotes, '');
   assert.equal(draft.athleteNotes, '');
   assert.equal(draft.rpe, null);
   assert.deepEqual(draft.blocks, []);
@@ -35,18 +34,13 @@ test('session editor initializes all session fields from persisted data', () => 
   const draft = createSessionEditorDraftFromPersisted('actual', {
     id: 42,
     athleteId: 7,
-    coachOwnerId: 3,
-    trainingPlanId: 9,
     planId: 11,
     templateId: 13,
-    assignedById: 3,
     date: new Date('2026-08-28T00:00:00.000Z'),
-    planWeekday: null,
     timeLabel: '06:30',
     sport: 'BIKING',
     title: 'Morning over-unders',
     summary: 'Controlled pressure.',
-    coachNotes: 'Hold form.',
     athleteNotes: 'Felt smooth.',
     rpe: 8,
     sportMetricsJson: JSON.stringify({ ftp: 305, thresholdPaceSecPerKm: 255, thresholdHr: 172 }),
@@ -86,18 +80,13 @@ test('session editor initializes all session fields from persisted data', () => 
     mode: 'actual',
     id: 42,
     athleteId: 7,
-    coachOwnerId: 3,
-    trainingPlanId: 9,
     planId: 11,
     templateId: 13,
-    assignedById: 3,
     scheduledDate: '2026-08-28',
-    planWeekday: null,
     timeLabel: '06:30',
     sport: 'BIKING',
     title: 'Morning over-unders',
     summary: 'Controlled pressure.',
-    coachNotes: 'Hold form.',
     athleteNotes: 'Felt smooth.',
     rpe: 8,
     sportMetrics: { ftp: 305, thresholdPaceSecPerKm: 255, thresholdHr: 172 },
@@ -151,26 +140,22 @@ test('session editor updates all editable session fields and schedule independen
     sport: 'SWIMMING',
     title: 'Technique set',
     summary: 'Long form.',
-    coachNotes: 'Keep the stroke quiet.',
     athleteNotes: 'Shoulder felt good.',
     sportMetrics: { ftp: null, thresholdPaceSecPerKm: 90, thresholdHr: 165 },
     rpe: 6,
   });
   const scheduled = updateSessionEditorSchedule(updated, {
     scheduledDate: '2026-09-01',
-    planWeekday: 2,
     timeLabel: '07:15',
   });
 
   assert.equal(scheduled.sport, 'SWIMMING');
   assert.equal(scheduled.title, 'Technique set');
   assert.equal(scheduled.summary, 'Long form.');
-  assert.equal(scheduled.coachNotes, 'Keep the stroke quiet.');
   assert.equal(scheduled.athleteNotes, 'Shoulder felt good.');
   assert.deepEqual(scheduled.sportMetrics, { ftp: null, thresholdPaceSecPerKm: 90, thresholdHr: 165 });
   assert.equal(scheduled.rpe, 6);
   assert.equal(scheduled.scheduledDate, '2026-09-01');
-  assert.equal(scheduled.planWeekday, 2);
   assert.equal(scheduled.timeLabel, '07:15');
 });
 
@@ -276,10 +261,6 @@ test('session editor validates duration, repetitions, targets, schedule, and RPE
     validateSessionEditorDraft({ ...draft, scheduledDate: 'not-a-date' }),
     'Choose a valid date.',
   );
-  assert.equal(
-    validateSessionEditorDraft({ ...draft, planWeekday: 8 as never }),
-    'Choose a day of the week.',
-  );
 });
 
 test('session editor serializes canonical fields into the persistence block shape', () => {
@@ -298,7 +279,6 @@ test('session editor serializes canonical fields into the persistence block shap
       {
         title: '  Threshold  ',
         summary: '  Main set  ',
-        coachNotes: '  Coach cue  ',
         athleteNotes: '  Athlete context  ',
         rpe: 5,
       },
@@ -309,23 +289,18 @@ test('session editor serializes canonical fields into the persistence block shap
   assert.deepEqual(serializeSessionEditorDraft(draft), {
     id: null,
     athleteId: null,
-    coachOwnerId: null,
-    trainingPlanId: null,
     planId: null,
     templateId: null,
-    assignedById: null,
     scheduledDate: '2026-08-30',
-    planWeekday: null,
     timeLabel: '06:00',
     sport: 'RUNNING',
     title: 'Threshold',
     summary: 'Main set',
-    coachNotes: 'Coach cue',
     athleteNotes: 'Athlete context',
     rpe: 5,
     sportMetrics: { ftp: null, thresholdPaceSecPerKm: null, thresholdHr: null },
     status: 'planned',
-    source: 'coach',
+    source: 'athlete',
     adjusted: false,
     blocks: [
       {
@@ -360,7 +335,6 @@ test('session editor difference identity includes outcome fields, blocks, and sc
     { title: 'New title' },
     { sport: 'BIKING' },
     { summary: 'New summary' },
-    { coachNotes: 'New coach note' },
     { athleteNotes: 'New athlete note' },
     { rpe: 9 },
   ]) {

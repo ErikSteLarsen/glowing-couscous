@@ -8,12 +8,9 @@ import { catalogWorkoutToSourceEntry } from './workout-catalog/session.ts';
 import { getBuiltInPlan } from './plan-catalog/index.ts';
 import { selectPlanWorkouts } from './plan-catalog/selection.ts';
 import { isAssignmentDate, MAX_PLACEMENTS_PER_REQUEST, validateWeekRange } from './template-period.ts';
-import { addDays, differenceInCalendarDays, endOfMonth, endOfWeek, format, formatISO, isValid, parseISO, startOfMonth, startOfWeek } from 'date-fns';
+import { endOfWeek, format, isValid, parseISO, startOfWeek } from 'date-fns';
 
 import { prisma } from './prisma.ts';
-import { parsePerformanceProfileJson } from './performance-profile.ts';
-import { derivePlannerSessionMetrics } from './planner-source-metrics.ts';
-import { parseActivitySegments } from './activity-metrics.ts';
 import { parseCalendarDay } from './calendar-navigation.ts';
 import { parsePlannedTime } from './planned-time.ts';
 import {
@@ -22,13 +19,6 @@ import {
   serializeSessionEditorDraft,
   validateSessionEditorDraft,
 } from './session-editor.ts';
-
-// Planner cards only need activity summaries; telemetry and measurement series stay unloaded.
-const plannerSessionInclude = {
-  blocks: { orderBy: { sortOrder: 'asc' } },
-  activity: { select: { durationSec: true, distanceMeters: true, tss: true, segmentsJson: true } },
-  athlete: { select: { performanceProfileJson: true } },
-} satisfies Prisma.SessionInclude;
 
 const planSelectionSchema = z.object({
   sourceId: z.string().min(1).max(80),
@@ -46,98 +36,6 @@ type SessionSaveTransaction = Pick<Prisma.TransactionClient, 'plan' | 'session' 
 
 export function createAthletePlannerService({ db = prisma }: AthletePlannerDeps = {}) {
   return {
-    async loadWorkspace(athleteId: number, referenceDateInput?: string, { includeWeek = true }: { includeWeek?: boolean } = {}) {
-      const referenceDate = parseReferenceDate(referenceDateInput);
-      const weekStart = startOfWeek(referenceDate, { weekStartsOn: 1 });
-      const weekEnd = endOfWeek(referenceDate, { weekStartsOn: 1 });
-      const calendarStart = startOfWeek(startOfMonth(referenceDate), { weekStartsOn: 1 });
-      const calendarEnd = endOfWeek(endOfMonth(referenceDate), { weekStartsOn: 1 });
-      const loadSessions = (start: Date, end: Date) => db.session.findMany({
-        where: { athleteId, date: { gte: start, lte: end } },
-        include: plannerSessionInclude,
-        orderBy: [{ date: 'asc' }, { title: 'asc' }],
-      });
-      const [sessions, templates, calendarSessions] = await Promise.all([
-        includeWeek ? loadSessions(weekStart, weekEnd) : Promise.resolve([] as Awaited<ReturnType<typeof loadSessions>>),
-        db.template.findMany({
-          where: { ownerId: athleteId },
-          orderBy: [{ name: 'asc' }, { id: 'asc' }],
-        }),
-        loadSessions(calendarStart, calendarEnd),
-      ]);
-
-      const shapeSession = (session: typeof calendarSessions[number]) => {
-        const ftpWatts = parsePerformanceProfileJson(session.athlete?.performanceProfileJson).cycling.ftpWatts;
-        const metrics = derivePlannerSessionMetrics(session.blocks, session.sport, { ftpWatts });
-
-        return {
-          id: session.id,
-          athleteId: session.athleteId,
-          templateId: session.templateId,
-          scheduledDate: session.date ? formatISO(session.date, { representation: 'date' }) : '',
-          timeLabel: session.timeLabel,
-          sport: session.sport,
-          title: session.title,
-          summary: session.summary,
-          status: session.status,
-          source: session.source,
-          adjusted: session.adjusted,
-          sportMetricsJson: session.sportMetricsJson,
-          durationSec: session.activity?.durationSec ?? metrics.durationSec,
-          distanceMeters: session.activity?.distanceMeters ?? null,
-          tss: session.activity ? session.activity.tss : metrics.tss,
-          segments: session.activity?.segmentsJson ? parseActivitySegments(session.activity.segmentsJson) : metrics.segments,
-          blocks: session.blocks,
-        };
-      };
-
-      const days = !includeWeek ? [] : Array.from({ length: 7 }, (_, index) => {
-        const date = addDays(weekStart, index);
-        const isoDate = formatISO(date, { representation: 'date' });
-
-        return {
-          isoDate,
-          label: format(date, 'EEE'),
-          dateLabel: format(date, 'd\u00A0MMM'),
-          sessions: sessions
-            .filter((session): session is typeof session & { date: Date } => session.date !== null)
-            .filter((session) => formatISO(session.date, { representation: 'date' }) === isoDate)
-            .map(shapeSession),
-        };
-      });
-
-      const calendarDays = Array.from({ length: differenceInCalendarDays(calendarEnd, calendarStart) + 1 }, (_, index) => {
-        const date = addDays(calendarStart, index);
-        const isoDate = formatISO(date, { representation: 'date' });
-        return {
-          isoDate,
-          label: format(date, 'EEE'),
-          dateLabel: format(date, 'd\u00A0MMM'),
-          inMonth: date.getMonth() === referenceDate.getMonth() && date.getFullYear() === referenceDate.getFullYear(),
-          sessions: calendarSessions
-            .filter((session): session is typeof session & { date: Date } => session.date !== null)
-            .filter((session) => formatISO(session.date, { representation: 'date' }) === isoDate)
-            .map(shapeSession),
-        };
-      });
-
-      return {
-        period: {
-          start: weekStart,
-          end: weekEnd,
-          label: `${format(weekStart, 'd\u00A0MMM')} - ${format(weekEnd, 'd\u00A0MMM\u00A0yyyy')}`,
-        },
-        calendar: {
-          start: calendarStart,
-          end: calendarEnd,
-          label: format(referenceDate, 'MMMM yyyy'),
-        },
-        days,
-        calendarDays,
-        templates,
-      };
-    },
-
     async assignSource(athleteId: number, input: unknown) {
       const record = asRecord(input);
       const sourceKind = record.sourceKind;
@@ -255,8 +153,6 @@ export function createAthletePlannerService({ db = prisma }: AthletePlannerDeps 
               where: {
                 id: sourceId,
                 athleteId,
-                coachOwnerId: null,
-                trainingPlanId: null,
                 planId: null,
                 date: null,
               },
@@ -418,7 +314,7 @@ export function createAthletePlannerService({ db = prisma }: AthletePlannerDeps 
 
     /**
      * Moves one of the athlete's own open sessions to another day without
-     * touching its content. Completed and coach-owned sessions stay put.
+     * touching its content. Completed sessions stay put.
      */
     async rescheduleSession(athleteId: number, sessionId: number, input: unknown) {
       const date = parseCalendarDay(asRecord(input).date);
@@ -431,18 +327,12 @@ export function createAthletePlannerService({ db = prisma }: AthletePlannerDeps 
             select: {
               date: true,
               status: true,
-              coachOwnerId: true,
-              assignedById: true,
-              trainingPlanId: true,
               activity: { select: { id: true } },
             },
           });
           if (!existing?.date) throw new PlacementError('Workout not found.', 404);
           if (existing.activity || existing.status === 'completed') {
             throw new PlacementError('Workouts marked as done can’t be changed.', 409);
-          }
-          if (existing.coachOwnerId || existing.assignedById || existing.trainingPlanId) {
-            throw new PlacementError('Workouts from your coach stay on the day your coach chose.', 409);
           }
 
           const plan = await findOrCreatePlan(tx, athleteId, date);
@@ -454,9 +344,6 @@ export function createAthletePlannerService({ db = prisma }: AthletePlannerDeps 
               athleteId,
               date: existing.date,
               status: existing.status,
-              coachOwnerId: null,
-              assignedById: null,
-              trainingPlanId: null,
               activity: { is: null },
             },
             data: {
@@ -481,9 +368,6 @@ export function createAthletePlannerService({ db = prisma }: AthletePlannerDeps 
           select: {
             date: true,
             status: true,
-            coachOwnerId: true,
-            assignedById: true,
-            trainingPlanId: true,
             activity: { select: { id: true } },
           },
         });
@@ -494,9 +378,6 @@ export function createAthletePlannerService({ db = prisma }: AthletePlannerDeps 
         if (existing.activity || existing.status === 'completed') {
           return { ok: false as const, error: 'Workouts marked as done can’t be changed.', status: 409 };
         }
-        if (existing.coachOwnerId || existing.assignedById || existing.trainingPlanId) {
-          return { ok: false as const, error: 'Workouts from your coach can’t be removed.', status: 409 };
-        }
 
         const deleted = await tx.session.deleteMany({
           where: {
@@ -504,9 +385,6 @@ export function createAthletePlannerService({ db = prisma }: AthletePlannerDeps 
             athleteId,
             date: { not: null },
             status: existing.status,
-            coachOwnerId: null,
-            assignedById: null,
-            trainingPlanId: null,
             activity: { is: null },
           },
         });
@@ -595,18 +473,13 @@ function createSessionData(
 ) {
   return {
     athleteId,
-    coachOwnerId: null,
-    trainingPlanId: null,
     planId,
     templateId: serialized.templateId,
-    assignedById: null,
     date: parseISO(`${date}T00:00:00.000Z`),
-    planWeekday: null,
     timeLabel: serialized.timeLabel,
     sport: serialized.sport,
     title: serialized.title,
     summary: serialized.summary,
-    coachNotes: null,
     athleteNotes: serialized.athleteNotes,
     rpe: serialized.rpe,
     sportMetricsJson: JSON.stringify(serialized.sportMetrics),
@@ -647,18 +520,13 @@ function createSourceCopyData(input: {
 }) {
   return {
     athleteId: input.athleteId,
-    coachOwnerId: null,
-    trainingPlanId: null,
     planId: input.planId,
     templateId: input.templateId,
-    assignedById: null,
     date: parseISO(`${input.date}T00:00:00.000Z`),
-    planWeekday: null,
     timeLabel: input.timeLabel,
     sport: input.sport,
     title: input.title,
     summary: input.summary,
-    coachNotes: null,
     athleteNotes: null,
     rpe: null,
     sportMetricsJson: input.sportMetricsJson,
@@ -703,11 +571,6 @@ function asRecord(input: unknown): Record<string, unknown> {
   return typeof input === 'object' && input !== null && !Array.isArray(input)
     ? input as Record<string, unknown>
     : {};
-}
-
-function parseReferenceDate(input?: string) {
-  const parsed = input ? parseISO(input) : new Date();
-  return isValid(parsed) ? parsed : new Date();
 }
 
 export const athletePlannerService = createAthletePlannerService();

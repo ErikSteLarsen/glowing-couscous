@@ -807,7 +807,7 @@ function StepEditor({ id, block, sport, profile, set, moreOpen, onMoreOpenChange
             </label>
           )}
           <label className="block">
-            <span className={formLabelClassName}>Coaching note</span>
+            <span className={formLabelClassName}>Block note</span>
             <textarea rows={2} className={formTextareaClassName} value={block.note} placeholder="Cue, cadence or focus, e.g. 90–95 rpm, seated" onChange={(event) => onPatch({ note: event.target.value })} />
           </label>
         </div>

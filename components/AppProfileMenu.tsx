@@ -16,12 +16,10 @@ export function AppProfileMenu({
   user,
   pathname,
   onNavigate,
-  previewMode = false,
 }: {
   user: { name: string; email: string };
   pathname: string;
   onNavigate?: () => void;
-  previewMode?: boolean;
 }) {
   return (
     <div className="border-t border-[var(--nav-border)] pt-3">
@@ -59,7 +57,7 @@ export function AppProfileMenu({
             </Link>
           );
         })}
-        {previewMode ? <p className="px-2.5 py-2 text-xs text-[var(--nav-muted)]">Sample account</p> : <SignOutButton size="compact" variant="menu" />}
+        <SignOutButton variant="menu" />
       </div>
     </div>
   );

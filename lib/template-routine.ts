@@ -44,7 +44,7 @@ export function parseTemplateRoutine(json: string | null | undefined): TemplateR
   } catch { return null; }
 }
 
-export function routineWeekday(date: string) {
+function routineWeekday(date: string) {
   return (new Date(`${date}T12:00:00Z`).getUTCDay() + 6) % 7;
 }
 

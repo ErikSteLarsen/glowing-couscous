@@ -22,7 +22,7 @@ export type StravaConnectionSummary = {
   activities: StravaInboxActivitySummary[];
 };
 
-export class StravaConfigurationError extends Error {}
+class StravaConfigurationError extends Error {}
 export class StravaConnectionConflictError extends Error {}
 export class StravaProviderError extends Error {
   readonly status: number;

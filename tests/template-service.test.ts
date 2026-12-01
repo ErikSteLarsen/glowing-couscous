@@ -9,7 +9,7 @@ test('routine service snapshots only owner library workouts and ignores submitte
   const db: any = { session: { async findMany(args: any) { query = args; return [{ id: 4, title: 'Saved easy run', sport: 'RUNNING', summary: null, sportMetricsJson: null, blocks: [block] }]; } }, template: { async create(args: any) { saved = args.data; } }, async $transaction(fn: any) { return fn(db); } };
   const service = createTemplateService({ db });
   assert.deepEqual(await service.saveForOwner(7, { name: 'Base week', entries: [{ weekday: 0, workoutId: 4, title: 'Injected title', blocks: [] }, { weekday: 2, workoutId: 4 }] }), { error: null });
-  assert.deepEqual(query.where, { id: { in: [4, 4] }, athleteId: 7, coachOwnerId: null, date: null, planId: null, trainingPlanId: null });
+  assert.deepEqual(query.where, { id: { in: [4, 4] }, athleteId: 7, date: null, planId: null });
   const routine = JSON.parse(saved.routineJson);
   assert.equal(routine.entries[0].title, 'Saved easy run');
   assert.equal(routine.entries[0].blocks[0].targetReference, 'profile-pace-zone-1');

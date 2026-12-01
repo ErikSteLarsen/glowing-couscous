@@ -25,10 +25,11 @@ export function anonymizeAssignedSnapshot(input: string | null, actual: boolean)
   if (!draft) return null;
   return serializeSessionSnapshot({
     ...draft,
-    coachOwnerId: null, assignedById: null, trainingPlanId: null, templateId: null,
-    sport: safeRetainedSport(draft.sport), title: 'Workout', summary: '', coachNotes: '',
+    templateId: null,
+    sport: safeRetainedSport(draft.sport),
+    title: 'Workout',
+    summary: '',
     timeLabel: null,
-    source: 'assigned', status: actual ? 'completed' : 'planned',
     athleteNotes: actual ? draft.athleteNotes : '',
     blocks: draft.blocks.map((block) => ({ ...block, note: '' })),
   });
@@ -37,6 +38,6 @@ export function anonymizeAssignedSnapshot(input: string | null, actual: boolean)
 export function accountShareScope(userId: number) {
   return { OR: [
     { createdById: userId },
-    { session: { is: { OR: [{ athleteId: userId }, { coachOwnerId: userId, athleteId: null }] } } },
+    { session: { is: { athleteId: userId } } },
   ] };
 }

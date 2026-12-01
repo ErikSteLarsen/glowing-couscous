@@ -1,11 +1,37 @@
 # Current status
 
-Last verified locally on **2026-11-30**. Source code and tests are authoritative.
+Last verified locally on **2026-12-01**. Source code and tests are authoritative.
 This is the current snapshot; ownership is in [WORK-INDEX.md](WORK-INDEX.md),
 contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
 [VERIFICATION.md](../VERIFICATION.md).
 
 ## Verification
+
+- Staged coach rollout (2026-12-01). The compatible app passed a seeded
+  rehearsal before and after the removal migration with the same running
+  build. The old Prisma client still read the expanded schema, and the
+  compatible app preserved a late legacy assignment during account erasure.
+  HTTP checks covered existing coach credentials, legacy and revoked
+  sessions, roleless setup, owner isolation, and sharing before and after
+  the migration. The production removal migration follows confirmation that
+  the compatible app serves live traffic.
+
+- Cleanup at `6f416e6` removes the coach role, unused code, three legacy
+  redirects, and the demo sign-in hint. The coach migration passed on a fresh
+  schema and on pre-change seed data. The seeded check retained all 6 accounts,
+  147 athlete-owned sessions, and 112 activities. The migration converted both
+  coach accounts to `ATHLETE`. The migration retains author IDs for account
+  erasure. The seeded migration check and six deletion acceptance tests passed,
+  including redaction of a retained assignment and its public share. The
+  integrated branch passed typecheck, lint,
+  `pnpm check:deadcode`, `pnpm test` (604 passed, 29 skipped), `pnpm test:db`
+  (673 passed), and `pnpm build` on an isolated local schema. Full Knip reports
+  three pre-existing unused exports. Local Chromium loaded Home, Workouts,
+  Calendar, Ride, Settings, and Download at 390 and 1440 px after sign-in. It
+  saved a workout and a three-workout plan to Calendar at 1440 px and opened
+  the Strava settings dialog. Live Strava was outside this check. The
+  independent review identified the erasure gap and the production cutover
+  risk. The staged rollout above addresses both.
 
 - Hardening pass (2026-11-30, branch `t3/hardening-integration`). Seven
   parallel lanes fixed bugs without changing features. Security: credential

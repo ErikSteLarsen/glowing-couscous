@@ -23,7 +23,7 @@ export function createTemplateService({ db = prisma }: { db?: typeof prisma } = 
       return db.$transaction(async tx => {
         if (templateId !== undefined && !await tx.template.findFirst({ where: { id: templateId, ownerId } })) return { error: 'Training plan not found.' };
         const workouts = await tx.session.findMany({
-          where: { id: { in: selections.flatMap(entry => entry.workoutId === undefined ? [] : [entry.workoutId]) }, athleteId: ownerId, coachOwnerId: null, date: null, planId: null, trainingPlanId: null },
+          where: { id: { in: selections.flatMap(entry => entry.workoutId === undefined ? [] : [entry.workoutId]) }, athleteId: ownerId, date: null, planId: null },
           include: { blocks: { orderBy: { sortOrder: 'asc' } } },
         });
         const entries: RoutineEntry[] = [];

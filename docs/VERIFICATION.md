@@ -53,7 +53,8 @@ and session-version revocation. Never point it at a real account database.
 `tests/postgres-deletion.acceptance.ts` uses the same disposable-only guard.
 Run explicitly with `node --experimental-strip-types --test
 tests/postgres-deletion.acceptance.ts`. It verifies credential/provider/webhook
-erasure, anonymized share preservation, unshare ownership, recipient history,
+erasure, anonymized share preservation, redaction of retained coach assignments,
+unshare ownership,
 durable attempt throttling, stale sessions, Google proof expiry, provider outage,
 transaction rollback and simultaneous deletion. Live Google/Strava callbacks
 require separate acceptance; do not delete a real account to verify this flow.
@@ -84,9 +85,7 @@ interaction/persistence checks; they do not replace them.
 Check at 390px and 1440px with local Athlete accounts with and without saved
 workouts. Verify the default tab, arrow-key selection, explicit tab URLs, browser
 Back, and Training plans access from the mobile drawer. Search and filter the Public
-library, then reload and check the selected tab and filters. Open a filtered
-legacy `/athlete/library` URL and verify it redirects to the same catalog results.
-Check that a catalog card opens its detail and that Schedule opens Calendar
+library, then reload and check the selected tab and filters. Check that a catalog card opens its detail and that Schedule opens Calendar
 placement. From a detail opened through Workouts, Back returns to Public library.
 
 Open **Customize** from a card and a detail page. Check the title, sport, notes,
@@ -99,17 +98,17 @@ workout.
 
 ## Personal MVP journey
 
-1. Sign up without seed data or a coach. Verify login/logout, refresh, validation,
+1. Sign up without seed data. Verify login/logout, refresh, validation,
    network recovery and role setup where applicable.
 2. Create/save/reopen a workout. A 300-second block repeated four times shows
    1,200 seconds. Exercise add, reorder, duplicate, remove, targets, pauses,
    undo/redo, failure draft retention and explicit save feedback.
 3. Schedule multiple dates in Calendar; check week/month views after reload. Edit and
-   cross-week reschedule personal work without requiring Assignment lineage.
+   cross-week reschedule a planned workout.
 4. Customize a built-in plan and compose saved and public workouts in Training
    plans. Apply one complete week or whole month, preview the actual dated sessions, preserve within-day order,
    and leave empty weekdays untouched. Refuse old block-template input and
-   retired public/coach template paths. Verify snapshots after source deletion,
+   retired public template paths. Verify snapshots after source deletion,
    owner isolation, relative targets, replay and rollback with
    `tests/postgres-template-routines.acceptance.ts` on the guarded disposable DB.
    For migration acceptance, first apply migrations through template_routines
@@ -134,8 +133,8 @@ workout.
    missing legacy baseline from current blocks or mutable library content.
 7. Verify batch rollback, same-key replay/concurrency, different-payload key
    rejection and cross-user isolation with the actual database.
-8. Exercise failure/retry/removal and shared coach regressions; another user's
-   content must remain inaccessible to unauthorized reads and mutations.
+8. Test failure, retry, and removal. Verify that a second account cannot read or
+   change private workouts, activities, or plans.
 
 ## Integration acceptance
 
@@ -158,8 +157,7 @@ content, scroll lock, resize/history cleanup and desktop menu/theme persistence.
 
 Phone navigation groups Home, Calendar, Workouts (Training plans), and
 History (Import). Verify date handoff, week strip/sticky placement, tap-first
-editing, History filters and pinned Profile save state. Check coach navigation
-against existing role boundaries after shared changes.
+editing, History filters, and pinned Profile save state.
 
 Physical iOS Safari and Android Chrome checks include portrait/landscape,
 safe areas/browser chrome, keyboard/autofill/file picking, one-handed reach,

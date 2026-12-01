@@ -12,9 +12,8 @@ const baselineJson = JSON.stringify({
   snapshotVersion: 1,
   scheduledDate: '2026-08-24',
   sport: 'RUNNING',
-  title: 'Coach baseline',
+  title: 'Planned baseline',
   summary: 'Original plan',
-  coachNotes: 'Keep this controlled.',
   athleteNotes: null,
   rpe: null,
   sportMetrics: { ftp: null, thresholdPaceSecPerKm: null, thresholdHr: null },
@@ -60,12 +59,10 @@ function createDraft() {
 function createDb({
   activity = null as unknown,
   coachBaselineJson = baselineJson as string | null,
-  assignedById = 2 as number | null,
   claimCount = 1,
 } = {}) {
   const calls = {
     sessionUpdate: undefined as { data: Record<string, unknown> } | undefined,
-    assignmentUpdate: undefined as { where: Record<string, unknown>; data: Record<string, unknown> } | undefined,
     deletedBlocks: undefined as unknown,
     claimWhere: undefined as Record<string, unknown> | undefined,
   };
@@ -75,18 +72,13 @@ function createDb({
         return {
           id: 40,
           athleteId: 7,
-          coachOwnerId: null,
-          trainingPlanId: null,
           planId: 10,
           templateId: 12,
-          assignedById,
           date: new Date('2026-08-24T00:00:00.000Z'),
-          planWeekday: null,
           timeLabel: null,
           sport: 'RUNNING',
-          title: 'Coach baseline',
+          title: 'Planned baseline',
           summary: 'Original plan',
-          coachNotes: 'Keep this controlled.',
           athleteNotes: null,
           sportMetricsJson: null,
           rpe: null,
@@ -138,12 +130,6 @@ function createDb({
         return { count: 1 };
       },
     },
-    assignment: {
-      async updateMany(args: { where: Record<string, unknown>; data: Record<string, unknown> }) {
-        calls.assignmentUpdate = args;
-        return { count: 1 };
-      },
-    },
     async $transaction(run: (tx: unknown) => Promise<unknown>) {
       return run(db);
     },
@@ -151,7 +137,7 @@ function createDb({
   return { db, calls };
 }
 
-test('athlete planned edits move one assigned session, mark it adjusted, and preserve the coach baseline', async () => {
+test('athlete planned edits move one session, mark it adjusted, and preserve the planned baseline', async () => {
   const { db, calls } = createDb();
   const service = createAthleteSessionAdjustmentService({ db: db as never });
 
@@ -164,13 +150,11 @@ test('athlete planned edits move one assigned session, mark it adjusted, and pre
   assert.equal(calls.sessionUpdate?.data.source, 'template');
   assert.equal(calls.sessionUpdate?.data.coachBaselineJson, baselineJson);
   assert.equal((calls.sessionUpdate?.data.date as Date).toISOString().slice(0, 10), '2026-08-27');
-  assert.deepEqual(calls.assignmentUpdate?.where, { sessionId: 40, athleteId: 7 });
-  assert.deepEqual(calls.assignmentUpdate?.data, { targetDate: new Date('2026-08-27T00:00:00.000Z') });
   assert.equal((calls.sessionUpdate?.data.blocks as { create: Array<{ skipped: boolean }> }).create[0].skipped, true);
 });
 
 test('self-planned edits leave baseline capture until completion so comparison reflects the final plan', async () => {
-  const { db, calls } = createDb({ coachBaselineJson: null, assignedById: null });
+  const { db, calls } = createDb({ coachBaselineJson: null });
   const service = createAthleteSessionAdjustmentService({ db: db as never });
 
   const result = await service.savePlannedSession(7, 40, createDraft());
@@ -273,7 +257,6 @@ test('athlete session detail keeps the overview read-only, exposes the shared ad
   assert.match(overview, /View only/);
   assert.doesNotMatch(overview, /fetch\(|WorkoutBuilder/);
   assert.match(page, /<WorkoutStartChooser/);
-  assert.match(page, /sourceWorkout/);
 });
 
 

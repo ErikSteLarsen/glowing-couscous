@@ -9,7 +9,6 @@ const validDraft = {
   summary: 'A standalone workout',
   templateId: null,
   scheduledDate: null,
-  planWeekday: null,
   blocks: [
     {
       kind: 'work',
@@ -35,12 +34,10 @@ test('workout library only lists truly standalone sessions', async () => {
     } as never,
   });
 
-  await service.listForOwner('coach', 2);
+  await service.listForOwner(2);
 
   assert.deepEqual(where, {
-    coachOwnerId: 2,
-    athleteId: null,
-    trainingPlanId: null,
+    athleteId: 2,
     planId: null,
     date: null,
   });
@@ -59,13 +56,11 @@ test('workout library saves a source-owned standalone session', async () => {
     } as never,
   });
 
-  const result = await service.saveForOwner('athlete', 7, validDraft);
+  const result = await service.saveForOwner(7, validDraft);
 
   assert.deepEqual(result, { ok: true, sessionId: 12 });
   assert.equal(createdData?.athleteId, 7);
-  assert.equal(createdData?.coachOwnerId, null);
   assert.equal(createdData?.planId, null);
-  assert.equal(createdData?.trainingPlanId, null);
   assert.equal(createdData?.date, null);
 });
 
@@ -82,7 +77,7 @@ test('workout library preserves relative zone precision beside the integer compa
     } as never,
   });
 
-  await service.saveForOwner('athlete', 7, {
+  await service.saveForOwner(7, {
     ...validDraft,
     blocks: [{
       ...validDraft.blocks[0],
@@ -115,7 +110,7 @@ test('workout library rejects routine lineage when authoring standalone workouts
     } as never,
   });
 
-  const result = await service.saveForOwner('athlete', 7, {
+  const result = await service.saveForOwner(7, {
     ...validDraft,
     templateId: 99,
   });
@@ -137,10 +132,10 @@ test('workout library cannot edit a scheduled session as a standalone source', a
     } as never,
   });
 
-  const result = await service.saveForOwner('coach', 2, validDraft, 41);
+  const result = await service.saveForOwner(2, validDraft, 41);
 
   assert.deepEqual(result, { ok: false, error: 'Workout not found.', status: 404 });
   assert.equal(lookup?.date, null);
   assert.equal(lookup?.planId, null);
-  assert.equal(lookup?.trainingPlanId, null);
+  assert.equal(lookup?.athleteId, 2);
 });

@@ -59,7 +59,7 @@ test('athlete events validate and persist owner-scoped goals and post-event resu
   await withDisposableDatabase(async (db) => {
     const athlete = await db.user.create({ data: { email: 'event-athlete@example.test', role: 'ATHLETE' } });
     const other = await db.user.create({ data: { email: 'event-other@example.test', role: 'ATHLETE' } });
-    const coach = await db.user.create({ data: { email: 'event-coach@example.test', role: 'COACH' } });
+    const roleless = await db.user.create({ data: { email: 'event-roleless@example.test', role: null } });
     const service = createAthleteEventService({ db });
 
     await t.test('create/edit/delete support multiple independently owned events', async () => {
@@ -69,7 +69,7 @@ test('athlete events validate and persist owner-scoped goals and post-event resu
       if (!first.ok || !second.ok) return;
       assert.equal((await service.list(athlete.id))?.length, 2);
       assert.equal((await service.list(other.id))?.length, 0);
-      assert.equal(await service.list(coach.id), null);
+      assert.equal(await service.list(roleless.id), null);
       const updated = await service.update(athlete.id, first.value.id, { title: 'City 10K PB', sport: 'RUNNING', eventDate: day(2), targetFinishSec: 3500 });
       assert.equal(updated.ok, true);
       assert.equal((await service.update(other.id, first.value.id, { title: 'Private', sport: 'RUNNING', eventDate: day(1), targetFinishSec: null })).ok, false);

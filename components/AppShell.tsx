@@ -49,7 +49,7 @@ export function AppShell({
   user,
   children,
 }: {
-  user: SessionUser & { role: 'COACH' | 'ATHLETE' };
+  user: SessionUser;
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
@@ -204,7 +204,6 @@ export function AppShell({
         onClose={closeMobileMenu}
         onNavigate={closeAfterNavigation}
         onHide={() => setDesktopMenuHidden(true)}
-        previewMode={false}
         theme={theme}
         onToggleTheme={toggleTheme}
       />

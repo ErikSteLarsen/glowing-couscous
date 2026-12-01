@@ -81,7 +81,7 @@ test('Workouts keeps its owner-scoped list and session detail keeps its entry co
 
   const navigationSource = await read('lib/app-navigation.ts');
 
-  assert.match(workoutsPageSource, /workoutLibraryService\.listForOwner\('athlete', user\.id\)/);
+  assert.match(workoutsPageSource, /workoutLibraryService\.listForOwner\(user\.id\)/);
   assert.doesNotMatch(workoutsPageSource, /athleteService\.loadWorkoutList|Scheduled work|SessionRow|from=workouts/);
   assert.doesNotMatch(navigationSource, /activeMatchPrefixes: \['\/athlete\/session', '\/athlete\/live'\]/);
   assert.match(sessionPageSource, /resolveBackTarget\(\{ route: 'session', from \}\)/);
@@ -167,7 +167,7 @@ test('saved workouts open a detail page in the same layout as public workouts, w
   ].map(read));
 
   for (const page of [ownedPage, publicPage]) assert.match(page, /<WorkoutDetail/);
-  assert.match(ownedPage, /workoutLibraryService\.getForOwner\('athlete', user\.id, workoutId\)/);
+  assert.match(ownedPage, /workoutLibraryService\.getForOwner\(user\.id, workoutId\)/);
   assert.doesNotMatch(ownedPage, /prisma\./);
   assert.match(focusSource, /workoutHref=\{catalogEntries \? myWorkoutHref : null\}/);
   assert.match(actionsSource, /<WorkoutStartChooser/);
@@ -178,21 +178,18 @@ test('saved workouts open a detail page in the same layout as public workouts, w
 test('Calendar add dialogs only place defined sources on chosen dates', async () => {
   const calendarPageSource = await read('app/(app)/athlete/calendar/page.tsx');
   const optionsSource = await read('lib/placement-options.ts');
-  const retiredPlannerSource = await read('app/(app)/athlete/planner/page.tsx');
   const workoutDialogSource = await read('app/(app)/athlete/calendar/AddWorkoutDialog.tsx');
   const planDialogSource = await read('app/(app)/athlete/calendar/AddPlanDialog.tsx');
-  const plannerDeskSource = await read('components/PlannerDesk.tsx');
   const templatesClientSource = await read('components/TrainingTemplatesClient.tsx');
   const calendarSource = await read('app/(app)/athlete/calendar/AthleteCalendar.tsx');
 
   assert.doesNotMatch(calendarPageSource, /loadPlacementWorkspace/);
-  assert.match(optionsSource, /workoutLibraryService\.listForOwner\('athlete', userId\)/);
+  assert.match(optionsSource, /workoutLibraryService\.listForOwner\(userId\)/);
   // Every public library workout is offered next to the saved ones.
   assert.match(optionsSource, /createCatalogListEntries\(workoutCatalog\)/);
   assert.match(calendarPageSource, /resolvePlannerSourceSelection\(source/);
   assert.match(calendarPageSource, /<AddWorkoutDialog/);
   assert.match(calendarPageSource, /<AddPlanDialog/);
-  assert.match(retiredPlannerSource, /redirect\(getPlannerRedirectHref\(/);
   for (const source of [workoutDialogSource, planDialogSource]) {
     assert.doesNotMatch(source, /WorkoutBuilder|Start from scratch|Create session|PlannerDesk/);
   }
@@ -205,10 +202,6 @@ test('Calendar add dialogs only place defined sources on chosen dates', async ()
   assert.match(calendarPageSource, /shortcutsEnabled=\{!placement\}/);
   assert.match(calendarSource, /if \(!shortcutsEnabled\) return;/);
   assert.match(calendarPageSource, /key=\{dialogKey\}/);
-  assert.match(plannerDeskSource, /templateDatesForSelection\(initialSource\.cadence \?\? 'day', initialDate\)/);
-  assert.match(plannerDeskSource, /setSelectedDates\(dates\)/);
-  assert.match(plannerDeskSource, /Month navigation/);
-  assert.match(plannerDeskSource, /params\.set\('source', selectedSource\.key\)/);
   assert.match(await read('components/library/MyWorkoutActions.tsx'), /getCalendarPlacementHref\(`workout:\$\{id\}`\)/);
   assert.match(templatesClientSource, /getCalendarPlacementHref\(`template:\$\{template\.id\}`, \{ back: '\/athlete\/templates' \}\)/);
   assert.doesNotMatch(templatesClientSource, /\/athlete\/calendar\?add=1&template=/);
@@ -222,29 +215,12 @@ test('desktop sidebar stays within the viewport and owns its overflow', async ()
   assert.match(sidebarSource, /flex min-h-full flex-col/);
 });
 
-test('coach pages rely on shared shell and keep only contextual local actions', async () => {
-  const coachPageSource = await read('app/(app)/coach/page.tsx');
-  const templatesPageSource = await read('app/(app)/athlete/templates/page.tsx');
-  const plannerPageSource = await read('app/(app)/coach/athletes/[athleteId]/page.tsx');
-
-  assert.doesNotMatch(coachPageSource, /SignOutButton/);
-  assert.doesNotMatch(coachPageSource, /ActionLink href="\/coach\/(templates|planner)"/);
-  assert.doesNotMatch(templatesPageSource, /SignOutButton/);
-  assert.doesNotMatch(plannerPageSource, /Back to dashboard|Open planner/);
-  assert.doesNotMatch(plannerPageSource, /SignOutButton/);
-});
-
 test('workspace pages keep shared navigation while Activity exposes its primary logging action', async () => {
   const pageSources = await Promise.all([
     'app/(app)/athlete/page.tsx',
     'app/(app)/athlete/activity/page.tsx',
     'app/(app)/athlete/templates/page.tsx',
     'app/(app)/athlete/workouts/page.tsx',
-    'app/(app)/coach/page.tsx',
-    'app/(app)/coach/athletes/[athleteId]/page.tsx',
-    'app/(app)/coach/planner/page.tsx',
-    'app/(app)/athlete/templates/page.tsx',
-    'app/(app)/coach/workouts/page.tsx',
   ].map(read));
 
   for (const source of pageSources.filter((_, index) => index !== 0 && index !== 1)) {
@@ -276,7 +252,6 @@ test('Add activity offers all three intake paths and preserves prior entry hashe
 test('summary-only activity outcomes do not offer structured comparison or editing', async () => {
   const activityPage = await read('app/(app)/athlete/activity/page.tsx');
   const athleteSession = await read('app/(app)/athlete/session/[sessionId]/page.tsx');
-  const coachDetail = await read('app/(app)/coach/athletes/[athleteId]/page.tsx');
 
   assert.match(activityPage, /const IMPORT_SOURCES = \['tcx-import', 'fit-import', 'gpx-import'\];/);
   assert.match(activityPage, /const comparable = !\['manual-unplanned', 'manual-paired', \.\.\.IMPORT_SOURCES\]\.includes\(activity\.metricsSource\);/);
@@ -287,41 +262,11 @@ test('summary-only activity outcomes do not offer structured comparison or editi
   assert.match(athleteSession, /isImportOrLogged \? null : <SessionDetailClient/);
   assert.match(athleteSession, /isImportOrLogged && detail\.session\.blocks\.length === 0/);
   assert.match(athleteSession, /This activity only has totals, so there are no blocks to show\./);
-  assert.match(coachDetail, /function hasNoPlannedBaseline\(metricsSource: string \| null \| undefined\)/);
-  assert.match(coachDetail, /hasNoPlannedBaseline\(session\.metricsSource\) \? null : <SessionComparisonDialog/);
-  assert.match(coachDetail, /hasNoPlannedBaseline\(session\.metricsSource\) \? null : <ShareLinkButton/);
-  assert.match(coachDetail, /formatDuration\(hasNoPlannedBaseline\(session\.metricsSource\) \? session\.actualDurationSec \?\? session\.durationSec : session\.durationSec\)/);
-  assert.match(coachDetail, /hasNoPlannedBaseline\(session\.metricsSource\) \? 'No plan to compare'/);
-});
-
-test('coach athlete detail route uses coach-service detail loading instead of the legacy planner flow', async () => {
-  const athleteDetailPageSource = await read('app/(app)/coach/athletes/[athleteId]/page.tsx');
-  const coachServiceSource = await read('lib/coach-service.ts');
-
-  assert.match(coachServiceSource, /async getAthleteDetail\(coachId: number, athleteId: number\)/);
-  assert.match(coachServiceSource, /export async function getCoachAthleteDetail\(coachId: number, athleteId: number\)/);
-
-  assert.match(athleteDetailPageSource, /getCoachAthleteDetail/);
-  assert.match(athleteDetailPageSource, /ActionLink href=\{`\/coach\/planner\?athleteId=\$\{detail\.athlete\.id\}`\}/);
-  assert.doesNotMatch(athleteDetailPageSource, /CoachPlannerClient/);
-  assert.doesNotMatch(athleteDetailPageSource, /plannerService/);
-  assert.doesNotMatch(athleteDetailPageSource, /Hybrid week planner|Previous week|Next week/);
-});
-
-test('coach discovery is hidden while the personal workspace stays available', async () => {
-  const athletePageSource = await read('app/(app)/athlete/page.tsx');
-  const discoveryPageSource = await read('app/(app)/athlete/find-coach/page.tsx');
-  const navigationSource = await read('lib/app-navigation.ts');
-
-  assert.doesNotMatch(athletePageSource, /find-coach/);
-  assert.match(discoveryPageSource, /redirect\('\/athlete'\)/);
-  assert.doesNotMatch(navigationSource, /find-coach/);
 });
 
 test('moved athlete pages still avoid direct prisma access', async () => {
   for (const relativePath of [
     'app/(app)/athlete/page.tsx',
-    'app/(app)/athlete/find-coach/page.tsx',
     'app/(app)/profile/page.tsx',
   ]) {
     const source = await read(relativePath);
@@ -339,10 +284,10 @@ test('profile and settings routes use shared account service and profile alias r
   const settingsPageSource = await read('app/(app)/settings/page.tsx');
   const settingsClientSource = await read('app/(app)/settings/SettingsClient.tsx');
   const profileAliasSource = await read('app/(app)/athlete/profile/page.tsx');
-  const authSource = await read('auth.ts');
+  const authIdentity = await read('lib/auth-session-identity.ts');
 
   assert.match(accountServiceSource, /export function createAccountService/);
-  assert.match(accountServiceSource, /updateDisplayName/);
+  assert.match(accountServiceSource, /async updateProfile/);
   assert.match(apiAuthSource, /export async function requireSignedInUser/);
   assert.doesNotMatch(authSessionSource, /if \(!session\?\.user\?\.role\) return null/);
   assert.match(authSessionSource, /parseSessionPrincipal\(session\.user\)/);
@@ -352,7 +297,7 @@ test('profile and settings routes use shared account service and profile alias r
   assert.match(settingsPageSource, /SettingsClient/);
   assert.match(settingsClientSource, /metric|notification|overview/i);
   assert.match(profileAliasSource, /redirect\('\/profile'\)/);
-  assert.match(authSource, /select: \{ role: true, name: true, email: true, sessionVersion: true \}/);
+  assert.match(authIdentity, /select: \{ role: true, name: true, email: true, sessionVersion: true \}/);
 });
 
 test('Settings owns Strava connection management and Import retains the inbox', async () => {
@@ -386,59 +331,10 @@ test('Import leads with file intake and keeps local inbox refresh in the options
   assert.doesNotMatch(inbox, /server environment|webhooks are not configured/);
 });
 
-test('legacy coach planner surfaces were removed after the planner convergence', async () => {
-  const plannerServiceSource = await read('lib/planner-service.ts');
-
-  assert.equal(
-    await exists('app/(app)/coach/athletes/[athleteId]/CoachPlannerClient.tsx'),
-    false,
-    'legacy coach planner client should be removed',
-  );
-  assert.equal(
-    await exists('app/api/coach/athletes/[athleteId]/planner/weeks/[weekStart]/route.ts'),
-    false,
-    'legacy weekly-note route should be removed',
-  );
-  assert.equal(
-    await exists('app/api/coach/athletes/[athleteId]/planner/weeks/[weekStart]/sessions/route.ts'),
-    false,
-    'legacy planner session route should be removed',
-  );
-  assert.equal(
-    await exists('app/api/coach/athletes/[athleteId]/planner/weeks/[weekStart]/copy-previous/route.ts'),
-    false,
-    'legacy copy-previous route should be removed',
-  );
-  assert.doesNotMatch(plannerServiceSource, /async load\(/);
-  assert.doesNotMatch(plannerServiceSource, /save-weekly-note/);
-  assert.doesNotMatch(plannerServiceSource, /copy-previous-week/);
-  assert.doesNotMatch(plannerServiceSource, /set-session-completion/);
-});
-
-test('coach session routes still delegate live save and delete flows through planner-service', async () => {
-  const coachSessionRouteSource = await read('app/api/coach/sessions/[sessionId]/route.ts');
-
-  assert.match(coachSessionRouteSource, /plannerService\.forWeek/);
-  assert.match(coachSessionRouteSource, /type: 'save-session'/);
-  assert.match(coachSessionRouteSource, /type: 'delete-session'/);
-  assert.match(coachSessionRouteSource, /select: \{ id: true, athleteId: true, date: true \}/);
-});
-
-test('coach session routes verify the target athlete belongs to the signed-in coach', async () => {
-  const coachSessionRouteSource = await read('app/api/coach/sessions/[sessionId]/route.ts');
-
-  assert.match(coachSessionRouteSource, /const \{ user, error \} = await requireCoach\(\)/);
-  assert.match(coachSessionRouteSource, /parsePositiveInteger\(sessionId\)/);
-  assert.match(coachSessionRouteSource, /parsedSessionId === null/);
-  assert.match(coachSessionRouteSource, /coachService\./);
-  assert.match(coachSessionRouteSource, /hasAthlete\(/);
-});
-
 test('template and detail entry points validate dynamic ids before loading data', async () => {
   const templateRouteSource = await read('app/api/athlete/templates/[templateId]/route.ts');
   const athleteSessionPageSource = await read('app/(app)/athlete/session/[sessionId]/page.tsx');
   const athleteLivePageSource = await read('app/(app)/athlete/live/[sessionId]/page.tsx');
-  const coachAthletePageSource = await read('app/(app)/coach/athletes/[athleteId]/page.tsx');
 
   assert.match(templateRouteSource, /parsePositiveInteger\(templateId\)/);
   assert.match(templateRouteSource, /parsedTemplateId === null/);
@@ -446,8 +342,6 @@ test('template and detail entry points validate dynamic ids before loading data'
   assert.match(athleteSessionPageSource, /notFound\(\)/);
   assert.match(athleteLivePageSource, /const parsedSessionId = Number\(sessionId\)/);
   assert.match(athleteLivePageSource, /notFound\(\)/);
-  assert.match(coachAthletePageSource, /const parsedAthleteId = Number\(athleteId\)/);
-  assert.match(coachAthletePageSource, /notFound\(\)/);
 });
 
 test('session detail leads with the work or the outcome and keeps secondary actions in one menu', async () => {
@@ -455,8 +349,8 @@ test('session detail leads with the work or the outcome and keeps secondary acti
   const actions = await read('app/(app)/athlete/session/[sessionId]/SessionActions.tsx');
 
   // DOM order is the phone order for every state: overview, logging or outcome, block
-  // details, recorded data, description, coach. Wide screens only move the outcome beside it.
-  const order = ['{structure}', '{recordedOutcome}', '{completion}', '<SessionBlockDetails', '{recordedActivity}', 'id="session-description"', 'aria-label="Original workout and coach"'];
+  // details, recorded data, and description. Wide screens only move the outcome beside it.
+  const order = ['{structure}', '{recordedOutcome}', '{completion}', '<SessionBlockDetails', '{recordedActivity}', 'id="session-description"'];
   const positions = order.map((marker) => page.indexOf(marker));
   assert.ok(positions.every((position) => position > 0), order.filter((_, index) => positions[index] < 0).join(', '));
   assert.deepEqual([...positions].sort((left, right) => left - right), positions);
@@ -470,7 +364,7 @@ test('session detail leads with the work or the outcome and keeps secondary acti
   assert.match(page, /move=\{detail\.session\.canReschedule \?/);
   assert.match(page, /canDelete=\{detail\.session\.canDelete\}/);
   assert.match(page, /statusAction=\{detail\.session\.statusAction\}/);
-  for (const label of ['Change this workout', 'Move to another day…', 'Skip workout', 'Edit original workout', 'Create share link', 'Remove from Calendar']) {
+  for (const label of ['Change this workout', 'Move to another day…', 'Skip workout', 'Create share link', 'Remove from Calendar']) {
     assert.ok(actions.includes(label), label);
   }
   assert.match(actions, /statusAction === 'plan-again'/);
@@ -513,7 +407,7 @@ test('training plan editor picks workouts with the Calendar workout browser', as
 test('a newly saved workout offers Add to Calendar right away', async () => {
   const workoutsClient = await read('components/WorkoutLibraryClient.tsx');
   assert.match(workoutsClient, /const NEW_WORKOUT_SAVED = 'Workout saved to My workouts\.'/);
-  assert.match(workoutsClient, /scheduleId=\{role === 'ATHLETE' && newlySaved\?\.message === message \? newlySaved\.id : null\}/);
+  assert.match(workoutsClient, /scheduleId=\{newlySaved\?\.message === message \? newlySaved\.id : null\}/);
   assert.match(workoutsClient, /<ReturnHereLink href=\{myWorkoutScheduleHref\(scheduleId\)\}/);
 });
 

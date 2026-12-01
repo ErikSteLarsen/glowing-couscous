@@ -10,7 +10,7 @@ const now = () => new Date('2026-11-19T23:30:00.000Z');
 function bikeSession(id: number, day: string) {
   return {
     id, title: `Ride ${id}`, summary: null, sport: 'BIKING', date: new Date(`${day}T00:00:00.000Z`),
-    timeLabel: null, status: 'planned', adjusted: false, coachNotes: null, blocks: [], activity: null,
+    timeLabel: null, status: 'planned', adjusted: false, blocks: [], activity: null,
     athlete: { performanceProfileJson: null },
   };
 }
@@ -39,7 +39,7 @@ test('Home reads today and the completed-week window in the user zone', async ()
     now,
     db: {
       user: { async findUnique() {
-        return { id: 7, role: 'ATHLETE', name: 'Mara', prefsJson: null, performanceProfileJson: null, coach: null, activities: [], sessions: [], events: [] };
+        return { id: 7, role: 'ATHLETE', name: 'Mara', prefsJson: null, performanceProfileJson: null, activities: [], sessions: [], events: [] };
       } },
       session: { async findMany() { return []; } },
       activity: { async findMany(args: (typeof activityQueries)[number]) { activityQueries.push(args); return []; } },

@@ -29,8 +29,6 @@ function createPlacementHarness({ failAtSession, routineJson }: { failAtSession?
         ? {
             id: 4,
             athleteId: where.athleteId,
-            coachOwnerId: null,
-            trainingPlanId: null,
             planId: null,
             date: null,
             timeLabel: null,
@@ -438,7 +436,6 @@ test('personal rescheduling persists calendar days, preserves content, and enfor
     await withDisposableDatabase(async (db) => {
     const athlete = await db.user.create({ data: { email: 'self@example.test', role: 'ATHLETE' } });
     const other = await db.user.create({ data: { email: 'other@example.test', role: 'ATHLETE' } });
-    const coach = await db.user.create({ data: { email: 'coach@example.test', role: 'COACH' } });
     const service = createAthletePlannerService({ db });
     const session = await db.session.create({ data: {
       athleteId: athlete.id,
@@ -486,19 +483,17 @@ test('personal rescheduling persists calendar days, preserves content, and enfor
       assert.equal(await db.plan.count(), planCount);
     });
 
-    await t.test('completed status and coach ownership stay immutable', async () => {
-      for (const patch of [{ status: 'completed' }, { coachOwnerId: coach.id }, { assignedById: coach.id }]) {
-        await db.session.update({ where: { id: session.id }, data: { status: 'planned', coachOwnerId: null, assignedById: null, ...patch } });
-        const before = await db.session.findUniqueOrThrow({ where: { id: session.id } });
-        const result = await service.rescheduleSession(athlete.id, session.id, { date: '2026-04-20' });
-        assert.equal(result.ok, false);
-        if (!result.ok) assert.equal(result.status, 409);
-        assert.deepEqual(await db.session.findUniqueOrThrow({ where: { id: session.id } }), before);
-      }
+    await t.test('completed sessions cannot be moved', async () => {
+      await db.session.update({ where: { id: session.id }, data: { status: 'completed' } });
+      const before = await db.session.findUniqueOrThrow({ where: { id: session.id } });
+      const result = await service.rescheduleSession(athlete.id, session.id, { date: '2026-04-20' });
+      assert.equal(result.ok, false);
+      if (!result.ok) assert.equal(result.status, 409);
+      assert.deepEqual(await db.session.findUniqueOrThrow({ where: { id: session.id } }), before);
     });
 
     await t.test('an Activity prevents movement even if the session status is still planned', async () => {
-      await db.session.update({ where: { id: session.id }, data: { status: 'planned', coachOwnerId: null, assignedById: null } });
+      await db.session.update({ where: { id: session.id }, data: { status: 'planned' } });
       await db.activity.create({ data: {
         athleteId: athlete.id, sessionId: session.id,
         completedAt: new Date('2026-03-30T06:15:00Z'), durationSec: 1800, tss: 40,
@@ -534,7 +529,7 @@ test('personal rescheduling persists calendar days, preserves content, and enfor
       assert.equal((await db.session.findUniqueOrThrow({ where: { id: session.id } })).status, 'planned');
     });
 
-    await t.test('session deletion is owner-scoped and refuses completed or coach-assigned work', async () => {
+    await t.test('session deletion is owner-scoped and refuses completed work', async () => {
       const foreign = await service.deleteSession(other.id, session.id);
       assert.deepEqual(foreign, { ok: false, error: 'Workout not found.', status: 404 });
 
@@ -548,16 +543,14 @@ test('personal rescheduling persists calendar days, preserves content, and enfor
       assert.ok(await db.session.findUnique({ where: { id: source.id } }));
       await db.session.delete({ where: { id: source.id } });
 
-      for (const patch of [{ status: 'completed' }, { coachOwnerId: coach.id }, { assignedById: coach.id }]) {
-        await db.session.update({ where: { id: session.id }, data: { status: 'planned', coachOwnerId: null, assignedById: null, ...patch } });
-        const before = await db.session.findUniqueOrThrow({ where: { id: session.id } });
-        const refused = await service.deleteSession(athlete.id, session.id);
-        assert.equal(refused.ok, false);
-        if (!refused.ok) assert.equal(refused.status, 409);
-        assert.deepEqual(await db.session.findUniqueOrThrow({ where: { id: session.id } }), before);
-      }
+      await db.session.update({ where: { id: session.id }, data: { status: 'completed' } });
+      const before = await db.session.findUniqueOrThrow({ where: { id: session.id } });
+      const refused = await service.deleteSession(athlete.id, session.id);
+      assert.equal(refused.ok, false);
+      if (!refused.ok) assert.equal(refused.status, 409);
+      assert.deepEqual(await db.session.findUniqueOrThrow({ where: { id: session.id } }), before);
 
-      await db.session.update({ where: { id: session.id }, data: { status: 'planned', coachOwnerId: null, assignedById: null } });
+      await db.session.update({ where: { id: session.id }, data: { status: 'planned' } });
       await db.activity.create({ data: {
         athleteId: athlete.id, sessionId: session.id,
         completedAt: new Date('2026-04-06T06:15:00Z'), durationSec: 1800, tss: 40,
@@ -579,41 +572,4 @@ test('personal rescheduling persists calendar days, preserves content, and enfor
     if (originalTimezone === undefined) delete process.env.TZ;
     else process.env.TZ = originalTimezone;
   }
-});
-
-test('planner month view selects only activity summary fields and can skip the week query', async () => {
-  const queries: Array<Record<string, any>> = [];
-  const completed = {
-    id: 71, athleteId: 5, templateId: null, date: new Date('2026-06-24T00:00:00.000Z'), timeLabel: '07:00',
-    sport: 'CYCLING', title: 'Tempo ride', summary: null, status: 'completed', source: 'athlete', adjusted: false,
-    sportMetricsJson: null, blocks: sourceBlocks,
-    activity: { durationSec: 3605, distanceMeters: 30123.5, tss: 61, segmentsJson: '[]' },
-    athlete: { performanceProfileJson: null },
-  };
-  const db: any = {
-    session: { findMany: async (args: Record<string, any>) => { queries.push(args); return [completed]; } },
-    template: { findMany: async () => [] },
-  };
-  const service = createAthletePlannerService({ db });
-
-  const monthOnly = await service.loadWorkspace(5, '2026-06-25', { includeWeek: false });
-  assert.equal(queries.length, 1);
-  assert.deepEqual(queries[0].include.activity, {
-    select: { durationSec: true, distanceMeters: true, tss: true, segmentsJson: true },
-  });
-  assert.deepEqual(monthOnly.days, []);
-  const entry = monthOnly.calendarDays.find((day) => day.isoDate === '2026-06-24')?.sessions[0];
-  assert.deepEqual({ ...entry, blocks: undefined }, {
-    id: 71, athleteId: 5, templateId: null, scheduledDate: '2026-06-24', timeLabel: '07:00', sport: 'CYCLING',
-    title: 'Tempo ride', summary: null, status: 'completed', source: 'athlete', adjusted: false,
-    sportMetricsJson: null, durationSec: 3605, distanceMeters: 30123.5, tss: 61, segments: [], blocks: undefined,
-  });
-  assert.equal(monthOnly.calendarDays.length, 35);
-
-  queries.length = 0;
-  const full = await service.loadWorkspace(5, '2026-06-25');
-  assert.equal(queries.length, 2);
-  assert.ok(queries.every((query) => query.include.activity.select.telemetryJson === undefined));
-  assert.equal(full.days.length, 7);
-  assert.equal(full.days[2].sessions[0].id, 71);
 });

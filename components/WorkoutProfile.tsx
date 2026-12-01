@@ -25,8 +25,7 @@ function clockLabel(totalSec: number): string {
   return minutes % 60 === 0 ? `${hours}h` : `${hours}h\u00A0${minutes % 60}m`;
 }
 
-function chartSizeClassName(size: 'full' | 'compact', chartHeight: 'regular' | 'short'): string {
-  if (size === 'compact') return 'h-24';
+function chartSizeClassName(chartHeight: 'regular' | 'short'): string {
   return chartHeight === 'short' ? 'ml-11 h-40' : 'ml-11 h-44 sm:h-56';
 }
 
@@ -49,8 +48,7 @@ function useElementWidth<T extends HTMLElement>() {
  * views. Time runs left to right without gaps, height is %FTP (or the zone's equivalent),
  * repeated sets are unrolled and bracketed, and a phase row names each stretch.
  *
- * Pass `onSelectStep` to make steps selectable (one tab stop, arrow keys move);
- * `activeStep` outlines the step being followed without making the chart interactive.
+ * Pass `onSelectStep` to make steps selectable (one tab stop, arrow keys move).
  */
 export function WorkoutProfile({
   model,
@@ -58,8 +56,6 @@ export function WorkoutProfile({
   ftpWatts = null,
   selectedStep = null,
   onSelectStep,
-  activeStep = null,
-  size = 'full',
   chartHeight = 'regular',
   stepActionLabel = 'Show details',
   controlsId,
@@ -70,9 +66,6 @@ export function WorkoutProfile({
   ftpWatts?: number | null;
   selectedStep?: number | null;
   onSelectStep?: (index: number) => void;
-  activeStep?: number | null;
-  /** `compact` drops the axes and phase labels for tight previews. */
-  size?: 'full' | 'compact';
   /** `short` leaves room for the builder's step list on one desktop screen. */
   chartHeight?: 'regular' | 'short';
   /** Appended to each selectable bar's name, e.g. "Edit block" in the builder. */
@@ -84,7 +77,6 @@ export function WorkoutProfile({
   const descriptionId = `${gradientPrefix}-description`;
   const [chartRef, chartWidth] = useElementWidth<HTMLDivElement>();
   const buttonRefs = useRef<Array<HTMLButtonElement | null>>([]);
-  const full = size === 'full';
   const { steps, sets, phases } = model;
   const totalSec = Math.max(1, model.totalSec);
   const power = model.axis === 'power';
@@ -96,11 +88,11 @@ export function WorkoutProfile({
   const endOf = (step: WorkoutProfileStep) => power ? step.endPct : step.endLevel;
   const percentTop = (value: number) => `${(y(value) / HEIGHT) * 100}%`;
   const left = (sec: number) => `${(sec / totalSec) * 100}%`;
-  const ticks = full ? profileTimeTicks(model.totalSec) : [];
-  const axisLabels = !full ? [] : power
+  const ticks = profileTimeTicks(model.totalSec);
+  const axisLabels = power
     ? [50, 75, 100, 125, 150, 200, 250, 300].filter((pct) => pct < top).map((pct) => ({ pct, text: ftpWatts ? String(wattsForPct(pct, ftpWatts)) : `${pct}%`, strong: pct === 100 }))
     : [1, 2, 3, 4, 5].map((zone) => ({ pct: zone - 0.5, text: `Z${zone}`, strong: false }));
-  const gridPcts = !full ? [] : power ? axisLabels.map((entry) => entry.pct) : [1, 2, 3, 4, 5];
+  const gridPcts = power ? axisLabels.map((entry) => entry.pct) : [1, 2, 3, 4, 5];
   // Until measured, assume a phone-width chart so the server render never overflows.
   const measured = chartWidth ?? 280;
   const setFits = fitSpanLabels(sets.map((set) => ({ ...set, options: set.labels.map((text) => [text]) })), totalSec, measured);
@@ -121,13 +113,13 @@ export function WorkoutProfile({
     buttonRefs.current[next]?.focus();
   }
 
-  const outline = (index: number, tone: 'selected' | 'active') => {
+  const outline = (index: number) => {
     const step = steps[index];
     if (!step) return null;
     return (
       <span
         aria-hidden="true"
-        className={`pointer-events-none absolute bottom-0 rounded-t-[3px] border-2 ${tone === 'selected' ? 'border-[var(--text)]' : 'border-[var(--brand)]'}`}
+        className="pointer-events-none absolute bottom-0 rounded-t-[3px] border-2 border-[var(--text)]"
         style={{ left: left(step.startSec), width: `max(4px, ${(step.durationSec / totalSec) * 100}%)`, top: `calc(${percentTop(Math.max(startOf(step), endOf(step)))} - 2px)` }}
       />
     );
@@ -138,7 +130,7 @@ export function WorkoutProfile({
       <p id={descriptionId} className="sr-only">{describeWorkoutProfile(model)}{model.skippedCount ? ` ${model.skippedCount} skipped ${model.skippedCount === 1 ? 'block isn’t' : 'blocks aren’t'} shown.` : ''}</p>
 
       {sets.length ? (
-        <div aria-hidden="true" className={`relative h-6 ${full ? 'ml-11' : ''}`}>
+        <div aria-hidden="true" className="relative ml-11 h-6">
           {sets.map((set, index) => (
             <div key={set.startSec} className="absolute bottom-0 flex flex-col items-stretch px-px" style={{ left: left(set.startSec), width: left(set.durationSec) }} title={set.labels[0]}>
               <span className="truncate px-0.5 text-center text-[11px] font-medium leading-4 text-[var(--text-secondary)]">{setFits[index] >= 0 ? set.labels[setFits[index]] : ' '}</span>
@@ -148,7 +140,7 @@ export function WorkoutProfile({
         </div>
       ) : null}
 
-      <figure className={`relative ${chartSizeClassName(size, chartHeight)}`}>
+      <figure className={`relative ${chartSizeClassName(chartHeight)}`}>
         <svg viewBox={`0 0 ${WIDTH} ${HEIGHT}`} preserveAspectRatio="none" role="img" aria-label={label} aria-describedby={descriptionId} className="absolute inset-0 h-full w-full overflow-visible">
           <defs>
             {steps.map((step, index) => step.startLevel !== step.endLevel ? (
@@ -173,28 +165,25 @@ export function WorkoutProfile({
                 fill={pause ? 'var(--text-muted)' : step.startLevel !== step.endLevel ? `url(#${gradientPrefix}-ramp-${index})` : levelColor(step.startLevel)}
                 fillOpacity={pause ? 0.4 : step.kind === 'recovery' || step.kind === 'cooldown' || step.kind === 'warmup' ? 0.72 : 0.92}
                 stroke="var(--profile-gap, var(--surface))"
-                strokeWidth={full ? 1.5 : 1}
+                strokeWidth={1.5}
                 vectorEffect="non-scaling-stroke"
               />
             );
           })}
-          {full && power ? <line x1={0} x2={WIDTH} y1={y(100)} y2={y(100)} stroke="var(--text-secondary)" strokeDasharray="4 5" vectorEffect="non-scaling-stroke" /> : null}
+          {power ? <line x1={0} x2={WIDTH} y1={y(100)} y2={y(100)} stroke="var(--text-secondary)" strokeDasharray="4 5" vectorEffect="non-scaling-stroke" /> : null}
         </svg>
 
-        {full ? (
-          <div aria-hidden="true" className="data pointer-events-none absolute inset-y-0 -left-11 w-10 text-right text-[11px] leading-none text-[var(--text-muted)]">
-            {axisLabels.map((entry) => (
-              <span key={entry.pct} className={`absolute right-0 -translate-y-1/2 ${entry.strong ? 'text-[var(--text-secondary)]' : ''}`} style={{ top: percentTop(entry.pct) }}>{entry.text}</span>
-            ))}
-          </div>
-        ) : null}
-        {full && power ? (
+        <div aria-hidden="true" className="data pointer-events-none absolute inset-y-0 -left-11 w-10 text-right text-[11px] leading-none text-[var(--text-muted)]">
+          {axisLabels.map((entry) => (
+            <span key={entry.pct} className={`absolute right-0 -translate-y-1/2 ${entry.strong ? 'text-[var(--text-secondary)]' : ''}`} style={{ top: percentTop(entry.pct) }}>{entry.text}</span>
+          ))}
+        </div>
+        {power ? (
           <span aria-hidden="true" className="data pointer-events-none absolute right-0 -translate-y-full pb-1 text-[11px] text-[var(--text-secondary)]" style={{ top: percentTop(100) }}>
             FTP{ftpWatts ? ` ${ftpWatts} W` : ''}
           </span>
         ) : null}
 
-        {activeStep !== null ? outline(activeStep, 'active') : null}
         {interactive ? (
           <div role="group" aria-label="Workout blocks. Use the arrow keys to move between blocks" className="absolute inset-0" onKeyDown={move}>
             {steps.map((step, index) => (
@@ -214,11 +203,11 @@ export function WorkoutProfile({
             ))}
           </div>
         ) : null}
-        {selectedStep !== null ? outline(selectedStep, 'selected') : null}
+        {selectedStep !== null ? outline(selectedStep) : null}
       </figure>
 
-      <div ref={chartRef} className={full ? 'ml-11' : ''}>
-        {full && phases.length ? (
+      <div ref={chartRef} className="ml-11">
+        {phases.length ? (
           <div aria-hidden="true" className="relative mt-1.5 h-9">
             {phases.map((phase, index) => (
               <div key={phase.startSec} className="absolute inset-y-0 overflow-hidden border-l border-[var(--border-strong)] pl-1" style={{ left: left(phase.startSec), width: left(phase.durationSec) }} title={`${phase.title} – ${phase.detail}`}>
@@ -232,13 +221,11 @@ export function WorkoutProfile({
             ))}
           </div>
         ) : null}
-        {full ? (
-          <div aria-hidden="true" className="data relative mt-1 h-4 text-[11px] leading-none text-[var(--text-muted)]">
-            <span className="absolute left-0">0</span>
-            {ticks.map((tick) => <span key={tick} className="absolute -translate-x-1/2 max-sm:[&:nth-child(odd)]:hidden" style={{ left: left(tick) }}>{clockLabel(tick)}</span>)}
-            <span className="absolute right-0">{clockLabel(totalSec)}</span>
-          </div>
-        ) : null}
+        <div aria-hidden="true" className="data relative mt-1 h-4 text-[11px] leading-none text-[var(--text-muted)]">
+          <span className="absolute left-0">0</span>
+          {ticks.map((tick) => <span key={tick} className="absolute -translate-x-1/2 max-sm:[&:nth-child(odd)]:hidden" style={{ left: left(tick) }}>{clockLabel(tick)}</span>)}
+          <span className="absolute right-0">{clockLabel(totalSec)}</span>
+        </div>
       </div>
     </div>
   );

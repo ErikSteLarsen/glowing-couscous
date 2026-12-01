@@ -6,7 +6,7 @@ import { normalizeOverviewCards, parsePrefsJson, readOverviewCardsFromPrefsJson 
 test('normalizeOverviewCards keeps valid cards in order and drops unknown entries', () => {
   assert.deepEqual(
     normalizeOverviewCards(['coachNote', 'noise', 'weekLoad', 'trend']),
-    ['coachNote', 'weekLoad', 'trend'],
+    ['weekLoad', 'trend'],
   );
 });
 
@@ -17,12 +17,12 @@ test('parsePrefsJson falls back to an empty object for malformed persisted data'
 test('readOverviewCardsFromPrefsJson normalizes persisted overview cards', () => {
   assert.deepEqual(
     readOverviewCardsFromPrefsJson('{"overviewCards":["coachNote","noise","trend"]}'),
-    ['coachNote', 'trend'],
+    ['trend'],
   );
 });
 
 test('a fresh account shows every overview card until it chooses otherwise', () => {
-  assert.deepEqual(readOverviewCardsFromPrefsJson(null), ['coachNote', 'lastActivity', 'weekLoad', 'trend']);
-  assert.deepEqual(readOverviewCardsFromPrefsJson('{"theme":"dark"}'), ['coachNote', 'lastActivity', 'weekLoad', 'trend']);
+  assert.deepEqual(readOverviewCardsFromPrefsJson(null), ['lastActivity', 'weekLoad', 'trend']);
+  assert.deepEqual(readOverviewCardsFromPrefsJson('{"theme":"dark"}'), ['lastActivity', 'weekLoad', 'trend']);
   assert.deepEqual(readOverviewCardsFromPrefsJson('{"overviewCards":[]}'), []);
 });

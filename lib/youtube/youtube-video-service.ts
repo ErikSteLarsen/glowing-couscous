@@ -86,7 +86,7 @@ export function parseIsoDuration(value: unknown): number | null {
 }
 
 /** YouTube's quota day, which resets at midnight Pacific time. */
-export function pacificDay(at: number): string {
+function pacificDay(at: number): string {
   return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Los_Angeles', year: 'numeric', month: '2-digit', day: '2-digit' }).format(at);
 }
 

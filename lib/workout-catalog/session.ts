@@ -1,10 +1,10 @@
 import { createEmptySessionEditorDraft, createSessionEditorBlockData, serializeSessionEditorDraft, type SessionEditorBlock } from '../session-editor.ts';
-import { chartIntensityFraction, zoneForTarget } from '../workout-zone-intensity.ts';
+import { zoneForTarget } from '../workout-zone-intensity.ts';
 import type { WorkoutTarget } from '../workout-targets.ts';
 import { catalogStepZone, expandCatalogItems, type CatalogFlatStep } from './metrics.ts';
 import type { CatalogStep, CatalogWorkout } from './types.ts';
 
-export function catalogStepTarget(step: Pick<CatalogStep, 'lowPct' | 'highPct'>): WorkoutTarget {
+function catalogStepTarget(step: Pick<CatalogStep, 'lowPct' | 'highPct'>): WorkoutTarget {
   return { metric: 'power', mode: 'relative', reference: 'ftp', low: step.lowPct, high: step.highPct };
 }
 
@@ -39,7 +39,7 @@ export function catalogWorkoutToEditorBlocks(workout: Pick<CatalogWorkout, 'slug
 }
 
 /** Summary plus the full description, so the copied session keeps the how-to-ride text. */
-export function catalogSessionSummary(workout: Pick<CatalogWorkout, 'summary' | 'description'>): string {
+function catalogSessionSummary(workout: Pick<CatalogWorkout, 'summary' | 'description'>): string {
   return [workout.summary.trim(), workout.description.trim()].filter(Boolean).join('\n\n');
 }
 
@@ -62,17 +62,4 @@ export function catalogWorkoutToSourceEntry(workout: CatalogWorkout) {
 
 export function createCatalogWorkoutDraft(workout: CatalogWorkout) {
   return createEmptySessionEditorDraft({ ...catalogWorkoutToSessionInput(workout), title: `${workout.name} (my version)`, source: 'athlete-library' });
-}
-
-/** Segments in the shape `SessionBlockBar` draws, with intensity inside the zone for height and color. */
-export function catalogBlockBarSegments(workout: Pick<CatalogWorkout, 'slug' | 'sport' | 'items'>) {
-  return catalogWorkoutToEditorBlocks(workout).map((block, index) => ({
-    key: `${block.clientId}-${index}`,
-    zone: block.zone,
-    durationSec: block.durationSec,
-    label: block.kind,
-    color: '',
-    kind: block.kind,
-    intensityFraction: block.target ? chartIntensityFraction(block.target, block.zone, 'BIKING', null) : 0.5,
-  }));
 }

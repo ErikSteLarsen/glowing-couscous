@@ -12,6 +12,6 @@ export default async function AthleteEventsPage() {
   const user = await getCurrentUser();
   if (!user || user.role !== 'ATHLETE') redirect('/login');
   const events = await athleteEventService.list(user.id);
-  if (!events) redirect('/athlete/find-coach');
+  if (!events) redirect('/login');
   return <EventsClient initialEvents={events.map((event) => ({ ...event, eventDate: event.eventDate.toISOString() }))} today={todayInZone(await getRequestTimeZone())} />;
 }

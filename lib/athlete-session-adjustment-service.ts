@@ -5,7 +5,6 @@ import { prisma } from './prisma.ts';
 import {
   createSessionEditorBlockData,
   serializeSessionEditorDraft,
-  validateSessionEditorDraft,
 } from './session-editor.ts';
 import { validateSessionSnapshotDraft } from './session-snapshot-service.ts';
 import { SESSION_CHANGED_ERROR, SKIPPED_SESSION_STATUS } from './athlete-session-status-service.ts';
@@ -13,18 +12,13 @@ import { SESSION_CHANGED_ERROR, SKIPPED_SESSION_STATUS } from './athlete-session
 type AdjustmentSession = {
   id: number;
   athleteId: number | null;
-  coachOwnerId: number | null;
-  trainingPlanId: number | null;
   planId: number | null;
   templateId: number | null;
-  assignedById: number | null;
   date: Date | null;
-  planWeekday: number | null;
   timeLabel: string | null;
   sport: string;
   title: string;
   summary: string | null;
-  coachNotes: string | null;
   athleteNotes: string | null;
   sportMetricsJson: string | null;
   rpe: number | null;
@@ -61,9 +55,6 @@ type AdjustmentTransaction = {
   block: {
     deleteMany(args: unknown): Promise<unknown>;
   };
-  assignment: {
-    updateMany(args: unknown): Promise<unknown>;
-  };
 };
 
 type AdjustmentDatabase = {
@@ -98,7 +89,7 @@ export function createAthleteSessionAdjustmentService({
         return { ok: false, status: 400, error: 'Could not save your changes. Reload the page and try again.' };
       }
 
-      const validationError = validateSessionSnapshotDraft(draft) ?? validateSessionEditorDraft(draft);
+      const validationError = validateSessionSnapshotDraft(draft);
       if (validationError) return { ok: false, status: 400, error: validationError };
       if (draft.athleteId !== athleteId) return { ok: false, status: 404, error: 'Workout not found.' };
 
@@ -158,16 +149,12 @@ export function createAthleteSessionAdjustmentService({
           },
           data: {
             templateId: session.templateId,
-            assignedById: session.assignedById,
-            trainingPlanId: session.trainingPlanId,
             planId: plan.id,
             date: scheduledDate,
-            planWeekday: null,
             timeLabel: serialized.timeLabel,
             sport: serialized.sport,
             title: serialized.title,
             summary: serialized.summary,
-            coachNotes: session.coachNotes,
             athleteNotes: serialized.athleteNotes,
             source: session.source,
             sportMetricsJson: JSON.stringify(serialized.sportMetrics),
@@ -181,10 +168,6 @@ export function createAthleteSessionAdjustmentService({
         if (claim.count !== 1) return false;
         await tx.block.deleteMany({ where: { sessionId } });
         await tx.session.update({ where: { id: sessionId }, data: { blocks: { create: blocks } } });
-        await tx.assignment.updateMany({
-          where: { sessionId, athleteId },
-          data: { targetDate: scheduledDate },
-        });
         return true;
       });
       if (!claimed) return { ok: false, status: 409, error: SESSION_CHANGED_ERROR };

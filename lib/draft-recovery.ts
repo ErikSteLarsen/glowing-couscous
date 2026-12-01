@@ -1,5 +1,5 @@
-export const DRAFT_PREFIX = 'tempo-draft:v1:';
-export const DRAFT_MAX_BYTES = 512_000;
+const DRAFT_PREFIX = 'tempo-draft:v1:';
+const DRAFT_MAX_BYTES = 512_000;
 export const DRAFT_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 export type DraftStorage = Pick<Storage, 'length' | 'key' | 'getItem' | 'setItem' | 'removeItem'>;
 export type RecoveryDraft = {

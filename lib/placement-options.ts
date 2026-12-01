@@ -66,7 +66,7 @@ const catalogOptions: AddableWorkout[] = createCatalogListEntries(workoutCatalog
 /** Everything Add workout offers: saved workouts (most recently changed first), then the whole public library. */
 export async function loadAddableWorkouts(userId: number) {
   const [workouts, account] = await Promise.all([
-    workoutLibraryService.listForOwner('athlete', userId),
+    workoutLibraryService.listForOwner(userId),
     accountService.getAccount(userId),
   ]);
   const profile = account?.performanceProfile ?? null;

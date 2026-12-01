@@ -1,12 +1,9 @@
 /** FTMS Control Point (0x2AD9) request encoders and response parsing. */
 
-export const FTMS_OPCODES = {
+const FTMS_OPCODES = {
   requestControl: 0x00,
-  reset: 0x01,
-  setTargetResistance: 0x04,
   setTargetPower: 0x05,
   startOrResume: 0x07,
-  stopOrPause: 0x08,
   setIndoorBikeSimulation: 0x11,
   responseCode: 0x80,
 } as const;
@@ -29,17 +26,8 @@ export function encodeRequestControl(): Uint8Array {
   return Uint8Array.of(FTMS_OPCODES.requestControl);
 }
 
-export function encodeReset(): Uint8Array {
-  return Uint8Array.of(FTMS_OPCODES.reset);
-}
-
 export function encodeStartOrResume(): Uint8Array {
   return Uint8Array.of(FTMS_OPCODES.startOrResume);
-}
-
-/** Stop (1) or pause (2). */
-export function encodeStopOrPause(mode: 'stop' | 'pause'): Uint8Array {
-  return Uint8Array.of(FTMS_OPCODES.stopOrPause, mode === 'stop' ? 0x01 : 0x02);
 }
 
 function encodeSignedTarget(opcode: number, target: number): Uint8Array {
@@ -52,11 +40,6 @@ function encodeSignedTarget(opcode: number, target: number): Uint8Array {
 /** ERG target in watts as sint16. */
 export function encodeSetTargetPower(watts: number): Uint8Array {
   return encodeSignedTarget(FTMS_OPCODES.setTargetPower, watts);
-}
-
-/** Target resistance level as sint16, in tenths. */
-export function encodeSetTargetResistance(level: number): Uint8Array {
-  return encodeSignedTarget(FTMS_OPCODES.setTargetResistance, level * 10);
 }
 
 export type IndoorBikeSimulation = {

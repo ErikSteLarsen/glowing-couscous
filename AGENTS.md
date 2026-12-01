@@ -12,12 +12,9 @@ Setup commands live in `docs/OPERATIONS.md`; repeatable acceptance lives in
 
 ## MVP Priority
 
-Follow PRODUCT.md: complete self-directed personal training first, from a fresh
-account through workout creation, scheduling, completion, and outcome review,
-without requiring a coach. Treat the current Athlete role as the personal-use
-workspace. Prioritize core reliability and usability over coach feature
-expansion. Preserve existing coach behavior and authorization boundaries in
-shared changes; coach-only gaps are secondary unless explicitly requested.
+Follow PRODUCT.md. Complete self-directed personal training from a fresh
+account through workout creation, scheduling, completion, and outcome review.
+Preserve account ownership and authorization boundaries in shared changes.
 
 ## Operating Rules
 

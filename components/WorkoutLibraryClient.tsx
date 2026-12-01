@@ -75,20 +75,17 @@ const clientSnapshot = () => true;
 const serverSnapshot = () => false;
 
 export function WorkoutLibraryClient({
-  role,
   workouts,
   endpoint,
   performanceProfile = null,
   initialWorkoutId = null,
   initialCustomization = null,
   collections = null,
-  previewMode = false,
   designDirection = null,
   ownerId = null,
   listIntro = null,
   workoutHref = null,
 }: {
-  role: 'COACH' | 'ATHLETE';
   workouts: WorkoutRecord[];
   endpoint: string;
   performanceProfile?: PerformanceProfile | null;
@@ -104,7 +101,6 @@ export function WorkoutLibraryClient({
     /** Other tabs' panels; `newWorkout` is the same New workout control for their toolbars. */
     otherPanels: { id: Exclude<WorkoutTab, 'mine'>; content: (slots: { newWorkout: ReactNode }) => ReactNode }[];
   } | null;
-  previewMode?: boolean;
   designDirection?: 'nocturne' | null;
   ownerId?: number | null;
   /** Page header shown with the list; the editor replaces it while open. A function places the unsaved-drafts control. */
@@ -115,7 +111,7 @@ export function WorkoutLibraryClient({
   const router = useRouter();
   const initialWorkout = initialWorkoutId === null ? null : workouts.find((workout) => workout.id === initialWorkoutId) ?? null;
   const [isPending, startTransition] = useTransition();
-  // Without collections (the coach library) the list keeps its own query and ignores sport.
+  // Without collections the list keeps its own query and ignores sport.
   const [localQuery, setLocalQuery] = useState(EMPTY_CATALOG_QUERY);
   const query = collections?.query ?? localQuery;
   const updateQuery: CollectionQueryUpdate = collections?.onQueryChange ?? ((patch) => setLocalQuery((current) => ({ ...current, ...patch })));
@@ -130,7 +126,7 @@ export function WorkoutLibraryClient({
   // The workout just saved for the first time; its message offers Add to Calendar.
   const [newlySaved, setNewlySaved] = useState<{ id: number; message: string } | null>(null);
   const [messageTone, setMessageTone] = useState<'success' | 'danger'>('success');
-  const [draft, setDraft] = useState(() => initialCustomization?.draft ?? draftForWorkout(initialWorkout, role));
+  const [draft, setDraft] = useState(() => initialCustomization?.draft ?? draftForWorkout(initialWorkout));
   const [guidedFormOpen, setGuidedFormOpen] = useState(false);
   const [guidedInfo, setGuidedInfo] = useState<GuidedWorkoutInfo | null>(null);
   const clientMounted = useSyncExternalStore(subscribeToNothing, clientSnapshot, serverSnapshot);
@@ -138,7 +134,7 @@ export function WorkoutLibraryClient({
   const [revision, setRevision] = useState(() => initialWorkout?.updatedAt ? new Date(initialWorkout.updatedAt).toISOString() : '');
   const editorResource = selectedWorkoutId === null ? 'new' : String(selectedWorkoutId);
   const recovery = useDraftRecovery({
-    userId: previewMode ? null : ownerId, surface: 'workout', resource: editorResource, baseline: revision,
+    userId: ownerId, surface: 'workout', resource: editorResource, baseline: revision,
     payload: JSON.stringify({ draft, requestKey, catalogSource }), dirty: editorOpen && isDirty,
     isRedundant: (record) => isWorkoutDraftRedundant(record, workouts),
   });
@@ -169,7 +165,7 @@ export function WorkoutLibraryClient({
     if (initialCustomization || (initialWorkout && (!editorOpen || selectedWorkoutId !== initialWorkout.id)) || (!entry && editorOpen)) {
       setSelectedWorkoutId(initialWorkout?.id ?? null);
       setCatalogSource(catalogSourceOf(initialCustomization));
-      setDraft(initialCustomization?.draft ?? draftForWorkout(initialWorkout, role));
+      setDraft(initialCustomization?.draft ?? draftForWorkout(initialWorkout));
       setRevision(initialWorkout?.updatedAt ? new Date(initialWorkout.updatedAt).toISOString() : '');
       setRequestKey('');
       setIsDirty(false);
@@ -198,7 +194,7 @@ export function WorkoutLibraryClient({
       : asCopy && original?.catalogWorkoutSlug ? { slug: original.catalogWorkoutSlug, name: original.title } : null);
     setSelectedWorkoutId(original && !asCopy ? original.id : null);
     setRevision(original && !asCopy ? currentRevision : '');
-    setDraft({ ...recovered.draft, id: original && !asCopy ? original.id : null, mode: 'create', scheduledDate: null, planWeekday: null });
+    setDraft({ ...recovered.draft, id: original && !asCopy ? original.id : null, mode: 'create', scheduledDate: null });
     setRequestKey(asCopy || !recovered.requestKey ? crypto.randomUUID() : recovered.requestKey);
     rememberListPosition(null);
     setIsDirty(true); setEditorOpen(true);
@@ -231,16 +227,16 @@ export function WorkoutLibraryClient({
     if (action.kind !== 'close') rememberListPosition(action.kind === 'workout' ? action.workout.id : null);
     if (action.kind === 'new') {
       setSelectedWorkoutId(null);
-      setDraft(createNewDraft(role));
+      setDraft(createNewDraft());
       setEditorOpen(true);
     } else if (action.kind === 'workout') {
       setSelectedWorkoutId(action.workout.id);
-      setDraft(draftForWorkout(action.workout, role));
+      setDraft(draftForWorkout(action.workout));
       setEditorOpen(true);
       if (initialWorkoutId !== null) router.replace(`/athlete/workouts?edit=${action.workout.id}`, { scroll: false });
     } else {
       setSelectedWorkoutId(null);
-      setDraft(createNewDraft(role));
+      setDraft(createNewDraft());
       setEditorOpen(false);
       const returnToDetail = initialWorkout && workoutHref && new URLSearchParams(window.location.search).get('from') === 'detail';
       if (returnToDetail) {
@@ -269,11 +265,6 @@ export function WorkoutLibraryClient({
   }
 
   function saveWorkout() {
-    if (previewMode) {
-      setMessageTone('danger');
-      setMessage('This is a design preview. Open your Workouts page to save changes.');
-      return;
-    }
     if (!draft.blocks.some((block) => !block.skipped && block.kind !== 'pause')) {
       setMessageTone('danger');
       setMessage('Add at least one training block before saving. Pauses don’t count.');
@@ -293,8 +284,7 @@ export function WorkoutLibraryClient({
         const payload = {
           ...serializeSessionEditorDraft(draft),
           scheduledDate: null,
-          planWeekday: null,
-          source: role === 'COACH' ? 'coach-library' : 'athlete-library',
+          source: 'athlete-library',
           ...(selectedWorkoutId && revision ? { expectedUpdatedAt: revision } : {}),
           ...(saveKey ? { requestKey: saveKey } : {}),
           ...(selectedWorkoutId === null && catalogSource ? { catalogWorkoutSlug: catalogSource.slug } : {}),
@@ -345,11 +335,6 @@ export function WorkoutLibraryClient({
   }
 
   function deleteWorkout(workoutId = selectedWorkoutId, title = draft.title) {
-    if (previewMode) {
-      setMessageTone('danger');
-      setMessage('This is a design preview. Open your Workouts page to delete a workout.');
-      return;
-    }
     if (!workoutId) return;
     const workoutName = title.trim() || 'this workout';
     if (!window.confirm(`Delete "${workoutName}" from My workouts? This can’t be undone. Workouts already on your Calendar stay.`)) return;
@@ -388,13 +373,8 @@ export function WorkoutLibraryClient({
   }
 
   function openGuidedForm() {
-    if (previewMode) {
-      setMessageTone('danger');
-      setMessage('Guided creation uses your account. Open your Workouts page to build a workout.');
-    } else {
-      if (collections && collections.tab !== 'mine') collections.onShowMine();
-      setGuidedFormOpen(true);
-    }
+    if (collections && collections.tab !== 'mine') collections.onShowMine();
+    setGuidedFormOpen(true);
   }
 
   const findCandidate = (key: string) => recovery.candidates.find((record) => recoveryKey(record) === key);
@@ -406,9 +386,7 @@ export function WorkoutLibraryClient({
     onDiscard={(key) => { const record = findCandidate(key); if (record) recovery.discard(record); }}
   />;
 
-  const newWorkoutAction = role === 'ATHLETE'
-    ? <NewWorkoutMenu onGuided={openGuidedForm} onScratch={() => requestDraftAction({ kind: 'new' })} onBrowse={collections?.tab === 'mine' ? collections.onBrowse : undefined} />
-    : <button type="button" className={primaryButtonClassName} onClick={() => requestDraftAction({ kind: 'new' })}>Create workout</button>;
+  const newWorkoutAction = <NewWorkoutMenu onGuided={openGuidedForm} onScratch={() => requestDraftAction({ kind: 'new' })} onBrowse={collections?.tab === 'mine' ? collections.onBrowse : undefined} />;
 
   const showEditor = editorOpen && (!designDirection || clientMounted);
   const showMine = !collections || collections.tab === 'mine';
@@ -445,7 +423,7 @@ export function WorkoutLibraryClient({
           heading={collections ? sportWorkoutsLabel(query.sport) : 'Workouts'}
           action={newWorkoutAction}
         />
-        {role === 'ATHLETE' && guidedFormOpen ? <GuidedWorkoutForm onCancel={() => setGuidedFormOpen(false)} onGenerated={(nextDraft, info) => {
+        {guidedFormOpen ? <GuidedWorkoutForm onCancel={() => setGuidedFormOpen(false)} onGenerated={(nextDraft, info) => {
           if (editorOpen && isDirty && !window.confirm('Replace the workout you’re editing with this new one? Your unsaved changes will be lost.')) return;
           recovery.discard();
           rememberListPosition(null);
@@ -462,7 +440,7 @@ export function WorkoutLibraryClient({
           <SaveMessage
             message={message}
             tone={messageTone}
-            scheduleId={role === 'ATHLETE' && newlySaved?.message === message ? newlySaved.id : null}
+            scheduleId={newlySaved?.message === message ? newlySaved.id : null}
           />
         ) : null}
         {visibleWorkouts.length === 0 && guidedFormOpen ? null : visibleWorkouts.length === 0 ? workouts.length === 0 ? (
@@ -470,9 +448,7 @@ export function WorkoutLibraryClient({
             title="You have no saved workouts yet"
             description={collections
               ? 'Workouts you build or customize land here. Use New workout, or start from the public library.'
-              : role === 'ATHLETE'
-                ? 'Build one with guidance or from scratch, then add it to your Calendar.'
-                : 'Create a workout here, then add it to a day in the planner.'}
+              : 'Build one with guidance or from scratch, then add it to your Calendar.'}
             action={collections
               ? <button type="button" className={`${compactSecondaryButtonClassName} max-md:min-h-11`} onClick={collections.onBrowse}>Browse public library</button>
               : newWorkoutAction}
@@ -498,7 +474,6 @@ export function WorkoutLibraryClient({
                     summary={summary}
                     href={workoutHref ? workoutHref(workout.id) : null}
                     hasDraft={draftResources.has(String(workout.id))}
-                    canSchedule={role === 'ATHLETE'}
                     disabled={isPending}
                     onEdit={() => requestDraftAction({ kind: 'workout', workout })}
                     onDelete={() => deleteWorkout(workout.id, workout.title)}
@@ -550,7 +525,7 @@ export function WorkoutLibraryClient({
           <SaveMessage
             message={message}
             tone={messageTone}
-            scheduleId={role === 'ATHLETE' && newlySaved?.message === message ? newlySaved.id : null}
+            scheduleId={newlySaved?.message === message ? newlySaved.id : null}
           />
         ) : null}
 
@@ -571,7 +546,7 @@ export function WorkoutLibraryClient({
           key={draft.id ?? initialCustomization?.slug ?? 'new'}
           draft={draft}
           onChange={(next) => {
-            setDraft((current) => ({ ...next, scheduledDate: null, planWeekday: null, mode: 'create', id: current.id }));
+            setDraft((current) => ({ ...next, scheduledDate: null, mode: 'create', id: current.id }));
             setIsDirty(true);
           }}
           summaryLabel="Notes (optional)"
@@ -637,7 +612,7 @@ function NewWorkoutMenu({ onGuided, onScratch, onBrowse }: { onGuided: () => voi
 /**
  * My workouts card, built like the public `LibraryCard`: %FTP profile, name and
  * duration, sport and hardest zone, notes, TSS and IF, and one ⋯ menu. With a
- * detail page the name opens it; otherwise (coach) it opens the editor.
+ * detail page the name opens it; otherwise it opens the editor.
  */
 const NEW_WORKOUT_SAVED = 'Workout saved to My workouts.';
 
@@ -657,9 +632,9 @@ function SaveMessage({ message, tone, scheduleId }: { message: string; tone: str
   );
 }
 
-function MyWorkoutCard({ workout, summary, href, hasDraft, canSchedule, disabled, onEdit, onDelete }: {
+function MyWorkoutCard({ workout, summary, href, hasDraft, disabled, onEdit, onDelete }: {
   workout: WorkoutRecord; summary: OwnedWorkoutSummary; href: string | null; hasDraft: boolean;
-  canSchedule: boolean; disabled: boolean; onEdit: () => void; onDelete: () => void;
+  disabled: boolean; onEdit: () => void; onDelete: () => void;
 }) {
   const share = useShareLink('session', workout.id);
   const peakZone = summary.peakZone ? getTempoZoneMeta(summary.peakZone).name : null;
@@ -691,7 +666,7 @@ function MyWorkoutCard({ workout, summary, href, hasDraft, canSchedule, disabled
           { label: 'TSS', value: summary.tss },
           ...(summary.intensityFactor === null ? [] : [{ label: 'IF', value: summary.intensityFactor.toFixed(2) }]),
         ]}
-        actions={<MyWorkoutMenu id={workout.id} name={workout.title} share={share} disabled={disabled} onEdit={onEdit} onDelete={onDelete} showSchedule={canSchedule} />}
+        actions={<MyWorkoutMenu id={workout.id} name={workout.title} share={share} disabled={disabled} onEdit={onEdit} onDelete={onDelete} showSchedule />}
       />
       {share.message || share.shareUrl ? <div className="relative z-10 mt-3 space-y-2"><ShareLinkResult share={share} showAudience /></div> : null}
     </WorkoutCard>
@@ -702,19 +677,18 @@ function catalogSourceOf(customization: { slug: string; name: string } | null) {
   return customization ? { slug: customization.slug, name: customization.name } : null;
 }
 
-function draftForWorkout(workout: WorkoutRecord | null, role: 'COACH' | 'ATHLETE') {
+function draftForWorkout(workout: WorkoutRecord | null) {
   return workout
     ? createSessionEditorDraftFromPersisted('create', { ...workout, date: null, scheduledDate: null })
-    : createNewDraft(role);
+    : createNewDraft();
 }
 
-/** Athletes start on the bike, TempoBuilder's default sport; the coach editor keeps its own default. */
-function createNewDraft(role: 'COACH' | 'ATHLETE') {
+/** New workouts start on the bike, TempoBuilder's default sport. */
+function createNewDraft() {
   return createEmptySessionEditorDraft({
     mode: 'create',
     scheduledDate: null,
-    planWeekday: null,
-    ...(role === 'ATHLETE' ? { sport: 'BIKING' } : {}),
+    sport: 'BIKING',
     blocks: [],
   });
 }

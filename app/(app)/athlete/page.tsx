@@ -167,11 +167,6 @@ export default async function AthletePage() {
                 </p>
               </div>
               <SessionBlockBar segments={nextAction.segments} size="compact" />
-              {cards.has('coachNote') && dashboard.coachNote ? (
-                <blockquote className="line-clamp-2 border-l-2 border-[var(--brand)] pl-3 text-sm text-[var(--text-secondary)]">
-                  <span className="text-[var(--text)]">{dashboard.coach?.name ?? 'Coach'}:</span> {dashboard.coachNote.text}
-                </blockquote>
-              ) : null}
               <div className={`mt-auto flex flex-wrap pt-1 ${canStartToday ? '-ml-2.5 gap-1' : 'gap-2'}`}>
                 <WorkoutStartChooser
                   workout={{ title: nextAction.title, sport: nextAction.sport, status: nextAction.status, durationSec: nextAction.durationSec, hasSteps: nextAction.hasSteps }}

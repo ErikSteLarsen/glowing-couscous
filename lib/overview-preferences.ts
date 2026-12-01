@@ -1,4 +1,4 @@
-export const OVERVIEW_CARD_IDS = ['coachNote', 'lastActivity', 'weekLoad', 'trend'] as const;
+export const OVERVIEW_CARD_IDS = ['lastActivity', 'weekLoad', 'trend'] as const;
 
 export type OverviewCardId = (typeof OVERVIEW_CARD_IDS)[number];
 

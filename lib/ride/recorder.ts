@@ -85,7 +85,7 @@ export type RideRecording = {
   pending: Accumulator;
 };
 
-export const RIDE_CHECKPOINT_VERSION = 1;
+const RIDE_CHECKPOINT_VERSION = 1;
 
 function emptyAccumulator(): Accumulator {
   return { power: [0, 0], hr: [0, 0], cad: [0, 0], spd: [0, 0] };
@@ -387,15 +387,11 @@ function measure(
 
 export type { RideDistanceModel };
 
-export function distanceModelFor(recording: Pick<RideRecording, 'course' | 'timerSec'>): RideDistanceModel | null {
+function distanceModelFor(recording: Pick<RideRecording, 'course' | 'timerSec'>): RideDistanceModel | null {
   const { course } = recording;
   if (!course || recording.timerSec === 0) return null;
   const source = course.powerSec > 0 ? 'power' : 'trainer';
   return { source, courseId: course.id, riderKg: course.riderKg };
-}
-
-export function normalizedPower(powers: Array<number | null>): number | null {
-  return normalizedPowerFrom(powers.length, (index) => powers[index]);
 }
 
 export function summarizeRecording(recording: RideRecording, ftpWatts: number | null): RideSummary {
@@ -484,7 +480,7 @@ function toPoint(samples: RideSample[]): RideImportPoint {
  * Climbing in metres, summed over exactly the elevations the saved activity and its TCX carry
  * (the last sample of each downsampling bucket), so TempoBuilder and Strava's file agree.
  */
-export function elevationGain(samples: RideSample[], maxPoints = MAX_ACTIVITY_IMPORT_POINTS): number {
+function elevationGain(samples: RideSample[], maxPoints = MAX_ACTIVITY_IMPORT_POINTS): number {
   const bucket = Math.max(1, Math.ceil(samples.length / maxPoints));
   let gain = 0;
   let previous: number | null = null;

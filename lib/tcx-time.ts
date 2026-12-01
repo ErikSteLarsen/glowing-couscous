@@ -22,8 +22,6 @@ export function formatActivityDateTime(value: Date | string, sourceTimezoneOffse
   return `${dateTime} (${offsetLabel(sourceTimezoneOffsetMinutes)})`;
 }
 
-export const formatTcxDateTime = formatActivityDateTime;
-
 export function getTcxCalendarDay(value: Date, sourceTimezoneOffsetMinutes: number) {
   const sourceLocalTime = new Date(value.getTime() + sourceTimezoneOffsetMinutes * 60_000);
   const year = sourceLocalTime.getUTCFullYear();

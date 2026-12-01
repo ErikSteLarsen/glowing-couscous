@@ -27,18 +27,13 @@ export type SessionEditorDraft = {
   mode: SessionEditorMode;
   id: number | null;
   athleteId: number | null;
-  coachOwnerId: number | null;
-  trainingPlanId: number | null;
   planId: number | null;
   templateId: number | null;
-  assignedById: number | null;
   scheduledDate: string | null;
-  planWeekday: 1 | 2 | 3 | 4 | 5 | 6 | 7 | null;
   timeLabel: string | null;
   sport: string;
   title: string;
   summary: string;
-  coachNotes: string;
   athleteNotes: string;
   rpe: number | null;
   sportMetrics: SessionEditorSportMetrics;
@@ -71,19 +66,14 @@ export type PersistedSessionBlock = {
 export type PersistedSessionRecord = {
   id?: number | null;
   athleteId?: number | null;
-  coachOwnerId?: number | null;
-  trainingPlanId?: number | null;
   planId?: number | null;
   templateId?: number | null;
-  assignedById?: number | null;
   date?: string | Date | null;
   scheduledDate?: string | Date | null;
-  planWeekday?: number | null;
   timeLabel?: string | null;
   sport?: string | null;
   title?: string | null;
   summary?: string | null;
-  coachNotes?: string | null;
   athleteNotes?: string | null;
   rpe?: number | null;
   sportMetrics?: Partial<SessionEditorSportMetrics> | null;
@@ -95,11 +85,11 @@ export type PersistedSessionRecord = {
 };
 
 export type SessionEditorFieldPatch = Partial<
-  Pick<SessionEditorDraft, 'sport' | 'title' | 'summary' | 'coachNotes' | 'athleteNotes' | 'rpe' | 'sportMetrics'>
+  Pick<SessionEditorDraft, 'sport' | 'title' | 'summary' | 'athleteNotes' | 'rpe' | 'sportMetrics'>
 >;
 
 export type SessionEditorSchedulePatch = Partial<
-  Pick<SessionEditorDraft, 'scheduledDate' | 'planWeekday' | 'timeLabel'>
+  Pick<SessionEditorDraft, 'scheduledDate' | 'timeLabel'>
 >;
 
 export type SessionEditorBlockPatch = Partial<Omit<SessionEditorBlock, 'clientId' | 'id'>>;
@@ -114,23 +104,18 @@ export function createEmptySessionEditorDraft(
     mode: options.mode ?? 'create',
     id: options.id ?? null,
     athleteId: options.athleteId ?? null,
-    coachOwnerId: options.coachOwnerId ?? null,
-    trainingPlanId: options.trainingPlanId ?? null,
     planId: options.planId ?? null,
     templateId: options.templateId ?? null,
-    assignedById: options.assignedById ?? null,
     scheduledDate: options.scheduledDate ?? null,
-    planWeekday: options.planWeekday ?? null,
     timeLabel: options.timeLabel ?? null,
     sport: options.sport ?? 'RUNNING',
     title: options.title ?? '',
     summary: options.summary ?? '',
-    coachNotes: options.coachNotes ?? '',
     athleteNotes: options.athleteNotes ?? '',
     rpe: options.rpe ?? null,
     sportMetrics: options.sportMetrics ?? emptySportMetrics(),
     status: options.status ?? 'planned',
-    source: options.source ?? 'coach',
+    source: options.source ?? 'athlete',
     adjusted: options.adjusted ?? false,
     blocks: options.blocks ?? [],
   });
@@ -157,18 +142,13 @@ export function createSessionEditorDraftFromPersisted(
     mode,
     id: input.id,
     athleteId: input.athleteId,
-    coachOwnerId: input.coachOwnerId,
-    trainingPlanId: input.trainingPlanId,
     planId: input.planId,
     templateId: input.templateId,
-    assignedById: input.assignedById,
     scheduledDate: input.scheduledDate ?? input.date,
-    planWeekday: input.planWeekday,
     timeLabel: input.timeLabel,
     sport: input.sport,
     title: input.title,
     summary: input.summary,
-    coachNotes: input.coachNotes,
     athleteNotes: input.athleteNotes,
     rpe: input.rpe,
     sportMetrics: input.sportMetrics ?? parseSportMetricsJson(input.sportMetricsJson),
@@ -187,23 +167,18 @@ export function normalizeSessionEditorDraft(input: unknown): SessionEditorDraft 
     mode: normalizeMode(value.mode),
     id: toNullableInteger(value.id),
     athleteId: toNullableInteger(value.athleteId),
-    coachOwnerId: toNullableInteger(value.coachOwnerId),
-    trainingPlanId: toNullableInteger(value.trainingPlanId),
     planId: toNullableInteger(value.planId),
     templateId: toNullableInteger(value.templateId),
-    assignedById: toNullableInteger(value.assignedById),
     scheduledDate: normalizeDateValue(value.scheduledDate),
-    planWeekday: normalizeWeekday(value.planWeekday),
     timeLabel: normalizeNullableText(value.timeLabel),
     sport: typeof value.sport === 'string' ? value.sport : 'RUNNING',
     title: normalizeText(value.title),
     summary: normalizeText(value.summary),
-    coachNotes: normalizeText(value.coachNotes),
     athleteNotes: normalizeText(value.athleteNotes),
     rpe: normalizeRpe(value.rpe),
     sportMetrics: normalizeSportMetrics(value.sportMetrics),
     status: typeof value.status === 'string' && value.status ? value.status : 'planned',
-    source: typeof value.source === 'string' && value.source ? value.source : 'coach',
+    source: typeof value.source === 'string' && value.source ? value.source : 'athlete',
     adjusted: value.adjusted === true,
     blocks: blocks.map((block, index) => normalizeSessionEditorBlock(block, index)),
   };
@@ -268,14 +243,6 @@ export function moveSessionEditorBlock(
   return { ...draft, blocks };
 }
 
-export function reorderSessionEditorBlocks(
-  draft: SessionEditorDraft,
-  fromIndex: number,
-  toIndex: number,
-): SessionEditorDraft {
-  return moveSessionEditorBlock(draft, fromIndex, toIndex);
-}
-
 export function updateSessionEditorFields(
   draft: SessionEditorDraft,
   patch: SessionEditorFieldPatch,
@@ -286,13 +253,9 @@ export function updateSessionEditorFields(
     mode: draft.mode,
     id: draft.id,
     athleteId: draft.athleteId,
-    coachOwnerId: draft.coachOwnerId,
-    trainingPlanId: draft.trainingPlanId,
     planId: draft.planId,
     templateId: draft.templateId,
-    assignedById: draft.assignedById,
     scheduledDate: draft.scheduledDate,
-    planWeekday: draft.planWeekday,
     timeLabel: draft.timeLabel,
     status: draft.status,
     source: draft.source,
@@ -311,11 +274,8 @@ export function updateSessionEditorSchedule(
     mode: draft.mode,
     id: draft.id,
     athleteId: draft.athleteId,
-    coachOwnerId: draft.coachOwnerId,
-    trainingPlanId: draft.trainingPlanId,
     planId: draft.planId,
     templateId: draft.templateId,
-    assignedById: draft.assignedById,
     status: draft.status,
     source: draft.source,
     adjusted: draft.adjusted,
@@ -323,7 +283,7 @@ export function updateSessionEditorSchedule(
   });
 }
 
-export function sessionEditorDraftToTempoBlocks(draft: SessionEditorDraft): TempoBlock[] {
+function sessionEditorDraftToTempoBlocks(draft: SessionEditorDraft): TempoBlock[] {
   return draft.blocks
     .filter((block) => !block.skipped)
     .map((block) => ({
@@ -347,9 +307,6 @@ export function validateSessionEditorDraft(draft: SessionEditorDraft): string | 
   if (!SPORT_OPTIONS.includes(draft.sport as SportType)) return 'Choose a sport.';
   if (draft.scheduledDate !== null && !isCalendarDate(draft.scheduledDate)) {
     return 'Choose a valid date.';
-  }
-  if (draft.planWeekday !== null && (!Number.isInteger(draft.planWeekday) || draft.planWeekday < 1 || draft.planWeekday > 7)) {
-    return 'Choose a day of the week.';
   }
   if (draft.blocks.length === 0) return 'Add at least one block.';
   if (!draft.blocks.some((block) => block.kind !== 'pause' && !block.skipped)) return 'Add at least one training block before saving. Pauses don’t count.';
@@ -381,18 +338,13 @@ export function serializeSessionEditorDraft(draft: SessionEditorDraft) {
   return {
     id: draft.id,
     athleteId: draft.athleteId,
-    coachOwnerId: draft.coachOwnerId,
-    trainingPlanId: draft.trainingPlanId,
     planId: draft.planId,
     templateId: draft.templateId,
-    assignedById: draft.assignedById,
     scheduledDate: draft.scheduledDate,
-    planWeekday: draft.planWeekday,
     timeLabel: normalizeNullableText(draft.timeLabel),
     sport: draft.sport,
     title: draft.title.trim(),
     summary: draft.summary.trim() || null,
-    coachNotes: draft.coachNotes.trim() || null,
     athleteNotes: draft.athleteNotes.trim() || null,
     rpe: draft.rpe,
     sportMetrics: draft.sportMetrics,
@@ -450,13 +402,11 @@ function sessionDifferenceIdentity(draft: SessionEditorDraft) {
     sport: draft.sport,
     title: draft.title.trim(),
     summary: normalizeNullableText(draft.summary),
-    coachNotes: normalizeNullableText(draft.coachNotes),
     athleteNotes: normalizeNullableText(draft.athleteNotes),
     rpe: draft.rpe,
     sportMetrics: draft.sportMetrics,
     schedule: {
       scheduledDate: draft.scheduledDate,
-      planWeekday: draft.planWeekday,
       timeLabel: normalizeNullableText(draft.timeLabel),
     },
     blocks: draft.blocks.map((block) => ({
@@ -541,13 +491,6 @@ function normalizeKind(input: unknown): TempoBlockKind {
 function normalizeZone(input: unknown): TempoZone {
   const zone = Number(input);
   return Number.isFinite(zone) && zone >= 1 && zone <= 5 ? (Math.round(zone) as TempoZone) : 2;
-}
-
-function normalizeWeekday(input: unknown): SessionEditorDraft['planWeekday'] {
-  const weekday = Number(input);
-  return Number.isInteger(weekday) && weekday >= 1 && weekday <= 7
-    ? (weekday as SessionEditorDraft['planWeekday'])
-    : null;
 }
 
 function normalizeRpe(input: unknown) {

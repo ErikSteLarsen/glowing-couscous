@@ -14,25 +14,21 @@ import {
   LayoutTemplate,
   Moon,
   PanelLeftClose,
-  Search,
   Sun,
   Upload,
-  UsersRound,
   X,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { getPrimaryNavigation, isNavigationItemActive } from '@/lib/app-navigation';
 import { AppProfileMenu } from '@/components/AppProfileMenu';
 import { BrandMark, BrandName } from '@/components/BrandMark';
-import { Badge, buttonFocusClassName } from '@/components/ui';
+import { buttonFocusClassName } from '@/components/ui';
 
 const navIcons: Record<string, LucideIcon> = {
-  Athletes: UsersRound,
   Activity,
   'My activities': Activity,
   Calendar: CalendarDays,
   Events: Flag,
-  Coach: Search,
   History: HistoryIcon,
   Home: House,
   Import: Upload,
@@ -46,7 +42,7 @@ function navIconFor(label: string) {
 }
 
 export function AppSidebar(props: {
-  user: { name: string; email: string; role: 'COACH' | 'ATHLETE' };
+  user: { name: string; email: string };
   pathname: string;
   mobileOpen: boolean;
   isMobileViewport: boolean;
@@ -54,7 +50,6 @@ export function AppSidebar(props: {
   onNavigate?: () => void;
   /** Desktop only: hides the whole sidebar; the shell shows a restore control. */
   onHide?: () => void;
-  previewMode?: boolean;
   theme?: 'dark' | 'light';
   onToggleTheme?: () => void;
 }) {
@@ -125,9 +120,6 @@ export function AppSidebar(props: {
             >
               <BrandMark />
               <BrandName />
-              {props.user.role === 'COACH' ? (
-                <Badge>Coach</Badge>
-              ) : null}
             </Link>
             <button
               type="button"
@@ -184,7 +176,7 @@ export function AppSidebar(props: {
           </nav>
 
           <div className="mt-auto space-y-3">
-            {!props.previewMode && props.onToggleTheme ? (
+            {props.onToggleTheme ? (
               <button
                 type="button"
                 onClick={props.onToggleTheme}
@@ -196,7 +188,7 @@ export function AppSidebar(props: {
                 <span>{props.theme === 'dark' ? 'Light theme' : 'Dark theme'}</span>
               </button>
             ) : null}
-            <AppProfileMenu user={props.user} pathname={props.pathname} onNavigate={onNavigate} previewMode={props.previewMode} />
+            <AppProfileMenu user={props.user} pathname={props.pathname} onNavigate={onNavigate} />
           </div>
         </div>
       </aside>

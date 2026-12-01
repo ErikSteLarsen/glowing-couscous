@@ -11,7 +11,6 @@ test('shared copies persist independently in the correct recipient workspace in 
   await withDisposableDatabase(async (db) => {
     const owner = await db.user.create({ data: { email: 'source@example.test', role: 'ATHLETE' } });
     const athlete = await db.user.create({ data: { email: 'recipient@example.test', role: 'ATHLETE' } });
-    const coach = await db.user.create({ data: { email: 'coach@example.test', role: 'COACH' } });
     const source = await db.session.create({ data: {
       athleteId: owner.id, title: 'Shared short interval', sport: 'RUNNING', source: 'athlete-library',
       athleteNotes: 'Private source note',
@@ -36,28 +35,14 @@ test('shared copies persist independently in the correct recipient workspace in 
       coachNotes: 'Private injected note',
       athleteNotes: 'Private injected note',
     };
-    const coachCopy = await service.savePlannerCopy(coach.id, 'COACH', token, input);
-    assert.ok(coachCopy.ok);
-    const coachWorkout = await db.session.findUniqueOrThrow({ where: { id: coachCopy.sessionIds[0] } });
-    assert.equal(coachWorkout.coachOwnerId, coach.id);
-    assert.equal(coachWorkout.athleteId, null);
-    assert.equal(coachWorkout.date, null);
-    assert.equal(coachWorkout.planId, null);
-    assert.equal(coachWorkout.templateId, null);
-    const visibleWorkouts = await createWorkoutLibraryService({ db }).listForOwner('coach', coach.id);
-    assert.equal(visibleWorkouts.length, 1);
-    assert.equal(visibleWorkouts[0].id, coachWorkout.id);
-
-    const athleteCopy = await service.savePlannerCopy(athlete.id, 'ATHLETE', token, input);
+    const athleteCopy = await service.savePlannerCopy(athlete.id, token, input);
     assert.ok(athleteCopy.ok);
     const scheduled = await db.session.findUniqueOrThrow({ where: { id: athleteCopy.sessionIds[0] }, include: { blocks: true } });
     assert.equal(scheduled.athleteId, athlete.id);
-    assert.equal(scheduled.coachOwnerId, null);
     assert.ok(scheduled.date && scheduled.planId);
     assert.equal(scheduled.date.getDate(), 10);
     assert.equal(scheduled.blocks[0].durationSec, 20);
     assert.equal(scheduled.athleteNotes, null);
-    assert.equal(scheduled.coachNotes, null);
 
     // Add to Calendar first saves an undated copy to My workouts, then the Calendar dialog places it.
     const libraryCopy = await service.saveLibraryCopy(athlete.id, token, input);
@@ -67,7 +52,7 @@ test('shared copies persist independently in the correct recipient workspace in 
     assert.equal(saved.date, null);
     assert.equal(saved.templateId, null);
     assert.equal(saved.athleteNotes, null);
-    assert.ok((await createWorkoutLibraryService({ db }).listForOwner('athlete', athlete.id)).some((workout) => workout.id === saved.id));
+    assert.ok((await createWorkoutLibraryService({ db }).listForOwner(athlete.id)).some((workout) => workout.id === saved.id));
 
     assert.deepEqual(await service.saveTemplateCopy(athlete.id, token, input), { ok: true });
     const templates = await createTemplateService({ db }).listForOwner(athlete.id);

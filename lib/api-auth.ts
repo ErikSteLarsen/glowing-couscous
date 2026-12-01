@@ -13,14 +13,6 @@ export async function requireSignedInUser() {
   return { user, error: null };
 }
 
-export async function requireCoach() {
-  const session = await auth();
-  const user = parseSessionPrincipal(session?.user);
-  if (!user) return { user: null, error: unauthorized };
-  if (!hasAppRole(user) || user.role !== 'COACH') return { user: null, error: forbidden };
-  return { user, error: null };
-}
-
 export async function requireAthlete() {
   const session = await auth();
   const user = parseSessionPrincipal(session?.user);

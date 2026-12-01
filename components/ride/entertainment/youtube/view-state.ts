@@ -14,7 +14,7 @@ export type SavedYouTubeView = {
   playing: boolean;
 };
 
-export const youTubeViewKey = (sessionId: number) => `tempo.ride.youtube.view.${sessionId}`;
+const youTubeViewKey = (sessionId: number) => `tempo.ride.youtube.view.${sessionId}`;
 
 const CHANNEL_ID = /^UC[A-Za-z0-9_-]{22}$/;
 const text = (value: unknown, max: number) => (typeof value === 'string' ? value.slice(0, max) : '');

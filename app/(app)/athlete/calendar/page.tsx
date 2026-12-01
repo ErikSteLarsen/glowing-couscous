@@ -46,7 +46,7 @@ export default async function AthleteCalendarPage({
     athleteService.loadCalendarView(user.id, day, selectedView, { timeZone }),
     placement ? placementDialog({ userId: user.id, view: selectedView, day, today, requestedDay, placement, source, returnHref: parseCalendarReturn(back) }) : null,
   ]);
-  if (!calendar) redirect('/athlete/find-coach');
+  if (!calendar) redirect('/login');
 
   const toDay = (entry: (typeof calendar.days)[number]): CalendarDay => ({
     isoDate: entry.isoDate,

@@ -5,8 +5,6 @@ import {
   parseSessionPrincipal,
 } from '@/lib/auth-principal';
 
-export { isAppRole, parseApplicationUserId, parseSessionPrincipal } from '@/lib/auth-principal';
-
 export type AuthenticatedUser = {
   id: number;
   name: string;
