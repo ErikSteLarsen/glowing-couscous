@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { createActivityImportService } from '../lib/activity-import-service.ts';
+import { findOrCreatePlan } from '../lib/athlete-planner-service.ts';
 import { createAthleteService } from '../lib/athlete-service.ts';
 import { createAthleteTcxImportService } from '../lib/athlete-tcx-import-service.ts';
 import { createTrainingLoadService } from '../lib/training-load-service.ts';
@@ -49,6 +51,67 @@ test('TCX parser accepts namespaced lap summaries while rejecting unsafe, unsupp
   assert.equal(parseTcxActivity(tcx.replace('</Activity>', '')).ok, false);
   assert.equal(parseTcxActivity(tcx.replace('<?xml version="1.0"?>', '<!DOCTYPE x [<!ENTITY y "z">]>')).ok, false);
   assert.equal(parseTcxActivity(tcx.replace('<TrainingCenterDatabase', '<gpx').replace('</TrainingCenterDatabase>', '</gpx>')).ok, false);
+});
+
+test('removing a paired totals-only import restores its workout, including legacy records', { skip: disposableDatabaseSkip }, async () => {
+  await withDisposableDatabase(async (db) => {
+    const { id: athleteId } = await db.user.create({ data: { email: 'tcx-paired-delete@example.test', role: 'ATHLETE' } });
+    const date = new Date('2026-11-07T10:15:00Z');
+    const plan = await findOrCreatePlan(db, athleteId, '2026-11-07');
+    const planned = await db.session.create({ data: {
+      athleteId, date, planId: plan.id, status: 'adjusted', adjusted: true,
+      sport: 'RUNNING', title: 'Planned run', source: 'athlete',
+    } });
+    const bytes = new TextEncoder().encode(tcx);
+    const tcxImport = createAthleteTcxImportService({ db });
+    const removals = createActivityImportService({ db: db as never });
+
+    for (const legacy of [false, true]) {
+      assert.ok((await tcxImport.import(athleteId, bytes, true, planned.id)).ok);
+      const activity = await db.activity.findUniqueOrThrow({ where: { sessionId: planned.id } });
+      assert.equal(activity.importedSessionStatus, 'adjusted');
+      assert.deepEqual(activity.importedSessionDate, date);
+      assert.equal(activity.importedSessionPlanId, plan.id);
+      if (legacy) {
+        await db.activity.update({ where: { id: activity.id }, data: {
+          importedSessionStatus: null, importedSessionDate: null, importedSessionPlanId: null,
+        } });
+      }
+      const detail = await createAthleteService({ db }).loadSessionDetail(athleteId, planned.id);
+      assert.deepEqual(detail?.session.deletableActivity, { id: activity.id, restoresPlan: true });
+      assert.deepEqual(await removals.deleteActivityForUser(athleteId, activity.id), { ok: true, deletedSession: false });
+      const restored = await db.session.findUniqueOrThrow({ where: { id: planned.id } });
+      assert.equal(restored.status, legacy ? 'planned' : 'adjusted');
+      assert.equal(restored.adjusted, true);
+      assert.deepEqual(restored.date, date);
+      assert.equal(restored.planId, plan.id);
+    }
+  });
+});
+
+test('a totals-only match conflicts if the workout moves within the same day or changes status during import', { skip: disposableDatabaseSkip }, async () => {
+  await withDisposableDatabase(async (db) => {
+    const { id: athleteId } = await db.user.create({ data: { email: 'tcx-pairing-race@example.test', role: 'ATHLETE' } });
+    const bytes = new TextEncoder().encode(tcx);
+    for (const edit of [{ date: new Date('2026-11-07T11:00:00Z') }, { status: 'adjusted' }]) {
+      const planned = await db.session.create({ data: {
+        athleteId, date: new Date('2026-11-07T10:15:00Z'), sport: 'RUNNING', title: 'Planned run', source: 'athlete',
+      } });
+      const concurrentDb = db.$extends({
+        query: { session: { async findUnique({ args, query }) {
+          const result = await query(args);
+          if (args.where.id === planned.id) await db.session.update({ where: { id: planned.id }, data: edit });
+          return result;
+        } } },
+      });
+      const result = await createAthleteTcxImportService({ db: concurrentDb as never }).import(athleteId, bytes, true, planned.id);
+      assert.equal(!result.ok && result.status, 409);
+      assert.equal(await db.activity.count({ where: { sessionId: planned.id } }), 0);
+      const newest = await db.session.findUniqueOrThrow({ where: { id: planned.id } });
+      assert.equal(newest.status, edit.status ?? 'planned');
+      if (edit.date) assert.deepEqual(newest.date, edit.date);
+    }
+  });
 });
 
 test('TCX upload reader enforces actual streamed bytes without trusting Content-Length', async () => {

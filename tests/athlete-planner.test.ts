@@ -1,9 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
+import { setTimeout as delay } from 'node:timers/promises';
 import path from 'node:path';
 
 import { createAthletePlannerService } from '../lib/athlete-planner-service.ts';
+import { createShareLinkService } from '../lib/share-link-service.ts';
 import { disposableDatabaseSkip, withDisposableDatabase } from './disposable-postgres.ts';
 
 const sourceBlocks = [{
@@ -600,6 +602,11 @@ test('personal rescheduling persists calendar days, preserves content, and enfor
       await db.activity.deleteMany({ where: { sessionId: session.id } });
 
       await db.session.update({ where: { id: session.id }, data: { athleteNotes: 'Edited before removal', adjusted: true } });
+      const shares = createShareLinkService({ db });
+      const shared = await shares.createForUser(athlete.id, 'session', session.id);
+      assert.ok(shared.ok);
+      const publicToken = shared.url.slice('/share/'.length);
+      assert.ok(await shares.loadPreview(publicToken));
       const removedBefore = await db.session.findUniqueOrThrow({ where: { id: session.id }, include: { blocks: { orderBy: { sortOrder: 'asc' } } } });
       const deleted = await service.deleteSession(athlete.id, session.id);
       assert.equal(deleted.ok, true);
@@ -607,24 +614,101 @@ test('personal rescheduling persists calendar days, preserves content, and enfor
       assert.equal(deleted.sessionId, session.id);
       assert.equal(await db.session.findUnique({ where: { id: session.id } }), null);
       assert.equal(await db.block.count({ where: { sessionId: session.id } }), 0);
+      assert.equal(await shares.loadPreview(publicToken), null);
 
-      // Undo: the sealed snapshot round-trips through JSON and comes back with the same id, edits and blocks.
-      const snapshot: unknown = JSON.parse(JSON.stringify(deleted.snapshot));
-      const restored = await service.restoreSession(athlete.id, snapshot);
-      assert.equal(restored.ok, true);
+      assert.equal(deleted.undoToken.length, 43);
+      const foreignUndo = await service.restoreSession(other.id, deleted.undoToken);
+      assert.equal(!foreignUndo.ok && foreignUndo.status, 410);
+      const tamperedToken = (deleted.undoToken[0] === 'A' ? 'B' : 'A') + deleted.undoToken.slice(1);
+      const tamperedUndo = await service.restoreSession(athlete.id, tamperedToken);
+      assert.equal(!tamperedUndo.ok && tamperedUndo.status, 410);
+
+      const occupied = await db.session.create({ data: {
+        id: session.id, athleteId: other.id, sport: 'RUNNING', title: 'Occupied ID', source: 'athlete',
+      } });
+      const failedRestore = await service.restoreSession(athlete.id, deleted.undoToken);
+      assert.equal(!failedRestore.ok && failedRestore.status, 409);
+      assert.equal((await db.session.findUniqueOrThrow({ where: { id: session.id } })).athleteId, other.id);
+      await db.session.delete({ where: { id: occupied.id } });
+
+      const simultaneous = await Promise.all([
+        service.restoreSession(athlete.id, deleted.undoToken),
+        service.restoreSession(athlete.id, deleted.undoToken),
+      ]);
+      assert.equal(simultaneous.filter((result) => result.ok).length, 1);
+      assert.equal(simultaneous.find((result) => !result.ok)?.status, 410);
+      assert.equal(await shares.loadPreview(publicToken), null);
       const after = await db.session.findUniqueOrThrow({ where: { id: session.id }, include: { blocks: { orderBy: { sortOrder: 'asc' } } } });
       assert.equal(after.athleteId, athlete.id);
       assert.equal(after.athleteNotes, 'Edited before removal');
       assert.equal(after.adjusted, true);
       assert.deepEqual(after.date, removedBefore.date);
       assert.deepEqual(after.blocks, removedBefore.blocks);
-      const again = await service.restoreSession(athlete.id, snapshot);
-      assert.deepEqual(again, { ok: false, error: 'This workout is already back on your Calendar.', status: 409 });
-      assert.equal((await service.restoreSession(athlete.id, { id: 'nope' })).ok, false);
+      await db.session.update({ where: { id: session.id }, data: { title: 'Updated after Undo' } });
+      const removedAgain = await service.deleteSession(athlete.id, session.id);
+      assert.ok(removedAgain.ok);
+      assert.notEqual(removedAgain.undoToken, deleted.undoToken);
+      const staleUndo = await service.restoreSession(athlete.id, deleted.undoToken);
+      assert.equal(!staleUndo.ok && staleUndo.status, 410);
+      assert.equal(await db.session.count({ where: { id: session.id } }), 0);
+      assert.equal((await service.restoreSession(athlete.id, removedAgain.undoToken)).ok, true);
+      assert.equal((await db.session.findUniqueOrThrow({ where: { id: session.id } })).title, 'Updated after Undo');
+
+      const expiring = await service.deleteSession(athlete.id, session.id);
+      assert.ok(expiring.ok);
+      await db.sessionRemoval.updateMany({ where: { athleteId: athlete.id, sessionId: session.id }, data: { expiresAt: new Date(0) } });
+      const expired = await service.restoreSession(athlete.id, expiring.undoToken);
+      assert.equal(!expired.ok && expired.status, 410);
+      await service.deleteSession(other.id, session.id);
+      assert.equal(await db.sessionRemoval.count({ where: { sessionId: session.id } }), 0);
     });
     });
   } finally {
     if (originalTimezone === undefined) delete process.env.TZ;
     else process.env.TZ = originalTimezone;
   }
+});
+
+test('Calendar removal waits for a concurrent edit and restores its date, title and blocks', { skip: disposableDatabaseSkip }, async () => {
+  await withDisposableDatabase(async (db) => {
+    const athlete = await db.user.create({ data: { email: 'calendar-removal-race@example.test', role: 'ATHLETE' } });
+    const session = await db.session.create({ data: {
+      athleteId: athlete.id, date: new Date('2026-12-01T12:00:00Z'), sport: 'RUNNING', title: 'Original',
+      source: 'athlete', blocks: { create: sourceBlocks },
+    } });
+    const planner = createAthletePlannerService({ db });
+    const revisedDate = new Date('2026-12-08T11:00:00Z');
+    let removal: ReturnType<typeof planner.deleteSession> | undefined;
+    try {
+      await db.$transaction(async (tx) => {
+        await tx.session.update({
+          where: { id: session.id },
+          data: { date: revisedDate, title: 'Revised', blocks: { updateMany: { where: {}, data: { durationSec: 900 } } } },
+        });
+        removal = planner.deleteSession(athlete.id, session.id);
+        const deadline = Date.now() + 4_000;
+        do {
+          const [{ blocked }] = await tx.$queryRaw<{ blocked: boolean }[]>`
+            SELECT EXISTS (
+              SELECT FROM pg_locks AS holder
+              JOIN pg_locks AS waiter USING (transactionid)
+              WHERE holder.pid = pg_backend_pid() AND holder.granted AND NOT waiter.granted
+            ) AS blocked
+          `;
+          if (blocked) return;
+          await delay(10);
+        } while (Date.now() < deadline);
+        assert.fail('Calendar removal did not wait on the edit');
+      }, { timeout: 10_000 });
+    } finally {
+      await removal;
+    }
+    const removed = await removal;
+    assert.ok(removed?.ok);
+    assert.equal((await planner.restoreSession(athlete.id, removed.undoToken)).ok, true);
+    const restored = await db.session.findUniqueOrThrow({ where: { id: session.id }, include: { blocks: true } });
+    assert.equal(restored.title, 'Revised');
+    assert.deepEqual(restored.date, revisedDate);
+    assert.equal(restored.blocks[0].durationSec, 900);
+  });
 });

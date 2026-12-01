@@ -106,7 +106,7 @@ rules, and existing service queries retain ownership and authorization checks.
 ## Data Ownership
 
 `prisma/schema.prisma` defines `User`, Auth.js `Account`, `Plan`,
-`Session`, `Block`, `Template`, `Activity`, `ShareLink`, `StravaConnection`,
+`Session`, `SessionRemoval`, `Block`, `Template`, `Activity`, `ShareLink`, `StravaConnection`,
 `StravaInboxActivity`, `StravaWebhookEvent`, `PasswordResetToken`,
 `PlacementRequest`, `WorkoutSaveRequest`, `AiProviderHealth`, `ActivityAnalysis`, and `AthleteEvent`.
 
@@ -316,3 +316,16 @@ moves to `/api/athlete/planner/sessions/[sessionId]/schedule`.
 `athletePlannerService.rescheduleSession` atomically checks athlete ownership,
 and completion. It preserves local time and workout content and updates the
 Monday-based plan. Calendar content and summaries refresh from server data.
+
+`athletePlannerService.deleteSession` locks the dated workout before it reads
+the snapshot and saves a `SessionRemoval` in the same transaction as the
+deletion. Undo consumes the account's token and restores the workout in one
+transaction. Tokens expire after 15 minutes, and removals purge expired
+records. Removing a workout revokes its public share links permanently.
+
+File and Strava imports check that the match is current before attaching an
+activity. If a match moves the workout, the activity records its original
+date and plan. Deleting a paired import restores the saved status and
+placement. When the original plan is unavailable, the workout returns to the
+athlete's plan for its original week. Deleting a standalone import also
+removes its Calendar entry.

@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import type { Prisma, Session } from '@prisma/client';
 import { format } from 'date-fns';
 import { parseCalendarDay } from './calendar-navigation.ts';
 import { STARTED_WORKOUT_SOURCE } from './started-workout.ts';
@@ -72,7 +73,7 @@ type ImportDatabase = {
   user: { findUnique(args: unknown): Promise<{ performanceProfileJson: string | null } | null> };
   session: {
     findMany(args: unknown): Promise<Array<{ id: number; title: string; sport: string; date: Date | null }>>;
-    findFirst(args: unknown): Promise<{ id: number; status: string; sport: string; date?: Date | null } | null>;
+    findFirst(args: unknown): Promise<Pick<Session, 'id' | 'status' | 'sport' | 'source' | 'date' | 'planId'> | null>;
     create(args: unknown): Promise<{ id: number; activity: { id: number } }>;
     update(args: unknown): Promise<unknown>;
     updateMany(args: unknown): Promise<{ count: number }>;
@@ -84,7 +85,9 @@ type ImportDatabase = {
     create(args: unknown): Promise<{ id: number }>;
     delete(args: unknown): Promise<unknown>;
   };
-  plan: WeekPlanDatabase['plan'];
+  plan: WeekPlanDatabase['plan'] & {
+    findFirst(args: Prisma.PlanFindFirstArgs): Promise<{ id: number } | null>;
+  };
   stravaInboxActivity?: {
     findUnique(args: unknown): Promise<{ fetchedAt: Date } | null>;
   };
@@ -97,6 +100,8 @@ export type ActivityImportTransaction = Omit<ImportDatabase, 'user' | '$transact
 export type ActivityImportResult =
   | { ok: true; activityId: number; sessionId: number; duplicate: boolean }
   | { ok: false; status: 400 | 404 | 409; error: string };
+
+class PlannedWorkoutChanged extends Error {}
 
 export function validateActivityImport(input: unknown): { ok: true; value: ActivityImportInput } | { ok: false; error: string } {
   if (!input || typeof input !== 'object') return { ok: false, error: 'Activity data is missing.' };
@@ -376,27 +381,36 @@ export function createActivityImportService({ db = prisma as unknown as ImportDa
           if (value.plannedSessionId) {
             const planned = await transaction.session.findFirst({
               where: { id: value.plannedSessionId, athleteId: userId, sport: value.sport, OR: [{ date: { not: null } }, { source: STARTED_WORKOUT_SOURCE }], status: { not: 'completed' }, activity: { is: null } },
-              select: { id: true, status: true, date: true },
+              select: { id: true, status: true, sport: true, source: true, date: true, planId: true },
             });
-            if (!planned) return { ok: false as const, status: 409 as const, error: 'That planned workout is no longer available for this sport.' };
+            if (!planned) {
+              return { ok: false as const, status: 409 as const, error: 'That planned workout is no longer available for this sport.' };
+            }
             sessionId = planned.id;
             // A workout done on another day than planned moves to the day it was done,
             // so Calendar, Home and My activities agree. Removing the import moves it back.
-            const movedFrom = planned.date && activityDay && planned.date.toISOString().slice(0, 10) !== activityDay ? planned.date : null;
-            const movePlan = movedFrom && activityDay ? await findOrCreatePlan(transaction, userId, activityDay) : null;
-            // Claim the row checked above: a completion committed in between changes
-            // its status, so the claim matches nothing instead of attaching.
+            const day = activityDay ?? (planned.date === null ? value.startedAt.slice(0, 10) : null);
+            const placementDay = day === planned.date?.toISOString().slice(0, 10) ? null : day;
+            const placement = placementDay ? {
+              date: sameTimeOnDay(planned.date, placementDay),
+              planId: (await findOrCreatePlan(transaction, userId, placementDay)).id,
+            } : {};
             const claim = await transaction.session.updateMany({
-              where: { id: sessionId, status: planned.status, ...(movedFrom ? { date: movedFrom } : {}), activity: { is: null } },
-              data: {
-                status: 'completed',
-                ...(planned.date === null ? { date: new Date(`${activityDay ?? value.startedAt.slice(0, 10)}T00:00:00.000Z`) } : {}),
-                ...(movedFrom && movePlan && activityDay ? { date: sameTimeOnDay(movedFrom, activityDay), planId: movePlan.id } : {}),
+              where: {
+                id: sessionId, athleteId: userId, sport: planned.sport, source: planned.source,
+                status: planned.status, date: planned.date, planId: planned.planId, activity: { is: null },
               },
+              data: { status: 'completed', ...placement },
             });
-            if (claim.count !== 1) return { ok: false as const, status: 409 as const, error: 'That planned workout is no longer available for this sport.' };
+            if (claim.count !== 1) throw new PlannedWorkoutChanged();
             const activity = await transaction.activity.create({
-              data: { ...activityData, sessionId, importedSessionStatus: planned.status, importedSessionDate: movedFrom },
+              data: {
+                ...activityData,
+                sessionId,
+                importedSessionStatus: planned.status,
+                importedSessionDate: placementDay ? planned.date : null,
+                importedSessionPlanId: placementDay && planned.date ? planned.planId : null,
+              },
             });
             return { ok: true as const, activityId: activity.id, sessionId };
           }
@@ -422,7 +436,11 @@ export function createActivityImportService({ db = prisma as unknown as ImportDa
         if (!provenance.sourceProvider && result.status === 409) return await findDuplicate() ?? result;
         return result;
       } catch (error) {
-        if (isUniqueConflict(error)) {
+        if (error instanceof PlannedWorkoutChanged || (value.plannedSessionId && hasPrismaErrorCode(error, 'P2034'))) {
+          const duplicate = !provenance.sourceProvider ? await findDuplicate() : null;
+          return duplicate ?? { ok: false, status: 409, error: 'That planned workout changed. Reload and choose the workout again.' };
+        }
+        if (hasPrismaErrorCode(error, 'P2002')) {
           const duplicate = !provenance.sourceProvider ? await findDuplicate() : null;
           return duplicate ?? { ok: false, status: 409, error: 'This activity has already been imported.' };
         }
@@ -432,9 +450,9 @@ export function createActivityImportService({ db = prisma as unknown as ImportDa
   };
 }
 
-/** `day` at the same UTC time of day as `date`; session dates keep their UTC-midnight day convention. */
-function sameTimeOnDay(date: Date, day: string) {
-  const timeOfDayMs = date.getTime() - Date.parse(`${date.toISOString().slice(0, 10)}T00:00:00.000Z`);
+/** Uses the planned UTC time of day, or midnight for an undated workout. */
+function sameTimeOnDay(date: Date | null, day: string) {
+  const timeOfDayMs = date ? date.getTime() - Date.parse(`${date.toISOString().slice(0, 10)}T00:00:00.000Z`) : 0;
   return new Date(Date.parse(`${day}T00:00:00.000Z`) + timeOfDayMs);
 }
 
@@ -544,8 +562,8 @@ function optionalBoundedNumber(value: unknown, min: number, max: number): number
   return typeof value === 'number' && Number.isFinite(value) && value >= min && value <= max ? value : 'invalid';
 }
 
-function isUniqueConflict(error: unknown) {
-  return Boolean(error && typeof error === 'object' && 'code' in error && (error as { code?: string }).code === 'P2002');
+function hasPrismaErrorCode(error: unknown, code: string) {
+  return Boolean(error && typeof error === 'object' && 'code' in error && error.code === code);
 }
 
 export const activityImportService = createActivityImportService();
@@ -558,7 +576,8 @@ async function deleteActivityInTransaction(transaction: ActivityImportTransactio
       sessionId: true,
       importedSessionStatus: true,
       importedSessionDate: true,
-      session: { select: { id: true, athleteId: true, source: true } },
+      importedSessionPlanId: true,
+      session: { select: { athleteId: true, source: true } },
     },
   });
   if (!activity) return { ok: false as const, status: 404 as const, error: 'Activity not found.' };
@@ -569,18 +588,24 @@ async function deleteActivityInTransaction(transaction: ActivityImportTransactio
   }
   const sessionId = numberValue(activity.sessionId);
   // Sessions that exist only to hold this activity go with it.
-  if (isActivityOnlySession({ source: stringValue(session.source) }, activity.importedSessionStatus as string | null)) {
+  const priorStatus = stringValue(activity.importedSessionStatus) || null;
+  if (isActivityOnlySession({ source: stringValue(session.source) }, priorStatus)) {
     await transaction.session.delete({ where: { id: sessionId } });
     return { ok: true as const, deletedSession: true };
   }
 
   await transaction.activity.delete({ where: { id: activityId } });
   const plannedDate = dateValue(activity.importedSessionDate);
-  const plan = plannedDate ? await findOrCreatePlan(transaction, userId, plannedDate.toISOString().slice(0, 10)) : null;
+  const originalPlanId = numberOrNull(activity.importedSessionPlanId);
+  const originalPlan = originalPlanId === null ? null
+    : await transaction.plan.findFirst({ where: { id: originalPlanId, athleteId: userId }, select: { id: true } });
+  const plan = originalPlan ?? (plannedDate
+    ? await findOrCreatePlan(transaction, userId, plannedDate.toISOString().slice(0, 10))
+    : null);
   await transaction.session.update({
     where: { id: sessionId },
     data: {
-      status: stringValue(activity.importedSessionStatus) || 'planned',
+      status: priorStatus ?? 'planned',
       ...(plannedDate && plan ? { date: plannedDate, planId: plan.id } : {}),
     },
   });
