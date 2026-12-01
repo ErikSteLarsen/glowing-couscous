@@ -1,0 +1,30 @@
+'use client';
+
+import Link from 'next/link';
+import { useSaveCommunityWorkout } from '@/components/library/CommunityWorkoutsBrowser';
+import { primaryButtonClassName, secondaryButtonClassName } from '@/components/ui';
+import { myWorkoutHref } from '@/lib/athlete-workouts-navigation';
+
+/** A shared workout's page: save your own copy, or open the original when it's yours. */
+export function CommunityWorkoutActions({ id, title, author, mine }: { id: number; title: string; author: string; mine: boolean }) {
+  const saver = useSaveCommunityWorkout();
+  if (mine) {
+    return (
+      <div className="flex flex-col gap-3">
+        <p className="text-sm text-[var(--text-secondary)]">You share this workout. Other athletes see it as shown here.</p>
+        <div><Link href={myWorkoutHref(id)} className={`${secondaryButtonClassName} max-md:min-h-11`}>Open in My workouts</Link></div>
+      </div>
+    );
+  }
+  return (
+    <div className="flex flex-col gap-3">
+      <p className="text-sm text-[var(--text-secondary)]">Shared by {author}. Save a copy to start, schedule or change it; your copy won’t change when theirs does.</p>
+      <div>
+        <button type="button" disabled={saver.isPending} className={`${primaryButtonClassName} max-md:min-h-11`} onClick={() => saver.save({ id, title })}>
+          {saver.isPending ? 'Saving…' : 'Save to My workouts'}
+        </button>
+      </div>
+      {saver.message}
+    </div>
+  );
+}

@@ -2,10 +2,10 @@ import type { BackTarget } from './app-navigation.ts';
 import { EMPTY_CATALOG_QUERY, isCatalogSport, serializeCatalogQuery, toWorkoutSport, type CatalogQuery } from './workout-catalog/query.ts';
 import type { CatalogSport } from './workout-catalog/types.ts';
 
-export type WorkoutTab = 'mine' | 'library';
+export type WorkoutTab = 'mine' | 'library' | 'community';
 
 export function resolveWorkoutTab(tab: string | null, ownedCount: number): WorkoutTab {
-  if (tab === 'mine' || tab === 'library') return tab;
+  if (tab === 'mine' || tab === 'library' || tab === 'community') return tab;
   return ownedCount > 0 ? 'mine' : 'library';
 }
 
@@ -31,6 +31,17 @@ export function customizeWorkoutHref(slug: string, sport: CatalogSport) {
   return athleteWorkoutsHref(new URLSearchParams([
     ['customize', slug], ...new URLSearchParams(serializeCatalogQuery({ ...EMPTY_CATALOG_QUERY, sport })),
   ]));
+}
+
+/** Workouts other athletes share; with a sport, on that sport. */
+export function communityWorkoutsHref(sport?: string) {
+  const filters = sport ? serializeCatalogQuery({ ...EMPTY_CATALOG_QUERY, sport: toWorkoutSport(sport) }) : '';
+  return athleteWorkoutsHref(new URLSearchParams([['tab', 'community'], ...new URLSearchParams(filters)]));
+}
+
+/** Detail page of a workout someone shares in Community. */
+export function communityWorkoutHref(id: number) {
+  return `/athlete/workouts/community/${id}`;
 }
 
 /** Detail page of one saved workout, the owned counterpart of `/athlete/library/<slug>`. */

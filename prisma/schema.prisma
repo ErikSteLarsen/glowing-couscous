@@ -145,6 +145,8 @@ model Session {
   catalogPlanSlug    String?
   catalogPlanVersion Int?
   adjusted          Boolean       @default(false)
+  /// Set while a saved (undated) workout is shared with every athlete in Community.
+  publishedAt       DateTime?     @db.Timestamptz(3)
   createdAt         DateTime      @default(now())
   updatedAt         DateTime      @updatedAt
   athlete           User?         @relation("AthleteSessions", fields: [athleteId], references: [id], onDelete: Cascade)
@@ -160,6 +162,7 @@ model Session {
   @@index([templateId])
   @@index([catalogWorkoutSlug])
   @@index([catalogPlanSlug, catalogPlanVersion])
+  @@index([publishedAt])
 }
 
 // The browser holds an opaque token. Restoring the workout consumes this record.
@@ -220,6 +223,8 @@ model Template {
   routineJson String
   catalogPlanSlug String?
   catalogPlanVersion Int?
+  /// Set while the training plan is shared with every athlete in Community.
+  publishedAt DateTime?  @db.Timestamptz(3)
   createdAt  DateTime    @default(now())
   updatedAt  DateTime    @updatedAt
   owner      User        @relation("TemplateOwner", fields: [ownerId], references: [id], onDelete: Cascade)
@@ -229,6 +234,7 @@ model Template {
 
   @@index([ownerId])
   @@index([catalogPlanSlug, catalogPlanVersion])
+  @@index([publishedAt])
 }
 
 model ShareLink {

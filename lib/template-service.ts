@@ -1,5 +1,6 @@
 import { isRoutineSelection, parseTemplateRoutine, type RoutineEntry } from './template-routine.ts';
 import { prisma } from './prisma.ts';
+import { lockOwnerSharing, privateOwnWorkoutIds } from './community-service.ts';
 import { getBuiltInPlan } from './plan-catalog/index.ts';
 import { workoutCatalog } from './workout-catalog/index.ts';
 import { findCatalogWorkout } from './workout-catalog/query.ts';
@@ -20,8 +21,11 @@ export function createTemplateService({ db = prisma }: { db?: typeof prisma } = 
       const selections: unknown[] = draft.entries;
       if (!selections.every(isRoutineSelection)) return { error: 'Choose a workout and a day for every entry.' };
       if (templateId !== undefined && (!Number.isSafeInteger(templateId) || templateId <= 0)) return { error: 'Training plan not found.' };
+      const approved = Array.isArray(draft.shareWorkoutIds) ? draft.shareWorkoutIds.filter((id): id is number => Number.isSafeInteger(id)) : [];
       return db.$transaction(async tx => {
-        if (templateId !== undefined && !await tx.template.findFirst({ where: { id: templateId, ownerId } })) return { error: 'Training plan not found.' };
+        if (templateId !== undefined) await lockOwnerSharing(tx, ownerId);
+        const existing = templateId === undefined ? null : await tx.template.findFirst({ where: { id: templateId, ownerId }, select: { publishedAt: true } });
+        if (templateId !== undefined && !existing) return { error: 'Training plan not found.' };
         const workouts = await tx.session.findMany({
           where: { id: { in: selections.flatMap(entry => entry.workoutId === undefined ? [] : [entry.workoutId]) }, athleteId: ownerId, date: null, planId: null },
           include: { blocks: { orderBy: { sortOrder: 'asc' } } },
@@ -51,7 +55,11 @@ export function createTemplateService({ db = prisma }: { db?: typeof prisma } = 
             data: { ...data, ownerId, catalogPlanSlug: plan?.slug, catalogPlanVersion: plan?.version },
           });
         } else {
+          // A shared plan shares its workouts, including ones added in this edit, once the owner confirmed them.
+          const toShare = existing?.publishedAt ? await privateOwnWorkoutIds(tx, ownerId, workouts.map(workout => workout.id)) : [];
+          if (toShare.some(id => !approved.includes(id))) return { error: 'This training plan is public, so saving shares the workouts in it. Reload the page to review which workouts it shares, then save again.' };
           await tx.template.update({ where: { id: templateId }, data });
+          if (toShare.length) await tx.session.updateMany({ where: { id: { in: toShare } }, data: { publishedAt: new Date() } });
         }
         return { error: null };
       });

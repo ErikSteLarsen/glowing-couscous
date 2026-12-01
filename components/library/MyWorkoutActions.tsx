@@ -3,7 +3,7 @@
 import { useState, useTransition } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { CalendarPlus, Ellipsis, Link2, Pencil, Trash2 } from 'lucide-react';
+import { CalendarPlus, Ellipsis, Globe, Link2, Lock, Pencil, Trash2 } from 'lucide-react';
 import { ShareLinkResult, useShareLink } from '@/components/ShareLinkButton';
 import { Menu, MenuContent, MenuItem, MenuTrigger } from '@/components/tempobuilder/Menu';
 import { WorkoutStartChooser } from '@/components/WorkoutStartChooser';
@@ -26,13 +26,34 @@ function confirmDeleteWorkout(title: string) {
 }
 
 /**
+ * Shares a saved workout in Community or makes it private, after confirming a share.
+ * Resolves to an error message, `null` on success, or `'cancelled'`.
+ */
+export async function changeWorkoutVisibility(id: number, title: string, makePublic: boolean): Promise<string | null | 'cancelled'> {
+  const workoutName = title.trim() || 'this workout';
+  if (makePublic && !window.confirm(`Make "${workoutName}" public?\n\nEvery TempoBuilder athlete can see it in Community and save their own copy, including its title, description, blocks and block notes. It shows your first name and last initial. Changes you save later are shared too.\n\nYou can make it private again; copies others saved stay theirs.`)) return 'cancelled';
+  try {
+    const response = await fetch(`/api/athlete/workouts/${id}/visibility`, {
+      method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ public: makePublic }),
+    });
+    const payload = await response.json().catch(() => ({})) as { error?: string };
+    return response.ok ? null : payload.error ?? 'Could not change who can see this workout. Try again.';
+  } catch {
+    return 'Could not reach TempoBuilder. Check your connection and try again.';
+  }
+}
+
+/**
  * The ⋯ menu for a saved workout: the owned counterpart of `LibraryWorkoutMenu`.
  * Edit replaces Customize; share link and delete exist only for workouts you own.
  */
-export function MyWorkoutMenu({ id, name, share, disabled = false, onEdit, onDelete, showEdit = true, showSchedule = false }: {
+export function MyWorkoutMenu({ id, name, share, disabled = false, onEdit, onDelete, showEdit = true, showSchedule = false, isPublic = false, onVisibility }: {
   id: number;
   name: string;
   share: Share;
+  isPublic?: boolean;
+  /** Make public or private; without it the menu has no visibility item. */
+  onVisibility?: (makePublic: boolean) => void;
   disabled?: boolean;
   /** Opens the editor in place; without it, Edit links to the editor page. */
   onEdit?: () => void;
@@ -59,6 +80,11 @@ export function MyWorkoutMenu({ id, name, share, disabled = false, onEdit, onDel
         <MenuItem onSelect={share.createLink}>
           <Link2 aria-hidden="true" size={16} strokeWidth={1.8} />Create share link
         </MenuItem>
+        {onVisibility ? (
+          isPublic
+            ? <MenuItem onSelect={() => onVisibility(false)}><Lock aria-hidden="true" size={16} strokeWidth={1.8} />Make private</MenuItem>
+            : <MenuItem onSelect={() => onVisibility(true)}><Globe aria-hidden="true" size={16} strokeWidth={1.8} />Make public…</MenuItem>
+        ) : null}
         <MenuItem destructive onSelect={onDelete}>
           <Trash2 aria-hidden="true" size={16} strokeWidth={1.8} />Delete workout…
         </MenuItem>
@@ -68,7 +94,7 @@ export function MyWorkoutMenu({ id, name, share, disabled = false, onEdit, onDel
 }
 
 /** Detail page actions, laid out like `LibraryWorkoutActions`: Start workout, Add to Calendar, Edit and ⋯. */
-export function MyWorkoutActions({ id, name, sport, durationSec, hasSteps }: { id: number; name: string; sport: string; durationSec: number; hasSteps: boolean }) {
+export function MyWorkoutActions({ id, name, sport, durationSec, hasSteps, isPublic }: { id: number; name: string; sport: string; durationSec: number; hasSteps: boolean; isPublic: boolean }) {
   const workout = { title: name, durationSec, sport, status: 'planned', hasSteps };
   const router = useRouter();
   const share = useShareLink('session', id);
@@ -94,6 +120,16 @@ export function MyWorkoutActions({ id, name, sport, durationSec, hasSteps }: { i
     });
   }
 
+  function changeVisibility(makePublic: boolean) {
+    setError('');
+    startTransition(async () => {
+      const result = await changeWorkoutVisibility(id, name, makePublic);
+      if (result === 'cancelled') return;
+      if (result) { setError(result); return; }
+      router.refresh();
+    });
+  }
+
   return (
     <div className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center gap-2">
@@ -106,10 +142,11 @@ export function MyWorkoutActions({ id, name, sport, durationSec, hasSteps }: { i
         <Link href={editWorkoutHref(id, 'detail')} className={`${secondaryButtonClassName} max-md:min-h-11`}>
           <Pencil aria-hidden="true" size={16} strokeWidth={1.6} />Edit
         </Link>
-        <MyWorkoutMenu id={id} name={name} share={share} disabled={isPending} showEdit={false} onDelete={deleteWorkout} />
+        <MyWorkoutMenu id={id} name={name} share={share} disabled={isPending} showEdit={false} onDelete={deleteWorkout} isPublic={isPublic} onVisibility={changeVisibility} />
       </div>
       {sport === 'SWIMMING' ? <SwimStartNote /> : null}
-      {isPending ? <p role="status" className="text-sm text-[var(--text-secondary)]">Deleting workout…</p> : null}
+      {isPending ? <p role="status" className="text-sm text-[var(--text-secondary)]">Saving…</p> : null}
+      {isPublic ? <p className="text-sm text-[var(--text-secondary)]">Public: other athletes can see this workout in Community and save a copy. Changes you save are shared too.</p> : null}
       {error ? <p role="alert" className={dangerTextClassName}>{error}</p> : null}
       {share.message || share.shareUrl ? <div className="max-w-xl space-y-2"><ShareLinkResult share={share} showAudience /></div> : null}
     </div>

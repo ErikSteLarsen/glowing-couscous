@@ -3,6 +3,7 @@ import { redirect } from 'next/navigation';
 import { getCurrentUser, hasAppRole } from '@/lib/auth-session';
 import { workoutLibraryService } from '@/lib/workout-library-service';
 import { accountService } from '@/lib/account-service';
+import { communityService } from '@/lib/community-service';
 import { workoutCatalog } from '@/lib/workout-catalog';
 import { createCatalogListEntries, findCatalogWorkout } from '@/lib/workout-catalog/query';
 import { createCatalogWorkoutDraft } from '@/lib/workout-catalog/session';
@@ -35,12 +36,13 @@ export default async function AthleteWorkoutsPage({
   const { edit, customize } = await searchParams;
   const parsedWorkoutId = typeof edit === 'string' && /^[1-9]\d*$/.test(edit) ? Number(edit) : null;
   const initialWorkoutId = parsedWorkoutId !== null && Number.isSafeInteger(parsedWorkoutId) ? parsedWorkoutId : null;
-  const [workouts, account] = await Promise.all([
+  const showCatalog = user.role === 'ATHLETE';
+  const [workouts, account, communityWorkouts] = await Promise.all([
     workoutLibraryService.listForOwner(user.id),
     accountService.getAccount(user.id),
+    showCatalog ? communityService.listWorkouts(user.id) : [],
   ]);
 
-  const showCatalog = user.role === 'ATHLETE';
   const catalogWorkout = showCatalog && typeof customize === 'string' ? findCatalogWorkout(workoutCatalog, customize) : null;
 
   return <FocusWorkouts
@@ -51,5 +53,6 @@ export default async function AthleteWorkoutsPage({
     initialWorkoutId={catalogWorkout ? null : initialWorkoutId}
     initialCustomization={catalogWorkout ? { slug: catalogWorkout.slug, name: catalogWorkout.name, draft: createCatalogWorkoutDraft(catalogWorkout) } : null}
     catalogEntries={showCatalog ? catalogEntries : null}
+    communityWorkouts={communityWorkouts}
   />;
 }

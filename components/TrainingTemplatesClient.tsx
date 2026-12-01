@@ -4,13 +4,17 @@ import { AlertDialog } from '@ui-sdk/react/alert-dialog';
 import { ConfirmationDialogContent } from '@/components/tempobuilder/ConfirmationDialogContent';
 import { SearchField } from '@/components/tempobuilder/SearchField';
 import { useEffect, useRef, useState } from 'react';
-import { useRouter } from 'next/navigation';
-import { ArrowDown, ArrowUp, Copy, Plus, Repeat2, Trash2 } from 'lucide-react';
+import { useRouter, useSearchParams } from 'next/navigation';
+import { ArrowDown, ArrowUp, Copy, Globe, Lock, Plus, Repeat2, Trash2 } from 'lucide-react';
 import { Menu, MenuContent, MenuItem, MenuSeparator, OverflowMenuTrigger } from '@/components/tempobuilder/Menu';
-import { sectionHeadingClassName, ActionLink, buttonFocusClassName, Surface, EmptyState, primaryButtonClassName, secondaryButtonClassName, compactSecondaryButtonClassName, compactDangerButtonClassName, formFieldClassName, formLabelClassName, ghostButtonClassName, dangerTextClassName, successTextClassName, formTextareaClassName } from '@/components/ui';
+import { Badge, sectionHeadingClassName, ActionLink, buttonFocusClassName, Surface, EmptyState, primaryButtonClassName, secondaryButtonClassName, compactSecondaryButtonClassName, compactDangerButtonClassName, formFieldClassName, formLabelClassName, ghostButtonClassName, dangerTextClassName, successTextClassName, formTextareaClassName } from '@/components/ui';
 import { PlanWorkoutDialog, type PlanWorkoutRequest } from '@/components/PlanWorkoutDialog';
 import { SportBadge } from '@/components/tempobuilder/SportBadge';
 import { BuiltInTrainingPlans } from '@/components/BuiltInTrainingPlans';
+import { CommunityTrainingPlans, type CommunityPlan } from '@/components/CommunityTrainingPlans';
+import { PlanVisibilityDialogContent, type SharedPlanWorkout } from '@/components/PlanVisibilityDialogContent';
+import { SwitchTabs } from '@/components/tempobuilder/SwitchTabs';
+import { resolvePlanTab, trainingPlansHref, type PlanTab } from '@/lib/training-plan-tabs';
 import { selectPlanWorkouts, type BuiltInPlanPreview } from '@/lib/plan-catalog/selection';
 import { ROUTINE_DAYS, type RoutineSelection } from '@/lib/template-routine';
 import { getCalendarPlacementHref } from '@/lib/calendar-navigation';
@@ -18,22 +22,36 @@ import { formatDuration } from '@/lib/format-duration';
 import type { AddableWorkout } from '@/lib/placement-options';
 
 type PlanEntry = RoutineSelection & { title: string; sport: string };
-type Template = { id: number; name: string; summary: string | null; entries: PlanEntry[] | null };
+type Template = { id: number; name: string; summary: string | null; isPublic: boolean; entries: PlanEntry[] | null };
 type Selection = { key: number; weekday: number; workoutValue: string; sport: string; title: string };
-type Confirmation = { kind: 'discard' } | { kind: 'delete'; template: Template };
+type Confirmation =
+  | { kind: 'discard' }
+  | { kind: 'delete'; template: Template }
+  | { kind: 'publish'; template: Template; workouts: SharedPlanWorkout[] }
+  | { kind: 'save-shared'; workouts: SharedPlanWorkout[] };
+
+const tabLabels = {
+  'built-in': { title: 'Built-in', hint: 'Ready-made weeks. Add one to your Calendar or customize your own version.' },
+  mine: { title: 'My plans', hint: 'Plans you built or customized. Make one public to share it, with its workouts, in Community.' },
+  community: { title: 'Community', hint: 'Plans other athletes share. Save a copy to add it to your Calendar or change it.' },
+} satisfies Record<PlanTab, { title: string; hint: string }>;
 type Draft = { id?: number; catalogPlanSlug?: string; name: string; summary: string; entries: Selection[] };
 
 /** A plan holds at most this many workouts a week (the template contract). */
 const MAX_PLAN_ENTRIES = 70;
 
-export function TrainingTemplatesClient({ templates, workouts, builtInPlans, openPlanSlug }: {
+export function TrainingTemplatesClient({ templates, workouts, builtInPlans, openPlanSlug, communityPlans }: {
   templates: Template[];
+  /** Plans other athletes share. */
+  communityPlans: CommunityPlan[];
   /** Saved and public workouts, keyed `workout:<id>` / `catalog:<slug>`. */
   workouts: AddableWorkout[];
   builtInPlans: BuiltInPlanPreview[];
   openPlanSlug: string | null;
 }) {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const tab = resolvePlanTab(searchParams.get('tab'), openPlanSlug, templates.length);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [openedDraft, setOpenedDraft] = useState<Draft | null>(null);
   // Every edit replaces the draft object, so identity tells whether anything changed.
@@ -58,6 +76,33 @@ export function TrainingTemplatesClient({ templates, workouts, builtInPlans, ope
   }, [dirty]);
 
   const byKey = new Map(workouts.map(item => [item.key, item]));
+
+  function selectTab(next: PlanTab) {
+    if (next !== tab) window.history.pushState(null, '', trainingPlansHref(next));
+  }
+
+  /** Every distinct workout a plan shares, and how sharing the plan affects it. */
+  function sharedWorkouts(entries: { workoutValue: string; title: string; sport: string }[]) {
+    const seen = new Map<string, SharedPlanWorkout>();
+    for (const { workoutValue, title, sport } of entries) {
+      if (seen.has(workoutValue)) continue;
+      const workout = byKey.get(workoutValue);
+      const status = workoutValue.startsWith('catalog:') ? 'library' : !workout ? 'snapshot' : workout.isPublic ? 'already-public' : 'becomes-public';
+      seen.set(workoutValue, { key: workoutValue, title: workout?.title ?? title, sport: workout?.sport ?? sport, status });
+    }
+    return [...seen.values()];
+  }
+
+  function entryValue(entry: PlanEntry) {
+    return entry.workoutId === undefined ? `catalog:${entry.catalogWorkoutSlug}` : `workout:${entry.workoutId}`;
+  }
+
+  function confirm(next: Confirmation, trigger: HTMLElement | null) {
+    confirmationTrigger.current = trigger;
+    setNotice(null);
+    setConfirmation(next);
+    setConfirmationOpen(true);
+  }
 
   function openDraft(nextDraft: Omit<Draft, 'entries'>, entries: PlanEntry[]) {
     const opened: Draft = {
@@ -88,19 +133,22 @@ export function TrainingTemplatesClient({ templates, workouts, builtInPlans, ope
     );
   }
 
-  async function mutate(path: string, method: string, body?: unknown) {
+  async function mutate(path: string, method: string, body?: unknown, success?: (result: Record<string, unknown>) => string) {
     if (inFlight.current) return;
     inFlight.current = true; setBusy(true); setNotice(null);
     try {
       const response = await fetch(path, { method, headers: { 'Content-Type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) });
       const result = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(result.error ?? 'Could not save your changes. Try again.');
-      if (method === 'DELETE') {
+      if (confirmationOpen) {
         confirmationTrigger.current = null;
         setConfirmationOpen(false);
       }
-      if (method === 'PATCH' || (method === 'POST' && body)) setDraft(null);
-      setNotice({ text: method === 'DELETE' ? 'Training plan deleted. Workouts already on your Calendar stay.' : path.endsWith('/duplicate') ? 'Training plan copied.' : 'Training plan saved. Use Add to Calendar to put it on your weeks.', error: false });
+      if (method === 'PATCH' || (method === 'POST' && body)) {
+        setDraft(null);
+        selectTab('mine');
+      }
+      setNotice({ text: success ? success(result) : method === 'DELETE' ? 'Training plan deleted. Workouts already on your Calendar stay.' : path.endsWith('/duplicate') ? 'Training plan copied.' : 'Training plan saved. Use Add to Calendar to put it on your weeks.', error: false });
       router.refresh();
     } catch (error) {
       setNotice({ text: error instanceof Error ? error.message : 'Could not reach TempoBuilder. Your changes are still here. Try again.', error: true });
@@ -119,11 +167,67 @@ export function TrainingTemplatesClient({ templates, workouts, builtInPlans, ope
     setDraft({ ...draft, entries });
   }
 
+  const editedPublic = draft?.id !== undefined && templates.some(template => template.id === draft?.id && template.isPublic);
+
+  /** Saved workout ids a confirmation showed as becoming public. */
+  function approvedIds(workouts: SharedPlanWorkout[]) {
+    return workouts.filter(workout => workout.status === 'becomes-public').map(workout => Number(workout.key.slice('workout:'.length)));
+  }
+
+  function saveDraft(shareWorkoutIds: number[] = []) {
+    if (!draft) return;
+    return mutate(
+      draft.id ? `/api/athlete/templates/${draft.id}` : '/api/athlete/templates',
+      draft.id ? 'PATCH' : 'POST',
+      {
+        name: draft.name,
+        summary: draft.summary,
+        catalogPlanSlug: draft.catalogPlanSlug,
+        shareWorkoutIds,
+        entries: draft.entries.map(({ weekday, workoutValue }) => workoutValue.startsWith('workout:')
+          ? { weekday, workoutId: Number(workoutValue.slice('workout:'.length)) }
+          : { weekday, catalogWorkoutSlug: workoutValue.slice('catalog:'.length) }),
+      },
+    );
+  }
+
+  function setPublic(template: Template, makePublic: boolean, shareWorkoutIds: number[] = []) {
+    return mutate(`/api/athlete/templates/${template.id}/visibility`, 'PUT', { public: makePublic, shareWorkoutIds }, (result) => {
+      if (!makePublic) return `“${template.name}” is private again. Its workouts stay public; make them private from Workouts.`;
+      const count = typeof result.sharedWorkouts === 'number' ? result.sharedWorkouts : 0;
+      return `“${template.name}” is public in Community${count ? `, with ${count} of your ${count === 1 ? 'workout' : 'workouts'}` : ''}.`;
+    });
+  }
+
+  function copyCommunityPlan(plan: CommunityPlan) {
+    return mutate(`/api/athlete/community/plans/${plan.id}/copy`, 'POST', undefined, (result) => {
+      selectTab('mine');
+      const count = typeof result.copiedWorkouts === 'number' ? result.copiedWorkouts : 0;
+      return `Saved “${plan.name}” to My plans${count ? ` and ${count} ${count === 1 ? 'workout' : 'workouts'} to My workouts` : ''}. Use Add to Calendar to put it on your weeks.`;
+    });
+  }
+
   const visible = templates.filter(template => `${template.name} ${template.summary ?? ''}`.toLowerCase().includes(filter.toLowerCase().trim()));
   return <div className="space-y-6">
     {notice && !draft && !confirmationOpen && <p role={notice.error ? 'alert' : 'status'} className={notice.error ? dangerTextClassName : successTextClassName}>{notice.text}</p>}
-    {!draft && <BuiltInTrainingPlans openSlug={openPlanSlug} plans={builtInPlans} onCustomize={customize} busy={busy} />}
-    {!draft && <h2 className={sectionHeadingClassName}>My training plans</h2>}
+    {!draft && <div className="space-y-2">
+      <SwitchTabs
+        idPrefix="plans"
+        label="Training plan collections"
+        tabs={[
+          { id: 'built-in', title: tabLabels['built-in'].title, count: builtInPlans.length },
+          { id: 'mine', title: tabLabels.mine.title, count: templates.length },
+          { id: 'community', title: tabLabels.community.title, count: communityPlans.length },
+        ]}
+        selected={tab}
+        onSelect={(next) => { setNotice(null); selectTab(next); }}
+        describedBy="plans-tab-hint"
+      />
+      <p id="plans-tab-hint" className="text-sm text-[var(--text-secondary)]">{tabLabels[tab].hint}</p>
+    </div>}
+    {!draft && (['built-in', 'mine', 'community'] as const).filter(id => id !== tab).map(id => <div key={id} role="tabpanel" id={`plans-panel-${id}`} aria-labelledby={`plans-tab-${id}`} hidden />)}
+    {!draft && tab === 'built-in' && <div role="tabpanel" id="plans-panel-built-in" aria-labelledby="plans-tab-built-in"><BuiltInTrainingPlans openSlug={openPlanSlug} plans={builtInPlans} onCustomize={customize} busy={busy} /></div>}
+    {!draft && tab === 'community' && <div role="tabpanel" id="plans-panel-community" aria-labelledby="plans-tab-community"><CommunityTrainingPlans plans={communityPlans} busy={busy} onCopy={(plan) => void copyCommunityPlan(plan)} /></div>}
     {draft ? <Surface className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 ref={editorHeading} tabIndex={-1} className={sectionHeadingClassName}>{draft.id ? 'Edit training plan' : 'New training plan'}</h2>
@@ -186,21 +290,15 @@ export function TrainingTemplatesClient({ templates, workouts, builtInPlans, ope
         </div>
         <p className="text-sm leading-6 text-[var(--text-secondary)]">Saving copies these workouts as they are now. Targets based on your Profile (pace, power, heart rate) update with it; fixed targets stay fixed. Editing a workout later doesn’t change this training plan or workouts already on your Calendar.</p>
         {notice && <p role={notice.error ? 'alert' : 'status'} className={notice.error ? dangerTextClassName : successTextClassName}>{notice.text}</p>}
-        <button type="button" disabled={!draft.name.trim() || !draft.entries.length || draft.entries.some(entry => !byKey.has(entry.workoutValue))} className={`${primaryButtonClassName} max-md:min-h-11`} onClick={() => void mutate(
-          draft.id ? `/api/athlete/templates/${draft.id}` : '/api/athlete/templates',
-          draft.id ? 'PATCH' : 'POST',
-          {
-            name: draft.name,
-            summary: draft.summary,
-            catalogPlanSlug: draft.catalogPlanSlug,
-            entries: draft.entries.map(({ weekday, workoutValue }) => workoutValue.startsWith('workout:')
-              ? { weekday, workoutId: Number(workoutValue.slice('workout:'.length)) }
-              : { weekday, catalogWorkoutSlug: workoutValue.slice('catalog:'.length) }),
-          },
-        )}>{busy ? 'Saving…' : 'Save training plan'}</button>
+        {editedPublic ? <p className="text-sm leading-6 text-[var(--text-secondary)]">This plan is public. Saving shares your changes, and any workouts you added, in Community.</p> : null}
+        <button type="button" disabled={!draft.name.trim() || !draft.entries.length || draft.entries.some(entry => !byKey.has(entry.workoutValue))} className={`${primaryButtonClassName} max-md:min-h-11`} onClick={(event) => {
+          const newlyShared = editedPublic ? sharedWorkouts(draft.entries).filter(workout => workout.status === 'becomes-public') : [];
+          if (newlyShared.length) confirm({ kind: 'save-shared', workouts: newlyShared }, event.currentTarget);
+          else void saveDraft();
+        }}>{busy ? 'Saving…' : 'Save training plan'}</button>
       </fieldset>
-    </Surface> : <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">{templates.length ? <SearchField label="Search training plans" labelClassName="flex-1 sm:max-w-md" value={filter} onChange={(event) => setFilter(event.target.value)} placeholder="Search training plans" /> : null}<button type="button" disabled={busy} className={`${primaryButtonClassName} max-md:min-h-11`} ref={newTemplateButton} onClick={() => edit()}>New training plan</button></div>}
-    {!draft && (visible.length ? <div className="space-y-4">{visible.map(template => {
+    </Surface> : tab === 'mine' ? <div role="tabpanel" id="plans-panel-mine" aria-labelledby="plans-tab-mine" className="space-y-6"><div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">{templates.length ? <SearchField label="Search training plans" labelClassName="flex-1 sm:max-w-md" value={filter} onChange={(event) => setFilter(event.target.value)} placeholder="Search training plans" /> : null}<button type="button" disabled={busy} className={`${primaryButtonClassName} max-md:min-h-11`} ref={newTemplateButton} onClick={() => edit()}>New training plan</button></div>
+    {visible.length ? <div className="space-y-4">{visible.map(template => {
       const filledDays = template.entries ? ROUTINE_DAYS.flatMap((day, weekday) => {
         const titles = template.entries?.filter(entry => entry.weekday === weekday).map(entry => entry.title) ?? [];
         return titles.length ? [{ day, titles }] : [];
@@ -209,6 +307,7 @@ export function TrainingTemplatesClient({ templates, workouts, builtInPlans, ope
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0 space-y-1">
             <h2 className={`break-words ${sectionHeadingClassName}`}><button type="button" disabled={busy} aria-label={`Edit ${template.name}`} className={`rounded-sm text-left underline-offset-4 max-md:min-h-11 control-hover:text-[var(--brand)] control-hover:underline disabled:opacity-60 ${buttonFocusClassName}`} onClick={() => edit(template)}>{template.name}</button></h2>
+            {template.isPublic ? <Badge tone="brand">Public</Badge> : null}
             {template.summary && <p className="text-sm leading-6 text-[var(--text-secondary)] break-words">{template.summary}</p>}
             <p className="text-sm text-[var(--text-muted)]">{template.entries ? `${template.entries.length} ${template.entries.length === 1 ? 'workout' : 'workouts'} a week` : 'This training plan can’t be read. Edit it and save again.'}</p>
           </div>
@@ -219,6 +318,17 @@ export function TrainingTemplatesClient({ templates, workouts, builtInPlans, ope
                 <Copy aria-hidden="true" size={16} strokeWidth={1.8} />
                 Duplicate
               </MenuItem>
+              {template.isPublic ? (
+                <MenuItem onSelect={() => void setPublic(template, false)}>
+                  <Lock aria-hidden="true" size={16} strokeWidth={1.8} />
+                  Make private
+                </MenuItem>
+              ) : template.entries ? (
+                <MenuItem onSelect={() => confirm({ kind: 'publish', template, workouts: sharedWorkouts(template.entries!.map(entry => ({ ...entry, workoutValue: entryValue(entry) }))) }, document.getElementById(`template-menu-${template.id}`))}>
+                  <Globe aria-hidden="true" size={16} strokeWidth={1.8} />
+                  Make public…
+                </MenuItem>
+              ) : null}
               <MenuSeparator />
               <MenuItem destructive onSelect={() => {
                 confirmationTrigger.current = document.getElementById(`template-menu-${template.id}`);
@@ -233,9 +343,10 @@ export function TrainingTemplatesClient({ templates, workouts, builtInPlans, ope
           </Menu>
         </div>
         {filledDays.length ? <dl className="grid gap-x-6 gap-y-2 md:grid-cols-2">{filledDays.map(({ day, titles }) => <div key={day} className="flex min-w-0 gap-3 text-sm"><dt className="w-24 shrink-0 text-[var(--text-secondary)]">{day}</dt><dd className="break-words min-w-0">{titles.join(', ')}</dd></div>)}</dl> : null}
-        <div className="max-md:[&>a]:min-h-11"><ActionLink href={getCalendarPlacementHref(`template:${template.id}`, { back: '/athlete/templates' })} size="compact">Add to Calendar<span className="sr-only">: {template.name}</span></ActionLink></div>
+        <div className="max-md:[&>a]:min-h-11"><ActionLink href={getCalendarPlacementHref(`template:${template.id}`, { back: trainingPlansHref('mine') })} size="compact">Add to Calendar<span className="sr-only">: {template.name}</span></ActionLink></div>
       </Surface>;
-    })}</div> : <EmptyState title={templates.length ? 'No matching training plans' : 'Build your first training plan'} description={templates.length ? 'Try a different search.' : 'Choose workouts for the days you train. Days left empty add nothing when you apply it.'} />)}
+    })}</div> : <EmptyState title={templates.length ? 'No matching training plans' : 'Build your first training plan'} description={templates.length ? 'Try a different search.' : 'Choose workouts for the days you train. Days left empty add nothing when you apply it.'} />}
+    </div> : null}
     {draft && picker ? <PlanWorkoutDialog
       key={JSON.stringify(picker)}
       workouts={workouts}
@@ -273,13 +384,33 @@ export function TrainingTemplatesClient({ templates, workouts, builtInPlans, ope
       ) : confirmation?.kind === 'delete' ? (
         <ConfirmationDialogContent
           title={`Delete “${confirmation.template.name}”?`}
-          description="Workouts already on your Calendar stay."
+          description={confirmation.template.isPublic ? 'It’s also removed from Community. Workouts already on your Calendar stay, and copies others saved stay theirs.' : 'Workouts already on your Calendar stay.'}
           cancelLabel="Keep training plan"
           confirmLabel={busy ? 'Deleting…' : 'Delete training plan'}
           finalFocus={() => confirmationTrigger.current ?? newTemplateButton.current}
           pending={busy}
           error={notice?.error ? notice.text : undefined}
           onConfirm={() => void mutate(`/api/athlete/templates/${confirmation.template.id}`, 'DELETE')}
+        />
+      ) : confirmation?.kind === 'publish' ? (
+        <PlanVisibilityDialogContent
+          mode="publish"
+          planName={confirmation.template.name}
+          workouts={confirmation.workouts}
+          pending={busy}
+          error={notice?.error ? notice.text : undefined}
+          finalFocus={() => confirmationTrigger.current ?? newTemplateButton.current}
+          onConfirm={() => void setPublic(confirmation.template, true, approvedIds(confirmation.workouts))}
+        />
+      ) : confirmation?.kind === 'save-shared' && draft ? (
+        <PlanVisibilityDialogContent
+          mode="save"
+          planName={draft.name}
+          workouts={confirmation.workouts}
+          pending={busy}
+          error={notice?.error ? notice.text : undefined}
+          finalFocus={() => confirmationTrigger.current ?? newTemplateButton.current}
+          onConfirm={() => void saveDraft(approvedIds(confirmation.workouts))}
         />
       ) : null}
     </AlertDialog>

@@ -7,6 +7,7 @@ import { formatDurationExact } from '@/lib/format-duration';
 import { selectPlanWorkouts, type BuiltInPlanPreview, type PlanWorkoutOption } from '@/lib/plan-catalog/selection';
 import { CATALOG_SPORTS } from '@/lib/workout-catalog/query';
 import { ROUTINE_DAYS } from '@/lib/template-routine';
+import { trainingPlansHref } from '@/lib/training-plan-tabs';
 
 function PreviewWorkout({ option, showDuration }: { option: PlanWorkoutOption; showDuration: boolean }) {
   const sport = CATALOG_SPORTS.find(item => item.id === option.sport);
@@ -48,7 +49,7 @@ export function BuiltInTrainingPlans({ plans, openSlug, onCustomize, busy }: {
                   </p>
                 </div>
                 <div className="flex flex-wrap gap-2 max-md:[&>a]:min-h-11">
-                  <ActionLink href={getCalendarPlacementHref(`built-in-plan:${plan.slug}`, { back: '/athlete/templates' })} size="compact" tone="secondary">
+                  <ActionLink href={getCalendarPlacementHref(`built-in-plan:${plan.slug}`, { back: trainingPlansHref('built-in') })} size="compact" tone="secondary">
                     Add to Calendar<span className="sr-only">: {plan.name}</span>
                   </ActionLink>
                   <button type="button" disabled={busy} className={`${compactSecondaryButtonClassName} max-md:min-h-11`} onClick={() => onCustomize(plan)}>

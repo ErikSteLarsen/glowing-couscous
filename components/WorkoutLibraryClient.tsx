@@ -24,7 +24,7 @@ import { GuidedWorkoutForm, type GuidedWorkoutInfo } from '@/components/GuidedWo
 import { ShareLinkResult, useShareLink } from '@/components/ShareLinkButton';
 import { Menu, MenuContent, MenuItem, MenuTrigger, OverflowMenuTrigger } from '@/components/tempobuilder/Menu';
 import { CatalogProfile } from '@/components/library/CatalogProfile';
-import { MyWorkoutMenu, myWorkoutScheduleHref } from '@/components/library/MyWorkoutActions';
+import { changeWorkoutVisibility, MyWorkoutMenu, myWorkoutScheduleHref } from '@/components/library/MyWorkoutActions';
 import { ReturnHereLink } from '@/components/ReturnHereLink';
 import { formatDuration } from '@/lib/format-duration';
 import {
@@ -62,6 +62,8 @@ type WorkoutRecord = {
   date?: string | Date | null;
   updatedAt?: string | Date;
   catalogWorkoutSlug?: string | null;
+  /** Set while the workout is shared in Community. */
+  publishedAt?: string | Date | null;
   blocks: PersistedSessionBlock[];
 };
 
@@ -359,6 +361,16 @@ export function WorkoutLibraryClient({
     });
   }
 
+  function setWorkoutVisibility(workout: WorkoutRecord, makePublic: boolean) {
+    startTransition(async () => {
+      const result = await changeWorkoutVisibility(workout.id, workout.title, makePublic);
+      if (result === 'cancelled') return;
+      setMessageTone(result ? 'danger' : 'success');
+      setMessage(result ?? (makePublic ? `“${workout.title}” is public. Other athletes can find it in Community.` : `“${workout.title}” is private again. Copies others saved stay theirs.`));
+      if (!result) router.refresh();
+    });
+  }
+
   // The guided form lives in My workouts; leaving that tab (a tab click or Back) closes it.
   const [observedTab, setObservedTab] = useState(collections?.tab);
   if (collections && collections.tab !== observedTab) {
@@ -487,6 +499,7 @@ export function WorkoutLibraryClient({
                     disabled={isPending}
                     onEdit={() => requestDraftAction({ kind: 'workout', workout })}
                     onDelete={() => deleteWorkout(workout.id, workout.title)}
+                    onVisibility={collections ? (makePublic) => setWorkoutVisibility(workout, makePublic) : undefined}
                   />
                 </li>
               );
@@ -643,9 +656,9 @@ function SaveMessage({ message, tone, scheduleId }: { message: string; tone: str
   );
 }
 
-function MyWorkoutCard({ workout, summary, href, hasDraft, disabled, onEdit, onDelete }: {
+function MyWorkoutCard({ workout, summary, href, hasDraft, disabled, onEdit, onDelete, onVisibility }: {
   workout: WorkoutRecord; summary: OwnedWorkoutSummary; href: string | null; hasDraft: boolean;
-  disabled: boolean; onEdit: () => void; onDelete: () => void;
+  disabled: boolean; onEdit: () => void; onDelete: () => void; onVisibility?: (makePublic: boolean) => void;
 }) {
   const share = useShareLink('session', workout.id);
   const peakZone = summary.peakZone ? getTempoZoneMeta(summary.peakZone).name : null;
@@ -668,7 +681,7 @@ function MyWorkoutCard({ workout, summary, href, hasDraft, disabled, onEdit, onD
         </WorkoutCardHeader>
       )}
       <WorkoutCardMeta id={`workout-meta-${workout.id}`}>
-        <SportBadge sport={workout.sport} />{peakZone ? <>{' '}<span>{peakZone}</span></> : null}{hasDraft ? <>{' '}<span className="text-[var(--status-warning)]">Unsaved changes</span></> : null}
+        <SportBadge sport={workout.sport} />{peakZone ? <>{' '}<span>{peakZone}</span></> : null}{workout.publishedAt ? <>{' '}<span className="text-[var(--brand)]">Public</span></> : null}{hasDraft ? <>{' '}<span className="text-[var(--status-warning)]">Unsaved changes</span></> : null}
       </WorkoutCardMeta>
       {summary.lead ? <WorkoutCardSummary>{summary.lead}</WorkoutCardSummary> : null}
       <WorkoutCardFooter
@@ -677,7 +690,7 @@ function MyWorkoutCard({ workout, summary, href, hasDraft, disabled, onEdit, onD
           { label: 'TSS', value: summary.tss },
           ...(summary.intensityFactor === null ? [] : [{ label: 'IF', value: summary.intensityFactor.toFixed(2) }]),
         ]}
-        actions={<MyWorkoutMenu id={workout.id} name={workout.title} share={share} disabled={disabled} onEdit={onEdit} onDelete={onDelete} showSchedule />}
+        actions={<MyWorkoutMenu id={workout.id} name={workout.title} share={share} disabled={disabled} onEdit={onEdit} onDelete={onDelete} showSchedule isPublic={Boolean(workout.publishedAt)} onVisibility={onVisibility} />}
       />
       {share.message || share.shareUrl ? <div className="relative z-10 mt-3 space-y-2"><ShareLinkResult share={share} showAudience /></div> : null}
     </WorkoutCard>

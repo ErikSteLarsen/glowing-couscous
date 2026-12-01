@@ -41,13 +41,15 @@ rules, and existing service queries retain ownership and authorization checks.
 
 - `/athlete` - Home week overview
 - `/athlete/calendar` - unified week/month calendar; `place=workout|template` (with optional `source`) opens placement through the shared planner desk; view settings live in the URL and the `tempo-calendar-totals` cookie
-- `/athlete/workouts` - owner-scoped unscheduled workouts and the read-only
-  Public library tab with URL-synced catalog filters. `?customize=<slug>` opens
+- `/athlete/workouts` - owner-scoped unscheduled workouts, the read-only
+  Public library tab, and the Community tab of workouts other athletes share,
+  with URL-synced catalog filters. `?customize=<slug>` opens
   an unsaved draft. Saving uses the owned-workout API.
+- `/athlete/workouts/community/[id]` - a shared workout's profile with Save to My workouts
 - `/athlete/library/[slug]` and `/athlete/library/[slug]/schedule` - catalog
   workout profile, start actions, and Calendar placement
 - `/athlete/ride` - Ride home (no app chrome): today's and recent open bike sessions, recent rides, and the library with Ride now
-- `/athlete/templates` - built-in one-week training plans and private weekly plans composed from saved and public workouts
+- `/athlete/templates` - Built-in, My plans and Community tabs (`?tab=`): built-in one-week training plans, your weekly plans composed from saved and public workouts, and plans other athletes share
 - `/athlete/session/[sessionId]` - read-only workout profile, block inspector and outcome review; `lib/session-structure.ts` groups identical instructions, `lib/workout-profile.ts` unrolls them into the shared `components/WorkoutProfile.tsx`, and the route's `SessionStructure.tsx` owns selection/disclosure
 - `/athlete/live/[sessionId]` - local countdown-based block execution and explicit completion
 - `/athlete/ride/[sessionId]` - indoor bike ride for BIKING sessions: targets-only timer or Web Bluetooth trainer/HR/cadence with ERG targets, 1 Hz recording checkpointed to localStorage (and `window.tempoDesktop` when present), saved through `POST /api/activity-imports` as a `file-import` attached to the planned session
@@ -62,7 +64,9 @@ rules, and existing service queries retain ownership and authorization checks.
 - `/api/auth/*` - Auth.js, signup, role setup, and rate-limited password recovery
 - `/api/account/*` - account profile and preferences, signed-in password and email changes
 - `/api/athlete/workouts/*` - standalone personal workouts
-- `/api/athlete/templates/*` - training plans built from saved and public workouts
+- `/api/athlete/templates/*` - training plans built from saved and public workouts; `[templateId]/visibility` makes one public or private
+- `/api/athlete/workouts/[sessionId]/visibility` - make a saved workout public or private
+- `/api/athlete/community/{workouts,plans}/[id]/copy` - save your own copy of a shared workout or plan
 - `/api/athlete/library/[slug]/{ride,schedule}` - copy a catalog workout to today or chosen dates
 - `/api/athlete/planner/*`, `/api/athlete/sessions/*` - athlete planning and outcomes
 - `/api/athlete/workouts/generate` - private guided workout draft generation from bounded choices and recent completed training
@@ -103,6 +107,7 @@ rules, and existing service queries retain ownership and authorization checks.
 | Ride entertainment | `components/ride/entertainment/*`, `lib/youtube/*`, `app/api/youtube/{video,status}`, `app/(app)/athlete/ride/send`, `lib/ride/virtual-course.ts` | Optional middle stage on the active ride, loaded on demand. YouTube (desktop widths only): riders browse YouTube itself and bring a video in through the Send to TempoBuilder bookmark (`lib/youtube/send-to-ride.ts`: a popup at `/athlete/ride/send` posts on `BroadcastChannel('tempobuilder-ride-youtube')` and waits for an ack from the ride tab), a dropped or pasted link, or a `tempo-ride://video` link to the desktop app (`window.tempoDesktop.youtube.onVideo`). `useYouTubeInbox` in the ride screen collects all four. `createYouTubeVideoService` checks each video server-side with one `videos.list` call (made for kids, embeddable, live), cached for an hour with a per-user upstream rate limit; no search calls. `YOUTUBE_API_BASE_URL` (a local stub) is ignored in production. Routes use `requireAthlete` and never expose the key. Production without `YOUTUBE_API_KEY` never embeds: videos open on YouTube. Riders agree to YouTube's terms and privacy notice (`youtube-consent.ts`, `YouTubeNotice.tsx`) before the first lookup or embed. The client embeds only `youtube-nocookie.com/embed`, controls it in browsers with YouTube's IFrame Player API script, loaded with the first player (`iframe-api.ts`; in the desktop app that script would run next to the recording bridge, so the player there is uncontrolled) and never draws over the player. Course: pure physics (power, rolling and air resistance, gradient) in `virtual-course.ts`, canvas drawing in the client only |
 | Workout catalog | `lib/workout-catalog/*`, `lib/workout-catalog-service.ts`, `lib/ride-hub-service.ts`, `components/library/*` | Read-only catalog data in code (not the database); pure expansion, %FTP metrics (NP estimate, IF, TSS, time in zone), duration buckets, filter/search/sort and URL state, schema validation, and conversion to canonical relative-FTP editor blocks (sets unrolled, cue and cadence in the block note, warm-up/cool-down ranges ridden as ramps). Starting a workout is `lib/started-workout-service.ts` (undated `athlete-started` session, dated when its result is saved; a copy planned for today is reused). Ride now and Schedule copy through `athletePlannerService.saveSession`. Customize builds an unsaved editor draft. Saving goes through `workoutLibraryService.saveForOwner`, which records the validated public workout slug. Ride now accepts bike and run workouts. Swim workouts can be scheduled. Slugs are stable URLs |
 | Sharing | `lib/share-link.ts`, `lib/share-link-service.ts` | Sanitized snapshots, opaque tokens, public lookup, and explicit recipient copies |
+| Community sharing | `lib/community-service.ts`, `components/library/CommunityWorkoutsBrowser.tsx`, `components/CommunityTrainingPlans.tsx`, `components/PlanVisibilityDialogContent.tsx` | Owner-only publish/unpublish, listing other athletes' public plans and workouts, and independent private copies |
 
 ## Data Ownership
 
@@ -270,6 +275,22 @@ public plan lineage from the saved plan. Relative references and decimal targets
 survive copying.
 Workouts never loads a template as one workout; standalone saves refuse template
 lineage.
+### Community sharing
+
+`Session.publishedAt` (saved, undated workouts only) and `Template.publishedAt`
+mark items every signed-in athlete can see in Community. Everything starts
+private. Only the owner changes visibility, through `community-service`.
+Making a plan public also publishes the owner's saved workouts its routine
+was built from, after a dialog listing them; editing a public plan publishes
+workouts it gains. Making a plan private leaves its workouts public. A workout
+an owner's public plan uses can't be made private until that plan is.
+Public items are live: saved edits are visible, and deleting removes them.
+Community reads show content plus the author as first name and last initial,
+never notes, email or history. Copies are private and independent:
+`copyPlan` copies the plan's workout snapshots into the viewer's library and
+remaps the routine to them, so the copy can be edited and placed. Duplicates
+and Calendar copies never inherit `publishedAt`.
+
 Public links publish individual workout definitions. An Athlete can explicitly
 save a shared workout into their library and a one-entry Monday training plan through
 `share-link-service.saveTemplateCopy`. The library save runs first, so its copy

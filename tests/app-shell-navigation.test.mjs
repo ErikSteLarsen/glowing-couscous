@@ -205,7 +205,8 @@ test('Calendar add dialogs only place defined sources on chosen dates', async ()
   assert.match(calendarSource, /if \(!shortcutsEnabled\) return;/);
   assert.match(calendarPageSource, /key=\{dialogKey\}/);
   assert.match(await read('components/library/MyWorkoutActions.tsx'), /getCalendarPlacementHref\(`workout:\$\{id\}`\)/);
-  assert.match(templatesClientSource, /getCalendarPlacementHref\(`template:\$\{template\.id\}`, \{ back: '\/athlete\/templates' \}\)/);
+  // Cancelling placement returns to the plan's own tab.
+  assert.match(templatesClientSource, /getCalendarPlacementHref\(`template:\$\{template\.id\}`, \{ back: trainingPlansHref\('mine'\) \}\)/);
   assert.doesNotMatch(templatesClientSource, /\/athlete\/calendar\?add=1&template=/);
 });
 
