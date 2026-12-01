@@ -1,3 +1,4 @@
+import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
 import { PageShell, TopBar } from '@/components/ui';
 import { getCurrentUser } from '@/lib/auth-session';
@@ -6,6 +7,8 @@ import { readOverviewCardsFromPrefsJson } from '@/lib/overview-preferences';
 import { stravaService } from '@/lib/strava-service';
 import { StravaConnectionSettings } from './StravaConnectionSettings';
 import { AboutSettings, DesktopAppSettings, SettingsClient } from './SettingsClient';
+
+export const metadata: Metadata = { title: 'Settings' };
 
 export default async function SettingsPage({ searchParams }: {
   searchParams: Promise<{ strava?: string | string[] }>;

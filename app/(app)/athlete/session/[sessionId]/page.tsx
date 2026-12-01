@@ -1,3 +1,5 @@
+import { cache } from 'react';
+import type { Metadata } from 'next';
 import { notFound, redirect } from 'next/navigation';
 import { EmptyState, PageShell, Surface, TopBar, sectionHeadingClassName } from '@/components/ui';
 import { MetricText } from '@/components/tempobuilder/MetricText';
@@ -32,51 +34,62 @@ import { StravaPostAction, StravaPostedNote } from '@/components/StravaPostActio
 /** Outcomes owned by a manual log or a file import; their data is not edited through the session completion form. */
 const IMPORTED_OR_LOGGED_SOURCES = ['manual-unplanned', 'manual-paired', 'tcx-import', 'fit-import', 'gpx-import'];
 
+/**
+ * The signed-in athlete's own workout, a started one that isn't saved yet, or
+ * neither. Someone else's id reads the same as a missing one.
+ */
+const loadOwnSession = cache(async (userId: number, sessionId: string) => {
+  const parsedSessionId = Number(sessionId);
+  if (!Number.isInteger(parsedSessionId) || parsedSessionId <= 0) return null;
+  const timeZone = await getRequestTimeZone();
+  const detail = await athleteService.loadSessionDetail(userId, parsedSessionId, { timeZone });
+  if (detail) return { detail, started: null };
+  const started = await athleteService.loadSessionDetail(userId, parsedSessionId, { timeZone, includeUnsaved: true });
+  return started ? { detail: null, started } : null;
+});
+
+export async function generateMetadata({ params }: { params: Promise<{ sessionId: string }> }): Promise<Metadata> {
+  const user = await getCurrentUser();
+  if (!user || user.role !== 'ATHLETE') return { title: 'Workout' };
+  const loaded = await loadOwnSession(user.id, (await params).sessionId);
+  if (!loaded) notFound();
+  return { title: (loaded.detail ?? loaded.started).session.title };
+}
+
 export default async function AthleteSessionPage({
   params,
   searchParams,
 }: {
   params: Promise<{ sessionId: string }>;
-  searchParams: Promise<{ from?: string; post?: string }>;
+  searchParams: Promise<{ from?: string; calendar?: string; post?: string }>;
 }) {
   const user = await getCurrentUser();
   if (!user || user.role !== 'ATHLETE') redirect('/login');
 
   const { sessionId } = await params;
-  const { from, post } = await searchParams;
-  const parsedSessionId = Number(sessionId);
-  if (!Number.isInteger(parsedSessionId) || parsedSessionId <= 0) {
-    notFound();
-  }
-
+  const { from, calendar, post } = await searchParams;
   const timeZone = await getRequestTimeZone();
-  const [detail, account] = await Promise.all([athleteService.loadSessionDetail(user.id, parsedSessionId, { timeZone }), accountService.getAccount(user.id)]);
-  if (!detail) {
-    const started = await athleteService.loadSessionDetail(user.id, parsedSessionId, { timeZone, includeUnsaved: true });
-    if (started) {
-      const { id, title, sport, status, durationSec, hasSteps } = started.session;
-      return (
-        <PageShell size="wide">
-          <TopBar back={resolveStartedBackTarget(from)} title={title} />
-          <UnsavedRidesNotice userId={user.id} />
-          <EmptyState
-            title="Not in your Calendar"
-            description="You started this workout but haven’t saved a result. It’s added to your Calendar when you finish and save it."
-            action={<WorkoutStartChooser workout={{ title, sport, status, durationSec, hasSteps }} source={{ kind: 'session', id, from: parseBackOrigin('session', from) }} />}
-          />
-        </PageShell>
-      );
-    }
+  const [loaded, account] = await Promise.all([loadOwnSession(user.id, sessionId), accountService.getAccount(user.id)]);
+  if (!loaded) notFound();
+  if (loaded.detail === null) {
+    const { id, title, sport, status, durationSec, hasSteps } = loaded.started.session;
     return (
       <PageShell size="wide">
-        <EmptyState title="Workout not found" description="It may have been removed, or it belongs to someone else." />
+        <TopBar back={resolveStartedBackTarget(from)} title={title} />
+        <UnsavedRidesNotice userId={user.id} />
+        <EmptyState
+          title="Not in your Calendar"
+          description="You started this workout but haven’t saved a result. It’s added to your Calendar when you finish and save it."
+          action={<WorkoutStartChooser workout={{ title, sport, status, durationSec, hasSteps }} source={{ kind: 'session', id, from: parseBackOrigin('session', from) }} />}
+        />
       </PageShell>
     );
   }
+  const { detail } = loaded;
 
   const stravaPost = detail.session.activityId === null ? null : await stravaPostService.loadForUser(user.id, detail.session.activityId);
   const sessionOrigin = parseBackOrigin('session', from);
-  const returnTarget = backToLibrarySport(resolveBackTarget({ route: 'session', from }), detail.session.sport);
+  const returnTarget = backToLibrarySport(resolveBackTarget({ route: 'session', from, calendar }), detail.session.sport);
   const displayStatus = detail.session.isOverdue ? 'missed' : detail.session.status;
   const { id, title, sport, status, durationSec, hasSteps } = detail.session;
   const isSkipped = status === 'skipped';

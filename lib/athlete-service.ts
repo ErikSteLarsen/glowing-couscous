@@ -21,6 +21,7 @@ import { endOfDayInZone, startOfDayInZone, todayInZone } from './user-time.ts';
 import { parseCalendarDay } from './calendar-navigation.ts';
 import { DELETABLE_METRICS_SOURCES, isActivityOnlySession } from './activity-source.ts';
 import { canCompareActivity } from './session-comparison-service.ts';
+import { MAX_PLAN_WEEKS } from './template-period.ts';
 import { ACTIVITY_PAGE_SIZE, parseActivityFilters, type ActivityFilters } from './activity-navigation.ts';
 import { describeActivitySource, IMPORTED_METRICS_SOURCES, type ActivitySourceGroup } from './activity-source.ts';
 import { getSessionDisplayStatus, getSessionStatusAction, SKIPPED_SESSION_STATUS } from './athlete-session-status-service.ts';
@@ -554,6 +555,31 @@ export function createAthleteService({ db = prisma, now = () => new Date() }: At
         days,
         weeks,
       };
+    },
+
+    /**
+     * The athlete's own dated workouts from `start` to `end` (day keys, at most
+     * 12 weeks), keyed by Calendar day, for showing what is already planned
+     * beside a plan before it is added.
+     */
+    async loadCalendarDaySessions(userId: number, start: string, end: string) {
+      const first = parseCalendarDay(start);
+      const last = parseCalendarDay(end);
+      if (!first || !last || last < first || differenceInCalendarDays(fromDayKey(last), fromDayKey(first)) > MAX_PLAN_WEEKS * 7) return null;
+      const sessions = await db.session.findMany({
+        where: { athleteId: userId, date: { gte: fromDayKey(first), lte: endOfDay(fromDayKey(last)) } },
+        include: {
+          blocks: { orderBy: { sortOrder: 'asc' } },
+          activity: { select: { tss: true, durationSec: true, metricsSource: true, compliancePct: true } },
+        },
+        orderBy: [{ date: 'asc' }, { id: 'asc' }],
+      });
+      return sessions
+        .filter((session): session is typeof session & { date: Date } => session.date !== null)
+        .map((session) => {
+          const summary = mapSessionSummary(session);
+          return { id: session.id, day: toDayKey(session.date), title: session.title, sport: session.sport, durationSec: summary.activityDurationSec ?? summary.durationSec };
+        });
     },
 
     async loadActivityFeed(userId: number, filters: ActivityFilters = parseActivityFilters({})) {

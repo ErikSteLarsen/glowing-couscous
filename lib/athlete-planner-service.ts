@@ -361,14 +361,16 @@ export function createAthletePlannerService({ db = prisma }: AthletePlannerDeps 
       }
     },
 
+    /** Removes an unfinished dated workout and returns a snapshot that `restoreSession` can put back. */
     async deleteSession(athleteId: number, sessionId: number) {
       return db.$transaction(async (tx) => {
         const existing = await tx.session.findFirst({
           where: { id: sessionId, athleteId },
-          select: {
-            date: true,
-            status: true,
+          include: {
             activity: { select: { id: true } },
+            blocks: { orderBy: { sortOrder: 'asc' } },
+            shareLinks: true,
+            retainedAuthors: { select: { userId: true } },
           },
         });
         if (!existing) return { ok: false as const, error: 'Workout not found.', status: 404 };
@@ -391,11 +393,116 @@ export function createAthletePlannerService({ db = prisma }: AthletePlannerDeps 
         if (deleted.count !== 1) {
           return { ok: false as const, error: 'This workout has changed. Reload the page and try again.', status: 409 };
         }
-        return { ok: true as const, sessionId };
+        const { activity: _activity, athleteId: _owner, ...session } = existing;
+        const snapshot: RemovedSessionSnapshot = {
+          ...session,
+          blocks: session.blocks.map(({ sessionId: _session, templateId: _template, ...block }) => block),
+          shareLinks: session.shareLinks.map(({ sessionId: _session, templateId: _template, ...link }) => link),
+          retainedAuthors: session.retainedAuthors.map((author) => author.userId),
+        };
+        return { ok: true as const, sessionId, snapshot };
       });
+    },
+
+    /**
+     * Puts a removed workout back exactly as it was: same id (so links keep
+     * working), blocks, edits, notes and share links. Refuses a snapshot that
+     * was already restored.
+     */
+    async restoreSession(athleteId: number, input: unknown) {
+      const parsed = removedSessionSchema.safeParse(input);
+      if (!parsed.success) return { ok: false as const, error: 'This workout can no longer be restored.', status: 400 };
+      const { blocks, shareLinks, retainedAuthors, planId, templateId, ...session } = parsed.data;
+
+      try {
+        return await db.$transaction(async (tx) => {
+          if (await tx.session.findUnique({ where: { id: session.id }, select: { id: true } })) {
+            throw new PlacementError('This workout is already back on your Calendar.', 409);
+          }
+          const plan = planId === null ? null : await tx.plan.findFirst({ where: { id: planId, athleteId }, select: { id: true } });
+          const template = templateId === null ? null : await tx.template.findFirst({ where: { id: templateId, ownerId: athleteId }, select: { id: true } });
+          const authors = retainedAuthors.length
+            ? await tx.user.findMany({ where: { id: { in: retainedAuthors } }, select: { id: true } })
+            : [];
+          await tx.session.create({
+            data: {
+              ...session,
+              athleteId,
+              planId: plan?.id ?? (await findOrCreatePlan(tx, athleteId, format(session.date, 'yyyy-MM-dd'))).id,
+              templateId: template?.id ?? null,
+              blocks: { create: blocks },
+              shareLinks: { create: shareLinks },
+              retainedAuthors: { create: authors.map((author) => ({ userId: author.id })) },
+            },
+          });
+          return { ok: true as const, sessionId: session.id, date: format(session.date, 'yyyy-MM-dd') };
+        });
+      } catch (error) {
+        if (error instanceof PlacementError) return { ok: false as const, error: error.message, status: error.status };
+        if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+          return { ok: false as const, error: 'This workout is already back on your Calendar.', status: 409 as const };
+        }
+        throw error;
+      }
     },
   };
 }
+
+const removedBlockSchema = z.object({
+  id: z.number().int().positive(),
+  kind: z.string(),
+  zone: z.number().int(),
+  durationSec: z.number().int(),
+  reps: z.number().int().nullable(),
+  targetType: z.string().nullable(),
+  targetLow: z.number().int().nullable(),
+  targetHigh: z.number().int().nullable(),
+  targetMode: z.string(),
+  targetReference: z.string().nullable(),
+  targetLowDecimal: z.string().nullable(),
+  targetHighDecimal: z.string().nullable(),
+  note: z.string().nullable(),
+  skipped: z.boolean(),
+  sortOrder: z.number().int(),
+});
+
+const removedShareLinkSchema = z.object({
+  id: z.number().int().positive(),
+  tokenHash: z.string(),
+  createdById: z.number().int().nullable(),
+  ownerDeleted: z.boolean(),
+  snapshotJson: z.string(),
+  createdAt: z.coerce.date(),
+});
+
+const removedSessionSchema = z.object({
+  id: z.number().int().positive(),
+  planId: z.number().int().nullable(),
+  templateId: z.number().int().nullable(),
+  date: z.coerce.date(),
+  timeLabel: z.string().nullable(),
+  sport: z.string(),
+  title: z.string(),
+  summary: z.string().nullable(),
+  athleteNotes: z.string().nullable(),
+  coachBaselineJson: z.string().nullable(),
+  rpe: z.number().int().nullable(),
+  sportMetricsJson: z.string().nullable(),
+  status: z.string(),
+  source: z.string(),
+  catalogWorkoutSlug: z.string().nullable(),
+  catalogPlanSlug: z.string().nullable(),
+  catalogPlanVersion: z.number().int().nullable(),
+  adjusted: z.boolean(),
+  createdAt: z.coerce.date(),
+  updatedAt: z.coerce.date(),
+  blocks: z.array(removedBlockSchema),
+  shareLinks: z.array(removedShareLinkSchema),
+  retainedAuthors: z.array(z.number().int().positive()),
+});
+
+/** What `deleteSession` hands back for Undo; dates become ISO strings once sealed. */
+export type RemovedSessionSnapshot = z.input<typeof removedSessionSchema>;
 
 class PlacementError extends Error {
   readonly status: 400 | 404 | 409;

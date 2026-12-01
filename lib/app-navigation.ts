@@ -1,3 +1,5 @@
+import { getCalendarHref, parseCalendarPlace } from './calendar-navigation.ts';
+
 export type AppRole = 'ATHLETE';
 
 export type NavItem = {
@@ -98,8 +100,10 @@ const backRoutes = {
 export type BackRoute = keyof typeof backRoutes;
 
 export type BackRouteInput =
-  | { route: 'session' | 'library-workout' | 'import'; from?: string }
-  | { route: 'session-live' | 'session-ride'; sessionId: number; from?: string };
+  | { route: 'session' | 'library-workout' | 'import'; from?: string; calendar?: string }
+  | { route: 'session-live' | 'session-ride'; sessionId: number; from?: string; calendar?: string };
+
+const calendarOrigins: readonly BackOrigin[] = ['calendar', 'planner'];
 
 export type BackTarget = { href: string; label: string; destination: string };
 
@@ -109,12 +113,17 @@ export function parseBackOrigin<R extends BackRoute>(route: R, from: string | un
   return from && allowed.includes(from) ? (from as (typeof backRoutes)[R][number]) : null;
 }
 
-/** Adds `from=` to an in-app link (before any hash) when an origin is known. */
-export function withBackOrigin(href: string, origin: BackOrigin | null): string {
+/**
+ * Adds `from=` to an in-app link (before any hash) when an origin is known.
+ * A Calendar origin can also carry the week or month it came from
+ * (`calendar=week:2026-12-10`), so Back returns to the same place.
+ */
+export function withBackOrigin(href: string, origin: BackOrigin | null, calendar?: string | null): string {
   if (!origin) return href;
   const hashIndex = href.indexOf('#');
   const [path, hash] = hashIndex === -1 ? [href, ''] : [href.slice(0, hashIndex), href.slice(hashIndex)];
-  return `${path}${path.includes('?') ? '&' : '?'}from=${origin}${hash}`;
+  const place = calendarOrigins.includes(origin) ? parseCalendarPlace(calendar) : null;
+  return `${path}${path.includes('?') ? '&' : '?'}from=${origin}${place ? `&calendar=${place.view}:${place.day}` : ''}${hash}`;
 }
 
 function target(href: string, destination: string): BackTarget {
@@ -125,11 +134,13 @@ export function resolveBackTarget(input: BackRouteInput): BackTarget {
   const origin = parseBackOrigin(input.route, input.from);
 
   if (input.route === 'session-live' || input.route === 'session-ride') {
-    return target(withBackOrigin(`/athlete/session/${input.sessionId}`, origin), 'Workout');
+    return target(withBackOrigin(`/athlete/session/${input.sessionId}`, origin, input.calendar), 'Workout');
   }
 
-  const { href, destination } = backDestinations[origin ?? backRoutes[input.route][0]];
-  return target(href, destination);
+  const key = origin ?? backRoutes[input.route][0];
+  const { href, destination } = backDestinations[key];
+  const place = calendarOrigins.includes(key) ? parseCalendarPlace(input.calendar) : null;
+  return target(place ? getCalendarHref(place.view, place.day) : href, destination);
 }
 
 /** Back from a started workout that isn't in the Calendar yet, so it has no page of its own. */

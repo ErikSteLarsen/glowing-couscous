@@ -18,7 +18,8 @@ export function SessionDeleteAction({
   sessionId: number;
   title: string;
   returnHref?: string;
-  onDeleted?: (title: string) => void;
+  /** Called after removal with a token for Undo (null when the server could not issue one). */
+  onDeleted?: (title: string, undoToken: string | null) => void;
   disabled?: boolean;
   /** Controlled from another control, such as a menu item; no trigger is rendered. */
   open?: boolean;
@@ -50,7 +51,8 @@ export function SessionDeleteAction({
       }
 
       setIsOpen(false);
-      if (onDeleted) onDeleted(title);
+      const undoToken = payload && typeof payload === 'object' && 'undoToken' in payload && typeof payload.undoToken === 'string' ? payload.undoToken : null;
+      if (onDeleted) onDeleted(title, undoToken);
       else if (returnHref) router.replace(returnHref);
       else router.refresh();
     } catch {
@@ -74,7 +76,7 @@ export function SessionDeleteAction({
       {error && !isOpen ? <p role="alert" className={dangerTextClassName}>{error}</p> : null}
       <ConfirmationDialogContent
         title="Remove this workout?"
-        description={`“${title}” will be removed from your Calendar. This can’t be undone.`}
+        description={onDeleted ? `“${title}” will be removed from your Calendar. You can undo this straight after.` : `“${title}” will be removed from your Calendar. This can’t be undone.`}
         cancelLabel="Keep workout"
         confirmLabel={isPending ? 'Removing…' : 'Remove workout'}
         pending={isPending}

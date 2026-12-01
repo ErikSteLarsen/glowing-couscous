@@ -1,3 +1,4 @@
+import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
 import { after } from 'next/server';
 import { ActivityImportClient } from '@/components/ActivityImportClient';
@@ -9,6 +10,8 @@ import { resolveBackTarget } from '@/lib/app-navigation';
 import { getRequestTimeZone } from '@/lib/request-time-zone';
 
 import { ActivityImportForm } from './ActivityImportForm';
+
+export const metadata: Metadata = { title: 'Import activities' };
 
 export const maxDuration = 60;
 

@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState, useTransition, type CSSProperties, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, useTransition, type CSSProperties } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { format } from 'date-fns';
@@ -26,6 +26,7 @@ import {
 import { ComplianceMark, complianceColors } from '@/components/tempobuilder/ComplianceMark';
 import { SessionBlockBar } from '@/components/tempobuilder/SessionBlockBar';
 import { SessionDeleteAction } from '@/components/SessionDeleteAction';
+import { SessionRescheduleAction } from '@/components/SessionRescheduleAction';
 import {
   Menu,
   MenuCheckboxItem,
@@ -47,17 +48,17 @@ import {
   Surface,
   sectionHeadingClassName,
   buttonFocusClassName,
-  compactPrimaryButtonClassName,
   compactSecondaryButtonClassName,
-  formFieldClassName,
   ghostButtonClassName,
   iconButtonClassName,
   primaryButtonClassName,
   secondaryButtonClassName,
   TopBar,
 } from '@/components/ui';
+import { withBackOrigin } from '@/lib/app-navigation';
 import {
   CALENDAR_TOTALS_COOKIE,
+  formatCalendarPlace,
   getCalendarHref,
   getCalendarPeriodLabel,
   getCalendarShortcut,
@@ -97,7 +98,7 @@ export type CalendarDay = {
 
 export type CalendarWeek = { weekStart: string; days: CalendarDay[]; summary: WeekSummary | null };
 
-type Feedback = { tone: 'status' | 'alert'; text: string } | null;
+type Feedback = { tone: 'status' | 'alert'; text: string; undo?: { token: string; title: string } } | null;
 
 const WEEKDAY_LABELS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const DONE_STATES = new Set<ComplianceState>(['complete', 'partial', 'off', 'unplanned', 'duration-only']);
@@ -160,6 +161,7 @@ export function AthleteCalendar({
   weeks,
   initialShowTotals,
   placedCount = null,
+  movedSessionId = null,
   shortcutsEnabled = true,
 }: {
   view: CalendarView;
@@ -169,6 +171,8 @@ export function AthleteCalendar({
   initialShowTotals: boolean;
   /** Sessions just added by the placement flow, confirmed once on arrival. */
   placedCount?: number | null;
+  /** A workout just moved here from another week by Move to…, confirmed once on arrival. */
+  movedSessionId?: number | null;
   /** Off while an add dialog is open, so arrow keys and T never navigate away from it. */
   shortcutsEnabled?: boolean;
 }) {
@@ -176,12 +180,17 @@ export function AthleteCalendar({
   const [isRefreshing, startTransition] = useTransition();
   const saving = useRef(false);
   const [pendingIds, setPendingIds] = useState<number[]>([]);
-  const [feedback, setFeedback] = useState<Feedback>(() =>
-    placedCount ? { tone: 'status', text: `Added ${placedCount} workout${placedCount === 1 ? '' : 's'} to your Calendar.` } : null);
+  const [feedback, setFeedback] = useState<Feedback>(() => {
+    if (placedCount) return { tone: 'status', text: `Added ${placedCount} workout${placedCount === 1 ? '' : 's'} to your Calendar.` };
+    const moved = movedSessionId === null ? null : findSession(weeks, movedSessionId);
+    return moved ? { tone: 'status', text: `Moved ${moved.session.title} to ${formatDay(moved.day)}.` } : null;
+  });
   const [activeId, setActiveId] = useState<number | null>(null);
   const [selectedDay, setSelectedDay] = useState<string | null>(() =>
     weeks.some((week) => week.days.some((entry) => entry.isoDate === day && entry.isCurrentMonth)) ? day : null,
   );
+  // Switching view keeps the day you picked in Month, not the day the page opened on.
+  const focusDay = selectedDay ?? day;
   const dragging = useRef(false);
   const [showTotals, setShowTotals] = useState(initialShowTotals);
 
@@ -217,13 +226,14 @@ export function AthleteCalendar({
   const allDays = useMemo(() => weeks.flatMap((week) => week.days), [weeks]);
   const busyIds = isRefreshing || pendingIds.length > 0 ? [...sessionsById.keys()] : [];
 
-  // Drop the one-time `placed=` flag from the address so a reload doesn't repeat the confirmation.
+  // Drop the one-time `placed=` and `moved=` flags from the address so a reload doesn't repeat the confirmation.
   useEffect(() => {
-    if (!placedCount) return;
+    if (!placedCount && movedSessionId === null) return;
     const url = new URL(window.location.href);
     url.searchParams.delete('placed');
+    url.searchParams.delete('moved');
     window.history.replaceState(window.history.state, '', url);
-  }, [placedCount]);
+  }, [placedCount, movedSessionId]);
 
   useEffect(() => {
     if (!shortcutsEnabled) return;
@@ -243,11 +253,11 @@ export function AthleteCalendar({
       event.preventDefault();
       if (shortcut.type === 'step') router.push(getCalendarHref(view, stepCalendarPeriod(view, day, shortcut.direction)));
       if (shortcut.type === 'today') router.push(getCalendarHref(view, today));
-      if (shortcut.type === 'view' && shortcut.view !== view) router.push(getCalendarHref(shortcut.view, day));
+      if (shortcut.type === 'view' && shortcut.view !== view) router.push(getCalendarHref(shortcut.view, focusDay));
     }
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [router, view, day, today, shortcutsEnabled]);
+  }, [router, view, day, focusDay, today, shortcutsEnabled]);
 
   async function moveSession(sessionId: number, toDay: string) {
     const session = sessionsById.get(sessionId);
@@ -308,13 +318,53 @@ export function AthleteCalendar({
   const activeSession = activeId === null ? null : sessionsById.get(activeId) ?? null;
   const selected = selectedDay ? allDays.find((entry) => entry.isoDate === selectedDay) ?? null : null;
   const periodNoun = view === 'week' ? 'week' : 'month';
-  function handleSessionDeleted(title: string) {
-    setFeedback({ tone: 'status', text: `${title} removed from your Calendar.` });
+  function handleSessionDeleted(title: string, undoToken: string | null) {
+    setFeedback({ tone: 'status', text: `${title} removed from your Calendar.`, undo: undoToken ? { token: undoToken, title } : undefined });
     startTransition(() => router.refresh());
   }
 
+  const [undoing, setUndoing] = useState(false);
+  async function undoRemoval(undo: { token: string; title: string }) {
+    setUndoing(true);
+    try {
+      const response = await fetch('/api/athlete/planner/sessions/restore', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ undoToken: undo.token }),
+      });
+      const payload: unknown = await response.json().catch(() => null);
+      if (!response.ok) {
+        const reason = payload && typeof payload === 'object' && 'error' in payload && typeof payload.error === 'string'
+          ? payload.error
+          : 'Could not restore it.';
+        setFeedback({ tone: 'alert', text: `Could not put ${undo.title} back. ${reason}` });
+        return;
+      }
+      setFeedback({ tone: 'status', text: `${undo.title} is back on your Calendar.` });
+      startTransition(() => router.refresh());
+    } catch {
+      setFeedback({ tone: 'alert', text: `Could not put ${undo.title} back. Check your connection and try again.`, undo });
+    } finally {
+      setUndoing(false);
+    }
+  }
+
+  /** After Move to…: stay when the day is on screen, otherwise open the week (or month) it moved to. */
+  function handleMoved(session: CalendarSession, toDay: string) {
+    if (allDays.some((entry) => entry.isoDate === toDay && (view === 'week' || entry.isCurrentMonth))) {
+      setFeedback({ tone: 'status', text: `Moved ${session.title} to ${formatDay(toDay)}.` });
+      if (view === 'month') setSelectedDay(toDay);
+      startTransition(() => router.refresh());
+      return;
+    }
+    router.push(`${getCalendarHref(view, toDay)}&moved=${session.id}`);
+  }
+
   const addHref = (entry: string) => getCalendarHref(view, entry, { place: 'workout' });
-  const shared = { pendingIds: busyIds, onMove: moveSession, onSessionDeleted: handleSessionDeleted, addHref };
+  // Back from the workout returns to this view; in Month it reopens the day.
+  const sessionHref = (sessionId: number, entry: CalendarDay) =>
+    withBackOrigin(`/athlete/session/${sessionId}`, 'calendar', formatCalendarPlace({ view, day: view === 'month' && !entry.isCurrentMonth ? day : entry.isoDate }));
+  const shared = { pendingIds: busyIds, onMove: moveSession, onMoved: handleMoved, onSessionDeleted: handleSessionDeleted, addHref, sessionHref, today };
 
   return (
     <div className="flex flex-col gap-6">
@@ -344,7 +394,7 @@ export function AthleteCalendar({
                 <span aria-hidden="true" className="max-sm:hidden">Add training plan</span>
                 <span aria-hidden="true" className="sm:hidden">Add plan</span>
               </Link>
-              <CalendarMoreMenu view={view} day={day} showTotals={showTotals} onShowTotalsChange={changeShowTotals} />
+              <CalendarMoreMenu view={view} day={focusDay} showTotals={showTotals} onShowTotalsChange={changeShowTotals} />
             </div>
           </>
         }
@@ -355,12 +405,10 @@ export function AthleteCalendar({
       </p>
 
       <div role="status" className="empty:hidden">
-        {feedback?.tone === 'status' ? <p className={noticeBoxClassNames.info}>{feedback.text}</p> : null}
+        {feedback?.tone === 'status' ? <FeedbackNotice feedback={feedback} tone="info" undoing={undoing} onUndo={undoRemoval} /> : null}
       </div>
       <div role="alert" className="empty:hidden">
-        {feedback?.tone === 'alert' ? (
-          <p className={noticeBoxClassNames.danger}>{feedback.text}</p>
-        ) : null}
+        {feedback?.tone === 'alert' ? <FeedbackNotice feedback={feedback} tone="danger" undoing={undoing} onUndo={undoRemoval} /> : null}
       </div>
 
       <DndContext
@@ -384,7 +432,7 @@ export function AthleteCalendar({
         {view === 'week' ? (
           <WeekBoard week={weeks[0]} showTotals={showTotals} {...shared} />
         ) : (
-          <MonthBoard weeks={weeks} showTotals={showTotals} selectedDay={selectedDay} onSelectDay={setSelectedDay} pendingIds={busyIds} />
+          <MonthBoard weeks={weeks} showTotals={showTotals} selectedDay={selectedDay} onSelectDay={setSelectedDay} pendingIds={busyIds} sessionHref={sessionHref} />
         )}
         <DragOverlay dropAnimation={null}>
           {activeSession ? (
@@ -402,9 +450,42 @@ export function AthleteCalendar({
 type MoveProps = {
   pendingIds: number[];
   onMove: (sessionId: number, toDay: string) => Promise<void>;
-  onSessionDeleted: (title: string) => void;
+  onMoved: (session: CalendarSession, toDay: string) => void;
+  onSessionDeleted: (title: string, undoToken: string | null) => void;
   addHref: (day: string) => string;
+  sessionHref: (sessionId: number, day: CalendarDay) => string;
+  today: string;
 };
+
+function findSession(weeks: CalendarWeek[], sessionId: number) {
+  for (const week of weeks) {
+    for (const entry of week.days) {
+      const session = entry.sessions.find((candidate) => candidate.id === sessionId);
+      if (session) return { session, day: entry.isoDate };
+    }
+  }
+  return null;
+}
+
+/** The Calendar's one confirmation line; a removal adds Undo. */
+function FeedbackNotice({ feedback, tone, undoing, onUndo }: {
+  feedback: NonNullable<Feedback>;
+  tone: 'info' | 'danger';
+  undoing: boolean;
+  onUndo: (undo: { token: string; title: string }) => void;
+}) {
+  const { undo } = feedback;
+  return (
+    <div className={`${noticeBoxClassNames[tone]} flex flex-wrap items-center justify-between gap-x-3 gap-y-2`}>
+      <p>{feedback.text}</p>
+      {undo ? (
+        <button type="button" disabled={undoing} onClick={() => onUndo(undo)} className={`${compactSecondaryButtonClassName} min-h-11 sm:min-h-8`}>
+          {undoing ? 'Restoring…' : 'Undo'}
+        </button>
+      ) : null}
+    </div>
+  );
+}
 
 /** Secondary calendar controls: view, display settings and less frequent jobs. */
 function CalendarMoreMenu({ view, day, showTotals, onShowTotalsChange }: {
@@ -468,7 +549,7 @@ function WeekBoard({ week, showTotals, ...moveProps }: { week: CalendarWeek; sho
   );
 }
 
-function DayColumn({ day, pendingIds, onMove, onSessionDeleted, addHref }: { day: CalendarDay } & MoveProps) {
+function DayColumn({ day, addHref, ...moveProps }: { day: CalendarDay } & MoveProps) {
   const { setNodeRef, isOver } = useDroppable({ id: dayDropId(day.isoDate), data: { day: day.isoDate } });
   const headingId = `calendar-day-${day.isoDate}`;
 
@@ -503,7 +584,7 @@ function DayColumn({ day, pendingIds, onMove, onSessionDeleted, addHref }: { day
       </div>
 
       {day.sessions.map((session) => (
-        <SessionCard key={session.id} session={session} day={day.isoDate} pending={pendingIds.includes(session.id)} onMove={onMove} onSessionDeleted={onSessionDeleted} />
+        <SessionCard key={session.id} session={session} day={day} pending={moveProps.pendingIds.includes(session.id)} {...moveProps} />
       ))}
 
       {day.events.map((event) => <EventCalendarLink key={event.id} event={event} />)}
@@ -546,17 +627,17 @@ function SessionCard({
   session,
   day,
   pending,
-  onMove,
+  onMoved,
   onSessionDeleted,
+  sessionHref,
+  today,
   draggable = true,
 }: {
   session: CalendarSession;
-  day: string;
+  day: CalendarDay;
   pending: boolean;
-  onMove: MoveProps['onMove'];
-  onSessionDeleted: MoveProps['onSessionDeleted'];
   draggable?: boolean;
-}) {
+} & Pick<MoveProps, 'onMoved' | 'onSessionDeleted' | 'sessionHref' | 'today'>) {
   const { setNodeRef, setActivatorNodeRef, dragProps, isDragging } = useSessionDrag(session, pending, draggable);
   const [moving, setMoving] = useState(false);
   const [removing, setRemoving] = useState(false);
@@ -566,8 +647,8 @@ function SessionCard({
     <div ref={setNodeRef} className={`relative min-w-0 ${isDragging ? 'opacity-40' : ''}`}>
       <Link
         ref={setActivatorNodeRef}
-        href={`/athlete/session/${session.id}?from=calendar`}
-        aria-label={`Open ${sessionLabel(session, day)}`}
+        href={sessionHref(session.id, day)}
+        aria-label={`Open ${sessionLabel(session, day.isoDate)}`}
         className={`block space-y-2 rounded-lg border border-[var(--border)] bg-[var(--surface)] py-2.5 pl-3.5 pr-3 transition-colors hover:border-[var(--border-strong)] ${
           draggable && session.canReschedule ? 'active:cursor-grabbing' : ''
         } ${pending ? 'opacity-70' : ''} ${buttonFocusClassName}`}
@@ -610,64 +691,21 @@ function SessionCard({
           </MenuContent>
         </Menu>
       ) : null}
-      {moving ? (
-        <MoveToForm session={session} day={day} onCancel={() => setMoving(false)} onMove={async (toDay) => {
-          setMoving(false);
-          await onMove(session.id, toDay);
-        }} />
+      {session.canReschedule ? (
+        <SessionRescheduleAction
+          sessionId={session.id}
+          title={session.title}
+          currentDay={day.isoDate}
+          today={today}
+          open={moving}
+          onOpenChange={setMoving}
+          onMoved={(toDay) => onMoved(session, toDay)}
+        />
       ) : null}
       {session.canDelete ? (
         <SessionDeleteAction sessionId={session.id} title={session.title} onDeleted={onSessionDeleted} open={removing} onOpenChange={setRemoving} />
       ) : null}
     </div>
-  );
-}
-
-function MoveToForm({
-  session,
-  day,
-  onMove,
-  onCancel,
-}: {
-  session: CalendarSession;
-  day: string;
-  onMove: (toDay: string) => Promise<void>;
-  onCancel: () => void;
-}) {
-  const [value, setValue] = useState(day);
-  const inputId = `move-${session.id}`;
-
-  function submit(event: FormEvent) {
-    event.preventDefault();
-    if (parseCalendarDay(value)) void onMove(value);
-  }
-
-  return (
-    <form onSubmit={submit} className="mt-2 space-y-2 rounded-lg border border-[var(--border)] bg-[var(--raised)] p-2.5">
-      <label htmlFor={inputId} className="block text-xs font-medium text-[var(--text-secondary)]">
-        Move {session.title} to
-      </label>
-      <input
-        id={inputId}
-        type="date"
-        required
-        value={value}
-        onChange={(event) => setValue(event.target.value)}
-        onKeyDown={(event) => {
-          if (event.key === 'Escape') onCancel();
-        }}
-        autoFocus
-        className={`${formFieldClassName} data min-h-11`}
-      />
-      <div className="flex gap-2">
-        <button type="submit" disabled={value === day} className={`${compactPrimaryButtonClassName} min-h-11 flex-1 xl:min-h-8`}>
-          Move
-        </button>
-        <button type="button" onClick={onCancel} className={`${compactSecondaryButtonClassName} min-h-11 flex-1 xl:min-h-8`}>
-          Cancel
-        </button>
-      </div>
-    </form>
   );
 }
 
@@ -718,12 +756,14 @@ function MonthBoard({
   selectedDay,
   onSelectDay,
   pendingIds,
+  sessionHref,
 }: {
   weeks: CalendarWeek[];
   showTotals: boolean;
   pendingIds: number[];
   selectedDay: string | null;
   onSelectDay: (day: string) => void;
+  sessionHref: MoveProps['sessionHref'];
 }) {
   return (
     <section aria-label="Month" className="min-w-0 space-y-2">
@@ -736,7 +776,7 @@ function MonthBoard({
       {weeks.map((week) => (
         <div key={week.weekStart} className={`grid grid-cols-7 gap-1 sm:gap-1.5 ${showTotals ? 'xl:grid-cols-[repeat(7,minmax(0,1fr))_12rem]' : ''}`}>
           {week.days.map((entry) => (
-            <MonthCell key={entry.isoDate} day={entry} selected={entry.isoDate === selectedDay} onSelect={onSelectDay} pendingIds={pendingIds} />
+            <MonthCell key={entry.isoDate} day={entry} selected={entry.isoDate === selectedDay} onSelect={onSelectDay} pendingIds={pendingIds} sessionHref={sessionHref} />
           ))}
           {showTotals ? <WeekSummaryPanel summary={week.summary} compact className="col-span-7 xl:col-span-1" /> : null}
         </div>
@@ -745,7 +785,7 @@ function MonthBoard({
   );
 }
 
-function MonthCell({ day, selected, onSelect, pendingIds }: { day: CalendarDay; selected: boolean; onSelect: (day: string) => void; pendingIds: number[] }) {
+function MonthCell({ day, selected, onSelect, pendingIds, sessionHref }: { day: CalendarDay; selected: boolean; onSelect: (day: string) => void; pendingIds: number[]; sessionHref: MoveProps['sessionHref'] }) {
   const { setNodeRef, isOver } = useDroppable({ id: dayDropId(day.isoDate), data: { day: day.isoDate } });
   const count = day.sessions.length;
 
@@ -787,7 +827,7 @@ function MonthCell({ day, selected, onSelect, pendingIds }: { day: CalendarDay; 
       <div className="hidden min-w-0 flex-col gap-1 sm:flex">
         {day.events.map((event) => <EventCalendarLink key={event.id} event={event} compact />)}
         {day.sessions.map((session) => (
-          <MonthChip key={session.id} session={session} day={day.isoDate} pending={pendingIds.includes(session.id)} />
+          <MonthChip key={session.id} session={session} day={day} pending={pendingIds.includes(session.id)} href={sessionHref(session.id, day)} />
         ))}
       </div>
     </div>
@@ -801,15 +841,15 @@ function EventCalendarLink({ event, compact = false }: { event: CalendarDay['eve
   </Link>;
 }
 
-function MonthChip({ session, day, pending }: { session: CalendarSession; day: string; pending: boolean }) {
+function MonthChip({ session, day, pending, href }: { session: CalendarSession; day: CalendarDay; pending: boolean; href: string }) {
   const { setNodeRef, setActivatorNodeRef, dragProps, isDragging } = useSessionDrag(session, pending);
 
   return (
     <div ref={setNodeRef} className={isDragging ? 'opacity-40' : undefined}>
       <Link
         ref={setActivatorNodeRef}
-        href={`/athlete/session/${session.id}?from=calendar`}
-        aria-label={`Open ${sessionLabel(session, day)}`}
+        href={href}
+        aria-label={`Open ${sessionLabel(session, day.isoDate)}`}
         className={`flex min-h-8 min-w-0 items-center gap-1.5 rounded-md border border-[var(--border)] bg-[var(--surface)] py-1 pl-2 pr-1.5 text-xs transition-colors hover:border-[var(--border-strong)] ${
           session.canReschedule ? 'active:cursor-grabbing' : ''
         } ${buttonFocusClassName}`}
@@ -824,7 +864,7 @@ function MonthChip({ session, day, pending }: { session: CalendarSession; day: s
   );
 }
 
-function DayDetail({ day, onClose, pendingIds, onMove, onSessionDeleted, addHref }: { day: CalendarDay; onClose: () => void } & MoveProps) {
+function DayDetail({ day, onClose, addHref, ...moveProps }: { day: CalendarDay; onClose: () => void } & MoveProps) {
   return (
     <Surface aria-labelledby="calendar-day-detail" className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -843,7 +883,7 @@ function DayDetail({ day, onClose, pendingIds, onMove, onSessionDeleted, addHref
       {day.sessions.length > 0 ? (
         <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
           {day.sessions.map((session) => (
-            <SessionCard key={session.id} session={session} day={day.isoDate} pending={pendingIds.includes(session.id)} onMove={onMove} onSessionDeleted={onSessionDeleted} draggable={false} />
+            <SessionCard key={session.id} session={session} day={day} pending={moveProps.pendingIds.includes(session.id)} {...moveProps} draggable={false} />
           ))}
         </div>
       ) : day.events.length === 0 ? (

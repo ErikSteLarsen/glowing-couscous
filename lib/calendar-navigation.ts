@@ -64,6 +64,20 @@ export function parseCalendarPlacement(value: unknown): CalendarPlacement | null
   return value === 'workout' || value === 'template' ? value : null;
 }
 
+/** Where in the Calendar a detail page was opened from, carried as `calendar=week:2026-12-10`. */
+export type CalendarPlace = { view: CalendarView; day: DayKey };
+
+export function formatCalendarPlace({ view, day }: CalendarPlace): string {
+  return `${view}:${day}`;
+}
+
+export function parseCalendarPlace(value: unknown): CalendarPlace | null {
+  if (typeof value !== 'string') return null;
+  const match = /^(week|month):(.+)$/.exec(value);
+  const day = match ? parseCalendarDay(match[2]) : null;
+  return match && day ? { view: parseCalendarView(match[1]), day } : null;
+}
+
 /** The "Show load totals" view setting, kept in a cookie so it survives visits. */
 export const CALENDAR_TOTALS_COOKIE = 'tempo-calendar-totals';
 

@@ -94,3 +94,33 @@ test('withBackOrigin appends from only when an origin is present', () => {
   assert.equal(withBackOrigin('/athlete/session/4', null), '/athlete/session/4');
   assert.equal(withBackOrigin('/athlete/import#strava', 'profile'), '/athlete/import?from=profile#strava');
 });
+
+test('Back to Calendar returns to the week or month the workout was opened from', () => {
+  assert.equal(
+    withBackOrigin('/athlete/session/4', 'calendar', 'week:2026-12-17'),
+    '/athlete/session/4?from=calendar&calendar=week:2026-12-17',
+  );
+  assert.deepEqual(
+    resolveBackTarget({ route: 'session', from: 'calendar', calendar: 'week:2026-12-17' }),
+    back('/athlete/calendar?view=week&date=2026-12-17', 'Calendar'),
+  );
+  assert.deepEqual(
+    resolveBackTarget({ route: 'session', from: 'calendar', calendar: 'month:2026-12-10' }),
+    back('/athlete/calendar?view=month&date=2026-12-10', 'Calendar'),
+  );
+  // The parent fallback is Calendar too, so a bare place still counts.
+  assert.deepEqual(resolveBackTarget({ route: 'session', calendar: 'week:2026-12-17' }), back('/athlete/calendar?view=week&date=2026-12-17', 'Calendar'));
+  assert.deepEqual(
+    resolveBackTarget({ route: 'session-live', sessionId: 7, from: 'calendar', calendar: 'week:2026-12-17' }),
+    back('/athlete/session/7?from=calendar&calendar=week:2026-12-17', 'Workout'),
+  );
+});
+
+test('a Calendar place is ignored when invalid or the origin is not the Calendar', () => {
+  for (const calendar of ['week:2026-02-30', 'year:2026-12-17', 'week:https://evil.example', 'week:', '']) {
+    assert.deepEqual(resolveBackTarget({ route: 'session', from: 'calendar', calendar }), back('/athlete/calendar', 'Calendar'), calendar);
+    assert.equal(withBackOrigin('/athlete/session/4', 'calendar', calendar), '/athlete/session/4?from=calendar', calendar);
+  }
+  assert.deepEqual(resolveBackTarget({ route: 'session', from: 'home', calendar: 'week:2026-12-17' }), back('/athlete', 'Home'));
+  assert.equal(withBackOrigin('/athlete/session/4', 'home', 'week:2026-12-17'), '/athlete/session/4?from=home');
+});

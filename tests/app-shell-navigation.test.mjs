@@ -84,9 +84,9 @@ test('Workouts keeps its owner-scoped list and session detail keeps its entry co
   assert.match(workoutsPageSource, /workoutLibraryService\.listForOwner\(user\.id\)/);
   assert.doesNotMatch(workoutsPageSource, /athleteService\.loadWorkoutList|Scheduled work|SessionRow|from=workouts/);
   assert.doesNotMatch(navigationSource, /activeMatchPrefixes: \['\/athlete\/session', '\/athlete\/live'\]/);
-  assert.match(sessionPageSource, /resolveBackTarget\(\{ route: 'session', from \}\)/);
+  assert.match(sessionPageSource, /resolveBackTarget\(\{ route: 'session', from, calendar \}\)/);
   assert.match(sessionPageSource, /searchParams/);
-  assert.match(calendarSource, /from=calendar/);
+  assert.match(calendarSource, /withBackOrigin\(`\/athlete\/session\/\$\{sessionId\}`, 'calendar'/);
   assert.match(profileMenuSource, /isProfileActionActive/);
   assert.match(profileMenuSource, /aria-current=\{isActive \? 'page' : undefined\}/);
   assert.match(workoutsClientSource, /const \[editorOpen, setEditorOpen\] = useState\(\(\) => entry !== null\)/);

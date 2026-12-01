@@ -1,3 +1,4 @@
+import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
 import { getCurrentUser, hasAppRole } from '@/lib/auth-session';
 import { workoutLibraryService } from '@/lib/workout-library-service';
@@ -9,10 +10,23 @@ import { FocusWorkouts } from '@/components/FocusWorkouts';
 
 const catalogEntries = createCatalogListEntries(workoutCatalog);
 
+type SearchParams = Promise<Record<string, string | string[] | undefined>>;
+
+/** "Workouts", or the workout the editor opens on (the editor renames the tab as you edit). */
+export async function generateMetadata({ searchParams }: { searchParams: SearchParams }): Promise<Metadata> {
+  const { edit, customize } = await searchParams;
+  const catalogWorkout = typeof customize === 'string' ? findCatalogWorkout(workoutCatalog, customize) : null;
+  if (catalogWorkout) return { title: `Customize ${catalogWorkout.name}` };
+  const user = await getCurrentUser();
+  const workoutId = typeof edit === 'string' && /^[1-9]\d*$/.test(edit) ? Number(edit) : null;
+  const workout = user && workoutId !== null && Number.isSafeInteger(workoutId) ? await workoutLibraryService.getForOwner(user.id, workoutId) : null;
+  return { title: workout ? `Edit ${workout.title}` : 'Workouts' };
+}
+
 export default async function AthleteWorkoutsPage({
   searchParams,
 }: {
-  searchParams: Promise<Record<string, string | string[] | undefined>>;
+  searchParams: SearchParams;
 }) {
   const user = await getCurrentUser();
   if (!user) redirect('/login');

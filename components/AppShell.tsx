@@ -103,7 +103,11 @@ export function AppShell({
     }
 
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
+      // Escape belongs to the topmost layer: a dialog opened from the drawer (Send feedback) closes alone.
+      const target = event.target instanceof Element ? event.target : null;
+      const layer = target?.closest('[role="dialog"], [role="alertdialog"]');
+      const inOtherDialog = Boolean(layer) && layer?.id !== 'tempobuilder-sidebar';
+      if (event.key === 'Escape' && !event.defaultPrevented && !inOtherDialog) {
         setMobileOpenPath(null);
         requestAnimationFrame(() => (window.matchMedia('(max-width: 767px)').matches ? menuButtonRef : desktopMenuButtonRef).current?.focus());
       }
@@ -192,6 +196,14 @@ export function AppShell({
     >
       <Link
         href="#main"
+        // Move focus, not just the scroll position, so the next Tab continues inside the page.
+        onClick={(event) => {
+          const main = document.getElementById('main');
+          if (!main) return;
+          event.preventDefault();
+          main.focus({ preventScroll: true });
+          main.scrollIntoView();
+        }}
         className="sr-only z-50 rounded-lg bg-[var(--brand)] px-3 py-2 text-sm hover:bg-[var(--signal-hover)] font-medium text-[var(--signal-ink)] focus:not-sr-only focus:fixed focus:left-3 focus:top-3"
       >
         Skip to content

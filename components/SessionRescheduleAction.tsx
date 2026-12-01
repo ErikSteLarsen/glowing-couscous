@@ -5,10 +5,9 @@ import { useRouter } from 'next/navigation';
 import { format } from 'date-fns';
 import { AddDialogFrame } from '@/components/AddDialogFrame';
 import { filterChipClassName } from '@/components/library/CollectionFilters';
+import { DayPicker } from '@/components/tempobuilder/DayPicker';
 import {
   dangerTextClassName,
-  formFieldClassName,
-  formLabelClassName,
   primaryButtonClassName,
   secondaryButtonClassName,
   successTextClassName,
@@ -24,6 +23,8 @@ type ActionProps = {
   /** Controlled from another control, such as a menu item; no trigger is rendered. */
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  /** Takes over after a successful move (the Calendar shows the result itself); refreshes in place otherwise. */
+  onMoved?: (day: string) => void;
 };
 
 type MoveResult = { ok: true } | { ok: false; error: string };
@@ -51,7 +52,7 @@ function formatDay(day: string) {
   return format(fromDayKey(day), 'EEE\u00A0d\u00A0MMM');
 }
 
-export function SessionRescheduleAction({ sessionId, title, currentDay, today, open, onOpenChange }: ActionProps) {
+export function SessionRescheduleAction({ sessionId, title, currentDay, today, open, onOpenChange, onMoved }: ActionProps) {
   const router = useRouter();
   const tomorrow = addDayKeys(today, 1);
   // Today, or tomorrow when the workout is already on today.
@@ -88,6 +89,10 @@ export function SessionRescheduleAction({ sessionId, title, currentDay, today, o
     }
 
     onOpenChange(false);
+    if (onMoved) {
+      onMoved(day);
+      return;
+    }
     setNotice(`Moved ${title} to ${formatDay(day)}.`);
     router.refresh();
   }
@@ -118,18 +123,17 @@ export function SessionRescheduleAction({ sessionId, title, currentDay, today, o
                 </button>
               ))}
             </div>
-            <div className="flex flex-wrap items-end gap-x-3 gap-y-2">
-              <label className="block w-full max-w-xs">
-                <span className={formLabelClassName}>Or pick a day</span>
-                <input
-                  type="date"
-                  className={`${formFieldClassName} data max-md:min-h-11`}
-                  value={date}
-                  onChange={(event) => { setDate(event.target.value); setError(''); }}
-                  disabled={isPending}
-                />
-              </label>
-              {parseCalendarDay(date) ? <p className="data pb-2.5 text-sm text-[var(--text-secondary)]">{format(fromDayKey(date), 'EEEE\u00A0d\u00A0MMMM')}</p> : null}
+            <div className="flex flex-col gap-2">
+              <p aria-hidden="true" className="text-[13px] font-medium text-[var(--text-secondary)]">Or pick a day</p>
+              <DayPicker
+                label="Or pick a day"
+                value={parseCalendarDay(date)}
+                today={today}
+                isDisabled={(day) => day === currentDay}
+                disabled={isPending}
+                onChange={(day) => { setDate(day); setError(''); }}
+              />
+              {parseCalendarDay(date) ? <p className="data text-sm text-[var(--text-secondary)]">{format(fromDayKey(date), 'EEEE\u00A0d\u00A0MMMM\u00A0yyyy')}</p> : null}
             </div>
             {date === currentDay ? <p className="text-[13px] text-[var(--text-muted)]">That is the day it is on now.</p> : null}
             <div role="alert" className="empty:hidden">{error ? <p className={dangerTextClassName}>{error}</p> : null}</div>

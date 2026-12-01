@@ -390,6 +390,15 @@ export function WorkoutLibraryClient({
   const newWorkoutAction = <NewWorkoutMenu onGuided={openGuidedForm} onScratch={() => requestDraftAction({ kind: 'new' })} onBrowse={collections?.tab === 'mine' ? collections.onBrowse : undefined} />;
 
   const showEditor = editorOpen && (!designDirection || clientMounted);
+  // The tab names the workout being edited, and returns to the list's title when the editor closes.
+  const editorTitle = draft.title.trim();
+  useEffect(() => {
+    if (!showEditor) return;
+    const previous = document.title;
+    const name = selectedWorkoutId === null ? (editorTitle ? `New workout: ${editorTitle}` : 'New workout') : `Edit ${editorTitle || 'workout'}`;
+    document.title = `${name} – TempoBuilder`;
+    return () => { document.title = previous; };
+  }, [showEditor, editorTitle, selectedWorkoutId]);
   const showMine = !collections || collections.tab === 'mine';
   const EditorHeading = listIntro ? 'h1' : 'h2';
 

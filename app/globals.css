@@ -292,9 +292,10 @@
   --text-secondary: #3B4655;
   --text-muted: #5D6978;
 
-  --brand: #1C7BA2;
+  /* Trace text sits on ground, surface and the light today/selected tints; #1C7BA2 measured 3.9–4.4:1 there. */
+  --brand: #166586;
   --brand-tint: color-mix(in srgb, #1C7BA2 10%, transparent);
-  --signal-hover: #166586;
+  --signal-hover: #11536E;
   --signal-ink: #FFFFFF;
   --band: color-mix(in srgb, #1C7BA2 12%, transparent);
 
@@ -948,7 +949,6 @@ body[data-workspace-theme="dark"] .profile-savebar {
 }
 
 @media (max-width: 767px) {
-  .ink-studio-app { --text-muted: #686E72; }
   .planner-desk__assignment--active { position: sticky; top: 0; z-index: 20; }
   .planner-desk__assignment--active { padding: 6px 8px; }
   .planner-desk__assignment--active > div:first-child { flex-direction: row; align-items: center; justify-content: space-between; gap: 8px; }
