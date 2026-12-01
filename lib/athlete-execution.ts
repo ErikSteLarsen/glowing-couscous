@@ -3,7 +3,7 @@ import type { PerformanceProfile } from './performance-profile.ts';
 import { getTempoZoneMeta, type TempoZone } from './tempo-blocks.ts';
 import { calculateOlympiatoppenHeartRateZones, OLYMPIATOPPEN_HEART_RATE_PERCENT_BANDS } from './profile-training-zones.ts';
 import { expandRepeatedBlocks } from './workout-blocks.ts';
-import { formatResolvedWorkoutTarget, formatWorkoutTarget } from './workout-target-resolution.ts';
+import { formatResolvedWorkoutTarget, formatWorkoutTarget, resolveWorkoutTarget } from './workout-target-resolution.ts';
 
 export type ExecutionStep = {
   id: string;
@@ -12,6 +12,10 @@ export type ExecutionStep = {
   targetLabel: string | null;
   /** The target as written (e.g. "75% FTP"), without any profile-resolved value. */
   prescribedTarget: string | null;
+  /** A heart-rate or power target resolved against the profile, as a number range and its unit. */
+  resolvedTarget?: { value: string; unit: string } | null;
+  /** The profile value a relative target needs but the profile lacks (e.g. `ftp`, `max-hr`). */
+  missingReference?: string | null;
   note: string;
   /** Display parts of `label`: the zone (1–5), the block name and its repeat position. */
   zone?: number;
@@ -35,6 +39,7 @@ export function createExecutionSteps(blocks: SessionEditorBlock[], sport: string
     const meta = getTempoZoneMeta(block.zone);
     const genericTarget = block.target ? formatWorkoutTarget(block.target) : null;
     const resolvedTarget = block.target?.mode === 'relative' ? formatResolvedWorkoutTarget(block.target, profile, sport) : null;
+    const resolvedRange = block.target?.mode === 'relative' && block.target.metric !== 'pace' ? resolveWorkoutTarget(block.target, profile, sport) : null;
     const zoneHeartRate = !block.target && block.kind !== 'pause' ? heartRateZones?.[block.zone as TempoZone] : undefined;
     const zoneTarget = zoneHeartRate ? `I-${block.zone}\u00A0– ${zoneHeartRate.low}–${zoneHeartRate.high} bpm` : null;
     const oltLevel = block.target?.metric === 'hr' && block.target.mode === 'relative' && block.target.reference === 'max-hr'
@@ -46,6 +51,10 @@ export function createExecutionSteps(blocks: SessionEditorBlock[], sport: string
       durationSec: block.durationSec,
       targetLabel: resolvedTarget ? `${oltLevel ? `I-${oltLevel}` : genericTarget}\u00A0– ${resolvedTarget}` : genericTarget ?? zoneTarget,
       prescribedTarget: genericTarget,
+      resolvedTarget: resolvedRange
+        ? { value: resolvedRange.high === null || resolvedRange.high === resolvedRange.low ? String(resolvedRange.low) : `${resolvedRange.low}–${resolvedRange.high}`, unit: resolvedRange.unit }
+        : null,
+      missingReference: block.target?.mode === 'relative' && block.target.metric !== 'rpe' && !resolvedTarget ? block.target.reference : null,
       note: block.note,
       zone: block.zone,
       kind: block.kind,

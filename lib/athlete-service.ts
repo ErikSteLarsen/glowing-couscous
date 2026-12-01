@@ -11,7 +11,8 @@ import { parsePerformanceProfileJson } from './performance-profile.ts';
 import { zoneForHeartRateBpm } from './profile-training-zones.ts';
 import { formatResolvedWorkoutTarget, formatWorkoutTarget } from './workout-target-resolution.ts';
 import { normalizeWorkoutTarget, type WorkoutTarget, type WorkoutTargetReference } from './workout-targets.ts';
-import { homeActivityLoadAvailable, homeActivityReadout, summarizeHomeActivities } from './home-summary.ts';
+import { homeActivityReadout, summarizeHomeActivities } from './home-summary.ts';
+import { recordedTss } from './session-load.ts';
 import { createSessionEditorDraftFromPersisted } from './session-editor.ts';
 import { isStartedWorkout, isUnsavedStartedWorkout, STARTED_WORKOUT_SOURCE } from './started-workout.ts';
 import { plannedMetrics } from './training-load-service.ts';
@@ -140,6 +141,7 @@ export function createAthleteService({ db = prisma, now = () => new Date() }: At
       compliancePct?: number | null;
       segmentsJson?: string | null;
       metricsSource?: string;
+      zoneDistributionJson?: string | null;
       telemetryJson?: string | null;
     } | null;
   }, options: { includeIntensityTimeline?: boolean; heartRateMaxBpm?: number | null; ftpWatts?: number | null; today?: Date } = {}) {
@@ -167,6 +169,8 @@ export function createAthleteService({ db = prisma, now = () => new Date() }: At
       options.ftpWatts,
     );
     const isImportedActivity = ['file-import', 'strava-import'].includes(session.activity?.metricsSource ?? '');
+    // Done: the load it recorded, or none. Not done: the plan's load.
+    const shownTss = session.activity ? recordedTss(session.activity) : metrics.tss;
 
     const intensityTimeline = options.includeIntensityTimeline && session.activity
       ? buildActivityIntensityTimeline(session.activity, options.heartRateMaxBpm ?? null)
@@ -200,8 +204,8 @@ export function createAthleteService({ db = prisma, now = () => new Date() }: At
       plannedTss: planned.tss,
       targetLabel: target ? formatWorkoutTarget(target, session.sport) : null,
       durationSec: metrics.durationSec,
-      tss: session.activity?.tss ?? metrics.tss,
-      loadAvailable: !(isImportedActivity && session.activity?.tss === 0),
+      tss: shownTss,
+      loadAvailable: shownTss !== null,
       recordedDurationSec: isImportedActivity
         ? session.activity?.durationSec ?? null
         : null,
@@ -325,7 +329,7 @@ export function createAthleteService({ db = prisma, now = () => new Date() }: At
       const datedSessions = athlete.sessions.filter((s): s is typeof s & { date: Date } => s.date !== null);
       const sessions = datedSessions.map((session) => ({
         ...mapSessionSummary(session, { today, ftpWatts }),
-        ...(session.activity ? { durationSec: session.activity.durationSec, loadAvailable: homeActivityLoadAvailable(session.activity) } : {}),
+        ...(session.activity ? { durationSec: session.activity.durationSec } : {}),
       }));
       const todaySessions = sessions.filter((session) => isSameDay(session.date, today));
       const nextSession = todaySessions.find((session) => session.status !== 'completed' && session.status !== SKIPPED_SESSION_STATUS);
@@ -358,7 +362,7 @@ export function createAthleteService({ db = prisma, now = () => new Date() }: At
         (accumulator, session) => {
           const planned = mapSessionSummary({ ...session, activity: null, date: session.date! }, { today, ftpWatts });
           accumulator.durationSec += planned.durationSec;
-          accumulator.tss += planned.tss;
+          accumulator.tss += planned.tss ?? 0;
           return accumulator;
         },
         { count: scheduledSessions.length, durationSec: 0, tss: 0, loadUnavailableCount: 0 },
@@ -634,8 +638,8 @@ export function createAthleteService({ db = prisma, now = () => new Date() }: At
             sourceTimezoneOffsetMinutes: activity.sourceTimezoneOffsetMinutes,
             durationSec: activity.durationSec,
             distanceMeters: activity.distanceMeters,
-            tss: activity.tss,
-            loadAvailable: !(['file-import', 'strava-import'].includes(activity.metricsSource) && activity.tss === 0),
+            tss: recordedTss(activity),
+            loadAvailable: recordedTss(activity) !== null,
             compliancePct: activity.compliancePct,
             metricsSource: activity.metricsSource,
             source: describeActivitySource(activity),

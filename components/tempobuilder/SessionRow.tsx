@@ -5,6 +5,7 @@ import { MetricText } from '@/components/tempobuilder/MetricText';
 import { SessionBlockBar } from '@/components/tempobuilder/SessionBlockBar';
 import { SessionIntensitySwatch } from '@/components/tempobuilder/SessionIntensitySwatch';
 import { formatDuration } from '@/lib/format-duration';
+import { formatTss } from '@/lib/session-load';
 import { getSportLabel } from '@/lib/sport';
 import { getAverageSessionZone } from '@/lib/session-intensity';
 import { getTempoZoneMeta } from '@/lib/tempo-blocks';
@@ -48,8 +49,7 @@ export function SessionRow({
   variant?: 'compact' | 'month' | 'day';
 }) {
   const month = variant === 'month' || variant === 'day';
-  const loadUnavailable = session.loadAvailable === false || session.tss === null;
-  const loadLabel = loadUnavailable ? 'No TSS' : `${session.tss}\u00A0TSS`;
+  const loadLabel = formatTss(session.loadAvailable === false ? null : session.tss);
   const averageZone = month ? getAverageSessionZone(session.segments) : null;
   const averageZoneMeta = averageZone ? getTempoZoneMeta(averageZone) : null;
   const accessibleName = [

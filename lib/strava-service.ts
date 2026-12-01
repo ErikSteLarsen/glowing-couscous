@@ -467,6 +467,7 @@ export const stravaService = {
     plannedSessionId: number | null,
     titleOverride?: string,
     sportOverride?: string,
+    timeZone?: string,
   ) {
     const supportedSports = ['RUNNING', 'BIKING', 'SWIMMING', 'STRENGTH', 'STRETCHING', 'OTHER'];
     if (sportOverride && !supportedSports.includes(sportOverride)) {
@@ -484,6 +485,7 @@ export const stravaService = {
       expectedInboxFetchedAt: new Date(details.inboxFetchedAt),
       externalActivityId: stravaActivityId,
       metadata: details.metadata,
+      timeZone,
     });
   },
 

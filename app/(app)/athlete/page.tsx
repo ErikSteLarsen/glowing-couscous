@@ -35,6 +35,7 @@ import { athleteService } from '@/lib/athlete-service';
 import { getCalendarHref } from '@/lib/calendar-navigation';
 import { signed } from '@/lib/chart-format';
 import { formatDuration } from '@/lib/format-duration';
+import { formatTss } from '@/lib/session-load';
 import { getSportLabel } from '@/lib/sport';
 import { trainingLoadService } from '@/lib/training-load-service';
 import { addDayKeys, formZoneLabels, fromDayKey, type FormZone } from '@/lib/training-load';
@@ -380,7 +381,7 @@ export default async function AthletePage() {
                     <span className="min-w-0">
                       <span className="block truncate text-base font-medium text-[var(--text)]">{dashboard.lastActivity.title}</span>
                       <span className="data mt-1 block text-xs text-[var(--text-muted)]">
-                        {format(dashboard.lastActivity.completedAt, 'EEE\u00A0d\u00A0MMM')}&nbsp;– {formatDuration(dashboard.lastActivity.durationSec)}&nbsp;– {dashboard.lastActivity.tss}&nbsp;TSS
+                        {format(dashboard.lastActivity.completedAt, 'EEE\u00A0d\u00A0MMM')}&nbsp;– {formatDuration(dashboard.lastActivity.durationSec)}&nbsp;– {formatTss(dashboard.lastActivity.loadAvailable ? dashboard.lastActivity.tss : null)}
                       </span>
                     </span>
                   }
@@ -390,7 +391,7 @@ export default async function AthletePage() {
                     <dl className="grid grid-cols-3 gap-3">
                       {[
                         ['Time', formatDuration(dashboard.lastActivity.durationSec)],
-                        ['TSS', String(dashboard.lastActivity.tss)],
+                        ['Training load', formatTss(dashboard.lastActivity.loadAvailable ? dashboard.lastActivity.tss : null)],
                         ['RPE', dashboard.lastActivity.rpe ? `${dashboard.lastActivity.rpe}/10` : '–'],
                       ].map(([label, value]) => (
                         <MetricPair key={label} label={label} value={value} />

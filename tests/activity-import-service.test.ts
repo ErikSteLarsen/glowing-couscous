@@ -200,6 +200,55 @@ test('rejects a Strava review whose inbox data changed before import', async () 
   assert.equal(calls.some((call) => call.owner === 'session.create'), false);
 });
 
+test('a ride saved on a different day than planned moves the workout to the day it was ridden', async () => {
+  const calls: Array<{ owner: string; args: Record<string, unknown> }> = [];
+  const plannedDate = new Date('2026-11-20T00:00:00.000Z');
+  const service = createActivityImportService({
+    db: fakeDatabase(calls, { findFirst: async () => ({ id: 27, status: 'planned', sport: 'BIKING', date: plannedDate }) }) as never,
+  });
+  const result = await service.importForUser(7, { ...steadyHour, plannedSessionId: 27, localDay: '2026-11-16' });
+
+  assert.equal(result.ok, true);
+  assert.deepEqual(calls.find((call) => call.owner === 'session.updateMany')?.args, {
+    where: { id: 27, status: 'planned', date: plannedDate, activity: { is: null } },
+    data: { status: 'completed', date: new Date('2026-11-16T00:00:00.000Z'), planId: 404 },
+  });
+  const plan = calls.find((call) => call.owner === 'plan.upsert')?.args as { where: { athleteId_startDate_endDate: { athleteId: number } } };
+  assert.equal(plan.where.athleteId_startDate_endDate.athleteId, 7);
+  assert.equal((calls.find((call) => call.owner === 'activity.create')?.args as { data: Record<string, unknown> }).data.importedSessionDate, plannedDate);
+});
+
+test('a ride saved on its planned day keeps the workout where it is', async () => {
+  const calls: Array<{ owner: string; args: Record<string, unknown> }> = [];
+  const plannedDate = new Date('2026-11-16T00:00:00.000Z');
+  const service = createActivityImportService({
+    db: fakeDatabase(calls, { findFirst: async () => ({ id: 27, status: 'planned', sport: 'BIKING', date: plannedDate }) }) as never,
+  });
+  await service.importForUser(7, { ...steadyHour, plannedSessionId: 27, localDay: '2026-11-16' });
+
+  assert.deepEqual((calls.find((call) => call.owner === 'session.updateMany')?.args as { data: unknown }).data, { status: 'completed' });
+  assert.equal(calls.some((call) => call.owner === 'plan.upsert'), false);
+  assert.equal((calls.find((call) => call.owner === 'activity.create')?.args as { data: Record<string, unknown> }).data.importedSessionDate, null);
+});
+
+test('an import matched to another day moves to its start day in the athlete’s time zone', async () => {
+  const calls: Array<{ owner: string; args: Record<string, unknown> }> = [];
+  const plannedDate = new Date('2026-11-15T00:00:00.000Z');
+  const service = createActivityImportService({
+    db: fakeDatabase(calls, { findFirst: async () => ({ id: 27, status: 'planned', sport: 'BIKING', date: plannedDate }) }) as never,
+  });
+  // 23:45 UTC on the 15th is already the 16th in Oslo.
+  await service.importForUser(7, { ...steadyHour, plannedSessionId: 27 }, { timeZone: 'Europe/Oslo' });
+  assert.deepEqual((calls.find((call) => call.owner === 'session.updateMany')?.args as { data: unknown }).data, { status: 'completed', date: new Date('2026-11-16T00:00:00.000Z'), planId: 404 });
+
+  const unzoned: Array<{ owner: string; args: Record<string, unknown> }> = [];
+  const withoutZone = createActivityImportService({
+    db: fakeDatabase(unzoned, { findFirst: async () => ({ id: 27, status: 'planned', sport: 'BIKING', date: plannedDate }) }) as never,
+  });
+  await withoutZone.importForUser(7, { ...steadyHour, plannedSessionId: 27 });
+  assert.deepEqual((unzoned.find((call) => call.owner === 'session.updateMany')?.args as { data: unknown }).data, { status: 'completed' });
+});
+
 test('refuses a planned-session match that changed before import', async () => {
   const calls: Array<{ owner: string; args: Record<string, unknown> }> = [];
   const service = createActivityImportService({
@@ -267,12 +316,33 @@ test('removes imported measurements and restores a matched session to its prior 
   assert.deepEqual(result, { ok: true, deletedSession: false });
   assert.deepEqual(calls.find((call) => call.owner === 'activity.findFirst')?.args, {
     where: { id: 71, athleteId: 7, metricsSource: { in: ['file-import', 'strava-import'] } },
-    select: { id: true, sessionId: true, importedSessionStatus: true, session: { select: { id: true, athleteId: true, source: true } } },
+    select: { id: true, sessionId: true, importedSessionStatus: true, importedSessionDate: true, session: { select: { id: true, athleteId: true, source: true } } },
   });
   assert.deepEqual(calls.find((call) => call.owner === 'activity.delete')?.args, { where: { id: 71 } });
   assert.deepEqual(calls.find((call) => call.owner === 'session.update')?.args, {
     where: { id: 27 },
     data: { status: 'adjusted' },
+  });
+});
+
+test('removing an import that moved its workout puts the workout back on its planned day', async () => {
+  const calls: Array<{ owner: string; args: Record<string, unknown> }> = [];
+  const plannedDate = new Date('2026-11-20T00:00:00.000Z');
+  const db = fakeDatabase(calls, {
+    findActivityFirst: async () => ({
+      id: 71,
+      sessionId: 27,
+      importedSessionStatus: 'planned',
+      importedSessionDate: plannedDate,
+      session: { id: 27, athleteId: 7, source: 'planner' },
+    }),
+  });
+  const service = createActivityImportService({ db: db as never });
+
+  assert.deepEqual(await service.deleteImportedActivityForUser(7, 71), { ok: true, deletedSession: false });
+  assert.deepEqual(calls.find((call) => call.owner === 'session.update')?.args, {
+    where: { id: 27 },
+    data: { status: 'planned', date: plannedDate, planId: 404 },
   });
 });
 
@@ -358,13 +428,17 @@ function fakeDatabase(
     create: async (args: unknown) => { calls.push({ owner: 'activity.create', args: args as Record<string, unknown> }); return { id: 71 }; },
     delete: async (args: unknown) => { calls.push({ owner: 'activity.delete', args: args as Record<string, unknown> }); return {}; },
   };
+  const plan = {
+    upsert: async (args: unknown) => { calls.push({ owner: 'plan.upsert', args: args as Record<string, unknown> }); return { id: 404 }; },
+  };
   return {
     user: { findUnique: async () => ({ performanceProfileJson: overrides.performanceProfileJson ?? null }) },
     session,
     activity,
-    $transaction: async <T>(operation: (transaction: { session: typeof session; activity: typeof activity; stravaInboxActivity: { findUnique: (args: unknown) => Promise<{ fetchedAt: Date } | null> }; $queryRaw: () => Promise<Array<{ id: string }>> }) => Promise<T>) => operation({
+    $transaction: async <T>(operation: (transaction: { session: typeof session; activity: typeof activity; plan: typeof plan; stravaInboxActivity: { findUnique: (args: unknown) => Promise<{ fetchedAt: Date } | null> }; $queryRaw: () => Promise<Array<{ id: string }>> }) => Promise<T>) => operation({
       session,
       activity,
+      plan,
       stravaInboxActivity: { findUnique: async (args: unknown) => {
         calls.push({ owner: 'stravaInboxActivity.findUnique', args: args as Record<string, unknown> });
         return overrides.findInbox ? overrides.findInbox(args) : { fetchedAt: inboxFetchedAt };

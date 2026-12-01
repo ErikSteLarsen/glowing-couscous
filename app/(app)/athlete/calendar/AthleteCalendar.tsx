@@ -66,6 +66,7 @@ import {
   type CalendarView,
 } from '@/lib/calendar-navigation';
 import { formatDuration } from '@/lib/format-duration';
+import { formatTss } from '@/lib/session-load';
 import { formatDistance } from '@/lib/format-distance';
 import { getSportLabel } from '@/lib/sport';
 import { complianceLabels, fromDayKey, type ComplianceState, type WeekSummary } from '@/lib/training-load';
@@ -538,7 +539,7 @@ function useSessionDrag(session: CalendarSession, pending: boolean, draggable = 
 }
 
 function sessionLabel(session: CalendarSession, day: string) {
-  return [session.title, formatDay(day), session.timeLabel, getSportLabel(session.sport), formatDuration(session.durationSec), session.distanceMeters === null ? null : formatDistance(session.distanceMeters), session.tss === null ? 'Load unavailable' : `${session.tss}\u00A0TSS`, complianceLabels[session.compliance]].filter(Boolean).join(', ');
+  return [session.title, formatDay(day), session.timeLabel, getSportLabel(session.sport), formatDuration(session.durationSec), session.distanceMeters === null ? null : formatDistance(session.distanceMeters), formatTss(session.tss), complianceLabels[session.compliance]].filter(Boolean).join(', ');
 }
 
 function SessionCard({
@@ -578,7 +579,7 @@ function SessionCard({
           titleClassName={hasActions ? 'mr-6 max-xl:mr-9 max-md:mr-10' : undefined}
           meta={<>
             <span className="block">{[session.timeLabel, getSportLabel(session.sport)].filter(Boolean).join('\u00A0– ')}</span>
-            <span className="block">{[formatDuration(session.durationSec), session.distanceMeters === null ? null : formatDistance(session.distanceMeters), session.tss === null ? 'Load unavailable' : `${session.tss}\u00A0TSS`].filter(Boolean).join('\u00A0– ')}</span>
+            <span className="block">{[formatDuration(session.durationSec), session.distanceMeters === null ? null : formatDistance(session.distanceMeters), formatTss(session.tss)].filter(Boolean).join('\u00A0– ')}</span>
           </>}
         />
         <ComplianceMark state={session.compliance} showLabel />
