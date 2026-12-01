@@ -19,6 +19,7 @@ model User {
   prefsJson                       String?
   performanceProfileJson          String?
   passwordHash                    String?
+  lastSignInAt                    DateTime?                @db.Timestamptz(3)
   createdAt                       DateTime                 @default(now())
   updatedAt                       DateTime                 @updatedAt
   plans                           Plan[]                   @relation("AthletePlans")

@@ -12,6 +12,7 @@ import { authConfig } from '@/auth.config';
 import { isPlausibleEmailAddress, normalizeEmailAddress } from '@/lib/email-address';
 import { authRateLimiter, authRateLimits, clientAddressOf } from '@/lib/auth-rate-limit';
 import { acceptSessionRotation } from '@/lib/auth-session-rotation';
+import { recordUsageSignIn } from '@/lib/admin-usage-service';
 
 /**
  * Sign-in is throttled. Auth.js puts `code` in the redirect URL, and signIn(..., { redirect: false })
@@ -81,6 +82,12 @@ const config = {
         token.sessionVersion = sessionVersion;
         token.signInProvider = account?.provider;
         token.authenticatedAt = Date.now();
+        try {
+          await recordUsageSignIn({ userId, sessionVersion, signedInAt: new Date(token.authenticatedAt) });
+        } catch {
+          // Usage reporting must not block authentication or log account details.
+          console.error(JSON.stringify({ event: 'usage_sign_in_write_failed' }));
+        }
       }
       const userId = parseApplicationUserId(token.userId);
       if (!user) {

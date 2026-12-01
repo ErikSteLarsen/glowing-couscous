@@ -8,6 +8,7 @@ import { feedbackService, feedbackStatuses, isFeedbackStatus } from '@/lib/feedb
 import { getRequestTimeZone } from '@/lib/request-time-zone';
 import { formatDateTimeInZone } from '@/lib/user-time';
 import { FeedbackStatusControl } from './FeedbackStatusControl';
+import { UsageStats } from './UsageStats';
 
 export const metadata: Metadata = { title: 'Admin' };
 
@@ -22,7 +23,8 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
 
   return (
     <PageShell>
-      <TopBar title="Admin" description="Feedback from people using TempoBuilder. New items are oldest first." />
+      <TopBar title="Admin" />
+      <UsageStats timeZone={timeZone} />
       <section aria-labelledby="feedback-heading" className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 id="feedback-heading" className="text-base font-medium text-[var(--text)]">Feedback</h2>

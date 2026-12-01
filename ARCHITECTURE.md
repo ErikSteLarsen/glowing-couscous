@@ -81,6 +81,7 @@ rules, and existing service queries retain ownership and authorization checks.
 | Area | Owner | Responsibility |
 |---|---|---|
 | Authentication | `auth.ts`, `proxy.ts`, `lib/auth-session.ts`, `lib/auth-session-identity.ts`, `lib/api-auth.ts`, `lib/password-reset-service.ts` | Session shaping, redirects, current-user access, API role guards, and one-time password recovery |
+| Admin usage | `lib/admin-usage-service.ts`, `app/(app)/admin/UsageStats.tsx` | Counts accounts, recent sign-ins, and saved completed sessions of at least five minutes. Aggregates run in the database after the existing admin access check. Day and Monday-start week boundaries use the admin's request time zone |
 | Account | `lib/account-service.ts`, `lib/account-credentials-service.ts` | Profile, performance profile, and overview preference reads/writes; signed-in password and email changes checked against the current password |
 | Athlete reads | `lib/athlete-service.ts`, `lib/home-summary.ts` | Home, Calendar, Activity, profile, and session reads; Home reads current-week outcomes separately from the latest four activities and uses pure outcome/load summaries |
 | Athlete planning | `app/(app)/athlete/calendar/AthleteCalendar.tsx`, `lib/athlete-service.ts`, `lib/athlete-planner-service.ts`, `lib/template-service.ts`, `lib/workout-library-service.ts` | Week/month calendar review and rescheduling, in-page placement mode (`CalendarPlacement`), private dated copies and existing planner API mutations |
@@ -112,6 +113,7 @@ rules, and existing service queries retain ownership and authorization checks.
 
 - `User.role` controls access. Credentials signup sets `ATHLETE`. Accounts with a null role use setup.
 - `User.sessionVersion` invalidates older JWT sessions after a password reset or a signed-in change to the password or email. Server auth checks the version and loads the current database email, which also determines `ADMIN_EMAILS` access. After a signed-in change, the route passes a 60-second, `AUTH_SECRET`-signed proof (`lib/auth-session-rotation.ts`) to `unstable_update` to keep the initiating session signed in.
+- `User.lastSignInAt` records the latest successful sign-in for aggregate reporting. It is updated only when issuing a fresh session and is removed with the account. Existing sign-ins are not backfilled.
 - Auth.js looks up the session subject through its adapter before it invokes the JWT callback for Google sign-in. The adapter resolves that subject only when the decoded session version matches the user row. Linking to an existing account checks the version again under a user-row lock before storing the link.
 - `User.performanceProfileJson` is read and written through `lib/account-service.ts`. It stores maximum heart rate, sport thresholds, a running race result, and optional per-zone pace overrides; normalization retains existing version 1 values.
 - `Session` stores saved workouts, calendar entries, and completed workouts. A saved library workout has no date or `Plan`. Dated copies keep their own blocks.

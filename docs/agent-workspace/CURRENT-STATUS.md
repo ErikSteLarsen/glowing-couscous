@@ -7,6 +7,17 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
 
 ## Verification
 
+- Admin usage (2026-12-01, local branch `admin-usage-stats`). `/admin` shows
+  aggregate registrations, unique successful sign-ins, and saved completions
+  from five minutes, with Monday-start weeks in the request time zone. Sign-in
+  history starts when deployed. `pnpm test` passed (641 passed, 42 skipped),
+  `pnpm test:db` passed (724), and lint, the dead-code check, and the build
+  passed. The build applied `20261201160000_user_last_sign_in` in a disposable
+  schema. Chromium at 1440 and 390 px checked the counts, anonymous and
+  non-admin access, and the Feedback section. Failed sign-ins and session
+  refreshes left the timestamp alone. Live provider and production checks
+  remain open.
+
 - Small-group testing candidate (2026-12-01, branch `t3/friction-fixes-release`).
   The integrated review fixes validate Google linking against the current session,
   revoke recovery links on email change, and check admin access against the current
