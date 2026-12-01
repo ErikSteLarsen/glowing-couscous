@@ -7,17 +7,33 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
 
 ## Verification
 
-- Bug fixes (2026-12-01, not deployed). Single-value HRmax targets no longer
-  resolve low above high; relative pace from 0% leaves the slow end open
-  instead of dividing by zero; Import history and Strava inbox times use the
-  request time zone; the My activities search debounce keeps a sport picked
-  while it waited; weekly plans are unique per athlete and week and created
-  with a native upsert. Migration `20261201120000_unique_weekly_plan` folds
-  existing duplicates into the oldest plan before adding the unique index;
-  production has not been checked for duplicates. Typecheck, lint,
-  `pnpm test` (608 passed, 31 skipped) and `pnpm test:db` (679 passed) passed.
-  `pnpm build` and browser checks were not run.
-
+- Friends readiness (2026-12-01, branch `t3/friends-production-readiness`).
+  `/privacy` (linked from every auth screen) and Google sign-in are live;
+  Google OAuth is published ("In production") with only basic scopes. Google
+  never joins an existing account by email: a password account adds it from
+  Profile → Account → Connect Google, and Google sign-in with a taken email
+  shows that hint. Sign-in and sign-up limits are durable (`AuthRateLimit`).
+  Both workers accept `CRON_SECRET` over GET and run from daily Vercel Cron
+  (Hobby plan). `instrumentation.ts` logs server errors with the route
+  template and allowlisted error fields only. In-app Send feedback feeds
+  `/admin` (New, Triaged, Resolved) for `ADMIN_EMAILS`; sign-up refuses those
+  addresses. `pnpm admin:set-password` replaces email reset until a Resend
+  domain exists. The `/design/*` previews are gone. Bug fixes: single-value
+  HRmax targets no longer show low above high, relative pace from 0% leaves
+  the slow end open, import and inbox times use the viewer's zone, the
+  activity search debounce keeps a newer sport and is dropped by Clear search
+  and sport, and weekly plans are unique (migration
+  `20261201120000_unique_weekly_plan` locks Plan and Session while it folds
+  duplicates into the oldest plan; checked on seeded duplicates). Gates:
+  typecheck, lint, dead code, `pnpm test` (610 passed, 33 skipped),
+  `pnpm test:db` (683 passed), `pnpm build` on a fresh local schema, and a
+  Chromium smoke test at 390 and 1440 px (sign-up, Home, Calendar, Workouts,
+  Ride, Settings, Profile, Privacy, feedback, admin access and triage, admin
+  email sign-up refused, filter clear). An independent Sol review found four
+  blockers (admin email squatting, email-based Google linking, non-atomic
+  link cleanup, share tokens in error logs); all are fixed or designed out.
+  Open: live Google linking from Profile and desktop sign-in by a real user,
+  live cron runs, the 0–0% pace hint in the builder, password reset email.
 - Staged coach rollout (2026-12-01). Vercel deployed the compatible app at
   `e9ce797` before Neon removed the old schema at `b500fdb`. The removal
   preserved all 6 accounts, 25 athlete sessions, and 6 activities. Both

@@ -1,6 +1,11 @@
 -- One Plan row per athlete and week. Concurrent saves could create duplicates, so first
 -- fold each duplicate group into its oldest row: re-point every Session to it, then delete
 -- only the duplicates that no longer own a Session. Nothing else references Plan.
+-- The lock keeps the still-running previous deployment from attaching a session to a
+-- duplicate between the merge and the unique index.
+BEGIN;
+LOCK TABLE "Plan", "Session" IN SHARE ROW EXCLUSIVE MODE;
+
 UPDATE "Session" AS s
 SET "planId" = k."keepId"
 FROM (
@@ -21,3 +26,5 @@ WHERE p."id" = k."id"
 
 -- CreateIndex
 CREATE UNIQUE INDEX "Plan_athleteId_startDate_endDate_key" ON "Plan"("athleteId", "startDate", "endDate");
+
+COMMIT;

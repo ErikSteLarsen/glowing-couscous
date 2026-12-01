@@ -10,6 +10,7 @@ function matches(expected: string | undefined, received: Buffer) {
  * own secret or `CRON_SECRET`, which Vercel Cron sends on its scheduled GETs.
  */
 export function isAuthorizedWorkerRequest(request: Request, dedicatedSecret: string | undefined) {
-  const received = Buffer.from(request.headers.get('authorization')?.replace(/^Bearer\s+/i, '') ?? '');
+  const header = request.headers.get('authorization') ?? '';
+  const received = Buffer.from(/^Bearer\s+/i.test(header) ? header.replace(/^Bearer\s+/i, '') : '');
   return matches(dedicatedSecret, received) || matches(process.env.CRON_SECRET, received);
 }

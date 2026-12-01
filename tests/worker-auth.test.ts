@@ -13,6 +13,7 @@ test('workers accept their dedicated secret or the Vercel cron secret, and nothi
     assert.equal(isAuthorizedWorkerRequest(request('Bearer cron-secret'), undefined), true);
     assert.equal(isAuthorizedWorkerRequest(request('Bearer wrong'), 'worker-secret'), false);
     assert.equal(isAuthorizedWorkerRequest(request(), 'worker-secret'), false);
+    assert.equal(isAuthorizedWorkerRequest(request('worker-secret'), 'worker-secret'), false, 'the Bearer scheme is required');
     delete process.env.CRON_SECRET;
     assert.equal(isAuthorizedWorkerRequest(request('Bearer '), undefined), false);
     assert.equal(isAuthorizedWorkerRequest(request('Bearer '), ''), false);

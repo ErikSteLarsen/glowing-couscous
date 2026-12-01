@@ -1,19 +1,21 @@
 import type { Instrumentation } from 'next';
 
 /**
- * Logs every server error as one JSON line for Vercel's runtime logs.
- * Headers and query strings are left out because they can carry cookies or
- * one-time tokens such as password-reset links.
+ * Logs every server error as one JSON line for Vercel's runtime logs. Only the
+ * route template and allowlisted error fields are logged: request paths can
+ * carry bearer tokens (share links) and messages can repeat user input.
  */
 export const onRequestError: Instrumentation.onRequestError = (error, request, context) => {
-  const details = error instanceof Error ? error : null;
+  const record = typeof error === 'object' && error !== null ? error as Record<string, unknown> : {};
+  const name = error instanceof Error ? error.name : typeof error;
   console.error(JSON.stringify({
     event: 'server_error',
-    message: details?.message ?? String(error),
-    digest: typeof error === 'object' && error !== null && 'digest' in error ? String(error.digest) : undefined,
-    stack: details?.stack?.split('\n').slice(0, 8).join('\n'),
+    name,
+    code: typeof record.code === 'string' || typeof record.code === 'number' ? record.code : undefined,
+    digest: typeof record.digest === 'string' ? record.digest : undefined,
+    // Stack frames only (file and line); the first line would repeat the message.
+    frames: error instanceof Error ? error.stack?.split('\n').slice(1, 8).map((line) => line.trim()) : undefined,
     method: request.method,
-    path: request.path.split('?')[0],
     routePath: context.routePath,
     routeType: context.routeType,
   }));

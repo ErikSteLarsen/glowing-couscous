@@ -56,8 +56,10 @@ DATABASE_URL="<production pooled or direct URL>" pnpm admin:set-password friend@
 The script writes a random 16-character password to a new owner-only file
 under the system temp directory and prints only that path. It also bumps
 `sessionVersion` (signing the account out everywhere) and expires any emailed
-reset link. Send the password privately, delete the file, and ask the friend to
-change it in Settings. Google sign-in needs none of this.
+reset link. Send the password privately and delete the file. Settings has no
+change-password control and email reset needs Resend, so the password stays
+until the next reset; suggest Profile → Account → Connect Google instead.
+If the database update fails, the file holds an unused password; delete it.
 
 For a fresh, disposable development database only, run `pnpm db:seed` after
 the migration to create demo accounts. Seeding deletes existing application
@@ -189,7 +191,7 @@ with `GET` and `Authorization: Bearer <CRON_SECRET>` when the project has a
 (`lib/worker-auth.ts`). Without any of the three secrets the workers refuse
 every request. The Hobby plan runs a cron job at most once a day, at some point
 in the scheduled hour, so production retries queued Strava events and analysis
-jobs daily at 04:00 and 04:30 UTC. Live webhooks and imports still process right
+jobs once a day in the 04:00 and 05:00 UTC hours. Live webhooks and imports still process right
 away. On a Pro plan, change the schedules to every few minutes. Cron runs only
 for production deployments.
 
@@ -200,11 +202,17 @@ for production deployments.
 in Vercel → Logs. `ADMIN_EMAILS` (comma-separated) lists accounts that see
 **Admin** in the app menu. `/admin` lists in-app feedback (Send feedback in the
 menu) by status: New, Triaged, Resolved. Feedback is deleted with its account.
+Sign-up refuses addresses in `ADMIN_EMAILS`, so an admin address must belong to
+an existing account or arrive through Google sign-in. Google joins an existing
+password account only from inside it (Profile → Account → Connect Google);
+Google sign-in with an email that already has a password shows that hint.
 
-Sign-in allows 10 attempts per email and 50 per client address in 15 minutes;
+Sign-in allows 50 attempts per client address and 10 per client and email in
+15 minutes, and 100 per email per hour from all clients;
 sign-up allows 10 per client address per hour. Counters live in `AuthRateLimit`
-(hashed keys) and old rows are pruned during use. A correct password clears that
-email's counter.
+(hashed keys, no raw email or address) and rows older than a day are pruned
+during use, so an erased account's counters expire within a day. A correct
+password clears that client's counter for the email.
 
 ## Demo Accounts
 

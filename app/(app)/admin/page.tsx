@@ -34,7 +34,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
                 aria-current={value === status ? 'page' : undefined}
                 className={`${getSegmentedChoiceClassName(value === status, 'compact')} ${buttonFocusClassName}`}
               >
-                {statusLabels[value]} <span className="data">{totals[value]}</span>
+                {statusLabels[value]}<span className="data ml-1.5 text-[var(--text-muted)]">{totals[value]}</span>
               </Link>
             ))}
           </nav>

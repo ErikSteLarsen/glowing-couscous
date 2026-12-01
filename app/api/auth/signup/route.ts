@@ -4,6 +4,7 @@ import { prisma } from '@/lib/prisma';
 import { isJsonObject } from '@/lib/route-params';
 import { isPlausibleEmailAddress, normalizeEmailAddress } from '@/lib/email-address';
 import { readLimitedJson } from '../../_request-body';
+import { isAdminEmail } from '@/lib/admin';
 import { authRateLimiter, authRateLimits, clientAddressOf } from '@/lib/auth-rate-limit';
 
 export async function POST(req: NextRequest) {
@@ -29,6 +30,12 @@ export async function POST(req: NextRequest) {
   }
   if (Buffer.byteLength(password, 'utf8') > 72) {
     return NextResponse.json({ error: 'That password is too long. Use a shorter one.' }, { status: 400 });
+  }
+
+  // Admin access follows the email, so an admin address must come from an existing
+  // account or Google sign-in, never from an unverified password sign-up.
+  if (isAdminEmail(normalizedEmail)) {
+    return NextResponse.json({ error: 'An account with this email already exists.' }, { status: 409 });
   }
 
   if (!(await authRateLimiter.consume(authRateLimits.signUpClient, clientAddressOf(req)))) {

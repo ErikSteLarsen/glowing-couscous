@@ -29,8 +29,9 @@ test('feedback is validated, rate limited, triaged and deleted with its account'
     assert.equal(await service.setStatus(2_000_000_000, 'RESOLVED'), false);
     assert.deepEqual((await service.listForAdmin('TRIAGED')).items.map((item) => item.message), ['The calendar is great']);
 
-    for (let i = 0; i < 18; i += 1) await service.submit(user.id, { message: `Note ${i}` });
-    assert.equal((await service.submit(user.id, { message: 'One too many' })).ok, false);
+    const burst = await Promise.all(Array.from({ length: 25 }, (_, i) => service.submit(user.id, { message: `Note ${i}` })));
+    assert.equal(burst.filter((result) => result.ok).length, 18, 'concurrent submissions share the daily cap');
+    assert.equal(await db.feedback.count({ where: { userId: user.id } }), 20);
 
     await db.user.delete({ where: { id: user.id } });
     assert.equal(await db.feedback.count(), 0);

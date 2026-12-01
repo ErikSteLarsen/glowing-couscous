@@ -18,9 +18,10 @@ export default function PrivacyPage() {
         <section className="space-y-2">
           <h2 className={sectionHeadingClassName}>What we store</h2>
           <ul className="list-disc space-y-1.5 pl-5">
-            <li><strong className="text-[var(--text)]">Your account:</strong> email address, name, and a hashed password. If you use Google sign-in, we also store your Google account ID. We never see your Google password.</li>
+            <li><strong className="text-[var(--text)]">Your account:</strong> email address, name, and a hashed password. If you use Google sign-in, we also store your Google account ID and the sign-in tokens Google returns. We never see your Google password.</li>
             <li><strong className="text-[var(--text)]">Your training:</strong> workouts, plans, calendar sessions, notes, and the results you record.</li>
             <li><strong className="text-[var(--text)]">Your activities:</strong> rides recorded in TempoBuilder and files you import, including power, heart rate, cadence, speed, and time.</li>
+            <li><strong className="text-[var(--text)]">Feedback you send:</strong> your message and the page you sent it from, with your name and email.</li>
             <li><strong className="text-[var(--text)]">Strava, if you connect it:</strong> access tokens, which are stored encrypted, and the activities you import from Strava or send to it.</li>
           </ul>
         </section>
@@ -35,6 +36,7 @@ export default function PrivacyPage() {
         <section className="space-y-2">
           <h2 className={sectionHeadingClassName}>Who else handles it</h2>
           <p>TempoBuilder runs on Vercel (hosting) and Neon (database). Google sees your sign-in when you choose Continue with Google. Strava receives what you send to it. If you play a YouTube video during a ride, YouTube’s own privacy terms apply.</p>
+          <p>When AI features are turned on, drafting a workout or interpreting an imported run sends that workout’s details to an AI model provider, without your name or email. They are only used to give you the result.</p>
         </section>
         <section className="space-y-2">
           <h2 className={sectionHeadingClassName}>Sharing</h2>
@@ -42,7 +44,7 @@ export default function PrivacyPage() {
         </section>
         <section className="space-y-2">
           <h2 className={sectionHeadingClassName}>Deleting your account</h2>
-          <p>Go to <Link href="/settings" className={linkClassName}>Settings</Link> and choose Delete account. This deletes your account, training, activities, and Strava connection. Workouts you shared stay available through their links, without your name, unless you turned the links off first.</p>
+          <p>Go to <Link href="/profile#account" className={linkClassName}>Profile → Account</Link> and choose Delete account. This deletes your account, training, activities, feedback, and Strava connection. Workouts you shared stay available through their links, without your name, unless you turned the links off first.</p>
         </section>
         <section className="space-y-2">
           <h2 className={sectionHeadingClassName}>Contact</h2>

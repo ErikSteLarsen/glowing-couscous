@@ -140,11 +140,9 @@ test('auth role setup keeps the adapter and account-linking contracts explicit',
   assert.match(schema, /emailVerified\s+DateTime\?/);
   assert.match(schema, /image\s+String\?/);
   assert.match(schema, /sessionVersion\s+Int\s+@default\(0\)/);
-  // Google may join an existing account only for a verified Google email, and
-  // linking drops a password the owner never verified (lib/google-account-link.ts).
-  assert.match(auth, /allowDangerousEmailAccountLinking: true/);
+  // Google joins an existing account only from inside it (Profile → Connect Google).
+  assert.doesNotMatch(auth, /allowDangerousEmailAccountLinking/);
   assert.match(auth, /profile\?\.email_verified === true/);
-  assert.match(auth, /secureGoogleLinkedAccount\(prisma, userId\)/);
   assert.match(route, /authRoleService\.assignRole/);
   assert.match(await read('lib/auth-role-service.ts'), /updateMany/);
   assert.match(route, /status: result\.status/);

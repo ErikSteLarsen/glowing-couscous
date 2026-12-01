@@ -10,7 +10,7 @@ export function isFeedbackStatus(value: unknown): value is FeedbackStatus {
   return typeof value === 'string' && (feedbackStatuses as readonly string[]).includes(value);
 }
 
-type FeedbackDb = Pick<PrismaClient, 'feedback'>;
+type FeedbackDb = Pick<PrismaClient, 'feedback' | '$transaction'>;
 
 export function createFeedbackService({ db = prisma as FeedbackDb, now = () => new Date() }: { db?: FeedbackDb; now?: () => Date } = {}) {
   return {
@@ -19,10 +19,17 @@ export function createFeedbackService({ db = prisma as FeedbackDb, now = () => n
       if (!message) return { ok: false as const, status: 400, error: 'Write a message first.' };
       if (message.length > FEEDBACK_MAX_LENGTH) return { ok: false as const, status: 400, error: `Keep it under ${FEEDBACK_MAX_LENGTH} characters.` };
       const pagePath = typeof input.pagePath === 'string' && input.pagePath.startsWith('/') ? input.pagePath.slice(0, 300) : null;
-      const recent = await db.feedback.count({ where: { userId, createdAt: { gt: new Date(now().getTime() - DAY_MS) } } });
-      if (recent >= DAILY_LIMIT) return { ok: false as const, status: 429, error: 'You’ve sent a lot of feedback today. Try again tomorrow.' };
-      await db.feedback.create({ data: { userId, message, pagePath } });
-      return { ok: true as const };
+      // Lock the author's row so concurrent submissions count one another.
+      const accepted = await db.$transaction(async (tx) => {
+        await tx.$queryRaw`SELECT "id" FROM "User" WHERE "id" = ${userId} FOR UPDATE`;
+        const recent = await tx.feedback.count({ where: { userId, createdAt: { gt: new Date(now().getTime() - DAY_MS) } } });
+        if (recent >= DAILY_LIMIT) return false;
+        await tx.feedback.create({ data: { userId, message, pagePath } });
+        return true;
+      });
+      return accepted
+        ? { ok: true as const }
+        : { ok: false as const, status: 429, error: 'You’ve sent a lot of feedback today. Try again tomorrow.' };
     },
     async listForAdmin(status: FeedbackStatus) {
       const [items, counts] = await Promise.all([

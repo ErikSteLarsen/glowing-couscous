@@ -8,22 +8,13 @@ import { isAppRole, normalizeStoredRole, parseApplicationUserId } from '@/lib/au
 import { loadValidSessionIdentity } from '@/lib/auth-session-identity';
 import { authConfig } from '@/auth.config';
 import { isPlausibleEmailAddress, normalizeEmailAddress } from '@/lib/email-address';
-import { secureGoogleLinkedAccount } from '@/lib/google-account-link';
 import { authRateLimiter, authRateLimits, clientAddressOf } from '@/lib/auth-rate-limit';
 
 const googleClientId = process.env.AUTH_GOOGLE_ID ?? process.env.GOOGLE_CLIENT_ID;
 const googleClientSecret = process.env.AUTH_GOOGLE_SECRET ?? process.env.GOOGLE_CLIENT_SECRET;
 const googleProvider =
   googleClientId && googleClientSecret
-    ? Google({
-        clientId: googleClientId,
-        clientSecret: googleClientSecret,
-        checks: ['pkce', 'state'],
-        // Google proves ownership of the address; the signIn callback refuses
-        // unverified ones, and the linkAccount event drops any password the
-        // owner never verified, so a Google login may join an existing account.
-        allowDangerousEmailAccountLinking: true,
-      })
+    ? Google({ clientId: googleClientId, clientSecret: googleClientSecret, checks: ['pkce', 'state'] })
     : null;
 
 export const { handlers, auth, signIn, signOut } = NextAuth({
@@ -41,26 +32,21 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         const email = normalizeEmailAddress(String(credentials.email));
         const password = String(credentials.password);
         if (!isPlausibleEmailAddress(email) || Buffer.byteLength(password, 'utf8') > 72) return null;
-        const withinClientLimit = await authRateLimiter.consume(authRateLimits.signInClient, clientAddressOf(request));
-        const withinEmailLimit = await authRateLimiter.consume(authRateLimits.signInEmail, email);
-        if (!withinClientLimit || !withinEmailLimit) return null;
+        const client = clientAddressOf(request);
+        if (!(await authRateLimiter.consume(authRateLimits.signInClient, client))) return null;
+        if (!(await authRateLimiter.consume(authRateLimits.signInClientEmail, client && `${client} ${email}`))) return null;
+        if (!(await authRateLimiter.consume(authRateLimits.signInEmail, email))) return null;
         const user = await prisma.user.findFirst({
           where: { email: { equals: email, mode: 'insensitive' } },
         });
         if (!user?.passwordHash) return null;
         const valid = await bcrypt.compare(password, user.passwordHash);
         if (!valid) return null;
-        await authRateLimiter.clear(authRateLimits.signInEmail, email);
+        if (client) await authRateLimiter.clear(authRateLimits.signInClientEmail, `${client} ${email}`);
         return { id: String(user.id), email: user.email, name: user.name, role: user.role, sessionVersion: user.sessionVersion };
       },
     }),
   ],
-  events: {
-    async linkAccount({ user, account }) {
-      const userId = parseApplicationUserId(user.id);
-      if (account.provider === 'google' && userId !== null) await secureGoogleLinkedAccount(prisma, userId);
-    },
-  },
   callbacks: {
     signIn({ account, profile }) {
       if (account?.provider === 'google') return profile?.email_verified === true;

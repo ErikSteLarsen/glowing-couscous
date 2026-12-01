@@ -1,4 +1,4 @@
-// Sets a random temporary password for one account and signs it out everywhere.
+// Sets a new random password for one account and signs it out everywhere.
 // Usage: pnpm admin:set-password <email> --confirm
 // The password is written to a new owner-only file; only its path is printed.
 import { randomBytes } from 'node:crypto';
@@ -34,14 +34,15 @@ try {
   } else {
     const password = randomBytes(12).toString('base64url');
     const passwordHash = await bcrypt.hash(password, 12);
+    // Write the file first so a failed write never leaves an unknown password.
+    const directory = await mkdtemp(join(tmpdir(), 'tempobuilder-password-'));
+    const file = join(directory, 'temporary-password.txt');
+    await writeFile(file, `${password}\n`, { mode: 0o600 });
     await prisma.$transaction([
       prisma.user.update({ where: { id: user.id }, data: { passwordHash, sessionVersion: { increment: 1 } } }),
       // Expire any emailed reset link but keep its rate-limit window.
       prisma.passwordResetToken.updateMany({ where: { userId: user.id }, data: { expiresAt: new Date() } }),
     ]);
-    const directory = await mkdtemp(join(tmpdir(), 'tempobuilder-password-'));
-    const file = join(directory, 'temporary-password.txt');
-    await writeFile(file, `${password}\n`, { mode: 0o600 });
     console.log(`Set a temporary password for account ${user.id} on ${where} and signed it out everywhere.`);
     console.log(`The password is in ${file}. Send it privately, then delete the file.`);
   }

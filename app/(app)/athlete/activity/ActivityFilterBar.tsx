@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 
 import { SearchField } from '@/components/tempobuilder/SearchField';
 import { formSelectClassName } from '@/components/ui';
-import { createActivityFilterState, type ActivityFilters } from '@/lib/activity-navigation';
+import { createActivityFilterState, getActivityHref, type ActivityFilters } from '@/lib/activity-navigation';
 import { getSportLabel, SPORT_OPTIONS, type SportType } from '@/lib/sport';
 
 /** Search and sport for My activities. Both apply as you change them and stay in the URL. */
@@ -20,6 +20,18 @@ export function ActivityFilterBar({ filters }: { filters: ActivityFilters }) {
     setSeen(filters.query);
     if (filters.query !== applied) setQuery(filters.query);
   }
+  // A URL this bar didn't ask for (Clear search and sport, back navigation) also drops a
+  // search still waiting on the debounce, so the timer can't put it back.
+  const urlHref = getActivityHref(filters, 1);
+  const [requestedHref, setRequestedHref] = useState(urlHref);
+  const [seenHref, setSeenHref] = useState(urlHref);
+  if (seenHref !== urlHref) {
+    setSeenHref(urlHref);
+    if (urlHref !== requestedHref) {
+      setQuery(filters.query);
+      setApplied(filters.query);
+    }
+  }
 
   // The latest requested filters, not the ones this render closed over: the URL lags a
   // pending sport change, and the search debounce below fires after it.
@@ -29,6 +41,7 @@ export function ActivityFilterBar({ filters }: { filters: ActivityFilters }) {
   function apply(next: Partial<ActivityFilters>) {
     if (next.query !== undefined) setApplied(next.query);
     const href = filterState.apply(next);
+    setRequestedHref(href);
     startTransition(() => router.replace(href, { scroll: false }));
   }
 

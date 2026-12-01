@@ -1,8 +1,8 @@
 'use client';
 
 import Link from 'next/link';
-import { useState } from 'react';
-import { signOut } from 'next-auth/react';
+import { useEffect, useState } from 'react';
+import { getProviders, signIn, signOut } from 'next-auth/react';
 import { clearClientRecovery, loadSignedOutDocument } from '@/lib/client-recovery-cleanup';
 import { SignOutButton } from '@/components/SignOutButton';
 import { AccountDeletionControls } from '@/components/AccountDeletionControls';
@@ -13,6 +13,15 @@ type Controls = { email: string; hasPassword: boolean; providers: string[]; stra
 export function AccountControls({ userId, controls }: { userId: number; controls: Controls }) {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
+  const [googleAvailable, setGoogleAvailable] = useState(false);
+  const hasGoogle = controls.providers.includes('google');
+
+  useEffect(() => {
+    if (hasGoogle) return;
+    let active = true;
+    getProviders().then((providers) => { if (active) setGoogleAvailable(Boolean(providers?.google)); }).catch(() => undefined);
+    return () => { active = false; };
+  }, [hasGoogle]);
 
   async function endSessions() {
     if (!window.confirm('Sign out on all devices? Unsaved changes on this device will be deleted.')) return;
@@ -39,9 +48,11 @@ export function AccountControls({ userId, controls }: { userId: number; controls
       <div><dt className="text-[var(--text-secondary)]">Strava</dt><dd className="mt-1">{controls.strava.connected ? `Connected${controls.strava.athleteName ? ` as ${controls.strava.athleteName}` : ''}` : 'Not connected'}</dd></div>
     </dl>
     <div className="flex flex-wrap gap-3">
+      {!hasGoogle && googleAvailable ? <button type="button" className={secondaryButtonClassName} onClick={() => signIn('google', { redirectTo: '/profile#account' }, { prompt: 'select_account' })}>Connect Google</button> : null}
       {controls.hasPassword ? <Link href="/forgot-password" className={secondaryButtonClassName}>Reset password</Link> : null}
       <Link href="/athlete/import?from=profile#strava" className={secondaryButtonClassName}>Manage Strava access</Link>
     </div>
+    {!hasGoogle && googleAvailable ? <p className="text-sm text-[var(--text-secondary)]">Connect Google to sign in with it, here and in the desktop app. You can use any Google account; your password keeps working.</p> : null}
     <p className="text-sm text-[var(--text-secondary)]">Disconnecting Strava removes the activities you imported from it. Planned workouts they were matched to go back to how they were.</p>
     <div className="flex flex-wrap items-start gap-3"><SignOutButton /><button type="button" disabled={pending} onClick={endSessions} className={secondaryButtonClassName}>{pending ? 'Signing out everywhere…' : 'Sign out everywhere'}</button></div>
     <p className="text-sm text-[var(--text-secondary)]">Signing out deletes unsaved changes on this device. Sign out everywhere also signs out your other devices the next time they open TempoBuilder.</p>
