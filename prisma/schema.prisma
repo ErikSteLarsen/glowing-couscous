@@ -34,6 +34,7 @@ model User {
   workoutSaveRequests             WorkoutSaveRequest[]
   deletionAttempts                AccountDeletionAttempt?
   retainedSessionAuthors          RetainedSessionAuthor[]
+  sessionRemovals                 SessionRemoval[]
   feedback                        Feedback[]
 }
 
@@ -160,6 +161,19 @@ model Session {
   @@index([catalogPlanSlug, catalogPlanVersion])
 }
 
+// The browser holds an opaque token. Restoring the workout consumes this record.
+model SessionRemoval {
+  tokenHash    String   @id
+  athleteId    Int
+  sessionId    Int
+  snapshotJson String
+  expiresAt    DateTime
+  athlete      User     @relation(fields: [athleteId], references: [id], onDelete: Cascade)
+
+  @@unique([athleteId, sessionId])
+  @@index([expiresAt])
+}
+
 model RetainedSessionAuthor {
   userId    Int
   sessionId Int
@@ -254,8 +268,9 @@ model Activity {
   importFingerprint    String?
   importTitle          String?
   importedSessionStatus String?
-  // The matched session's planned date when the import moved it to the day it was done.
+  // The matched session's date and plan before the import. Older imports may omit either.
   importedSessionDate   DateTime?
+  importedSessionPlanId Int?
   externalSource        String?
   externalActivityId    String?
   sourceMetadataJson    String?

@@ -743,16 +743,20 @@ test('the finish screen and the saved ride agree on power load: 250 W for an hou
   const timerSec = 3600;
   const samples = Array.from({ length: timerSec }, (_, t) => ({ t, p: 250, hr: null, cad: 90, spd: null, d: 0, tgt: 250 }));
   const recording = { ...createRecording(7, 'Threshold', ride), status: 'finished' as const, timerSec, elapsedSec: timerSec, samples, startedAtMs: 0, finishedAtMs: timerSec * 1000 };
+  const payload = toImportPayload(recording);
   assert.equal(summarizeRecording(recording, 250).tss, 100);
   let saved: Record<string, unknown> | null = null;
-  const session = { findFirst: async () => ({ id: 7, status: 'planned', sport: 'BIKING' }), updateMany: async () => ({ count: 1 }) };
+  const session = {
+    findFirst: async () => ({ id: 7, status: 'planned', sport: 'BIKING', source: 'athlete', date: new Date(`${payload.localDay}T00:00:00.000Z`), planId: 4 }),
+    updateMany: async () => ({ count: 1 }),
+  };
   const activity = { findFirst: async () => null, create: async (args: { data: Record<string, unknown> }) => { saved = args.data; return { id: 1 }; } };
   const db = {
     user: { findUnique: async () => ({ performanceProfileJson: JSON.stringify({ cycling: { ftpWatts: 250 } }) }) },
     session, activity,
     $transaction: async <T>(operation: (tx: unknown) => Promise<T>) => operation({ session, activity }),
   };
-  const result = await createActivityImportService({ db: db as never }).importForUser(1, toImportPayload(recording));
+  const result = await createActivityImportService({ db: db as never }).importForUser(1, payload);
   assert.equal(result.ok, true, result.ok ? '' : result.error);
   assert.equal((saved as unknown as Record<string, unknown>).tss, 100);
 });

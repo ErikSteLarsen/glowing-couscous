@@ -1,5 +1,5 @@
 import { parseTemplateRoutine, expandTemplateRoutine, validateRoutineDates } from './template-routine.ts';
-import { createHash } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 
 import { Prisma } from '@prisma/client';
 import { z } from 'zod';
@@ -27,6 +27,9 @@ const planSelectionSchema = z.object({
 });
 
 const BUILT_IN_PLAN_SOURCE = 'athlete-plan-catalog';
+const UNDO_LIFETIME_MS = 15 * 60 * 1000;
+const WORKOUT_CHANGED_ERROR = 'This workout has changed. Reload the page and try again.';
+const UNDO_UNAVAILABLE = { ok: false as const, error: 'It’s too late to undo this removal.', status: 410 };
 
 type AthletePlannerDeps = {
   db?: typeof prisma;
@@ -361,64 +364,70 @@ export function createAthletePlannerService({ db = prisma }: AthletePlannerDeps 
       }
     },
 
-    /** Removes an unfinished dated workout and returns a snapshot that `restoreSession` can put back. */
+    /** Removes an unfinished dated workout and issues a single-use Undo token. */
     async deleteSession(athleteId: number, sessionId: number) {
-      return db.$transaction(async (tx) => {
-        const existing = await tx.session.findFirst({
-          where: { id: sessionId, athleteId },
-          include: {
-            activity: { select: { id: true } },
-            blocks: { orderBy: { sortOrder: 'asc' } },
-            shareLinks: true,
-            retainedAuthors: { select: { userId: true } },
-          },
-        });
-        if (!existing) return { ok: false as const, error: 'Workout not found.', status: 404 };
-        if (!existing.date) {
-          return { ok: false as const, error: 'Only planned workouts can be removed.', status: 409 };
-        }
-        if (existing.activity || existing.status === 'completed') {
-          return { ok: false as const, error: 'Workouts marked as done can’t be changed.', status: 409 };
-        }
+      try {
+        return await db.$transaction(async (tx) => {
+          await tx.sessionRemoval.deleteMany({ where: { expiresAt: { lte: new Date() } } });
+          // Calendar editors claim the session row before writing its blocks. Lock it
+          // before reading either so the snapshot includes any edit that won the lock.
+          const [locked] = await tx.$queryRaw<{ id: number }[]>`
+            SELECT "id" FROM "Session" WHERE "id" = ${sessionId} AND "athleteId" = ${athleteId}
+            FOR UPDATE
+          `;
+          if (!locked) return { ok: false as const, error: 'Workout not found.', status: 404 };
+          const { activity, athleteId: _owner, updatedAt: _updatedAt, blocks, retainedAuthors, ...session } =
+            await tx.session.findUniqueOrThrow({
+              where: { id: locked.id },
+              include: {
+                activity: { select: { id: true } },
+                blocks: { orderBy: { sortOrder: 'asc' } },
+                retainedAuthors: { select: { userId: true } },
+              },
+            });
+          if (!session.date) return { ok: false as const, error: 'Only planned workouts can be removed.', status: 409 };
+          if (activity || session.status === 'completed') {
+            return { ok: false as const, error: 'Workouts marked as done can’t be changed.', status: 409 };
+          }
 
-        const deleted = await tx.session.deleteMany({
-          where: {
-            id: sessionId,
-            athleteId,
-            date: { not: null },
-            status: existing.status,
-            activity: { is: null },
-          },
+          const snapshot: z.infer<typeof removedSessionSchema> = {
+            ...session,
+            date: session.date,
+            blocks: blocks.map(({ sessionId: _session, templateId: _template, ...block }) => block),
+            retainedAuthors: retainedAuthors.map((author) => author.userId),
+          };
+          const undoToken = randomBytes(32).toString('base64url');
+          const removal = {
+            tokenHash: hashUndoToken(undoToken),
+            snapshotJson: JSON.stringify(snapshot),
+            expiresAt: new Date(Date.now() + UNDO_LIFETIME_MS),
+          };
+          await tx.session.delete({ where: { id: sessionId } });
+          await tx.sessionRemoval.upsert({
+            where: { athleteId_sessionId: { athleteId, sessionId } },
+            create: { athleteId, sessionId, ...removal },
+            update: removal,
+          });
+          return { ok: true as const, sessionId, undoToken };
         });
-        if (deleted.count !== 1) {
-          return { ok: false as const, error: 'This workout has changed. Reload the page and try again.', status: 409 };
+      } catch (error) {
+        if (hasPrismaErrorCode(error, 'P2034') || hasPrismaErrorCode(error, 'P2028')) {
+          return { ok: false as const, error: WORKOUT_CHANGED_ERROR, status: 409 };
         }
-        const { activity: _activity, athleteId: _owner, ...session } = existing;
-        const snapshot: RemovedSessionSnapshot = {
-          ...session,
-          blocks: session.blocks.map(({ sessionId: _session, templateId: _template, ...block }) => block),
-          shareLinks: session.shareLinks.map(({ sessionId: _session, templateId: _template, ...link }) => link),
-          retainedAuthors: session.retainedAuthors.map((author) => author.userId),
-        };
-        return { ok: true as const, sessionId, snapshot };
-      });
+        throw error;
+      }
     },
 
-    /**
-     * Puts a removed workout back exactly as it was: same id (so links keep
-     * working), blocks, edits, notes and share links. Refuses a snapshot that
-     * was already restored.
-     */
-    async restoreSession(athleteId: number, input: unknown) {
-      const parsed = removedSessionSchema.safeParse(input);
-      if (!parsed.success) return { ok: false as const, error: 'This workout can no longer be restored.', status: 400 };
-      const { blocks, shareLinks, retainedAuthors, planId, templateId, ...session } = parsed.data;
+    async restoreSession(athleteId: number, undoToken: unknown) {
+      if (typeof undoToken !== 'string' || !/^[\w-]{43}$/.test(undoToken)) return UNDO_UNAVAILABLE;
 
       try {
         return await db.$transaction(async (tx) => {
-          if (await tx.session.findUnique({ where: { id: session.id }, select: { id: true } })) {
-            throw new PlacementError('This workout is already back on your Calendar.', 409);
-          }
+          const removal = await tx.sessionRemoval.delete({
+            where: { tokenHash: hashUndoToken(undoToken), athleteId, expiresAt: { gt: new Date() } },
+            select: { snapshotJson: true },
+          });
+          const { blocks, retainedAuthors, planId, templateId, ...session } = removedSessionSchema.parse(JSON.parse(removal.snapshotJson));
           const plan = planId === null ? null : await tx.plan.findFirst({ where: { id: planId, athleteId }, select: { id: true } });
           const template = templateId === null ? null : await tx.template.findFirst({ where: { id: templateId, ownerId: athleteId }, select: { id: true } });
           const authors = retainedAuthors.length
@@ -431,17 +440,17 @@ export function createAthletePlannerService({ db = prisma }: AthletePlannerDeps 
               planId: plan?.id ?? (await findOrCreatePlan(tx, athleteId, format(session.date, 'yyyy-MM-dd'))).id,
               templateId: template?.id ?? null,
               blocks: { create: blocks },
-              shareLinks: { create: shareLinks },
               retainedAuthors: { create: authors.map((author) => ({ userId: author.id })) },
             },
           });
           return { ok: true as const, sessionId: session.id, date: format(session.date, 'yyyy-MM-dd') };
         });
       } catch (error) {
-        if (error instanceof PlacementError) return { ok: false as const, error: error.message, status: error.status };
-        if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+        if (hasPrismaErrorCode(error, 'P2025')) return UNDO_UNAVAILABLE;
+        if (hasPrismaErrorCode(error, 'P2002')) {
           return { ok: false as const, error: 'This workout is already back on your Calendar.', status: 409 as const };
         }
+        if (hasPrismaErrorCode(error, 'P2034')) return { ok: false as const, error: WORKOUT_CHANGED_ERROR, status: 409 };
         throw error;
       }
     },
@@ -466,15 +475,6 @@ const removedBlockSchema = z.object({
   sortOrder: z.number().int(),
 });
 
-const removedShareLinkSchema = z.object({
-  id: z.number().int().positive(),
-  tokenHash: z.string(),
-  createdById: z.number().int().nullable(),
-  ownerDeleted: z.boolean(),
-  snapshotJson: z.string(),
-  createdAt: z.coerce.date(),
-});
-
 const removedSessionSchema = z.object({
   id: z.number().int().positive(),
   planId: z.number().int().nullable(),
@@ -495,14 +495,17 @@ const removedSessionSchema = z.object({
   catalogPlanVersion: z.number().int().nullable(),
   adjusted: z.boolean(),
   createdAt: z.coerce.date(),
-  updatedAt: z.coerce.date(),
   blocks: z.array(removedBlockSchema),
-  shareLinks: z.array(removedShareLinkSchema),
   retainedAuthors: z.array(z.number().int().positive()),
 });
 
-/** What `deleteSession` hands back for Undo; dates become ISO strings once sealed. */
-export type RemovedSessionSnapshot = z.input<typeof removedSessionSchema>;
+function hashUndoToken(token: string) {
+  return createHash('sha256').update(token).digest('hex');
+}
+
+function hasPrismaErrorCode(error: unknown, code: string) {
+  return error instanceof Prisma.PrismaClientKnownRequestError && error.code === code;
+}
 
 class PlacementError extends Error {
   readonly status: 400 | 404 | 409;

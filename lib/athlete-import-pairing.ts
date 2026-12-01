@@ -2,6 +2,7 @@ import { deriveSessionEditorMetrics } from './session-editor.ts';
 import { deriveSessionMetrics } from './session-math.ts';
 import { deserializeSessionSnapshot, createSessionSnapshotJson } from './session-snapshot-service.ts';
 import type { TempoBlockKind, TempoZone } from './tempo-blocks.ts';
+import type { TOTALS_ONLY_METRICS_SOURCES } from './activity-source.ts';
 
 type Database = typeof import('./prisma.ts').prisma;
 
@@ -113,7 +114,7 @@ export async function attachImportedActivity({
     durationSec: number;
     distanceMeters: number | null;
   };
-  metricsSource: 'tcx-import' | 'fit-import' | 'gpx-import';
+  metricsSource: (typeof TOTALS_ONLY_METRICS_SOURCES)[number];
   fingerprint: string;
 }): Promise<'attached' | 'stale'> {
   return db.$transaction(async (tx) => {
@@ -131,8 +132,11 @@ export async function attachImportedActivity({
         id: sessionId,
         athleteId,
         sport: session.sport,
-        date: dateRangeForDay(session.date.toISOString().slice(0, 10)),
-        status: { in: ['planned', 'adjusted'] },
+        date: session.date,
+        status: session.status,
+        planId: session.planId,
+        updatedAt: session.updatedAt,
+        activity: { is: null },
       },
       data: {
         status: 'completed',
@@ -156,6 +160,9 @@ export async function attachImportedActivity({
         segmentsJson: '[]',
         metricsSource,
         importFingerprint: fingerprint,
+        importedSessionStatus: session.status,
+        importedSessionDate: session.date,
+        importedSessionPlanId: session.planId,
       },
     });
     return 'attached';

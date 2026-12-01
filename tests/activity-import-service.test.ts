@@ -1,7 +1,13 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createActivityImportService, validateActivityImport } from '../lib/activity-import-service.ts';
+import { DELETABLE_METRICS_SOURCES, TOTALS_ONLY_METRICS_SOURCES } from '../lib/activity-source.ts';
+import { createAthleteService } from '../lib/athlete-service.ts';
+import { findOrCreatePlan } from '../lib/athlete-planner-service.ts';
+import { disposableDatabaseSkip, withDisposableDatabase } from './disposable-postgres.ts';
 
+const sameDay = new Date('2026-09-25T00:00:00.000Z');
+const plannedRun = { id: 27, status: 'planned', sport: 'RUNNING', source: 'athlete', date: sameDay, planId: null };
 const validInput = {
   title: 'Morning run',
   sport: 'RUNNING',
@@ -52,7 +58,7 @@ test('imports into a selected unfinished session without replacing its planned w
     db: fakeDatabase(calls, {
       findFirst: async (args) => {
         calls.push({ owner: 'session.findFirst', args: args as Record<string, unknown> });
-        return { id: 27, status: 'planned', sport: 'RUNNING' };
+        return plannedRun;
       },
     }) as never,
   });
@@ -60,7 +66,7 @@ test('imports into a selected unfinished session without replacing its planned w
 
   assert.deepEqual(result, { ok: true, activityId: 71, sessionId: 27, duplicate: false });
   assert.deepEqual(calls.find((call) => call.owner === 'session.updateMany')?.args, {
-    where: { id: 27, status: 'planned', activity: { is: null } },
+    where: { ...plannedRun, athleteId: 7, activity: { is: null } },
     data: { status: 'completed' },
   });
   const activity = calls.find((call) => call.owner === 'activity.create')?.args as { data: Record<string, unknown> };
@@ -204,13 +210,13 @@ test('a ride saved on a different day than planned moves the workout to the day 
   const calls: Array<{ owner: string; args: Record<string, unknown> }> = [];
   const plannedDate = new Date('2026-11-20T00:00:00.000Z');
   const service = createActivityImportService({
-    db: fakeDatabase(calls, { findFirst: async () => ({ id: 27, status: 'planned', sport: 'BIKING', date: plannedDate }) }) as never,
+    db: fakeDatabase(calls, { findFirst: async () => ({ ...plannedRun, sport: 'BIKING', date: plannedDate, planId: 30 }) }) as never,
   });
   const result = await service.importForUser(7, { ...steadyHour, plannedSessionId: 27, localDay: '2026-11-16' });
 
   assert.equal(result.ok, true);
   assert.deepEqual(calls.find((call) => call.owner === 'session.updateMany')?.args, {
-    where: { id: 27, status: 'planned', date: plannedDate, activity: { is: null } },
+    where: { ...plannedRun, athleteId: 7, sport: 'BIKING', date: plannedDate, planId: 30, activity: { is: null } },
     data: { status: 'completed', date: new Date('2026-11-16T00:00:00.000Z'), planId: 404 },
   });
   const plan = calls.find((call) => call.owner === 'plan.upsert')?.args as { where: { athleteId_startDate_endDate: { athleteId: number } } };
@@ -327,8 +333,11 @@ test('removes imported measurements and restores a matched session to its prior 
 
   assert.deepEqual(result, { ok: true, deletedSession: false });
   assert.deepEqual(calls.find((call) => call.owner === 'activity.findFirst')?.args, {
-    where: { id: 71, athleteId: 7, metricsSource: { in: ['file-import', 'strava-import', 'manual-unplanned', 'manual-paired'] } },
-    select: { id: true, sessionId: true, importedSessionStatus: true, importedSessionDate: true, session: { select: { id: true, athleteId: true, source: true } } },
+    where: { id: 71, athleteId: 7, metricsSource: { in: [...DELETABLE_METRICS_SOURCES] } },
+    select: {
+      id: true, sessionId: true, importedSessionStatus: true, importedSessionDate: true,
+      importedSessionPlanId: true, session: { select: { athleteId: true, source: true } },
+    },
   });
   assert.deepEqual(calls.find((call) => call.owner === 'activity.delete')?.args, { where: { id: 71 } });
   assert.deepEqual(calls.find((call) => call.owner === 'session.update')?.args, {
@@ -464,7 +473,12 @@ function fakeDatabase(
 ) {
   const session = {
     findMany: async (_args: unknown) => [],
-    findFirst: overrides.findFirst ?? (async () => ({ id: 27, status: 'planned', sport: 'RUNNING' })),
+    findFirst: overrides.findFirst
+      ? async (args: unknown) => {
+        const session = await overrides.findFirst?.(args);
+        return session ? { ...plannedRun, ...session } : null;
+      }
+      : async () => plannedRun,
     update: async (args: unknown) => { calls.push({ owner: 'session.update', args: args as Record<string, unknown> }); return {}; },
     updateMany: async (args: unknown) => { calls.push({ owner: 'session.updateMany', args: args as Record<string, unknown> }); return { count: 1 }; },
     delete: async (args: unknown) => { calls.push({ owner: 'session.delete', args: args as Record<string, unknown> }); return {}; },
@@ -533,4 +547,101 @@ test('a standalone save of a ride already saved to its planned session returns t
   saved.set(fingerprint, { id: 90, sessionId: 55 });
   const service = createActivityImportService({ db: fingerprintedDatabase(calls, saved) as never });
   assert.deepEqual(await service.importForUser(7, steadyHour), { ok: true, activityId: 90, sessionId: 55, duplicate: true });
+});
+
+test('deleting a moved import restores its exact original plan or finds an owned weekly fallback', { skip: disposableDatabaseSkip }, async () => {
+  await withDisposableDatabase(async (db) => {
+    const owner = await db.user.create({ data: { email: 'move-import@example.test', role: 'ATHLETE' } });
+    const other = await db.user.create({ data: { email: 'move-import-other@example.test', role: 'ATHLETE' } });
+    const originalPlan = await db.plan.create({ data: {
+      athleteId: owner.id, name: 'Original training plan',
+      startDate: new Date('2026-11-01T00:00:00Z'), endDate: new Date('2026-11-30T00:00:00Z'),
+    } });
+    const foreignPlan = await findOrCreatePlan(db, other.id, '2026-11-13');
+    const weeklyFallback = await findOrCreatePlan(db, owner.id, '2026-11-13');
+    const date = new Date('2026-11-13T07:30:00Z');
+    const workout = await db.session.create({ data: {
+      athleteId: owner.id, planId: originalPlan.id, title: 'Planned ride', source: 'athlete',
+      sport: 'BIKING', status: 'adjusted', date,
+    } });
+    const service = createActivityImportService({ db: db as never });
+    const input = { ...steadyHour, plannedSessionId: workout.id, localDay: '2026-11-16' };
+
+    const imported = await service.importForUser(owner.id, input);
+    assert.ok(imported.ok);
+    const moved = await db.session.findUniqueOrThrow({ where: { id: workout.id }, include: { plan: true } });
+    assert.equal(moved.date?.toISOString(), '2026-11-16T07:30:00.000Z');
+    assert.equal(moved.plan?.athleteId, owner.id);
+    assert.equal(moved.plan?.startDate.getDate(), 16);
+    assert.deepEqual(await service.deleteActivityForUser(owner.id, imported.activityId), { ok: true, deletedSession: false });
+    const restored = await db.session.findUniqueOrThrow({ where: { id: workout.id } });
+    assert.deepEqual(restored.date, date);
+    assert.equal(restored.status, 'adjusted');
+    assert.equal(restored.planId, originalPlan.id);
+
+    for (const missingOrForeignId of [originalPlan.id, foreignPlan.id]) {
+      const next = await service.importForUser(owner.id, input);
+      assert.ok(next.ok);
+      if (missingOrForeignId === originalPlan.id) {
+        await db.plan.delete({ where: { id: originalPlan.id } });
+      } else {
+        await db.activity.update({ where: { id: next.activityId }, data: { importedSessionPlanId: foreignPlan.id } });
+      }
+      assert.deepEqual(await service.deleteActivityForUser(owner.id, next.activityId), { ok: true, deletedSession: false });
+      const restoredWithFallback = await db.session.findUniqueOrThrow({ where: { id: workout.id } });
+      assert.deepEqual(restoredWithFallback.date, date);
+      assert.equal(restoredWithFallback.planId, weeklyFallback.id);
+    }
+  });
+});
+
+test('old standalone totals-only imports can be deleted from session detail', { skip: disposableDatabaseSkip }, async () => {
+  await withDisposableDatabase(async (db) => {
+    const { id: athleteId } = await db.user.create({ data: { email: 'totals-delete@example.test', role: 'ATHLETE' } });
+    const imports = createActivityImportService({ db: db as never });
+    const athletes = createAthleteService({ db });
+    for (const metricsSource of TOTALS_ONLY_METRICS_SOURCES) {
+      const holder = await db.session.create({
+        data: {
+          athleteId, title: 'Imported run', source: `athlete-${metricsSource}`, sport: 'RUNNING', status: 'completed', date: sameDay,
+          activity: { create: { athleteId, completedAt: sameDay, durationSec: 1200, metricsSource, zoneDistributionJson: '{}', segmentsJson: '[]' } },
+        },
+        include: { activity: true },
+      });
+      assert.ok(holder.activity);
+      const detail = await athletes.loadSessionDetail(athleteId, holder.id);
+      assert.deepEqual(detail?.session.deletableActivity, { id: holder.activity.id, restoresPlan: false });
+      assert.deepEqual(await imports.deleteActivityForUser(athleteId, holder.activity.id), { ok: true, deletedSession: true });
+      assert.equal(await db.session.count({ where: { id: holder.id } }), 0);
+      assert.equal(await db.activity.count({ where: { id: holder.activity.id } }), 0);
+    }
+  });
+});
+
+test('a file import refuses a Calendar match changed after the availability check', { skip: disposableDatabaseSkip }, async () => {
+  await withDisposableDatabase(async (db) => {
+    const { id: athleteId } = await db.user.create({ data: { email: 'file-match-race@example.test', role: 'ATHLETE' } });
+    const other = await db.user.create({ data: { email: 'file-match-other@example.test', role: 'ATHLETE' } });
+    const edits = [{ date: new Date('2026-09-26T00:00:00Z') }, { sport: 'BIKING' }, { athleteId: other.id }, { status: 'adjusted' }];
+    for (const edit of edits) {
+      const planned = await db.session.create({ data: {
+        athleteId, date: sameDay, title: 'Planned run', source: 'athlete', sport: 'RUNNING',
+      } });
+      let newest;
+      const concurrentDb = db.$extends({
+        query: { session: { async findFirst({ args, query }) {
+          const result = await query(args);
+          if (args.where?.id === planned.id) newest = await db.session.update({ where: { id: planned.id }, data: edit });
+          return result;
+        } } },
+      });
+      const service = createActivityImportService({ db: concurrentDb as never });
+      const localDay = 'athleteId' in edit ? '2026-09-28' : '2026-09-25';
+      const result = await service.importForUser(athleteId, { ...validInput, plannedSessionId: planned.id, localDay });
+      assert.deepEqual(result, { ok: false, status: 409, error: 'That planned workout changed. Reload and choose the workout again.' });
+      assert.equal(await db.activity.count({ where: { sessionId: planned.id } }), 0);
+      assert.equal(await db.plan.count({ where: { athleteId } }), 0);
+      assert.deepEqual(await db.session.findUniqueOrThrow({ where: { id: planned.id } }), newest);
+    }
+  });
 });

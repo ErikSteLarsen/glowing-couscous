@@ -18,7 +18,7 @@ const ride = (plannedSessionId: number) => ({
   distanceMeters: null, elevationGainMeters: null, points: [{ elapsedSec: 0, powerWatts: 200 }], plannedSessionId,
 });
 
-test('starting an unplanned workout shows nowhere until its ride is saved, and never counts as plan', { skip: disposableDatabaseSkip }, async () => {
+test('starting an unplanned workout stays hidden until the ride is saved to its week, and never counts as planned work', { skip: disposableDatabaseSkip }, async () => {
   await withDisposableDatabase(async (db) => {
     const athlete = await db.user.create({ data: { email: 'started@example.test', role: 'ATHLETE' } });
     const started = createStartedWorkoutService({ db, now });
@@ -39,6 +39,12 @@ test('starting an unplanned workout shows nowhere until its ride is saved, and n
     const saved = await imports.importForUser(athlete.id, ride(sessionId));
     assert.ok(saved.ok);
     assert.equal(saved.sessionId, sessionId);
+    const dated = await db.session.findUniqueOrThrow({ where: { id: sessionId }, include: { plan: true } });
+    assert.equal(dated.date?.toISOString(), `${DAY}T00:00:00.000Z`);
+    assert.equal(dated.plan?.athleteId, athlete.id);
+    assert.equal(dated.plan?.startDate.getFullYear(), 2026);
+    assert.equal(dated.plan?.startDate.getMonth(), 10);
+    assert.equal(dated.plan?.startDate.getDate(), 16);
     assert.deepEqual(await calendarIds(), [sessionId]);
     const load = await createTrainingLoadService({ db }).loadOverview(athlete.id, { now: now() });
     const session = load.sessions.find((entry) => entry.sessionId === sessionId);

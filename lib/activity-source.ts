@@ -13,10 +13,12 @@ export const ACTIVITY_SOURCE_GROUPS = [
 
 export type ActivitySourceGroup = (typeof ACTIVITY_SOURCE_GROUPS)[number]['id'];
 
-export const IMPORTED_METRICS_SOURCES = ['file-import', 'strava-import', 'tcx-import', 'fit-import', 'gpx-import'] as const;
+export const TOTALS_ONLY_METRICS_SOURCES = ['tcx-import', 'fit-import', 'gpx-import'] as const;
+
+export const IMPORTED_METRICS_SOURCES = ['file-import', 'strava-import', ...TOTALS_ONLY_METRICS_SOURCES] as const;
 
 /** Activities the athlete can delete: imports, rides recorded with Ride (saved as file imports) and hand-logged activities. */
-export const DELETABLE_METRICS_SOURCES = ['file-import', 'strava-import', 'manual-unplanned', 'manual-paired'] as const;
+export const DELETABLE_METRICS_SOURCES = [...IMPORTED_METRICS_SOURCES, 'manual-unplanned', 'manual-paired'] as const;
 
 /**
  * True when the session exists only to hold its activity (an unmatched import, a hand log saved
@@ -24,7 +26,8 @@ export const DELETABLE_METRICS_SOURCES = ['file-import', 'strava-import', 'manua
  * Otherwise the activity was matched to a planned workout, which goes back to its earlier status.
  */
 export function isActivityOnlySession(session: { source: string }, importedSessionStatus: string | null | undefined) {
-  return (session.source === 'activity-import' && importedSessionStatus == null)
+  return (importedSessionStatus == null
+      && (session.source === 'activity-import' || TOTALS_ONLY_METRICS_SOURCES.some((source) => session.source === `athlete-${source}`)))
     || session.source === 'athlete-manual'
     || session.source === STARTED_WORKOUT_SOURCE;
 }
