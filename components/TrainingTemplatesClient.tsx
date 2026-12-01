@@ -197,7 +197,7 @@ export function TrainingTemplatesClient({ templates, workouts, builtInPlans, ope
     return mutate(`/api/athlete/templates/${template.id}/visibility`, 'PUT', { public: makePublic, shareWorkoutIds }, (result) => {
       if (!makePublic) return `“${template.name}” is private again. Its workouts stay public; make them private from Workouts.`;
       const count = typeof result.sharedWorkouts === 'number' ? result.sharedWorkouts : 0;
-      return `“${template.name}” is public in Community${count ? `, with ${count} of your ${count === 1 ? 'workout' : 'workouts'}` : ''}.`;
+      return `“${template.name}” is public in Community${count ? `, with ${count === 1 ? 'one of your workouts' : `${count} of your workouts`}` : ''}.`;
     });
   }
 
