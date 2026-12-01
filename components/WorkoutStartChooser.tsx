@@ -30,7 +30,7 @@ const optionRowClassName =
   `flex w-full min-h-16 items-center gap-3.5 px-3.5 py-3 text-left transition-colors control-hover:bg-[var(--raised)] disabled:cursor-not-allowed disabled:opacity-50 ${buttonFocusClassName} focus-visible:ring-inset focus-visible:ring-offset-0`;
 
 type WorkoutSource =
-  | { kind: 'session'; id: number; from: BackOrigin | null; liveSteps?: ExecutionStep[] }
+  | { kind: 'session'; id: number; from: BackOrigin | null; calendar?: string | null; liveSteps?: ExecutionStep[] }
   | { kind: 'catalog'; slug: string; from: 'library' | 'ride' }
   /** A saved workout from My workouts. Like a catalog workout, it isn't in the Calendar. */
   | { kind: 'workout'; id: number; from: BackOrigin | null };
@@ -58,6 +58,7 @@ function StartControl({ workout, source, triggerClassName, triggerAriaLabel }: P
   const [open, setOpen] = useState(false);
 
   const liveSteps = source.kind === 'session' ? source.liveSteps : undefined;
+  const calendar = source.kind === 'session' ? source.calendar : null;
   const progressKey = source.kind === 'session' && liveSteps ? executionProgressKey(source.id) : null;
   const savedProgress = useSyncExternalStore(
     (callback) => progressKey ? subscribeToExecutionProgress(progressKey, callback) : () => undefined,
@@ -89,7 +90,7 @@ function StartControl({ workout, source, triggerClassName, triggerAriaLabel }: P
 
   function openApp(id: number) {
     pauseLiveProgress();
-    app.launch(id, source.from ?? undefined);
+    app.launch(rideSessionPath(id, source.from ?? undefined, calendar));
   }
 
   async function choose(mode: WorkoutStartMode) {
@@ -109,8 +110,8 @@ function StartControl({ workout, source, triggerClassName, triggerAriaLabel }: P
     pauseLiveProgress();
     setOpen(false);
     router.push(mode === 'live'
-      ? withBackOrigin(`/athlete/live/${id}`, source.from)
-      : rideSessionPath(id, source.from ?? undefined));
+      ? withBackOrigin(`/athlete/live/${id}`, source.from, calendar)
+      : rideSessionPath(id, source.from ?? undefined, calendar));
   }
 
   function isDisabled(mode: WorkoutStartMode) {

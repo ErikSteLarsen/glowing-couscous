@@ -141,6 +141,25 @@ export function WorkoutBuilder({
   const editorId = `${uid}-step-editor`;
   const wide = useWideLayout();
   const [selectedId, setSelectedId] = useState<string | null>(draft.blocks[0]?.clientId ?? null);
+  // Duration text being edited, per block. It outlives the step editor so switching blocks can't drop an unreadable entry.
+  const [pendingDurations, setPendingDurations] = useState<Record<string, string>>({});
+  const pendingDurationError = draft.blocks.some((block) => {
+    const text = pendingDurations[block.clientId];
+    return text !== undefined && parseDuration(text) === null;
+  }) ? `Fix the duration: ${DURATION_ERROR}` : null;
+  useEffect(() => {
+    onInputErrorChange?.(pendingDurationError);
+    return () => onInputErrorChange?.(null);
+  }, [onInputErrorChange, pendingDurationError]);
+  const setPendingDuration = (clientId: string, text: string | null) => setPendingDurations((current) => {
+    if (text === null) {
+      if (!(clientId in current)) return current;
+      const next = { ...current };
+      delete next[clientId];
+      return next;
+    }
+    return current[clientId] === text ? current : { ...current, [clientId]: text };
+  });
   const [profileStep, setProfileStep] = useState<number | null>(null);
   const [history, setHistory] = useState<SessionEditorDraft[]>([]);
   const [future, setFuture] = useState<SessionEditorDraft[]>([]);
@@ -332,7 +351,8 @@ export function WorkoutBuilder({
   const editor = selectedBlock ? (
     <StepEditor
       key={selectedBlock.clientId}
-      onInputErrorChange={onInputErrorChange}
+      pendingDuration={pendingDurations[selectedBlock.clientId] ?? null}
+      onPendingDurationChange={(text) => setPendingDuration(selectedBlock.clientId, text)}
       id={editorId}
       block={selectedBlock}
       sport={sport}
@@ -748,9 +768,10 @@ function ZoneSummary({ id, blocks }: { id: string; blocks: SessionEditorBlock[] 
   );
 }
 
-function StepEditor({ id, block, sport, profile, set, moreOpen, onMoreOpenChange, onPatch, onInputErrorChange }: {
+function StepEditor({ id, block, sport, profile, set, moreOpen, onMoreOpenChange, onPatch, pendingDuration, onPendingDurationChange }: {
   id: string;
-  onInputErrorChange?: (error: string | null) => void;
+  pendingDuration: string | null;
+  onPendingDurationChange: (text: string | null) => void;
   block: SessionEditorBlock;
   sport: string;
   profile: PerformanceProfile | null;
@@ -770,7 +791,7 @@ function StepEditor({ id, block, sport, profile, set, moreOpen, onMoreOpenChange
         <h3 className="text-sm font-semibold text-[var(--text)]">{stepName(block)}</h3>
         {set ? <span className="text-xs text-[var(--text-secondary)]">Applies to all {set.repeats} repeats</span> : null}
       </div>
-      <DurationField id={`${uid}-duration`} value={block.durationSec} onChange={(durationSec) => onPatch({ durationSec })} onInputErrorChange={onInputErrorChange} />
+      <DurationField id={`${uid}-duration`} value={block.durationSec} onChange={(durationSec) => onPatch({ durationSec })} text={pendingDuration} onTextChange={onPendingDurationChange} />
       {pause ? null : (
         <fieldset className="min-w-0">
           <legend className={formLabelClassName}>Intensity</legend>
@@ -824,18 +845,8 @@ function StepEditor({ id, block, sport, profile, set, moreOpen, onMoreOpenChange
 const DURATION_ERROR = 'Use minutes or a time, e.g. 10, 90s or 1:30.';
 
 /** Commits only a complete, readable entry (on Enter or leaving the field); unreadable text stays with its error so a typed prefix is never saved. */
-function DurationField({ id, value, onChange, onInputErrorChange }: { id: string; value: number; onChange: (seconds: number) => void; onInputErrorChange?: (error: string | null) => void }) {
-  const [text, setText] = useState<string | null>(null);
+function DurationField({ id, value, onChange, text, onTextChange: setText }: { id: string; value: number; onChange: (seconds: number) => void; text: string | null; onTextChange: (text: string | null) => void }) {
   const invalid = text !== null && parseDuration(text) === null;
-  const reportError = useRef(onInputErrorChange);
-  useEffect(() => { reportError.current = onInputErrorChange; });
-  // The step editor unmounts when another step is selected; the unread text goes with it.
-  useEffect(() => () => reportError.current?.(null), []);
-
-  function update(next: string) {
-    setText(next);
-    onInputErrorChange?.(parseDuration(next) === null ? `Fix the duration: ${DURATION_ERROR}` : null);
-  }
 
   function commit() {
     if (text === null) return;
@@ -858,7 +869,7 @@ function DurationField({ id, value, onChange, onInputErrorChange }: { id: string
         aria-describedby={`${id}-hint`}
         onFocus={(event) => { if (text === null) setText(formatDurationExact(value)); event.currentTarget.select(); }}
         onBlur={commit}
-        onChange={(event) => update(event.target.value)}
+        onChange={(event) => setText(event.target.value)}
         onKeyDown={(event) => {
           if (event.key === 'Enter') {
             event.preventDefault();
@@ -870,7 +881,7 @@ function DurationField({ id, value, onChange, onInputErrorChange }: { id: string
           const current = text === null ? value : parseDuration(text) ?? value;
           const next = nudgeDuration(current, event.key === 'ArrowUp' ? 1 : -1, event.shiftKey);
           onChange(next);
-          update(formatDurationExact(next));
+          setText(formatDurationExact(next));
         }}
       />
       <p id={`${id}-hint`} className={`mt-1 text-xs ${invalid ? 'text-[var(--status-danger)]' : 'text-[var(--text-muted)]'}`}>

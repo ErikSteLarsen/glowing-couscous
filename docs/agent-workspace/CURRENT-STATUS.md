@@ -7,6 +7,20 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
 
 ## Verification
 
+- Small-group testing candidate (2026-12-01, branch `t3/friction-fixes-release`).
+  The integrated review fixes validate Google linking against the current session,
+  revoke recovery links on email change, and check admin access against the current
+  account email. Calendar Undo is single-use and restores the workout without its
+  former share links. Totals-only imports can be deleted, and paired workouts
+  recover their original date and plan. `pnpm test` passed with 641 passed and 41
+  skipped. `pnpm test:db` passed all 723 tests. Lint, typecheck, the dead-code check,
+  and the build passed. The build applied `20261201150000_session_removal_undo`
+  on the disposable audit database. Local browser checks covered Calendar Undo and
+  the block timer return path at 1440 px, and invalid duration persistence, a
+  corrected workout save, and the email-change form at 390 px. Undo is offered
+  from Calendar's workout actions. History totals can still count a legacy import
+  with missing load as zero. Live Google, recovery email,
+  and Strava checks remain open. The candidate awaits release approval.
 - Workout detail restructure (2026-12-01, branch `t3/restructure-workout-detail`).
   `WorkoutDetail` (public library and saved workouts) now runs chart, stat
   tiles (no longer collapsible, tags hidden), Blocks beside Time in zone from

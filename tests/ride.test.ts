@@ -590,6 +590,9 @@ test('desktop launch preserves the same encoded return destination as the browse
   const url = new URL(rideAppLink(new URL(path, 'https://tempobuilder.example').href));
   assert.equal(url.searchParams.get('url'), 'https://tempobuilder.example/athlete/ride/7?from=home');
   assert.equal(rideSessionPath(7, 'home&device=hr'), '/athlete/ride/7?from=home%26device%3Dhr');
+  assert.equal(rideSessionPath(7, 'calendar', 'month:2026-12-10'), '/athlete/ride/7?from=calendar&calendar=month:2026-12-10');
+  assert.equal(rideSessionPath(7, 'home', 'month:2026-12-10'), '/athlete/ride/7?from=home');
+  assert.equal(rideSessionPath(7, 'calendar', 'month:2026-13-10'), '/athlete/ride/7?from=calendar');
 });
 
 function installStorage(t: TestContext, local: Map<string, string>, desktop: Array<{ key: string; json: string }> = []) {

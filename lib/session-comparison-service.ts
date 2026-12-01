@@ -1,6 +1,7 @@
 import { parsePerformanceProfileJson } from './performance-profile.ts';
 import { prisma } from './prisma.ts';
 import { createSessionEditorDraftFromPersisted, deriveSessionEditorMetrics, type PersistedSessionBlock } from './session-editor.ts';
+import { recordedTss } from './session-load.ts';
 import { projectSessionSnapshotJson } from './session-snapshot-service.ts';
 
 type ComparisonSession = {
@@ -16,6 +17,7 @@ type ComparisonSession = {
     metricsSource: string;
     durationSec?: number;
     tss?: number | null;
+    zoneDistributionJson?: string | null;
     distanceMeters?: number | null;
   } | null;
   athlete: { performanceProfileJson?: string | null } | null;
@@ -70,7 +72,7 @@ export function createSessionComparisonService({
           date: true,
           coachBaselineJson: true,
           blocks: { orderBy: { sortOrder: 'asc' } },
-          activity: { select: { actualSnapshotJson: true, metricsSource: true, durationSec: true, tss: true, distanceMeters: true } },
+          activity: { select: { actualSnapshotJson: true, metricsSource: true, zoneDistributionJson: true, durationSec: true, tss: true, distanceMeters: true } },
           athlete: { select: { performanceProfileJson: true } },
         },
       });
@@ -95,7 +97,7 @@ export function createSessionComparisonService({
         totals: {
           planned: plannedMetrics ? { durationSec: plannedMetrics.durationSec, tss: plannedMetrics.tss } : null,
           recorded: activity && typeof activity.durationSec === 'number'
-            ? { durationSec: activity.durationSec, tss: activity.tss ?? null, distanceMeters: activity.distanceMeters ?? null }
+            ? { durationSec: activity.durationSec, tss: recordedTss({ ...activity, tss: activity.tss ?? null }), distanceMeters: activity.distanceMeters ?? null }
             : null,
         },
       };

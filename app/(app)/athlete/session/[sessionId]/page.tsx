@@ -80,7 +80,7 @@ export default async function AthleteSessionPage({
         <EmptyState
           title="Not in your Calendar"
           description="You started this workout but haven’t saved a result. It’s added to your Calendar when you finish and save it."
-          action={<WorkoutStartChooser workout={{ title, sport, status, durationSec, hasSteps }} source={{ kind: 'session', id, from: parseBackOrigin('session', from) }} />}
+          action={<WorkoutStartChooser workout={{ title, sport, status, durationSec, hasSteps }} source={{ kind: 'session', id, from: parseBackOrigin('session', from), calendar }} />}
         />
       </PageShell>
     );
@@ -160,7 +160,7 @@ export default async function AthleteSessionPage({
     <>
       <WorkoutStartChooser
         workout={{ title, sport, status, durationSec, hasSteps }}
-        source={{ kind: 'session', id, from: sessionOrigin }}
+        source={{ kind: 'session', id, from: sessionOrigin, calendar }}
       />
       <LogCompletionLink tone={startable ? 'secondary' : 'primary'} />
     </>

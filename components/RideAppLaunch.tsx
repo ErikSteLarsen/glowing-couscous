@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } fro
 import Link from 'next/link';
 import { Download } from 'lucide-react';
 import { buttonFocusClassName, compactSecondaryButtonClassName } from '@/components/ui';
-import { detectRideOs, macArchitectureFromHints, rideAppLink, configuredRideDownloadBase, rideDownloadChoices, rideInstallHints, rideSessionPath, RIDE_APP_LAUNCH_TIMEOUT_MS, type MacArchitecture, type RideOs } from '@/lib/ride/launch';
+import { detectRideOs, macArchitectureFromHints, rideAppLink, configuredRideDownloadBase, rideDownloadChoices, rideInstallHints, RIDE_APP_LAUNCH_TIMEOUT_MS, type MacArchitecture, type RideOs } from '@/lib/ride/launch';
 
 type UserAgentData = {
   platform?: string;
@@ -72,7 +72,7 @@ export function useRideAppLaunch() {
 
   useEffect(() => () => cleanupRef.current?.(), []);
 
-  function launch(sessionId: number, from?: string) {
+  function launch(ridePath: string) {
     cleanupRef.current?.();
     setState('opening');
     const onVisibility = () => { if (document.visibilityState === 'hidden') finish(); };
@@ -96,7 +96,7 @@ export function useRideAppLaunch() {
     document.addEventListener('visibilitychange', onVisibility);
     cleanupRef.current = cleanup;
     try {
-      window.location.href = rideAppLink(new URL(rideSessionPath(sessionId, from), window.location.origin).href);
+      window.location.href = rideAppLink(new URL(ridePath, window.location.origin).href);
     } catch {
       finish();
     }

@@ -17,13 +17,13 @@ export default async function AthleteLivePage({
   searchParams,
 }: {
   params: Promise<{ sessionId: string }>;
-  searchParams: Promise<{ from?: string }>;
+  searchParams: Promise<{ from?: string; calendar?: string }>;
 }) {
   const user = await getCurrentUser();
   if (!user || user.role !== 'ATHLETE') redirect('/login');
 
   const { sessionId } = await params;
-  const { from } = await searchParams;
+  const { from, calendar } = await searchParams;
   const parsedSessionId = Number(sessionId);
   if (!Number.isInteger(parsedSessionId) || parsedSessionId <= 0) {
     notFound();
@@ -43,7 +43,7 @@ export default async function AthleteLivePage({
   }
 
   const sessionOrigin = parseBackOrigin('session-live', from);
-  const back = detail.session.unsaved ? resolveStartedBackTarget(from) : resolveBackTarget({ route: 'session-live', sessionId: detail.session.id, from });
+  const back = detail.session.unsaved ? resolveStartedBackTarget(from) : resolveBackTarget({ route: 'session-live', sessionId: detail.session.id, from, calendar });
   if (detail.session.status === 'skipped') {
     return (
       <PageShell size="wide">
@@ -87,11 +87,11 @@ export default async function AthleteLivePage({
       unsaved={detail.session.unsaved}
       title={title}
       back={back}
-      workoutHref={withBackOrigin(`/athlete/session/${id}`, sessionOrigin)}
+      workoutHref={withBackOrigin(`/athlete/session/${id}`, sessionOrigin, calendar)}
       actions={sport === 'BIKING' ? (
         <WorkoutStartChooser
           workout={workout}
-          source={{ kind: 'session', id, from: sessionOrigin, liveSteps: steps }}
+          source={{ kind: 'session', id, from: sessionOrigin, calendar, liveSteps: steps }}
           triggerClassName={`${secondaryButtonClassName} max-md:min-h-11`}
         />
       ) : undefined}

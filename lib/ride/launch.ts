@@ -1,3 +1,5 @@
+import { parseBackOrigin, withBackOrigin } from '../app-navigation.ts';
+
 /** Operating systems the TempoBuilder desktop app ships installers for. */
 export type RideOs = 'windows' | 'macos' | 'linux' | 'other';
 
@@ -88,8 +90,11 @@ export function rideInstallHints(os: RideOs): string[] {
   }
 }
 
-export function rideSessionPath(sessionId: number, from?: string): string {
-  return `/athlete/ride/${sessionId}${from ? `?from=${encodeURIComponent(from)}` : ''}`;
+export function rideSessionPath(sessionId: number, from?: string, calendar?: string | null): string {
+  const path = `/athlete/ride/${sessionId}`;
+  const origin = parseBackOrigin('session-ride', from);
+  if (origin) return withBackOrigin(path, origin, calendar);
+  return from ? `${path}?from=${encodeURIComponent(from)}` : path;
 }
 
 export function rideAppLink(rideUrl: string): string {
