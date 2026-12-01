@@ -10,6 +10,7 @@ import { formatDuration } from '@/lib/format-duration';
 import { MetricText } from '@/components/tempobuilder/MetricText';
 import { WorkoutProfile } from '@/components/WorkoutProfile';
 import { buildWorkoutProfile } from '@/lib/workout-profile';
+import type { ComparisonTotals } from '@/lib/session-comparison-service';
 import {
   compactSecondaryButtonClassName,
   getSegmentedChoiceClassName,
@@ -19,6 +20,7 @@ type ComparisonData = {
   baseline: SessionEditorDraft | null;
   actual: SessionEditorDraft | null;
   ftpWatts?: number | null;
+  totals?: ComparisonTotals;
 };
 
 export function SessionComparisonDialog({
@@ -82,6 +84,11 @@ export function SessionComparisonDialog({
   }, [isOpen]);
 
   const closeDialog = () => dialogRef.current?.close();
+
+  // Recorded totals stand in for a result that has no blocks, so "Only the plan is available" would be wrong.
+  const onlyOneVersionNote = data?.actual
+    ? 'Only the result is available.'
+    : data?.totals?.recorded ? null : 'Only the plan is available.';
 
   const selectedDraft = data
     ? selectedVersion === 'actual'
@@ -163,11 +170,10 @@ export function SessionComparisonDialog({
                       Result
                     </SegmentedControlItem>
                   </SegmentedControl>
-                ) : (
-                  <p className="text-[13px] text-[var(--text-secondary)]">
-                    {data?.actual ? 'Only the result is available.' : 'Only the plan is available.'}
-                  </p>
-                )}
+                ) : onlyOneVersionNote ? (
+                  <p className="text-[13px] text-[var(--text-secondary)]">{onlyOneVersionNote}</p>
+                ) : null}
+                {data?.totals?.planned && data.totals.recorded ? <TotalsComparison totals={data.totals} /> : null}
                 <SnapshotView draft={selectedDraft} ftpWatts={data?.ftpWatts} />
               </div>
             ) : null}
@@ -175,6 +181,31 @@ export function SessionComparisonDialog({
         </dialog>
       ) : null}
     </>
+  );
+}
+
+/** Planned against recorded totals, for a recorded activity that has samples but no blocks of its own. */
+function TotalsComparison({ totals }: { totals: ComparisonTotals }) {
+  const rows = [
+    { label: 'Planned', durationSec: totals.planned?.durationSec ?? null, tss: totals.planned?.tss ?? null },
+    { label: 'Recorded', durationSec: totals.recorded?.durationSec ?? null, tss: totals.recorded?.tss ?? null },
+  ];
+  return (
+    <table className="w-full text-left text-[13px]">
+      <caption className="sr-only">Planned and recorded totals</caption>
+      <thead className="text-[11px] font-medium text-[var(--text-muted)]">
+        <tr><th scope="col" className="py-1 font-medium"><span className="sr-only">Version</span></th><th scope="col" className="py-1 font-medium">Time</th><th scope="col" className="py-1 font-medium">TSS</th></tr>
+      </thead>
+      <tbody>
+        {rows.map((row) => (
+          <tr key={row.label} className="border-t border-[var(--border)]">
+            <th scope="row" className="py-2 font-medium text-[var(--text)]">{row.label}</th>
+            <td className="data py-2 text-[var(--text-secondary)]">{row.durationSec === null ? '—' : formatDuration(row.durationSec)}</td>
+            <td className="data py-2 text-[var(--text-secondary)]">{row.tss ?? '—'}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
   );
 }
 

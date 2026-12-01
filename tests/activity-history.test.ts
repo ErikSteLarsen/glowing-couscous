@@ -123,6 +123,16 @@ test('activity history pages and filtered totals retain outcomes and athlete iso
       }
     });
 
+    await t.test('search finds a matched import by the name it is shown with', async () => {
+      const [matched] = await db.activity.findMany({ where: { athleteId: athlete.id, session: { title: 'Ride 1' } } });
+      await db.activity.update({ where: { id: matched.id }, data: { importTitle: 'Morning Zwift laps' } });
+      const byImportName = await service.loadActivityFeed(athlete.id, parseActivityFilters({ q: 'zwift' }));
+      assert.deepEqual(byImportName?.activities.map((item) => item.id), [matched.id]);
+      const byPlanName = await service.loadActivityFeed(athlete.id, parseActivityFilters({ q: 'Ride 1' }));
+      assert.ok(byPlanName?.activities.some((item) => item.id === matched.id));
+      await db.activity.update({ where: { id: matched.id }, data: { importTitle: null } });
+    });
+
     await t.test('source tabs count and filter recorded, imported and hand-logged activities', async () => {
       const [ride, file] = await db.activity.findMany({ where: { athleteId: athlete.id }, orderBy: { id: 'asc' }, take: 2 });
       await db.activity.update({ where: { id: ride.id }, data: { metricsSource: 'file-import', recordedWith: 'ride' } });

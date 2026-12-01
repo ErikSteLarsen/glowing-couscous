@@ -18,6 +18,8 @@ import { plannedMetrics } from './training-load-service.ts';
 import { addDayKeys, classifyCompliance, fromDayKey, summarizeWeeks, toDayKey, type WeekSession } from './training-load.ts';
 import { endOfDayInZone, startOfDayInZone, todayInZone } from './user-time.ts';
 import { parseCalendarDay } from './calendar-navigation.ts';
+import { DELETABLE_METRICS_SOURCES, isActivityOnlySession } from './activity-source.ts';
+import { canCompareActivity } from './session-comparison-service.ts';
 import { ACTIVITY_PAGE_SIZE, parseActivityFilters, type ActivityFilters } from './activity-navigation.ts';
 import { describeActivitySource, IMPORTED_METRICS_SOURCES, type ActivitySourceGroup } from './activity-source.ts';
 import { getSessionDisplayStatus, getSessionStatusAction, SKIPPED_SESSION_STATUS } from './athlete-session-status-service.ts';
@@ -555,7 +557,8 @@ export function createAthleteService({ db = prisma, now = () => new Date() }: At
       if (!athlete || athlete.role !== 'ATHLETE') {
         return null;
       }
-      // PostgreSQL: camelCase Prisma columns must stay quoted; the name filter is a case-insensitive substring match.
+      // PostgreSQL: camelCase Prisma columns must stay quoted; the name filter is a case-insensitive substring match
+      // on the session title and the name a matched import is shown with.
       // The source group mirrors `describeActivitySource`.
       const sourceGroup = Prisma.sql`CASE
         WHEN a."recordedWith" IS NOT NULL THEN 'recorded'
@@ -565,7 +568,8 @@ export function createAthleteService({ db = prisma, now = () => new Date() }: At
         FROM "Activity" a JOIN "Session" s ON s."id" = a."sessionId"
         WHERE a."athleteId" = ${userId} AND s."athleteId" = ${userId}
           AND (${filters.sport}::text IS NULL OR s."sport" = ${filters.sport}::text)
-          AND strpos(lower(s."title"), lower(${filters.query}::text)) > 0
+          AND (strpos(lower(s."title"), lower(${filters.query}::text)) > 0
+            OR strpos(lower(COALESCE(a."importTitle", '')), lower(${filters.query}::text)) > 0)
       `;
       const scope = Prisma.sql`${unsourcedScope} AND (${filters.source}::text IS NULL OR ${sourceGroup} = ${filters.source}::text)`;
       return db.$transaction(async (tx) => {
@@ -638,6 +642,7 @@ export function createAthleteService({ db = prisma, now = () => new Date() }: At
             loadAvailable: !(['file-import', 'strava-import'].includes(activity.metricsSource) && activity.tss === 0),
             compliancePct: activity.compliancePct,
             metricsSource: activity.metricsSource,
+            canCompare: canCompareActivity({ metricsSource: activity.metricsSource, coachBaselineJson: activity.session.coachBaselineJson, plannedBlockCount: activity.session.blocks.length }),
             source: describeActivitySource(activity),
             notes: activity.notes,
             segments: parseActivitySegments(activity.segmentsJson),
@@ -713,6 +718,13 @@ export function createAthleteService({ db = prisma, now = () => new Date() }: At
           canDelete: !session.activity && session.status !== 'completed',
           canReschedule: !session.activity && session.status !== 'completed',
           statusAction: getSessionStatusAction(session, userId),
+          /** The activity the athlete can delete from this page; `restoresPlan` when it was matched to a planned workout. */
+          canCompare: session.activity
+            ? canCompareActivity({ metricsSource: session.activity.metricsSource, coachBaselineJson: session.coachBaselineJson, plannedBlockCount: session.blocks.length })
+            : session.coachBaselineJson !== null || session.blocks.length > 0,
+          deletableActivity: session.activity && (DELETABLE_METRICS_SOURCES as readonly string[]).includes(session.activity.metricsSource)
+            ? { id: session.activity.id, restoresPlan: !isActivityOnlySession(session, session.activity.importedSessionStatus) }
+            : null,
           importedActivityId: session.activity && ['file-import', 'strava-import'].includes(session.activity.metricsSource)
             ? session.activity.id
             : null,

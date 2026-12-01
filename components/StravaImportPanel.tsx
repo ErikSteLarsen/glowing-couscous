@@ -17,12 +17,11 @@ import type { ImportedActivityFile } from '@/lib/activity-file-parser';
 import type { StravaConnectionSummary, StravaInboxActivitySummary } from '@/lib/strava-service';
 import { formatDuration } from '@/lib/format-duration';
 import { formatDateTimeInZone } from '@/lib/user-time';
-import { getSportLabel } from '@/lib/sport';
+import { ACTIVITY_SPORT_OPTIONS, getSportLabel } from '@/lib/sport';
 
-type StravaDetail = ImportedActivityFile & { metadata: Record<string, unknown> };
+type StravaDetail = Omit<ImportedActivityFile, 'sportDetected'> & { metadata: Record<string, unknown> };
 type Draft = { title: string; sport: string; plannedSessionId: number | null };
 
-const sportOptions = ['RUNNING', 'BIKING', 'SWIMMING', 'STRENGTH', 'STRETCHING', 'OTHER'];
 
 export function StravaImportPanel({
   initialConnection,
@@ -320,7 +319,7 @@ export function StravaImportPanel({
                   <label className="block">
                     <span className={formLabelClassName}>Sport in TempoBuilder</span>
                     <select className={formSelectClassName} value={activeDraft?.sport ?? activeDetail.sport} onChange={(event) => updateDraft(activeActivity.id, { sport: event.target.value, plannedSessionId: null })}>
-                      {sportOptions.map((sport) => <option key={sport} value={sport}>{getSportLabel(sport)}</option>)}
+                      {ACTIVITY_SPORT_OPTIONS.map((sport) => <option key={sport} value={sport}>{getSportLabel(sport)}</option>)}
                     </select>
                   </label>
                   <label className="block">

@@ -1,7 +1,6 @@
 'use client';
 
 import { useState, useTransition } from 'react';
-import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { WorkoutBuilder } from '@/components/WorkoutBuilder';
 import { SessionComparisonDialog } from '@/components/SessionComparisonDialog';
@@ -17,7 +16,7 @@ import {
   successTextClassName,
   Surface,
 } from '@/components/ui';
-import { updateSessionEditorFields, type SessionEditorDraft } from '@/lib/session-editor';
+import { updateSessionEditorFields, validateSessionEditorDraft, type SessionEditorDraft } from '@/lib/session-editor';
 import type { PerformanceProfile } from '@/lib/performance-profile';
 import { useAdjustRequest } from './SessionActions';
 
@@ -32,6 +31,8 @@ export function SessionDetailClient({
   performanceProfile = null,
   compliancePct = null,
   isRecorded = false,
+  canCompare = true,
+  canDeleteActivity = false,
 }: {
   sessionId: number;
   initialDone: boolean;
@@ -45,11 +46,16 @@ export function SessionDetailClient({
   compliancePct?: number | null;
   /** The outcome holds measured data owned by its recording or import; only its note is editable here. */
   isRecorded?: boolean;
+  /** There is a plan to hold the result against. */
+  canCompare?: boolean;
+  /** The ⋯ menu offers Delete activity. */
+  canDeleteActivity?: boolean;
 }) {
   const router = useRouter();
   const [notes, setNotes] = useState(initialNotes);
   const isDone = initialDone;
   const [message, setMessage] = useState('');
+  const [builderInputError, setBuilderInputError] = useState<string | null>(null);
   const [messageTone, setMessageTone] = useState<'success' | 'danger'>('success');
   const [isEditing, setIsEditing] = useState(false);
   const [draft, setDraft] = useState(initialDraft);
@@ -105,6 +111,12 @@ export function SessionDetailClient({
   }
 
   function saveEditor() {
+    const validationError = builderInputError ?? validateSessionEditorDraft(draft);
+    if (validationError) {
+      setMessageTone('danger');
+      setMessage(validationError);
+      return;
+    }
     setMessage('');
     setMessageTone('success');
     startTransition(async () => {
@@ -152,13 +164,8 @@ export function SessionDetailClient({
         <p className="mt-1 text-[13px] text-[var(--text-secondary)]">
           {isRecorded ? (
             <>
-              This result comes from a recorded activity. You can edit the note. The recorded data stays as it is.{' '}
-              {unplanned ? 'To remove the ride, choose Delete ride in the ⋯ menu.' : (
-                <>
-                  To remove the activity, delete it on the{' '}
-                  <Link href="/athlete/import" className="text-[var(--brand)] underline-offset-4 hover:underline">Import</Link> page.
-                </>
-              )}
+              This result comes from a recorded activity. You can edit the note. The recorded data stays as it is.
+              {canDeleteActivity ? ' To remove it, choose Delete activity in the ⋯ menu.' : null}
             </>
           ) : isDone ? 'Check your result, or fix what was logged.' : 'Add a note if you like, then mark the workout as done.'}
           {isDone && compliancePct !== null ? ` Plan compliance: ${Math.round(compliancePct)}%.` : ''}
@@ -166,11 +173,13 @@ export function SessionDetailClient({
       </div>}
 
       {!isEditing && isDone ? (
-        <div className="flex flex-wrap gap-3 max-md:[&>button]:min-h-11">
-          <SessionComparisonDialog
-            sessionId={sessionId}
-            label={unplanned ? 'Compare workout and result' : undefined}
-          />
+        <div className="flex flex-wrap gap-3 empty:hidden max-md:[&>button]:min-h-11">
+          {canCompare ? (
+            <SessionComparisonDialog
+              sessionId={sessionId}
+              label={unplanned ? 'Compare workout and result' : undefined}
+            />
+          ) : null}
           {isRecorded ? null : (
             <button type="button" className={compactSecondaryButtonClassName} disabled={isPending} onClick={() => {
               setDraft(updateSessionEditorFields(initialDraft, { athleteNotes: notes }));
@@ -198,6 +207,7 @@ export function SessionDetailClient({
             onChange={setDraft}
             showSchedule
             summaryPlaceholder="Purpose, or why you changed it"
+            onInputErrorChange={setBuilderInputError}
             performanceProfile={performanceProfile}
           />
           <label className="block space-y-2">

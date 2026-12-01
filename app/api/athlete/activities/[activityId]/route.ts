@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { requireAthlete } from '@/lib/api-auth';
 import { athleteManualActivityService } from '@/lib/athlete-manual-activity-service';
+import { activityImportService } from '@/lib/activity-import-service';
 import { isJsonObject, parsePositiveInteger } from '@/lib/route-params';
 
 export async function PATCH(
@@ -37,4 +38,21 @@ export async function PATCH(
     console.error(error);
     return NextResponse.json({ error: 'Could not save your changes. Try again.' }, { status: 500 });
   }
+}
+
+/** Deletes an imported, Ride-recorded or hand-logged activity; a matched planned workout goes back to its earlier status. */
+export async function DELETE(
+  _request: NextRequest,
+  { params }: { params: Promise<{ activityId: string }> },
+) {
+  const { user, error } = await requireAthlete();
+  if (error) return error;
+
+  const parsedActivityId = parsePositiveInteger((await params).activityId);
+  if (parsedActivityId === null) return NextResponse.json({ error: 'Activity not found.' }, { status: 404 });
+
+  const result = await activityImportService.deleteActivityForUser(user.id, parsedActivityId);
+  return result.ok
+    ? NextResponse.json(result)
+    : NextResponse.json({ error: result.error }, { status: result.status });
 }

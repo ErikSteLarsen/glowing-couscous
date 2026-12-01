@@ -13,7 +13,7 @@ import { parseActivityFile, type ImportedActivityFile } from '@/lib/activity-fil
 import type { ImportableSession, ImportedActivityHistory } from '@/lib/activity-import-service';
 import type { StravaConnectionSummary } from '@/lib/strava-service';
 import { formatDuration } from '@/lib/format-duration';
-import { getSportLabel } from '@/lib/sport';
+import { ACTIVITY_SPORT_OPTIONS, getSportLabel } from '@/lib/sport';
 import { formatDateTimeInZone } from '@/lib/user-time';
 
 type ImportDraft = {
@@ -46,7 +46,7 @@ export function ActivityImportClient({
   const [drafts, setDrafts] = useState<ImportDraft[]>([]);
   const [parsing, setParsing] = useState(false);
   const [fileError, setFileError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
+  const [notice, setNotice] = useState<{ text: string; href?: string } | null>(null);
   const [loadedTelemetry, setLoadedTelemetry] = useState<Record<number, NonNullable<ImportedActivityHistory['telemetry']>>>({});
   const [loadingTelemetry, setLoadingTelemetry] = useState<Record<number, boolean>>({});
   const [telemetryErrors, setTelemetryErrors] = useState<Record<number, string>>({});
@@ -121,10 +121,12 @@ export function ActivityImportClient({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ ...draft.activity, plannedSessionId: draft.plannedSessionId, analyzeWorkout: draft.analyzeWorkout === true }),
       });
-      const result = await response.json() as { error?: string; activityId?: number; sessionId?: number };
+      const result = await response.json() as { error?: string; activityId?: number; sessionId?: number; duplicate?: boolean };
       if (!response.ok) throw new Error(result.error || 'The activity could not be imported.');
       setDrafts((current) => current.filter((item) => item.key !== draft.key));
-      setNotice(`${draft.activity.title} was added to your activities.`);
+      setNotice(result.duplicate
+        ? { text: `Already imported: ${draft.activity.title} is in your activities.`, href: result.sessionId ? `/athlete/session/${result.sessionId}?from=imports` : undefined }
+        : { text: `${draft.activity.title} was added to your activities.` });
       router.refresh();
     } catch (error) {
       updateDraft(draft.key, {
@@ -186,7 +188,12 @@ export function ActivityImportClient({
           <p className="text-[12px] text-[var(--text-secondary)]">Up to 10 files at a time, 20 MB each</p>
         </div>
         {fileError ? <p role="alert" className={dangerTextClassName}>{fileError}</p> : null}
-        {notice ? <p role="status" className={successTextClassName}>{notice}</p> : null}
+        {notice ? (
+          <p role="status" className={successTextClassName}>
+            {notice.text}
+            {notice.href ? <> <Link className="font-medium underline underline-offset-2" href={notice.href}>Open activity</Link></> : null}
+          </p>
+        ) : null}
         <p className="text-[12px] leading-[1.5] text-[var(--text-muted)]">
           Your file is read on this device and never uploaded. TempoBuilder saves the activity’s totals and recorded data, such as heart rate and power, until you delete it.
         </p>
@@ -215,7 +222,7 @@ export function ActivityImportClient({
               ) : (
                 <>
                   <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-                    <MetricPair label="Sport" value={getSportLabel(draft.activity.sport)} />
+                    {draft.activity.sportDetected ? <MetricPair label="Sport" value={getSportLabel(draft.activity.sport)} /> : null}
                     <MetricPair label="Started" value={format(new Date(draft.activity.startedAt), 'EEE d MMM, HH:mm')} />
                     <MetricPair label="Duration" value={formatDuration(draft.activity.durationSec)} />
                     <MetricPair label="Distance" value={draft.activity.distanceMeters === null ? 'Not recorded' : `${(draft.activity.distanceMeters / 1000).toFixed(2)}\u00A0km`} />
@@ -232,6 +239,23 @@ export function ActivityImportClient({
                       onChange={(event) => updateDraft(draft.key, { activity: { ...draft.activity, title: event.target.value } })}
                     />
                   </label>
+                  {draft.activity.sportDetected ? null : (
+                    <label className="block">
+                      <span className={formLabelClassName}>Sport</span>
+                      <select
+                        className={`${formSelectClassName} max-md:min-h-11`}
+                        value={draft.activity.sport}
+                        onChange={(event) => updateDraft(draft.key, {
+                          activity: { ...draft.activity, sport: event.target.value },
+                          plannedSessionId: null,
+                          analyzeWorkout: event.target.value === 'RUNNING' ? draft.analyzeWorkout : false,
+                        })}
+                      >
+                        {ACTIVITY_SPORT_OPTIONS.map((sport) => <option key={sport} value={sport}>{getSportLabel(sport)}</option>)}
+                      </select>
+                      <p className="mt-1 text-[12px] text-[var(--text-secondary)]">This file doesn’t say which sport it is. Choose one to see matching planned workouts.</p>
+                    </label>
+                  )}
                   <label className="block">
                   <span className={formLabelClassName}>Planned workout to mark as done</span>
                     <select
@@ -275,7 +299,7 @@ export function ActivityImportClient({
       <section aria-labelledby="import-history-heading" className="space-y-4">
         <div>
           <h2 id="import-history-heading" className={sectionHeadingClassName}>Imported activities</h2>
-          <p className="mt-1 text-[13px] text-[var(--text-secondary)]">Activities you imported from Strava or files. They also appear on your Activity page.</p>
+          <p className="mt-1 text-[13px] text-[var(--text-secondary)]">Activities you imported from Strava or files, and rides recorded with Ride. They also appear on your Activity page.</p>
         </div>
         {historyNotice ? <p role="status" className={successTextClassName}>{historyNotice}</p> : null}
         {historyError ? <p role="alert" className={dangerTextClassName}>{historyError}</p> : null}
@@ -300,7 +324,7 @@ export function ActivityImportClient({
                   <SessionRowText
                     title={activity.title}
                     meta={<>
-                      {formatDateTimeInZone(new Date(activity.completedAt), timeZone)}&nbsp;– {getSportLabel(activity.sport)}&nbsp;– {formatDuration(activity.durationSec)}&nbsp;– {activity.source === 'strava' ? 'Strava' : 'File'}
+                      {formatDateTimeInZone(new Date(activity.completedAt), timeZone)}&nbsp;– {getSportLabel(activity.sport)}&nbsp;– {formatDuration(activity.durationSec)}&nbsp;– {activity.sourceLabel}
                       {activity.distanceMeters !== null ? `\u00A0– ${(activity.distanceMeters / 1000).toFixed(2)}\u00A0km` : ''}
                       {activity.sessionTitle !== activity.title ? ` – Matched to ${activity.sessionTitle}` : ''}
                     </>}
@@ -355,5 +379,5 @@ export function ActivityImportClient({
 }
 
 function emptyActivity(): ImportedActivityFile {
-  return { title: '', sport: 'OTHER', startedAt: '', durationSec: 0, distanceMeters: null, elevationGainMeters: null, points: [] };
+  return { title: '', sport: 'OTHER', sportDetected: true, startedAt: '', durationSec: 0, distanceMeters: null, elevationGainMeters: null, points: [] };
 }

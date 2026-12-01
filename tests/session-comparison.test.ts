@@ -9,7 +9,7 @@ import {
   updateSessionEditorBlock,
 } from '../lib/session-editor.ts';
 import { serializeSessionSnapshot } from '../lib/session-snapshot-service.ts';
-import { createSessionComparisonService } from '../lib/session-comparison-service.ts';
+import { canCompareActivity, createSessionComparisonService } from '../lib/session-comparison-service.ts';
 
 function createDrafts() {
   let baseline = addSessionEditorBlock(
@@ -137,4 +137,38 @@ test('the comparison route and history outcomes keep comparison access', async (
   assert.match(dialog, /Close comparison/);
   assert.match(athleteDetail, /SessionComparisonDialog/);
   assert.match(activityPage, /`\/athlete\/session\/\$\{activity\.sessionId\}\?from=activity`/);
+});
+
+test('an imported ride matched to a plan compares planned and recorded totals', async () => {
+  const db = {
+    session: {
+      async findUnique() {
+        return {
+          id: 41,
+          athleteId: 7,
+          title: 'Sweet spot',
+          sport: 'BIKING',
+          date: new Date('2026-09-25T00:00:00.000Z'),
+          coachBaselineJson: null,
+          blocks: [{ id: 1, kind: 'work', zone: 3, durationSec: 3600, reps: null, sortOrder: 0 }],
+          activity: { actualSnapshotJson: null, metricsSource: 'file-import', durationSec: 3300, tss: 52, distanceMeters: 30000 },
+          athlete: null,
+        };
+      },
+    },
+  };
+  const result = await createSessionComparisonService({ db: db as never }).loadComparison(7, 41);
+  assert.equal(result.ok, true);
+  if (!result.ok) return;
+  assert.equal(result.baseline?.title, 'Sweet spot');
+  assert.equal(result.actual, null);
+  assert.equal(result.totals.planned?.durationSec, 3600);
+  assert.deepEqual(result.totals.recorded, { durationSec: 3300, tss: 52, distanceMeters: 30000 });
+});
+
+test('the compare action shows only when there is a plan to hold a result against', () => {
+  assert.equal(canCompareActivity({ metricsSource: 'file-import', coachBaselineJson: null, plannedBlockCount: 3 }), true);
+  assert.equal(canCompareActivity({ metricsSource: 'strava-import', coachBaselineJson: null, plannedBlockCount: 0 }), false);
+  assert.equal(canCompareActivity({ metricsSource: 'manual-actual', coachBaselineJson: '{}', plannedBlockCount: 0 }), true);
+  assert.equal(canCompareActivity({ metricsSource: 'manual-paired', coachBaselineJson: '{}', plannedBlockCount: 2 }), false);
 });

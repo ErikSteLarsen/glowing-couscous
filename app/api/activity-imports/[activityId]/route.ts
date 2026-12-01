@@ -26,7 +26,7 @@ export async function DELETE(
   if (!hasAppRole(user)) return NextResponse.json({ error: 'Finish setting up your account first.' }, { status: 403 });
 
   const { activityId } = await params;
-  const result = await activityImportService.deleteImportedActivityForUser(user.id, Number(activityId));
+  const result = await activityImportService.deleteActivityForUser(user.id, Number(activityId));
   return result.ok
     ? NextResponse.json(result)
     : NextResponse.json({ error: result.error }, { status: result.status });
