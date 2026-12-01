@@ -2,7 +2,8 @@ import type { PerformanceProfile } from './performance-profile.ts';
 import { isProfilePaceZoneReference, profilePaceZoneFromReference, type WorkoutTarget } from './workout-targets.ts';
 import { getRunningPaceZones } from './profile-training-zones.ts';
 
-export type ResolvedWorkoutTarget = { low: number; high: number; unit: 'W' | 'bpm' | 'pace' };
+/** `high` is null only for a pace whose slow end is open (a relative range starting at 0%). */
+export type ResolvedWorkoutTarget = { low: number; high: number | null; unit: 'W' | 'bpm' | 'pace' };
 
 export function resolveWorkoutTarget(target: WorkoutTarget, profile: PerformanceProfile | null | undefined, sport?: string): ResolvedWorkoutTarget | null {
   if (target.metric === 'rpe') return null;
@@ -16,6 +17,12 @@ export function resolveWorkoutTarget(target: WorkoutTarget, profile: Performance
     const high = target.high >= 100
       ? profile.heartRateMaxBpm
       : Math.floor(profile.heartRateMaxBpm * target.high / 100);
+    // The +1 keeps adjacent zones from sharing a boundary; a single-value or very narrow
+    // target would then end below its start, so collapse it to the nearest whole bpm.
+    if (low > high) {
+      const value = Math.round(profile.heartRateMaxBpm * (target.low + target.high) / 200);
+      return { low: value, high: value, unit: 'bpm' };
+    }
     return { low, high, unit: 'bpm' };
   }
   if (target.reference === 'threshold-hr') {
@@ -32,8 +39,9 @@ export function resolveWorkoutTarget(target: WorkoutTarget, profile: Performance
   if (target.reference === 'threshold-pace') {
     const value = profile.running.thresholdPaceSecPerKm ?? (profile.running.raceDistanceMeters && profile.running.raceTimeSec ? Math.round(profile.running.raceTimeSec * 1000 / profile.running.raceDistanceMeters) : null);
     if (value) return paceScaled(target, value);
+    return null;
   }
-  if (target.reference === 'css' && profile.swimming.cssSecPer100m) return paceScaled(target, profile.swimming.cssSecPer100m);
+  if (target.reference === 'css') return profile.swimming.cssSecPer100m ? paceScaled(target, profile.swimming.cssSecPer100m) : null;
   return null;
 }
 
@@ -56,9 +64,11 @@ export function formatResolvedWorkoutTarget(target: WorkoutTarget, profile: Perf
   if (!resolved) return null;
   if (resolved.unit === 'pace') {
     const distance = target.reference === 'css' || (target.mode === 'absolute' && sport === 'SWIMMING') ? '100 m' : 'km';
+    if (resolved.high === null) return `${formatPace(resolved.low)}\u00A0/${distance} or slower`;
     return `${formatPace(resolved.low)}${resolved.low === resolved.high ? '' : `-${formatPace(resolved.high)}`}\u00A0/${distance}`;
   }
-  return `${formatNumber(resolved.low)}${resolved.low === resolved.high ? '' : `-${formatNumber(resolved.high)}`}\u00A0${resolved.unit}`;
+  const high = resolved.high ?? resolved.low;
+  return `${formatNumber(resolved.low)}${resolved.low === high ? '' : `-${formatNumber(high)}`}\u00A0${resolved.unit}`;
 }
 
 export function missingProfileAction(target: WorkoutTarget): string | null {
@@ -72,6 +82,11 @@ export function missingProfileAction(target: WorkoutTarget): string | null {
 }
 
 function scaled(target: WorkoutTarget, reference: number, unit: 'W' | 'bpm'): ResolvedWorkoutTarget { return { low: Math.round(reference * target.low / 100), high: Math.round(reference * target.high / 100), unit }; }
-function paceScaled(target: WorkoutTarget, reference: number): ResolvedWorkoutTarget { return { low: Math.round(reference / (target.high / 100)), high: Math.round(reference / (target.low / 100)), unit: 'pace' }; }
+// Percentages are of speed, so 0% is no speed at all: the slow end becomes open, and a
+// range that never rises above 0% has no pace to show.
+function paceScaled(target: WorkoutTarget, reference: number): ResolvedWorkoutTarget | null {
+  if (target.high <= 0) return null;
+  return { low: Math.round(reference / (target.high / 100)), high: target.low > 0 ? Math.round(reference / (target.low / 100)) : null, unit: 'pace' };
+}
 function formatPace(seconds: number) { return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`; }
 function formatNumber(value: number) { return Number.isInteger(value) ? String(value) : value.toFixed(2).replace(/0+$/, '').replace(/\.$/, ''); }
