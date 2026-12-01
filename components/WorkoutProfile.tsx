@@ -2,13 +2,17 @@
 
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import { buttonFocusClassName } from '@/components/ui';
+import { formatDurationExact } from '@/lib/format-duration';
 import { wattsForPct } from '@/lib/workout-catalog/metrics';
 import {
   describeProfileStep,
   describeWorkoutProfile,
   fitSpanLabels,
+  isKeyEffort,
   levelColor,
   profileTimeTicks,
+  stepTargetPct,
+  stepTitle,
   type WorkoutProfileModel,
   type WorkoutProfileStep,
 } from '@/lib/workout-profile';
@@ -59,6 +63,7 @@ export function WorkoutProfile({
   chartHeight = 'regular',
   stepActionLabel = 'Show details',
   controlsId,
+  effortLabels = false,
 }: {
   model: WorkoutProfileModel;
   /** Names the chart; the step-by-step description is added automatically. */
@@ -72,6 +77,8 @@ export function WorkoutProfile({
   stepActionLabel?: string;
   /** Id of the panel that shows the selected step. */
   controlsId?: string;
+  /** Write each key effort's watts, %FTP and duration above its bar (power charts only). */
+  effortLabels?: boolean;
 }) {
   const gradientPrefix = `profile${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`;
   const descriptionId = `${gradientPrefix}-description`;
@@ -80,7 +87,9 @@ export function WorkoutProfile({
   const { steps, sets, phases } = model;
   const totalSec = Math.max(1, model.totalSec);
   const power = model.axis === 'power';
-  const top = Math.max(130, Math.ceil((model.maxPct * 1.08) / 10) * 10);
+  const labelled = effortLabels && power;
+  // Labelled charts keep headroom above the tallest bar for its two-line label.
+  const top = Math.max(130, Math.ceil((model.maxPct * (labelled ? 1.3 : 1.08)) / 10) * 10);
   const x = (sec: number) => (sec / totalSec) * WIDTH;
   // Power charts scale by %FTP; zone charts give each zone an equal band (level 0–5) above a pause floor.
   const y = (value: number) => HEIGHT - (power ? Math.min(value, top) / top : ZONE_FLOOR + Math.max(-0.5, value) * ZONE_STEP) * HEIGHT;
@@ -203,6 +212,32 @@ export function WorkoutProfile({
             ))}
           </div>
         ) : null}
+        {labelled ? steps.map((step) => {
+          const target = isKeyEffort(step) ? stepTargetPct(model.blocks[step.blockIndex], step, ftpWatts) : null;
+          if (!target) return null;
+          const widthPx = (step.durationSec / totalSec) * measured;
+          const pct = pctText(target);
+          const watts = ftpWatts ? wattsText(target, ftpWatts) : null;
+          const detail = `${watts ? `${pct}% · ` : ''}${formatDurationExact(step.durationSec)}`;
+          // Rough text widths (0.6em per glyph plus padding) keep neighbouring labels apart.
+          const wide = widthPx >= Math.max(textWidth(watts ? `${watts} W` : `${pct}%`, 14), textWidth(detail, 11));
+          if (!wide && widthPx < textWidth(`${pct}%`, 11)) return null;
+          return (
+            <span
+              key={step.key}
+              aria-hidden="true"
+              className="data pointer-events-none absolute flex -translate-x-1/2 -translate-y-[calc(100%+4px)] flex-col items-center whitespace-nowrap rounded-[4px] bg-[color-mix(in_oklch,var(--surface)_85%,transparent)] px-1 leading-tight"
+              style={{ left: left(step.startSec + step.durationSec / 2), top: percentTop(Math.max(step.startPct, step.endPct)) }}
+            >
+              {wide ? (
+                <>
+                  <span className="text-[14px] font-semibold text-[var(--text)]">{watts ? <>{watts}<span className="ml-0.5 text-[11px] font-normal text-[var(--text-muted)]">W</span></> : `${pct}%`}</span>
+                  <span className="text-[11px] text-[var(--text-secondary)]">{detail}</span>
+                </>
+              ) : <span className="text-[11px] font-semibold text-[var(--text)]">{pct}%</span>}
+            </span>
+          );
+        }) : null}
         {selectedStep !== null ? outline(selectedStep) : null}
       </figure>
 
@@ -231,21 +266,56 @@ export function WorkoutProfile({
   );
 }
 
+type TargetPct = { start: number; end: number; ramp: boolean };
+
+/** "92", "95–100" for a range, "45 → 78" for a ramp. */
+function spanText(start: number, end: number, ramp: boolean): string {
+  return start === end ? String(start) : ramp ? `${start} → ${end}` : `${start}–${end}`;
+}
+
+function pctText(target: TargetPct): string {
+  return spanText(Math.round(target.start), Math.round(target.end), target.ramp);
+}
+
+function wattsText(target: TargetPct, ftpWatts: number): string {
+  return spanText(wattsForPct(target.start, ftpWatts), wattsForPct(target.end, ftpWatts), target.ramp);
+}
+
+/** Approximate rendered width of a chart label, padding included. */
+function textWidth(text: string, fontPx: number): number {
+  return text.length * fontPx * 0.6 + 12;
+}
+
 /** A profile with its own selection readout, for read-only pages that have no separate inspector. */
 export function WorkoutProfileExplorer({ model, label, ftpWatts = null, hint = 'Select a block to see its target and cue.' }: { model: WorkoutProfileModel; label: string; ftpWatts?: number | null; hint?: string }) {
   const [selected, setSelected] = useState<number | null>(null);
   const panelId = useId();
   const step = selected === null ? null : model.steps[selected];
   const block = step ? model.blocks[step.blockIndex] : null;
+  const target = step && block ? stepTargetPct(block, step, ftpWatts) : null;
+  const color = step ? levelColor((step.startLevel + step.endLevel) / 2) : null;
+  const bigNumber = 'data text-[1.625rem] font-medium leading-none tracking-[-0.02em] text-[var(--text)]';
   return (
     <div className="space-y-3">
-      <WorkoutProfile model={model} label={label} ftpWatts={ftpWatts} selectedStep={selected} onSelectStep={setSelected} controlsId={panelId} />
-      <div id={panelId} aria-live="polite" className="min-h-11 border-t border-[var(--border)] pt-3 text-[13px]">
-        {step && block ? (
-          <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
-            <span className="font-medium text-[var(--text)]">{step.repetition ? `Rep ${step.repetition.index} of ${step.repetition.of} – ` : ''}{step.label}</span>
-            {block.targetLabel ? <span className="data text-[var(--text)]">{block.targetLabel}</span> : null}
-            {block.note ? <span className="basis-full text-[var(--text-secondary)]">{block.note}</span> : null}
+      <WorkoutProfile model={model} label={label} ftpWatts={ftpWatts} selectedStep={selected} onSelectStep={setSelected} controlsId={panelId} effortLabels />
+      <div id={panelId} aria-live="polite" className="min-h-11 border-t border-[var(--border)] pt-3">
+        {step && block && color ? (
+          <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
+            <p className="flex w-full items-center gap-2 text-[13px] text-[var(--text-secondary)]">
+              <span aria-hidden="true" className="size-2.5 shrink-0 rounded-[3px]" style={{ background: color }} />
+              <span>{step.repetition ? `Rep ${step.repetition.index} of ${step.repetition.of} · ` : ''}{stepTitle(step)}</span>
+              {step.kind === 'pause' ? null : <span className="data text-[var(--text-muted)]">Z{step.zone}</span>}
+            </p>
+            {target ? (
+              <>
+                {ftpWatts ? <span className={bigNumber}>{wattsText(target, ftpWatts)}<span className="ml-1 text-[14px] font-normal text-[var(--text-muted)]">W</span></span> : null}
+                <span className="data inline-flex items-baseline gap-1 rounded-full px-2.5 py-1 text-[17px] font-semibold leading-none" style={{ background: `color-mix(in oklch, ${color} 16%, transparent)`, color: `color-mix(in oklch, ${color} 62%, var(--text))` }}>
+                  {pctText(target)}%<span className="text-[12px] font-medium">FTP</span>
+                </span>
+              </>
+            ) : block.targetLabel ? <span className="data text-[17px] font-medium text-[var(--text)]">{block.targetLabel}</span> : null}
+            <span className={bigNumber}>{formatDurationExact(step.durationSec)}</span>
+            {block.note ? <p className="basis-full text-[13px] text-[var(--text-secondary)]">{block.note}</p> : null}
           </div>
         ) : <p className="text-[12px] text-[var(--text-secondary)]">{hint}</p>}
       </div>

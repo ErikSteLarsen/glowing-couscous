@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { backToLibrarySport, customizeWorkoutHref, editWorkoutHref, myWorkoutHref, myWorkoutsHref, resolveWorkoutTab } from '../lib/athlete-workouts-navigation.ts';
 import { resolveBackTarget } from '../lib/app-navigation.ts';
 import { ownedWorkoutDetailItems, splitWorkoutNotes, summarizeOwnedWorkout } from '../lib/owned-workout-summary.ts';
+import { stepTargetPct } from '../lib/workout-profile.ts';
 
 test('explicit workout tabs override the default based on the saved workout count', () => {
   assert.equal(resolveWorkoutTab(null, 0), 'library');
@@ -64,9 +65,12 @@ test('a saved bike workout summarizes like a public one: %FTP profile, IF and fo
   const items = ownedWorkoutDetailItems(summary.profile);
   assert.deepEqual(items.map((item) => [item.repeat, item.blocks.map((block) => block.label)]), [
     [null, ['Warm-up']],
-    [3, ['Effort', 'Recovery']],
+    [3, ['Threshold', 'Recovery']],
     [null, ['Cool-down']],
   ]);
+  // Only the main efforts are drawn larger, with their %FTP.
+  assert.deepEqual(items.flatMap((item) => item.blocks.map((block) => block.key)), [false, true, false, false]);
+  assert.deepEqual(items[1].blocks[0].pct, { low: 95, high: 100 });
 });
 
 test('a repeat without its last recovery keeps the list honest', () => {
@@ -107,4 +111,21 @@ test('saved power blocks list watts like public ones, ramps as start → end', (
   const [warmup, work] = ownedWorkoutDetailItems(summary.profile, 250).flatMap((item) => item.blocks);
   assert.deepEqual([warmup.target, warmup.unit], ['125 → 175', 'W']);
   assert.deepEqual([work.target, work.unit], ['238–250', 'W']);
+});
+
+test('a power block keeps its %FTP and range when a heart-rate block puts the chart on the zone scale', () => {
+  const summary = summarizeOwnedWorkout({
+    id: 5, sport: 'BIKING', title: 'Mixed', summary: null,
+    blocks: [
+      { kind: 'warmup', zone: 2, durationSec: 600, target: { metric: 'hr', mode: 'absolute', reference: null, low: 120, high: 135 } },
+      { kind: 'work', zone: 4, durationSec: 240, target: { metric: 'power', mode: 'absolute', reference: null, low: 245, high: 255 } },
+    ],
+  }, profile);
+  assert.equal(summary.axis, 'zone');
+  const [, work] = ownedWorkoutDetailItems(summary.profile, 250).flatMap((item) => item.blocks);
+  assert.deepEqual([work.target, work.unit, work.key], ['245–255', 'W', true]);
+  assert.deepEqual(work.pct, { low: 98, high: 102 });
+  // The chart readout reads the written range, not the bar's midpoint.
+  const step = summary.profile.steps[1];
+  assert.deepEqual(stepTargetPct(summary.profile.blocks[step.blockIndex], step, 250), { start: 98, end: 102, ramp: false });
 });

@@ -115,6 +115,19 @@ function powerPct(target: WorkoutTarget | null, ftpWatts: number | null | undefi
   return null;
 }
 
+/**
+ * A step's prescribed power for display, in % of FTP: start → end for a ramp, the
+ * written low–high for a range (bars are drawn at its middle), or one value.
+ * Null when the step has no power target that can be read as %FTP.
+ */
+export function stepTargetPct(block: WorkoutProfileBlock, step: WorkoutProfileStep, ftpWatts?: number | null): { start: number; end: number; ramp: boolean } | null {
+  if (step.kind === 'pause') return null;
+  const power = powerPct(block.target, ftpWatts);
+  if (!power) return null;
+  if (step.startPct !== step.endPct) return { start: step.startPct, end: step.endPct, ramp: true };
+  return { start: Math.min(power.low, power.high), end: Math.max(power.low, power.high), ramp: false };
+}
+
 function stepEndpoints(block: WorkoutProfileBlock, kind: TempoBlockKind, zone: TempoZone, sport: string, profile: PerformanceProfile | null, ftpWatts: number | null | undefined) {
   if (kind === 'pause') return { startPct: PAUSE_PCT, endPct: PAUSE_PCT, startLevel: PAUSE_LEVEL, endLevel: PAUSE_LEVEL, power: true };
   const power = powerPct(block.target, ftpWatts);
@@ -163,6 +176,16 @@ function setLabels(pattern: StructureBlock[], repeats: number, recoveryBetweenOn
     : `${repeats} × ${parts.join(' + ')}`;
   const patternSec = Math.round(durationSec / repeats);
   return [full, `${repeats} × ${formatDurationExact(patternSec)}`, `${repeats}×`];
+}
+
+/** "Warm-up", "Recovery", "Cool-down" or "Pause", and the zone's name for an effort ("Threshold"). */
+export function stepTitle(step: { kind: TempoBlockKind; zone: TempoZone }): string {
+  return step.kind === 'warmup' ? 'Warm-up' : step.kind === 'cooldown' ? 'Cool-down' : step.kind === 'pause' ? 'Pause' : step.kind === 'recovery' ? 'Recovery' : ZONE_NAMES[step.zone];
+}
+
+/** The efforts a detail page puts forward: work in zone 3 or harder that lasts at least a minute. */
+export function isKeyEffort(step: { kind: string; zone: number; durationSec: number }): boolean {
+  return step.kind === 'work' && step.zone >= 3 && step.durationSec >= 60;
 }
 
 /**
@@ -228,7 +251,7 @@ export function buildWorkoutProfile<B extends WorkoutProfileBlock>(
       continue;
     }
     steps.slice(firstStep).forEach((step, offset) => {
-      const title = step.kind === 'warmup' ? 'Warm-up' : step.kind === 'cooldown' ? 'Cool-down' : step.kind === 'pause' ? 'Pause' : step.kind === 'recovery' ? 'Recovery' : ZONE_NAMES[step.zone];
+      const title = stepTitle(step);
       const previous = rawPhases.at(-1);
       if (previous && !previous.set && previous.title === title && previous.startSec + previous.durationSec === step.startSec) {
         previous.durationSec += step.durationSec;
