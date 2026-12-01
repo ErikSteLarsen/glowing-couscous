@@ -219,8 +219,7 @@ test('planned edits keep a skipped session skipped instead of silently restoring
       },
     },
     plan: {
-      async findFirst() { return { id: 11 }; },
-      async create() { return { id: 11 }; },
+      async upsert() { return { id: 11 }; },
     },
     block: { async deleteMany() { return {}; } },
     async $transaction(run: (tx: unknown) => Promise<unknown>) {

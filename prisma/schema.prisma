@@ -118,6 +118,7 @@ model Plan {
   athlete   User      @relation("AthletePlans", fields: [athleteId], references: [id], onDelete: Cascade)
   sessions  Session[]
 
+  @@unique([athleteId, startDate, endDate])
   @@index([athleteId, startDate, endDate])
 }
 

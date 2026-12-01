@@ -2,6 +2,7 @@ import { sessionEditorInput } from './session-write-input.ts';
 import { endOfWeek, isValid, parseISO, startOfWeek } from 'date-fns';
 
 import { prisma } from './prisma.ts';
+import { upsertWeekPlan, type WeekPlanDatabase } from './athlete-planner-service.ts';
 import {
   createSessionEditorBlockData,
   serializeSessionEditorDraft,
@@ -61,10 +62,7 @@ type AdjustmentDatabase = {
   session: {
     findUnique(args: unknown): Promise<AdjustmentSession | null>;
   };
-  plan: {
-    findFirst(args: unknown): Promise<{ id: number } | null>;
-    create(args: unknown): Promise<{ id: number }>;
-  };
+  plan: WeekPlanDatabase['plan'];
   $transaction<T>(run: (tx: AdjustmentTransaction) => Promise<T>): Promise<T>;
 };
 
@@ -117,19 +115,7 @@ export function createAthleteSessionAdjustmentService({
 
       const weekStart = startOfWeek(scheduledDate, { weekStartsOn: 1 });
       const weekEnd = endOfWeek(scheduledDate, { weekStartsOn: 1 });
-      const plan =
-        (await db.plan.findFirst({
-          where: { athleteId, startDate: weekStart, endDate: weekEnd },
-          orderBy: { id: 'desc' },
-        })) ??
-        (await db.plan.create({
-          data: {
-            athleteId,
-            name: `Week of ${weekStart.toISOString().slice(0, 10)}`,
-            startDate: weekStart,
-            endDate: weekEnd,
-          },
-        }));
+      const plan = await upsertWeekPlan(db, athleteId, weekStart, weekEnd, `Week of ${weekStart.toISOString().slice(0, 10)}`);
 
       const serialized = serializeSessionEditorDraft(draft);
       const baselineJson = session.coachBaselineJson;

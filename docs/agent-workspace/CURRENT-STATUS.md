@@ -7,6 +7,17 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
 
 ## Verification
 
+- Bug fixes (2026-12-01, not deployed). Single-value HRmax targets no longer
+  resolve low above high; relative pace from 0% leaves the slow end open
+  instead of dividing by zero; Import history and Strava inbox times use the
+  request time zone; the My activities search debounce keeps a sport picked
+  while it waited; weekly plans are unique per athlete and week and created
+  with a native upsert. Migration `20261201120000_unique_weekly_plan` folds
+  existing duplicates into the oldest plan before adding the unique index;
+  production has not been checked for duplicates. Typecheck, lint,
+  `pnpm test` (608 passed, 31 skipped) and `pnpm test:db` (679 passed) passed.
+  `pnpm build` and browser checks were not run.
+
 - Staged coach rollout (2026-12-01). Vercel deployed the compatible app at
   `e9ce797` before Neon removed the old schema at `b500fdb`. The removal
   preserved all 6 accounts, 25 athlete sessions, and 6 activities. Both

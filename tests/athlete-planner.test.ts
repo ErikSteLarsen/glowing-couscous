@@ -65,14 +65,15 @@ function createPlacementHarness({ failAtSession, routineJson }: { failAtSession?
         : null,
     },
     plan: {
-      findFirst: async ({ where }: { where: { athleteId: number; startDate: Date; endDate: Date } }) =>
-        state.plans.find((plan) =>
-          plan.athleteId === where.athleteId
-          && plan.startDate.getTime() === where.startDate.getTime()
-          && plan.endDate.getTime() === where.endDate.getTime(),
-        ) ?? null,
-      create: async ({ data }: { data: { athleteId: number; startDate: Date; endDate: Date } }) => {
-        const plan = { id: nextPlanId++, ...data };
+      upsert: async ({ where, create }: { where: { athleteId_startDate_endDate: { athleteId: number; startDate: Date; endDate: Date } }; create: { athleteId: number; startDate: Date; endDate: Date } }) => {
+        const key = where.athleteId_startDate_endDate;
+        const existing = state.plans.find((plan) =>
+          plan.athleteId === key.athleteId
+          && plan.startDate.getTime() === key.startDate.getTime()
+          && plan.endDate.getTime() === key.endDate.getTime(),
+        );
+        if (existing) return existing;
+        const plan = { id: nextPlanId++, ...create };
         state.plans.push(plan);
         return plan;
       },
@@ -161,6 +162,42 @@ test('a failed date leaves no sessions or weekly plans from a multi-date save', 
     assert.ok(result.ok);
     assert.equal(result.sessionIds.length, 2);
     assert.equal(await db.session.count({ where: { athleteId: athlete.id } }), 2);
+  });
+});
+
+test('concurrent saves in one week share a single weekly plan', { skip: disposableDatabaseSkip }, async () => {
+  await withDisposableDatabase(async (db) => {
+    const athlete = await db.user.create({ data: { email: 'concurrent-week@example.test', role: 'ATHLETE' } });
+    const service = createAthletePlannerService({ db });
+    const results = await Promise.all(['2026-09-07', '2026-09-08', '2026-09-09', '2026-09-10', '2026-09-11', '2026-09-12'].map((date) =>
+      service.saveSession(athlete.id, { dates: [date], sport: 'RUNNING', title: 'Easy run', blocks: sourceBlocks })));
+    assert.ok(results.every((result) => result.ok));
+    const plans = await db.plan.findMany({ where: { athleteId: athlete.id }, include: { _count: { select: { sessions: true } } } });
+    assert.equal(plans.length, 1);
+    assert.equal(plans[0]._count.sessions, 6);
+  });
+});
+
+test('the weekly plan migration folds existing duplicates into the oldest plan without losing sessions', { skip: disposableDatabaseSkip }, async () => {
+  await withDisposableDatabase(async (db) => {
+    await db.$executeRawUnsafe('DROP INDEX "Plan_athleteId_startDate_endDate_key"');
+    const athlete = await db.user.create({ data: { email: 'duplicate-week@example.test', role: 'ATHLETE' } });
+    const week = { athleteId: athlete.id, name: 'Week', startDate: new Date('2026-09-07T00:00:00Z'), endDate: new Date('2026-09-13T23:59:59.999Z') };
+    const [oldest, middle, newest] = [await db.plan.create({ data: week }), await db.plan.create({ data: week }), await db.plan.create({ data: week })];
+    const other = await db.plan.create({ data: { ...week, startDate: new Date('2026-09-14T00:00:00Z'), endDate: new Date('2026-09-20T23:59:59.999Z') } });
+    for (const planId of [oldest.id, middle.id, middle.id, newest.id, other.id]) {
+      await db.session.create({ data: { athleteId: athlete.id, planId, sport: 'RUNNING', title: 'Run', source: 'athlete' } });
+    }
+
+    const migration = await readFile(path.join(process.cwd(), 'prisma/migrations/20261201120000_unique_weekly_plan/migration.sql'), 'utf8');
+    for (const statement of migration.split(/;\s*(?:\n|$)/).map((part) => part.replace(/^--.*$/gm, '').trim()).filter(Boolean)) {
+      await db.$executeRawUnsafe(statement);
+    }
+
+    const plans = await db.plan.findMany({ where: { athleteId: athlete.id }, orderBy: { id: 'asc' }, include: { _count: { select: { sessions: true } } } });
+    assert.deepEqual(plans.map((plan) => [plan.id, plan._count.sessions]), [[oldest.id, 4], [other.id, 1]]);
+    assert.equal(await db.session.count({ where: { athleteId: athlete.id } }), 5);
+    await assert.rejects(db.plan.create({ data: week }), (error: { code?: string }) => error.code === 'P2002');
   });
 });
 
