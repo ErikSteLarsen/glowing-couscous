@@ -13,8 +13,10 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
   compatible app preserved a late legacy assignment during account erasure.
   HTTP checks covered existing coach credentials, legacy and revoked
   sessions, roleless setup, owner isolation, and sharing before and after
-  the migration. The production removal migration follows confirmation that
-  the compatible app serves live traffic.
+  the migration. Vercel deployed the compatible app at `e9ce797`. Live
+  credential sign-in, personal pages, and account-deletion preview passed.
+  Neon retained the old columns during that deployment. The removal
+  migration ships after the verified restore snapshot.
 
 - Cleanup at `6f416e6` removes the coach role, unused code, three legacy
   redirects, and the demo sign-in hint. The coach migration passed on a fresh
