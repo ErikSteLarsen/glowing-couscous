@@ -8,7 +8,7 @@ import { sessionEditorInput } from '../lib/session-write-input.ts';
 async function databaseAccess(): Promise<never> { throw new Error('Something went wrong. Reload the page and try again. reached the database'); }
 const noSessionDatabase = {
   session: { findUnique: databaseAccess, update: databaseAccess },
-  plan: { findFirst: databaseAccess, create: databaseAccess },
+  plan: { upsert: databaseAccess },
   block: { deleteMany: databaseAccess },
   activity: { upsert: databaseAccess, update: databaseAccess, delete: databaseAccess },
   $transaction: databaseAccess,

@@ -117,10 +117,7 @@ function createDb({
       },
     },
     plan: {
-      async findFirst() {
-        return { id: 11 };
-      },
-      async create() {
+      async upsert() {
         return { id: 11 };
       },
     },

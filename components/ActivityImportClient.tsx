@@ -14,6 +14,7 @@ import type { ImportableSession, ImportedActivityHistory } from '@/lib/activity-
 import type { StravaConnectionSummary } from '@/lib/strava-service';
 import { formatDuration } from '@/lib/format-duration';
 import { getSportLabel } from '@/lib/sport';
+import { formatDateTimeInZone } from '@/lib/user-time';
 
 type ImportDraft = {
   key: string;
@@ -32,10 +33,13 @@ export function ActivityImportClient({
   initialActivities,
   plannedSessions,
   initialStravaConnection,
+  timeZone,
 }: {
   initialActivities: ImportedActivityHistory[];
   plannedSessions: ImportableSession[];
   initialStravaConnection: StravaConnectionSummary;
+  /** The viewer's zone from the request, so server and browser render the same timestamps. */
+  timeZone: string;
 }) {
   const router = useRouter();
   const fileInput = useRef<HTMLInputElement>(null);
@@ -266,7 +270,7 @@ export function ActivityImportClient({
         </section>
       ) : null}
 
-      <StravaImportPanel initialConnection={initialStravaConnection} plannedSessions={plannedSessions} />
+      <StravaImportPanel initialConnection={initialStravaConnection} plannedSessions={plannedSessions} timeZone={timeZone} />
 
       <section aria-labelledby="import-history-heading" className="space-y-4">
         <div>
@@ -296,7 +300,7 @@ export function ActivityImportClient({
                   <SessionRowText
                     title={activity.title}
                     meta={<>
-                      {format(new Date(activity.completedAt), 'EEE\u00A0d\u00A0MMM\u00A0yyyy, HH:mm')}&nbsp;– {getSportLabel(activity.sport)}&nbsp;– {formatDuration(activity.durationSec)}&nbsp;– {activity.source === 'strava' ? 'Strava' : 'File'}
+                      {formatDateTimeInZone(new Date(activity.completedAt), timeZone)}&nbsp;– {getSportLabel(activity.sport)}&nbsp;– {formatDuration(activity.durationSec)}&nbsp;– {activity.source === 'strava' ? 'Strava' : 'File'}
                       {activity.distanceMeters !== null ? `\u00A0– ${(activity.distanceMeters / 1000).toFixed(2)}\u00A0km` : ''}
                       {activity.sessionTitle !== activity.title ? ` – Matched to ${activity.sessionTitle}` : ''}
                     </>}

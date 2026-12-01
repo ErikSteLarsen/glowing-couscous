@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createAthleteService } from '../lib/athlete-service.ts';
 import { createAthleteManualActivityService } from '../lib/athlete-manual-activity-service.ts';
 import { createTrainingLoadService } from '../lib/training-load-service.ts';
-import { getActivityHref, parseActivityFilters } from '../lib/activity-navigation.ts';
+import { createActivityFilterState, getActivityHref, parseActivityFilters } from '../lib/activity-navigation.ts';
 import { describeActivitySource } from '../lib/activity-source.ts';
 import { disposableDatabaseSkip, withDisposableDatabase } from './disposable-postgres.ts';
 
@@ -21,6 +21,15 @@ test('activity navigation validates query values and preserves filters between p
   assert.equal(parseActivityFilters({ source: 'recorded' }).source, 'recorded');
   assert.equal(parseActivityFilters({ source: 'elsewhere' }).source, null);
   assert.equal(getActivityHref(parseActivityFilters({ source: 'imported', sport: 'RUNNING' })), '/athlete/activity?sport=RUNNING&source=imported');
+});
+
+test('a pending search debounce keeps a sport chosen while it waited', () => {
+  const state = createActivityFilterState(parseActivityFilters({ page: '2', sport: 'RUNNING', source: 'imported' }));
+  // The sport changes while the URL (and the filters a render closed over) still say RUNNING.
+  assert.equal(state.apply({ sport: 'BIKING' }), '/athlete/activity?sport=BIKING&source=imported');
+  assert.equal(state.apply({ query: 'hills' }), '/athlete/activity?q=hills&sport=BIKING&source=imported');
+  state.sync(parseActivityFilters({}));
+  assert.equal(state.apply({ query: 'tempo' }), '/athlete/activity?q=tempo');
 });
 
 test('activities say where they came from: recorded here, imported or by hand', () => {

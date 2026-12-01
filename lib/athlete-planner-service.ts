@@ -429,24 +429,26 @@ function isPlacementRaceError(error: unknown) {
     && (error.code === 'P2002' || error.code === 'P1008' || error.code === 'P2028');
 }
 
-export async function findOrCreatePlan(db: Pick<Prisma.TransactionClient, 'plan'>, athleteId: number, dateInput: string) {
+export type WeekPlanDatabase = { plan: { upsert(args: Prisma.PlanUpsertArgs): Promise<{ id: number }> } };
+
+export async function findOrCreatePlan(db: WeekPlanDatabase, athleteId: number, dateInput: string) {
   const date = parseISO(dateInput);
   const startDate = startOfWeek(date, { weekStartsOn: 1 });
-  const endDate = endOfWeek(date, { weekStartsOn: 1 });
-  return (
-    (await db.plan.findFirst({
-      where: { athleteId, startDate, endDate },
-      orderBy: { id: 'desc' },
-    })) ??
-    (await db.plan.create({
-      data: {
-        athleteId,
-        name: `Week of ${format(startDate, 'd MMM yyyy')}`,
-        startDate,
-        endDate,
-      },
-    }))
-  );
+  return upsertWeekPlan(db, athleteId, startDate, endOfWeek(date, { weekStartsOn: 1 }), `Week of ${format(startDate, 'd MMM yyyy')}`);
+}
+
+/**
+ * The athlete's one plan row for a week. The unique (athlete, start, end) index makes this a
+ * single INSERT ... ON CONFLICT, so concurrent saves share a row instead of racing to create
+ * two, and a conflict never aborts the caller's transaction.
+ */
+export function upsertWeekPlan(db: WeekPlanDatabase, athleteId: number, startDate: Date, endDate: Date, name: string) {
+  return db.plan.upsert({
+    where: { athleteId_startDate_endDate: { athleteId, startDate, endDate } },
+    create: { athleteId, name, startDate, endDate },
+    // A no-op write: an empty update makes Prisma fall back to a racy read-then-insert.
+    update: { athleteId },
+  });
 }
 
 function createSessionData(

@@ -90,7 +90,7 @@ export function zoneForTarget(target: WorkoutTarget, sport: string, profile: Per
   }
   if (target.metric === 'pace' && sport === 'RUNNING' && isProfilePaceZoneReference(target.reference)) {
     const resolved = resolveWorkoutTarget(target, profile, sport);
-    return resolved ? zoneForRunningPace((resolved.low + resolved.high) / 2, profile) : null;
+    return resolved ? zoneForRunningPace((resolved.low + (resolved.high ?? resolved.low)) / 2, profile) : null;
   }
   if (target.metric === 'pace' && target.mode === 'absolute' && sport === 'RUNNING') {
     const customZone = zoneForRunningPace((target.low + target.high) / 2, profile);
@@ -114,7 +114,7 @@ export function reanchorProfilePaceTarget(target: WorkoutTarget, profile: Perfor
   const range = getRunningPaceZones(profile)[zone];
   if (!resolved || !range) return target;
   const positionForPace = (pace: number) => (range.slowestSecPerKm - pace) / Math.max(1, range.slowestSecPerKm - range.fastestSecPerKm) * 100;
-  const low = roundTargetPercent(positionForPace(resolved.high));
+  const low = roundTargetPercent(positionForPace(resolved.high ?? resolved.low));
   const high = roundTargetPercent(positionForPace(resolved.low));
   if (low < 0 || high > 100 || low > high) return target;
   return { ...target, reference: profilePaceZoneReference(zone), low, high };
@@ -135,7 +135,7 @@ export function chartIntensityFraction(target: WorkoutTarget | null, zone: Tempo
   if (center !== null && target?.metric === 'pace' && sport === 'RUNNING' && (target.mode === 'absolute' || isProfilePaceZoneReference(target.reference))) {
     const range = getRunningPaceZones(profile)[zone];
     const resolved = target.mode === 'relative' ? resolveWorkoutTarget(target, profile, sport) : null;
-    const pace = resolved ? (resolved.low + resolved.high) / 2 : center;
+    const pace = resolved ? (resolved.low + (resolved.high ?? resolved.low)) / 2 : center;
     if (range) return boundedFraction((range.slowestSecPerKm - pace) / Math.max(1, range.slowestSecPerKm - range.fastestSecPerKm));
   }
   const effort = target ? targetEffortPercent(target, sport, profile) : null;

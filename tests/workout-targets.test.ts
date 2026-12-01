@@ -115,3 +115,24 @@ test('sanitized shares preserve generic relative targets and never carry profile
   assert.equal(JSON.stringify(personalZones).includes('raceTimeSec'), false);
   assert.equal(JSON.stringify(personalZones).includes('heartRateMaxBpm'), false);
 });
+
+test('a single-value or narrow HRmax target never ends below its start', () => {
+  const profile = normalizePerformanceProfile({ heartRateMaxBpm: 191 });
+  const fixed: WorkoutTarget = { metric: 'hr', mode: 'relative', reference: 'max-hr', low: 90, high: 90 };
+  assert.deepEqual(resolveWorkoutTarget(fixed, profile, 'RUNNING'), { low: 172, high: 172, unit: 'bpm' });
+  assert.equal(formatResolvedWorkoutTarget(fixed, profile, 'RUNNING'), '172 bpm');
+  for (let low = 50; low <= 100; low += 0.5) {
+    const resolved = resolveWorkoutTarget({ ...fixed, low, high: Math.min(100, low + 0.25) }, profile, 'RUNNING');
+    assert.ok(resolved && resolved.high !== null && resolved.low <= resolved.high, `${low}% resolved to ${JSON.stringify(resolved)}`);
+  }
+});
+
+test('a relative pace range starting at 0% leaves the slow end open instead of dividing by zero', () => {
+  const profile = normalizePerformanceProfile({ running: { thresholdPaceSecPerKm: 240 }, swimming: { cssSecPer100m: 100 } });
+  const pace: WorkoutTarget = { metric: 'pace', mode: 'relative', reference: 'threshold-pace', low: 0, high: 80 };
+  assert.deepEqual(resolveWorkoutTarget(pace, profile, 'RUNNING'), { low: 300, high: null, unit: 'pace' });
+  assert.equal(formatResolvedWorkoutTarget(pace, profile, 'RUNNING'), '5:00 /km or slower');
+  assert.equal(formatResolvedWorkoutTarget({ ...pace, reference: 'css' }, profile, 'SWIMMING'), '2:05 /100 m or slower');
+  assert.equal(resolveWorkoutTarget({ ...pace, high: 0 }, profile, 'RUNNING'), null);
+  assert.doesNotMatch(formatResolvedWorkoutTarget(pace, profile, 'RUNNING') ?? '', /Infinity|NaN/);
+});

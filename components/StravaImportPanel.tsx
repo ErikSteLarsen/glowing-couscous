@@ -16,6 +16,7 @@ import type { ImportableSession } from '@/lib/activity-import-service';
 import type { ImportedActivityFile } from '@/lib/activity-file-parser';
 import type { StravaConnectionSummary, StravaInboxActivitySummary } from '@/lib/strava-service';
 import { formatDuration } from '@/lib/format-duration';
+import { formatDateTimeInZone } from '@/lib/user-time';
 import { getSportLabel } from '@/lib/sport';
 
 type StravaDetail = ImportedActivityFile & { metadata: Record<string, unknown> };
@@ -26,9 +27,12 @@ const sportOptions = ['RUNNING', 'BIKING', 'SWIMMING', 'STRENGTH', 'STRETCHING',
 export function StravaImportPanel({
   initialConnection,
   plannedSessions,
+  timeZone,
 }: {
   initialConnection: StravaConnectionSummary;
   plannedSessions: ImportableSession[];
+  /** The viewer's zone from the request, so server and browser render the same timestamps. */
+  timeZone: string;
 }) {
   const router = useRouter();
   const [connection, setConnection] = useState(initialConnection);
@@ -243,7 +247,7 @@ export function StravaImportPanel({
                 title={activity.title}
                 titleClassName="group-hover:text-[var(--brand)]"
                 meta={<>
-                  {format(new Date(activity.startedAt), 'EEE\u00A0d\u00A0MMM\u00A0yyyy, HH:mm')}&nbsp;– {getSportLabel(activity.sport)}&nbsp;– {formatDuration(activity.durationSec)}
+                  {formatDateTimeInZone(new Date(activity.startedAt), timeZone)}&nbsp;– {getSportLabel(activity.sport)}&nbsp;– {formatDuration(activity.durationSec)}
                   {activity.distanceMeters !== null ? `\u00A0– ${(activity.distanceMeters / 1000).toFixed(2)}\u00A0km` : ''}
                   {activity.elevationGainMeters !== null ? `\u00A0– ${Math.round(activity.elevationGainMeters)}\u00A0m up` : ''}
                 </>}
@@ -278,7 +282,7 @@ export function StravaImportPanel({
               <div className="min-w-0">
                 <h2 id="strava-activity-details-title" className="break-words text-xl font-semibold text-[var(--text)]">{activeActivity.title}</h2>
                 <p className="mt-1 text-[12px] text-[var(--text-secondary)]">
-                  {format(new Date(activeActivity.startedAt), 'EEE\u00A0d\u00A0MMM\u00A0yyyy, HH:mm')}&nbsp;– {getSportLabel(activeActivity.sport)}&nbsp;– {formatDuration(activeActivity.durationSec)}
+                  {formatDateTimeInZone(new Date(activeActivity.startedAt), timeZone)}&nbsp;– {getSportLabel(activeActivity.sport)}&nbsp;– {formatDuration(activeActivity.durationSec)}
                   {activeActivity.distanceMeters !== null ? `\u00A0– ${(activeActivity.distanceMeters / 1000).toFixed(2)}\u00A0km` : ''}
                   {activeActivity.elevationGainMeters !== null ? `\u00A0– ${Math.round(activeActivity.elevationGainMeters)}\u00A0m up` : ''}
                 </p>
