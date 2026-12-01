@@ -45,6 +45,19 @@ Use `pnpm`.
 For production credential password recovery, set `RESEND_API_KEY`, a verified
 `PASSWORD_RESET_FROM_EMAIL`, and an HTTPS `AUTH_URL` in the server environment.
 See `.env.example`; the Resend account must allow sending from that address.
+Resend needs a domain you own; production has none yet, so Forgot password
+sends no email there. Until then, an admin can set a temporary password:
+
+```bash
+DATABASE_URL="<production pooled or direct URL>" pnpm admin:set-password friend@example.com           # dry run: prints the target
+DATABASE_URL="<production pooled or direct URL>" pnpm admin:set-password friend@example.com --confirm
+```
+
+The script writes a random 16-character password to a new owner-only file
+under the system temp directory and prints only that path. It also bumps
+`sessionVersion` (signing the account out everywhere) and expires any emailed
+reset link. Send the password privately, delete the file, and ask the friend to
+change it in Settings. Google sign-in needs none of this.
 
 For a fresh, disposable development database only, run `pnpm db:seed` after
 the migration to create demo accounts. Seeding deletes existing application
@@ -92,8 +105,9 @@ random 32-byte key encoded as 64 hexadecimal characters and keep it server-only.
    finds) the single app-wide Strava webhook subscription and prints its ID;
    set that as `STRAVA_WEBHOOK_SUBSCRIPTION_ID` in the app environment.
 4. Set `STRAVA_WEBHOOK_WORKER_SECRET` and schedule authenticated
-   `POST /api/strava/webhook-worker` requests (for example every minute), with
-   `Authorization: Bearer <STRAVA_WEBHOOK_WORKER_SECRET>`, to retry queued events
+   `GET` or `POST /api/strava/webhook-worker` requests with
+   `Authorization: Bearer <STRAVA_WEBHOOK_WORKER_SECRET>` (or `CRON_SECRET`, see
+   [Scheduled workers](#scheduled-workers)) to retry queued events
    while users are away. Webhook delivery is acknowledged quickly and event
    work runs asynchronously. Workers claim a two-minute lease and retry failures
    with backoff from 30 seconds to one hour; interrupted work is recoverable.
@@ -166,6 +180,31 @@ Keep a verified database restore point before deploying
 `20261130150000_remove_coach_role`. The second migration converts the stored
 roles and drops coach-only columns and tables. After that migration, use the
 compatible app deployment as the application rollback target.
+
+### Scheduled workers
+
+`vercel.json` schedules both workers with Vercel Cron. Vercel calls each path
+with `GET` and `Authorization: Bearer <CRON_SECRET>` when the project has a
+`CRON_SECRET` variable; both workers accept that secret as well as their own
+(`lib/worker-auth.ts`). Without any of the three secrets the workers refuse
+every request. The Hobby plan runs a cron job at most once a day, at some point
+in the scheduled hour, so production retries queued Strava events and analysis
+jobs daily at 04:00 and 04:30 UTC. Live webhooks and imports still process right
+away. On a Pro plan, change the schedules to every few minutes. Cron runs only
+for production deployments.
+
+### Monitoring and admin
+
+`instrumentation.ts` logs each server error as one JSON line
+(`"event":"server_error"`) without request headers or query strings; read them
+in Vercel → Logs. `ADMIN_EMAILS` (comma-separated) lists accounts that see
+**Admin** in the app menu. `/admin` lists in-app feedback (Send feedback in the
+menu) by status: New, Triaged, Resolved. Feedback is deleted with its account.
+
+Sign-in allows 10 attempts per email and 50 per client address in 15 minutes;
+sign-up allows 10 per client address per hour. Counters live in `AuthRateLimit`
+(hashed keys) and old rows are pruned during use. A correct password clears that
+email's counter.
 
 ## Demo Accounts
 
@@ -243,13 +282,13 @@ or an owned session request. Strava sources remain excluded.
 
 Set ACTIVITY_ANALYSIS_WORKER_SECRET to a dedicated random server secret. Configure
 the hosting scheduler to call POST (GET is also supported) /api/activity-analysis/worker
-with Authorization: Bearer <secret>, for example once per minute. Requests consider
+with Authorization: Bearer <secret> or `CRON_SECRET` (see [Scheduled workers](#scheduled-workers)). Requests consider
 at most two due jobs, each with a bounded model call; the route permits a sixty-second
 runtime. Schedule overlap is safe under leases and global concurrency control.
 Do not put the secret in a URL or client configuration. Monitor queue age and
 failed jobs using ActivityAnalysis; responses count considered jobs, not completed
 analyses. after() on imports/owned pending reads improves latency but is not a
-replacement for the scheduler. The worker is not automatically provisioned here.
+replacement for the scheduler.
 
 The existing WORKOUT_LLM_* / OPENAI provider configuration is reused. Missing keys
 or invalid/provider-failed responses yield a calculated interpretation. No new

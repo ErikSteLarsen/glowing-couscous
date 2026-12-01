@@ -49,7 +49,7 @@ export function AppShell({
   user,
   children,
 }: {
-  user: SessionUser;
+  user: SessionUser & { isAdmin?: boolean };
   children: React.ReactNode;
 }) {
   const pathname = usePathname();

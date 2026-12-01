@@ -6,7 +6,12 @@ import { NextRequest } from 'next/server.js';
 
 process.env.AUTH_SECRET = 'test-auth-session-version-secret';
 process.env.AUTH_URL = 'http://localhost:3100';
-const prisma = { user: { async findFirst() {}, async findUnique() {} } };
+const prisma = {
+  user: { async findFirst() {}, async findUnique() {} },
+  // Sign-in attempt counters (lib/auth-rate-limit.ts); always within the limit here.
+  async $queryRaw() { return [{ count: 1 }]; },
+  async $executeRaw() { return 0; },
+};
 globalThis.prisma = prisma;
 
 const hook = registerHooks({

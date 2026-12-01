@@ -57,9 +57,6 @@ rules, and existing service queries retain ownership and authorization checks.
 - `/athlete/profile`, `/profile` - profile surfaces and compatibility alias
 - `/settings` - Home overview card preferences
 
-Internal visual demos live under `/design/*` and are not part of the primary
-navigation.
-
 ### API areas
 
 - `/api/auth/*` - Auth.js, signup, role setup, and rate-limited password recovery

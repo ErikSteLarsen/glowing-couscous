@@ -13,7 +13,6 @@
     "scripts/*.{js,mjs}",
     "*.{ts,js,mjs}",
     "app/**/*.css",
-    "components/**/*.css",
     "prisma/**/*.prisma"
   ],
   "ignoreExportsUsedInFile": {

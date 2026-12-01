@@ -1,10 +1,14 @@
 import Link from 'next/link';
-import { Settings, UserRound } from 'lucide-react';
+import { Settings, ShieldCheck, UserRound } from 'lucide-react';
+import { FeedbackDialog } from '@/components/FeedbackDialog';
 import { SignOutButton } from '@/components/SignOutButton';
 import { buttonFocusClassName } from '@/components/ui';
 import { isProfileActionActive, profileActions } from '@/lib/app-navigation';
 
 const actionIcons = { Profile: UserRound, Settings } as const;
+const menuRowClassName = `flex min-h-11 items-center gap-3 rounded-lg px-2.5 text-sm transition-colors md:min-h-9 ${buttonFocusClassName}`;
+const activeRowClassName = 'bg-[var(--nav-active)] text-[var(--text)] hover:bg-[var(--selection)]';
+const inactiveRowClassName = 'text-[var(--nav-muted)] hover:bg-[var(--nav-active)] hover:text-[var(--text)]';
 
 function initialsFor(name: string) {
   const parts = name.trim().split(/\s+/).filter(Boolean);
@@ -17,7 +21,7 @@ export function AppProfileMenu({
   pathname,
   onNavigate,
 }: {
-  user: { name: string; email: string };
+  user: { name: string; email: string; isAdmin?: boolean };
   pathname: string;
   onNavigate?: () => void;
 }) {
@@ -46,17 +50,25 @@ export function AppProfileMenu({
               href={action.href}
               onClick={onNavigate}
               aria-current={isActive ? 'page' : undefined}
-              className={`flex min-h-11 items-center gap-3 rounded-lg px-2.5 text-sm transition-colors md:min-h-9 ${buttonFocusClassName} ${
-                isActive
-                  ? 'bg-[var(--nav-active)] text-[var(--text)] hover:bg-[var(--selection)]'
-                  : 'text-[var(--nav-muted)] hover:bg-[var(--nav-active)] hover:text-[var(--text)]'
-              }`}
+              className={`${menuRowClassName} ${isActive ? activeRowClassName : inactiveRowClassName}`}
             >
               <Icon aria-hidden="true" size={16} strokeWidth={1.5} className={`shrink-0 ${isActive ? 'text-[var(--nav-signal)]' : ''}`} />
               <span>{action.label}</span>
             </Link>
           );
         })}
+        {user.isAdmin ? (
+          <Link
+            href="/admin"
+            onClick={onNavigate}
+            aria-current={pathname === '/admin' ? 'page' : undefined}
+            className={`${menuRowClassName} ${pathname === '/admin' ? activeRowClassName : inactiveRowClassName}`}
+          >
+            <ShieldCheck aria-hidden="true" size={16} strokeWidth={1.5} className={`shrink-0 ${pathname === '/admin' ? 'text-[var(--nav-signal)]' : ''}`} />
+            <span>Admin</span>
+          </Link>
+        ) : null}
+        <FeedbackDialog className={`${menuRowClassName} w-full ${inactiveRowClassName}`} />
         <SignOutButton variant="menu" />
       </div>
     </div>

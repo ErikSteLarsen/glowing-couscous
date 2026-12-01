@@ -34,7 +34,7 @@ export default auth((req) => {
   }
 
   if (!user || !hasValidUser) {
-    if (pathname.startsWith('/athlete') || pathname === '/setup') {
+    if (pathname.startsWith('/athlete') || pathname === '/setup' || pathname === '/admin') {
       return NextResponse.redirect(new URL(loginPathFor(pathname + req.nextUrl.search), req.url));
     }
     return NextResponse.next();

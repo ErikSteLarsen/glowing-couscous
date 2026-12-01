@@ -163,7 +163,6 @@ Physical iOS Safari and Android Chrome checks include portrait/landscape,
 safe areas/browser chrome, keyboard/autofill/file picking, one-handed reach,
 Live sleep/lock/resume, VoiceOver/TalkBack, and maximum supported imports on a
 representative lower-memory phone. Desktop emulation does not close those gates.
-Developer `/design/*` comparisons are outside MVP acceptance unless promoted.
 
 ## Imported workout analysis acceptance
 

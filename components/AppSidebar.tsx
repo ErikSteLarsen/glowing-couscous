@@ -42,7 +42,7 @@ function navIconFor(label: string) {
 }
 
 export function AppSidebar(props: {
-  user: { name: string; email: string };
+  user: { name: string; email: string; isAdmin?: boolean };
   pathname: string;
   mobileOpen: boolean;
   isMobileViewport: boolean;

@@ -44,48 +44,6 @@ test('project architecture skill files exist', async () => {
   assert.match(referenceSource, /# Project Architecture Reference/);
 });
 
-test('workout flow previews share one public interactive surface', async () => {
-  const [componentSource, flowlineSource, workbenchSource, trailSource] = await Promise.all([
-    read('components/design/WorkoutFlowPreviews.tsx'),
-    read('app/design/workout-flow/flowline/page.tsx'),
-    read('app/design/workout-flow/workbench/page.tsx'),
-    read('app/design/workout-flow/trail/page.tsx'),
-  ]);
-
-  for (const routeSource of [flowlineSource, workbenchSource, trailSource]) {
-    assert.match(routeSource, /WorkoutFlowPreviews/);
-    assert.match(routeSource, /direction=/);
-  }
-  assert.match(componentSource, /DndContext/);
-  assert.match(componentSource, /suppressPresetClick/);
-  assert.match(componentSource, /onPaletteAdd/);
-  assert.match(componentSource, /aria-pressed/);
-  assert.match(componentSource, /trailIntention/);
-});
-
-test('workbench previews preserve the library and inspector while varying the center surface', async () => {
-  const [componentSource, terrainSource, ribbonSource, stagingSource] = await Promise.all([
-    read('components/design/WorkoutFlowPreviews.tsx'),
-    read('app/design/workout-flow/workbench/terrain/page.tsx'),
-    read('app/design/workout-flow/workbench/ribbon/page.tsx'),
-    read('app/design/workout-flow/workbench/staging/page.tsx'),
-  ]);
-
-  assert.match(terrainSource, /workbenchVariant="terrain"/);
-  assert.match(ribbonSource, /workbenchVariant="ribbon"/);
-  assert.match(stagingSource, /workbenchVariant="staging"/);
-  assert.match(componentSource, /function WorkbenchPalette/);
-  assert.match(componentSource, /function Inspector/);
-  assert.match(componentSource, /function TerrainWorkbench/);
-  assert.match(componentSource, /function RibbonWorkbench/);
-  assert.match(componentSource, /function StagingWorkbench/);
-  assert.match(componentSource, /function SelectionTray/);
-  assert.match(componentSource, /function StagingShelf/);
-  assert.match(componentSource, /--terrain-height/);
-  assert.match(componentSource, /onToggleSelect/);
-  assert.match(componentSource, /onCommitStaged/);
-});
-
 test('athlete home uses the overhaul composition with explicit session actions', async () => {
   const athleteRouteSource = await read('app/(app)/athlete/page.tsx');
   const sessionRowSource = await read('components/tempobuilder/SessionRow.tsx');

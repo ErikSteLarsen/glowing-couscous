@@ -165,9 +165,7 @@ cyan trace for what is active. It should feel precise and calm to open every day
 not like a motivational game board.
 
 The authenticated product is the visual authority. `app/globals.css` is the token
-implementation. The `/design/*` routes are alternate previews with sample content
-and their own scoped CSS in `app/design/previews.css`; they are not production
-tokens, layouts, or references.
+implementation.
 
 **Key Characteristics:**
 
@@ -585,7 +583,6 @@ Put a non-breaking space before the separator dash when it must not start a line
 
 - **Don't** reintroduce a light theme, paper textures, indigo ink, or uppercase
   tracked labels.
-- **Don't** copy the look of `/design/*` previews into production.
 - **Don't** turn every region into a floating card; prefer rules and spacing.
 - **Don't** color neutral metrics, or use green and amber without meaning.
 - **Don't** add gradients, decorative shadows, oversized hero metrics, charting

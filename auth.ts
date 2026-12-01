@@ -8,6 +8,7 @@ import { isAppRole, normalizeStoredRole, parseApplicationUserId } from '@/lib/au
 import { loadValidSessionIdentity } from '@/lib/auth-session-identity';
 import { authConfig } from '@/auth.config';
 import { isPlausibleEmailAddress, normalizeEmailAddress } from '@/lib/email-address';
+import { secureGoogleLinkedAccount } from '@/lib/google-account-link';
 import { authRateLimiter, authRateLimits, clientAddressOf } from '@/lib/auth-rate-limit';
 
 const googleClientId = process.env.AUTH_GOOGLE_ID ?? process.env.GOOGLE_CLIENT_ID;
@@ -19,7 +20,8 @@ const googleProvider =
         clientSecret: googleClientSecret,
         checks: ['pkce', 'state'],
         // Google proves ownership of the address; the signIn callback refuses
-        // unverified ones, so a Google login may join an existing account.
+        // unverified ones, and the linkAccount event drops any password the
+        // owner never verified, so a Google login may join an existing account.
         allowDangerousEmailAccountLinking: true,
       })
     : null;
@@ -53,6 +55,12 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       },
     }),
   ],
+  events: {
+    async linkAccount({ user, account }) {
+      const userId = parseApplicationUserId(user.id);
+      if (account.provider === 'google' && userId !== null) await secureGoogleLinkedAccount(prisma, userId);
+    },
+  },
   callbacks: {
     signIn({ account, profile }) {
       if (account?.provider === 'google') return profile?.email_verified === true;
