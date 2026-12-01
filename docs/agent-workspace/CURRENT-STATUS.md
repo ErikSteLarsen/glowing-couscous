@@ -32,8 +32,13 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
   email sign-up refused, filter clear). An independent Sol review found four
   blockers (admin email squatting, email-based Google linking, non-atomic
   link cleanup, share tokens in error logs); all are fixed or designed out.
-  Open: live Google linking from Profile and desktop sign-in by a real user,
-  live cron runs, the 0–0% pace hint in the builder, password reset email.
+  Connect Google first failed live: Auth.js looked up the session's string
+  `sub` on the integer User.id; `auth.ts` now wraps `getUser`, covered by an
+  end-to-end callback test (`tests/auth-google-link.test.mjs`). Erik then
+  linked Google and signed in with it on production. Sign-in limits were
+  raised to 30 per client and email per 15 minutes after a lockout.
+  Open: desktop-app Google sign-in by a real user, the first live cron runs,
+  the 0–0% pace hint in the builder, password reset email (needs a domain).
 - Staged coach rollout (2026-12-01). Vercel deployed the compatible app at
   `e9ce797` before Neon removed the old schema at `b500fdb`. The removal
   preserved all 6 accounts, 25 athlete sessions, and 6 activities. Both
