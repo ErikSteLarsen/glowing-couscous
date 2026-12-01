@@ -1,5 +1,6 @@
 import NextAuth from 'next-auth';
 import { PrismaAdapter } from '@auth/prisma-adapter';
+import type { Adapter, AdapterUser } from 'next-auth/adapters';
 import Google from 'next-auth/providers/google';
 import Credentials from 'next-auth/providers/credentials';
 import bcrypt from 'bcryptjs';
@@ -17,9 +18,21 @@ const googleProvider =
     ? Google({ clientId: googleClientId, clientSecret: googleClientSecret, checks: ['pkce', 'state'] })
     : null;
 
+const prismaAdapter = PrismaAdapter(prisma);
+// Auth.js passes user IDs as strings (the session's `sub`), but User.id is an integer.
+// Without this, a signed-in Google link (Profile → Connect Google) can't find the
+// current user and falls back to the signed-out path.
+const adapter: Adapter = {
+  ...prismaAdapter,
+  async getUser(id) {
+    const userId = parseApplicationUserId(id);
+    return userId === null ? null : (await prisma.user.findUnique({ where: { id: userId } })) as AdapterUser | null;
+  },
+};
+
 export const { handlers, auth, signIn, signOut } = NextAuth({
   ...authConfig,
-  adapter: PrismaAdapter(prisma),
+  adapter,
   providers: [
     ...(googleProvider ? [googleProvider] : []),
     Credentials({
