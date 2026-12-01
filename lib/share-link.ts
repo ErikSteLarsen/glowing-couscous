@@ -11,7 +11,8 @@ import { normalizeWorkoutTarget } from './workout-targets.ts';
 export const SHARED_WORKOUT_SNAPSHOT_VERSION = 1 as const;
 const SHARE_TOKEN_PATTERN = /^[A-Za-z0-9_-]{43,128}$/;
 
-export type ShareLinkAction = 'planner';
+/** Where sign-in returns on a share link: `planner` to Add to Calendar, `edit` to the editor for your own copy. */
+export type ShareLinkAction = 'planner' | 'edit';
 
 export type SharedWorkoutBlock = {
   kind: 'warmup' | 'work' | 'recovery' | 'cooldown' | 'pause';
@@ -46,7 +47,11 @@ export type SharedWorkoutSource = {
 };
 
 function isShareAction(input: unknown): input is ShareLinkAction {
-  return input === 'planner';
+  return input === 'planner' || input === 'edit';
+}
+
+export function parseShareAction(input: unknown): ShareLinkAction | null {
+  return isShareAction(input) ? input : null;
 }
 
 export function isShareToken(input: unknown): input is string {

@@ -61,3 +61,17 @@ test('heart-rate presets use Olympiatoppen HRmax zones and preserve explicit thr
   assert.notEqual(formatResolvedWorkoutTarget(threshold, profile, 'RUNNING'), formatResolvedWorkoutTarget(threshold, profile, 'BIKING'));
   assert.equal(formatResolvedWorkoutTarget(maxHr, profile, 'RUNNING'), '141-159\u00A0bpm');
 });
+
+test('choosing a fixed target without a profile keeps watts, bpm and pace and suggests a starting value', () => {
+  for (const [sport, metric] of [['BIKING', 'power'], ['BIKING', 'hr'], ['RUNNING', 'hr'], ['RUNNING', 'pace'], ['SWIMMING', 'pace']] as const) {
+    for (const source of [null, emptyProfile]) {
+      const target = presetTarget(sport, 3, source, metric, 'absolute', null);
+      assert.equal(target.metric, metric, `${sport} ${metric}`);
+      assert.equal(target.mode, 'absolute', `${sport} ${metric}`);
+      assert.equal(target.reference, null, `${sport} ${metric}`);
+      assert.ok(target.low > 0 && target.low <= target.high, `${sport} ${metric} ${target.low}-${target.high}`);
+    }
+  }
+  assert.deepEqual(presetTarget('BIKING', 3, null, 'power', 'absolute', null), { metric: 'power', mode: 'absolute', reference: null, low: 165, high: 165 });
+  assert.equal(presetTarget('BIKING', 3, profile, 'power', 'absolute', null).low, Math.round(250 * 0.825));
+});

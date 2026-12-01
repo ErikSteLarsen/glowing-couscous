@@ -123,6 +123,7 @@ export function WorkoutBuilder({
   titleLabel = 'Workout name',
   summaryLabel = 'Workout summary',
   headerActions = null,
+  onInputErrorChange,
 }: {
   draft: SessionEditorDraft;
   onChange: (draft: SessionEditorDraft) => void;
@@ -133,6 +134,8 @@ export function WorkoutBuilder({
   summaryLabel?: string;
   /** Status and page actions from the host, shown at the end of the title row. */
   headerActions?: ReactNode;
+  /** A field holding text that isn't saved into the draft yet (an unreadable duration); hosts refuse to save while it is set. */
+  onInputErrorChange?: (error: string | null) => void;
 }) {
   const uid = useId();
   const editorId = `${uid}-step-editor`;
@@ -329,6 +332,7 @@ export function WorkoutBuilder({
   const editor = selectedBlock ? (
     <StepEditor
       key={selectedBlock.clientId}
+      onInputErrorChange={onInputErrorChange}
       id={editorId}
       block={selectedBlock}
       sport={sport}
@@ -744,8 +748,9 @@ function ZoneSummary({ id, blocks }: { id: string; blocks: SessionEditorBlock[] 
   );
 }
 
-function StepEditor({ id, block, sport, profile, set, moreOpen, onMoreOpenChange, onPatch }: {
+function StepEditor({ id, block, sport, profile, set, moreOpen, onMoreOpenChange, onPatch, onInputErrorChange }: {
   id: string;
+  onInputErrorChange?: (error: string | null) => void;
   block: SessionEditorBlock;
   sport: string;
   profile: PerformanceProfile | null;
@@ -765,7 +770,7 @@ function StepEditor({ id, block, sport, profile, set, moreOpen, onMoreOpenChange
         <h3 className="text-sm font-semibold text-[var(--text)]">{stepName(block)}</h3>
         {set ? <span className="text-xs text-[var(--text-secondary)]">Applies to all {set.repeats} repeats</span> : null}
       </div>
-      <DurationField id={`${uid}-duration`} value={block.durationSec} onChange={(durationSec) => onPatch({ durationSec })} />
+      <DurationField id={`${uid}-duration`} value={block.durationSec} onChange={(durationSec) => onPatch({ durationSec })} onInputErrorChange={onInputErrorChange} />
       {pause ? null : (
         <fieldset className="min-w-0">
           <legend className={formLabelClassName}>Intensity</legend>
@@ -816,9 +821,30 @@ function StepEditor({ id, block, sport, profile, set, moreOpen, onMoreOpenChange
   );
 }
 
-function DurationField({ id, value, onChange }: { id: string; value: number; onChange: (seconds: number) => void }) {
+const DURATION_ERROR = 'Use minutes or a time, e.g. 10, 90s or 1:30.';
+
+/** Commits only a complete, readable entry (on Enter or leaving the field); unreadable text stays with its error so a typed prefix is never saved. */
+function DurationField({ id, value, onChange, onInputErrorChange }: { id: string; value: number; onChange: (seconds: number) => void; onInputErrorChange?: (error: string | null) => void }) {
   const [text, setText] = useState<string | null>(null);
   const invalid = text !== null && parseDuration(text) === null;
+  const reportError = useRef(onInputErrorChange);
+  useEffect(() => { reportError.current = onInputErrorChange; });
+  // The step editor unmounts when another step is selected; the unread text goes with it.
+  useEffect(() => () => reportError.current?.(null), []);
+
+  function update(next: string) {
+    setText(next);
+    onInputErrorChange?.(parseDuration(next) === null ? `Fix the duration: ${DURATION_ERROR}` : null);
+  }
+
+  function commit() {
+    if (text === null) return;
+    const seconds = parseDuration(text);
+    if (seconds === null) return;
+    if (seconds !== value) onChange(seconds);
+    setText(null);
+  }
+
   return (
     <div>
       <label htmlFor={id} className={formLabelClassName}>Duration</label>
@@ -830,23 +856,25 @@ function DurationField({ id, value, onChange }: { id: string; value: number; onC
         value={text ?? formatDurationExact(value)}
         aria-invalid={invalid}
         aria-describedby={`${id}-hint`}
-        onFocus={(event) => { setText(formatDurationExact(value)); event.currentTarget.select(); }}
-        onBlur={() => setText(null)}
-        onChange={(event) => {
-          setText(event.target.value);
-          const seconds = parseDuration(event.target.value);
-          if (seconds) onChange(seconds);
-        }}
+        onFocus={(event) => { if (text === null) setText(formatDurationExact(value)); event.currentTarget.select(); }}
+        onBlur={commit}
+        onChange={(event) => update(event.target.value)}
         onKeyDown={(event) => {
+          if (event.key === 'Enter') {
+            event.preventDefault();
+            commit();
+            return;
+          }
           if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
           event.preventDefault();
-          const next = nudgeDuration(value, event.key === 'ArrowUp' ? 1 : -1, event.shiftKey);
+          const current = text === null ? value : parseDuration(text) ?? value;
+          const next = nudgeDuration(current, event.key === 'ArrowUp' ? 1 : -1, event.shiftKey);
           onChange(next);
-          setText(formatDurationExact(next));
+          update(formatDurationExact(next));
         }}
       />
       <p id={`${id}-hint`} className={`mt-1 text-xs ${invalid ? 'text-[var(--status-danger)]' : 'text-[var(--text-muted)]'}`}>
-        {invalid ? 'Use minutes or a time, e.g. 10, 90s or 1:30.' : 'e.g. 10, 90s or 1:30. Arrow keys adjust.'}
+        {invalid ? DURATION_ERROR : 'e.g. 10, 90s or 1:30. Press Enter or leave the field to apply. Arrow keys adjust.'}
       </p>
     </div>
   );
@@ -885,14 +913,14 @@ function TargetFields({ sport, block, profile, onPatch }: { sport: string; block
           <div className="grid grid-cols-2 gap-2">
             <label className="block">
               <span className={formLabelClassName}>Low{unit ? ` (${unit})` : ''}</span>
-              <DraftNumberInput min={0} step={0.01} value={target.low} describedBy={error ? `${uid}-error` : undefined} onCommit={(low) => onPatch({ target: { ...target, low } })} />
+              <DraftNumberInput min={0} step={0.01} value={target.low} invalid={Boolean(error)} describedBy={error ? `${uid}-error` : undefined} onCommit={(low) => onPatch({ target: { ...target, low } })} />
             </label>
             <label className="block">
               <span className={formLabelClassName}>High{unit ? ` (${unit})` : ''}</span>
-              <DraftNumberInput min={0} step={0.01} value={target.high} describedBy={error ? `${uid}-error` : undefined} onCommit={(high) => onPatch({ target: { ...target, high } })} />
+              <DraftNumberInput min={0} step={0.01} value={target.high} invalid={Boolean(error)} describedBy={error ? `${uid}-error` : undefined} onCommit={(high) => onPatch({ target: { ...target, high } })} />
             </label>
           </div>
-          {error ? <p id={`${uid}-error`} className="text-xs text-[var(--status-danger)]">{error}</p> : null}
+          {error ? <p id={`${uid}-error`} role="alert" className="text-xs text-[var(--status-danger)]">{error}</p> : null}
           {ramp ? <p className="text-xs text-[var(--text-secondary)]">{block.kind === 'warmup' ? 'Ramps up from low to high.' : 'Ramps down from high to low.'}</p> : null}
         </>
       ) : null}
@@ -901,7 +929,7 @@ function TargetFields({ sport, block, profile, onPatch }: { sport: string; block
 }
 
 /** A number field that keeps what is typed and commits only valid values, so clearing it never writes 0. */
-function DraftNumberInput({ value, min, step, integer = false, describedBy, onCommit }: { value: number; min: number; step: number; integer?: boolean; describedBy?: string; onCommit: (value: number) => void }) {
+function DraftNumberInput({ value, min, step, integer = false, invalid = false, describedBy, onCommit }: { value: number; min: number; step: number; integer?: boolean; invalid?: boolean; describedBy?: string; onCommit: (value: number) => void }) {
   const [text, setText] = useState<string | null>(null);
   return (
     <input
@@ -910,6 +938,7 @@ function DraftNumberInput({ value, min, step, integer = false, describedBy, onCo
       min={min}
       step={step}
       value={text ?? String(value)}
+      aria-invalid={invalid || undefined}
       aria-describedby={describedBy}
       onFocus={() => setText(String(value))}
       onBlur={() => setText(null)}

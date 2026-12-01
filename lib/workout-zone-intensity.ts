@@ -13,6 +13,9 @@ export const ZONE_BANDS: Record<WorkoutTargetMetric, Record<TempoZone, ZoneBand>
   rpe: { 1: { low: 1, high: 3 }, 2: { low: 3, high: 4 }, 3: { low: 4, high: 6 }, 4: { low: 6, high: 8 }, 5: { low: 8, high: 10 } },
 };
 
+/** Starting values for a fixed target when the Profile has nothing to base it on; the rider edits them. */
+const SUGGESTED_REFERENCE = { ftpWatts: 200, heartRateMaxBpm: 190, thresholdPaceSecPerKm: 300, cssSecPer100m: 120 } as const;
+
 function defaultTargetMetric(sport: string): WorkoutTargetMetric {
   return sport === 'BIKING' ? 'power' : sport === 'RUNNING' || sport === 'SWIMMING' ? 'pace' : 'rpe';
 }
@@ -63,13 +66,24 @@ export function presetTarget(sport: string, zone: TempoZone, profile: Performanc
       return { metric, mode: 'absolute', reference: null, low: paceZone.fastestSecPerKm, high: paceZone.slowestSecPerKm };
     }
   }
-  const value = referenceValue(sport, metric, profile, reference);
+  const profileValue = referenceValue(sport, metric, profile, reference);
+  if (metric === 'hr' && mode === 'absolute' && !profileValue) {
+    const hrZone = calculateOlympiatoppenHeartRateZones(SUGGESTED_REFERENCE.heartRateMaxBpm)?.[zone];
+    if (hrZone) return { metric, mode, reference: null, low: hrZone.low, high: hrZone.high };
+  }
+  const value = profileValue ?? (mode === 'absolute' ? suggestedReferenceValue(sport, metric) : null);
   if (value && mode !== 'relative') {
     const absolute = metric === 'pace' ? Math.round(value / (center / 100)) : Math.round(value * center / 100);
     return { metric, mode: 'absolute', reference: null, low: absolute, high: absolute };
   }
   const targetReference = reference ?? (metric === 'power' ? 'ftp' : metric === 'hr' ? 'threshold-hr' : sport === 'SWIMMING' ? 'css' : 'threshold-pace');
   return { metric, mode: 'relative', reference: targetReference, low: center, high: center };
+}
+
+function suggestedReferenceValue(sport: string, metric: WorkoutTargetMetric): number | null {
+  if (metric === 'power') return SUGGESTED_REFERENCE.ftpWatts;
+  if (metric === 'pace') return sport === 'SWIMMING' ? SUGGESTED_REFERENCE.cssSecPer100m : SUGGESTED_REFERENCE.thresholdPaceSecPerKm;
+  return null;
 }
 
 function targetEffortPercent(target: WorkoutTarget, sport: string, profile: PerformanceProfile | null): number | null {

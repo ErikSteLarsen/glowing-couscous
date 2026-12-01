@@ -123,6 +123,7 @@ export function WorkoutLibraryClient({
   const [isDirty, setIsDirty] = useState(false);
   const [pendingDraftAction, setPendingDraftAction] = useState<PendingDraftAction | null>(null);
   const [message, setMessage] = useState('');
+  const [builderInputError, setBuilderInputError] = useState<string | null>(null);
   // The workout just saved for the first time; its message offers Add to Calendar.
   const [newlySaved, setNewlySaved] = useState<{ id: number; message: string } | null>(null);
   const [messageTone, setMessageTone] = useState<'success' | 'danger'>('success');
@@ -270,7 +271,7 @@ export function WorkoutLibraryClient({
       setMessage('Add at least one training block before saving. Pauses don’t count.');
       return;
     }
-    const validationError = validateSessionEditorDraft(draft);
+    const validationError = builderInputError ?? validateSessionEditorDraft(draft);
     if (validationError) {
       setMessageTone('danger');
       setMessage(validationError);
@@ -550,6 +551,7 @@ export function WorkoutLibraryClient({
             setIsDirty(true);
           }}
           summaryLabel="Notes (optional)"
+          onInputErrorChange={setBuilderInputError}
           summaryPlaceholder="What is this workout for?"
           performanceProfile={performanceProfile}
           headerActions={<>

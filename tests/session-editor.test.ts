@@ -244,7 +244,7 @@ test('session editor validates duration, repetitions, targets, schedule, and RPE
       ...draft,
       blocks: [{ ...draft.blocks[0], target: { metric: 'power', mode: 'absolute', reference: null, low: 280, high: 260 } }],
     }),
-    'The low target can’t be higher than the high target.',
+    'Low can’t be higher than High.',
   );
   assert.equal(
     validateSessionEditorDraft({
@@ -362,4 +362,27 @@ test('session editor difference identity includes outcome fields, blocks, and sc
     ),
     true,
   );
+});
+
+test('an inverted target range stays as typed and blocks saving instead of clearing the target', () => {
+  const draft = updateSessionEditorBlock(
+    addSessionEditorBlock(updateSessionEditorFields(createEmptySessionEditorDraft(), { title: 'Range', sport: 'BIKING' }), {
+      target: { metric: 'power', mode: 'relative', reference: 'ftp', low: 50, high: 70 },
+    }),
+    0,
+    { target: { metric: 'power', mode: 'relative', reference: 'ftp', low: 85, high: 70 } },
+  );
+  assert.deepEqual(draft.blocks[0].target, { metric: 'power', mode: 'relative', reference: 'ftp', low: 85, high: 70 });
+  assert.equal(validateSessionEditorDraft(draft), 'Low can’t be higher than High.');
+
+  for (const target of [
+    { metric: 'power', mode: 'absolute', reference: null, low: 300, high: 250 },
+    { metric: 'hr', mode: 'absolute', reference: null, low: 160, high: 150 },
+    { metric: 'pace', mode: 'absolute', reference: null, low: 320, high: 300 },
+    { metric: 'hr', mode: 'relative', reference: 'threshold-hr', low: 95, high: 90 },
+  ] as const) {
+    const next = updateSessionEditorBlock(draft, 0, { target });
+    assert.deepEqual(next.blocks[0].target, target);
+    assert.equal(validateSessionEditorDraft(next), 'Low can’t be higher than High.');
+  }
 });
