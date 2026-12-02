@@ -8,7 +8,7 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
 
 ## Latest change
 
-- Scope cleanup (2026-12-02, branch `t3/scope-cleanup-analysis`, uncommitted).
+- Scope cleanup (2026-12-02, branch `t3/scope-cleanup-analysis`).
   Removed: the coach role and all coach residue; the account role system and
   the `/setup` step (Google sign-ups go straight to Home); AI workout
   generation (the deterministic guided creator remains at
@@ -21,13 +21,17 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
   Checks: `npx tsc --noEmit` clean, `pnpm lint` clean, `pnpm check:deadcode`
   clean, `pnpm test` 664 tests (619 pass, 45 DB-only skipped), `pnpm test:db`
   705 pass against the disposable local database (which still had the old
-  columns). `pnpm build`: result to be added by the orchestrator.
+  columns; 706 after review fixes). `pnpm build` passed with no pending
+  migrations, and an HTTP check on the built app confirmed a role-less account
+  signs in to Home, Calendar and Workouts, `/setup` is 404 and `/athlete/ride`
+  redirects to Home. A review restored the guided creator's six-minute cap on
+  hard efforts for sparse or recently hard history (now tested).
   Open:
-  - A follow-up migration drops the now-unused `User.role`,
-    `RetainedSessionAuthor`, `ActivityAnalysis`, `AiProviderHealth`,
-    `Template.sport`, `Block.templateId`, `ShareLink.templateId` and
-    `StravaInboxActivity.notifiedAt`. It must deploy only after this release
-    is live.
+  - The follow-up branch `t3/scope-cleanup-drop-schema` drops the now-unused
+    `User.role`, `RetainedSessionAuthor`, `ActivityAnalysis`,
+    `AiProviderHealth`, `Template.sport`, `Block.templateId`,
+    `ShareLink.templateId` and `StravaInboxActivity.notifiedAt`. Deploy it
+    only after this release is live and at least 15 minutes old (Undo window).
   - Browser acceptance of Google sign-up without `/setup` and of Calendar
     placement after the route rename has not been run.
 

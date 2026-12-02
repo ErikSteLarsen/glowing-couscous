@@ -239,7 +239,8 @@ use elapsed time.
 
 `Template.routineJson` holds a versioned weekly pattern of weekday entries and
 server-captured snapshots of saved or public workouts. Personal authoring uses this required
-field. The unused legacy `Template.cadence` column remains in the schema.
+field. `Template.cadence` sets the default placement length (four weeks for a
+monthly plan, one otherwise).
 Session.templateId retains
 training plan lineage with on-delete SET NULL, preserving independent calendar copies.
 Personal training plan POST/PATCH uses `template-service.saveForOwner`. Each
