@@ -1,7 +1,7 @@
 import { timingSafeEqual } from 'node:crypto';
 import { cookies } from 'next/headers';
 import { NextRequest, NextResponse } from 'next/server';
-import { getCurrentUser, hasAppRole } from '@/lib/auth-session';
+import { getCurrentUser } from '@/lib/auth-session';
 import { stravaService, StravaConnectionConflictError } from '@/lib/strava-service';
 import { safeStravaReturnPath } from '@/lib/strava-post';
 import { desktopOAuthReturn, restoreDesktopCallback } from '@/lib/desktop-oauth';
@@ -46,7 +46,7 @@ export async function GET(request: NextRequest) {
   const returnTo = safeStravaReturnPath(cookieStore.get(RETURN_COOKIE)?.value);
   const user = await getCurrentUser();
   const responseState = `${state.split('.')[0] ?? ''}.${user?.id ?? ''}`;
-  if (!user || !hasAppRole(user) || !cookieState || !matchesState(state, cookieState) || !matchesState(state, responseState)) {
+  if (!user || !cookieState || !matchesState(state, cookieState) || !matchesState(state, responseState)) {
     return redirectToImport(request, 'error:state');
   }
   if (url.searchParams.get('error') === 'access_denied') return redirectToImport(request, 'cancelled', returnTo);

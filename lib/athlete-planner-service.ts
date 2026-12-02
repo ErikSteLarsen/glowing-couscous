@@ -7,7 +7,7 @@ import { catalogLineageOf, type CatalogLineage } from './catalog-lineage.ts';
 import { catalogWorkoutToSourceEntry } from './workout-catalog/session.ts';
 import { getBuiltInPlan } from './plan-catalog/index.ts';
 import { selectPlanWorkouts } from './plan-catalog/selection.ts';
-import { isAssignmentDate, MAX_PLACEMENTS_PER_REQUEST, validateWeekRange } from './template-period.ts';
+import { isPlacementDate, MAX_PLACEMENTS_PER_REQUEST, validateWeekRange } from './template-period.ts';
 import { endOfWeek, format, isValid, parseISO, startOfWeek } from 'date-fns';
 
 import { prisma } from './prisma.ts';
@@ -39,7 +39,7 @@ type SessionSaveTransaction = Pick<Prisma.TransactionClient, 'plan' | 'session' 
 
 export function createAthletePlannerService({ db = prisma }: AthletePlannerDeps = {}) {
   return {
-    async assignSource(athleteId: number, input: unknown) {
+    async placeSource(athleteId: number, input: unknown) {
       const record = asRecord(input);
       const sourceKind = record.sourceKind;
       const builtIn = sourceKind === 'built-in-plan';
@@ -58,7 +58,7 @@ export function createAthletePlannerService({ db = prisma }: AthletePlannerDeps 
       const requestKey = typeof record.requestKey === 'string' && record.requestKey.trim().length > 0 && record.requestKey.length <= 128
         ? record.requestKey.trim()
         : null;
-      if (!Array.isArray(record.dates) || record.dates.some((date) => !isAssignmentDate(date))) {
+      if (!Array.isArray(record.dates) || record.dates.some((date) => !isPlacementDate(date))) {
         return { ok: false as const, error: 'Choose valid calendar dates.', status: 400 };
       }
       const requestedDates = uniqueDates(record.dates);
@@ -376,13 +376,12 @@ export function createAthletePlannerService({ db = prisma }: AthletePlannerDeps 
             FOR UPDATE
           `;
           if (!locked) return { ok: false as const, error: 'Workout not found.', status: 404 };
-          const { activity, athleteId: _owner, updatedAt: _updatedAt, blocks, retainedAuthors, ...session } =
+          const { activity, athleteId: _owner, updatedAt: _updatedAt, blocks, ...session } =
             await tx.session.findUniqueOrThrow({
               where: { id: locked.id },
               include: {
                 activity: { select: { id: true } },
                 blocks: { orderBy: { sortOrder: 'asc' } },
-                retainedAuthors: { select: { userId: true } },
               },
             });
           if (!session.date) return { ok: false as const, error: 'Only planned workouts can be removed.', status: 409 };
@@ -393,8 +392,7 @@ export function createAthletePlannerService({ db = prisma }: AthletePlannerDeps 
           const snapshot: z.infer<typeof removedSessionSchema> = {
             ...session,
             date: session.date,
-            blocks: blocks.map(({ sessionId: _session, templateId: _template, ...block }) => block),
-            retainedAuthors: retainedAuthors.map((author) => author.userId),
+            blocks: blocks.map(({ sessionId: _session, ...block }) => block),
           };
           const undoToken = randomBytes(32).toString('base64url');
           const removal = {
@@ -427,12 +425,9 @@ export function createAthletePlannerService({ db = prisma }: AthletePlannerDeps 
             where: { tokenHash: hashUndoToken(undoToken), athleteId, expiresAt: { gt: new Date() } },
             select: { snapshotJson: true },
           });
-          const { blocks, retainedAuthors, planId, templateId, ...session } = removedSessionSchema.parse(JSON.parse(removal.snapshotJson));
+          const { blocks, planId, templateId, ...session } = removedSessionSchema.parse(JSON.parse(removal.snapshotJson));
           const plan = planId === null ? null : await tx.plan.findFirst({ where: { id: planId, athleteId }, select: { id: true } });
           const template = templateId === null ? null : await tx.template.findFirst({ where: { id: templateId, ownerId: athleteId }, select: { id: true } });
-          const authors = retainedAuthors.length
-            ? await tx.user.findMany({ where: { id: { in: retainedAuthors } }, select: { id: true } })
-            : [];
           await tx.session.create({
             data: {
               ...session,
@@ -440,7 +435,6 @@ export function createAthletePlannerService({ db = prisma }: AthletePlannerDeps 
               planId: plan?.id ?? (await findOrCreatePlan(tx, athleteId, format(session.date, 'yyyy-MM-dd'))).id,
               templateId: template?.id ?? null,
               blocks: { create: blocks },
-              retainedAuthors: { create: authors.map((author) => ({ userId: author.id })) },
             },
           });
           return { ok: true as const, sessionId: session.id, date: format(session.date, 'yyyy-MM-dd') };
@@ -475,7 +469,14 @@ const removedBlockSchema = z.object({
   sortOrder: z.number().int(),
 });
 
-const removedSessionSchema = z.object({
+// Removals saved before the baseline rename use the old key. Undo tokens expire
+// after 15 minutes, so this alias can go once that window has passed.
+function withRenamedBaseline(value: unknown): unknown {
+  if (!value || typeof value !== 'object' || !('coachBaselineJson' in value) || 'plannedBaselineJson' in value) return value;
+  return { ...value, plannedBaselineJson: value.coachBaselineJson };
+}
+
+const removedSessionSchema = z.preprocess(withRenamedBaseline, z.object({
   id: z.number().int().positive(),
   planId: z.number().int().nullable(),
   templateId: z.number().int().nullable(),
@@ -485,7 +486,7 @@ const removedSessionSchema = z.object({
   title: z.string(),
   summary: z.string().nullable(),
   athleteNotes: z.string().nullable(),
-  coachBaselineJson: z.string().nullable(),
+  plannedBaselineJson: z.string().nullable(),
   rpe: z.number().int().nullable(),
   sportMetricsJson: z.string().nullable(),
   status: z.string(),
@@ -496,8 +497,7 @@ const removedSessionSchema = z.object({
   adjusted: z.boolean(),
   createdAt: z.coerce.date(),
   blocks: z.array(removedBlockSchema),
-  retainedAuthors: z.array(z.number().int().positive()),
-});
+}));
 
 function hashUndoToken(token: string) {
   return createHash('sha256').update(token).digest('hex');

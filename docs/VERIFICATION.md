@@ -53,8 +53,7 @@ and session-version revocation. Never point it at a real account database.
 `tests/postgres-deletion.acceptance.ts` uses the same disposable-only guard.
 Run explicitly with `node --experimental-strip-types --test
 tests/postgres-deletion.acceptance.ts`. It verifies credential/provider/webhook
-erasure, anonymized share preservation, redaction of retained coach assignments,
-unshare ownership,
+erasure, anonymized share preservation, unshare ownership,
 durable attempt throttling, stale sessions, Google proof expiry, provider outage,
 transaction rollback and simultaneous deletion. Live Google/Strava callbacks
 require separate acceptance; do not delete a real account to verify this flow.
@@ -99,7 +98,7 @@ workout.
 ## Personal MVP journey
 
 1. Sign up without seed data. Verify login/logout, refresh, validation,
-   network recovery and role setup where applicable.
+   and network recovery. A new account lands on Home with no setup step.
 2. Create/save/reopen a workout. A 300-second block repeated four times shows
    1,200 seconds. Exercise add, reorder, duplicate, remove, targets, pauses,
    undo/redo, failure draft retention and explicit save feedback.
@@ -111,14 +110,9 @@ workout.
    retired public template paths. Verify snapshots after source deletion,
    owner isolation, relative targets, replay and rollback with
    `tests/postgres-template-routines.acceptance.ts` on the guarded disposable DB.
-   For migration acceptance, first apply migrations through template_routines
-   only to a fresh disposable database, then run
-   `tests/postgres-template-cleanup.acceptance.ts` alone: it creates old-format
-   fixtures, deploys the cleanup migration and verifies retained sessions/outcomes.
-   Run routine acceptance after cleanup, not concurrently with it. Start a local
-   production server against this DB on port 3106 and run
+   Start a local production server against this DB on port 3106 and run
    `tests/http-template-routines.acceptance.ts` for authenticated API saves,
-   page reload, assignment/replay, old-path refusal and template deletion.
+   page reload, placement/replay and template deletion.
    These integration files remain outside the default unit-test glob.
    With a fresh Athlete account, preview a built-in triathlon week in Training
    plans. Apply Triathlon Build with one optional recovery workout, a swim-set
@@ -140,7 +134,7 @@ workout.
 
 | Area | Required checks |
 |---|---|
-| Guided creator | Keyless fallback, live model validation/source labels, invalid response, authenticated desktop/phone save/reopen, provider-health migration |
+| Guided creator | Pattern choice from recent history, cautious hard choices, authenticated desktop/phone save/reopen |
 | Files | FIT/TCX/GPX parsing/errors, duplicates, matching/standalone import, measurements, removal restoring planned work |
 | Strava | HTTPS challenge/OAuth return, live webhook, leased retry/recovery, updates/privacy/delete/deauthorization, duplicate-safe explicit import |
 | Strava inbox | Visit/explicit refresh arrival, newest-first Needs review/All activities, discard/restore beyond provider recent page, matching/standalone, failure draft retention, dialog keyboard/Escape; no shell polling or automatic arrival dialog |
@@ -163,28 +157,3 @@ Physical iOS Safari and Android Chrome checks include portrait/landscape,
 safe areas/browser chrome, keyboard/autofill/file picking, one-handed reach,
 Live sleep/lock/resume, VoiceOver/TalkBack, and maximum supported imports on a
 representative lower-memory phone. Desktop emulation does not close those gates.
-
-## Imported workout analysis acceptance
-
-Unit acceptance: variable-duration repeated efforts, genuine 53-second efforts,
-continuous/no-data results, missing spans and measurable stops, lap validation,
-source eligibility and malformed model output. Verify pooled covered work time
-and distance, not an average of per-repetition pace values or recovery-inclusive
-pace. Existing parser and provider tests remain relevant.
-
-On the disposable PostgreSQL database described above (127.0.0.1:55432,
-tempo_acceptance), run tests/postgres-activity-analysis.acceptance.ts with pnpm exec
-node --test --experimental-strip-types. It refuses other database targets and
-checks atomic enqueue/rollback, ownership, duplicate/concurrent requests,
-corrections, stale leases, exhausted attempts, matched-plan preservation,
-in-flight deletion and account cascade. Run tests/http-activity-analysis.acceptance.ts
-with the same command against a production local server at localhost:3100 and
-ACTIVITY_ANALYSIS_WORKER_SECRET=disposable-analysis-worker; it exercises authenticated
-import/request/read/correction and source/owner/worker refusal. These tests create
-and remove synthetic accounts. Disable live model keys for deterministic acceptance.
-
-Browser acceptance covers eligible opt-in and explicit Analyze, pending/result,
-pooled pace and proportional blocks, evidence expansion, correction save/reload,
-unknown zones and both themes on desktop and narrow viewports. Full keyboard,
-assistive technology, physical-device, independent real-file segmentation,
-live-provider and scheduled production worker acceptance are separate gates.

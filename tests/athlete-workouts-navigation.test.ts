@@ -25,13 +25,13 @@ test('Customize links open a catalog draft by slug', () => {
   assert.equal(customizeWorkoutHref('easy-run', 'RUNNING'), '/athlete/workouts?customize=easy-run&sport=run');
 });
 
-test('library back targets open the workout’s own sport and other origins stay as they are', () => {
+test('library back targets open the workout’s own sport, also from the retired Ride home', () => {
   const library = resolveBackTarget({ route: 'library-workout', from: 'library' });
   assert.deepEqual(backToLibrarySport(library, 'BIKING'), library);
   assert.equal(backToLibrarySport(library, 'SWIMMING').href, '/athlete/workouts?tab=library&sport=swim');
   assert.deepEqual(backToLibrarySport(library, 'STRENGTH'), library);
-  const ride = resolveBackTarget({ route: 'library-workout', from: 'ride' });
-  assert.deepEqual(backToLibrarySport(ride, 'RUNNING'), ride);
+  const retired = resolveBackTarget({ route: 'library-workout', from: 'ride' });
+  assert.equal(backToLibrarySport(retired, 'RUNNING').href, '/athlete/workouts?tab=library&sport=run');
 });
 
 test('saved workouts have a detail page, and Edit from it returns there', () => {

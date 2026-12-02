@@ -31,7 +31,7 @@ const optionRowClassName =
 
 type WorkoutSource =
   | { kind: 'session'; id: number; from: BackOrigin | null; calendar?: string | null; liveSteps?: ExecutionStep[] }
-  | { kind: 'catalog'; slug: string; from: 'library' | 'ride' }
+  | { kind: 'catalog'; slug: string; from: 'library' }
   /** A saved workout from My workouts. Like a catalog workout, it isn't in the Calendar. */
   | { kind: 'workout'; id: number; from: BackOrigin | null };
 

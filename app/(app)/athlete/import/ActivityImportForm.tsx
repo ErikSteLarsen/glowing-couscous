@@ -108,7 +108,7 @@ export function ActivityImportForm() {
     <div className="space-y-4 border-t border-[var(--border)] pt-4">
       <div>
         <h2 className={sectionHeadingClassName}>Import totals only</h2>
-        <p className="mt-1 max-w-2xl text-sm leading-relaxed text-[var(--text-muted)]">Saves the totals, such as time and distance, without the detailed recording. To keep heart rate, power and pace data, or to analyze a run, use Choose activity files above.</p>
+        <p className="mt-1 max-w-2xl text-sm leading-relaxed text-[var(--text-muted)]">Saves the totals, such as time and distance, without the detailed recording. To keep heart rate, power and pace data, use Choose activity files above.</p>
       </div>
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
         <label className="min-w-0 flex-1 space-y-2">

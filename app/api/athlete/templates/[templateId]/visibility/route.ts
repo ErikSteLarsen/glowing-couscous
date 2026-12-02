@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 
-import { requireAthlete } from '@/lib/api-auth';
+import { requireSignedInUser } from '@/lib/api-auth';
 import { communityService } from '@/lib/community-service';
 import { parsePositiveInteger, readJsonObject } from '@/lib/route-params';
 
@@ -10,7 +10,7 @@ import { parsePositiveInteger, readJsonObject } from '@/lib/route-params';
  */
 export async function PUT(request: NextRequest, { params }: { params: Promise<{ templateId: string }> }) {
   try {
-    const { user, error } = await requireAthlete();
+    const { user, error } = await requireSignedInUser();
     if (error) return error;
     const templateId = parsePositiveInteger((await params).templateId);
     if (templateId === null) return NextResponse.json({ error: 'Training plan not found.' }, { status: 404 });

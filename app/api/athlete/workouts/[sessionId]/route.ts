@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 
-import { requireAthlete } from '@/lib/api-auth';
+import { requireSignedInUser } from '@/lib/api-auth';
 import { parsePositiveInteger, readJsonObject } from '@/lib/route-params';
 import { workoutLibraryService } from '@/lib/workout-library-service';
 
@@ -8,7 +8,7 @@ export async function PATCH(
   request: NextRequest,
   { params }: { params: Promise<{ sessionId: string }> },
 ) {
-  const { user, error } = await requireAthlete();
+  const { user, error } = await requireSignedInUser();
   if (error) return error;
   const { sessionId } = await params;
   const parsedSessionId = parsePositiveInteger(sessionId);
@@ -24,7 +24,7 @@ export async function DELETE(
   _request: NextRequest,
   { params }: { params: Promise<{ sessionId: string }> },
 ) {
-  const { user, error } = await requireAthlete();
+  const { user, error } = await requireSignedInUser();
   if (error) return error;
   const { sessionId } = await params;
   const parsedSessionId = parsePositiveInteger(sessionId);

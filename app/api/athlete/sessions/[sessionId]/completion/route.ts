@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { requireAthlete } from '@/lib/api-auth';
+import { requireSignedInUser } from '@/lib/api-auth';
 import { athleteCompletionService } from '@/lib/athlete-completion-service';
 import { isJsonObject, parsePositiveInteger } from '@/lib/route-params';
 
@@ -8,7 +8,7 @@ export async function PATCH(
   { params }: { params: Promise<{ sessionId: string }> },
 ) {
   try {
-    const { user, error } = await requireAthlete();
+    const { user, error } = await requireSignedInUser();
     if (error) return error;
 
     const { sessionId } = await params;

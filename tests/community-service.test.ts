@@ -22,8 +22,8 @@ test('PostgreSQL community sharing: plans share their workouts, others see and c
     const templates = createTemplateService({ db });
     const library = createWorkoutLibraryService({ db });
     const planner = createAthletePlannerService({ db });
-    const author = await db.user.create({ data: { email: 'author@example.test', name: 'Mara Lind Berg', role: 'ATHLETE' } });
-    const viewer = await db.user.create({ data: { email: 'viewer@example.test', name: 'Jonas', role: 'ATHLETE' } });
+    const author = await db.user.create({ data: { email: 'author@example.test', name: 'Mara Lind Berg' } });
+    const viewer = await db.user.create({ data: { email: 'viewer@example.test', name: 'Jonas' } });
     const block = { kind: 'work', zone: 2, durationSec: 1800, targetType: 'pace', targetMode: 'relative', targetReference: 'profile-pace-zone-2', targetLow: 100, targetHigh: 100, targetLowDecimal: '99.5', targetHighDecimal: '100.5', note: 'Steady', sortOrder: 0 };
     const easy = await db.session.create({ data: { source: 'athlete-library', athleteId: author.id, title: 'Easy run', sport: 'RUNNING', athleteNotes: 'private note', blocks: { create: [block] } } });
     const hills = await db.session.create({ data: { source: 'athlete-library', athleteId: author.id, title: 'Hills', sport: 'RUNNING', blocks: { create: [{ ...block, zone: 4, durationSec: 120, reps: 6 }] } } });
@@ -88,10 +88,10 @@ test('PostgreSQL community sharing: plans share their workouts, others see and c
     assert.deepEqual(new Set(routine.entries.map((entry: { workoutId: number }) => entry.workoutId)), new Set(viewerWorkouts.map(workout => workout.id)));
     // The copy can be edited and saved by its new owner, and placed on their Calendar.
     assert.deepEqual(await templates.saveForOwner(viewer.id, { name: 'My base', entries: routine.entries.map(({ weekday, workoutId }: { weekday: number; workoutId: number }) => ({ weekday, workoutId })) }, copied.id), { error: null });
-    const placed = await planner.assignSource(viewer.id, { sourceKind: 'template', sourceId: copied.id, requestKey: crypto.randomUUID(), dates: templateDatesForSelection('week', '2026-12-07') });
+    const placed = await planner.placeSource(viewer.id, { sourceKind: 'template', sourceId: copied.id, requestKey: crypto.randomUUID(), dates: templateDatesForSelection('week', '2026-12-07') });
     assert.equal(placed.ok, true);
     // The viewer can't place or edit the author's plan directly.
-    assert.equal((await planner.assignSource(viewer.id, { sourceKind: 'template', sourceId: plan.id, requestKey: crypto.randomUUID(), dates: templateDatesForSelection('week', '2026-12-07') })).ok, false);
+    assert.equal((await planner.placeSource(viewer.id, { sourceKind: 'template', sourceId: plan.id, requestKey: crypto.randomUUID(), dates: templateDatesForSelection('week', '2026-12-07') })).ok, false);
     assert.ok((await templates.saveForOwner(viewer.id, { name: 'Stolen', entries: [{ weekday: 0, workoutId: easy.id }] }, plan.id)).error);
 
     // Copying one workout; later edits to a shared workout are live, while copies keep the original.
@@ -124,7 +124,7 @@ test('PostgreSQL community sharing: plans share their workouts, others see and c
     assert.equal((await library.listForOwner(viewer.id)).length, 3);
 
     // Calendar copies of a shared workout are private.
-    const scheduled = await planner.assignSource(author.id, { sourceKind: 'workout', sourceId: easy.id, requestKey: crypto.randomUUID(), dates: ['2026-12-08'] });
+    const scheduled = await planner.placeSource(author.id, { sourceKind: 'workout', sourceId: easy.id, requestKey: crypto.randomUUID(), dates: ['2026-12-08'] });
     assert.equal(scheduled.ok, true);
     if (scheduled.ok) assert.equal((await db.session.findUniqueOrThrow({ where: { id: scheduled.sessionIds[0] } })).publishedAt, null);
   });
@@ -134,7 +134,7 @@ test('PostgreSQL concurrent plan sharing and workout unsharing never leave a sha
   await withDisposableDatabase(async (db) => {
     const community = createCommunityService({ db });
     const templates = createTemplateService({ db });
-    const owner = await db.user.create({ data: { email: 'race@example.test', name: 'Race Owner', role: 'ATHLETE' } });
+    const owner = await db.user.create({ data: { email: 'race@example.test', name: 'Race Owner' } });
     const workout = await db.session.create({ data: { source: 'athlete-library', athleteId: owner.id, title: 'Tempo', sport: 'RUNNING', blocks: { create: [{ kind: 'work', zone: 3, durationSec: 1200, sortOrder: 0 }] } } });
     assert.deepEqual(await templates.saveForOwner(owner.id, { name: 'Week', entries: [{ weekday: 1, workoutId: workout.id }] }), { error: null });
     const plan = await db.template.findFirstOrThrow({ where: { ownerId: owner.id } });
@@ -158,8 +158,8 @@ test('PostgreSQL retried and double-submitted copies return the first copy inste
   await withDisposableDatabase(async (db) => {
     const community = createCommunityService({ db });
     const templates = createTemplateService({ db });
-    const author = await db.user.create({ data: { email: 'retry-author@example.test', name: 'Retry Author', role: 'ATHLETE' } });
-    const viewer = await db.user.create({ data: { email: 'retry-viewer@example.test', name: 'Retry Viewer', role: 'ATHLETE' } });
+    const author = await db.user.create({ data: { email: 'retry-author@example.test', name: 'Retry Author' } });
+    const viewer = await db.user.create({ data: { email: 'retry-viewer@example.test', name: 'Retry Viewer' } });
     const workout = await db.session.create({ data: { source: 'athlete-library', athleteId: author.id, title: 'Threshold', sport: 'BIKING', blocks: { create: [{ kind: 'work', zone: 4, durationSec: 1200, sortOrder: 0 }] } } });
     assert.deepEqual(await templates.saveForOwner(author.id, { name: 'Week', entries: [{ weekday: 1, workoutId: workout.id }, { weekday: 4, workoutId: workout.id }] }), { error: null });
     const plan = await db.template.findFirstOrThrow({ where: { ownerId: author.id } });
@@ -213,7 +213,7 @@ test('PostgreSQL retried and double-submitted copies return the first copy inste
     if (again.ok && doomed.ok) assert.notEqual(again.workoutId, doomed.workoutId);
 
     // Keys belong to one account: another viewer's key never returns this copy.
-    const other = await db.user.create({ data: { email: 'retry-other@example.test', role: 'ATHLETE' } });
+    const other = await db.user.create({ data: { email: 'retry-other@example.test' } });
     const otherCopy = await community.copyPlan(other.id, plan.id, planKey);
     assert.equal(otherCopy.ok, true);
     if (otherCopy.ok && first.ok) assert.notEqual(otherCopy.templateId, first.templateId);

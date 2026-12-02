@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 
-import { requireAthlete } from '@/lib/api-auth';
+import { requireSignedInUser } from '@/lib/api-auth';
 import { athletePlannerService } from '@/lib/athlete-planner-service';
 import { parsePositiveInteger } from '@/lib/route-params';
 
@@ -9,7 +9,7 @@ export async function DELETE(
   { params }: { params: Promise<{ sessionId: string }> },
 ) {
   try {
-    const { user, error } = await requireAthlete();
+    const { user, error } = await requireSignedInUser();
     if (error) return error;
 
     const { sessionId } = await params;

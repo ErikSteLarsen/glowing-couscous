@@ -1,12 +1,12 @@
 import { NextResponse } from 'next/server';
-import { requireAthlete } from '@/lib/api-auth';
+import { requireSignedInUser } from '@/lib/api-auth';
 import { isAdminEmail } from '@/lib/admin';
 import { feedbackService, isFeedbackStatus } from '@/lib/feedback-service';
 import { isJsonObject, parsePositiveInteger } from '@/lib/route-params';
 import { readLimitedJson } from '../../../_request-body';
 
 export async function PATCH(request: Request, { params }: { params: Promise<{ id: string }> }) {
-  const { user, error } = await requireAthlete();
+  const { user, error } = await requireSignedInUser();
   if (error || !user) return error;
   if (!isAdminEmail(user.email)) return NextResponse.json({ error: 'You don’t have access to this.' }, { status: 403 });
   const id = parsePositiveInteger((await params).id);

@@ -48,7 +48,7 @@ function createDraft(): SessionEditorDraft {
 test('schema stores one planned baseline payload and one latest actual payload', async () => {
   const schema = await readFile(path.join(process.cwd(), 'prisma/schema.prisma'), 'utf8');
 
-  assert.match(schema, /coachBaselineJson\s+String\?/);
+  assert.match(schema, /plannedBaselineJson\s+String\?/);
   assert.match(schema, /rpe\s+Int\?/);
   assert.match(schema, /actualSnapshotJson\s+String\?/);
 });
@@ -64,14 +64,14 @@ test('snapshot payload round-trips skipped blocks, notes, RPE, and schedule', ()
   assert.equal(restored?.blocks[1]?.skipped, true);
 });
 
-test('legacy baseline snapshots retain workout details and ignore retired fields', () => {
-  const legacy = { ...JSON.parse(serializeSessionSnapshot(createDraft())), coachNotes: 'Legacy cue', coachOwnerId: 2 };
+test('stored baseline snapshots retain workout details and drop unknown fields', () => {
+  const legacy = { ...JSON.parse(serializeSessionSnapshot(createDraft())), retiredNote: 'Old cue', retiredOwnerId: 2 };
   const baseline = deserializeSessionSnapshot('planned', JSON.stringify(legacy));
   assert.ok(baseline);
   assert.equal(baseline.title, 'Threshold run');
   assert.equal(baseline.blocks[1].target?.low, 240);
-  assert.equal(Object.hasOwn(baseline, 'coachNotes'), false);
-  assert.equal(Object.hasOwn(baseline, 'coachOwnerId'), false);
+  assert.equal(Object.hasOwn(baseline, 'retiredNote'), false);
+  assert.equal(Object.hasOwn(baseline, 'retiredOwnerId'), false);
 });
 
 test('an actual equal to the baseline is not exposed as a second version', () => {

@@ -559,7 +559,7 @@ export function WorkoutLibraryClient({
         ) : null}
 
         {guidedInfo ? <div className="space-y-1 border-b border-[var(--border)] pb-4 text-sm leading-6">
-          <p className="font-semibold text-[var(--text)]">{guidedInfo.source === 'ai' ? 'AI-created workout' : `Guided workout: ${guidedInfo.selectedPattern}`}</p>
+          <p className="font-semibold text-[var(--text)]">Guided workout: {guidedInfo.selectedPattern}</p>
           <p className="text-[var(--text-secondary)]">{guidedInfo.reason}</p>
           <p className="text-[var(--text-secondary)]">{guidedInfo.context}</p>
           <p className="text-xs text-[var(--text-secondary)]">Check each block and target below. This workout isn’t saved yet.</p>

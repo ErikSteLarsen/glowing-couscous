@@ -4,7 +4,7 @@ import { LibraryWorkoutActions } from '@/components/library/LibraryWorkoutAction
 import { FtpProfileNote, WorkoutDetail, type WorkoutDetailBlock } from '@/components/library/WorkoutDetail';
 import { backToLibrarySport } from '@/lib/athlete-workouts-navigation';
 import { accountService } from '@/lib/account-service';
-import { parseBackOrigin, resolveBackTarget } from '@/lib/app-navigation';
+import { resolveBackTarget } from '@/lib/app-navigation';
 import { getCurrentUser } from '@/lib/auth-session';
 import { formatMeters } from '@/lib/format-distance';
 import { formatDuration } from '@/lib/format-duration';
@@ -30,7 +30,7 @@ const ABOUT_HEADING: Record<CatalogSport, string> = { BIKING: 'How to ride it', 
 
 export default async function LibraryWorkoutPage({ params, searchParams }: Params) {
   const user = await getCurrentUser();
-  if (!user || user.role !== 'ATHLETE') redirect('/login');
+  if (!user) redirect('/login');
 
   const [{ slug }, { from }] = await Promise.all([params, searchParams]);
   const workout = findCatalogWorkout(workoutCatalog, slug);
@@ -42,7 +42,6 @@ export default async function LibraryWorkoutPage({ params, searchParams }: Param
   const metrics = catalogWorkoutMetrics(workout);
   const bike = workout.sport === 'BIKING';
   const steps = expandCatalogItems(workout.items);
-  const origin = parseBackOrigin('library-workout', from) ?? 'library';
   const pct = (value: number) => ftp ? `${wattsForPct(value, ftp)}` : `${Math.round(value)}`;
   const pctUnit = ftp ? 'W' : '% FTP';
   const profile = buildWorkoutProfile(catalogWorkoutToEditorBlocks(workout).map((block) => {
@@ -91,7 +90,7 @@ export default async function LibraryWorkoutPage({ params, searchParams }: Param
       description={workout.summary}
       badges={[{ label: catalogSportLabel(workout.sport), tone: 'brand' }, { label: categoryLabel(workout.category) }, { label: levelLabel(workout.level) }]}
       durationSec={metrics.durationSec}
-      actions={<LibraryWorkoutActions slug={workout.slug} name={workout.name} sport={workout.sport} durationSec={metrics.durationSec} hasSteps={steps.length > 0} from={origin} />}
+      actions={<LibraryWorkoutActions slug={workout.slug} name={workout.name} sport={workout.sport} durationSec={metrics.durationSec} hasSteps={steps.length > 0} />}
       profile={profile}
       profileNote={bike ? <FtpProfileNote ftpWatts={ftp} /> : 'Height shows each block’s zone.'}
       profileLabel={`${workout.name} intensity profile: ${formatDuration(metrics.durationSec)}, ${steps.length} ${steps.length === 1 ? 'block' : 'blocks'}${bike ? `, peak ${Math.round(metrics.maxPct)}% of FTP` : ''}. Every block is listed under Blocks below.`}

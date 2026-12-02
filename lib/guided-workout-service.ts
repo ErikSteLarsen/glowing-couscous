@@ -2,12 +2,11 @@ import { prisma } from './prisma.ts';
 import { parsePerformanceProfileJson } from './performance-profile.ts';
 import {
   createGuidedCandidates,
-  fallbackGuidedChoice,
+  chooseGuidedCandidate,
   guidedContextExplanation,
   parseGuidedWorkoutInput,
   type GuidedHistory,
 } from './guided-workout.ts';
-import { workoutLlm } from './workout-llm.ts';
 
 type CompletedTraining = {
   completedAt: Date;
@@ -36,13 +35,12 @@ export function summarizeGuidedHistory(activities: CompletedTraining[], sport: s
   };
 }
 
-export function createGuidedWorkoutService({ db = prisma, llm = workoutLlm, now = () => new Date() }: {
+export function createGuidedWorkoutService({ db = prisma, now = () => new Date() }: {
   db?: typeof prisma;
-  llm?: Pick<typeof workoutLlm, 'generate'>;
   now?: () => Date;
 } = {}) {
   return {
-    async generateForAthlete(userId: number, rawInput: unknown) {
+    async buildForAthlete(userId: number, rawInput: unknown) {
       const input = parseGuidedWorkoutInput(rawInput);
       if (!input) return { ok: false as const, status: 400 as const, error: 'Choose a sport, a length, an effort and whether you want intervals.' };
       const started = now();
@@ -58,24 +56,14 @@ export function createGuidedWorkoutService({ db = prisma, llm = workoutLlm, now 
       if (!user) return { ok: false as const, status: 404 as const, error: 'Account not found.' };
       const profile = parsePerformanceProfileJson(user.performanceProfileJson);
       const history = summarizeGuidedHistory(activities, input.sport, started);
-      const modelWorkout = await llm.generate(input, history, profile);
-      if (modelWorkout) return {
-        ok: true as const,
-        draft: modelWorkout.draft,
-        source: 'ai' as const,
-        selectedPattern: 'Original AI workout',
-        reason: modelWorkout.reason,
-        context: guidedContextExplanation(history, input),
-      };
       const recentHighEffort = history.recentHighRpeDaysAgo !== null && history.recentHighRpeDaysAgo <= 2;
       const limitedHardChoice = input.intensity === 'hard' && (history.sameSportLast28Days < 3 || recentHighEffort);
       const allCandidates = createGuidedCandidates(input, profile, history);
       const candidates = limitedHardChoice ? allCandidates.filter((candidate) => candidate.id === 'short' || candidate.id === 'progressive') : allCandidates;
-      const choice = fallbackGuidedChoice(candidates, history);
+      const choice = chooseGuidedCandidate(candidates, history);
       return {
         ok: true as const,
         draft: choice.draft,
-        source: 'guided' as const,
         selectedPattern: choice.label,
         reason: choice.rationale,
         context: guidedContextExplanation(history, input),

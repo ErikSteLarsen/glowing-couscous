@@ -145,7 +145,7 @@ test('athlete planner creates independent sessions for each selected date', asyn
 
 test('a failed date leaves no sessions or weekly plans from a multi-date save', { skip: disposableDatabaseSkip }, async () => {
   await withDisposableDatabase(async (db) => {
-    const athlete = await db.user.create({ data: { email: 'multi-date@example.test', role: 'ATHLETE' } });
+    const athlete = await db.user.create({ data: { email: 'multi-date@example.test' } });
     const service = createAthletePlannerService({ db });
     const input = {
       dates: ['2026-08-24', '2026-08-31'],
@@ -169,7 +169,7 @@ test('a failed date leaves no sessions or weekly plans from a multi-date save', 
 
 test('concurrent saves in one week share a single weekly plan', { skip: disposableDatabaseSkip }, async () => {
   await withDisposableDatabase(async (db) => {
-    const athlete = await db.user.create({ data: { email: 'concurrent-week@example.test', role: 'ATHLETE' } });
+    const athlete = await db.user.create({ data: { email: 'concurrent-week@example.test' } });
     const service = createAthletePlannerService({ db });
     const results = await Promise.all(['2026-09-07', '2026-09-08', '2026-09-09', '2026-09-10', '2026-09-11', '2026-09-12'].map((date) =>
       service.saveSession(athlete.id, { dates: [date], sport: 'RUNNING', title: 'Easy run', blocks: sourceBlocks })));
@@ -183,7 +183,7 @@ test('concurrent saves in one week share a single weekly plan', { skip: disposab
 test('the weekly plan migration folds existing duplicates into the oldest plan without losing sessions', { skip: disposableDatabaseSkip }, async () => {
   await withDisposableDatabase(async (db) => {
     await db.$executeRawUnsafe('DROP INDEX "Plan_athleteId_startDate_endDate_key"');
-    const athlete = await db.user.create({ data: { email: 'duplicate-week@example.test', role: 'ATHLETE' } });
+    const athlete = await db.user.create({ data: { email: 'duplicate-week@example.test' } });
     const week = { athleteId: athlete.id, name: 'Week', startDate: new Date('2026-09-07T00:00:00Z'), endDate: new Date('2026-09-13T23:59:59.999Z') };
     const [oldest, middle, newest] = [await db.plan.create({ data: week }), await db.plan.create({ data: week }), await db.plan.create({ data: week })];
     const other = await db.plan.create({ data: { ...week, startDate: new Date('2026-09-14T00:00:00Z'), endDate: new Date('2026-09-20T23:59:59.999Z') } });
@@ -243,8 +243,8 @@ test('athlete planner places a saved workout atomically and replays the same req
     requestKey: 'placement-1',
   };
 
-  const first = await service.assignSource(7, input);
-  const replay = await service.assignSource(7, { ...input, dates: [...input.dates].reverse() });
+  const first = await service.placeSource(7, input);
+  const replay = await service.placeSource(7, { ...input, dates: [...input.dates].reverse() });
 
   assert.deepEqual(first, { ok: true, sessionIds: [30, 31] });
   assert.deepEqual(replay, first);
@@ -256,7 +256,7 @@ test('athlete planner rolls back every date and its request reservation when a l
   const { service, state } = createPlacementHarness({ failAtSession: 2 });
 
   await assert.rejects(
-    service.assignSource(7, {
+    service.placeSource(7, {
       sourceKind: 'workout',
       sourceId: 4,
       dates: ['2026-08-24', '2026-08-26'],
@@ -272,11 +272,11 @@ test('athlete planner rolls back every date and its request reservation when a l
 
 test('athlete planner rejects reuse of a request key for a different payload', async () => {
   const { service, state } = createPlacementHarness();
-  await service.assignSource(7, {
+  await service.placeSource(7, {
     sourceKind: 'workout', sourceId: 4, dates: ['2026-08-24'], requestKey: 'placement-conflict',
   });
 
-  const conflict = await service.assignSource(7, {
+  const conflict = await service.placeSource(7, {
     sourceKind: 'workout', sourceId: 4, dates: ['2026-08-25'], requestKey: 'placement-conflict',
   });
 
@@ -292,9 +292,9 @@ test('placement keys are user-scoped and a new key permits an intentional repeat
   const { service, state } = createPlacementHarness();
   const payload = { sourceKind: 'workout' as const, sourceId: 4, dates: ['2026-08-24'] };
 
-  assert.equal((await service.assignSource(7, { ...payload, requestKey: 'shared-key' })).ok, true);
-  assert.equal((await service.assignSource(8, { ...payload, requestKey: 'shared-key' })).ok, true);
-  assert.equal((await service.assignSource(7, { ...payload, requestKey: 'new-key' })).ok, true);
+  assert.equal((await service.placeSource(7, { ...payload, requestKey: 'shared-key' })).ok, true);
+  assert.equal((await service.placeSource(8, { ...payload, requestKey: 'shared-key' })).ok, true);
+  assert.equal((await service.placeSource(7, { ...payload, requestKey: 'new-key' })).ok, true);
 
   assert.equal(state.sessions.length, 3);
   assert.equal(state.requests.size, 3);
@@ -302,7 +302,7 @@ test('placement keys are user-scoped and a new key permits an intentional repeat
 
 test('athlete placement stores a planned start time on every copy', async () => {
   const { service, state } = createPlacementHarness();
-  const result = await service.assignSource(7, {
+  const result = await service.placeSource(7, {
     sourceKind: 'workout',
     sourceId: 4,
     dates: ['2026-08-24', '2026-08-26'],
@@ -316,7 +316,7 @@ test('athlete placement stores a planned start time on every copy', async () => 
 
 test('athlete placement without a start time stores an untimed session', async () => {
   const { service, state } = createPlacementHarness();
-  const result = await service.assignSource(7, {
+  const result = await service.placeSource(7, {
     sourceKind: 'workout',
     sourceId: 4,
     dates: ['2026-08-24'],
@@ -330,10 +330,10 @@ test('athlete placement without a start time stores an untimed session', async (
 
 test('athlete placement accepts boundary times and rejects anything outside 00:00-23:59 HH:mm before writing', async () => {
   const { service, state } = createPlacementHarness();
-  const accepted = await service.assignSource(7, {
+  const accepted = await service.placeSource(7, {
     sourceKind: 'workout', sourceId: 4, dates: ['2026-08-24'], requestKey: 'midnight', timeLabel: '00:00',
   });
-  const lastMinute = await service.assignSource(7, {
+  const lastMinute = await service.placeSource(7, {
     sourceKind: 'workout', sourceId: 4, dates: ['2026-08-25'], requestKey: 'last-minute', timeLabel: '23:59',
   });
   assert.equal(accepted.ok, true);
@@ -341,7 +341,7 @@ test('athlete placement accepts boundary times and rejects anything outside 00:0
   assert.deepEqual(state.sessions.map((session) => session.timeLabel), ['00:00', '23:59']);
 
   for (const timeLabel of ['24:00', '23:60', '7:30', '07:5', '0730', '07:30:00', '12:00 ', ' 12:00', 1230, 'noon']) {
-    const result = await service.assignSource(7, {
+    const result = await service.placeSource(7, {
       sourceKind: 'workout', sourceId: 4, dates: ['2026-08-27'], requestKey: `invalid-${String(timeLabel)}`, timeLabel,
     });
     assert.deepEqual(result, {
@@ -357,9 +357,9 @@ test('athlete placement accepts boundary times and rejects anything outside 00:0
 test('athlete placement replay with a different start time is a conflict, not a silent reuse', async () => {
   const { service, state } = createPlacementHarness();
   const payload = { sourceKind: 'workout' as const, sourceId: 4, dates: ['2026-08-24'], requestKey: 'time-conflict' };
-  assert.equal((await service.assignSource(7, { ...payload, timeLabel: '07:30' })).ok, true);
+  assert.equal((await service.placeSource(7, { ...payload, timeLabel: '07:30' })).ok, true);
 
-  const conflict = await service.assignSource(7, { ...payload, timeLabel: '08:00' });
+  const conflict = await service.placeSource(7, { ...payload, timeLabel: '08:00' });
   assert.equal(conflict.ok, false);
   assert.equal(conflict.status, 409);
   assert.equal(state.sessions.length, 1);
@@ -368,7 +368,7 @@ test('athlete placement replay with a different start time is a conflict, not a 
 
 test('athlete planner rejects incomplete template ranges before any session write', async () => {
   const { service, state } = createPlacementHarness();
-  const result = await service.assignSource(7, {
+  const result = await service.placeSource(7, {
     sourceKind: 'template',
     sourceId: 9,
     dates: ['2026-08-27'],
@@ -381,7 +381,7 @@ test('athlete planner rejects incomplete template ranges before any session writ
 });
 
 test('athlete placement API and UI carry a stable retry key', async () => {
-  const route = await readFile(path.join(process.cwd(), 'app/api/athlete/planner/assignments/route.ts'), 'utf8');
+  const route = await readFile(path.join(process.cwd(), 'app/api/athlete/planner/placements/route.ts'), 'utf8');
   const request = await readFile(path.join(process.cwd(), 'components/AddDialogFrame.tsx'), 'utf8');
   const workoutDialog = await readFile(path.join(process.cwd(), 'app/(app)/athlete/calendar/AddWorkoutDialog.tsx'), 'utf8');
 
@@ -405,12 +405,12 @@ test('routine placement expands only selected weekdays, preserves source targets
   entries.push(...[1, 3].map(weekday => ({ ...entries[0], weekday, title: 'Intervals' })));
   const { service, state } = createPlacementHarness({ routineJson: JSON.stringify({ version: 1, entries }) });
   const input = { sourceKind: 'template', sourceId: 9, requestKey: 'routine-week', dates: ['2026-10-05', '2026-10-06', '2026-10-07', '2026-10-08', '2026-10-09', '2026-10-10', '2026-10-11'] };
-  const result = await service.assignSource(7, input);
+  const result = await service.placeSource(7, input);
   assert.equal(result.ok, true);
   assert.deepEqual(state.sessions.map(session => session.title), ['Easy run', 'Intervals', 'Easy run', 'Intervals', 'Easy run']);
   assert.equal(state.sessions.length, 5);
   assert.equal((state.sessions[0].blocks as any).create[0].targetReference, 'profile-pace-zone-1');
-  assert.deepEqual(await service.assignSource(7, input), result);
+  assert.deepEqual(await service.placeSource(7, input), result);
   assert.equal(state.sessions.length, 5);
 });
 
@@ -422,7 +422,7 @@ test('routine placement repeats the week across several whole weeks and rejects 
     return date.toISOString().slice(0, 10);
   });
   const { service, state } = createPlacementHarness({ routineJson });
-  assert.equal((await service.assignSource(7, { sourceKind: 'template', sourceId: 9, requestKey: 'three-weeks', dates: weeks(3) })).ok, true);
+  assert.equal((await service.placeSource(7, { sourceKind: 'template', sourceId: 9, requestKey: 'three-weeks', dates: weeks(3) })).ok, true);
   assert.deepEqual(state.sessions.map(session => (session.date as Date).toISOString().slice(0, 10)), [
     '2026-10-05', '2026-10-08', '2026-10-12', '2026-10-15', '2026-10-19', '2026-10-22',
   ]);
@@ -431,14 +431,14 @@ test('routine placement repeats the week across several whole weeks and rejects 
     ['not-monday', weeks(2, '2026-10-06')],
     ['gap', [...weeks(1), ...weeks(1, '2026-10-19')]],
   ] as const) {
-    assert.equal((await service.assignSource(7, { sourceKind: 'template', sourceId: 9, requestKey, dates: [...dates] })).ok, false);
+    assert.equal((await service.placeSource(7, { sourceKind: 'template', sourceId: 9, requestKey, dates: [...dates] })).ok, false);
   }
   assert.equal(state.sessions.length, 6);
 
   // 15 workouts a week for 12 weeks is over the per-request cap and adds nothing.
   const busyWeek = JSON.stringify({ version: 1, entries: Array.from({ length: 15 }, (_, index) => ({ weekday: index % 7, workoutId: 4, title: `Run ${index}`, sport: 'RUNNING', summary: null, sportMetricsJson: null, blocks: sourceBlocks })) });
   const busy = createPlacementHarness({ routineJson: busyWeek });
-  const capped = await busy.service.assignSource(7, { sourceKind: 'template', sourceId: 9, requestKey: 'busy', dates: weeks(12) });
+  const capped = await busy.service.placeSource(7, { sourceKind: 'template', sourceId: 9, requestKey: 'busy', dates: weeks(12) });
   assert.equal(capped.ok, false);
   assert.match(capped.ok ? '' : capped.error, /Choose fewer weeks/);
   assert.equal(busy.state.sessions.length, 0);
@@ -448,10 +448,10 @@ test('routine placement uses actual month weekdays and rolls back all sessions o
   const routineJson = JSON.stringify({ version: 1, entries: [{ weekday: 0, workoutId: 4, title: 'Monday run', sport: 'RUNNING', summary: null, sportMetricsJson: null, blocks: sourceBlocks }] });
   const dates = Array.from({ length: 31 }, (_, index) => `2026-10-${String(index + 1).padStart(2, '0')}`);
   const { service, state } = createPlacementHarness({ routineJson });
-  assert.equal((await service.assignSource(7, { sourceKind: 'template', sourceId: 9, requestKey: 'routine-month', dates })).ok, true);
+  assert.equal((await service.placeSource(7, { sourceKind: 'template', sourceId: 9, requestKey: 'routine-month', dates })).ok, true);
   assert.deepEqual(state.sessions.map(session => (session.date as Date).toISOString().slice(0, 10)), ['2026-10-05', '2026-10-12', '2026-10-19', '2026-10-26']);
   const failing = createPlacementHarness({ routineJson, failAtSession: 2 });
-  await assert.rejects(() => failing.service.assignSource(7, { sourceKind: 'template', sourceId: 9, requestKey: 'routine-failure', dates }));
+  await assert.rejects(() => failing.service.placeSource(7, { sourceKind: 'template', sourceId: 9, requestKey: 'routine-failure', dates }));
   assert.equal(failing.state.sessions.length, 0);
   assert.equal(failing.state.requests.size, 0);
 });
@@ -459,10 +459,10 @@ test('routine placement uses actual month weekdays and rolls back all sessions o
 test('routine placement rejects malformed routines and incomplete periods without writes', async () => {
   const routineJson = JSON.stringify({ version: 1, entries: [{ weekday: 0, workoutId: 4, title: 'Monday', sport: 'RUNNING', blocks: sourceBlocks }] });
   const harness = createPlacementHarness({ routineJson });
-  assert.equal((await harness.service.assignSource(7, { sourceKind: 'template', sourceId: 9, requestKey: 'partial', dates: ['2026-10-05'] })).ok, false);
+  assert.equal((await harness.service.placeSource(7, { sourceKind: 'template', sourceId: 9, requestKey: 'partial', dates: ['2026-10-05'] })).ok, false);
   assert.equal(harness.state.sessions.length, 0);
   const broken = createPlacementHarness({ routineJson: '{broken' });
-  assert.equal((await broken.service.assignSource(7, { sourceKind: 'template', sourceId: 9, requestKey: 'broken', dates: ['2026-10-05'] })).ok, false);
+  assert.equal((await broken.service.placeSource(7, { sourceKind: 'template', sourceId: 9, requestKey: 'broken', dates: ['2026-10-05'] })).ok, false);
   assert.equal(broken.state.sessions.length, 0);
 });
 
@@ -473,8 +473,8 @@ test('personal rescheduling persists calendar days, preserves content, and enfor
 
   try {
     await withDisposableDatabase(async (db) => {
-    const athlete = await db.user.create({ data: { email: 'self@example.test', role: 'ATHLETE' } });
-    const other = await db.user.create({ data: { email: 'other@example.test', role: 'ATHLETE' } });
+    const athlete = await db.user.create({ data: { email: 'self@example.test' } });
+    const other = await db.user.create({ data: { email: 'other@example.test' } });
     const service = createAthletePlannerService({ db });
     const session = await db.session.create({ data: {
       athleteId: athlete.id,
@@ -485,7 +485,7 @@ test('personal rescheduling persists calendar days, preserves content, and enfor
       timeLabel: '08:15',
       summary: 'Keep the recoveries easy',
       athleteNotes: 'Bring water',
-      coachBaselineJson: '{"preserved":true}',
+      plannedBaselineJson: '{"preserved":true}',
       blocks: { create: sourceBlocks },
     } });
 
@@ -500,7 +500,7 @@ test('personal rescheduling persists calendar days, preserves content, and enfor
       assert.equal(saved.title, session.title);
       assert.equal(saved.summary, session.summary);
       assert.equal(saved.athleteNotes, session.athleteNotes);
-      assert.equal(saved.coachBaselineJson, session.coachBaselineJson);
+      assert.equal(saved.plannedBaselineJson, session.plannedBaselineJson);
       assert.equal(saved.blocks[0].durationSec, sourceBlocks[0].durationSec);
       assert.ok(saved.plan);
       assert.equal(format(saved.plan.startDate, 'yyyy-MM-dd'), '2026-03-30');
@@ -671,7 +671,7 @@ test('personal rescheduling persists calendar days, preserves content, and enfor
 
 test('Calendar removal waits for a concurrent edit and restores its date, title and blocks', { skip: disposableDatabaseSkip }, async () => {
   await withDisposableDatabase(async (db) => {
-    const athlete = await db.user.create({ data: { email: 'calendar-removal-race@example.test', role: 'ATHLETE' } });
+    const athlete = await db.user.create({ data: { email: 'calendar-removal-race@example.test' } });
     const session = await db.session.create({ data: {
       athleteId: athlete.id, date: new Date('2026-12-01T12:00:00Z'), sport: 'RUNNING', title: 'Original',
       source: 'athlete', blocks: { create: sourceBlocks },

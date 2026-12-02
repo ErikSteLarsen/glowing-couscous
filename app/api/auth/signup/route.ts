@@ -51,7 +51,7 @@ export async function POST(req: NextRequest) {
 
   const passwordHash = await bcrypt.hash(password, 12);
   try {
-    await prisma.user.create({ data: { name: displayName, email: normalizedEmail, passwordHash, role: 'ATHLETE' } });
+    await prisma.user.create({ data: { name: displayName, email: normalizedEmail, passwordHash } });
   } catch (error) {
     if (isUniqueConflict(error)) {
       return NextResponse.json({ error: 'An account with this email already exists.' }, { status: 409 });

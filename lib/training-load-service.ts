@@ -77,13 +77,13 @@ const NO_PLAN = { durationSec: 0, tss: 0 };
  * kept the planned blocks. Without either, there is no plan to compare with.
  */
 export function plannedMetrics(
-  session: { sport: string; source?: string | null; coachBaselineJson?: string | null; blocks: PlannerSessionMetricBlock[] },
+  session: { sport: string; source?: string | null; plannedBaselineJson?: string | null; blocks: PlannerSessionMetricBlock[] },
   completion: { completed: boolean; metricsSource?: string | null },
   ftpWatts?: number | null,
 ) {
   if (isStartedWorkout(session)) return NO_PLAN;
   if (!completion.completed) return derivePlannerSessionMetrics(session.blocks, session.sport, { ftpWatts });
-  const baseline = deserializeSessionSnapshot('planned', session.coachBaselineJson);
+  const baseline = deserializeSessionSnapshot('planned', session.plannedBaselineJson);
   if (baseline) return deriveSessionEditorMetrics(baseline, ftpWatts);
   return completion.metricsSource === ACTUAL_BLOCKS_SOURCE
     || completion.metricsSource === 'manual-unplanned'
@@ -127,7 +127,7 @@ export function createTrainingLoadService({ db = prisma }: TrainingLoadDeps = {}
           status: true,
           source: true,
           adjusted: true,
-          coachBaselineJson: true,
+          plannedBaselineJson: true,
           blocks: {
             select: {
               kind: true, zone: true, durationSec: true, reps: true, skipped: true,

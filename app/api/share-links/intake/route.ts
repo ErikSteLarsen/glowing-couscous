@@ -9,7 +9,6 @@ const actions = ['planner', 'library', 'template'] as const;
 export async function POST(request: NextRequest) {
   const { user, error } = await requireSignedInUser();
   if (error) return error;
-  if (!user.role) return NextResponse.json({ error: 'Finish setting up your account first.' }, { status: 409 });
 
   const body = await readJsonObject(request);
   if (!body.ok) return NextResponse.json({ error: 'Something went wrong. Reload the page and try again.' }, { status: 400 });

@@ -1,13 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server';
 
-import { requireAthlete } from '@/lib/api-auth';
+import { requireSignedInUser } from '@/lib/api-auth';
 import { communityService } from '@/lib/community-service';
 import { parsePositiveInteger, readJsonObject } from '@/lib/route-params';
 
 /** `{ public: boolean }` shares a saved workout in Community or makes it private again. */
 export async function PUT(request: NextRequest, { params }: { params: Promise<{ sessionId: string }> }) {
   try {
-    const { user, error } = await requireAthlete();
+    const { user, error } = await requireSignedInUser();
     if (error) return error;
     const workoutId = parsePositiveInteger((await params).sessionId);
     if (workoutId === null) return NextResponse.json({ error: 'Workout not found.' }, { status: 404 });

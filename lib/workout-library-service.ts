@@ -103,10 +103,7 @@ export function createWorkoutLibraryService({ db = prisma }: WorkoutLibraryDeps 
         const createData = { ...data, ...(lineage ?? (catalogWorkout ? { catalogWorkoutSlug: catalogWorkout.slug } : {})) };
         if (typeof safety.requestKey === 'string') {
           const identity = { userId: ownerId, owner: 'athlete', requestKey: safety.requestKey };
-          // Preserve the fingerprint used by personal saves made before coach fields were removed.
-          const { athleteId, planId, date, timeLabel, templateId, ...workout } = createData;
-          const fingerprint = { athleteId, coachOwnerId: null, trainingPlanId: null, planId, date, timeLabel, templateId, assignedById: null, ...workout };
-          const payloadHash = createHash('sha256').update(JSON.stringify(fingerprint)).digest('hex');
+          const payloadHash = createHash('sha256').update(JSON.stringify(createData)).digest('hex');
           const replay = async () => {
             const prior = await db.workoutSaveRequest.findUnique({ where: { userId_owner_requestKey: identity } });
             if (!prior || prior.payloadHash !== payloadHash || prior.sessionId === null) return { ok: false as const, error: 'TempoBuilder couldn’t confirm your earlier save. Keep your changes and save again.', status: 409 };

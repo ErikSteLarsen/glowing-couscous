@@ -2,10 +2,9 @@
 
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
-import { Check, ChevronDown, Download, ExternalLink, X } from 'lucide-react';
+import { Check, ExternalLink, X } from 'lucide-react';
 import { Dialog, DialogBackdrop, DialogClose, DialogContent, DialogDescription, DialogTitle } from '@ui-sdk/react/dialog';
 import {
-  buttonFocusClassName,
   dangerTextClassName,
   formFieldClassName,
   formLabelClassName,
@@ -48,7 +47,7 @@ export function StravaPostedNote({ url, className = '' }: { url: string; classNa
 }
 
 /**
- * Post a saved activity to Strava: a preview of the title, description and image, editable
+ * Post a saved activity to Strava: a preview of the title and description, editable
  * before posting. Connecting, reconnecting for upload permission and the .tcx fallback all
  * live in the same sheet. Pass `initial` when the page already loaded the post view;
  * otherwise it loads when the sheet opens.
@@ -76,8 +75,6 @@ export function StravaPostAction({
   const [name, setName] = useState(initial?.draft.name ?? '');
   const [description, setDescription] = useState(initial?.draft.description ?? '');
   const [state, setState] = useState<PostState>({ kind: 'editing' });
-  const [imageReady, setImageReady] = useState(false);
-  const [showImage, setShowImage] = useState(false);
   const busy = state.kind === 'posting';
 
   // Opening from the ride summary loads the preview the first time.
@@ -135,7 +132,6 @@ export function StravaPostAction({
 
   const connectHref = `/api/strava/connect?returnTo=${encodeURIComponent(returnPath)}`;
   const tcxHref = apiPath(activityId, '/tcx');
-  const imageHref = apiPath(activityId, '/strava/image');
   const access = view?.access;
 
   const manualFallback = (
@@ -150,29 +146,19 @@ export function StravaPostAction({
   if (!view) {
     body = loadError
       ? <p role="alert" className={dangerTextClassName}>{loadError}</p>
-      : <div className="space-y-3" aria-hidden="true"><div className="skeleton aspect-[16/9] w-full rounded-xl" /><div className="skeleton h-10 rounded-lg" /><div className="skeleton h-24 rounded-lg" /></div>;
+      : <div className="space-y-3" aria-hidden="true"><div className="skeleton h-10 rounded-lg" /><div className="skeleton h-24 rounded-lg" /></div>;
     actions = <DialogClose type="button" className={secondaryButtonClassName}>Close</DialogClose>;
   } else if (state.kind === 'posted') {
     body = (
-      <div className="space-y-4">
-        <p role="status" className="flex items-start gap-2 text-[15px] text-[var(--text)]">
-          <Check aria-hidden="true" size={18} strokeWidth={1.8} className="mt-0.5 shrink-0 text-[var(--status-success)]" />
-          {state.duplicate ? 'This activity was already on Strava, so TempoBuilder linked to it instead of posting it again.' : 'Posted to Strava.'}
-        </p>
-        <p className="text-[13px] leading-relaxed text-[var(--text-secondary)]">
-          The picture wasn’t posted: Strava only lets its partner apps attach photos. Download it and add it to the activity in the Strava app.
-        </p>
-      </div>
+      <p role="status" className="flex items-start gap-2 text-[15px] text-[var(--text)]">
+        <Check aria-hidden="true" size={18} strokeWidth={1.8} className="mt-0.5 shrink-0 text-[var(--status-success)]" />
+        {state.duplicate ? 'This activity was already on Strava, so TempoBuilder linked to it instead of posting it again.' : 'Posted to Strava.'}
+      </p>
     );
     actions = (
-      <>
-        <a href={`${imageHref}?download=1`} download className={secondaryButtonClassName}>
-          <Download aria-hidden="true" size={16} strokeWidth={1.7} />Download image
-        </a>
-        <a href={state.url} target="_blank" rel="noreferrer" className={primaryButtonClassName}>
-          View on Strava<ExternalLink aria-hidden="true" size={15} strokeWidth={1.8} />
-        </a>
-      </>
+      <a href={state.url} target="_blank" rel="noreferrer" className={primaryButtonClassName}>
+        View on Strava<ExternalLink aria-hidden="true" size={15} strokeWidth={1.8} />
+      </a>
     );
   } else if (access?.state === 'not-connected') {
     body = (
@@ -253,34 +239,6 @@ export function StravaPostAction({
             </p>
           </div>
         </div>
-
-        <details className="group rounded-xl border border-[var(--border)]" onToggle={(event) => { if ((event.currentTarget as HTMLDetailsElement).open) setShowImage(true); }}>
-          <summary className={`flex cursor-pointer list-none items-center justify-between gap-3 rounded-xl px-4 py-3 text-sm font-medium text-[var(--text)] ${buttonFocusClassName}`}>
-            <span>Picture <span className="font-normal text-[var(--text-muted)]">– not posted to Strava</span></span>
-            <ChevronDown aria-hidden="true" size={16} className="text-[var(--text-muted)] transition-transform group-open:rotate-180" />
-          </summary>
-          <div className="space-y-3 px-4 pb-4">
-            <p className="text-[13px] leading-relaxed text-[var(--text-secondary)]">
-              Strava only lets its partner apps, like Zwift and Garmin, attach photos, so TempoBuilder can’t post this picture.
-              Download it and add it to the activity in the Strava app.
-            </p>
-            <div className="relative aspect-[16/9] overflow-hidden rounded-lg border border-[var(--border)] bg-[var(--background)]">
-              {imageReady ? null : <div className="skeleton absolute inset-0" aria-hidden="true" />}
-              {showImage ? (
-                // eslint-disable-next-line @next/next/no-img-element -- a generated PNG served by TempoBuilder, not a static asset
-                <img
-                  src={imageHref}
-                  alt={`Chart of ${name || 'this activity'}: recorded power and heart rate over the planned blocks.`}
-                  className={`absolute inset-0 h-full w-full object-cover transition-opacity duration-200 ${imageReady ? 'opacity-100' : 'opacity-0'}`}
-                  onLoad={() => setImageReady(true)}
-                />
-              ) : null}
-            </div>
-            <a href={`${imageHref}?download=1`} download className={secondaryButtonClassName}>
-              <Download aria-hidden="true" size={16} strokeWidth={1.7} />Download image
-            </a>
-          </div>
-        </details>
 
         <div aria-live="polite" className="empty:hidden">
           {busy ? <p role="status" className="text-sm text-[var(--text-secondary)]">Uploading to Strava. This takes a few seconds.</p> : null}

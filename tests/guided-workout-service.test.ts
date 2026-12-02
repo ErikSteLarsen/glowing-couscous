@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { createGuidedWorkoutService, summarizeGuidedHistory } from '../lib/guided-workout-service.ts';
-import { buildModelWorkoutDraft } from '../lib/guided-workout.ts';
 import type { prisma } from '../lib/prisma.ts';
 
 const now = new Date('2026-09-28T12:00:00.000Z');
@@ -25,57 +24,42 @@ test('history uses completed activities and source-aware counts', () => {
   });
 });
 
-test('generation reads only the signed-in athlete and falls back when AI is unavailable', async () => {
+test('a guided workout reads only the signed-in athlete', async () => {
   let selectedUser: number | null = null;
   let selectedAthlete: number | null = null;
   const scopedDb = {
     user: { findUnique: async (args: { where: { id: number } }) => { selectedUser = args.where.id; return { performanceProfileJson: null }; } },
     activity: { findMany: async (args: { where: { athleteId: number } }) => { selectedAthlete = args.where.athleteId; return []; } },
   } as unknown as typeof prisma;
-  const service = createGuidedWorkoutService({ db: scopedDb, llm: { generate: async () => null }, now: () => now });
-  const result = await service.generateForAthlete(42, input);
+  const service = createGuidedWorkoutService({ db: scopedDb, now: () => now });
+  const result = await service.buildForAthlete(42, input);
   assert.equal(selectedUser, 42);
   assert.equal(selectedAthlete, 42);
   assert.equal(result.ok, true);
   if (result.ok) {
-    assert.equal(result.source, 'guided');
     assert.equal(result.draft.id, null);
     assert.equal(result.draft.athleteId, null);
   }
 });
 
-test('a complete model-authored workout reaches the editor without replacing its blocks', async () => {
-  const modelPlan = {
-    title: 'Varied tempo run', summary: 'A paced progression with three tempo efforts.', reason: 'The varied structure matches the requested steady intervals.',
-    blocks: [
-      { kind: 'warmup', zone: 1, durationSec: 600, note: '' },
-      { kind: 'work', zone: 2, durationSec: 300, note: 'Settle in.' },
-      { kind: 'work', zone: 3, durationSec: 300, note: 'First effort.' },
-      { kind: 'recovery', zone: 1, durationSec: 120, note: 'Easy jog.' },
-      { kind: 'work', zone: 3, durationSec: 420, note: 'Second effort.' },
-      { kind: 'recovery', zone: 1, durationSec: 120, note: 'Easy jog.' },
-      { kind: 'work', zone: 3, durationSec: 420, note: 'Final effort.' },
-      { kind: 'cooldown', zone: 1, durationSec: 420, note: '' },
-    ],
-  };
-  const llm = { generate: async (request: Parameters<typeof buildModelWorkoutDraft>[1], history: Parameters<typeof buildModelWorkoutDraft>[3], profile: Parameters<typeof buildModelWorkoutDraft>[2]) => buildModelWorkoutDraft(modelPlan, request, profile, history) };
-  const service = createGuidedWorkoutService({ db, llm, now: () => now });
-  const result = await service.generateForAthlete(42, input);
+test('sparse history keeps a hard guided workout conservative', async () => {
+  const service = createGuidedWorkoutService({ db, now: () => now });
+  const result = await service.buildForAthlete(42, { ...input, intensity: 'hard' });
   assert.equal(result.ok, true);
   if (result.ok) {
-    assert.equal(result.source, 'ai');
-    assert.equal(result.draft.title, 'Varied tempo run');
-    assert.equal(result.draft.blocks.length, 8);
-    assert.equal(result.reason, modelPlan.reason);
+    assert.equal(result.selectedPattern, 'Shorter efforts');
   }
 });
 
-test('sparse history keeps the rule-based hard fallback conservative', async () => {
-  const service = createGuidedWorkoutService({ db, llm: { generate: async () => null }, now: () => now });
-  const result = await service.generateForAthlete(42, { ...input, intensity: 'hard' });
-  assert.equal(result.ok, true);
-  if (result.ok) {
-    assert.equal(result.source, 'guided');
-    assert.equal(result.selectedPattern, 'Shorter efforts');
+test('sparse history caps a hard guided workout at six minutes in zone 4 or above', async () => {
+  const service = createGuidedWorkoutService({ db, now: () => now });
+  for (const intervals of [true, false]) {
+    const result = await service.buildForAthlete(42, { ...input, durationMinutes: 75, intensity: 'hard', intervals });
+    assert.equal(result.ok, true);
+    if (!result.ok) continue;
+    const hardSeconds = result.draft.blocks
+      .filter((block) => Number(block.zone) >= 4)
+      .reduce((sum, block) => sum + Number(block.durationSec) * Math.max(1, Number(block.reps ?? 1)), 0);
+    assert.ok(hardSeconds > 0 && hardSeconds <= 6 * 60, `${intervals ? 'intervals' : 'continuous'}: ${hardSeconds}s in zone 4+`);
   }
 });

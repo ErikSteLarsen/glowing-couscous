@@ -1,6 +1,5 @@
 import type { ActivitySeriesPoint } from './activity-series.ts';
 import { normalizedPowerFrom } from './measured-power-load.ts';
-import { groupSessionStructure, type StructureBlock } from './session-structure.ts';
 
 /** Strava limits are generous; keep posts short and inside what TempoBuilder can show in the preview. */
 export const STRAVA_POST_TITLE_MAX = 120;
@@ -20,7 +19,7 @@ export type StravaPostStats = {
 /** One hard block as ridden: its planned length and the average power actually held. */
 export type StravaPostEffort = { durationSec: number; averagePowerWatts: number };
 
-export type StravaPostDraft = { name: string; description: string; statsLine: string; blockLine: string | null };
+export type StravaPostDraft = { name: string; description: string };
 
 /** "4 min", "30 s", "3:30", "90 min", "1:05:30". */
 function formatPostDuration(durationSec: number) {
@@ -32,64 +31,6 @@ function formatPostDuration(durationSec: number) {
   if (seconds === 0) return `${total / 60} min`;
   if (hours > 0) return `${hours}:${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
   return `${minutes}:${String(seconds).padStart(2, '0')}`;
-}
-
-/** Ride time for the stats line: "1h 05m" or "42 min". */
-function formatRideTime(durationSec: number) {
-  const total = Math.max(0, Math.round(durationSec));
-  const hours = Math.floor(total / 3600);
-  const minutes = Math.round((total % 3600) / 60);
-  if (hours > 0) return `${hours}h ${String(minutes).padStart(2, '0')}m`;
-  return total < 60 ? `${total} s` : `${Math.max(1, minutes)} min`;
-}
-
-function blockIntensity(block: StravaPostBlock) {
-  return block.kind === 'pause' ? 'pause' : block.zone <= 1 ? 'easy' : `Z${block.zone}`;
-}
-
-function blockPhrase(block: StravaPostBlock) {
-  return `${formatPostDuration(block.durationSec)} ${blockIntensity(block)}`;
-}
-
-/**
- * One line for the main work, e.g. "4 × 4 min Z5 – 3:30 easy". Warm-up and cool-down are left out;
- * at most three parts are named so the line stays short.
- */
-export function summarizeBlocksForPost(blocks: StravaPostBlock[]): string | null {
-  // Read every block as effort or easy so repeats fold whatever kind the builder stored.
-  const active = blocks
-    .filter((block) => !block.skipped && block.durationSec > 0)
-    .map((block) => ({
-      ...block,
-      kind: ['warmup', 'cooldown', 'pause', 'recovery'].includes(block.kind) ? block.kind : block.zone <= 1 ? 'recovery' : 'work',
-    }));
-  // Easy blocks before the first and after the last hard block act as warm-up and cool-down.
-  const hard = (block: StravaPostBlock) => block.kind === 'work' && block.zone >= 3;
-  const firstHard = active.findIndex(hard);
-  const lastHard = active.findLastIndex(hard);
-  const main = firstHard < 0
-    ? active.filter((block) => block.kind !== 'warmup' && block.kind !== 'cooldown')
-    : active.slice(firstHard, lastHard + 1);
-  const structure: StructureBlock[] = main.map((block, index) => ({
-    id: index, kind: block.kind, zone: block.zone, durationSec: block.durationSec, reps: block.reps,
-    targetLabel: null, note: null, skipped: false,
-  }));
-  const parts: string[] = [];
-  for (const group of groupSessionStructure(structure)) {
-    const [first, second] = group.pattern;
-    if (group.repeats > 1 && group.recoveryCount > 0 && second) {
-      parts.push(`${group.repeats} × ${blockPhrase(first)} – ${blockPhrase(second)}`);
-    } else if (group.repeats > 1) {
-      parts.push(`${group.repeats} × ${group.pattern.length === 1 ? blockPhrase(first) : `(${group.pattern.map(blockPhrase).join(' + ')})`}`);
-    } else {
-      for (const block of group.pattern) {
-        if (block.kind !== 'work') continue;
-        parts.push(block.reps && block.reps > 1 ? `${block.reps} × ${blockPhrase(block)}` : blockPhrase(block));
-      }
-    }
-  }
-  if (parts.length === 0) return null;
-  return parts.length > 3 ? `${parts.slice(0, 3).join(' + ')} + more` : parts.join(' + ');
 }
 
 /** Average and 30-second normalized power, and average heart rate, holding each sample until the next (max 15 s). */
@@ -210,29 +151,15 @@ function formatPostDescription(input: { stats: StravaPostStats; efforts: StravaP
   return [work, load, heart ? `HR ${heart}` : null].filter(Boolean).join('\n');
 }
 
-function formatStatsLine(stats: StravaPostStats) {
-  return [
-    formatRideTime(stats.durationSec),
-    stats.averagePowerWatts !== null ? `${stats.averagePowerWatts} W avg` : null,
-    stats.normalizedPowerWatts !== null ? `NP ${stats.normalizedPowerWatts} W` : null,
-    stats.averageHeartRateBpm !== null ? `${stats.averageHeartRateBpm} bpm` : null,
-    stats.tss !== null ? `TSS ${stats.tss}` : null,
-  ].filter(Boolean).join(' – ');
-}
-
 export function buildStravaPostDraft(input: {
   title: string;
   stats: StravaPostStats;
   blocks: StravaPostBlock[];
   efforts?: StravaPostEffort[] | null;
 }): StravaPostDraft {
-  const statsLine = formatStatsLine(input.stats);
-  const blockLine = summarizeBlocksForPost(input.blocks);
   return {
     name: input.title.trim().slice(0, STRAVA_POST_TITLE_MAX) || 'TempoBuilder ride',
     description: formatPostDescription({ stats: input.stats, efforts: input.efforts ?? null, blocks: input.blocks }),
-    statsLine,
-    blockLine,
   };
 }
 

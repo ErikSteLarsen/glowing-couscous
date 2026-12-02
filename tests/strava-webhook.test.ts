@@ -33,7 +33,7 @@ test('provider failures remain queued with backoff after more than three attempt
   assert.deepEqual(args.where.processingUntil, (updates.mock.calls[0].arguments[0] as { data: { processingUntil: Date } }).data.processingUntil);
 });
 
-test('webhook upsert preserves notification/discard state and deduplicates the activity by connection', async (context) => {
+test('webhook upsert preserves discard state and deduplicates the activity by connection', async (context) => {
   const key = Buffer.alloc(32, 1);
   const iv = Buffer.alloc(12, 2);
   const cipher = createCipheriv('aes-256-gcm', key, iv);
@@ -58,7 +58,6 @@ test('webhook upsert preserves notification/discard state and deduplicates the a
   assert.deepEqual(upsert.where, { connectionId_stravaActivityId: { connectionId: 'connection', stravaActivityId: '42' } });
   assert.equal(upsert.update.title, 'New run');
   assert.ok(!('dismissedAt' in upsert.update));
-  assert.ok(!('notifiedAt' in upsert.update));
   assert.equal((done.mock.calls[0].arguments[0] as { data: { status: string } }).data.status, 'processed');
 });
 

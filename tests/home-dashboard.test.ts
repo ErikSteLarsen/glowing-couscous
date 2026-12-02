@@ -16,7 +16,7 @@ test('Home keeps sessions without a scheduled time untimed', async () => {
   const service = createAthleteService({
     db: { user: { async findUnique() {
       return {
-        id: 7, role: 'ATHLETE', name: 'Mara', prefsJson: null, activities: [],
+        id: 7, name: 'Mara', prefsJson: null, activities: [],
         sessions: [session(1, true), session(2)],
       };
     } }, session: { async findMany() { return []; } }, activity: { async findMany() { return []; } } } as never,
@@ -34,7 +34,7 @@ test('Home keeps today as the next action without querying earlier open sessions
     db: {
       user: { async findUnique() {
         return {
-          id: 7, role: 'ATHLETE', name: 'Mara', prefsJson: null,
+          id: 7, name: 'Mara', prefsJson: null,
           activities: [], sessions: [session(10, false, today)],
         };
       } },

@@ -43,8 +43,7 @@ function parseEvent(input: EventInput): { error: string } | { value: { title: st
 
 export function createAthleteEventService({ db = prisma, now = () => new Date() }: { db?: EventDb; now?: () => Date } = {}) {
   async function athleteExists(athleteId: number) {
-    const user = await db.user.findUnique({ where: { id: athleteId }, select: { id: true, role: true } });
-    return Boolean(user && user.role === 'ATHLETE');
+    return Boolean(await db.user.findUnique({ where: { id: athleteId }, select: { id: true } }));
   }
   async function ownedEvent(athleteId: number, eventId: number) {
     return db.athleteEvent.findFirst({ where: { id: eventId, athleteId } });

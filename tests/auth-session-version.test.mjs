@@ -41,7 +41,7 @@ function cookiesFrom(response) {
 
 test('credential sign-in retains the session version of the password it verified', async (t) => {
   const user = {
-    id: 12, role: 'ATHLETE', name: 'Rider', email: 'rider@example.test',
+    id: 12, name: 'Rider', email: 'rider@example.test',
     passwordHash: 'fixture-password-hash', sessionVersion: 0,
   };
   let resetDuringComparison = false;
@@ -105,7 +105,7 @@ test('throttled credential sign-in reports rate_limited without checking the pas
 
 test('a credential change keeps only the session holding the signed rotation proof', async (t) => {
   const { signSessionRotation } = await import('../lib/auth-session-rotation.ts');
-  const user = { id: 14, role: 'ATHLETE', name: 'Rider', email: 'rider@example.test', passwordHash: 'fixture-password-hash', sessionVersion: 3 };
+  const user = { id: 14, name: 'Rider', email: 'rider@example.test', passwordHash: 'fixture-password-hash', sessionVersion: 3 };
   t.mock.method(prisma.user, 'findFirst', async () => ({ ...user }));
   t.mock.method(prisma.user, 'findUnique', async () => ({ ...user }));
   t.mock.method(bcrypt, 'compare', async () => true);

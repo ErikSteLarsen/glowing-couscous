@@ -1,13 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server';
 
-import { requireAthlete } from '@/lib/api-auth';
+import { requireSignedInUser } from '@/lib/api-auth';
 import { communityService } from '@/lib/community-service';
 import { parsePositiveInteger, readJsonObject } from '@/lib/route-params';
 
 /** `{ requestKey }` names one copy; retrying with the same key returns the first copy. */
 export async function POST(request: NextRequest, { params }: { params: Promise<{ templateId: string }> }) {
   try {
-    const { user, error } = await requireAthlete();
+    const { user, error } = await requireSignedInUser();
     if (error) return error;
     const templateId = parsePositiveInteger((await params).templateId);
     if (templateId === null) return NextResponse.json({ error: 'This training plan is no longer shared.' }, { status: 404 });

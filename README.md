@@ -14,7 +14,7 @@ without needing a coach. The Athlete workspace is the personal experience.
 4. Sign up for a fresh personal account. Optional demo seeding **deletes existing data**.
 
 The [operations runbook](docs/OPERATIONS.md) covers runtime requirements,
-commands, Neon/Vercel, demo accounts, recovery, Strava and model providers.
+commands, Neon/Vercel, demo accounts, recovery and Strava.
 `pnpm build` deploys migrations before building; it is not a database-free check.
 
 ## Documentation map
@@ -50,11 +50,11 @@ the design contract when the difference is a durable system rule.
 
 The seed command creates these local accounts:
 
-| Role | Email | Password |
+| Name | Email | Password |
 |---|---|---|
-| Athlete | `mara@demo.local` | `demo1234` |
-| Athlete | `jonas@demo.local` | `demo1234` |
-| Athlete | `sofie@demo.local` | `demo1234` |
+| Mara Holt | `mara@demo.local` | `demo1234` |
+| Jonas Berg | `jonas@demo.local` | `demo1234` |
+| Sofie Lind | `sofie@demo.local` | `demo1234` |
 
 ## Commands
 
@@ -77,23 +77,3 @@ migrations in `prisma/migrations`; `pnpm build` runs the same deploy step.
 `pnpm db:setup` migrates and then seeds demo data. `pnpm db:push` syncs the
 schema without migration history and may reset local data, so use it only for
 throwaway databases.
-
-## Authentication runtime check
-
-The production authentication proxy runs in Node.js so a roleless account can
-refresh its JWT through Prisma. To check this path against the local database:
-
-```bash
-pnpm build
-AUTH_TRUST_HOST=true pnpm start --port 3100
-```
-
-In another terminal:
-
-```bash
-node --env-file=.env scripts/verify-roleless-setup.mjs
-```
-
-The check creates and deletes a temporary account. It covers credentials
-sign-in, setup navigation, same-role retries, JWT refresh, and role redirects.
-`AUTH_TRUST_HOST=true` here enables the localhost verification server.

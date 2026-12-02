@@ -25,7 +25,7 @@ import {
   StatTile,
   TopBar,
 } from '@/components/ui';
-import { getCurrentUser, hasAppRole } from '@/lib/auth-session';
+import { getCurrentUser } from '@/lib/auth-session';
 import { accountService } from '@/lib/account-service';
 import { HomeTrainingSetup } from '@/components/HomeTrainingSetup';
 import { UnsavedRidesNotice } from '@/components/UnsavedRidesNotice';
@@ -80,7 +80,6 @@ const formAdvice: Record<FormZone, string> = {
 export default async function AthletePage() {
   const user = await getCurrentUser();
   if (!user) redirect('/login');
-  if (!hasAppRole(user)) redirect('/setup');
 
   const timeZone = await getRequestTimeZone();
   const [dashboard, load, account] = await Promise.all([

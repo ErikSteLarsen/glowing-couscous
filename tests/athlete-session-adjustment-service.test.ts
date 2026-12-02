@@ -58,7 +58,7 @@ function createDraft() {
 
 function createDb({
   activity = null as unknown,
-  coachBaselineJson = baselineJson as string | null,
+  plannedBaselineJson = baselineJson as string | null,
   claimCount = 1,
 } = {}) {
   const calls = {
@@ -86,7 +86,7 @@ function createDb({
           updatedAt: new Date('2026-08-20T10:00:00.000Z'),
           source: 'template',
           adjusted: false,
-          coachBaselineJson,
+          plannedBaselineJson,
           blocks: [
             {
               id: 4,
@@ -145,19 +145,19 @@ test('athlete planned edits move one session, mark it adjusted, and preserve the
   assert.equal(calls.sessionUpdate?.data.status, 'planned');
   assert.equal(calls.sessionUpdate?.data.templateId, 12);
   assert.equal(calls.sessionUpdate?.data.source, 'template');
-  assert.equal(calls.sessionUpdate?.data.coachBaselineJson, baselineJson);
+  assert.equal(calls.sessionUpdate?.data.plannedBaselineJson, baselineJson);
   assert.equal((calls.sessionUpdate?.data.date as Date).toISOString().slice(0, 10), '2026-08-27');
   assert.equal((calls.sessionUpdate?.data.blocks as { create: Array<{ skipped: boolean }> }).create[0].skipped, true);
 });
 
 test('self-planned edits leave baseline capture until completion so comparison reflects the final plan', async () => {
-  const { db, calls } = createDb({ coachBaselineJson: null });
+  const { db, calls } = createDb({ plannedBaselineJson: null });
   const service = createAthleteSessionAdjustmentService({ db: db as never });
 
   const result = await service.savePlannedSession(7, 40, createDraft());
 
   assert.deepEqual(result, { ok: true, sessionId: 40 });
-  assert.equal(calls.sessionUpdate?.data.coachBaselineJson, null);
+  assert.equal(calls.sessionUpdate?.data.plannedBaselineJson, null);
 });
 
 test('athlete planned edits enforce ownership and completed-session protection', async () => {
@@ -222,7 +222,7 @@ test('athlete planned-edit route stays a thin authenticated transport adapter', 
     'utf8',
   );
 
-  assert.match(source, /requireAthlete/);
+  assert.match(source, /requireSignedInUser/);
   assert.match(source, /parsePositiveInteger/);
   assert.match(source, /readJsonObject/);
   assert.match(source, /athleteSessionAdjustmentService\.savePlannedSession/);
@@ -272,7 +272,7 @@ test('planned edits retain decimal prescriptions while writing integer legacy ta
 
 test('a planned edit that read the session before a completion committed cannot reopen it', { skip: disposableDatabaseSkip }, async () => {
   await withDisposableDatabase(async (db) => {
-    const athlete = await db.user.create({ data: { email: 'edit-race@example.test', role: 'ATHLETE' } });
+    const athlete = await db.user.create({ data: { email: 'edit-race@example.test' } });
     const session = await db.session.create({ data: {
       athleteId: athlete.id,
       date: new Date('2026-08-24T00:00:00.000Z'),

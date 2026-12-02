@@ -37,7 +37,6 @@ export default function PrivacyPage() {
         <section className="space-y-2">
           <h2 className={sectionHeadingClassName}>Who else handles it</h2>
           <p>TempoBuilder runs on Vercel (hosting) and Neon (database). Google sees your sign-in when you choose Continue with Google. Strava receives what you send to it. If you play a YouTube video during a ride, YouTube’s own privacy terms apply.</p>
-          <p>When AI features are turned on, drafting a workout or interpreting an imported run sends that workout’s details to an AI model provider, without your name or email. They are only used to give you the result.</p>
         </section>
         <section className="space-y-2">
           <h2 className={sectionHeadingClassName}>Sharing</h2>

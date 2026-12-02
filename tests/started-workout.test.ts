@@ -20,7 +20,7 @@ const ride = (plannedSessionId: number) => ({
 
 test('starting an unplanned workout stays hidden until the ride is saved to its week, and never counts as planned work', { skip: disposableDatabaseSkip }, async () => {
   await withDisposableDatabase(async (db) => {
-    const athlete = await db.user.create({ data: { email: 'started@example.test', role: 'ATHLETE' } });
+    const athlete = await db.user.create({ data: { email: 'started@example.test' } });
     const started = createStartedWorkoutService({ db, now });
     const athletes = createAthleteService({ db, now });
     const calendarIds = async () => (await athletes.loadCalendarView(athlete.id, DAY))?.days.flatMap((day) => day.sessions.map(({ id }) => id));
@@ -62,7 +62,7 @@ test('starting an unplanned workout stays hidden until the ride is saved to its 
 
 test('starting a workout planned for today opens that copy', { skip: disposableDatabaseSkip }, async () => {
   await withDisposableDatabase(async (db) => {
-    const athlete = await db.user.create({ data: { email: 'planned@example.test', role: 'ATHLETE' } });
+    const athlete = await db.user.create({ data: { email: 'planned@example.test' } });
     const scheduled = await createWorkoutCatalogService({ db }).schedule(athlete.id, SLUG, { dates: [DAY], requestKey: 'catalog-schedule-key-0001' });
     assert.ok(scheduled.ok);
     const started = createStartedWorkoutService({ db, now });
@@ -74,7 +74,7 @@ test('starting a workout planned for today opens that copy', { skip: disposableD
 
 test('marking a started workout as done puts it on the athlete\u2019s day', { skip: disposableDatabaseSkip }, async () => {
   await withDisposableDatabase(async (db) => {
-    const athlete = await db.user.create({ data: { email: 'done@example.test', role: 'ATHLETE' } });
+    const athlete = await db.user.create({ data: { email: 'done@example.test' } });
     const result = await createStartedWorkoutService({ db, now }).start(athlete.id, { kind: 'catalog', slug: SLUG }, { date: DAY });
     assert.ok(result.ok);
     const completion = createAthleteCompletionService({ db: db as never });

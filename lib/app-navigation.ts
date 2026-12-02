@@ -1,7 +1,5 @@
 import { getCalendarHref, parseCalendarPlace } from './calendar-navigation.ts';
 
-export type AppRole = 'ATHLETE';
-
 export type NavItem = {
   label: string;
   description?: string;
@@ -79,21 +77,20 @@ const backDestinations = {
   activity: { href: '/athlete/activity', destination: 'My activities' },
   imports: { href: '/athlete/import', destination: 'Import' },
   library: { href: '/athlete/workouts?tab=library', destination: 'Workouts' },
-  ride: { href: '/athlete/ride', destination: 'Ride' },
   profile: { href: '/profile', destination: 'Profile' },
   settings: { href: '/settings#connections', destination: 'Settings' },
 } as const;
 
 export type BackOrigin = keyof typeof backDestinations;
 
-const sessionOrigins = ['calendar', 'home', 'planner', 'activity', 'imports', 'library', 'ride'] as const satisfies readonly BackOrigin[];
+const sessionOrigins = ['calendar', 'home', 'planner', 'activity', 'imports', 'library'] as const satisfies readonly BackOrigin[];
 
 /** Allowed origins per route; the first entry is the hierarchical parent used without a valid origin. */
 const backRoutes = {
   session: sessionOrigins,
   'session-live': sessionOrigins,
   'session-ride': sessionOrigins,
-  'library-workout': ['library', 'ride'],
+  'library-workout': ['library'],
   import: ['activity', 'profile', 'settings'],
 } as const satisfies Record<string, readonly [BackOrigin, ...BackOrigin[]]>;
 

@@ -372,7 +372,7 @@ Page headers do not repeat sibling destinations.
 ### Back navigation
 
 - **Top-level destinations have no back control.** These are the main nav items,
-  Profile, Settings, and the Ride home (`/athlete/ride`).
+  Profile and Settings.
 - **Every page below them has exactly one**, the shared `BackLink`
   (`components/ui.tsx`), passed as `TopBar`'s `back`. It sits on its own row
   above the title, pinned to the content area's left edge next to the sidebar
@@ -540,7 +540,6 @@ never the name of a part of a workout.
 | Activity data from a device | **recorded data** | measurements, samples, streams, telemetry |
 | TSS that can't be calculated | **No TSS** | load unavailable |
 | Strava check for new activities | **Check Strava** | sync |
-| The run analysis | **workout analysis**, **Analyze workout** | interpretation |
 | Bike ride without trainer or sensors | **without devices** | targets only |
 
 Never show HTTP codes, field names, IDs, "invalid", "payload", "provider",
@@ -837,8 +836,8 @@ planned adjustment or outcome correction editor returns the page to one column.
 The header Mark as done link scrolls to the card and focuses the note.
 A saved activity with recorded data puts **Post to Strava** (secondary) in the
 header; once posted it reads **Posted to Strava** with a **View on Strava** link. The post sheet
-shows the chart image, then editable Title and Description, with **Not now** and
-**Post to Strava**; Download image and the .tcx fallback stay in the sheet.
+shows editable Title and Description, with **Not now** and **Post to Strava**;
+the .tcx fallback stays in the sheet.
 
 ### My activities
 

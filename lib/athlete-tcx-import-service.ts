@@ -11,8 +11,7 @@ export type TcxImportResult =
 
 export function createAthleteTcxImportService({ db = prisma }: { db?: Database } = {}) {
   async function getAthlete(athleteId: number) {
-    const athlete = await db.user.findUnique({ where: { id: athleteId }, select: { id: true, role: true } });
-    return athlete?.role === 'ATHLETE';
+    return Boolean(await db.user.findUnique({ where: { id: athleteId }, select: { id: true } }));
   }
 
   return {
@@ -79,7 +78,7 @@ export function createAthleteTcxImportService({ db = prisma }: { db?: Database }
             status: 'completed',
             source: 'athlete-tcx-import',
             adjusted: false,
-            coachBaselineJson: null,
+            plannedBaselineJson: null,
             activity: {
               create: {
                 athleteId,

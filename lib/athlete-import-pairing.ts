@@ -39,13 +39,13 @@ export async function listImportPairingCandidates(db: typeof import('./prisma.ts
       id: true,
       title: true,
       date: true,
-      coachBaselineJson: true,
+      plannedBaselineJson: true,
       blocks: { orderBy: { sortOrder: 'asc' } },
     },
     orderBy: [{ date: 'asc' }, { id: 'asc' }],
   });
   return sessions.map((session) => {
-    const baseline = deserializeSessionSnapshot('planned', session.coachBaselineJson);
+    const baseline = deserializeSessionSnapshot('planned', session.plannedBaselineJson);
     const plannedDurationSec = baseline
       ? deriveSessionEditorMetrics(baseline).durationSec
       : deriveSessionMetrics(session.blocks.filter((block) => !block.skipped).map((block) => ({
@@ -68,7 +68,7 @@ export function snapshotPlannedSession(session: {
   athleteNotes: string | null;
   sportMetricsJson: string | null;
   rpe: number | null;
-  coachBaselineJson: string | null;
+  plannedBaselineJson: string | null;
   blocks: Array<{
     id: number;
     kind: string;
@@ -87,7 +87,7 @@ export function snapshotPlannedSession(session: {
     sortOrder: number;
   }>;
 }) {
-  return session.coachBaselineJson ?? createSessionSnapshotJson({
+  return session.plannedBaselineJson ?? createSessionSnapshotJson({
     ...session,
     scheduledDate: session.date,
     blocks: session.blocks,
@@ -126,7 +126,7 @@ export async function attachImportedActivity({
     const dayRange = dateRangeForDay(activity.completedOn);
     if (!session.date || session.date < dayRange.gte || session.date >= dayRange.lt || (session.status !== 'planned' && session.status !== 'adjusted') || session.activity) return 'stale';
 
-    const coachBaselineJson = snapshotPlannedSession(session);
+    const plannedBaselineJson = snapshotPlannedSession(session);
     const claimed = await tx.session.updateMany({
       where: {
         id: sessionId,
@@ -140,7 +140,7 @@ export async function attachImportedActivity({
       },
       data: {
         status: 'completed',
-        ...(session.coachBaselineJson === null ? { coachBaselineJson } : {}),
+        ...(session.plannedBaselineJson === null ? { plannedBaselineJson } : {}),
       },
     });
     if (claimed.count !== 1) return 'stale';

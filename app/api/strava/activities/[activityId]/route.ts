@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { getCurrentUser, hasAppRole } from '@/lib/auth-session';
+import { getCurrentUser } from '@/lib/auth-session';
 import { StravaProviderError, stravaService } from '@/lib/strava-service';
 
 export async function GET(
@@ -8,7 +8,6 @@ export async function GET(
 ) {
   const user = await getCurrentUser();
   if (!user) return NextResponse.json({ error: 'Sign in to see this Strava activity.' }, { status: 401 });
-  if (!hasAppRole(user)) return NextResponse.json({ error: 'Finish setting up your account first.' }, { status: 403 });
   const { activityId } = await params;
   try {
     const activity = await stravaService.detailsForUser(user.id, activityId);

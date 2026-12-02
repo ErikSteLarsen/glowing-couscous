@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { ArrowLeft, ChevronDown } from 'lucide-react';
+import { ArrowLeft } from 'lucide-react';
 import type { BackTarget } from '@/lib/app-navigation';
 import { ReactNode } from 'react';
 
@@ -40,8 +40,6 @@ export const compactPrimaryButtonClassName = `${compactButtonBaseClassName} ${pr
 export const compactSecondaryButtonClassName =
   `${compactButtonBaseClassName} ${secondaryButtonToneClassName} text-[var(--text-secondary)] control-hover:text-[var(--text)]`;
 export const compactDangerButtonClassName = `${compactButtonBaseClassName} ${dangerButtonToneClassName}`;
-export const compactListButtonClassName =
-  `flex min-h-8 w-full items-center justify-start rounded-lg px-2.5 py-1.5 text-left text-[13px] text-[var(--text)] transition-colors control-hover:bg-[var(--raised)] ${buttonFocusClassName} ${buttonDisabledClassName}`;
 export const dangerTextClassName = 'text-sm text-[var(--status-danger)]';
 export const successTextClassName = 'text-sm text-[var(--status-success)]';
 
@@ -247,18 +245,6 @@ export function Surface({
     <section id={id} aria-labelledby={labelledBy} className={`tile rounded-2xl p-5 ${className}`}>
       {children}
     </section>
-  );
-}
-
-export function Disclosure({ summary, children }: { summary: ReactNode; children: ReactNode }) {
-  return (
-    <details className="group rounded-xl border border-[var(--border)]">
-      <summary className={`flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 rounded-xl px-4 py-2.5 text-sm font-medium text-[var(--text)] control-hover:bg-[var(--raised)] [&::-webkit-details-marker]:hidden ${buttonFocusClassName}`}>
-        {summary}
-        <ChevronDown size={16} aria-hidden="true" className="shrink-0 text-[var(--text-muted)] group-open:rotate-180" />
-      </summary>
-      <div className="space-y-3 border-t border-[var(--border)] p-4">{children}</div>
-    </details>
   );
 }
 

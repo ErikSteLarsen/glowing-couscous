@@ -4,6 +4,12 @@ const path = require('path');
 const nextConfig = {
   outputFileTracingRoot: path.join(__dirname),
   devIndicators: { position: 'bottom-right' },
+  async redirects() {
+    return [
+      // The Ride home was retired; older desktop releases and bookmarks still open it.
+      { source: '/athlete/ride', destination: '/athlete', permanent: true },
+    ];
+  },
   async headers() {
     return [
       {
@@ -17,7 +23,7 @@ const nextConfig = {
         ],
       },
       {
-        source: '/:path(share/.*|login|signup|setup|reset-password|api/desktop/oauth|api/auth/callback/.*|api/strava/(?:connect|callback))',
+        source: '/:path(share/.*|login|signup|reset-password|api/desktop/oauth|api/auth/callback/.*|api/strava/(?:connect|callback))',
         headers: [{ key: 'Referrer-Policy', value: 'no-referrer' }],
       },
     ];

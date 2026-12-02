@@ -15,7 +15,7 @@ type Params = { params: Promise<{ slug: string }>; searchParams: Promise<{ date?
  */
 export default async function ScheduleLibraryWorkoutPage({ params, searchParams }: Params) {
   const user = await getCurrentUser();
-  if (!user || user.role !== 'ATHLETE') redirect('/login');
+  if (!user) redirect('/login');
 
   const [{ slug }, { date, back }] = await Promise.all([params, searchParams]);
   const workout = findCatalogWorkout(workoutCatalog, slug);

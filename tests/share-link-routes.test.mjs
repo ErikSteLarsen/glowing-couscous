@@ -12,7 +12,6 @@ async function read(relativePath) {
 test('share link routes stay thin, authenticated, and service-backed', async () => {
   const createRoute = await read('app/api/share-links/route.ts');
   const intakeRoute = await read('app/api/share-links/intake/route.ts');
-  const service = await read('lib/share-link-service.ts');
 
   assert.match(createRoute, /requireSignedInUser/);
   assert.match(createRoute, /parsePositiveInteger/);
@@ -21,7 +20,6 @@ test('share link routes stay thin, authenticated, and service-backed', async () 
   assert.match(intakeRoute, /shareLinkService/);
   assert.doesNotMatch(createRoute, /prisma\./);
   assert.doesNotMatch(intakeRoute, /prisma\./);
-  assert.doesNotMatch(service, /assignmentService/);
 });
 
 test('share schema encodes named ownership relations and source deletion cascades', async () => {
@@ -47,7 +45,6 @@ test('public share route is outside the signed-in shell and hardens metadata', a
   // Add to Calendar goes through the Calendar's Add workout dialog, coming back here on Cancel.
   assert.match(client, /action: 'library', draft: serializeSessionEditorDraft\(createSessionEditorDraftFromSharedProjection\(projection\)\)/);
   assert.match(client, /router\.push\(getCalendarPlacementHref\(`workout:\$\{workoutId\}`, \{ back: createSharePath\(token\) \}\)\)/);
-  assert.doesNotMatch(client, /COACH|coach/);
   assert.doesNotMatch(client, /Save as Template/);
   assert.match(client, /Put it on a day in your Calendar, or edit your own copy first/);
   assert.match(client, /Edit and save to My workouts/);
@@ -58,15 +55,15 @@ test('public share route is outside the signed-in shell and hardens metadata', a
 test('auth continuation uses the shared share-and-ride callback guard', async () => {
   const login = await read('app/(auth)/login/page.tsx');
   const signup = await read('app/(auth)/signup/page.tsx');
-  const setup = await read('app/(auth)/setup/page.tsx');
   const middleware = await read('proxy.ts');
 
-  for (const source of [login, signup, setup]) {
+  for (const source of [login, signup]) {
     assert.match(source, /getSafeCallbackPath/);
     assert.match(source, /callbackUrl/);
   }
   assert.match(await read('lib/auth-callback.ts'), /getSafeShareCallbackPath/);
-  assert.match(middleware, /pathname\.startsWith\('\/share\/'\)/);
+  // Signed-in visitors reach shares directly; there is no account setup step to detour through.
+  assert.doesNotMatch(middleware, /\/setup|role/);
   assert.match(middleware, /loginPathFor\(pathname \+ req\.nextUrl\.search\)/);
 });
 

@@ -39,7 +39,7 @@ function createDb(actualSnapshotJson: string | null) {
         return {
           id: 40,
           athleteId: 7,
-          coachBaselineJson: serializeSessionSnapshot(baseline),
+          plannedBaselineJson: serializeSessionSnapshot(baseline),
           activity: actualSnapshotJson ? { actualSnapshotJson } : null,
           athlete: null,
         };
@@ -78,7 +78,7 @@ test('comparison hides equal actuals, supports missing baselines, and rejects un
         return {
           id: 40,
           athleteId: 7,
-          coachBaselineJson: null,
+          plannedBaselineJson: null,
           activity: { actualSnapshotJson: serializeSessionSnapshot({ ...baseline, mode: 'actual' }) },
           athlete: null,
         };
@@ -106,7 +106,7 @@ test('summary-only activity comparison does not expose a structured actual draft
         return {
           id: 40,
           athleteId: 7,
-          coachBaselineJson: serializeSessionSnapshot(actual),
+          plannedBaselineJson: serializeSessionSnapshot(actual),
           activity: { actualSnapshotJson: null, metricsSource: 'manual-paired' },
           athlete: null,
         };
@@ -126,9 +126,8 @@ test('the comparison route and history outcomes keep comparison access', async (
   const athleteDetail = await readFile(path.join(process.cwd(), 'app/(app)/athlete/session/[sessionId]/SessionDetailClient.tsx'), 'utf8');
   const activityPage = await readFile(path.join(process.cwd(), 'app/(app)/athlete/activity/page.tsx'), 'utf8');
 
-  assert.match(athleteRoute, /requireAthlete/);
+  assert.match(athleteRoute, /requireSignedInUser/);
   assert.match(athleteRoute, /loadComparison/);
-  assert.doesNotMatch(dialog, /coach/i);
   assert.match(dialog, /`\/api\/athlete\/sessions\/\$\{sessionId\}\/comparison`/);
   assert.match(dialog, /aria-label="Show plan or result"/);
   assert.match(dialog, /<dialog/);
@@ -149,7 +148,7 @@ test('an imported ride matched to a plan compares planned and recorded totals', 
           title: 'Sweet spot',
           sport: 'BIKING',
           date: new Date('2026-09-25T00:00:00.000Z'),
-          coachBaselineJson: null,
+          plannedBaselineJson: null,
           blocks: [{ id: 1, kind: 'work', zone: 3, durationSec: 3600, reps: null, sortOrder: 0 }],
           activity: { actualSnapshotJson: null, metricsSource: 'file-import', durationSec: 3300, tss: 52, distanceMeters: 30000 },
           athlete: null,
@@ -167,8 +166,8 @@ test('an imported ride matched to a plan compares planned and recorded totals', 
 });
 
 test('the compare action shows only when there is a plan to hold a result against', () => {
-  assert.equal(canCompareActivity({ metricsSource: 'file-import', coachBaselineJson: null, plannedBlockCount: 3 }), true);
-  assert.equal(canCompareActivity({ metricsSource: 'strava-import', coachBaselineJson: null, plannedBlockCount: 0 }), false);
-  assert.equal(canCompareActivity({ metricsSource: 'manual-actual', coachBaselineJson: '{}', plannedBlockCount: 0 }), true);
-  assert.equal(canCompareActivity({ metricsSource: 'manual-paired', coachBaselineJson: '{}', plannedBlockCount: 2 }), false);
+  assert.equal(canCompareActivity({ metricsSource: 'file-import', plannedBaselineJson: null, plannedBlockCount: 3 }), true);
+  assert.equal(canCompareActivity({ metricsSource: 'strava-import', plannedBaselineJson: null, plannedBlockCount: 0 }), false);
+  assert.equal(canCompareActivity({ metricsSource: 'manual-actual', plannedBaselineJson: '{}', plannedBlockCount: 0 }), true);
+  assert.equal(canCompareActivity({ metricsSource: 'manual-paired', plannedBaselineJson: '{}', plannedBlockCount: 2 }), false);
 });

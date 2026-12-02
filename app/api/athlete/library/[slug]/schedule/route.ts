@@ -1,13 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server';
 
-import { requireAthlete } from '@/lib/api-auth';
+import { requireSignedInUser } from '@/lib/api-auth';
 import { readJsonObject } from '@/lib/route-params';
 import { workoutCatalogService } from '@/lib/workout-catalog-service';
 
 /** Places copies on chosen dates; body: `{ dates: ['yyyy-MM-dd'], timeLabel?, requestKey }`. Retrying a requestKey replays the first result. */
 export async function POST(request: NextRequest, { params }: { params: Promise<{ slug: string }> }) {
   try {
-    const { user, error } = await requireAthlete();
+    const { user, error } = await requireSignedInUser();
     if (error) return error;
 
     const { slug } = await params;

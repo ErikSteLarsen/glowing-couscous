@@ -1,12 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server';
 
-import { requireAthlete } from '@/lib/api-auth';
+import { requireSignedInUser } from '@/lib/api-auth';
 import { athleteService } from '@/lib/athlete-service';
 
 /** The athlete's own Calendar workouts between `start` and `end` (yyyy-MM-dd, at most 12 weeks). */
 export async function GET(request: NextRequest) {
   try {
-    const { user, error } = await requireAthlete();
+    const { user, error } = await requireSignedInUser();
     if (error) return error;
 
     const { searchParams } = request.nextUrl;

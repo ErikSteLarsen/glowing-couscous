@@ -136,8 +136,8 @@ test('shared projection parser rejects malformed snapshots', () => {
     })),
     null,
   );
-  const parsed = parseSharedWorkoutProjection(JSON.stringify({ ...valid, coachNotes: 'must not escape' }));
-  assert.equal(parsed && 'coachNotes' in parsed, false);
+  const parsed = parseSharedWorkoutProjection(JSON.stringify({ ...valid, privateNotes: 'must not escape' }));
+  assert.equal(parsed && 'privateNotes' in parsed, false);
 });
 
 test('share link creation hashes an opaque token and stores exactly one sanitized source', async () => {
@@ -150,7 +150,7 @@ test('share link creation hashes an opaque token and stores exactly one sanitize
         async findUnique() {
           return {
             id: 17,
-            athleteId: 2, coachBaselineJson: null, status: 'planned', athlete: null,
+            athleteId: 2, plannedBaselineJson: null, status: 'planned', athlete: null,
             title: 'Private workout',
             sport: 'RUNNING',
             summary: 'Public summary',
@@ -178,7 +178,6 @@ test('share link creation hashes an opaque token and stores exactly one sanitize
   assert.equal(createArgs?.data.tokenHash, hashShareToken(token));
   assert.notEqual(createArgs?.data.tokenHash, token);
   assert.equal(createArgs?.data.sessionId, 17);
-  assert.equal('templateId' in createArgs!.data, false);
   const snapshot = JSON.parse(String(createArgs?.data.snapshotJson)) as Record<string, unknown>;
   assert.equal(snapshot.title, 'Private workout');
   assert.equal('ownerId' in snapshot, false);
@@ -189,11 +188,9 @@ test('share link session access allows only the athlete who owns the session', a
   const session = {
     id: 22,
     athleteId: 7,
-    coachOwnerId: null,
-    trainingPlanId: null,
-    coachBaselineJson: null,
+    plannedBaselineJson: null,
     sport: 'BIKING',
-    title: 'Assigned ride',
+    title: 'Planned ride',
     summary: 'Planned only',
     blocks: [{ kind: 'work', zone: 2, durationSec: 1200, sortOrder: 0 }],
   };
@@ -224,7 +221,6 @@ test('completed sessions use the stored planned baseline and never expose actual
     summary: 'Baseline summary',
     scheduledDate: '2026-09-01',
     status: 'planned',
-    coachNotes: 'Private coach note',
     athleteNotes: 'Private athlete note',
     rpe: 9,
     blocks: [{ kind: 'work', zone: 4, durationSec: 900, note: 'Public cue', sortOrder: 0 }],
@@ -238,9 +234,7 @@ test('completed sessions use the stored planned baseline and never expose actual
           return {
             id: 25,
             athleteId: 7,
-            coachOwnerId: null,
-            trainingPlanId: null,
-            coachBaselineJson: baseline,
+            plannedBaselineJson: baseline,
             status: 'completed',
             sport: 'RUNNING',
             title: 'Mutable current title',
@@ -261,14 +255,13 @@ test('completed sessions use the stored planned baseline and never expose actual
   assert.equal((await service.createForUser(7, 'session', 25)).ok, true);
   const projection = JSON.parse(snapshotJson) as Record<string, unknown>;
   assert.equal(projection.title, 'Baseline title');
-  assert.equal('coachNotes' in projection, false);
   assert.equal('athleteNotes' in projection, false);
   assert.equal('rpe' in projection, false);
   assert.equal('actualSnapshotJson' in projection, false);
   assert.equal('activity' in projection, false);
 });
 
-test('planned sessions share current planned fields instead of a stale coach baseline', async () => {
+test('planned sessions share current planned fields instead of a stale baseline', async () => {
   let snapshotJson = '';
   const service = createShareLinkService({
     createToken: () => 'h'.repeat(43),
@@ -278,11 +271,9 @@ test('planned sessions share current planned fields instead of a stale coach bas
           return {
             id: 26,
             athleteId: 7,
-            coachOwnerId: null,
-            trainingPlanId: null,
-            coachBaselineJson: JSON.stringify({
+            plannedBaselineJson: JSON.stringify({
               sport: 'RUNNING',
-              title: 'Old coach version',
+              title: 'Old planned version',
               summary: 'Old summary',
               blocks: [{ kind: 'work', zone: 2, durationSec: 300, sortOrder: 0 }],
             }),
@@ -340,7 +331,7 @@ test('share continuation paths are local, token-bound, and action-bound', () => 
   assert.equal(getSafeShareCallbackPath(`/share/${token}?action=template`), null);
   assert.equal(getSafeShareCallbackPath('https://evil.example/share/anything?action=planner'), null);
   assert.equal(getSafeShareCallbackPath(`/share/${token}?next=https://evil.example`), null);
-  assert.equal(getSafeShareCallbackPath('/coach'), null);
+  assert.equal(getSafeShareCallbackPath('/athlete/calendar'), null);
   assert.equal(getSafeShareCallbackPath(`/share/${token}?action=planner&action=template`), null);
   assert.equal(createSharePath(token, 'edit'), `/share/${token}?action=edit`);
   assert.equal(getSafeShareCallbackPath(`/share/${token}?action=edit`), `/share/${token}?action=edit`);
@@ -379,13 +370,11 @@ test('recipient copy commands sanitize ownership and delegate only after explici
   const draft = {
     id: 999,
     athleteId: 888,
-    coachOwnerId: 777,
     templateId: 666,
     scheduledDate: '2026-09-12',
     title: 'Edited imported workout',
     sport: 'RUNNING',
     summary: 'Recipient edit',
-    coachNotes: 'Must not copy',
     athleteNotes: 'Must not copy',
     rpe: 10,
     blocks: [{ kind: 'work', zone: 3, durationSec: 900, sortOrder: 0 }],
@@ -393,5 +382,4 @@ test('recipient copy commands sanitize ownership and delegate only after explici
 
   assert.deepEqual(await service.savePlannerCopy(50, token, draft), { ok: true, sessionIds: [31] });
   assert.equal((athleteInput?.templateId ?? null), null);
-  assert.equal(Object.hasOwn(athleteInput ?? {}, "coachOwnerId"), false);
 });

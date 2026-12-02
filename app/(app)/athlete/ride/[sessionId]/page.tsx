@@ -26,7 +26,7 @@ export default async function AthleteRidePage({
   const { sessionId } = await params;
   const { from, calendar } = await searchParams;
   const user = await getCurrentUser();
-  if (!user || user.role !== 'ATHLETE') redirect(loginPathFor(rideSessionPath(Number(sessionId), from, calendar)));
+  if (!user) redirect(loginPathFor(rideSessionPath(Number(sessionId), from, calendar)));
 
   const parsedSessionId = Number(sessionId);
   if (!Number.isInteger(parsedSessionId) || parsedSessionId <= 0) notFound();

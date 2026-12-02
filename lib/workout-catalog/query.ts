@@ -7,7 +7,7 @@ export const CATALOG_SPORTS: readonly { id: CatalogSport; param: string; label: 
   { id: 'SWIMMING', param: 'swim', label: 'Swim' },
 ];
 
-export const DEFAULT_CATALOG_SPORT: CatalogSport = 'BIKING';
+const DEFAULT_CATALOG_SPORT: CatalogSport = 'BIKING';
 
 /**
  * The sport both Workouts tabs show: one of the library's sports, or Other for

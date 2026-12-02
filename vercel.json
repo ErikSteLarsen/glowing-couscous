@@ -6,7 +6,6 @@
     }
   },
   "crons": [
-    { "path": "/api/strava/webhook-worker", "schedule": "0 4 * * *" },
-    { "path": "/api/activity-analysis/worker", "schedule": "0 5 * * *" }
+    { "path": "/api/strava/webhook-worker", "schedule": "0 4 * * *" }
   ]
 }

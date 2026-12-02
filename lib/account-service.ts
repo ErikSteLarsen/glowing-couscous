@@ -25,7 +25,7 @@ export function createAccountService({ db = prisma }: AccountServiceDeps = {}) {
     async getAccount(userId: number) {
       const account = await db.user.findUnique({
         where: { id: userId },
-        select: { id: true, name: true, email: true, role: true, prefsJson: true, performanceProfileJson: true, updatedAt: true },
+        select: { id: true, name: true, email: true, prefsJson: true, performanceProfileJson: true, updatedAt: true },
       });
       return account ? { ...account, name: account.name ?? '', performanceProfile: parsePerformanceProfileJson(account.performanceProfileJson) } : null;
     },

@@ -16,7 +16,7 @@ export default async function SendToRidePage({ searchParams }: { searchParams: P
   const url = first(params.u);
   const startSec = first(params.t);
   const user = await getCurrentUser();
-  if (!user || user.role !== 'ATHLETE') {
+  if (!user) {
     const query = new URLSearchParams();
     if (url) query.set('u', url);
     if (startSec) query.set('t', startSec);

@@ -2,7 +2,6 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { catalogLineageOf } from '../lib/catalog-lineage.ts';
-import { createRideHubService } from '../lib/ride-hub-service.ts';
 import { createShareLinkService, hashShareToken } from '../lib/share-link-service.ts';
 import { parseTemplateRoutine } from '../lib/template-routine.ts';
 import { createTemplateService } from '../lib/template-service.ts';
@@ -94,14 +93,14 @@ test('interval alternatives keep the prescribed efforts, pool distances and rest
 
 test('built-in placement repeats the chosen week for every week in the range', { skip: disposableDatabaseSkip }, async () => {
   await withDisposableDatabase(async (db) => {
-    const owner = await db.user.create({ data: { email: 'plan-weeks@example.test', role: 'ATHLETE' } });
+    const owner = await db.user.create({ data: { email: 'plan-weeks@example.test' } });
     const planner = createAthletePlannerService({ db });
     const twoWeeks = [...week, ...week.map((date) => {
       const next = new Date(`${date}T12:00:00Z`);
       next.setUTCDate(next.getUTCDate() + 7);
       return next.toISOString().slice(0, 10);
     })];
-    const result = await planner.assignSource(owner.id, {
+    const result = await planner.placeSource(owner.id, {
       sourceKind: 'built-in-plan', sourceId: 'triathlon-essentials', version: 1, dates: twoWeeks, requestKey: 'essentials-two-weeks', choices: {},
     });
     assert.ok(result.ok);
@@ -117,7 +116,7 @@ test('built-in placement repeats the chosen week for every week in the range', {
 
 test('built-in placement validates the week, choices and version, then copies only selected workouts with retry safety', { skip: disposableDatabaseSkip }, async () => {
   await withDisposableDatabase(async (db) => {
-    const owner = await db.user.create({ data: { email: 'plan-test@example.test', role: 'ATHLETE' } });
+    const owner = await db.user.create({ data: { email: 'plan-test@example.test' } });
     const planner = createAthletePlannerService({ db });
     const input = {
       sourceKind: 'built-in-plan', sourceId: 'triathlon-build', version: 1, dates: week, requestKey: 'triathlon-build-test',
@@ -131,15 +130,15 @@ test('built-in placement validates the week, choices and version, then copies on
       { version: 2 }, { dates: templateDatesForSelection('month', week[0]) },
       { choices: { 'sunday-endurance': 'recovery-run' } }, { choices: { 'other-slot': 'rest' } },
     ]) {
-      assert.equal((await planner.assignSource(owner.id, { ...input, ...invalid })).ok, false);
+      assert.equal((await planner.placeSource(owner.id, { ...input, ...invalid })).ok, false);
     }
     assert.equal(await db.session.count(), 0);
     assert.equal(await db.template.count(), 0);
 
-    const first = await planner.assignSource(owner.id, input);
+    const first = await planner.placeSource(owner.id, input);
     assert.ok(first.ok);
-    assert.deepEqual(await planner.assignSource(owner.id, input), first);
-    assert.equal((await planner.assignSource(owner.id, { ...input, choices: {} })).ok, false);
+    assert.deepEqual(await planner.placeSource(owner.id, input), first);
+    assert.equal((await planner.placeSource(owner.id, { ...input, choices: {} })).ok, false);
     const sessions = await db.session.findMany({ include: { blocks: { orderBy: { sortOrder: 'asc' } } }, orderBy: { id: 'asc' } });
     assert.deepEqual(sessions.map(({ date, sport }) => [date?.toISOString().slice(0, 10), sport]), [
       [week[0], 'BIKING'], [week[1], 'RUNNING'], [week[2], 'SWIMMING'],
@@ -189,7 +188,7 @@ test('version 1 routines still parse saved-workout entries without catalog linea
 
 test('catalog starts and schedules persist workout lineage, and swims can only be scheduled', { skip: disposableDatabaseSkip }, async () => {
   await withDisposableDatabase(async (db) => {
-    const owner = await db.user.create({ data: { email: 'catalog-start@example.test', role: 'ATHLETE' } });
+    const owner = await db.user.create({ data: { email: 'catalog-start@example.test' } });
     const catalog = createWorkoutCatalogService({ db });
     const starts = createStartedWorkoutService({ db });
 
@@ -235,8 +234,8 @@ test('catalog starts and schedules persist workout lineage, and swims can only b
         },
       });
     }
-    const hub = await createRideHubService({ db }).load(owner.id);
-    assert.deepEqual(new Map(hub.recent.map(ride => [ride.sessionId, ride.catalogSlug])), new Map([
+    const completed = await db.session.findMany({ where: { id: { in: [plannedId, bike.sessionId] } }, select: { id: true, catalogWorkoutSlug: true } });
+    assert.deepEqual(new Map(completed.map(session => [session.id, session.catalogWorkoutSlug])), new Map([
       [plannedId, 'long-ride'], [bike.sessionId, 'easy-ride'],
     ]));
   });
@@ -244,8 +243,8 @@ test('catalog starts and schedules persist workout lineage, and swims can only b
 
 test('customized workouts preserve validated lineage through edits, placement and share intake', { skip: disposableDatabaseSkip }, async () => {
   await withDisposableDatabase(async (db) => {
-    const owner = await db.user.create({ data: { email: 'custom-workout@example.test', role: 'ATHLETE' } });
-    const recipient = await db.user.create({ data: { email: 'share-recipient@example.test', role: 'ATHLETE' } });
+    const owner = await db.user.create({ data: { email: 'custom-workout@example.test' } });
+    const recipient = await db.user.create({ data: { email: 'share-recipient@example.test' } });
     const library = createWorkoutLibraryService({ db });
     const planner = createAthletePlannerService({ db });
     const shares = createShareLinkService({ db, workoutLibraryPersistence: library, athletePlannerPersistence: planner });
@@ -263,7 +262,7 @@ test('customized workouts preserve validated lineage through edits, placement an
     const workout = await db.session.findUniqueOrThrow({ where: { id: saved.sessionId } });
     assert.equal(workout.title, 'My revised ride');
     assert.deepEqual(catalogLineageOf(workout), { catalogWorkoutSlug: 'long-ride', catalogPlanSlug: null, catalogPlanVersion: null });
-    const placed = await planner.assignSource(owner.id, {
+    const placed = await planner.placeSource(owner.id, {
       sourceKind: 'workout', sourceId: saved.sessionId, dates: [week[1]], requestKey: 'custom-workout-placement', ...forged,
     });
     assert.ok(placed.ok);
@@ -289,7 +288,7 @@ test('customized workouts preserve validated lineage through edits, placement an
 
 test('personal plan copies snapshot public and saved workouts, and keep catalog lineage after edit and duplication', { skip: disposableDatabaseSkip }, async () => {
   await withDisposableDatabase(async (db) => {
-    const owner = await db.user.create({ data: { email: 'custom-plan@example.test', role: 'ATHLETE' } });
+    const owner = await db.user.create({ data: { email: 'custom-plan@example.test' } });
     const templates = createTemplateService({ db });
     const library = createWorkoutLibraryService({ db });
     const planner = createAthletePlannerService({ db });
@@ -332,7 +331,7 @@ test('personal plan copies snapshot public and saved workouts, and keep catalog 
     assert.equal(duplicate.catalogPlanVersion, plan.version);
     assert.equal(duplicate.routineJson, edited.routineJson);
 
-    const placed = await planner.assignSource(owner.id, {
+    const placed = await planner.placeSource(owner.id, {
       sourceKind: 'template', sourceId: duplicate.id, dates: week, requestKey: 'personal-plan-placement',
     });
     assert.ok(placed.ok);

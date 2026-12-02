@@ -1,11 +1,11 @@
 import { NextResponse } from 'next/server';
-import { requireAthlete } from '@/lib/api-auth';
+import { requireSignedInUser } from '@/lib/api-auth';
 import { feedbackService } from '@/lib/feedback-service';
 import { isJsonObject } from '@/lib/route-params';
 import { readLimitedJson } from '../_request-body';
 
 export async function POST(request: Request) {
-  const { user, error } = await requireAthlete();
+  const { user, error } = await requireSignedInUser();
   if (error || !user) return error;
   const body = await readLimitedJson(request, 32_768);
   if (body.kind !== 'ok' || !isJsonObject(body.value)) {

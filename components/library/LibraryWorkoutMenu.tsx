@@ -7,11 +7,11 @@ import { withBackOrigin } from '@/lib/app-navigation';
 import { customizeWorkoutHref } from '@/lib/athlete-workouts-navigation';
 import type { CatalogSport } from '@/lib/workout-catalog/types';
 
-export function catalogScheduleHref(slug: string, from: 'library' | 'ride') {
-  return withBackOrigin(`/athlete/library/${encodeURIComponent(slug)}/schedule`, from);
+export function catalogScheduleHref(slug: string) {
+  return withBackOrigin(`/athlete/library/${encodeURIComponent(slug)}/schedule`, 'library');
 }
 
-export function LibraryWorkoutMenu({ slug, sport, name, from, showSchedule = false }: { slug: string; sport: CatalogSport; name: string; from: 'library' | 'ride'; showSchedule?: boolean }) {
+export function LibraryWorkoutMenu({ slug, sport, name, showSchedule = false }: { slug: string; sport: CatalogSport; name: string; showSchedule?: boolean }) {
   return (
     <Menu>
       <MenuTrigger aria-label={`More options for ${name}`} className={`${iconButtonClassName} max-md:size-11`}>
@@ -22,7 +22,7 @@ export function LibraryWorkoutMenu({ slug, sport, name, from, showSchedule = fal
           <Pencil aria-hidden="true" size={16} strokeWidth={1.6} />Customize
         </MenuItem>
         {showSchedule ? (
-          <MenuItem render={<ReturnHereLink href={catalogScheduleHref(slug, from)} prefetch={false} />}>
+          <MenuItem render={<ReturnHereLink href={catalogScheduleHref(slug)} prefetch={false} />}>
             <CalendarPlus aria-hidden="true" size={16} strokeWidth={1.6} />Add to Calendar
           </MenuItem>
         ) : null}

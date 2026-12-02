@@ -163,13 +163,13 @@ claim that all browser checks have passed.
 - Planned session adjustments, actual outcome editing, baseline and actual comparison, and completion.
 - Explicit FIT, TCX, and GPX activity-file review and import, including optional matching to an unfinished planned session and recorded metric bars in the imported-activity workspace.
 - Public sanitized workout snapshots with explicit authenticated intake.
-- Athlete guided workout drafts from sport, length, effort, and interval choices, informed by the athlete's recent completed training. A configured model can author a complete validated workout; the standard pattern creator remains available when AI is unavailable or its output fails validation. The source is shown, and drafts are reviewed in the normal workout editor before saving.
+- Athlete guided workout drafts from sport, length, effort, and interval choices, informed by the athlete's recent completed training. TempoBuilder picks one of its standard patterns, and drafts are reviewed in the normal workout editor before saving.
 
 ## Capabilities and Constraints
 
 - The Block timer (Live) is a local workout clock: one Start, then each timed block runs into the next by itself, with optional soft beeps and spoken cues (both off by default). Blocks without their own target show the zone's Olympiatoppen heart-rate range when a maximum heart rate is set. Blocks without a set time wait for Next block. It does not collect device or sensor telemetry.
 - Activity recording imports support both user-selected files and a Strava OAuth/webhook review flow. Users choose whether to import a Strava activity and may match it to an unfinished planned session.
-- A saved activity with recorded data can be posted to Strava from its workout page or the ride summary, after an editable preview (title, one stats line, one block line, chart image). Each activity is posted at most once; the page then shows **Posted to Strava** with a **View on Strava** link. Activities that came from Strava are never posted back. Strava's API cannot attach photos, so the chart image is offered as a download, and a .tcx download covers manual upload.
+- A saved activity with recorded data can be posted to Strava from its workout page or the ride summary, after an editable preview (title and description). Each activity is posted at most once; the page then shows **Posted to Strava** with a **View on Strava** link. Activities that came from Strava are never posted back. A .tcx download covers manual upload.
 - Messaging, shared business accounts, custom sports, and deep analytics are not implemented.
 - Routine application repeats one weekly pattern over a chosen calendar month. Different patterns for successive weeks, open-ended recurrence, automatic progression and public routine distribution remain outside the current model. Application adds sessions alongside existing calendar content; it does not replace a plan.
 - Public sharing exposes only a sanitized workout definition; it never exposes ownership, relationship, private notes, or actual data.

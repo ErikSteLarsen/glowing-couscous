@@ -2,7 +2,6 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { createAthleteService } from '../lib/athlete-service.ts';
-import { createRideHubService } from '../lib/ride-hub-service.ts';
 import { createTrainingLoadService } from '../lib/training-load-service.ts';
 import { catalogWorkoutMetrics } from '../lib/workout-catalog/metrics.ts';
 import { disposableDatabaseSkip, withDisposableDatabase } from './disposable-postgres.ts';
@@ -66,7 +65,7 @@ test('schedule delegates to the athlete planner', async () => {
 
 test('scheduled copies carry catalog load through athlete reads', { skip: disposableDatabaseSkip }, async () => {
   await withDisposableDatabase(async (db) => {
-    const athlete = await db.user.create({ data: { email: 'catalog-load@example.test', role: 'ATHLETE' } });
+    const athlete = await db.user.create({ data: { email: 'catalog-load@example.test' } });
     const day = '2026-11-19';
     const tomorrow = '2026-11-20';
     const now = () => new Date(2026, 10, 19, 12);
@@ -79,10 +78,9 @@ test('scheduled copies carry catalog load through athlete reads', { skip: dispos
     const todayId = scheduled.sessionIds[0];
 
     const athleteService = createAthleteService({ db, now });
-    const [detail, calendar, hub, home, training] = await Promise.all([
+    const [detail, calendar, home, training] = await Promise.all([
       athleteService.loadSessionDetail(athlete.id, todayId),
       athleteService.loadCalendarView(athlete.id, day),
-      createRideHubService({ db, now }).load(athlete.id),
       athleteService.loadHomeDashboard(athlete.id),
       createTrainingLoadService({ db }).loadOverview(athlete.id, { now: now() }),
     ]);
@@ -90,7 +88,6 @@ test('scheduled copies carry catalog load through athlete reads', { skip: dispos
     assert.equal(detail?.session.tss, expected);
     assert.equal(detail?.session.plannedTss, expected);
     assert.equal(calendar?.days.flatMap((entry) => entry.sessions).find((session) => session.id === scheduled.sessionIds[0])?.tss, expected);
-    assert.equal(hub.todaySessions.find((session) => session.id === todayId)?.tss, expected);
     assert.equal(home?.scheduledTotals.tss, expected * 2);
     assert.equal(training.series.find((point) => point.day === tomorrow)?.plannedTss, expected);
     assert.equal(training.weeks.find((week) => week.weekStart === '2026-11-16')?.planned.tss, expected * 2);
@@ -99,7 +96,7 @@ test('scheduled copies carry catalog load through athlete reads', { skip: dispos
 
 test('Schedule retries with the same request key replay one atomic multi-date commit', { skip: disposableDatabaseSkip }, async () => {
   await withDisposableDatabase(async (db) => {
-    const athlete = await db.user.create({ data: { email: 'catalog-schedule@example.test', role: 'ATHLETE' } });
+    const athlete = await db.user.create({ data: { email: 'catalog-schedule@example.test' } });
     const catalogService = createWorkoutCatalogService({ db });
     const workout = findCatalogWorkout(workoutCatalog, 'falling-ridgeline');
     assert.ok(workout);

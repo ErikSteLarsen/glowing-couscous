@@ -1,13 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server';
 
-import { requireAthlete } from '@/lib/api-auth';
+import { requireSignedInUser } from '@/lib/api-auth';
 import { athletePlannerService } from '@/lib/athlete-planner-service';
 import { readJsonObject } from '@/lib/route-params';
 
 /** Undo for a removed workout; body: `{ undoToken }` from the removal response. */
 export async function POST(request: NextRequest) {
   try {
-    const { user, error } = await requireAthlete();
+    const { user, error } = await requireSignedInUser();
     if (error) return error;
 
     const body = await readJsonObject(request);

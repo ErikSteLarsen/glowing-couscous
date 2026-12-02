@@ -41,7 +41,7 @@ test('concurrent refresh callers reuse the token from a reconnect during refresh
   });
 
   await withDisposableDatabase(async (db) => {
-    const user = await db.user.create({ data: { email: 'refresh@example.test', role: 'ATHLETE' } });
+    const user = await db.user.create({ data: { email: 'refresh@example.test' } });
     const scopes = 'activity:read activity:write';
     await stravaService.connectAccount(user.id, 'original', scopes);
     const first = stravaService.writeTokenForUser(user.id);

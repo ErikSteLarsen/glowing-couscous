@@ -6,7 +6,7 @@ import Google from 'next-auth/providers/google';
 import Credentials from 'next-auth/providers/credentials';
 import bcrypt from 'bcryptjs';
 import { prisma } from '@/lib/prisma';
-import { isAppRole, normalizeStoredRole, parseApplicationUserId } from '@/lib/auth-principal';
+import { parseApplicationUserId } from '@/lib/auth-principal';
 import { loadOAuthSessionUser, loadValidSessionIdentity, lockSessionVersion } from '@/lib/auth-session-identity';
 import { authConfig } from '@/auth.config';
 import { isPlausibleEmailAddress, normalizeEmailAddress } from '@/lib/email-address';
@@ -58,7 +58,7 @@ const config = {
         const valid = await bcrypt.compare(password, user.passwordHash);
         if (!valid) return null;
         if (client) await authRateLimiter.clear(authRateLimits.signInClientEmail, `${client} ${email}`);
-        return { id: String(user.id), email: user.email, name: user.name, role: user.role, sessionVersion: user.sessionVersion };
+        return { id: String(user.id), email: user.email, name: user.name, sessionVersion: user.sessionVersion };
       },
     }),
   ],
@@ -78,7 +78,6 @@ const config = {
           : (await prisma.user.findUnique({ where: { id: userId }, select: { sessionVersion: true } }))?.sessionVersion;
         if (sessionVersion === undefined) return null;
         token.userId = userId;
-        token.role = normalizeStoredRole(user.role);
         token.sessionVersion = sessionVersion;
         token.signInProvider = account?.provider;
         token.authenticatedAt = Date.now();
@@ -98,10 +97,7 @@ const config = {
         const dbUser = await loadValidSessionIdentity(userId, token.sessionVersion);
         if (!dbUser) return null;
         token.email = dbUser.email;
-        if (trigger === 'update' || !isAppRole(token.role)) {
-          token.role = dbUser.role;
-          token.name = dbUser.name;
-        }
+        if (trigger === 'update') token.name = dbUser.name;
       }
       return token;
     },
@@ -109,7 +105,7 @@ const config = {
   },
 } satisfies NextAuthConfig;
 
-export const { handlers, auth, signIn, signOut, unstable_update } = NextAuth((request) => {
+export const { handlers, auth, unstable_update } = NextAuth((request) => {
   if (!request) return config;
 
   // Auth.js decodes the session and resolves its subject through getUser before

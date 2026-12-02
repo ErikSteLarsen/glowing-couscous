@@ -84,62 +84,16 @@ function buildDraft(input: GuidedWorkoutInput, profile: PerformanceProfile | nul
   return draft;
 }
 
-export type ModelWorkout = {
-  title: string;
-  summary: string;
-  reason: string;
-  blocks: Array<{ kind: TempoBlockKind; zone: TempoZone; durationSec: number; note: string }>;
-};
+// With little same-sport history or a recent hard workout, a hard request gets at most this much zone 4.
+const CAUTIOUS_HARD_MINUTES = 6;
 
-export function buildModelWorkoutDraft(value: unknown, input: GuidedWorkoutInput, profile: PerformanceProfile | null, history: GuidedHistory): { draft: SessionEditorDraft; reason: string } | null {
-  if (!value || typeof value !== 'object') return null;
-  const plan = value as Record<string, unknown>;
-  const cleanText = (text: unknown, max: number) => typeof text === 'string' && text.trim().length > 0 && text.trim().length <= max ? text.trim() : null;
-  const title = cleanText(plan.title, 80);
-  const summary = cleanText(plan.summary, 500);
-  const reason = cleanText(plan.reason, 300);
-  if (!title || !summary || !reason || !Array.isArray(plan.blocks) || plan.blocks.length < 3 || plan.blocks.length > 24) return null;
-  const blocks: ModelWorkout['blocks'] = [];
-  for (const item of plan.blocks) {
-    if (!item || typeof item !== 'object') return null;
-    const block = item as Record<string, unknown>;
-    if (!['warmup', 'work', 'recovery', 'cooldown'].includes(String(block.kind))) return null;
-    if (![1, 2, 3, 4, 5].includes(Number(block.zone)) || !Number.isInteger(block.zone)) return null;
-    if (!Number.isInteger(block.durationSec) || Number(block.durationSec) < 30 || Number(block.durationSec) > input.durationMinutes * 60) return null;
-    if (typeof block.note !== 'string' || block.note.length > 160) return null;
-    blocks.push({ kind: block.kind as TempoBlockKind, zone: block.zone as TempoZone, durationSec: block.durationSec as number, note: block.note.trim() });
-  }
-  if (blocks[0].kind !== 'warmup' || blocks.at(-1)?.kind !== 'cooldown') return null;
-  if (blocks.slice(1, -1).some((block) => block.kind === 'warmup' || block.kind === 'cooldown')) return null;
-  if (blocks[0].zone > 2 || blocks.at(-1)!.zone > 2) return null;
-  if (blocks[0].durationSec < (input.intensity === 'hard' || input.intervals ? 8 : 3) * 60 || blocks.at(-1)!.durationSec < (input.intensity === 'hard' ? 5 : 3) * 60) return null;
-  if (blocks.reduce((sum, block) => sum + block.durationSec, 0) !== input.durationMinutes * 60) return null;
-  if (input.intervals) {
-    if (blocks.filter((block) => block.kind === 'work').length < 2 || !blocks.some((block) => block.kind === 'recovery')) return null;
-    if (blocks.some((block, index) => block.kind === 'recovery' && (index === 0 || index === blocks.length - 1 || blocks[index - 1].kind !== 'work'))) return null;
-  } else if (blocks.some((block) => block.kind === 'recovery')) return null;
-  if (blocks.some((block) => block.kind === 'recovery' && block.zone > 2)) return null;
-  const hardSeconds = blocks.filter((block) => block.zone >= 4).reduce((sum, block) => sum + block.durationSec, 0);
-  const zoneFiveSeconds = blocks.filter((block) => block.zone === 5).reduce((sum, block) => sum + block.durationSec, 0);
-  if (input.intensity === 'easy' && blocks.some((block) => block.zone > 2)) return null;
-  if (input.intensity === 'steady' && blocks.some((block) => block.zone > 3)) return null;
-  if (input.intensity === 'hard' && (hardSeconds > input.durationMinutes * 24 || zoneFiveSeconds > 8 * 60)) return null;
-  const cautious = history.sameSportLast28Days < 3 || (history.recentHighRpeDaysAgo !== null && history.recentHighRpeDaysAgo <= 2);
-  if (input.intensity === 'hard' && cautious && (hardSeconds > 6 * 60 || zoneFiveSeconds > 0)) return null;
-  try {
-    return { draft: buildDraft(input, profile, 'model', title, summary, blocks.map(({ kind, zone, durationSec, note }) => ({ kind, zone, seconds: durationSec, note }))), reason };
-  } catch {
-    return null;
-  }
-}
-
-function continuousBlocks(input: GuidedWorkoutInput, mainZone: TempoZone, progression: boolean) {
+function continuousBlocks(input: GuidedWorkoutInput, mainZone: TempoZone, progression: boolean, cautious = false) {
   const total = input.durationMinutes * 60;
   const warmup = Math.min(10, Math.round(input.durationMinutes * .2)) * 60;
   const cooldown = Math.min(10, Math.round(input.durationMinutes * .16)) * 60;
   const main = total - warmup - cooldown;
   if (mainZone === 4) {
-    const strongFinish = Math.min(18, Math.max(6, Math.round(input.durationMinutes * .25))) * 60;
+    const strongFinish = (cautious ? CAUTIOUS_HARD_MINUTES : Math.min(18, Math.max(6, Math.round(input.durationMinutes * .25)))) * 60;
     return [
       { kind: 'warmup' as const, zone: 1 as const, seconds: warmup },
       { kind: 'work' as const, zone: (progression ? 2 : 3) as TempoZone, seconds: main - strongFinish },
@@ -161,13 +115,14 @@ function continuousBlocks(input: GuidedWorkoutInput, mainZone: TempoZone, progre
   ];
 }
 
-function intervalBlocks(input: GuidedWorkoutInput, workZone: TempoZone, short: boolean) {
+function intervalBlocks(input: GuidedWorkoutInput, workZone: TempoZone, short: boolean, cautious = false) {
   const total = input.durationMinutes * 60;
   const warmup = Math.min(10, Math.round(input.durationMinutes * .2)) * 60;
   const cooldown = Math.min(10, Math.round(input.durationMinutes * .16)) * 60;
   const available = total - warmup - cooldown;
-  const reps = input.durationMinutes <= 30 ? 3 : input.durationMinutes <= 45 ? 4 : input.durationMinutes <= 60 ? 5 : 6;
   const work = (short ? 2 : workZone >= 4 ? 3 : 4) * 60;
+  const usualReps = input.durationMinutes <= 30 ? 3 : input.durationMinutes <= 45 ? 4 : input.durationMinutes <= 60 ? 5 : 6;
+  const reps = cautious && workZone >= 4 ? Math.max(1, Math.min(usualReps, Math.floor(CAUTIOUS_HARD_MINUTES * 60 / work))) : usualReps;
   const recovery = (short ? 1 : 2) * 60;
   const intervalSeconds = reps * work + (reps - 1) * recovery;
   const easyBefore = Math.max(0, available - intervalSeconds);
@@ -187,24 +142,25 @@ export function createGuidedCandidates(input: GuidedWorkoutInput, profile: Perfo
   const sport = input.sport === 'RUNNING' ? 'run' : input.sport === 'BIKING' ? 'ride' : 'swim';
   const sparse = history.sameSportLast28Days < 3;
   const recentHard = history.recentHighRpeDaysAgo !== null && history.recentHighRpeDaysAgo <= 2;
+  const cautious = input.intensity === 'hard' && (sparse || recentHard);
   const candidates: GuidedCandidate[] = [];
   function add(id: string, label: string, rationale: string, title: string, summary: string, blocks: Array<{ kind: TempoBlockKind; zone: TempoZone; seconds: number; note?: string }>) {
     candidates.push({ id, label, rationale, draft: buildDraft(input, profile, id, title, summary, blocks) });
   }
   if (!input.intervals) {
     const zone: TempoZone = input.intensity === 'easy' ? 2 : input.intensity === 'steady' ? 3 : 4;
-    add('even', input.intensity === 'hard' ? 'Controlled finish' : 'Even effort', input.intensity === 'hard' ? 'Steady preparation followed by a limited strong finish.' : 'A simple, even workout.', `${input.durationMinutes}-minute ${input.intensity} ${sport}`, `A ${input.intensity} continuous ${sport}. Use the targets as guides and adjust for how you feel.`, continuousBlocks(input, zone, false));
-    add('progressive', 'Build gently', 'Starts below the selected effort, then settles into it.', `Progressive ${input.intensity} ${sport}`, `Begin gently, then move toward a controlled ${input.intensity} effort.`, continuousBlocks(input, zone, true));
+    add('even', input.intensity === 'hard' ? 'Controlled finish' : 'Even effort', input.intensity === 'hard' ? 'Steady preparation followed by a limited strong finish.' : 'A simple, even workout.', `${input.durationMinutes}-minute ${input.intensity} ${sport}`, `A ${input.intensity} continuous ${sport}. Use the targets as guides and adjust for how you feel.`, continuousBlocks(input, zone, false, cautious));
+    add('progressive', 'Build gently', 'Starts below the selected effort, then settles into it.', `Progressive ${input.intensity} ${sport}`, `Begin gently, then move toward a controlled ${input.intensity} effort.`, continuousBlocks(input, zone, true, cautious));
   } else {
     const zone: TempoZone = input.intensity === 'easy' ? 2 : input.intensity === 'steady' ? 3 : 4;
-    add('regular', 'Longer efforts', 'More time at the chosen effort with easy movement between repetitions.', `${input.intensity} intervals – ${input.durationMinutes} min`, `Controlled ${input.intensity} intervals with active recovery. Short interval heart-rate targets can lag behind effort.`, intervalBlocks(input, zone, false));
-    add('short', 'Shorter efforts', 'Short repeats make the workout easier to pace and adjust.', `Short ${input.intensity} intervals – ${input.durationMinutes} min`, `Short controlled efforts with active recovery. Keep each repetition repeatable.`, intervalBlocks(input, zone, true));
+    add('regular', 'Longer efforts', 'More time at the chosen effort with easy movement between repetitions.', `${input.intensity} intervals – ${input.durationMinutes} min`, `Controlled ${input.intensity} intervals with active recovery. Short interval heart-rate targets can lag behind effort.`, intervalBlocks(input, zone, false, cautious));
+    add('short', 'Shorter efforts', 'Short repeats make the workout easier to pace and adjust.', `Short ${input.intensity} intervals – ${input.durationMinutes} min`, `Short controlled efforts with active recovery. Keep each repetition repeatable.`, intervalBlocks(input, zone, true, cautious));
   }
   if (sparse || recentHard) return candidates.slice().reverse();
   return candidates;
 }
 
-export function fallbackGuidedChoice(candidates: GuidedCandidate[], history: GuidedHistory): GuidedCandidate {
+export function chooseGuidedCandidate(candidates: GuidedCandidate[], history: GuidedHistory): GuidedCandidate {
   const requestedMinutes = candidates[0] ? deriveSessionEditorMetrics(candidates[0].draft).durationSec / 60 : 0;
   const longerThanRecent = history.sameSportLast28Days >= 3 && history.sameSportMedianMinutes !== null && requestedMinutes > history.sameSportMedianMinutes * 1.25;
   const recentHard = history.recentHighRpeDaysAgo !== null && history.recentHighRpeDaysAgo <= 2;

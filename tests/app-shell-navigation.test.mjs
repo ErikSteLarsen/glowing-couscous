@@ -17,14 +17,11 @@ test('root route and app navigation define one signed-in personal workspace', as
 
   assert.match(homeSource, /getCurrentUser/);
   assert.match(homeSource, /redirect\('\/login'\)/);
-  assert.match(homeSource, /redirect\('\/setup'\)/);
+  assert.doesNotMatch(homeSource, /\/setup|role/);
   assert.match(homeSource, /redirect\('\/athlete'\)/);
 
   assert.match(navSource, /export function getPrimaryNavigation/);
   assert.match(navSource, /export function getPrimaryNavigation\(\)/);
-  assert.doesNotMatch(navSource, /hasActiveCoach/);
-  assert.doesNotMatch(navSource, /label: 'Coach'/);
-  assert.doesNotMatch(navSource, /label: 'Athletes'/);
   assert.match(navSource, /label: 'Calendar'/);
   assert.doesNotMatch(navSource, /label: 'Planner'/);
   assert.match(navSource, /label: 'Workouts'/);
@@ -68,7 +65,6 @@ test('the drawer reaches every personal training destination the bottom bar had'
   }
   const activity = items.find((item) => item.label === 'My activities');
   assert.equal(isNavigationItemActive('/athlete/import', activity, items), true);
-  assert.equal(items.some((item) => item.href.startsWith('/coach')), false);
 });
 
 test('Workouts keeps its owner-scoped list and session detail keeps its entry context', async () => {
@@ -137,12 +133,12 @@ test('Library detail keeps Start workout and Add to Calendar visible and adds th
   const dialogSource = await read('app/(app)/athlete/calendar/AddWorkoutDialog.tsx');
 
   assert.match(actionsSource, /<WorkoutStartChooser/);
-  assert.match(actionsSource, /href=\{catalogScheduleHref\(slug, from\)\}/);
+  assert.match(actionsSource, /href=\{catalogScheduleHref\(slug\)\}/);
   assert.doesNotMatch(actionsSource, /type="date"/);
   assert.match(actionsSource, /<LibraryWorkoutMenu/);
   // Add to Calendar links come back to the page they were opened from on Cancel.
   assert.match(actionsSource, /<ReturnHereLink href=\{href\}/);
-  assert.match(await read('components/library/LibraryWorkoutMenu.tsx'), /render=\{<ReturnHereLink href=\{catalogScheduleHref\(slug, from\)\}/);
+  assert.match(await read('components/library/LibraryWorkoutMenu.tsx'), /render=\{<ReturnHereLink href=\{catalogScheduleHref\(slug\)\}/);
   assert.match(await read('components/library/MyWorkoutActions.tsx'), /render=\{<ReturnHereLink href=\{myWorkoutScheduleHref\(id\)\}/);
   assert.match(scheduleSource, /parseCalendarReturn\(back\) \?\? `\/athlete\/library\//);
   const menuSource = await read('components/library/LibraryWorkoutMenu.tsx');
@@ -195,8 +191,8 @@ test('Calendar add dialogs only place defined sources on chosen dates', async ()
   for (const source of [workoutDialogSource, planDialogSource]) {
     assert.doesNotMatch(source, /WorkoutBuilder|Start from scratch|Create session|PlannerDesk/);
   }
-  assert.match(workoutDialogSource, /\/api\/athlete\/planner\/assignments/);
-  assert.match(planDialogSource, /\/api\/athlete\/planner\/assignments/);
+  assert.match(workoutDialogSource, /\/api\/athlete\/planner\/placements/);
+  assert.match(planDialogSource, /\/api\/athlete\/planner\/placements/);
   // One way in for each goal: plans are not repeated in the ⋯ menu.
   assert.match(calendarSource, /Add training plan/);
   assert.doesNotMatch(calendarSource, /Apply a training plan/);
@@ -293,7 +289,7 @@ test('profile and settings routes use shared account service and profile alias r
   assert.match(accountServiceSource, /export function createAccountService/);
   assert.match(accountServiceSource, /async updateProfile/);
   assert.match(apiAuthSource, /export async function requireSignedInUser/);
-  assert.doesNotMatch(authSessionSource, /if \(!session\?\.user\?\.role\) return null/);
+  assert.doesNotMatch(authSessionSource, /role/i);
   assert.match(authSessionSource, /parseSessionPrincipal\(session\.user\)/);
   assert.match(profileRouteSource, /accountService\.updateProfile/);
   assert.match(profilePageSource, /ProfileClient/);
@@ -301,7 +297,7 @@ test('profile and settings routes use shared account service and profile alias r
   assert.match(settingsPageSource, /SettingsClient/);
   assert.match(settingsClientSource, /metric|notification|overview/i);
   assert.match(profileAliasSource, /redirect\('\/profile'\)/);
-  assert.match(authIdentity, /select: \{ role: true, name: true, email: true, sessionVersion: true \}/);
+  assert.match(authIdentity, /select: \{ name: true, email: true, sessionVersion: true \}/);
 });
 
 test('Settings owns Strava connection management and Import retains the inbox', async () => {

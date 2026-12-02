@@ -41,7 +41,7 @@ function createDetailService(blockOverrides: Record<string, unknown> = {}, perfo
     db: {
       user: {
         async findUnique() {
-          return { id: 7, role: 'ATHLETE', name: 'Mara', performanceProfileJson };
+          return { id: 7, name: 'Mara', performanceProfileJson };
         },
       },
       session: {
@@ -73,7 +73,7 @@ function service(
   date = new Date('2026-11-10T08:00:00'),
 ) {
   return createAthleteService({ db: {
-    user: { async findUnique() { return { id: 7, role: 'ATHLETE' }; } },
+    user: { async findUnique() { return { id: 7 }; } },
     session: { async findUnique() { return {
       id: 42, athleteId: 7, date, title: 'Personal repeats', sport: 'BIKING',
       summary: null, status: 'planned', adjusted: false, timeLabel, athleteNotes: 'Bring water',
@@ -152,7 +152,7 @@ test('shared calendar summary skips omitted targets and preserves relative decim
     ],
   };
   const athlete = createAthleteService({ db: { user: { async findUnique() {
-    return { id: 7, role: 'ATHLETE', name: 'Mara', sessions: [session] };
+    return { id: 7, name: 'Mara', sessions: [session] };
   } } } as never });
   const calendar = await athlete.loadCalendarView(7, '2026-11-10', 'week');
   assert.ok(calendar);
@@ -164,7 +164,7 @@ function completedRideService(activity: Record<string, unknown>) {
   return createAthleteService({
     now: () => new Date('2026-11-20T12:00:00.000Z'),
     db: {
-      user: { async findUnique() { return { id: 7, role: 'ATHLETE', name: 'Mara', performanceProfileJson: JSON.stringify({ cycling: { ftpWatts: 250 } }) }; } },
+      user: { async findUnique() { return { id: 7, name: 'Mara', performanceProfileJson: JSON.stringify({ cycling: { ftpWatts: 250 } }) }; } },
       session: { async findUnique() { return {
         id: 42, athleteId: 7, date: new Date('2026-11-20T00:00:00.000Z'), timeLabel: null, title: 'Tempo', summary: null, sport: 'BIKING',
         status: 'completed', adjusted: false, athleteNotes: '', athlete: { id: 7, name: 'Mara' },

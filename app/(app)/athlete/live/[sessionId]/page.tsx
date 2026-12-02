@@ -20,7 +20,7 @@ export default async function AthleteLivePage({
   searchParams: Promise<{ from?: string; calendar?: string }>;
 }) {
   const user = await getCurrentUser();
-  if (!user || user.role !== 'ATHLETE') redirect('/login');
+  if (!user) redirect('/login');
 
   const { sessionId } = await params;
   const { from, calendar } = await searchParams;

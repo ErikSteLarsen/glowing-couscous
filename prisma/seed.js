@@ -361,7 +361,7 @@ async function seedMaraTrainingHistory(mara) {
           athleteNotes: notes,
           rpe,
           status: 'completed',
-          coachBaselineJson: snapshotJson({ ...snapshotBase, notes: null, rpe: null, status: 'planned', blocks: plan.blocks }),
+          plannedBaselineJson: snapshotJson({ ...snapshotBase, notes: null, rpe: null, status: 'planned', blocks: plan.blocks }),
           blocks: blockCreate(actualBlocks),
           activity: {
             create: {
@@ -426,7 +426,6 @@ async function main() {
       email: 'mara@demo.local',
       name: 'Mara Holt',
       performanceProfileJson: JSON.stringify({ heartRateMaxBpm: 190 }),
-      role: 'ATHLETE',
       passwordHash,
       prefsJson: overviewCards('lastActivity', 'weekLoad', 'trend'),
     },
@@ -436,7 +435,6 @@ async function main() {
     data: {
       email: 'jonas@demo.local',
       name: 'Jonas Berg',
-      role: 'ATHLETE',
       passwordHash,
       prefsJson: overviewCards('weekLoad'),
     },
@@ -446,7 +444,6 @@ async function main() {
     data: {
       email: 'sofie@demo.local',
       name: 'Sofie Lind',
-      role: 'ATHLETE',
       passwordHash,
       prefsJson: overviewCards('lastActivity', 'weekLoad', 'trend'),
     },

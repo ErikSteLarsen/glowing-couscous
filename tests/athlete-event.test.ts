@@ -11,7 +11,7 @@ const day = (offset: number) => format(addDays(new Date(), offset), 'yyyy-MM-dd'
 
 test('recording a result and moving the event to the future cannot both succeed', { skip: disposableDatabaseSkip }, async (t) => {
   await withDisposableDatabase(async (db) => {
-    const athlete = await db.user.create({ data: { email: 'event-race@example.test', role: 'ATHLETE' } });
+    const athlete = await db.user.create({ data: { email: 'event-race@example.test' } });
     const now = () => new Date('2026-11-29T12:00:00.000Z');
     const service = createAthleteEventService({ db, now });
     const pastEvent = { title: 'Race', sport: 'RUNNING', eventDate: '2026-11-28' };
@@ -57,9 +57,9 @@ test('recording a result and moving the event to the future cannot both succeed'
 
 test('athlete events validate and persist owner-scoped goals and post-event results without training side effects', { skip: disposableDatabaseSkip }, async (t) => {
   await withDisposableDatabase(async (db) => {
-    const athlete = await db.user.create({ data: { email: 'event-athlete@example.test', role: 'ATHLETE' } });
-    const other = await db.user.create({ data: { email: 'event-other@example.test', role: 'ATHLETE' } });
-    const roleless = await db.user.create({ data: { email: 'event-roleless@example.test', role: null } });
+    const athlete = await db.user.create({ data: { email: 'event-athlete@example.test' } });
+    const other = await db.user.create({ data: { email: 'event-other@example.test' } });
+    const missingAccount = { id: 2_147_483_000 };
     const service = createAthleteEventService({ db });
 
     await t.test('create/edit/delete support multiple independently owned events', async () => {
@@ -69,7 +69,7 @@ test('athlete events validate and persist owner-scoped goals and post-event resu
       if (!first.ok || !second.ok) return;
       assert.equal((await service.list(athlete.id))?.length, 2);
       assert.equal((await service.list(other.id))?.length, 0);
-      assert.equal(await service.list(roleless.id), null);
+      assert.equal(await service.list(missingAccount.id), null);
       const updated = await service.update(athlete.id, first.value.id, { title: 'City 10K PB', sport: 'RUNNING', eventDate: day(2), targetFinishSec: 3500 });
       assert.equal(updated.ok, true);
       assert.equal((await service.update(other.id, first.value.id, { title: 'Private', sport: 'RUNNING', eventDate: day(1), targetFinishSec: null })).ok, false);
@@ -188,8 +188,8 @@ test('athlete events validate and persist owner-scoped goals and post-event resu
       const detailRoute = await readFile(path.join(process.cwd(), 'app/api/athlete/events/[eventId]/route.ts'), 'utf8');
       const activitiesRoute = await readFile(path.join(process.cwd(), 'app/api/athlete/events/[eventId]/activities/route.ts'), 'utf8');
       const calendar = await readFile(path.join(process.cwd(), 'app/(app)/athlete/calendar/AthleteCalendar.tsx'), 'utf8');
-      assert.match(route, /requireAthlete/); assert.match(detailRoute, /requireAthlete/);
-      assert.match(activitiesRoute, /requireAthlete/); assert.match(activitiesRoute, /searchActivities/); assert.match(activitiesRoute, /linkActivity/); assert.match(activitiesRoute, /unlinkActivity/);
+      assert.match(route, /requireSignedInUser/); assert.match(detailRoute, /requireSignedInUser/);
+      assert.match(activitiesRoute, /requireSignedInUser/); assert.match(activitiesRoute, /searchActivities/); assert.match(activitiesRoute, /linkActivity/); assert.match(activitiesRoute, /unlinkActivity/);
       assert.match(calendar, /day\.events\.map/); assert.match(calendar, /day\.events\.length.*event/);
       assert.match(calendar, /EventCalendarLink/);
     });

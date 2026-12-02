@@ -51,10 +51,10 @@ test('JSON object reader turns malformed and non-object bodies into a failed res
   assert.deepEqual(malformed, { ok: false });
 });
 
-test('protected API routes declare a role guard', async () => {
+test('protected API routes require a signed-in user', async () => {
   const protectedRoutes = [
     'app/api/account/profile/route.ts',
-    'app/api/athlete/planner/assignments/route.ts',
+    'app/api/athlete/planner/placements/route.ts',
     'app/api/athlete/planner/sessions/[sessionId]/route.ts',
     'app/api/athlete/planner/sessions/[sessionId]/schedule/route.ts',
     'app/api/athlete/sessions/[sessionId]/completion/route.ts',
@@ -65,7 +65,7 @@ test('protected API routes declare a role guard', async () => {
 
   for (const routePath of protectedRoutes) {
     const source = await readRoute(routePath);
-    assert.match(source, /require(?:Athlete|SignedInUser)/, routePath);
+    assert.match(source, /requireSignedInUser/, routePath);
   }
 });
 

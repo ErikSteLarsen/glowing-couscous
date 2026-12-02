@@ -1,6 +1,6 @@
 export type PlanTab = 'built-in' | 'mine' | 'community';
 
-export const PLAN_TABS: readonly PlanTab[] = ['built-in', 'mine', 'community'];
+const PLAN_TABS: readonly PlanTab[] = ['built-in', 'mine', 'community'];
 
 /** An explicit tab wins; a built-in plan link opens Built-in; otherwise your plans when you have some. */
 export function resolvePlanTab(tab: string | null, openPlanSlug: string | null, ownedCount: number): PlanTab {

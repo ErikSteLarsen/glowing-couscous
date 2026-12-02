@@ -12,7 +12,6 @@ import { parseActivityTelemetry } from './activity-metrics.ts';
 import { parsePerformanceProfileJson } from './performance-profile.ts';
 import type { ActivitySeriesPoint } from './activity-series.ts';
 import { validateActivityLaps, type ActivityLap } from './activity-laps.ts';
-import { newActivityAnalysisJob } from './activity-analysis-job.ts';
 import type { ActivityTelemetry } from './activity-metrics.ts';
 import {
   ACTIVITY_IMPORT_FINISH_TOLERANCE_SEC,
@@ -42,7 +41,6 @@ export type ActivityImportInput = {
   /** The athlete's local day, for a started workout that gets its date from this activity. */
   localDay?: string;
   laps?: ActivityLap[];
-  analyzeWorkout?: boolean;
   /** `ride` when TempoBuilder's Ride recorder made this activity, not a file or Strava. */
   recorder?: 'ride';
   /** Ride recorder only: how distance and elevation were worked out. */
@@ -177,7 +175,6 @@ export function validateActivityImport(input: unknown): { ok: true; value: Activ
   const localDay = parseCalendarDay(value.localDay);
   const laps = validateActivityLaps(value.laps, durationSec as number);
   if (!laps) return { ok: false, error: 'This activity’s laps can’t be read.' };
-  if (value.analyzeWorkout !== undefined && typeof value.analyzeWorkout !== 'boolean') return { ok: false, error: 'Choose whether to analyze this workout.' };
   if (value.recorder !== undefined && value.recorder !== 'ride') return { ok: false, error: 'This activity can’t be read.' };
   const distanceModel = value.distanceModel === undefined ? undefined : parseRideDistanceModel(value.distanceModel);
   if (distanceModel === null || (distanceModel && value.recorder !== 'ride')) return { ok: false, error: 'This activity can’t be read.' };
@@ -190,7 +187,6 @@ export function validateActivityImport(input: unknown): { ok: true; value: Activ
       ...(finishedAt ? { finishedAt } : {}),
       durationSec: durationSec as number,
       laps,
-      analyzeWorkout: value.analyzeWorkout === true,
       ...(value.recorder === 'ride' ? { recorder: 'ride' as const } : {}),
       ...(distanceModel ? { distanceModel } : {}),
       distanceMeters,
@@ -339,9 +335,6 @@ export function createActivityImportService({ db = prisma as unknown as ImportDa
         sourceMetadataJson: provenance.sourceProvider === 'STRAVA' ? JSON.stringify(sanitizeSourceMetadata(provenance.metadata)) : null,
         recordedWith: !provenance.sourceProvider && value.recorder === 'ride' ? 'ride' : null,
       };
-      if (value.analyzeWorkout && provenance.sourceProvider !== 'STRAVA' && value.sport === 'RUNNING') {
-        Object.assign(activityData, { analysis: { create: newActivityAnalysisJob(activityData.telemetryJson, value.durationSec, user.performanceProfileJson ?? '{}') } });
-      }
 
       const findDuplicate = async (): Promise<ActivityImportResult | null> => {
         const existing = await db.activity.findFirst({ where: { athleteId: userId, importFingerprint: fingerprint }, select: { id: true, sessionId: true } });

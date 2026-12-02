@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { validateTemplateDateRange, templateDatesForSelection, isAssignmentDate } from '../lib/template-period.ts';
+import { validateTemplateDateRange, templateDatesForSelection, isPlacementDate } from '../lib/template-period.ts';
 
 test('week shortcut selects Monday through Sunday and strict validation rejects incomplete ranges', () => {
   const dates = templateDatesForSelection('week', '2026-09-17');
@@ -30,5 +30,5 @@ test('month shortcut handles leap years, and month boundaries', () => {
     assert.equal(dates.length, length);
     assert.equal(validateTemplateDateRange(dates, 'month'), null);
   }
-  for (const value of ['2026-02-30', 'garbage', 123, null, '2026-09-17T00:00:00Z']) assert.equal(isAssignmentDate(value), false);
+  for (const value of ['2026-02-30', 'garbage', 123, null, '2026-09-17T00:00:00Z']) assert.equal(isPlacementDate(value), false);
 });

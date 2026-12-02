@@ -14,7 +14,7 @@ test('admin access comes only from the configured email list', () => {
 
 test('feedback is validated, rate limited, triaged and deleted with its account', { skip: disposableDatabaseSkip }, async () => {
   await withDisposableDatabase(async (db) => {
-    const user = await db.user.create({ data: { email: `feedback-${crypto.randomUUID()}@example.test`, name: 'Friend', role: 'ATHLETE' } });
+    const user = await db.user.create({ data: { email: `feedback-${crypto.randomUUID()}@example.test`, name: 'Friend' } });
     const service = createFeedbackService({ db });
     assert.deepEqual(await service.submit(user.id, { message: '   ' }), { ok: false, status: 400, error: 'Write a message first.' });
     assert.equal((await service.submit(user.id, { message: 'x'.repeat(4001) })).ok, false);

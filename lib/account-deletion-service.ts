@@ -2,12 +2,7 @@ import bcrypt from 'bcryptjs';
 import type { Prisma } from '@prisma/client';
 import { prisma } from './prisma.ts';
 import { stravaService } from './strava-service.ts';
-import {
-  accountShareScope,
-  anonymizeAssignedSnapshot,
-  anonymizeSharedWorkout,
-  safeRetainedSport,
-} from './account-deletion-privacy.ts';
+import { accountShareScope, anonymizeSharedWorkout } from './account-deletion-privacy.ts';
 
 type DeletionInput = { confirmation?: unknown; password?: unknown };
 type Identity = { sessionVersion: number; signInProvider?: string; authenticatedAt?: number };
@@ -31,44 +26,6 @@ async function retainSharedLinks(tx: Prisma.TransactionClient, userId: number) {
         sessionId: null,
       },
     });
-  }
-}
-
-async function redactRetainedAssignments(tx: Prisma.TransactionClient, userId: number) {
-  const sessions = await tx.session.findMany({
-    where: { retainedAuthors: { some: { userId } } },
-    select: {
-      id: true,
-      sport: true,
-      coachBaselineJson: true,
-      activity: { select: { id: true, actualSnapshotJson: true } },
-      shareLinks: { select: { id: true, snapshotJson: true } },
-    },
-  });
-  for (const session of sessions) {
-    await tx.session.update({
-      where: { id: session.id },
-      data: {
-        title: 'Workout',
-        summary: null,
-        timeLabel: null,
-        sport: safeRetainedSport(session.sport),
-        coachBaselineJson: anonymizeAssignedSnapshot(session.coachBaselineJson, false),
-      },
-    });
-    await tx.block.updateMany({ where: { sessionId: session.id }, data: { note: null } });
-    if (session.activity) {
-      await tx.activity.update({
-        where: { id: session.activity.id },
-        data: { actualSnapshotJson: anonymizeAssignedSnapshot(session.activity.actualSnapshotJson, true) },
-      });
-    }
-    for (const link of session.shareLinks) {
-      await tx.shareLink.update({
-        where: { id: link.id },
-        data: { snapshotJson: anonymizeSharedWorkout(link.snapshotJson) },
-      });
-    }
   }
 }
 
@@ -146,7 +103,6 @@ export function createAccountDeletionService({
       }
 
       await retainSharedLinks(tx, userId);
-      await redactRetainedAssignments(tx, userId);
       if (user.stravaConnection) {
         await tx.stravaWebhookEvent.deleteMany({ where: { ownerAthleteId: user.stravaConnection.athleteId } });
       }

@@ -10,7 +10,7 @@ type ComparisonSession = {
   title?: string;
   sport?: string;
   date?: Date | null;
-  coachBaselineJson: string | null;
+  plannedBaselineJson: string | null;
   blocks?: PersistedSessionBlock[];
   activity: {
     actualSnapshotJson: string | null;
@@ -36,8 +36,8 @@ const TOTALS_ONLY_SOURCES = ['manual-paired', 'manual-unplanned', 'tcx-import', 
  * Whether "Compare plan and result" has something to show for a finished session: a stored plan baseline,
  * or the planned blocks a recorded activity was matched to.
  */
-export function canCompareActivity({ metricsSource, coachBaselineJson, plannedBlockCount }: { metricsSource: string; coachBaselineJson: string | null; plannedBlockCount: number }) {
-  return !TOTALS_ONLY_SOURCES.includes(metricsSource) && (coachBaselineJson !== null || plannedBlockCount > 0);
+export function canCompareActivity({ metricsSource, plannedBaselineJson, plannedBlockCount }: { metricsSource: string; plannedBaselineJson: string | null; plannedBlockCount: number }) {
+  return !TOTALS_ONLY_SOURCES.includes(metricsSource) && (plannedBaselineJson !== null || plannedBlockCount > 0);
 }
 
 export type ComparisonTotals = {
@@ -70,7 +70,7 @@ export function createSessionComparisonService({
           title: true,
           sport: true,
           date: true,
-          coachBaselineJson: true,
+          plannedBaselineJson: true,
           blocks: { orderBy: { sortOrder: 'asc' } },
           activity: { select: { actualSnapshotJson: true, metricsSource: true, zoneDistributionJson: true, durationSec: true, tss: true, distanceMeters: true } },
           athlete: { select: { performanceProfileJson: true } },
@@ -80,7 +80,7 @@ export function createSessionComparisonService({
       if (session.activity && TOTALS_ONLY_SOURCES.includes(session.activity.metricsSource)) return { ok: false, status: 404, error: 'There’s nothing to compare for an activity that only has totals.' };
 
       const ftpWatts = parsePerformanceProfileJson(session.athlete?.performanceProfileJson).cycling.ftpWatts;
-      const snapshots = projectSessionSnapshotJson(session.coachBaselineJson, session.activity?.actualSnapshotJson);
+      const snapshots = projectSessionSnapshotJson(session.plannedBaselineJson, session.activity?.actualSnapshotJson);
       // A recorded ride matched to a plan stores no baseline snapshot: its planned blocks stay on the session.
       const baseline = snapshots.baseline ?? (session.blocks?.length
         ? createSessionEditorDraftFromPersisted('planned', { ...session, scheduledDate: session.date ?? null })
