@@ -27,11 +27,15 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
   redirects to Home. A review restored the guided creator's six-minute cap on
   hard efforts for sparse or recently hard history (now tested).
   Open:
-  - The follow-up branch `t3/scope-cleanup-drop-schema` drops the now-unused
-    `User.role`, `RetainedSessionAuthor`, `ActivityAnalysis`,
-    `AiProviderHealth`, `Template.sport`, `Block.templateId`,
-    `ShareLink.templateId` and `StravaInboxActivity.notifiedAt`. Deploy it
-    only after this release is live and at least 15 minutes old (Undo window).
+  - Migration `20261202120000_drop_retired_schema` (branch
+    `t3/scope-cleanup-drop-schema`) drops `User.role`, `RetainedSessionAuthor`,
+    `ActivityAnalysis`, `AiProviderHealth`, `Template.sport`,
+    `Block.templateId`, `ShareLink.templateId` and
+    `StravaInboxActivity.notifiedAt`, and removes the temporary Undo alias for
+    the baseline rename. It applied cleanly to a fresh disposable database
+    (no drift from the Prisma schema; `pnpm test:db` 706 pass) and to the
+    populated local dev database through `pnpm build`. Deploy it only after the
+    cleanup release is live and at least 15 minutes old (Undo window).
   - Browser acceptance of Google sign-up without `/setup` and of Calendar
     placement after the route rename has not been run.
 
@@ -285,5 +289,5 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
 - Only `main` deploys on Vercel (`vercel.json`).
 - Desktop 0.5.0 awaits release approval and live provider acceptance
   ([task](tasks/2026-11-30-desktop-updates-oauth.md)).
-- Scope cleanup: deploy the app first; the column/table drop migration follows
-  only once it is live.
+- Scope cleanup: deploy `t3/scope-cleanup-analysis` first; merge the drop
+  migration (`t3/scope-cleanup-drop-schema`) only once it is live.
