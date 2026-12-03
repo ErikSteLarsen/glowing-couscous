@@ -1,6 +1,6 @@
 # Current status
 
-Last verified locally on **2026-12-02**. Source code and tests are authoritative.
+Last verified locally and in production on **2026-12-03**. Source code and tests are authoritative.
 This is a snapshot, not a changelog: the latest evidence per capability and the
 gates that are still open. Ownership is in [WORK-INDEX.md](WORK-INDEX.md),
 contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
@@ -8,36 +8,26 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
 
 ## Latest change
 
-- Scope cleanup (2026-12-02, branch `t3/scope-cleanup-analysis`).
-  Removed: the coach role and all coach residue; the account role system and
-  the `/setup` step (Google sign-ups go straight to Home); AI workout
-  generation (the deterministic guided creator remains at
-  `/api/athlete/workouts/guided`); AI analysis of imported activities
-  (`ActivityAnalysis`, its worker and cron); the Strava post chart image; and
-  the `/athlete/ride` hub page (now a redirect to Home). The Calendar placement
-  route moved from `/api/athlete/planner/assignments` to
-  `/api/athlete/planner/placements`. `Session.coachBaselineJson` stays in the
-  database, mapped to `plannedBaselineJson` in Prisma.
-  Checks: `npx tsc --noEmit` clean, `pnpm lint` clean, `pnpm check:deadcode`
-  clean, `pnpm test` 664 tests (619 pass, 45 DB-only skipped), `pnpm test:db`
-  705 pass against the disposable local database (which still had the old
-  columns; 706 after review fixes). `pnpm build` passed with no pending
-  migrations, and an HTTP check on the built app confirmed a role-less account
-  signs in to Home, Calendar and Workouts, `/setup` is 404 and `/athlete/ride`
-  redirects to Home. A review restored the guided creator's six-minute cap on
-  hard efforts for sparse or recently hard history (now tested).
-  Open:
-  - Migration `20261202120000_drop_retired_schema` (branch
-    `t3/scope-cleanup-drop-schema`) drops `User.role`, `RetainedSessionAuthor`,
-    `ActivityAnalysis`, `AiProviderHealth`, `Template.sport`,
-    `Block.templateId`, `ShareLink.templateId` and
-    `StravaInboxActivity.notifiedAt`, and removes the temporary Undo alias for
-    the baseline rename. It applied cleanly to a fresh disposable database
-    (no drift from the Prisma schema; `pnpm test:db` 706 pass) and to the
-    populated local dev database through `pnpm build`. Deploy it only after the
-    cleanup release is live and at least 15 minutes old (Undo window).
-  - Browser acceptance of Google sign-up without `/setup` and of Calendar
-    placement after the route rename has not been run.
+- Scope cleanup went live on 2026-12-03 in
+  [PR #18](https://github.com/ErikSteLarsen/glowing-couscous/pull/18) and
+  [PR #19](https://github.com/ErikSteLarsen/glowing-couscous/pull/19).
+  The release retired account roles, `/setup`, AI workout generation and
+  activity analysis, the Strava post image, and the Ride hub. The guided
+  creator uses standard workout patterns at `/api/athlete/workouts/guided`.
+  Calendar calls `/api/athlete/planner/placements`. Prisma maps the existing
+  `Session.coachBaselineJson` column to `plannedBaselineJson`.
+  `pnpm typecheck`, lint, and the dead-code check passed on the rebased
+  migration branch. `pnpm test` passed 620 tests and skipped 45 DB-only tests.
+  `pnpm test:db` passed all 706 tests, and `pnpm build` passed against the
+  disposable database. The guided creator's six-minute cap on hard efforts
+  for sparse or recently hard history has test coverage.
+  Vercel applied `20261202120000_drop_retired_schema` after the 15-minute Undo
+  window. On both deployments, `/` and `/athlete` redirected to the sign-in
+  page. `/athlete/ride` returned a 308 to `/athlete` and `/setup` returned
+  404. Signed-out placement and guided-workout POSTs both returned 401.
+  Vercel no longer has `ACTIVITY_ANALYSIS_WORKER_SECRET` in production.
+  Live Google sign-up and signed-in Calendar placement still need browser
+  verification.
 
 ## Capabilities
 
@@ -161,9 +151,12 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
   plan shares its workouts after a listing dialog. Visibility changes take a
   per-owner advisory lock. Save a copy is idempotent per request key
   (`CommunityCopyRequest`); a copy the viewer deleted returns 410 once.
-  Production (`99dfe03`) with two temporary accounts verified publishing,
-  Community tabs and Save a copy; both accounts were then deleted.
-  `pnpm test:db` (729), lint, typecheck, dead code and build passed.
+  Two temporary accounts verified publishing, Community tabs, and Save a copy
+  in production. Repeated plan requests and a workout double-click each
+  produced one copy after [PR #16](https://github.com/ErikSteLarsen/glowing-couscous/pull/16).
+  The revised single-workout publish notice from
+  [PR #17](https://github.com/ErikSteLarsen/glowing-couscous/pull/17)
+  deployed without a follow-up visual check.
 - Open: physical phone and built-in plan production acceptance. Shared
   workout-to-plan intake uses two service saves and is not atomic: a failed plan
   save can leave the recipient's library copy. Pending product decision:
@@ -229,10 +222,11 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
 - Bluetooth notice: the Start workout chooser and Connections dialog explain
   why Bluetooth can't work per browser/OS. Electron 45 on Linux scanned nearby
   BLE devices; no trainer was in range.
-- Entertainment (key V): YouTube on desktop widths only via the Send to Tempo
-  bookmark, drag and drop, paste or `tempo-ride://video`, with a made-for-kids
-  check and per-account terms agreement; phones get the course only. Verified
-  with a stubbed Data API and a simulated trainer.
+- Entertainment (key V) offers the animated course and YouTube. Riders at
+  desktop widths bring a video via the Send to TempoBuilder bookmark, drag and
+  drop, paste, or `tempo-ride://video`. Playback requires a per-account terms
+  agreement and a video eligibility check. Phones offer the course. A stubbed
+  Data API and a simulated trainer covered local verification.
 - Open: physical trainer acceptance (discovery, reconnect, ERG, FTMS Free Ride,
   wake lock); ride browser checks after the power-based distance change;
   design feedback on the [Focus redesign](tasks/2026-11-23-ride-screen-redesign.md);
@@ -243,8 +237,10 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
 
 ### Desktop app (`DESKTOP-001`)
 
-- The app is the website in its own window (version 0.5.0 on branch
-  `t3/desktop-updates-oauth`): it checks GitHub for newer installers, remembers
+- The website pins downloads to
+  [desktop 0.5.1](https://github.com/ErikSteLarsen/glowing-couscous/releases/tag/desktop-v0.5.1).
+  GitHub published all five installers on 2026-11-30. The app opens the site in
+  its own window, checks GitHub for newer installers, remembers
   a 24-hour deferral or a skipped version, and waits until the user leaves a
   ride or Block timer. Google sign-in and Strava linking open the system
   browser and return an encrypted receipt. Linux AppImage checks used a
@@ -254,13 +250,12 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
   partition are unchanged. Linux deep links work from AppImage and .deb;
   desktop ride backups are scoped per origin. Published downloads are pinned to
   `desktop-v<RIDE_DESKTOP_VERSION>`.
-- Open: release publication and approval, live providers, macOS and Windows
-  installers and link hand-off, an in-browser click into the installed app,
-  Go-menu keys in a running app, and pairing-dialog fixes that need a desktop
-  release. After the internal rename the app may ask for one more sign-in on
-  macOS (and Linux with a keyring); macOS keeps the old app until trashed. The
-  repository is private, so signed-out visitors get 404 from GitHub downloads
-  until it is public or `NEXT_PUBLIC_TEMPO_RIDE_DOWNLOAD_URL` points elsewhere.
+- Open: live Google and Strava handoff, macOS and Windows installation and deep
+  links, browser launch into the installed app, Go-menu keys, and physical
+  Bluetooth pairing. After the internal rename the app may ask for one more
+  sign-in on macOS or Linux with a keyring. macOS keeps the old app until the
+  user removes it. GitHub downloads require repository access. A public
+  installer host can use `NEXT_PUBLIC_TEMPOBUILDER_RIDE_DOWNLOAD_URL`.
 
 ### Events (`EVENT-001`)
 
@@ -287,7 +282,5 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
 ## Release gates
 
 - Only `main` deploys on Vercel (`vercel.json`).
-- Desktop 0.5.0 awaits release approval and live provider acceptance
+- Desktop 0.5.1 awaits live provider and device acceptance
   ([task](tasks/2026-11-30-desktop-updates-oauth.md)).
-- Scope cleanup: deploy `t3/scope-cleanup-analysis` first; merge the drop
-  migration (`t3/scope-cleanup-drop-schema`) only once it is live.

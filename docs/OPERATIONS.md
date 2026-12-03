@@ -127,10 +127,9 @@ Visiting Import schedules recovery of that owner's due webhook work after the
 response; use Refresh inbox to see subsequently processed arrivals. A worker
 schedule is still needed for retries while nobody visits Import.
 
-Apply the notification migration before deploying this UI (`pnpm db:migrate`).
-Verify the public callback challenge, create an activity in a connected Strava
-account, then visit Import and check the inbox and planned-session/standalone outcomes. No new
-storage allowance or retention deletion is implemented by this feature.
+Verify the public callback challenge. Create an activity in a connected Strava
+account, then visit Import and check that you can match it to a plan or save it
+as a standalone activity.
 
 Disconnecting in TempoBuilder clears the connection and its imported Strava sessions,
 then attempts to revoke the provider token. If Strava does not confirm
