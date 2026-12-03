@@ -469,14 +469,7 @@ const removedBlockSchema = z.object({
   sortOrder: z.number().int(),
 });
 
-// Removals saved before the baseline rename use the old key. Undo tokens expire
-// after 15 minutes, so this alias can go once that window has passed.
-function withRenamedBaseline(value: unknown): unknown {
-  if (!value || typeof value !== 'object' || !('coachBaselineJson' in value) || 'plannedBaselineJson' in value) return value;
-  return { ...value, plannedBaselineJson: value.coachBaselineJson };
-}
-
-const removedSessionSchema = z.preprocess(withRenamedBaseline, z.object({
+const removedSessionSchema = z.object({
   id: z.number().int().positive(),
   planId: z.number().int().nullable(),
   templateId: z.number().int().nullable(),
@@ -497,7 +490,7 @@ const removedSessionSchema = z.preprocess(withRenamedBaseline, z.object({
   adjusted: z.boolean(),
   createdAt: z.coerce.date(),
   blocks: z.array(removedBlockSchema),
-}));
+});
 
 function hashUndoToken(token: string) {
   return createHash('sha256').update(token).digest('hex');
