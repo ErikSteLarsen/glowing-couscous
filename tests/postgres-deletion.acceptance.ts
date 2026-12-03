@@ -4,7 +4,6 @@ import assert from 'node:assert/strict';
 import bcrypt from 'bcryptjs';
 import { PrismaClient } from '@prisma/client';
 import { createAccountDeletionService } from '../lib/account-deletion-service.ts';
-import { createSessionSnapshotJson, deserializeSessionSnapshot } from '../lib/session-snapshot-service.ts';
 import { createShareLinkService } from '../lib/share-link-service.ts';
 import { stravaService } from '../lib/strava-service.ts';
 
@@ -18,7 +17,7 @@ const passwordHash = await bcrypt.hash(password, 4);
 const identity = { sessionVersion: 0 };
 const input = { confirmation: 'DELETE', password };
 async function user(withPassword = true) {
-  const result = await db.user.create({ data: { email: `deletion-${crypto.randomUUID()}@example.test`, name: 'PRIVATE_NAME', role: 'ATHLETE', passwordHash: withPassword ? passwordHash : null, image: 'PRIVATE_IMAGE', prefsJson: '{"private":"preferences"}', performanceProfileJson: '{"private":"health"}' } });
+  const result = await db.user.create({ data: { email: `deletion-${crypto.randomUUID()}@example.test`, name: 'PRIVATE_NAME', passwordHash: withPassword ? passwordHash : null, image: 'PRIVATE_IMAGE', prefsJson: '{"private":"preferences"}', performanceProfileJson: '{"private":"health"}' } });
   ids.push(result.id); return result;
 }
 async function session(athleteId: number) {
@@ -84,59 +83,6 @@ test('unshare removes owner links including another creator’s links to owner c
   assert.equal(await db.shareLink.count({ where: { sessionId: first.id } }), 0);
   assert.ok(await db.shareLink.findUnique({ where: { id: othersLink.id } }));
   assert.ok(await db.session.findUnique({ where: { id: first.id } }));
-});
-
-test('deleting a former coach redacts their retained assignment and share without deleting the recipient’s history', async () => {
-  const formerCoach = await user();
-  const recipient = await user();
-  const assigned = await session(recipient.id);
-  const blocks = [{ kind: 'work', zone: 2, durationSec: 300, note: 'PRIVATE_COACH_CUE' }];
-  const baseline = createSessionSnapshotJson({ sport: 'RUNNING', title: 'PRIVATE_COACH_NAME', blocks });
-  const actual = createSessionSnapshotJson({
-    sport: 'RUNNING', title: 'PRIVATE_COACH_NAME', athleteNotes: 'Recipient result notes', blocks,
-  });
-  await db.session.update({
-    where: { id: assigned.id },
-    data: {
-      coachBaselineJson: baseline,
-      athleteNotes: 'Recipient session notes',
-      retainedAuthors: { create: { userId: formerCoach.id } },
-    },
-  });
-  const activity = await db.activity.create({
-    data: {
-      sessionId: assigned.id, athleteId: recipient.id, completedAt: new Date(), durationSec: 300,
-      zoneDistributionJson: '{}', segmentsJson: '[]', actualSnapshotJson: actual,
-    },
-  });
-  const shares = createShareLinkService({ db });
-  const link = await shares.createForUser(recipient.id, 'session', assigned.id);
-  assert.ok(link.ok);
-  const stored = await db.shareLink.findFirstOrThrow({ where: { sessionId: assigned.id } });
-  linkIds.push(stored.id);
-  assert.match(stored.snapshotJson, /PRIVATE/);
-
-  const deletion = createAccountDeletionService({ db });
-  assert.equal((await deletion.deleteAccount(formerCoach.id, input, identity)).ok, true);
-
-  const retained = await db.session.findUniqueOrThrow({ where: { id: assigned.id }, include: { blocks: true } });
-  assert.equal(retained.athleteId, recipient.id);
-  assert.equal(retained.title, 'Workout');
-  assert.equal(retained.athleteNotes, 'Recipient session notes');
-  assert.equal(retained.blocks[0].durationSec, 300);
-  assert.equal(retained.blocks[0].note, null);
-  assert.doesNotMatch(retained.coachBaselineJson ?? '', /PRIVATE/);
-  const outcome = await db.activity.findUniqueOrThrow({ where: { id: activity.id } });
-  const snapshot = deserializeSessionSnapshot('actual', outcome.actualSnapshotJson);
-  assert.equal(snapshot?.athleteNotes, 'Recipient result notes');
-  assert.doesNotMatch(outcome.actualSnapshotJson ?? '', /PRIVATE/);
-  const preview = await shares.loadPreview(link.url.slice('/share/'.length));
-  assert.ok(preview);
-  assert.equal(preview.title, 'Shared workout');
-  const retainedLink = await db.shareLink.findUniqueOrThrow({ where: { id: stored.id } });
-  assert.equal(retainedLink.createdById, recipient.id);
-  assert.equal(retainedLink.sessionId, assigned.id);
-  assert.equal(retainedLink.ownerDeleted, false);
 });
 
 test('password checks are bounded before hashing and session/password changes invalidate deletion', async () => {

@@ -76,7 +76,7 @@ export function AddWorkoutDialog({
       if (!selected || !dates.length) return;
       if (!plannedTime.ok) { setError(plannedTime.error); return; }
       const [kind, id] = splitSourceKey(selected.key);
-      const endpoint = kind === 'catalog' ? `/api/athlete/library/${encodeURIComponent(id)}/schedule` : '/api/athlete/planner/assignments';
+      const endpoint = kind === 'catalog' ? `/api/athlete/library/${encodeURIComponent(id)}/schedule` : '/api/athlete/planner/placements';
       const body = kind === 'catalog'
         ? { dates, timeLabel: plannedTime.timeLabel }
         : { sourceKind: 'workout', sourceId: Number(id), dates, timeLabel: plannedTime.timeLabel };

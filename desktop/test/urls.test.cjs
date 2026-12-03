@@ -11,8 +11,9 @@ test('decodes a ride URL once and preserves its session ID, query and fragment',
   assert.equal(parseRideLink(rideLink(url)).href, url)
   const localRide = 'http://localhost:3000/athlete/ride/session-1'
   assert.equal(parseRideLink(rideLink(localRide)).href, localRide)
-  const hub = 'https://tempobuilder.example/athlete/ride'
-  assert.equal(parseRideLink(rideLink(hub)).href, hub)
+  // The retired Ride home: older pages still link here and the site redirects it to Home.
+  const retiredHub = 'https://tempobuilder.example/athlete/ride'
+  assert.equal(parseRideLink(rideLink(retiredHub)).href, retiredHub)
 })
 
 test('rejects malformed deep links and links to other routes or protocols', () => {

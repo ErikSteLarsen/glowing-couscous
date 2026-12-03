@@ -4,7 +4,6 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { buildActivityTcx } from '../lib/tcx-writer.ts';
 import { parseTcxActivity } from '../lib/tcx-activity.ts';
 import { parseActivityFile } from '../lib/activity-file-parser.ts';
-import { buildPostChartSvg } from '../lib/strava-post-chart.ts';
 import {
   buildStravaPostDraft,
   effortsFromRide,
@@ -15,7 +14,6 @@ import {
   safeStravaReturnPath,
   statsFromPoints,
   STRAVA_REQUESTED_SCOPES,
-  summarizeBlocksForPost,
   validateStravaPostText,
 } from '../lib/strava-post.ts';
 import type { ActivitySeriesPoint } from '../lib/activity-series.ts';
@@ -77,33 +75,6 @@ test('TCX writer keeps activities without power or distance readable', () => {
   const summary = parseTcxActivity(xml);
   assert.equal(summary.ok, true);
   assert.equal(parseActivityFile('spin.tcx', xml).points[1].heartRateBpm, 115);
-});
-
-test('block line names the main repeat and leaves out warm-up and cool-down', () => {
-  const blocks = [
-    { kind: 'warmup', zone: 2, durationSec: 600, reps: null },
-    ...Array.from({ length: 4 }, () => [
-      { kind: 'work', zone: 5, durationSec: 240, reps: null },
-      { kind: 'recovery', zone: 1, durationSec: 210, reps: null },
-    ]).flat(),
-    { kind: 'cooldown', zone: 1, durationSec: 480, reps: null },
-  ];
-  assert.equal(summarizeBlocksForPost(blocks), '4 × 4 min Z5 – 3:30 easy');
-});
-
-test('block line folds repeats whatever kind the blocks were stored as', () => {
-  const blocks = [
-    { kind: 'steady', zone: 2, durationSec: 300, reps: null },
-    { kind: 'steady', zone: 4, durationSec: 240, reps: null },
-    { kind: 'steady', zone: 1, durationSec: 120, reps: null },
-    { kind: 'steady', zone: 4, durationSec: 240, reps: null },
-    { kind: 'steady', zone: 1, durationSec: 120, reps: null },
-    { kind: 'steady', zone: 4, durationSec: 240, reps: null },
-    { kind: 'steady', zone: 1, durationSec: 300, reps: null },
-  ];
-  assert.equal(summarizeBlocksForPost(blocks), '3 × 4 min Z4 – 2 min easy');
-  assert.equal(summarizeBlocksForPost([{ kind: 'work', zone: 2, durationSec: 3600, reps: null }]), '60 min Z2');
-  assert.equal(summarizeBlocksForPost([]), null);
 });
 
 test('post description: efforts, then power and load, then heart rate, with no app footer', () => {
@@ -170,7 +141,7 @@ test('connect return paths stay inside the athlete app', () => {
   assert.equal(safeStravaReturnPath('https://evil.example/athlete'), null);
   assert.equal(safeStravaReturnPath('//evil.example/athlete'), null);
   assert.equal(safeStravaReturnPath('/athlete/../api/x'), null);
-  assert.equal(safeStravaReturnPath('/coach/1'), null);
+  assert.equal(safeStravaReturnPath('/unknown/1'), null);
 });
 
 type Call = { url: string; method: string; body: unknown };
@@ -271,21 +242,6 @@ test('a stalled Strava poll keeps the upload pending so it can be resumed', asyn
     },
   });
   assert.deepEqual(await client.waitForActivity('t', '42'), { status: 'processing', uploadId: '42' });
-});
-
-test('post chart draws power, heart rate and the plan without text', () => {
-  const { svg, summary } = buildPostChartSvg({
-    points: ridePoints(1200),
-    durationSec: 1200,
-    steps: [{ startSec: 0, durationSec: 600, startPct: 60, endPct: 60, zone: 2, kind: 'work' }, { startSec: 600, durationSec: 600, startPct: 105, endPct: 105, zone: 5, kind: 'work' }],
-    ftpWatts: 250,
-    width: 600,
-    height: 200,
-  });
-  assert.deepEqual(summary, { hasPower: true, hasHeartRate: true, hasPlan: true });
-  assert.match(svg, /^<svg /);
-  assert.doesNotMatch(svg, /<text/);
-  assert.equal((svg.match(/fill-opacity/g) ?? []).length, 2);
 });
 
 test('normalized power is left out when power covers less than half the ride', () => {

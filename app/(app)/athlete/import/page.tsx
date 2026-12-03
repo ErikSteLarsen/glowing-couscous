@@ -5,7 +5,7 @@ import { ActivityImportClient } from '@/components/ActivityImportClient';
 import { PageShell, TopBar, buttonFocusClassName } from '@/components/ui';
 import { activityImportService } from '@/lib/activity-import-service';
 import { stravaService } from '@/lib/strava-service';
-import { getCurrentUser, hasAppRole } from '@/lib/auth-session';
+import { getCurrentUser } from '@/lib/auth-session';
 import { resolveBackTarget } from '@/lib/app-navigation';
 import { getRequestTimeZone } from '@/lib/request-time-zone';
 
@@ -22,7 +22,6 @@ export default async function ImportPage({
 }) {
   const user = await getCurrentUser();
   if (!user) redirect('/login');
-  if (!hasAppRole(user)) redirect('/setup');
 
   const query = await searchParams;
   if (typeof query.strava === 'string' && query.strava) {

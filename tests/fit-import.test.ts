@@ -121,19 +121,19 @@ test('activity upload accepts bounded FIT files and reports their format', async
 
 test('FIT import previews without writes, persists safe summary, deduplicates by athlete, and preserves local date', { skip: disposableDatabaseSkip }, async (t) => {
   await withDisposableDatabase(async (db) => {
-    const athlete = await db.user.create({ data: { email: 'fit-athlete@example.test', role: 'ATHLETE' } });
-    const otherAthlete = await db.user.create({ data: { email: 'fit-other@example.test', role: 'ATHLETE' } });
-    const roleless = await db.user.create({ data: { email: 'fit-roleless@example.test', role: null } });
+    const athlete = await db.user.create({ data: { email: 'fit-athlete@example.test' } });
+    const otherAthlete = await db.user.create({ data: { email: 'fit-other@example.test' } });
+    const missingAccount = { id: 2_147_483_000 };
     const service = createAthleteFitImportService({ db });
     const bytes = makeFit();
 
-    await t.test('preview is read-only, validates athlete role, and confirmation is required', async () => {
+    await t.test('preview is read-only, rejects unknown accounts, and confirmation is required', async () => {
       const preview = await service.preview(athlete.id, bytes);
       assert.equal(preview.ok, true);
       assert.equal(await db.session.count({ where: { athleteId: athlete.id } }), 0);
       assert.equal(await db.activity.count({ where: { athleteId: athlete.id } }), 0);
-      assert.equal((await service.preview(roleless.id, bytes)).ok, false);
-      assert.equal((await service.import(roleless.id, bytes, true)).ok, false);
+      assert.equal((await service.preview(missingAccount.id, bytes)).ok, false);
+      assert.equal((await service.import(missingAccount.id, bytes, true)).ok, false);
       assert.equal((await service.import(athlete.id, bytes, false)).ok, false);
       assert.equal(await db.session.count({ where: { athleteId: athlete.id } }), 0);
     });
@@ -154,7 +154,7 @@ test('FIT import previews without writes, persists safe summary, deduplicates by
       assert.equal(session.title, 'Running activity');
       assert.equal(session.status, 'completed');
       assert.equal(session.date?.toISOString(), '2026-11-07T12:00:00.000Z');
-      assert.equal(session.coachBaselineJson, null);
+      assert.equal(session.plannedBaselineJson, null);
       assert.equal(session.planId, null);
       assert.equal(session.blocks.length, 0);
       assert.equal(session.activity.metricsSource, 'fit-import');
@@ -220,7 +220,7 @@ test('FIT import previews without writes, persists safe summary, deduplicates by
           status: 'planned',
           source: 'athlete-planner',
           adjusted: false,
-          coachBaselineJson: existingBaseline,
+          plannedBaselineJson: existingBaseline,
           blocks: { create: [{ kind: 'work', zone: 3, durationSec: 1800, sortOrder: 0 }] },
         },
       });
@@ -238,7 +238,7 @@ test('FIT import previews without writes, persists safe summary, deduplicates by
       assert.equal(attached?.status, 'completed');
       assert.equal(attached?.title, 'FIT paired plan');
       assert.equal(attached?.date?.toISOString(), '2026-11-07T12:00:00.000Z');
-      assert.equal(attached?.coachBaselineJson, existingBaseline);
+      assert.equal(attached?.plannedBaselineJson, existingBaseline);
       assert.equal(attached?.blocks.length, 1);
       assert.equal(attached?.blocks[0]?.durationSec, 1800);
       assert.equal(attached?.activity?.metricsSource, 'fit-import');

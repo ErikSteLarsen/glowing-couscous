@@ -22,7 +22,7 @@ test('workspace geometry has one shared owner and authentication has a separate 
 });
 
 test('production routes do not override page width and auth uses its own frame', async () => {
-  for (const route of ['login', 'signup', 'setup']) {
+  for (const route of ['login', 'signup']) {
     const source = await read(`app/(auth)/${route}/page.tsx`);
     assert.match(source, /<AuthPageShell>/);
     assert.match(source, /align="center"/);
@@ -89,7 +89,7 @@ test('signed-in routes use grouped app shell while auth pages stay centered', as
   assert.doesNotMatch(rootLayoutSource, /max-w-screen-2xl|max-w-7xl/);
 
   assert.match(signedInLayoutSource, /redirect\('\/login'\)/);
-  assert.match(signedInLayoutSource, /redirect\('\/setup'\)/);
+  assert.doesNotMatch(signedInLayoutSource, /\/setup/);
   assert.match(signedInLayoutSource, /AppShell/);
   assert.doesNotMatch(signedInLayoutSource, /athleteService\.findProfileByUserId/);
 

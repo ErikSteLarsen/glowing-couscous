@@ -2,7 +2,7 @@ import type { FeedbackStatus, PrismaClient } from '@prisma/client';
 import { prisma } from './prisma.ts';
 
 export const feedbackStatuses = ['NEW', 'TRIAGED', 'RESOLVED'] as const satisfies readonly FeedbackStatus[];
-export const FEEDBACK_MAX_LENGTH = 4000;
+const FEEDBACK_MAX_LENGTH = 4000;
 const DAILY_LIMIT = 20;
 const DAY_MS = 86_400_000;
 

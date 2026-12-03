@@ -1,4 +1,4 @@
-import { isAssignmentDate, validateTemplateDateRange, validateWeekRange } from './template-period.ts';
+import { isPlacementDate, validateTemplateDateRange, validateWeekRange } from './template-period.ts';
 
 export const ROUTINE_DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'] as const;
 export type RoutineBlock = {
@@ -49,7 +49,7 @@ function routineWeekday(date: string) {
 }
 
 export function validateRoutineDates(dates: string[]) {
-  if (!dates.length || dates.some(date => !isAssignmentDate(date))) return 'Choose valid calendar dates.';
+  if (!dates.length || dates.some(date => !isPlacementDate(date))) return 'Choose valid calendar dates.';
   // Whole weeks from a Monday, or (older clients) one calendar month.
   return dates.length % 7 === 0 && validateWeekRange(dates) === null ? null : validateTemplateDateRange(dates, dates.length === 7 ? 'week' : 'month');
 }

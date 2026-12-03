@@ -13,7 +13,7 @@ process.env.AUTH_URL = 'http://localhost:3100';
 process.env.AUTH_GOOGLE_ID = 'client.apps.googleusercontent.com';
 process.env.AUTH_GOOGLE_SECRET = 'client-secret';
 
-const user = { id: 5, role: 'ATHLETE', name: 'Erik', email: 'owner@example.test', passwordHash: 'hash', sessionVersion: 2, emailVerified: null, image: null };
+const user = { id: 5, name: 'Erik', email: 'owner@example.test', passwordHash: 'hash', sessionVersion: 2, emailVerified: null, image: null };
 const linked = [];
 const prisma = {
   user: {

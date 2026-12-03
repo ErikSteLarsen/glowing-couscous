@@ -7,7 +7,7 @@ import { usePathname } from 'next/navigation';
 import { AppSidebar } from '@/components/AppSidebar';
 import { BrandMark, BrandName } from '@/components/BrandMark';
 import { buttonFocusClassName, iconButtonClassName } from '@/components/ui';
-import type { SessionUser } from '@/lib/auth-session';
+import type { AuthenticatedUser } from '@/lib/auth-session';
 
 type ColorTheme = 'dark' | 'light';
 let sessionTheme: ColorTheme = 'dark';
@@ -49,7 +49,7 @@ export function AppShell({
   user,
   children,
 }: {
-  user: SessionUser & { isAdmin?: boolean };
+  user: AuthenticatedUser & { isAdmin?: boolean };
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
@@ -184,8 +184,8 @@ export function AppShell({
     });
   };
 
-  // Riding, the Ride home, the Send to TempoBuilder window and the block timer are full-bleed: no sidebar or top bar.
-  if (/^\/athlete\/(?:ride(?:\/\d+|\/send)?|live\/\d+)\/?$/.test(pathname)) {
+  // Riding, the Send to TempoBuilder window and the block timer are full-bleed: no sidebar or top bar.
+  if (/^\/athlete\/(?:ride\/(?:\d+|send)|live\/\d+)\/?$/.test(pathname)) {
     return <div id="main" tabIndex={-1} className="ink-studio-app outline-none">{children}</div>;
   }
 

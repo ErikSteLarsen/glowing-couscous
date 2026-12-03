@@ -1,6 +1,6 @@
 import type { Prisma } from '@prisma/client';
 import type { JWT } from 'next-auth/jwt';
-import { normalizeStoredRole, parseApplicationUserId } from './auth-principal.ts';
+import { parseApplicationUserId } from './auth-principal.ts';
 import { prisma } from './prisma.ts';
 
 export async function loadValidSessionIdentity(id: unknown, sessionVersion: number | undefined) {
@@ -8,10 +8,10 @@ export async function loadValidSessionIdentity(id: unknown, sessionVersion: numb
   if (userId === null) return null;
   const user = await prisma.user.findUnique({
     where: { id: userId },
-    select: { role: true, name: true, email: true, sessionVersion: true },
+    select: { name: true, email: true, sessionVersion: true },
   });
   if (user?.sessionVersion !== (sessionVersion ?? 0)) return null;
-  return { ...user, role: normalizeStoredRole(user.role) };
+  return user;
 }
 
 export async function loadOAuthSessionUser(subject: string, token: JWT | null) {

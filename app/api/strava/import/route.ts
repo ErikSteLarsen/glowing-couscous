@@ -1,12 +1,11 @@
 import { NextResponse } from 'next/server';
-import { getCurrentUser, hasAppRole } from '@/lib/auth-session';
+import { getCurrentUser } from '@/lib/auth-session';
 import { StravaProviderError, stravaService } from '@/lib/strava-service';
 import { getRequestTimeZone } from '@/lib/request-time-zone';
 
 export async function POST(request: Request) {
   const user = await getCurrentUser();
   if (!user) return NextResponse.json({ error: 'Sign in to import a Strava activity.' }, { status: 401 });
-  if (!hasAppRole(user)) return NextResponse.json({ error: 'Finish setting up your account first.' }, { status: 403 });
 
   let input: unknown;
   try { input = await request.json(); } catch { return NextResponse.json({ error: 'Something went wrong. Reload the page and try again.' }, { status: 400 }); }

@@ -14,7 +14,7 @@ export function athleteWorkoutsHref(params: URLSearchParams) {
   return query ? `/athlete/workouts?${query}` : '/athlete/workouts';
 }
 
-export function publicLibraryHref(query?: CatalogQuery) {
+function publicLibraryHref(query?: CatalogQuery) {
   const filters = new URLSearchParams(query ? serializeCatalogQuery(query) : undefined);
   return athleteWorkoutsHref(new URLSearchParams([['tab', 'library'], ...filters]));
 }

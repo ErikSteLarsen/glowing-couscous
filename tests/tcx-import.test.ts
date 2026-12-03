@@ -55,7 +55,7 @@ test('TCX parser accepts namespaced lap summaries while rejecting unsafe, unsupp
 
 test('removing a paired totals-only import restores its workout, including legacy records', { skip: disposableDatabaseSkip }, async () => {
   await withDisposableDatabase(async (db) => {
-    const { id: athleteId } = await db.user.create({ data: { email: 'tcx-paired-delete@example.test', role: 'ATHLETE' } });
+    const { id: athleteId } = await db.user.create({ data: { email: 'tcx-paired-delete@example.test' } });
     const date = new Date('2026-11-07T10:15:00Z');
     const plan = await findOrCreatePlan(db, athleteId, '2026-11-07');
     const planned = await db.session.create({ data: {
@@ -91,7 +91,7 @@ test('removing a paired totals-only import restores its workout, including legac
 
 test('a totals-only match conflicts if the workout moves within the same day or changes status during import', { skip: disposableDatabaseSkip }, async () => {
   await withDisposableDatabase(async (db) => {
-    const { id: athleteId } = await db.user.create({ data: { email: 'tcx-pairing-race@example.test', role: 'ATHLETE' } });
+    const { id: athleteId } = await db.user.create({ data: { email: 'tcx-pairing-race@example.test' } });
     const bytes = new TextEncoder().encode(tcx);
     for (const edit of [{ date: new Date('2026-11-07T11:00:00Z') }, { status: 'adjusted' }]) {
       const planned = await db.session.create({ data: {
@@ -153,9 +153,9 @@ test('TCX summary refuses duration overflow and nonfinite total distance', () =>
 
 test('TCX import requires confirmation, scopes fingerprints per athlete, survives concurrent retry, and appears across history views', { skip: disposableDatabaseSkip }, async (t) => {
   await withDisposableDatabase(async (db) => {
-    const athlete = await db.user.create({ data: { email: 'tcx-athlete@example.test', role: 'ATHLETE' } });
-    const otherAthlete = await db.user.create({ data: { email: 'tcx-other@example.test', role: 'ATHLETE' } });
-    const roleless = await db.user.create({ data: { email: 'tcx-roleless@example.test', role: null } });
+    const athlete = await db.user.create({ data: { email: 'tcx-athlete@example.test' } });
+    const otherAthlete = await db.user.create({ data: { email: 'tcx-other@example.test' } });
+    const missingAccount = { id: 2_147_483_000 };
     const service = createAthleteTcxImportService({ db });
     const bytes = new TextEncoder().encode(tcx);
 
@@ -178,7 +178,7 @@ test('TCX import requires confirmation, scopes fingerprints per athlete, survive
       assert.ok(session);
       assert.equal(session.source, 'athlete-tcx-import');
       assert.equal(session.status, 'completed');
-      assert.equal(session.coachBaselineJson, null);
+      assert.equal(session.plannedBaselineJson, null);
       assert.equal(session.planId, null);
       assert.equal(session.sportMetricsJson, null);
       assert.equal(session.blocks.length, 0);
@@ -195,8 +195,8 @@ test('TCX import requires confirmation, scopes fingerprints per athlete, survive
       const foreign = await service.import(otherAthlete.id, bytes, true);
       assert.equal(foreign.ok && foreign.duplicate, false);
       assert.equal(await db.session.count({ where: { athleteId: otherAthlete.id } }), 1);
-      assert.equal((await service.preview(roleless.id, bytes)).ok, false);
-      assert.equal((await service.import(roleless.id, bytes, true)).ok, false);
+      assert.equal((await service.preview(missingAccount.id, bytes)).ok, false);
+      assert.equal((await service.import(missingAccount.id, bytes, true)).ok, false);
     });
 
     await t.test('preview offers only eligible same-day sessions and pairing preserves the planned workout', async () => {
@@ -247,7 +247,7 @@ test('TCX import requires confirmation, scopes fingerprints per athlete, survive
       assert.equal(attached?.date?.toISOString(), '2026-11-07T12:00:00.000Z');
       assert.equal(attached?.blocks.length, 1);
       assert.equal(attached?.blocks[0]?.durationSec, 600);
-      assert.ok(attached?.coachBaselineJson);
+      assert.ok(attached?.plannedBaselineJson);
       assert.equal(attached?.activity?.metricsSource, 'tcx-import');
       assert.equal(attached?.activity?.durationSec, 2700);
       assert.equal(attached?.activity?.tss, null);

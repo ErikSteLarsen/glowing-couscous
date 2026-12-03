@@ -1,9 +1,9 @@
 import { NextResponse } from 'next/server';
-import { requireAthlete } from '@/lib/api-auth';
+import { requireSignedInUser } from '@/lib/api-auth';
 import { athleteEventService } from '@/lib/athlete-event-service';
 
 export async function POST(request: Request) {
-  const { user, error } = await requireAthlete();
+  const { user, error } = await requireSignedInUser();
   if (error) return error;
   let body: unknown;
   try { body = await request.json(); } catch { return NextResponse.json({ error: 'Enter valid event details.' }, { status: 400 }); }

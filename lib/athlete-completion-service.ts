@@ -40,7 +40,7 @@ type OutcomeSession = {
   updatedAt: Date;
   source: string;
   adjusted: boolean;
-  coachBaselineJson: string | null;
+  plannedBaselineJson: string | null;
   blocks: Array<{
     id: number;
     kind: string;
@@ -167,7 +167,7 @@ export function createAthleteCompletionService({
     const serialized = serializeSessionEditorDraft(draft);
     const actualSnapshotJson = serializeSessionSnapshot(draft);
     const plannedBaselineJson =
-      session.coachBaselineJson ??
+      session.plannedBaselineJson ??
       (session.status !== 'completed'
         ? createSessionSnapshotJson({
             ...session,
@@ -191,7 +191,7 @@ export function createAthleteCompletionService({
           rpe: serialized.rpe,
           status: 'completed',
           adjusted: session.adjusted,
-          coachBaselineJson: plannedBaselineJson,
+          plannedBaselineJson: plannedBaselineJson,
       });
       if (claim.count !== 1) return false;
       await tx.block.deleteMany({ where: { sessionId: session.id } });

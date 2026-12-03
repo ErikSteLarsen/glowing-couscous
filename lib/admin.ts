@@ -1,6 +1,6 @@
 /**
  * Admins are listed by email in ADMIN_EMAILS (comma-separated); there is no admin
- * role in the database. Sign-up refuses these addresses, so each must belong to an
+ * flag in the database. Sign-up refuses these addresses, so each must belong to an
  * existing account or come from a Google sign-in.
  */
 export function isAdminEmail(email: string | null | undefined, configured = process.env.ADMIN_EMAILS) {

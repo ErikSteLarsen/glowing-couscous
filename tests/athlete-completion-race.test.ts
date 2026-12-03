@@ -21,7 +21,7 @@ const rideInput = {
 type Db = Parameters<Parameters<typeof withDisposableDatabase>[0]>[0];
 
 async function createPlannedSession(db: Db, email: string) {
-  const athlete = await db.user.create({ data: { email, role: 'ATHLETE' } });
+  const athlete = await db.user.create({ data: { email } });
   const session = await db.session.create({ data: {
     athleteId: athlete.id,
     date: new Date('2026-09-25T00:00:00.000Z'),

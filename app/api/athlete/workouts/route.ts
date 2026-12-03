@@ -1,11 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
 
-import { requireAthlete } from '@/lib/api-auth';
+import { requireSignedInUser } from '@/lib/api-auth';
 import { readJsonObject } from '@/lib/route-params';
 import { workoutLibraryService } from '@/lib/workout-library-service';
 
 export async function POST(request: NextRequest) {
-  const { user, error } = await requireAthlete();
+  const { user, error } = await requireSignedInUser();
   if (error) return error;
 
   const body = await readJsonObject(request);

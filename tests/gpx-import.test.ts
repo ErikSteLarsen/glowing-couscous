@@ -126,9 +126,9 @@ test('activity upload reader requires one selected sport for GPX only', async ()
 
 test('GPX import persists summary-only activity, deduplicates by athlete, and can attach to a planned session', { skip: disposableDatabaseSkip }, async (t) => {
   await withDisposableDatabase(async (db) => {
-    const athlete = await db.user.create({ data: { email: 'gpx-athlete@example.test', role: 'ATHLETE' } });
-    const otherAthlete = await db.user.create({ data: { email: 'gpx-other@example.test', role: 'ATHLETE' } });
-    const roleless = await db.user.create({ data: { email: 'gpx-roleless@example.test', role: null } });
+    const athlete = await db.user.create({ data: { email: 'gpx-athlete@example.test' } });
+    const otherAthlete = await db.user.create({ data: { email: 'gpx-other@example.test' } });
+    const missingAccount = { id: 2_147_483_000 };
     const service = createAthleteGpxImportService({ db });
     const activityBytes = bytes();
 
@@ -136,7 +136,7 @@ test('GPX import persists summary-only activity, deduplicates by athlete, and ca
       const preview = await service.preview(athlete.id, activityBytes, 'RUNNING');
       assert.equal(preview.ok, true);
       assert.equal(await db.session.count({ where: { athleteId: athlete.id } }), 0);
-      const denied = await service.preview(roleless.id, activityBytes, 'RUNNING');
+      const denied = await service.preview(missingAccount.id, activityBytes, 'RUNNING');
       assert.equal(denied.ok, false);
       const unconfirmed = await service.import(athlete.id, activityBytes, 'RUNNING', false);
       assert.equal(unconfirmed.ok, false);
@@ -217,7 +217,7 @@ test('GPX import persists summary-only activity, deduplicates by athlete, and ca
           status: 'planned',
           source: 'athlete-planner',
           adjusted: false,
-          coachBaselineJson: baseline,
+          plannedBaselineJson: baseline,
           blocks: { create: [{ kind: 'work', zone: 3, durationSec: 1200, sortOrder: 0 }] },
         },
       });
@@ -230,7 +230,7 @@ test('GPX import persists summary-only activity, deduplicates by athlete, and ca
       const saved = await db.session.findUnique({ where: { id: planned.id }, include: { activity: true, blocks: true } });
       assert.equal(saved?.status, 'completed');
       assert.equal(saved?.title, 'GPX paired plan');
-      assert.equal(saved?.coachBaselineJson, baseline);
+      assert.equal(saved?.plannedBaselineJson, baseline);
       assert.equal(saved?.blocks[0]?.durationSec, 1200);
       assert.equal(saved?.activity?.metricsSource, 'gpx-import');
       assert.equal(saved?.activity?.actualSnapshotJson, null);

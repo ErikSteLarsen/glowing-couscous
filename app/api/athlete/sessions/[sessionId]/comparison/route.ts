@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 
-import { requireAthlete } from '@/lib/api-auth';
+import { requireSignedInUser } from '@/lib/api-auth';
 import { parsePositiveInteger } from '@/lib/route-params';
 import { sessionComparisonService } from '@/lib/session-comparison-service';
 
@@ -9,7 +9,7 @@ export async function GET(
   { params }: { params: Promise<{ sessionId: string }> },
 ) {
   try {
-    const { user, error } = await requireAthlete();
+    const { user, error } = await requireSignedInUser();
     if (error) return error;
     const { sessionId } = await params;
     const parsedSessionId = parsePositiveInteger(sessionId);

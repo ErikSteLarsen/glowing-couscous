@@ -85,7 +85,7 @@ page is prefilled with the production site from `tempobuilderDefaultSite` in
 
 The last site you opened, from the start page or a ride link, is saved as the
 current site. Launching without a ride link then goes straight to that site's
-ride home; the start page appears only on first run. To switch sites, choose
+Home; the start page appears only on first run. To switch sites, choose
 **File → Change TempoBuilder site…** (press Alt to show the hidden menu on Linux and
 Windows). For a local TempoBuilder instance in a source build, select
 **Use http://localhost:3000**, then **Open TempoBuilder**; packaged builds hide that

@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 
-import { requireAthlete } from '@/lib/api-auth';
+import { requireSignedInUser } from '@/lib/api-auth';
 import { getYouTubeVideoService, isYouTubeVideoIdValue } from '@/lib/youtube/youtube-video-service';
 
 const noStore = { 'Cache-Control': 'no-store' };
@@ -8,7 +8,7 @@ const noStore = { 'Cache-Control': 'no-store' };
 /** Checks one video (title, live state, embeddable, made for kids) before the ride screen embeds it. */
 export async function GET(request: NextRequest) {
   try {
-    const { user, error } = await requireAthlete();
+    const { user, error } = await requireSignedInUser();
     if (error) return error;
 
     const videoId = request.nextUrl.searchParams.get('id');

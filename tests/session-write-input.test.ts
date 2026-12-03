@@ -41,7 +41,7 @@ for (const [name, save] of [
 }
 
 test('transport ignores unrelated extra properties', () => {
-  const parsed = sessionEditorInput.safeParse({ ...editor, extra: true, coachNotes: "old draft field" });
+  const parsed = sessionEditorInput.safeParse({ ...editor, extra: true });
   assert.equal(parsed.success, true);
   if (parsed.success) assert.deepEqual(parsed.data, editor);
 });

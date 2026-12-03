@@ -34,7 +34,6 @@ export default async function SharePage({
       projection={projection}
       ownerDeleted={projection.ownerDeleted}
       isSignedIn={Boolean(user)}
-      userRole={user?.role ?? null}
       openEditor={parseShareAction(action) === 'edit'}
       performanceProfile={account?.performanceProfile}
     />

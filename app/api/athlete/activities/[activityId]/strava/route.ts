@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { getCurrentUser, hasAppRole } from '@/lib/auth-session';
+import { getCurrentUser } from '@/lib/auth-session';
 import { stravaPostService } from '@/lib/strava-post-service';
 
 export const maxDuration = 60;
@@ -7,7 +7,6 @@ export const maxDuration = 60;
 async function owner() {
   const user = await getCurrentUser();
   if (!user) return { error: NextResponse.json({ error: 'Sign in to post to Strava.' }, { status: 401 }) };
-  if (!hasAppRole(user)) return { error: NextResponse.json({ error: 'Finish setting up your account first.' }, { status: 403 }) };
   return { user };
 }
 

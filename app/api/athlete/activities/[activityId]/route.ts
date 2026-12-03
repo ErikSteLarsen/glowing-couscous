@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { requireAthlete } from '@/lib/api-auth';
+import { requireSignedInUser } from '@/lib/api-auth';
 import { athleteManualActivityService } from '@/lib/athlete-manual-activity-service';
 import { activityImportService } from '@/lib/activity-import-service';
 import { isJsonObject, parsePositiveInteger } from '@/lib/route-params';
@@ -9,7 +9,7 @@ export async function PATCH(
   { params }: { params: Promise<{ activityId: string }> },
 ) {
   try {
-    const { user, error } = await requireAthlete();
+    const { user, error } = await requireSignedInUser();
     if (error) return error;
 
     const { activityId } = await params;
@@ -45,7 +45,7 @@ export async function DELETE(
   _request: NextRequest,
   { params }: { params: Promise<{ activityId: string }> },
 ) {
-  const { user, error } = await requireAthlete();
+  const { user, error } = await requireSignedInUser();
   if (error) return error;
 
   const parsedActivityId = parsePositiveInteger((await params).activityId);

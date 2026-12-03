@@ -11,8 +11,8 @@ const db = new PrismaClient();
 const draft = { sport: 'RUNNING', title: 'Concurrent save', summary: '', blocks: [{ kind: 'work', zone: 2, durationSec: 1200 }] };
 
 test('PostgreSQL recovery: concurrent retry, revision conflict, rollback, account scope and revocation', async () => {
-  const owner = await db.user.create({ data: { email: `recovery-${crypto.randomUUID()}@example.test`, name: 'Original', role: 'ATHLETE', prefsJson: '{"keep":"value"}' } });
-  const other = await db.user.create({ data: { email: `other-${crypto.randomUUID()}@example.test`, name: 'Other', role: 'ATHLETE' } });
+  const owner = await db.user.create({ data: { email: `recovery-${crypto.randomUUID()}@example.test`, name: 'Original', prefsJson: '{"keep":"value"}' } });
+  const other = await db.user.create({ data: { email: `other-${crypto.randomUUID()}@example.test`, name: 'Other' } });
   try {
     const workouts = createWorkoutLibraryService({ db });
     const accounts = createAccountService({ db });
@@ -40,7 +40,7 @@ test('PostgreSQL recovery: concurrent retry, revision conflict, rollback, accoun
     const userBefore = await db.user.findUniqueOrThrow({ where: { id: owner.id } });
     const profileEdits = await Promise.all(['Name A', 'Name B'].map((name) => accounts.updateProfile(owner.id, { name, expectedUpdatedAt: userBefore.updatedAt.toISOString() })));
     assert.equal(profileEdits.filter((edit) => edit.ok).length, 1);
-    await db.session.create({ data: { athleteId: other.id, title: 'Other person private session', athleteNotes: 'OTHER_PRIVATE_NOTE', sport: 'RUNNING', source: 'assigned' } });
+    await db.session.create({ data: { athleteId: other.id, title: 'Other person private session', athleteNotes: 'OTHER_PRIVATE_NOTE', sport: 'RUNNING', source: 'personal' } });
     await db.session.create({ data: { athleteId: owner.id, title: 'PROVIDER_PRIVATE_TITLE', sport: 'RUNNING', source: 'activity-import', activity: { create: { athleteId: owner.id, completedAt: new Date(), durationSec: 60, tss: 0, zoneDistributionJson: '{}', segmentsJson: '[]', externalSource: 'STRAVA' } } } });
     await accounts.signOutEverywhere(owner.id);
     assert.equal((await db.user.findUniqueOrThrow({ where: { id: owner.id } })).sessionVersion, 1);

@@ -32,7 +32,7 @@ export default async function AthleteCalendarPage({
   searchParams: Promise<{ weekStart?: string; date?: string; view?: string; place?: string; source?: string; placed?: string; moved?: string; back?: string }>;
 }) {
   const user = await getCurrentUser();
-  if (!user || user.role !== 'ATHLETE') redirect('/login');
+  if (!user) redirect('/login');
 
   const { weekStart, date, view, place, source, placed, moved, back } = await searchParams;
   const selectedView = parseCalendarView(view);

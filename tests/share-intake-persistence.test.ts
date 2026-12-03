@@ -9,8 +9,8 @@ import { disposableDatabaseSkip, withDisposableDatabase } from './disposable-pos
 
 test('shared copies persist independently in the correct recipient workspace in PostgreSQL', { skip: disposableDatabaseSkip }, async () => {
   await withDisposableDatabase(async (db) => {
-    const owner = await db.user.create({ data: { email: 'source@example.test', role: 'ATHLETE' } });
-    const athlete = await db.user.create({ data: { email: 'recipient@example.test', role: 'ATHLETE' } });
+    const owner = await db.user.create({ data: { email: 'source@example.test' } });
+    const athlete = await db.user.create({ data: { email: 'recipient@example.test' } });
     const source = await db.session.create({ data: {
       athleteId: owner.id, title: 'Shared short interval', sport: 'RUNNING', source: 'athlete-library',
       athleteNotes: 'Private source note',
@@ -30,9 +30,7 @@ test('shared copies persist independently in the correct recipient workspace in 
       title: 'Recipient interval',
       scheduledDate: '2026-11-10',
       athleteId: owner.id,
-      coachOwnerId: owner.id,
       templateId: 999,
-      coachNotes: 'Private injected note',
       athleteNotes: 'Private injected note',
     };
     const athleteCopy = await service.savePlannerCopy(athlete.id, token, input);

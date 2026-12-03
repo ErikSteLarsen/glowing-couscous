@@ -162,7 +162,7 @@ export function AddPlanDialog({
     const body = kind === 'built-in-plan'
       ? { sourceKind: 'built-in-plan', sourceId: id, version: plan.version, choices, dates }
       : { sourceKind: 'template', sourceId: Number(id), dates };
-    send('/api/athlete/planner/assignments', body, (sessionIds) => router.push(getPlacementReturnHref(view, dates, sessionIds.length || placements.length), { scroll: false }));
+    send('/api/athlete/planner/placements', body, (sessionIds) => router.push(getPlacementReturnHref(view, dates, sessionIds.length || placements.length), { scroll: false }));
   }
 
   const planHeader = (

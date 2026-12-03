@@ -52,7 +52,7 @@ test('Planner is no longer a separate destination and planner back targets resol
 test('add dialogs return only to app pages outside Calendar on Cancel', () => {
   assert.equal(parseCalendarReturn('/athlete'), '/athlete');
   assert.equal(parseCalendarReturn('/athlete/workouts?tab=library&sport=RUNNING'), '/athlete/workouts?tab=library&sport=RUNNING');
-  for (const value of ['/athlete/calendar?view=week', '//evil.example', 'https://evil.example', '/athletes', '/athlete//x', '/coach', undefined, 3]) {
+  for (const value of ['/athlete/calendar?view=week', '//evil.example', 'https://evil.example', '/athletes', '/athlete//x', '/settings', undefined, 3]) {
     assert.equal(parseCalendarReturn(value), null, String(value));
   }
   assert.equal(withCalendarReturn('/athlete/library/a/schedule?from=library', '/athlete/workouts?tab=library'), '/athlete/library/a/schedule?from=library&back=%2Fathlete%2Fworkouts%3Ftab%3Dlibrary');

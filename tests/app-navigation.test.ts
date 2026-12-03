@@ -44,7 +44,6 @@ test('session detail returns to every allowed origin', () => {
     activity: back('/athlete/activity', 'My activities'),
     imports: back('/athlete/import', 'Import'),
     library: back('/athlete/workouts?tab=library', 'Workouts'),
-    ride: back('/athlete/ride', 'Ride'),
   };
   for (const [from, target] of Object.entries(expected)) {
     assert.deepEqual(resolveBackTarget({ route: 'session', from }), target, from);
@@ -53,20 +52,21 @@ test('session detail returns to every allowed origin', () => {
 
 test('session detail falls back to Calendar without a valid origin', () => {
   assert.deepEqual(resolveBackTarget({ route: 'session' }), back('/athlete/calendar', 'Calendar'));
-  for (const from of ['unknown', 'profile', 'roster', '__proto__', 'constructor', 'https://evil.example', '//evil.example', '']) {
+  for (const from of ['unknown', 'profile', '__proto__', 'constructor', 'https://evil.example', '//evil.example', '']) {
     assert.deepEqual(resolveBackTarget({ route: 'session', from }), back('/athlete/calendar', 'Calendar'), from);
   }
 });
 
 test('live and ride pages return to their session and keep only a valid origin', () => {
   assert.deepEqual(resolveBackTarget({ route: 'session-live', sessionId: 7, from: 'home' }), back('/athlete/session/7?from=home', 'Workout'));
-  assert.deepEqual(resolveBackTarget({ route: 'session-ride', sessionId: 7, from: 'ride' }), back('/athlete/session/7?from=ride', 'Workout'));
+  assert.deepEqual(resolveBackTarget({ route: 'session-ride', sessionId: 7, from: 'library' }), back('/athlete/session/7?from=library', 'Workout'));
+  assert.deepEqual(resolveBackTarget({ route: 'session-ride', sessionId: 7, from: 'ride' }), back('/athlete/session/7', 'Workout'));
   assert.deepEqual(resolveBackTarget({ route: 'session-ride', sessionId: 7 }), back('/athlete/session/7', 'Workout'));
   assert.deepEqual(resolveBackTarget({ route: 'session-live', sessionId: 7, from: '//evil.example' }), back('/athlete/session/7', 'Workout'));
 });
 
-test('library workout returns to Ride from Ride, otherwise to the Workouts public tab', () => {
-  assert.deepEqual(resolveBackTarget({ route: 'library-workout', from: 'ride' }), back('/athlete/ride', 'Ride'));
+test('library workout returns to the Workouts public tab', () => {
+  assert.deepEqual(resolveBackTarget({ route: 'library-workout', from: 'ride' }), back('/athlete/workouts?tab=library', 'Workouts'));
   assert.deepEqual(resolveBackTarget({ route: 'library-workout', from: 'library' }), back('/athlete/workouts?tab=library', 'Workouts'));
   assert.deepEqual(resolveBackTarget({ route: 'library-workout' }), back('/athlete/workouts?tab=library', 'Workouts'));
   assert.deepEqual(resolveBackTarget({ route: 'library-workout', from: 'calendar' }), back('/athlete/workouts?tab=library', 'Workouts'));
@@ -86,7 +86,8 @@ test('origins are parsed against the route allowlist only', () => {
   assert.equal(parseBackOrigin('session', 'toString'), null);
   assert.equal(parseBackOrigin('session', undefined), null);
   assert.equal(parseBackOrigin('import', 'profile'), 'profile');
-  assert.equal(parseBackOrigin('library-workout', 'ride'), 'ride');
+  assert.equal(parseBackOrigin('library-workout', 'library'), 'library');
+  assert.equal(parseBackOrigin('library-workout', 'ride'), null);
 });
 
 test('withBackOrigin appends from only when an origin is present', () => {

@@ -35,7 +35,7 @@ test('Strava activity update and receipt commit together and redelivery preserve
   });
 
   await withDisposableDatabase(async (db) => {
-    const athlete = await db.user.create({ data: { email: 'webhook@example.test', role: 'ATHLETE' } });
+    const athlete = await db.user.create({ data: { email: 'webhook@example.test' } });
     await stravaService.connectAccount(athlete.id, 'code', 'activity:read');
     await stravaService.syncRecentActivities(athlete.id);
     const imported = await stravaService.importActivityForUser(athlete.id, '42', null);

@@ -1,11 +1,7 @@
 import { prisma } from './prisma.ts';
 import { parseActivityTelemetry } from './activity-metrics.ts';
 import { describeRideDistance } from './ride/distance-model.ts';
-import { parsePerformanceProfileJson } from './performance-profile.ts';
-import { buildWorkoutProfile, type WorkoutProfileBlock } from './workout-profile.ts';
-import type { WorkoutTarget, WorkoutTargetReference } from './workout-targets.ts';
 import { activityTcxFilename, buildActivityTcx } from './tcx-writer.ts';
-import { buildPostChartSvg, type PostChartStep } from './strava-post-chart.ts';
 import {
   buildStravaPostDraft,
   createStravaUploadClient,
@@ -48,7 +44,6 @@ async function loadActivity(userId: number, activityId: number) {
     where: { id: activityId, athleteId: userId },
     include: {
       session: { include: { blocks: { orderBy: { sortOrder: 'asc' } } } },
-      athlete: { select: { performanceProfileJson: true } },
     },
   });
 }
@@ -64,8 +59,6 @@ function postAvailability({ fromStrava, posted, hasSamples }: { fromStrava: bool
 function prepare(activity: LoadedActivity) {
   const telemetry = parseActivityTelemetry(activity.telemetryJson);
   const points = telemetry?.points ?? [];
-  const profile = parsePerformanceProfileJson(activity.athlete.performanceProfileJson);
-  const ftpWatts = profile.cycling.ftpWatts;
   const blocks = activity.session.blocks;
   const title = activity.session.title?.trim() || activity.importTitle?.trim() || 'TempoBuilder activity';
   const stats = statsFromPoints(points, activity.durationSec, activity.tss);
@@ -80,22 +73,7 @@ function prepare(activity: LoadedActivity) {
   const fromStrava = activity.externalSource === 'STRAVA' || activity.metricsSource === 'strava-import';
   const hasSamples = points.length >= 2;
   const availability = postAvailability({ fromStrava, posted: Boolean(activity.stravaPostActivityId), hasSamples });
-  return { telemetry, points, ftpWatts, profile, blocks, title, stats, draft, startedAt, availability, hasSamples };
-}
-
-function profileBlocks(blocks: LoadedActivity['session']['blocks']): WorkoutProfileBlock[] {
-  return blocks.map((block) => {
-    const target: WorkoutTarget | null = block.targetType && block.targetLow !== null && block.targetHigh !== null
-      ? {
-          metric: block.targetType as WorkoutTarget['metric'],
-          mode: block.targetMode === 'relative' ? 'relative' : 'absolute',
-          reference: block.targetReference as WorkoutTargetReference | null,
-          low: Number(block.targetLowDecimal ?? block.targetLow),
-          high: Number(block.targetHighDecimal ?? block.targetHigh),
-        }
-      : null;
-    return { id: block.id, kind: block.kind, zone: block.zone, durationSec: block.durationSec, reps: block.reps, target, skipped: block.skipped };
-  });
+  return { telemetry, points, title, draft, startedAt, availability, hasSamples };
 }
 
 function tcxFor(activity: LoadedActivity, prepared: ReturnType<typeof prepare>) {
@@ -149,25 +127,6 @@ export const stravaPostService = {
     if (!activity) return null;
     const prepared = prepare(activity);
     return prepared.hasSamples ? tcxFor(activity, prepared) : null;
-  },
-
-  /** What the shareable image shows: title, stats, the block line and the chart. */
-  async imageForUser(userId: number, activityId: number, size: { width: number; height: number }) {
-    const activity = await loadActivity(userId, activityId);
-    if (!activity) return null;
-    const prepared = prepare(activity);
-    if (!prepared.hasSamples) return null;
-    const model = buildWorkoutProfile(profileBlocks(prepared.blocks), { sport: activity.session.sport, profile: prepared.profile, ftpWatts: prepared.ftpWatts });
-    const steps: PostChartStep[] = model.steps.map((step) => ({ startSec: step.startSec, durationSec: step.durationSec, startPct: step.startPct, endPct: step.endPct, zone: step.zone, kind: step.kind }));
-    const chart = buildPostChartSvg({ points: prepared.points, durationSec: activity.durationSec, steps, ftpWatts: prepared.ftpWatts, ...size });
-    return {
-      title: prepared.title,
-      statsLine: prepared.draft.statsLine,
-      blockLine: prepared.draft.blockLine,
-      date: prepared.startedAt,
-      chart,
-      filename: activityTcxFilename(prepared.title, prepared.startedAt).replace(/\.tcx$/, '.png'),
-    };
   },
 
   async postForUser(userId: number, activityId: number, input: unknown): Promise<StravaPostResult> {

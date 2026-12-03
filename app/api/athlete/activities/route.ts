@@ -1,10 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { requireAthlete } from '@/lib/api-auth';
+import { requireSignedInUser } from '@/lib/api-auth';
 import { athleteManualActivityService } from '@/lib/athlete-manual-activity-service';
 import { isJsonObject } from '@/lib/route-params';
 
 export async function GET(request: NextRequest) {
-  const { user, error } = await requireAthlete();
+  const { user, error } = await requireSignedInUser();
   if (error) return error;
   const { searchParams } = new URL(request.url);
   const candidates = await athleteManualActivityService.candidates(user.id, searchParams.get('sport'), searchParams.get('completedOn'));
@@ -12,7 +12,7 @@ export async function GET(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
-  const { user, error } = await requireAthlete();
+  const { user, error } = await requireSignedInUser();
   if (error) return error;
 
   let body: unknown;

@@ -30,7 +30,6 @@ import {
   type SharedWorkoutProjection,
   type ShareLinkAction,
 } from '@/lib/share-link';
-import type { AppRole } from '@/lib/app-navigation';
 import { getSportLabel } from '@/lib/sport';
 import type { PerformanceProfile } from '@/lib/performance-profile';
 import { getCalendarPlacementHref } from '@/lib/calendar-navigation';
@@ -46,7 +45,6 @@ export function ShareLandingClient({
   token,
   projection,
   isSignedIn,
-  userRole,
   performanceProfile = null,
   ownerDeleted = false,
   openEditor = false,
@@ -54,14 +52,13 @@ export function ShareLandingClient({
   token: string;
   projection: SharedWorkoutProjection;
   isSignedIn: boolean;
-  userRole: AppRole | null;
   performanceProfile?: PerformanceProfile | null;
   ownerDeleted?: boolean;
   /** Back from sign-in through "Sign in to edit your own copy": open the editor straight away. */
   openEditor?: boolean;
 }) {
   const router = useRouter();
-  const [action, setAction] = useState<ShareCopyAction | null>(() => (openEditor && userRole === 'ATHLETE' ? 'library' : null));
+  const [action, setAction] = useState<ShareCopyAction | null>(() => (openEditor && isSignedIn ? 'library' : null));
   const [draft, setDraft] = useState<SessionEditorDraft>(() => createSessionEditorDraftFromSharedProjection(projection));
   const [message, setMessage] = useState('');
   const [builderInputError, setBuilderInputError] = useState<string | null>(null);
@@ -70,15 +67,11 @@ export function ShareLandingClient({
   const [isDirty, setIsDirty] = useState(false);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
 
-  /** Sends a signed-out or unfinished account to sign in first; true when it can go on. */
+  /** Sends a signed-out visitor to sign in first; true when it can go on. */
   function ensureAccount(continueAction?: ShareLinkAction) {
     const callbackPath = createSharePath(token, continueAction);
     if (!isSignedIn) {
       router.push(`/login?callbackUrl=${encodeURIComponent(callbackPath)}`);
-      return false;
-    }
-    if (!userRole) {
-      router.push(`/setup?callbackUrl=${encodeURIComponent(callbackPath)}`);
       return false;
     }
     return true;
@@ -225,7 +218,7 @@ export function ShareLandingClient({
                     {isPending ? 'Adding…' : 'Add to Calendar'}
                   </button>
                   <p className="-mt-1 text-[13px] text-[var(--text-muted)]">Saves a copy to My workouts and lets you pick the day.</p>
-                  {userRole === 'ATHLETE' ? (
+                  {isSignedIn ? (
                     <>
                       <button type="button" className={compactSecondaryButtonClassName} disabled={isPending} onClick={() => beginAction('library')}>
                         Edit and save to My workouts
@@ -236,7 +229,7 @@ export function ShareLandingClient({
                     </>
                   ) : (
                     <button type="button" className={compactSecondaryButtonClassName} disabled={isPending} onClick={() => beginAction('library')}>
-                      {isSignedIn ? 'Finish setup to edit your own copy' : 'Sign in to edit your own copy'}
+                      Sign in to edit your own copy
                     </button>
                   )}
                   {message && messageTone === 'danger' ? <p role="alert" className={dangerTextClassName}>{message}</p> : null}

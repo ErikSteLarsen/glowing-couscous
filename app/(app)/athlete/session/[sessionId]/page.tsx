@@ -50,7 +50,7 @@ const loadOwnSession = cache(async (userId: number, sessionId: string) => {
 
 export async function generateMetadata({ params }: { params: Promise<{ sessionId: string }> }): Promise<Metadata> {
   const user = await getCurrentUser();
-  if (!user || user.role !== 'ATHLETE') return { title: 'Workout' };
+  if (!user) return { title: 'Workout' };
   const loaded = await loadOwnSession(user.id, (await params).sessionId);
   if (!loaded) notFound();
   return { title: (loaded.detail ?? loaded.started).session.title };
@@ -64,7 +64,7 @@ export default async function AthleteSessionPage({
   searchParams: Promise<{ from?: string; calendar?: string; post?: string }>;
 }) {
   const user = await getCurrentUser();
-  if (!user || user.role !== 'ATHLETE') redirect('/login');
+  if (!user) redirect('/login');
 
   const { sessionId } = await params;
   const { from, calendar, post } = await searchParams;

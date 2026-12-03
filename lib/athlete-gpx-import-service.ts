@@ -11,8 +11,7 @@ export type GpxImportResult =
 
 export function createAthleteGpxImportService({ db = prisma }: { db?: Database } = {}) {
   async function isAthlete(athleteId: number) {
-    const athlete = await db.user.findUnique({ where: { id: athleteId }, select: { id: true, role: true } });
-    return athlete?.role === 'ATHLETE';
+    return Boolean(await db.user.findUnique({ where: { id: athleteId }, select: { id: true } }));
   }
 
   async function parse(bytes: Uint8Array, sport: string) {
@@ -100,7 +99,7 @@ export function createAthleteGpxImportService({ db = prisma }: { db?: Database }
             status: 'completed',
             source: 'athlete-gpx-import',
             adjusted: false,
-            coachBaselineJson: null,
+            plannedBaselineJson: null,
             activity: {
               create: {
                 athleteId,

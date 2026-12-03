@@ -176,16 +176,16 @@ class ManualActivityCorrectionConflict extends Error {}
 export function createAthleteManualActivityService({ db = prisma }: { db?: ManualActivityDatabase } = {}) {
   return {
     async candidates(athleteId: number, sport: unknown, completedOn: unknown) {
-      const athlete = await db.user.findUnique({ where: { id: athleteId }, select: { id: true, role: true } });
-      if (!athlete || athlete.role !== 'ATHLETE' || typeof sport !== 'string' || !SPORT_OPTIONS.some((option) => option === sport) || sport === 'REST' || typeof completedOn !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(completedOn)) return [];
+      const athlete = await db.user.findUnique({ where: { id: athleteId }, select: { id: true } });
+      if (!athlete || typeof sport !== 'string' || !SPORT_OPTIONS.some((option) => option === sport) || sport === 'REST' || typeof completedOn !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(completedOn)) return [];
       const day = parseISO(`${completedOn}T12:00:00.000Z`);
       if (!isValid(day) || day.toISOString().slice(0, 10) !== completedOn) return [];
       return listImportPairingCandidates(db, athleteId, { sport, completedOn });
     },
     async correct(athleteId: number, activityId: number, input: ManualActivityCorrectionInput): Promise<ManualActivityCorrectionResult> {
       if (!Number.isSafeInteger(activityId) || activityId <= 0) return { ok: false, status: 404, error: 'Activity not found.' };
-      const athlete = await db.user.findUnique({ where: { id: athleteId }, select: { id: true, role: true } });
-      if (!athlete || athlete.role !== 'ATHLETE') return { ok: false, status: 404, error: 'Activity not found.' };
+      const athlete = await db.user.findUnique({ where: { id: athleteId }, select: { id: true } });
+      if (!athlete) return { ok: false, status: 404, error: 'Activity not found.' };
 
       try {
         return await db.$transaction(async (tx) => {
@@ -214,7 +214,7 @@ export function createAthleteManualActivityService({ db = prisma }: { db?: Manua
           }
 
           if (parsed.value.kind === 'manual-unplanned') {
-            if (session.source !== 'athlete-manual' || session.planId !== null || session.coachBaselineJson !== null || session.blocks.length > 0) {
+            if (session.source !== 'athlete-manual' || session.planId !== null || session.plannedBaselineJson !== null || session.blocks.length > 0) {
               return { ok: false as const, status: 409 as const, error: 'This activity can’t be edited here anymore.' };
             }
 
@@ -280,8 +280,8 @@ export function createAthleteManualActivityService({ db = prisma }: { db?: Manua
     async create(athleteId: number, input: ManualActivityInput): Promise<ManualActivityResult> {
       const parsed = parseManualActivity(input);
       if (!parsed.ok) return { ok: false, status: 400, error: parsed.error };
-      const athlete = await db.user.findUnique({ where: { id: athleteId }, select: { id: true, role: true } });
-      if (!athlete || athlete.role !== 'ATHLETE') return { ok: false, status: 404, error: 'Account not found.' };
+      const athlete = await db.user.findUnique({ where: { id: athleteId }, select: { id: true } });
+      if (!athlete) return { ok: false, status: 404, error: 'Account not found.' };
 
       const existing = await db.activity.findUnique({ where: { manualEntryKey: parsed.value.requestKey }, select: { sessionId: true, athleteId: true, completedAt: true } });
       if (existing) {
@@ -297,7 +297,7 @@ export function createAthleteManualActivityService({ db = prisma }: { db?: Manua
             const session = await tx.session.findUnique({ where: { id: pairingSessionId }, include: { blocks: { orderBy: { sortOrder: 'asc' } }, activity: true } });
             if (!session || session.athleteId !== athleteId || session.sport !== parsed.value.sport || !session.date || session.date < dayRange.gte || session.date >= dayRange.lt || (session.status !== 'planned' && session.status !== 'adjusted') || session.activity) return { ok: false as const, status: 409 as const, error: 'That planned workout is no longer available. Choose another, or save this on its own.' };
             const baseline = snapshotPlannedSession(session);
-            const updated = await tx.session.updateMany({ where: { id: session.id, athleteId, sport: parsed.value.sport, date: dayRange, status: { in: ['planned', 'adjusted'] }, activity: { is: null } }, data: { status: 'completed', ...(session.coachBaselineJson === null ? { coachBaselineJson: baseline } : {}) } });
+            const updated = await tx.session.updateMany({ where: { id: session.id, athleteId, sport: parsed.value.sport, date: dayRange, status: { in: ['planned', 'adjusted'] }, activity: { is: null } }, data: { status: 'completed', ...(session.plannedBaselineJson === null ? { plannedBaselineJson: baseline } : {}) } });
             if (updated.count !== 1) return { ok: false as const, status: 409 as const, error: 'That planned workout is no longer available. Choose another, or save this on its own.' };
             const saved = await tx.activity.create({ data: { athleteId, sessionId: session.id, completedAt: parsed.value.completedAt, durationSec: parsed.value.durationSec, distanceMeters: parsed.value.distanceMeters, tss: null, compliancePct: null, zoneDistributionJson: '{}', segmentsJson: '[]', metricsSource: 'manual-paired', importedSessionStatus: session.status, manualEntryKey: parsed.value.requestKey, notes: parsed.value.notes, rpe: parsed.value.rpe }, select: { completedAt: true } });
             return { ok: true as const, sessionId: session.id, completedAt: saved.completedAt };
@@ -314,7 +314,7 @@ export function createAthleteManualActivityService({ db = prisma }: { db?: Manua
             rpe: parsed.value.rpe,
             athleteNotes: parsed.value.notes,
             adjusted: false,
-            coachBaselineJson: null,
+            plannedBaselineJson: null,
             activity: {
               create: {
                 athleteId,

@@ -1,6 +1,5 @@
 import { readSnapshotCatalogLineage } from './catalog-lineage.ts';
 import { createSharedWorkoutProjection, parseSharedWorkoutProjection } from './share-link.ts';
-import { deserializeSessionSnapshot, serializeSessionSnapshot } from './session-snapshot-service.ts';
 import { SPORT_OPTIONS } from './sport.ts';
 
 // Retained content uses an allowlist; free text cannot reliably be classified as personal.
@@ -16,23 +15,8 @@ export function anonymizeSharedWorkout(snapshotJson: string) {
   return JSON.stringify({ ...projection, catalogLineage: readSnapshotCatalogLineage(snapshotJson) });
 }
 
-export function safeRetainedSport(sport: string | undefined) {
+function safeRetainedSport(sport: string | undefined) {
   return sport && SPORT_OPTIONS.includes(sport as typeof SPORT_OPTIONS[number]) ? sport : 'RUNNING';
-}
-
-export function anonymizeAssignedSnapshot(input: string | null, actual: boolean) {
-  const draft = deserializeSessionSnapshot(actual ? 'actual' : 'planned', input);
-  if (!draft) return null;
-  return serializeSessionSnapshot({
-    ...draft,
-    templateId: null,
-    sport: safeRetainedSport(draft.sport),
-    title: 'Workout',
-    summary: '',
-    timeLabel: null,
-    athleteNotes: actual ? draft.athleteNotes : '',
-    blocks: draft.blocks.map((block) => ({ ...block, note: '' })),
-  });
 }
 
 export function accountShareScope(userId: number) {

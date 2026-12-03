@@ -60,7 +60,6 @@ test('athlete calendar week view shapes the selected week and keeps session days
 
           return {
             id: 7,
-            role: 'ATHLETE',
             name: 'Mara Holt',
             sessions: [
               createSession(11, 'Easy run', '2026-06-22T07:00:00.000Z'),
@@ -94,7 +93,6 @@ test('athlete Home keeps every session assigned to an upcoming day', async () =>
         async findUnique() {
           return {
             id: 7,
-            role: 'ATHLETE',
             name: 'Mara Holt',
             prefsJson: null,
             sessions: [
@@ -126,7 +124,6 @@ test('athlete calendar month view returns a full Monday-first month grid with se
 
           return {
             id: 7,
-            role: 'ATHLETE',
             name: 'Mara Holt',
             sessions: [
               createSession(21, 'Threshold run', '2026-05-01T07:00:00.000Z'),
@@ -158,7 +155,7 @@ test('athlete calendar week view summarizes planned and completed work and flags
     ...createSession(41, 'Done run', '2026-06-22T07:00:00.000Z'),
     activity: { tss: 40, durationSec: 1500, compliancePct: null, segmentsJson: null, metricsSource: 'manual' },
   };
-  const formerAssignment = { ...createSession(42, 'Intervals', '2026-06-23T07:00:00.000Z'), source: 'assigned' };
+  const intervals = createSession(42, 'Intervals', '2026-06-23T07:00:00.000Z');
   const athleteService = createAthleteService({
     now: () => new Date('2026-06-26T12:00:00.000Z'),
     db: {
@@ -166,9 +163,8 @@ test('athlete calendar week view summarizes planned and completed work and flags
         async findUnique() {
           return {
             id: 7,
-            role: 'ATHLETE',
             name: 'Mara Holt',
-            sessions: [completed, formerAssignment, createSession(43, 'Easy run', '2026-06-25T07:00:00.000Z')],
+            sessions: [completed, intervals, createSession(43, 'Easy run', '2026-06-25T07:00:00.000Z')],
           };
         },
       },
@@ -188,14 +184,14 @@ test('athlete calendar week view summarizes planned and completed work and flags
   assert.equal(summary.missed, 2, 'past open sessions count as missed');
   const sessions = new Map(calendar.days.flatMap((day) => day.sessions).map((session) => [session.id, session]));
   assert.equal(sessions.get(41)?.canReschedule, false, 'completed sessions stay put');
-  assert.equal(sessions.get(42)?.canReschedule, true, 'retained assignments are movable by their owner');
+  assert.equal(sessions.get(42)?.canReschedule, true, 'open sessions are movable by their owner');
   assert.equal(sessions.get(43)?.canReschedule, true);
   assert.equal(sessions.get(43)?.timeLabel, null, 'untimed sessions remain untimed in the calendar payload');
 });
 
 test('athlete calendar month view returns one Monday-first summary per grid row', async () => {
   const athleteService = createAthleteService({
-    db: { user: { async findUnique() { return { id: 7, role: 'ATHLETE', name: 'Mara', sessions: [] }; } } } as never,
+    db: { user: { async findUnique() { return { id: 7, name: 'Mara', sessions: [] }; } } } as never,
   });
 
   const calendar = await athleteService.loadCalendarView(7, '2026-11-09', 'month');
@@ -271,7 +267,7 @@ test('calendar cards open from the card itself; the overflow menu only moves or 
 test('calendar never offers movement for completed status without an Activity', async () => {
   const service = createAthleteService({
     db: { user: { async findUnique() { return {
-      id: 7, role: 'ATHLETE', name: 'Mara',
+      id: 7, name: 'Mara',
       sessions: [{ ...createSession(44, 'Legacy completed', '2026-06-26T07:00:00.000Z'), status: 'completed' }],
     }; } } } as never,
   });

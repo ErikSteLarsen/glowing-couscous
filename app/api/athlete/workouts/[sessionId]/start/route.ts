@@ -1,13 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server';
 
-import { requireAthlete } from '@/lib/api-auth';
+import { requireSignedInUser } from '@/lib/api-auth';
 import { parsePositiveInteger, readJsonObject } from '@/lib/route-params';
 import { startedWorkoutService } from '@/lib/started-workout-service';
 
 /** Opens a saved workout to follow or ride, without planning it; body: `{ date: 'yyyy-MM-dd' }`, the rider's local day. */
 export async function POST(request: NextRequest, { params }: { params: Promise<{ sessionId: string }> }) {
   try {
-    const { user, error } = await requireAthlete();
+    const { user, error } = await requireSignedInUser();
     if (error) return error;
 
     const id = parsePositiveInteger((await params).sessionId);

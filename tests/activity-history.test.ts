@@ -46,9 +46,9 @@ test('activities say where they came from: recorded here, imported or by hand', 
 
 test('activity history pages and filtered totals retain outcomes and athlete isolation in PostgreSQL', { skip: disposableDatabaseSkip }, async (t) => {
   await withDisposableDatabase(async (db) => {
-    const athlete = await db.user.create({ data: { email: 'history@example.test', role: 'ATHLETE' } });
-    const other = await db.user.create({ data: { email: 'foreign@example.test', role: 'ATHLETE' } });
-    const roleless = await db.user.create({ data: { email: 'roleless@example.test', role: null } });
+    const athlete = await db.user.create({ data: { email: 'history@example.test' } });
+    const other = await db.user.create({ data: { email: 'foreign@example.test' } });
+    const missingAccount = { id: 2_147_483_000 };
     for (let index = 0; index < 27; index++) {
       const running = index % 2 === 0;
       const owner = index === 26 ? other.id : athlete.id;
@@ -108,7 +108,7 @@ test('activity history pages and filtered totals retain outcomes and athlete iso
       assert.ok(stale);
       assert.equal(stale.page, 3);
       assert.equal(stale.activities.length, 2);
-      assert.equal(await service.loadActivityFeed(roleless.id), null);
+      assert.equal(await service.loadActivityFeed(missingAccount.id), null);
       assert.equal(await service.loadActivityFeed(9999), null);
     });
 
@@ -172,7 +172,7 @@ test('activity history pages and filtered totals retain outcomes and athlete iso
       assert.equal(session.status, 'completed');
       assert.equal(session.source, 'athlete-manual');
       assert.equal(session.date?.toISOString().slice(0, 10), '2026-11-07');
-      assert.equal(session.coachBaselineJson, null);
+      assert.equal(session.plannedBaselineJson, null);
       assert.deepEqual(session.blocks, []);
       assert.equal(session.activity?.durationSec, 2820);
       assert.equal(session.activity?.distanceMeters, 5250);
@@ -246,8 +246,8 @@ test('activity history pages and filtered totals retain outcomes and athlete iso
         const result = await manualService.create(athlete.id, input);
         assert.equal(result.ok, false);
       }
-      const rolelessResult = await manualService.create(roleless.id, { ...base, requestKey: 'd664e1b1-b269-48c9-8fe9-dc4143549ac4' });
-      assert.equal(rolelessResult.ok, false);
+      const missingAccountResult = await manualService.create(missingAccount.id, { ...base, requestKey: 'd664e1b1-b269-48c9-8fe9-dc4143549ac4' });
+      assert.equal(missingAccountResult.ok, false);
       assert.equal(await db.session.count({ where: { athleteId: athlete.id, title: 'Rejected' } }), 0);
     });
 
@@ -280,7 +280,7 @@ test('activity history pages and filtered totals retain outcomes and athlete iso
       assert.equal(session.date?.toISOString().slice(0, 10), '2026-11-08');
       assert.equal(session.rpe, 8);
       assert.equal(session.athleteNotes, 'Corrected note');
-      assert.equal(session.coachBaselineJson, null);
+      assert.equal(session.plannedBaselineJson, null);
       assert.deepEqual(session.blocks, []);
       assert.equal(session.activity.metricsSource, 'manual-unplanned');
       assert.equal(session.activity.completedAt.toISOString().slice(0, 10), '2026-11-08');
@@ -372,7 +372,7 @@ test('activity history pages and filtered totals retain outcomes and athlete iso
       assert.equal(completed.summary, 'Keep it controlled');
       assert.equal(completed.blocks.length, 1);
       assert.equal(completed.blocks[0].note, 'Threshold');
-      assert.ok(completed.coachBaselineJson);
+      assert.ok(completed.plannedBaselineJson);
       assert.equal(completed.activity?.metricsSource, 'manual-paired');
       assert.equal(completed.activity?.durationSec, 2040);
       assert.equal(completed.activity?.distanceMeters, 6400);
@@ -410,7 +410,7 @@ test('activity history pages and filtered totals retain outcomes and athlete iso
       assert.equal(pairedAfterCorrection.date?.toISOString().slice(0, 10), '2026-11-08');
       assert.equal(pairedAfterCorrection.status, 'completed');
       assert.equal(pairedAfterCorrection.blocks[0].note, 'Threshold');
-      assert.ok(pairedAfterCorrection.coachBaselineJson);
+      assert.ok(pairedAfterCorrection.plannedBaselineJson);
       assert.equal(pairedAfterCorrection.activity.metricsSource, 'manual-paired');
       assert.equal(pairedAfterCorrection.activity.durationSec, 2100);
       assert.equal(pairedAfterCorrection.activity.distanceMeters, 6600);

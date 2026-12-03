@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { requireAthlete } from '@/lib/api-auth';
+import { requireSignedInUser } from '@/lib/api-auth';
 import { parsePositiveInteger } from '@/lib/route-params';
 import { athleteEventService } from '@/lib/athlete-event-service';
 
@@ -11,7 +11,7 @@ async function getEventId(params: Context['params']) {
 }
 
 export async function GET(request: Request, { params }: Context) {
-  const { user, error } = await requireAthlete();
+  const { user, error } = await requireSignedInUser();
   if (error) return error;
   const eventId = await getEventId(params);
   if (!eventId) return NextResponse.json({ error: 'Event not found.' }, { status: 404 });
@@ -24,7 +24,7 @@ export async function GET(request: Request, { params }: Context) {
 }
 
 export async function POST(request: Request, { params }: Context) {
-  const { user, error } = await requireAthlete();
+  const { user, error } = await requireSignedInUser();
   if (error) return error;
   const eventId = await getEventId(params);
   if (!eventId) return NextResponse.json({ error: 'Event not found.' }, { status: 404 });
@@ -37,7 +37,7 @@ export async function POST(request: Request, { params }: Context) {
 }
 
 export async function DELETE(request: Request, { params }: Context) {
-  const { user, error } = await requireAthlete();
+  const { user, error } = await requireSignedInUser();
   if (error) return error;
   const eventId = await getEventId(params);
   const activityId = parsePositiveInteger(new URL(request.url).searchParams.get('activityId'));

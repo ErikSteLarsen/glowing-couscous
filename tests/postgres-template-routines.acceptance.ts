@@ -11,8 +11,8 @@ if (!['localhost', '127.0.0.1'].includes(database.hostname) || database.port !==
 const db = new PrismaClient();
 
 test('PostgreSQL routine composition, snapshots, ownership, week/month expansion, replay and rollback', async () => {
-  const owner = await db.user.create({ data: { email: `routine-${crypto.randomUUID()}@example.test`, role: 'ATHLETE' } });
-  const other = await db.user.create({ data: { email: `routine-other-${crypto.randomUUID()}@example.test`, role: 'ATHLETE' } });
+  const owner = await db.user.create({ data: { email: `routine-${crypto.randomUUID()}@example.test` } });
+  const other = await db.user.create({ data: { email: `routine-other-${crypto.randomUUID()}@example.test` } });
   try {
     const templates = createTemplateService({ db });
     const planner = createAthletePlannerService({ db });
@@ -30,27 +30,27 @@ test('PostgreSQL routine composition, snapshots, ownership, week/month expansion
     // Snapshots survive source edits/deletion and do not turn into dynamic links.
     await db.session.delete({ where: { id: easy.id } });
     const input = { sourceKind: 'template', sourceId: template.id, requestKey: crypto.randomUUID(), dates: templateDatesForSelection('week', '2026-10-05') };
-    const first = await planner.assignSource(owner.id, input);
+    const first = await planner.placeSource(owner.id, input);
     if (!first.ok) throw new Error(first.error);
     assert.equal(first.ok, true);
     assert.equal(first.sessionIds.length, 5);
-    assert.deepEqual(await planner.assignSource(owner.id, input), first);
+    assert.deepEqual(await planner.placeSource(owner.id, input), first);
     const sessions = await db.session.findMany({ where: { id: { in: first.sessionIds } }, include: { blocks: true }, orderBy: { date: 'asc' } });
     assert.deepEqual(sessions.map(session => session.title), ['Easy run', 'Intervals', 'Easy run', 'Intervals', 'Easy run']);
     assert.equal(sessions[0].blocks[0].targetReference, 'profile-pace-zone-1');
     assert.equal(sessions[0].blocks[0].targetLowDecimal, '99.94');
     assert.equal(sessions[1].blocks[0].reps, 4);
-    const month = await planner.assignSource(owner.id, { ...input, requestKey: crypto.randomUUID(), dates: templateDatesForSelection('month', '2026-11-12') });
+    const month = await planner.placeSource(owner.id, { ...input, requestKey: crypto.randomUUID(), dates: templateDatesForSelection('month', '2026-11-12') });
     if (!month.ok) throw new Error(month.error);
     assert.equal(month.ok, true);
     assert.equal(month.sessionIds.length, 21);
-    assert.equal((await planner.assignSource(other.id, { ...input, requestKey: crypto.randomUUID() })).ok, false);
-    assert.equal((await planner.assignSource(owner.id, { ...input, requestKey: crypto.randomUUID(), dates: ['2026-10-05'] })).ok, false);
+    assert.equal((await planner.placeSource(other.id, { ...input, requestKey: crypto.randomUUID() })).ok, false);
+    assert.equal((await planner.placeSource(owner.id, { ...input, requestKey: crypto.randomUUID(), dates: ['2026-10-05'] })).ok, false);
     const before = await db.session.count({ where: { athleteId: owner.id } });
     const failureKey = crypto.randomUUID();
     let writes = 0;
     const failingDb = { ...db, $transaction: async (fn: (tx: unknown) => unknown) => db.$transaction(async tx => fn({ ...tx, session: { ...tx.session, create: async (args: Parameters<typeof tx.session.create>[0]) => { if (++writes === 2) throw new Error('Injected routine failure'); return tx.session.create(args); } } })) };
-    await assert.rejects(createAthletePlannerService({ db: failingDb as never }).assignSource(owner.id, { ...input, requestKey: failureKey }), /Injected routine failure/);
+    await assert.rejects(createAthletePlannerService({ db: failingDb as never }).placeSource(owner.id, { ...input, requestKey: failureKey }), /Injected routine failure/);
     assert.equal(await db.session.count({ where: { athleteId: owner.id } }), before);
     assert.equal(await db.placementRequest.count({ where: { userId: owner.id, requestKey: failureKey } }), 0);
     assert.deepEqual(await templates.deleteForOwner(owner.id, template.id), { error: null });

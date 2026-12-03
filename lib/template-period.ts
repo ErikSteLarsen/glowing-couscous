@@ -8,7 +8,7 @@ function getTemplateDurationDays(period: TemplatePeriod, dateInput: string) {
 }
 
 export function validateTemplateDateRange(dates: string[], period: TemplatePeriod) {
-  if (!dates.length || dates.some((date) => !isAssignmentDate(date))) return 'Choose valid calendar dates.';
+  if (!dates.length || dates.some((date) => !isPlacementDate(date))) return 'Choose valid calendar dates.';
   const expectedDays = getTemplateDurationDays(period, dates[0]);
   if (dates.length !== expectedDays) {
     return `Choose ${expectedDays} days in a row for a ${period}.`;
@@ -36,7 +36,7 @@ export const MAX_PLAN_WEEKS = 12;
 
 /** `dates` must be whole Monday-first weeks in a row, 1 to MAX_PLAN_WEEKS of them. */
 export function validateWeekRange(dates: string[]) {
-  if (!dates.length || dates.some((date) => !isAssignmentDate(date))) return 'Choose valid calendar dates.';
+  if (!dates.length || dates.some((date) => !isPlacementDate(date))) return 'Choose valid calendar dates.';
   if (dates.length % 7 !== 0 || dates.length / 7 > MAX_PLAN_WEEKS) {
     return `Choose 1 to ${MAX_PLAN_WEEKS} whole weeks.`;
   }
@@ -49,12 +49,12 @@ export function validateWeekRange(dates: string[]) {
 }
 
 /** Strict transport validation: never silently drop malformed members. */
-export function isAssignmentDate(value: unknown): value is string {
+export function isPlacementDate(value: unknown): value is string {
   return typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) && isValid(parseISO(`${value}T00:00:00`));
 }
 
 export function templateDatesForSelection(period: TemplatePeriod, referenceDate: string): string[] {
-  if (!isAssignmentDate(referenceDate)) return [];
+  if (!isPlacementDate(referenceDate)) return [];
   const date = parseISO(`${referenceDate}T00:00:00`);
   const start = period === 'week' ? startOfWeek(date, { weekStartsOn: 1 }) : startOfMonth(date);
   return Array.from({ length: getTemplateDurationDays(period, format(start, 'yyyy-MM-dd')) }, (_, index) => format(addDays(start, index), 'yyyy-MM-dd'));

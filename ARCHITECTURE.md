@@ -6,14 +6,14 @@ This document describes the current implementation. The source code, tests, and
 ## Product Priority
 
 TempoBuilder centers on independent personal training, as defined in
-PRODUCT.md. The `ATHLETE` role and `/athlete/*` routes are the personal
-workspace. Services enforce account ownership on private data.
+PRODUCT.md. Every account is a personal account, and the `/athlete/*` routes are
+its workspace. Services enforce account ownership on private data.
 
 ## Runtime Shape
 
 Next.js 16 App Router renders pages under `app/`. Authenticated pages use the
-grouped `(app)` layout, which loads the current user, redirects users without a
-role to `/setup`, and mounts `components/AppShell.tsx`. Server pages read
+grouped `(app)` layout, which loads the current user, redirects signed-out
+visitors to `/login`, and mounts `components/AppShell.tsx`. Server pages read
 through `lib/` services. Client components own drafts and call API adapters for
 mutations.
 
@@ -34,7 +34,7 @@ rules, and existing service queries retain ownership and authorization checks.
 ### Public and authentication
 
 - `/` - entry redirect
-- `/login`, `/signup`, `/setup`, `/forgot-password`, `/reset-password` - credentials authentication, compatibility setup for accounts without a role, and one-time credential recovery
+- `/login`, `/signup`, `/forgot-password`, `/reset-password` - credentials authentication and one-time credential recovery
 - `/share/[token]` - public sanitized workout snapshot
 
 ### Athlete
@@ -48,7 +48,7 @@ rules, and existing service queries retain ownership and authorization checks.
 - `/athlete/workouts/community/[id]` - a shared workout's profile with Save to My workouts
 - `/athlete/library/[slug]` and `/athlete/library/[slug]/schedule` - catalog
   workout profile, start actions, and Calendar placement
-- `/athlete/ride` - Ride home (no app chrome): today's and recent open bike sessions, recent rides, and the library with Ride now
+- `/athlete/ride` - retired Ride home; `next.config.js` permanently redirects it to `/athlete` for older desktop releases and bookmarks
 - `/athlete/templates` - Built-in, My plans and Community tabs (`?tab=`): built-in one-week training plans, your weekly plans composed from saved and public workouts, and plans other athletes share
 - `/athlete/session/[sessionId]` - read-only workout profile, block inspector and outcome review; `lib/session-structure.ts` groups identical instructions, `lib/workout-profile.ts` unrolls them into the shared `components/WorkoutProfile.tsx`, and the route's `SessionStructure.tsx` owns selection/disclosure
 - `/athlete/live/[sessionId]` - local countdown-based block execution and explicit completion
@@ -61,7 +61,7 @@ rules, and existing service queries retain ownership and authorization checks.
 
 ### API areas
 
-- `/api/auth/*` - Auth.js, signup, role setup, and rate-limited password recovery
+- `/api/auth/*` - Auth.js, signup, and rate-limited password recovery
 - `/api/account/*` - account profile and preferences, signed-in password and email changes
 - `/api/athlete/workouts/*` - standalone personal workouts
 - `/api/athlete/templates/*` - training plans built from saved and public workouts; `[templateId]/visibility` makes one public or private
@@ -69,8 +69,7 @@ rules, and existing service queries retain ownership and authorization checks.
 - `/api/athlete/community/{workouts,plans}/[id]/copy` - save your own copy of a shared workout or plan
 - `/api/athlete/library/[slug]/{ride,schedule}` - copy a catalog workout to today or chosen dates
 - `/api/athlete/planner/*`, `/api/athlete/sessions/*` - athlete planning and outcomes
-- `/api/athlete/workouts/generate` - private guided workout draft generation from bounded choices and recent completed training
-- `/api/athlete/workouts/ai-status` - private read of cached, app-wide model availability
+- `/api/athlete/workouts/guided` - private guided workout draft from bounded choices and recent completed training
 - `/api/athlete/activities` - manual activity logging, eligible session candidates, and explicit standalone-or-paired completion
 - `/api/athlete/activities/[activityId]` - owner-scoped correction of standalone and paired manual outcomes (PATCH) and deletion of imported, Ride-recorded and hand-logged activities (DELETE)
 - `/api/athlete/activities/import/*` - bounded TCX/FIT/GPX preview and explicit import choice
@@ -78,20 +77,20 @@ rules, and existing service queries retain ownership and authorization checks.
 - `/api/share-links/*` - authenticated share creation and intake
 - `/api/strava/*` - per-user OAuth, activity review/import, webhook receipt, disconnect/deauthorization cleanup, and webhook worker recovery; `connect?returnTo=/athlete/...` returns to that page after OAuth
 - `/api/desktop/oauth` - starts the external-browser leg for Google sign-in or Strava linking. Normal browser OAuth uses the same existing callbacks.
-- `/api/athlete/activities/[activityId]/strava` (GET post preview, POST upload), `/strava/image` (PNG chart, `?download=1`) and `/tcx` (TCX download) - posting a saved activity to Strava
+- `/api/athlete/activities/[activityId]/strava` (GET post preview, POST upload) and `/tcx` (TCX download) - posting a saved activity to Strava
 
 ## Service Ownership
 
 | Area | Owner | Responsibility |
 |---|---|---|
-| Authentication | `auth.ts`, `proxy.ts`, `lib/auth-session.ts`, `lib/auth-session-identity.ts`, `lib/api-auth.ts`, `lib/password-reset-service.ts` | Session shaping, redirects, current-user access, API role guards, and one-time password recovery |
+| Authentication | `auth.ts`, `proxy.ts`, `lib/auth-session.ts`, `lib/auth-session-identity.ts`, `lib/api-auth.ts`, `lib/password-reset-service.ts` | Session shaping, redirects, current-user access, signed-in API guards, and one-time password recovery |
 | Admin usage | `lib/admin-usage-service.ts`, `app/(app)/admin/UsageStats.tsx` | Counts accounts, recent sign-ins, and saved completed sessions of at least five minutes. Aggregates run in the database after the existing admin access check. Day and Monday-start week boundaries use the admin's request time zone |
 | Account | `lib/account-service.ts`, `lib/account-credentials-service.ts` | Profile, performance profile, and overview preference reads/writes; signed-in password and email changes checked against the current password |
 | Athlete reads | `lib/athlete-service.ts`, `lib/home-summary.ts` | Home, Calendar, Activity, profile, and session reads; Home reads current-week outcomes separately from the latest four activities and uses pure outcome/load summaries |
 | Athlete planning | `app/(app)/athlete/calendar/AthleteCalendar.tsx`, `lib/athlete-service.ts`, `lib/athlete-planner-service.ts`, `lib/template-service.ts`, `lib/workout-library-service.ts` | Week/month calendar review and rescheduling, in-page placement mode (`CalendarPlacement`), private dated copies and existing planner API mutations |
 | Shared planning metrics | `lib/planner-source-metrics.ts` | Persisted planner block conversion and canonical repeated source durations |
 | Library | `lib/workout-library-service.ts` | Unscheduled owner-scoped workout definitions |
-| Guided workout creation | `lib/guided-workout.ts`, `lib/guided-workout-service.ts`, `lib/workout-llm.ts`, `components/GuidedWorkoutForm.tsx` | Owner-scoped recent-training summary, validated full model-authored workouts, app-wide provider health cache, standard fallback patterns, and unsaved draft handoff to the shared builder |
+| Guided workout creation | `lib/guided-workout.ts`, `lib/guided-workout-service.ts`, `components/GuidedWorkoutForm.tsx` | Owner-scoped recent-training summary, standard patterns chosen with cautious-history limits, and unsaved draft handoff to the shared builder |
 | Athlete training plans | `lib/plan-catalog/*`, `lib/template-service.ts`, `lib/template-routine.ts`, `components/BuiltInTrainingPlans.tsx`, `components/TrainingTemplatesClient.tsx` | Built-in week definitions and choices, owner-scoped personal authoring, workout snapshots and Calendar application |
 | Activity navigation | `lib/activity-navigation.ts` | Validated history filters, page size, and pagination URLs |
 | Athlete events | `lib/athlete-event-service.ts`, `lib/athlete-service.ts` | Athlete-owned event validation, results, explicit completed-activity search/link/unlink, and Home and Calendar read models |
@@ -101,11 +100,11 @@ rules, and existing service queries retain ownership and authorization checks.
 | Targets and metrics | `lib/workout-targets.ts`, `lib/workout-target-resolution.ts`, `lib/workout-zone-intensity.ts`, `lib/profile-training-zones.ts`, `lib/performance-profile.ts`, `lib/account-service.ts`, `lib/session-math.ts`, `lib/planned-power-load.ts`, `lib/tempo-blocks.ts` | Relative target catalogs, profile-backed zone calculations and persistence, zone presets and classification, derived metrics, and timeline segments |
 | Session outcomes | `lib/athlete-completion-service.ts`, `lib/session-snapshot-service.ts`, `lib/athlete-session-adjustment-service.ts`, `lib/session-comparison-service.ts` | Completion, baseline/actual snapshots, planned edits, and comparison reads |
 | Activity file imports | `lib/activity-file-parser.ts`, `lib/activity-import-service.ts`, `lib/activity-series.ts` | Local FIT/TCX/GPX parsing, validated user-selected imports, planned-session matching, deduplication, telemetry persistence, and metric-specific bar buckets |
-| Strava posting | `lib/strava-post-service.ts`, `lib/strava-post.ts`, `lib/strava-post-chart.ts`, `lib/tcx-writer.ts`, `components/StravaPostAction.tsx` | Preview (title, one stats line, one block line, chart PNG), TCX from saved recorded data, `POST /uploads` plus polling, duplicate linking, one post per activity (`Activity.stravaPost*`), `activity:write` scope checks |
+| Strava posting | `lib/strava-post-service.ts`, `lib/strava-post.ts`, `lib/tcx-writer.ts`, `components/StravaPostAction.tsx` | Preview (editable title and description), TCX from saved recorded data, `POST /uploads` plus polling, duplicate linking, one post per activity (`Activity.stravaPost*`), `activity:write` scope checks |
 | Strava sync | `lib/strava-service.ts`, `lib/strava-inbox-service.ts`, `app/api/strava/*`, `components/StravaImportPanel.tsx`, `prisma/schema.prisma` | User-scoped OAuth, durable inbox review state, leased webhook queue and retry recovery, explicit newest-first Import inbox review, server-side stream normalization, explicit import via the shared importer, and existing disconnect/revocation cleanup |
 | Indoor rides | `lib/ride/*`, `app/(app)/athlete/ride/[sessionId]/*` | Pure BLE characteristic parsers and FTMS control encoders, ride plan (ERG midpoint watts, warm-up/cool-down ramps, free ride without power target), recorder/summary/import payload/checkpoint; client-only Web Bluetooth manager with backoff reconnect and crash-safe local storage. No ride-specific server code: persistence reuses `activityImportService.importForUser` |
-| Ride entertainment | `components/ride/entertainment/*`, `lib/youtube/*`, `app/api/youtube/{video,status}`, `app/(app)/athlete/ride/send`, `lib/ride/virtual-course.ts` | Optional middle stage on the active ride, loaded on demand. YouTube (desktop widths only): riders browse YouTube itself and bring a video in through the Send to TempoBuilder bookmark (`lib/youtube/send-to-ride.ts`: a popup at `/athlete/ride/send` posts on `BroadcastChannel('tempobuilder-ride-youtube')` and waits for an ack from the ride tab), a dropped or pasted link, or a `tempo-ride://video` link to the desktop app (`window.tempoDesktop.youtube.onVideo`). `useYouTubeInbox` in the ride screen collects all four. `createYouTubeVideoService` checks each video server-side with one `videos.list` call (made for kids, embeddable, live), cached for an hour with a per-user upstream rate limit; no search calls. `YOUTUBE_API_BASE_URL` (a local stub) is ignored in production. Routes use `requireAthlete` and never expose the key. Production without `YOUTUBE_API_KEY` never embeds: videos open on YouTube. Riders agree to YouTube's terms and privacy notice (`youtube-consent.ts`, `YouTubeNotice.tsx`) before the first lookup or embed. The client embeds only `youtube-nocookie.com/embed`, controls it in browsers with YouTube's IFrame Player API script, loaded with the first player (`iframe-api.ts`; in the desktop app that script would run next to the recording bridge, so the player there is uncontrolled) and never draws over the player. Course: pure physics (power, rolling and air resistance, gradient) in `virtual-course.ts`, canvas drawing in the client only |
-| Workout catalog | `lib/workout-catalog/*`, `lib/workout-catalog-service.ts`, `lib/ride-hub-service.ts`, `components/library/*` | Read-only catalog data in code (not the database); pure expansion, %FTP metrics (NP estimate, IF, TSS, time in zone), duration buckets, filter/search/sort and URL state, schema validation, and conversion to canonical relative-FTP editor blocks (sets unrolled, cue and cadence in the block note, warm-up/cool-down ranges ridden as ramps). Starting a workout is `lib/started-workout-service.ts` (undated `athlete-started` session, dated when its result is saved; a copy planned for today is reused). Ride now and Schedule copy through `athletePlannerService.saveSession`. Customize builds an unsaved editor draft. Saving goes through `workoutLibraryService.saveForOwner`, which records the validated public workout slug. Ride now accepts bike and run workouts. Swim workouts can be scheduled. Slugs are stable URLs |
+| Ride entertainment | `components/ride/entertainment/*`, `lib/youtube/*`, `app/api/youtube/{video,status}`, `app/(app)/athlete/ride/send`, `lib/ride/virtual-course.ts` | Optional middle stage on the active ride, loaded on demand. YouTube (desktop widths only): riders browse YouTube itself and bring a video in through the Send to TempoBuilder bookmark (`lib/youtube/send-to-ride.ts`: a popup at `/athlete/ride/send` posts on `BroadcastChannel('tempobuilder-ride-youtube')` and waits for an ack from the ride tab), a dropped or pasted link, or a `tempo-ride://video` link to the desktop app (`window.tempoDesktop.youtube.onVideo`). `useYouTubeInbox` in the ride screen collects all four. `createYouTubeVideoService` checks each video server-side with one `videos.list` call (made for kids, embeddable, live), cached for an hour with a per-user upstream rate limit; no search calls. `YOUTUBE_API_BASE_URL` (a local stub) is ignored in production. Routes use `requireSignedInUser` and never expose the key. Production without `YOUTUBE_API_KEY` never embeds: videos open on YouTube. Riders agree to YouTube's terms and privacy notice (`youtube-consent.ts`, `YouTubeNotice.tsx`) before the first lookup or embed. The client embeds only `youtube-nocookie.com/embed`, controls it in browsers with YouTube's IFrame Player API script, loaded with the first player (`iframe-api.ts`; in the desktop app that script would run next to the recording bridge, so the player there is uncontrolled) and never draws over the player. Course: pure physics (power, rolling and air resistance, gradient) in `virtual-course.ts`, canvas drawing in the client only |
+| Workout catalog | `lib/workout-catalog/*`, `lib/workout-catalog-service.ts`, `components/library/*` | Read-only catalog data in code (not the database); pure expansion, %FTP metrics (NP estimate, IF, TSS, time in zone), duration buckets, filter/search/sort and URL state, schema validation, and conversion to canonical relative-FTP editor blocks (sets unrolled, cue and cadence in the block note, warm-up/cool-down ranges ridden as ramps). Starting a workout is `lib/started-workout-service.ts` (undated `athlete-started` session, dated when its result is saved; a copy planned for today is reused). Ride now and Schedule copy through `athletePlannerService.saveSession`. Customize builds an unsaved editor draft. Saving goes through `workoutLibraryService.saveForOwner`, which records the validated public workout slug. Ride now accepts bike and run workouts. Swim workouts can be scheduled. Slugs are stable URLs |
 | Sharing | `lib/share-link.ts`, `lib/share-link-service.ts` | Sanitized snapshots, opaque tokens, public lookup, and explicit recipient copies |
 | Community sharing | `lib/community-service.ts`, `components/library/CommunityWorkoutsBrowser.tsx`, `components/CommunityTrainingPlans.tsx`, `components/PlanVisibilityDialogContent.tsx` | Owner-only publish/unpublish, listing other athletes' public plans and workouts, and independent private copies |
 
@@ -114,9 +113,9 @@ rules, and existing service queries retain ownership and authorization checks.
 `prisma/schema.prisma` defines `User`, Auth.js `Account`, `Plan`,
 `Session`, `SessionRemoval`, `Block`, `Template`, `Activity`, `ShareLink`, `StravaConnection`,
 `StravaInboxActivity`, `StravaWebhookEvent`, `PasswordResetToken`,
-`PlacementRequest`, `WorkoutSaveRequest`, `CommunityCopyRequest`, `AiProviderHealth`, `ActivityAnalysis`, and `AthleteEvent`.
+`PlacementRequest`, `WorkoutSaveRequest`, `CommunityCopyRequest`, and `AthleteEvent`.
 
-- `User.role` controls access. Credentials signup sets `ATHLETE`. Accounts with a null role use setup.
+- Accounts have no role. Any signed-in account, from credentials signup or Google sign-in, uses the personal workspace directly; services enforce ownership of private data.
 - `User.sessionVersion` invalidates older JWT sessions after a password reset or a signed-in change to the password or email. Server auth checks the version and loads the current database email, which also determines `ADMIN_EMAILS` access. After a signed-in change, the route passes a 60-second, `AUTH_SECRET`-signed proof (`lib/auth-session-rotation.ts`) to `unstable_update` to keep the initiating session signed in.
 - `User.lastSignInAt` records the latest successful sign-in for aggregate reporting. It is updated only when issuing a fresh session and is removed with the account. Existing sign-ins are not backfilled.
 - Auth.js looks up the session subject through its adapter before it invokes the JWT callback for Google sign-in. The adapter resolves that subject only when the decoded session version matches the user row. Linking to an existing account checks the version again under a user-row lock before storing the link.
@@ -126,15 +125,15 @@ rules, and existing service queries retain ownership and authorization checks.
 - Planned cycling TSS sums duration-weighted squared FTP fractions across blocks and rounds once. Steady power ranges use their midpoint. Warm-up and cool-down ranges integrate the squared power of a linear ramp. Relative targets provide the FTP fraction directly, and absolute targets use the athlete's current FTP when available. Other active blocks use zone factors. Catalog cards and session reads share the power calculation, and ride setup uses the session estimate.
 - `Block.kind = pause` represents a seconds-based rest between efforts. It contributes elapsed duration but no zone distribution or training load; the shared pattern helper inserts it only between blocks or repeats (UI term; code calls them sets).
 - The workout editor's zone presets live in `lib/workout-zone-intensity.ts`. `lib/profile-training-zones.ts` mirrors Olympiatoppen's HRmax calculator for I-1â€“I-5 and seeds five editable pace bands from average race speed. `max-hr` and `profile-pace-zone-N` block references remain generic in stored workouts and sanitized shares; resolve them against the current user's profile in the workout/session UI. Fine adjustments can reclassify a block's zone. Existing targets change only when their relative profile reference is resolved or a user edits/reapplies a preset.
-- `Activity` stores completion outcomes and the latest actual snapshot. The first planned baseline is stored in `Session.coachBaselineJson`. Readers ignore retired coach fields in older snapshots.
+- `Activity` stores completion outcomes and the latest actual snapshot. The first planned baseline is stored in `Session.plannedBaselineJson`. Snapshot readers drop unknown fields, so older stored snapshots still load.
 - File imports store normalized recorded samples and import provenance on the owner's `Activity`. The uploaded original file is parsed in the browser and is never persisted. `Activity.importFingerprint` prevents importing the same normalized file twice for one account. An import or ride matched to a planned session from another day moves that session to the day it was done (the recorder's local day, else the start in the request time zone) and records the planned date in `Activity.importedSessionDate`. Users can delete an import, a Ride recording or a hand-logged activity through `activityImportService.deleteActivityForUser`: matched sessions restore their prior status (`Activity.importedSessionStatus`, also recorded for hand-logged pairings) and date, and keep their planned blocks; sessions that only hold the activity are removed. A completed session shows only its recorded load (`lib/session-load.ts`), never the plan's estimate.
 - Posting to Strava uploads a TCX written from `Activity.telemetryJson` through Strava's `POST /uploads` and polls `GET /uploads/{id}`. A claim on `Activity.stravaPostStartedAt` (90 s) stops parallel uploads; `stravaPostUploadId` keeps an upload that was still processing so a retry polls it instead of uploading again; `stravaPostActivityId` marks the activity as posted (a "duplicate of activity N" result links to N). Activities imported from Strava, or without recorded samples, are never posted. Strava's public API cannot attach photos, so the chart is offered as a download. `STRAVA_API_BASE_URL` (localhost only, ignored in production) points the Strava client at a local stub.
 - Strava connections belong to one TempoBuilder `User.id` and one Strava athlete ID. OAuth tokens are AES-GCM encrypted with a server-only key. The recent-activity inbox and webhook receipt queue are separate from TempoBuilder sessions; a user must explicitly review and import an activity. Imported Strava sessions carry source identity so activity updates, privacy changes, disconnect, and deauthorization can be reflected in TempoBuilder and matched planned sessions restored.
 - Desktop OAuth starts in the trusted site in Electron so Auth.js and Strava set their existing flow cookies there. The system browser gets a marker tied to the provider and state, then receives an encrypted, two-minute receipt bound to the callback's site and path. The desktop app accepts the receipt only for its pending flow and returns it to that callback. Google still checks Auth.js state and PKCE. Strava still checks the signed-in user and the state cookie before linking.
-- `StravaInboxActivity.notifiedAt` retains legacy notification acknowledgement state; `dismissedAt` records recoverable discard. Neither deletes data, and provider upserts preserve both. Needs review ignores legacy acknowledgement state so previously acknowledged but unimported items remain reviewable. All unimported inbox items remain reachable on Import, including older discarded items. `StravaWebhookEvent.processingUntil` leases concurrent work and `nextAttemptAt` controls bounded backoff. The shell does not poll or open automatic arrival dialogs. Import reads the local inbox on visit and explicit Refresh inbox; Needs review excludes imported and dismissed items, while All activities retains access to both. Visiting Import schedules only that owner's due recovery work after the response. Sync now explicitly fetches recent provider activities. The authenticated worker handles retries while users are away. No storage-retention deletion was added.
+- `StravaInboxActivity.dismissedAt` records recoverable discard. It does not delete data, and provider upserts preserve it. All unimported inbox items remain reachable on Import, including older discarded items. `StravaWebhookEvent.processingUntil` leases concurrent work and `nextAttemptAt` controls bounded backoff. The shell does not poll or open automatic arrival dialogs. Import reads the local inbox on visit and explicit Refresh inbox; Needs review excludes imported and dismissed items, while All activities retains access to both. Visiting Import schedules only that owner's due recovery work after the response. Sync now explicitly fetches recent provider activities. The authenticated worker handles retries while users are away. No storage-retention deletion was added.
 - `PasswordResetToken` stores one hashed, 30-minute reset token per credentials account, plus a per-account email cooldown and hourly send limit. Resend delivery requires `RESEND_API_KEY`, a verified `PASSWORD_RESET_FROM_EMAIL`, and an HTTPS `AUTH_URL` in production. Issuance and redemption lock the user row before modifying its reset token. An email change increments the session version and deletes the reset token in the same transaction, so a reset link sent to the previous address cannot authorize a reset after the change.
 - `AthleteEvent` stores a personal event date, optional target finish time, and optional post-event result, scoped to its athlete and independent of planned sessions. `Activity.eventId` is an optional athlete-owned association: an event can link multiple activities, but each activity can link to at most one event. Deleting an event clears the link; deleting an activity does not delete the event.
-- `ShareLink` stores a token hash and one sanitized snapshot tied to either a `Session` or `Template`; the raw token is never persisted.
+- `ShareLink` stores a token hash and one sanitized snapshot tied to a `Session`; the raw token is never persisted.
 
 ## Safe Extension Rules
 
@@ -147,7 +146,7 @@ rules, and existing service queries retain ownership and authorization checks.
 7. Keep dated workout copies in `athlete-planner-service`. Each copy keeps its own blocks.
 8. Keep baseline and actual payloads behind `session-snapshot-service`; do not derive history from mutable current blocks.
 9. Keep public sharing sanitized and explicit. Never include Activity, actual/baseline JSON, private notes, RPE, ownership, or relationship data.
-10. The guided creator accepts model-authored blocks only after server validation of duration, structure, zones, and cautious-history limits. Its model call receives aggregate completed-training context, never raw notes or telemetry, and never persists the draft. Provider availability uses a short database-backed lease and cache shared across app instances.
+10. The guided creator builds drafts only from its standard patterns, validated for duration, structure and zones, and limits hard work after sparse or recently hard training. It reads aggregate completed-training context (excluding Strava-sourced activities) and never persists the draft.
 11. Imported activity pairing belongs to the import services and `lib/athlete-import-pairing.ts`; preserve the scheduled plan and report duration-only comparison unless an actual structured snapshot exists.
 12. Personal event/activity associations belong to `lib/athlete-event-service.ts`; require explicit athlete action and keep the event result independent of linked activity metrics.
 13. Manual activity/session pairing belongs to `lib/athlete-manual-activity-service.ts`; require explicit athlete choice, preserve planned content and baseline, and report duration only without inventing actual blocks or TSS.
@@ -207,12 +206,6 @@ ownerDeleted snapshots can outlive source and creator references; ordinary
 source deletion still cascades its links. `ShareLink.createdBy` can be null.
 Independent saved copies remain recipient-owned.
 
-The coach-removal migration records author and session IDs in
-`RetainedSessionAuthor` for assignments that survive the migration. Account
-erasure uses those IDs to redact workout text from the recipient's session,
-snapshots, and public shares. The recipient keeps the session, outcome, notes,
-and share ownership. Deleting the account also deletes its author links.
-
 Account deletion explicitly removes StravaWebhookEvent by connected athlete ID;
 these rows have no User foreign key. Enqueue locks the connection and ignores
 unconnected owners, preventing post-deletion callbacks from recreating records.
@@ -224,8 +217,7 @@ or live-provider verification is implied by active-database deletion.
 PostgreSQL is the current datasource. `prisma/migrations/` owns committed schema
 changes; pooled `DATABASE_URL` serves runtime, direct `DIRECT_URL` serves Prisma.
 `PlacementRequest` records user-scoped request identity, normalized payload and
-placement results for atomic retry-safe batches. `AiProviderHealth` owns shared
-provider availability and claim leases. Do not replace database uniqueness or
+placement results for atomic retry-safe batches. Do not replace database uniqueness or
 transactions with UI-only guards.
 
 See [operations](docs/OPERATIONS.md) for setup/deployment and
@@ -247,9 +239,9 @@ use elapsed time.
 
 `Template.routineJson` holds a versioned weekly pattern of weekday entries and
 server-captured snapshots of saved or public workouts. Personal authoring uses this required
-field. The current schema also retains legacy sport/cadence columns and Block
-and ShareLink relations, restored by the personal-training-loop migration;
-they do not add a second personal authoring model. Session.templateId retains
+field. `Template.cadence` sets the default placement length (four weeks for a
+monthly plan, one otherwise).
+Session.templateId retains
 training plan lineage with on-delete SET NULL, preserving independent calendar copies.
 Personal training plan POST/PATCH uses `template-service.saveForOwner`. Each
 entry accepts a weekday and either a saved workout ID or a public workout slug.
@@ -266,7 +258,7 @@ source workouts change or are deleted. Saving the plan again requires available
 workouts and captures their current versions.
 
 `template-routine` owns parsing and deterministic date/weekday expansion.
-`athlete-planner-service.assignSource` validates a complete Monday-starting week
+`athlete-planner-service.placeSource` validates a complete Monday-starting week
 or calendar month, then creates each dated workout copy and placement identity
 in one transaction. Empty weekdays leave existing calendar content unchanged.
 Within-day entry order is preserved in creation order, which Calendar reads by
@@ -301,38 +293,13 @@ Historical migrations remain immutable: the routine cleanup removed old fields,
 and the later personal-training-loop migration restored compatibility fields.
 Current schema and service behavior override that intermediate migration state.
 
-## Imported running workout interpretation
+## Imported activity telemetry
 
-ActivityAnalysis has one current job/result per Activity, with cascading deletion
-and separate correctionJson. lib/activity-import-service atomically enqueues an
-opted-in eligible file import; lib/activity-analysis-service owns manual requests,
-owned reads/corrections and bounded leased processing. lib/activity-analysis-job
-owns source allowlisting, version and input hash. Thin analysis routes authenticate
-and delegate; the worker route additionally requires its dedicated bearer secret.
-
-lib/activity-analysis is pure: original telemetry and optional lap boundaries
-produce measured segments, pooled effort pace, profile-backed zones and candidate
-intention. lib/activity-analysis-llm only selects a supplied candidate and explains
-bounded evidence through the existing workout-llm transport. Measured metrics and
-training emphasis stay code-owned. Invalid/unavailable provider output falls back
-to the calculated result. No raw GPS, identity, notes or Strava-derived data enters
-this adapter. Guided workout history also excludes Strava sources before model use.
-
-The service serializes short claims using a PostgreSQL advisory transaction lock,
-caps concurrent unexpired leases at four, retries at most three times and checks
-lease token, source, input hash and Activity existence before publication. Model
-calls happen outside transactions. after() is opportunistic delivery; the secret
-worker must be scheduled for browser-independent delivery/retry recovery. Profile
-is snapshotted, reanalysis replaces the current result, and user confirmation
-survives it. Inferred intent never mutates the saved session baseline or telemetry.
-
-Presentation adapts analysis through lib/activity-analysis-view into the existing
-SessionBlockBar. Telemetry v1 remains readable; v2 optionally stores validated
-TCX/FIT laps. FIT elapsed chronology and timer duration are distinct. Timer events,
-advanced segmentation and historical result versions are deferred.
+Telemetry v1 remains readable; v2 optionally stores validated
+TCX/FIT laps. FIT elapsed chronology and timer duration are distinct.
 - Public sharing, recipient intake, and session outcome mutations have local Chromium verification. Production deployment remains unverified.
 - Auth.js external OAuth integration is optional and not covered by local credentials tests.
-- The authentication proxy runs in Node.js so roleless JWT refreshes can query Prisma. Its redirects are secondary to the service/API authorization checks.
+- The authentication proxy (`proxy.ts`, Node.js runtime by Next.js 16 default) reads only the signed session cookie and does not query the database. Its redirects are secondary to the service/API authorization checks.
 
 ## Calendar scheduling
 

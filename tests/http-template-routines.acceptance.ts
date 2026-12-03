@@ -13,7 +13,7 @@ const db = new PrismaClient();
 
 test('authenticated routes apply personal and built-in training plans and reload Calendar', async () => {
   const password = crypto.randomUUID();
-  const owner = await db.user.create({ data: { email: `routine-http-${crypto.randomUUID()}@example.test`, name: 'Routine acceptance', role: 'ATHLETE', passwordHash: await bcrypt.hash(password, 4) } });
+  const owner = await db.user.create({ data: { email: `routine-http-${crypto.randomUUID()}@example.test`, name: 'Routine acceptance', passwordHash: await bcrypt.hash(password, 4) } });
   const cookies = new Map<string, string>();
   async function request(path: string, init: RequestInit = {}) {
     const response = await fetch(`${base}${path}`, { ...init, redirect: 'manual', headers: { ...init.headers, Cookie: [...cookies].map(([key, value]) => `${key}=${value}`).join('; ') } });
@@ -60,11 +60,11 @@ test('authenticated routes apply personal and built-in training plans and reload
     assert.ok(templateHtml.includes('HTTP intervals'));
     assert.ok(!templateHtml.includes('Legacy'));
     const input = { sourceKind: 'template', sourceId: routine.id, dates: templateDatesForSelection('week', '2026-10-05'), requestKey: crypto.randomUUID() };
-    const placementResponse = await post('/api/athlete/planner/assignments', input);
+    const placementResponse = await post('/api/athlete/planner/placements', input);
     assert.equal(placementResponse.status, 201);
     const placement = await placementResponse.json();
     assert.equal(placement.sessionIds.length, 5);
-    const replay = await post('/api/athlete/planner/assignments', input);
+    const replay = await post('/api/athlete/planner/placements', input);
     assert.equal(replay.status, 201);
     assert.deepEqual(await replay.json(), placement);
     const calendarPage = await request('/athlete/calendar?date=2026-10-05');
@@ -77,7 +77,6 @@ test('authenticated routes apply personal and built-in training plans and reload
     assert.equal((await post('/api/athlete/workouts', { ...workout, templateId: routine.id })).status, 400);
     assert.equal((await post('/api/share-links', { sourceKind: 'template', sourceId: routine.id })).status, 400);
     assert.equal((await post('/api/share-links/intake', { token: 'a'.repeat(43), action: 'template', draft: workout })).status, 404);
-    assert.equal((await post('/api/coach/templates', { name: 'Retired' })).status, 404);
     const removed = await request(`/api/athlete/templates/${routine.id}`, { method: 'DELETE' });
     assert.equal(removed.status, 200);
     assert.equal(await db.session.count({ where: { athleteId: owner.id, date: { not: null } } }), 5);
@@ -90,11 +89,11 @@ test('authenticated routes apply personal and built-in training plans and reload
       choices: { 'swim-intervals-60': 'swim-intervals-60-20x100' },
       dates: templateDatesForSelection('week', '2026-12-07'), requestKey: crypto.randomUUID(),
     };
-    const builtInResponse = await post('/api/athlete/planner/assignments', builtIn);
+    const builtInResponse = await post('/api/athlete/planner/placements', builtIn);
     assert.equal(builtInResponse.status, 201);
     const copy = await builtInResponse.json();
     assert.equal(copy.sessionIds.length, 3);
-    const builtInReplay = await post('/api/athlete/planner/assignments', builtIn);
+    const builtInReplay = await post('/api/athlete/planner/placements', builtIn);
     assert.equal(builtInReplay.status, 201);
     assert.deepEqual(await builtInReplay.json(), copy);
     const appliedWeek = await request('/athlete/calendar?date=2026-12-07');
@@ -104,7 +103,7 @@ test('authenticated routes apply personal and built-in training plans and reload
     const personalPlacement = await request(`/athlete/calendar?place=template&source=template%3A${personalized.id}&date=2026-12-14`);
     assert.equal(personalPlacement.status, 200);
     assert.match(await personalPlacement.text(), /HTTP personal triathlon plan/);
-    assert.equal((await post('/api/athlete/planner/assignments', {
+    assert.equal((await post('/api/athlete/planner/placements', {
       sourceKind: 'template', sourceId: personalized.id, dates: templateDatesForSelection('week', '2026-12-14'),
       requestKey: crypto.randomUUID(),
     })).status, 201);

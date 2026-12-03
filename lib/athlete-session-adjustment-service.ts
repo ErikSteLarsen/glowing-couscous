@@ -27,7 +27,7 @@ type AdjustmentSession = {
   updatedAt: Date;
   source: string;
   adjusted: boolean;
-  coachBaselineJson: string | null;
+  plannedBaselineJson: string | null;
   blocks: Array<{
     id: number;
     kind: string;
@@ -118,7 +118,7 @@ export function createAthleteSessionAdjustmentService({
       const plan = await upsertWeekPlan(db, athleteId, weekStart, weekEnd, `Week of ${weekStart.toISOString().slice(0, 10)}`);
 
       const serialized = serializeSessionEditorDraft(draft);
-      const baselineJson = session.coachBaselineJson;
+      const baselineJson = session.plannedBaselineJson;
       const blocks = createSessionEditorBlockData(serialized.blocks);
 
       // Claim the exact row we validated: if a ride, completion or other edit
@@ -148,7 +148,7 @@ export function createAthleteSessionAdjustmentService({
             // Editing a skipped session keeps it skipped; "Plan again" is the only way back.
             status: session.status === SKIPPED_SESSION_STATUS ? SKIPPED_SESSION_STATUS : 'planned',
             adjusted: true,
-            coachBaselineJson: baselineJson,
+            plannedBaselineJson: baselineJson,
           },
         });
         if (claim.count !== 1) return false;

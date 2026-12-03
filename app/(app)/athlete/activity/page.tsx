@@ -43,7 +43,7 @@ export default async function AthleteActivityPage({ searchParams }: {
   searchParams: Promise<{ q?: string | string[]; sport?: string | string[]; source?: string | string[]; page?: string | string[] }>;
 }) {
   const user = await getCurrentUser();
-  if (!user || user.role !== 'ATHLETE') redirect('/login');
+  if (!user) redirect('/login');
 
   const filters = parseActivityFilters(await searchParams);
   const activityFeed = await athleteService.loadActivityFeed(user.id, filters);

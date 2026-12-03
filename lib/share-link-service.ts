@@ -35,7 +35,7 @@ type ShareLinkServiceDeps = {
 type SessionShareSource = CatalogLineage & {
   id: number;
   athleteId: number | null;
-  coachBaselineJson: string | null;
+  plannedBaselineJson: string | null;
   status: string;
   sport: string;
   title: string;
@@ -205,7 +205,7 @@ function createImportedDraft(
 
 function projectSessionSource(source: SessionShareSource) {
   const baseline = source.status === 'completed'
-    ? deserializeSessionSnapshot('planned', source.coachBaselineJson)
+    ? deserializeSessionSnapshot('planned', source.plannedBaselineJson)
     : null;
   return createSharedProjectionSourceFromSession(
     {

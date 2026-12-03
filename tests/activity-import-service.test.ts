@@ -551,8 +551,8 @@ test('a standalone save of a ride already saved to its planned session returns t
 
 test('deleting a moved import restores its exact original plan or finds an owned weekly fallback', { skip: disposableDatabaseSkip }, async () => {
   await withDisposableDatabase(async (db) => {
-    const owner = await db.user.create({ data: { email: 'move-import@example.test', role: 'ATHLETE' } });
-    const other = await db.user.create({ data: { email: 'move-import-other@example.test', role: 'ATHLETE' } });
+    const owner = await db.user.create({ data: { email: 'move-import@example.test' } });
+    const other = await db.user.create({ data: { email: 'move-import-other@example.test' } });
     const originalPlan = await db.plan.create({ data: {
       athleteId: owner.id, name: 'Original training plan',
       startDate: new Date('2026-11-01T00:00:00Z'), endDate: new Date('2026-11-30T00:00:00Z'),
@@ -597,7 +597,7 @@ test('deleting a moved import restores its exact original plan or finds an owned
 
 test('old standalone totals-only imports can be deleted from session detail', { skip: disposableDatabaseSkip }, async () => {
   await withDisposableDatabase(async (db) => {
-    const { id: athleteId } = await db.user.create({ data: { email: 'totals-delete@example.test', role: 'ATHLETE' } });
+    const { id: athleteId } = await db.user.create({ data: { email: 'totals-delete@example.test' } });
     const imports = createActivityImportService({ db: db as never });
     const athletes = createAthleteService({ db });
     for (const metricsSource of TOTALS_ONLY_METRICS_SOURCES) {
@@ -620,8 +620,8 @@ test('old standalone totals-only imports can be deleted from session detail', { 
 
 test('a file import refuses a Calendar match changed after the availability check', { skip: disposableDatabaseSkip }, async () => {
   await withDisposableDatabase(async (db) => {
-    const { id: athleteId } = await db.user.create({ data: { email: 'file-match-race@example.test', role: 'ATHLETE' } });
-    const other = await db.user.create({ data: { email: 'file-match-other@example.test', role: 'ATHLETE' } });
+    const { id: athleteId } = await db.user.create({ data: { email: 'file-match-race@example.test' } });
+    const other = await db.user.create({ data: { email: 'file-match-other@example.test' } });
     const edits = [{ date: new Date('2026-09-26T00:00:00Z') }, { sport: 'BIKING' }, { athleteId: other.id }, { status: 'adjusted' }];
     for (const edit of edits) {
       const planned = await db.session.create({ data: {

@@ -117,7 +117,7 @@ export function createAthleteService({ db = prisma, now = () => new Date() }: At
     status: string;
     source?: string | null;
     adjusted: boolean;
-    coachBaselineJson?: string | null;
+    plannedBaselineJson?: string | null;
     blocks: Array<{
       id: number;
       kind: string;
@@ -235,7 +235,6 @@ export function createAthleteService({ db = prisma, now = () => new Date() }: At
       where: { id: userId },
       select: {
         id: true,
-        role: true,
         name: true,
         email: true,
         performanceProfileJson: true,
@@ -585,7 +584,7 @@ export function createAthleteService({ db = prisma, now = () => new Date() }: At
 
     async loadActivityFeed(userId: number, filters: ActivityFilters = parseActivityFilters({})) {
       const athlete = await loadAthleteIdentity(userId);
-      if (!athlete || athlete.role !== 'ATHLETE') {
+      if (!athlete) {
         return null;
       }
       // PostgreSQL: camelCase Prisma columns must stay quoted; the name filter is a case-insensitive substring match
@@ -642,7 +641,7 @@ export function createAthleteService({ db = prisma, now = () => new Date() }: At
             externalSource: true,
             notes: true,
             segmentsJson: true,
-            session: { select: { title: true, sport: true, coachBaselineJson: true, blocks: { orderBy: { sortOrder: 'asc' } } } },
+            session: { select: { title: true, sport: true, plannedBaselineJson: true, blocks: { orderBy: { sortOrder: 'asc' } } } },
           },
         });
         return {
@@ -674,7 +673,7 @@ export function createAthleteService({ db = prisma, now = () => new Date() }: At
             loadAvailable: recordedTss(activity) !== null,
             compliancePct: activity.compliancePct,
             metricsSource: activity.metricsSource,
-            canCompare: canCompareActivity({ metricsSource: activity.metricsSource, coachBaselineJson: activity.session.coachBaselineJson, plannedBlockCount: activity.session.blocks.length }),
+            canCompare: canCompareActivity({ metricsSource: activity.metricsSource, plannedBaselineJson: activity.session.plannedBaselineJson, plannedBlockCount: activity.session.blocks.length }),
             source: describeActivitySource(activity),
             notes: activity.notes,
             segments: parseActivitySegments(activity.segmentsJson),
@@ -752,8 +751,8 @@ export function createAthleteService({ db = prisma, now = () => new Date() }: At
           statusAction: getSessionStatusAction(session, userId),
           /** The activity the athlete can delete from this page; `restoresPlan` when it was matched to a planned workout. */
           canCompare: session.activity
-            ? canCompareActivity({ metricsSource: session.activity.metricsSource, coachBaselineJson: session.coachBaselineJson, plannedBlockCount: session.blocks.length })
-            : session.coachBaselineJson !== null || session.blocks.length > 0,
+            ? canCompareActivity({ metricsSource: session.activity.metricsSource, plannedBaselineJson: session.plannedBaselineJson, plannedBlockCount: session.blocks.length })
+            : session.plannedBaselineJson !== null || session.blocks.length > 0,
           deletableActivity: session.activity && (DELETABLE_METRICS_SOURCES as readonly string[]).includes(session.activity.metricsSource)
             ? { id: session.activity.id, restoresPlan: !isActivityOnlySession(session, session.activity.importedSessionStatus) }
             : null,

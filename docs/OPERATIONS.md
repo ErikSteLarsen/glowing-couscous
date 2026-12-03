@@ -174,25 +174,15 @@ The PostgreSQL baseline migration creates a new Neon database from the current
 schema. It does not convert the ignored legacy `prisma/dev.db` file; migrate
 existing SQLite data separately before switching a production user base.
 
-Release coach retirement in two production deployments. Deploy the compatible
-app with only `20261130140000_prepare_coach_retirement` first. Verify that
-production serves that commit and that sign-in and the personal workspace
-work. The migration keeps the old schema available during that deployment.
-Keep a verified database restore point before deploying
-`20261130150000_remove_coach_role`. The second migration converts the stored
-roles and drops coach-only columns and tables. After that migration, use the
-compatible app deployment as the application rollback target.
-
 ### Scheduled workers
 
-`vercel.json` schedules both workers with Vercel Cron. Vercel calls each path
-with `GET` and `Authorization: Bearer <CRON_SECRET>` when the project has a
-`CRON_SECRET` variable; both workers accept that secret as well as their own
-(`lib/worker-auth.ts`). Without any of the three secrets the workers refuse
-every request. The Hobby plan runs a cron job at most once a day, at some point
-in the scheduled hour, so production retries queued Strava events and analysis
-jobs once a day in the 04:00 and 05:00 UTC hours. Live webhooks and imports still process right
-away. On a Pro plan, change the schedules to every few minutes. Cron runs only
+`vercel.json` schedules the Strava webhook worker with Vercel Cron. Vercel calls
+it with `GET` and `Authorization: Bearer <CRON_SECRET>` when the project has a
+`CRON_SECRET` variable; the worker accepts that secret as well as its own
+(`lib/worker-auth.ts`). Without either secret the worker refuses every request.
+The Hobby plan runs a cron job at most once a day, at some point in the
+scheduled hour, so production retries queued Strava events once a day in the
+04:00 UTC hour. Live webhooks still process right away. On a Pro plan, change the schedules to every few minutes. Cron runs only
 for production deployments.
 
 ### Monitoring and admin
@@ -218,39 +208,21 @@ password clears that client's counter for the email.
 
 The seed command creates these local accounts:
 
-| Role | Email | Password |
+| Name | Email | Password |
 |---|---|---|
-| Athlete | `mara@demo.local` | `demo1234` |
-| Athlete | `jonas@demo.local` | `demo1234` |
-| Athlete | `sofie@demo.local` | `demo1234` |
+| Mara Holt | `mara@demo.local` | `demo1234` |
+| Jonas Berg | `jonas@demo.local` | `demo1234` |
+| Sofie Lind | `sofie@demo.local` | `demo1234` |
 
 ## Guided Workout Creator
 
 Athletes can build an editable workout draft from four choices in Workouts:
 sport, length, effort, and whether to use intervals. TempoBuilder reads only their
-completed sessions from the past 28 days to summarize recent training. A
-server-side model call, when a model key is configured and its shared health
-check succeeds, designs a complete workout with its own title and blocks. TempoBuilder
-validates sport, exact duration, block structure, zone limits, and cautious
-limits for sparse same-sport history or a recent high-RPE session. If the model
-is unavailable or returns an invalid draft, the creator chooses a validated
-standard pattern and still opens a complete draft in the regular editor. The
-form shows whether AI creation is available, and the editor identifies the
-actual source of each draft. Saving to the workout library is
-always a separate action. The model sees no names, notes, activity streams, or
-raw performance profile values. OpenAI uses the built-in
-`https://api.openai.com/v1/responses` URL; set `OPENAI_WORKOUT_MODEL` to override
-its default model. A custom provider needs `WORKOUT_LLM_API_URL`,
-`WORKOUT_LLM_API_KEY`, `WORKOUT_LLM_MODEL`, and `WORKOUT_LLM_API_FORMAT`. The
-format can be `responses` or `chat-completions`; the endpoint must implement
-that OpenAI-compatible request and response shape. A key alone cannot select
-a custom provider. The custom provider's data handling terms apply.
-
-The app stores only provider health status and a configuration hash in the
-database. One probe is claimed across app instances, then reused for 15 minutes
-when healthy or 2 minutes after failure. The health check uses a minimal model
-request; normal workout creation uses one model request per generated draft.
-
+completed sessions from the past 28 days to summarize recent training, then
+chooses one of its standard patterns, using shorter or gentler efforts after
+sparse same-sport history or a recent high-RPE session. The draft opens in the
+regular editor; saving it to the workout library is always a separate action.
+No environment variables or external services are involved.
 
 ## Environment troubleshooting
 
@@ -280,27 +252,3 @@ a weekday routine. No new environment variables or provider setup is required.
 The cleanup was applied to the configured Neon database on 2026-10-01 after
 disposable PostgreSQL acceptance. Old application builds referencing the removed
 columns must be replaced with this code; database migration is not an app deploy.
-
-## Imported workout analysis worker
-
-Deploy migration 20261001150000_activity_analysis with this application version.
-It adds the ActivityAnalysis table; it does not backfill or automatically analyze
-existing activities. Analysis requires explicit opt-in on a running file import
-or an owned session request. Strava sources remain excluded.
-
-Set ACTIVITY_ANALYSIS_WORKER_SECRET to a dedicated random server secret. Configure
-the hosting scheduler to call POST (GET is also supported) /api/activity-analysis/worker
-with Authorization: Bearer <secret> or `CRON_SECRET` (see [Scheduled workers](#scheduled-workers)). Requests consider
-at most two due jobs, each with a bounded model call; the route permits a sixty-second
-runtime. Schedule overlap is safe under leases and global concurrency control.
-Do not put the secret in a URL or client configuration. Monitor queue age and
-failed jobs using ActivityAnalysis; responses count considered jobs, not completed
-analyses. after() on imports/owned pending reads improves latency but is not a
-replacement for the scheduler.
-
-The existing WORKOUT_LLM_* / OPENAI provider configuration is reused. Missing keys
-or invalid/provider-failed responses yield a calculated interpretation. No new
-provider key is required. Manual requests have a ten-active-job owner cap and a
-one-minute repeat cooldown; initial imports do not apply the manual cap. Global
-live processing is capped at four with three attempts. Daily model budgets are
-not implemented; configure provider spending limits before enabling broad use.

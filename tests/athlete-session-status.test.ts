@@ -24,7 +24,7 @@ type FakeSession = {
   title?: string;
   summary?: string | null;
   timeLabel?: string | null;
-  coachBaselineJson?: string | null;
+  plannedBaselineJson?: string | null;
   athleteNotes?: string | null;
   sportMetricsJson?: string | null;
   rpe?: number | null;
@@ -205,7 +205,7 @@ test('planned edits keep a skipped session skipped instead of silently restoring
           status: 'skipped',
           source: 'athlete',
           adjusted: false,
-          coachBaselineJson: null,
+          plannedBaselineJson: null,
           blocks: [],
           activity: null,
         };
@@ -266,9 +266,7 @@ test('Home weekly load and the next action ignore skipped sessions', async () =>
         async findUnique() {
           return {
             id: 7,
-            role: 'ATHLETE',
             name: 'Mara',
-            coach: null,
             prefsJson: null,
             activities: [],
             sessions: [
@@ -322,9 +320,7 @@ test('calendar shows a skipped session as Skipped and leaves it out of week summ
         async findUnique() {
           return {
             id: 7,
-            role: 'ATHLETE',
             name: 'Mara',
-            coach: null,
             events: [],
             sessions: [calendarSession(21, day(0), 'planned'), calendarSession(22, day(1), 'skipped')],
           };
@@ -347,7 +343,7 @@ test('calendar shows a skipped session as Skipped and leaves it out of week summ
 test('session detail offers Skip for an open personal session and Plan again for a skipped one', async () => {
   const detailFor = (status: string) => createAthleteService({
     db: {
-      user: { async findUnique() { return { id: 7, role: 'ATHLETE' }; } },
+      user: { async findUnique() { return { id: 7 }; } },
       session: {
         async findUnique() {
           return {
@@ -377,7 +373,7 @@ test('training load keeps skipped sessions out of planned stress while listing t
     title: `Session ${id}`,
     status,
     adjusted: false,
-    coachBaselineJson: null,
+    plannedBaselineJson: null,
     blocks: [{ kind: 'work', zone: 3, durationSec: 3600, reps: null, skipped: false }],
     activity: null,
   });
@@ -411,7 +407,7 @@ test('training load places a completion on the athlete’s local day', async () 
             title: 'Late run',
             status: 'planned',
             adjusted: false,
-            coachBaselineJson: null,
+            plannedBaselineJson: null,
             blocks: [{ kind: 'work', zone: 2, durationSec: 1800, reps: null, skipped: false }],
             activity: { completedAt: new Date('2026-06-24T23:30:00Z'), durationSec: 1800, tss: 30, compliancePct: null, metricsSource: 'manual', sourceTimezoneOffsetMinutes: null },
           }];
@@ -435,7 +431,7 @@ test('training load keeps a logged activity on the calendar day it was logged fo
             title: 'Logged run',
             status: 'completed',
             adjusted: false,
-            coachBaselineJson: null,
+            plannedBaselineJson: null,
             blocks: [],
             activity: { completedAt: new Date('2026-11-29T12:00:00.000Z'), durationSec: 1800, tss: null, compliancePct: null, metricsSource: 'manual-unplanned', sourceTimezoneOffsetMinutes: null },
           }];

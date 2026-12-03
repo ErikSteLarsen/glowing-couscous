@@ -102,7 +102,7 @@ function plannedSession(activity: Record<string, unknown> | null = null, overrid
     status: 'planned',
     source: 'athlete',
     adjusted: false,
-    coachBaselineJson: null,
+    plannedBaselineJson: null,
     blocks,
     activity: activity && { metricsSource: 'manual-actual', ...activity },
     ...overrides,
@@ -145,7 +145,7 @@ test('manual completion preserves the scheduled date and stores an estimate with
   assert.equal((calls.sessionUpdate as any).data.status, 'completed');
   assert.equal((calls.sessionUpdate as any).data.date.toISOString(), '2026-08-24T00:00:00.000Z');
   assert.equal((calls.sessionUpdate as any).data.athleteNotes, 'Controlled effort');
-  const baseline = JSON.parse((calls.sessionUpdate as any).data.coachBaselineJson);
+  const baseline = JSON.parse((calls.sessionUpdate as any).data.plannedBaselineJson);
   assert.equal(baseline.title, 'Planned workout');
   assert.equal(baseline.blocks.length, 2);
   assert.equal(baseline.blocks[1].durationSec, 900);
@@ -219,7 +219,7 @@ test('direct actual correction replaces Session blocks and Activity metrics whil
         completedAt: new Date('2026-08-21T08:00:00.000Z'),
         notes: 'Existing note',
       },
-      { status: 'completed', coachBaselineJson: baselineJson },
+      { status: 'completed', plannedBaselineJson: baselineJson },
     ),
   );
 
@@ -231,7 +231,7 @@ test('direct actual correction replaces Session blocks and Activity metrics whil
   assert.equal(typeof (calls.activityUpsert as any).update.actualSnapshotJson, 'string');
   assert.equal((calls.activityUpsert as any).update.rpe, 9);
   assert.equal((calls.sessionUpdate as any).data.status, 'completed');
-  assert.equal((calls.sessionUpdate as any).data.coachBaselineJson, baselineJson);
+  assert.equal((calls.sessionUpdate as any).data.plannedBaselineJson, baselineJson);
   assert.equal((calls.sessionUpdate as any).data.blocks.create[0].durationSec, 300);
 });
 
@@ -243,14 +243,14 @@ test('legacy completed sessions without a baseline do not mislabel old actual da
         completedAt: new Date('2026-08-21T08:00:00.000Z'),
         notes: 'Legacy outcome',
       },
-      { status: 'completed', coachBaselineJson: null, title: 'Already-recorded actual' },
+      { status: 'completed', plannedBaselineJson: null, title: 'Already-recorded actual' },
     ),
   );
 
   const result = await service.saveActualOutcome(7, 11, actualDraft());
 
   assert.equal(result.ok, true);
-  assert.equal((calls.sessionUpdate as any).data.coachBaselineJson, null);
+  assert.equal((calls.sessionUpdate as any).data.plannedBaselineJson, null);
 });
 
 test('actual correction is limited to the athlete and validates actual drafts', async () => {
@@ -283,7 +283,7 @@ test('the actual outcome route keeps its guard while session detail stays read-o
     'utf8',
   );
 
-  assert.match(athleteRoute, /requireAthlete/);
+  assert.match(athleteRoute, /requireSignedInUser/);
   assert.match(athleteRoute, /saveActualOutcome/);
   assert.match(detailClient, /SessionComparisonDialog/);
   // Planned completions keep the actual-correction editor; activity-derived outcomes
@@ -312,7 +312,7 @@ test('actual corrections preserve decimal targets in snapshots and integer compa
 
 test('updating the note on a recorded outcome keeps the recorded duration, source, measurements and load', { skip: disposableDatabaseSkip }, async () => {
   await withDisposableDatabase(async (db) => {
-    const athlete = await db.user.create({ data: { email: 'recorded@example.test', role: 'ATHLETE' } });
+    const athlete = await db.user.create({ data: { email: 'recorded@example.test' } });
     const completedAt = new Date('2026-11-20T08:25:00.000Z');
     const session = await db.session.create({ data: {
       athleteId: athlete.id,

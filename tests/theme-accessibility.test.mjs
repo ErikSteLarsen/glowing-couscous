@@ -37,7 +37,6 @@ test('shared action tokens keep interactive colors explicit and reusable', async
   assert.match(uiSource, /export const compactPrimaryButtonClassName/);
   assert.match(uiSource, /export const compactSecondaryButtonClassName/);
   assert.match(uiSource, /export const compactDangerButtonClassName/);
-  assert.match(uiSource, /export const compactListButtonClassName/);
   assert.match(uiSource, /focus-visible:ring-2/);
   assert.doesNotMatch(uiSource, /brand-strong/);
   assert.match(signOutSource, /secondaryButtonClassName/);
@@ -53,9 +52,8 @@ test('anchor color inheritance stays in the base layer so link utilities can win
 test('auth pages reuse shared accessible form styling', async () => {
   const loginSource = await read('app/(auth)/login/page.tsx');
   const signupSource = await read('app/(auth)/signup/page.tsx');
-  const setupSource = await read('app/(auth)/setup/page.tsx');
 
-  for (const source of [loginSource, signupSource, setupSource]) {
+  for (const source of [loginSource, signupSource]) {
     assert.doesNotMatch(source, /border-white\/10|bg-white\/5|text-slate-\d+|bg-indigo-|text-indigo-|text-red-400/);
   }
 
@@ -65,10 +63,6 @@ test('auth pages reuse shared accessible form styling', async () => {
 
   assert.match(signupSource, /formFieldClassName/);
   assert.match(signupSource, /primaryButtonClassName/);
-  assert.doesNotMatch(signupSource, /getSegmentedChoiceClassName|Account type|I am a coach/);
-
-  assert.match(setupSource, /primaryButtonClassName/);
-  assert.doesNotMatch(setupSource, /getSegmentedChoiceClassName|Choose your role|Account type/);
 });
 
 test('input-heavy app screens reuse shared form field helpers', async () => {

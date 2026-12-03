@@ -17,7 +17,7 @@ type Params = { params: Promise<{ id: string }> };
 
 async function loadWorkout(id: string) {
   const user = await getCurrentUser();
-  if (!user || user.role !== 'ATHLETE') redirect('/login');
+  if (!user) redirect('/login');
   const workoutId = parsePositiveInteger(id);
   const workout = workoutId === null ? null : await communityService.getWorkout(user.id, workoutId);
   return { user, workout };
