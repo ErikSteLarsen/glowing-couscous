@@ -80,7 +80,7 @@ No production data deletion, seeding, publication or invented privacy claims.
   failure honestly. Do not silently alter this behavior in the Account UI.
 - [ ] Add public privacy/support pages and links from auth and Account only once
   operator name, support contact, actual processors, retention and backup policy
-  are known. Explain local drafts, file parsing, Strava and optional AI processing
+  are known. Explain local drafts, file parsing, and Strava
   truthfully. Do not ship placeholder contacts or unsupported compliance claims.
 - [ ] Add durable signup/login abuse controls before broad signup (before expensive
   password hashing), and define email verification/verified email change as an

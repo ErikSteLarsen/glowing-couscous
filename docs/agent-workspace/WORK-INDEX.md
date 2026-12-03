@@ -43,10 +43,10 @@ means compatibility code, not the extension point for new work.
 
 ## Active work
 
-- [Desktop update reminders and browser sign-in](tasks/2026-11-30-desktop-updates-oauth.md) — release approval and live provider acceptance.
+- [Desktop update reminders and browser sign-in](tasks/2026-11-30-desktop-updates-oauth.md) needs live provider and device acceptance.
 
 - [Indoor ride screen redesign](tasks/2026-11-23-ride-screen-redesign.md) — local Focus candidate awaiting feedback.
-- Ride entertainment (`RIDE-ENT-001`) — deployed with Tempo Ride 0.3.0. A YouTube API key waits for terms, privacy and branding.
+- Ride entertainment (`RIDE-ENT-001`) includes the animated course and YouTube. Live YouTube verification needs an API key, terms, privacy, and branding checks.
 
 - [Trustworthy account controls, recoverable work and truthful Home](tasks/2026-09-30-account-recovery-home.md) — Home, workout/Profile/Live recovery, Account controls and safe deletion implemented; public trust facts, auth hardening and remaining acceptance are open. Downloads and email verification are deferred.
 

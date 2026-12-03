@@ -81,11 +81,9 @@ speed, power and other available measurements can support charts and estimated
 load; unavailable measurements remain unavailable rather than invented.
 
 Users may explicitly match an import to an eligible unfinished planned session
-or save it separately. Preserve the planned blocks and baseline when matching;
-recorded samples do not become actual workout instructions or establish full
-structured compliance. Opt-in running-file interpretation proposes measured
-segments and likely intent without mutating the saved plan. Strava-derived
-records are excluded from model interpretation.
+or save it separately. Matching preserves the planned blocks and baseline.
+Recorded samples support outcome review. Full structured compliance requires
+both a planned baseline and a structured actual outcome.
 
 Older 5 MB summary-upload endpoints remain as compatibility paths with their
 own stricter format, timezone and summary-only persistence contracts. Do not
@@ -137,7 +135,7 @@ claim that all browser checks have passed.
   **Customize** starts a draft that becomes an owned workout when saved.
 - Calendar supports week and month review, rescheduling, and placement of independent workout copies. Place workouts on multiple dates or apply a training plan to the calendar.
 - **Training plans** offers built-in one-week triathlon plans and reusable personal plans. Athletes choose workout alternatives and a Monday-starting week before applying a built-in plan. **Customize** opens a draft with the built-in plan's default workouts. Saving makes an editable personal copy.
-- Personal plans group saved and public workouts into a Monday-to-Sunday schedule. Apply a plan to one week or repeat it through a calendar month. Order multiple workouts on the same day or leave days empty.
+- Personal plans group saved and public workouts into a Monday-to-Sunday schedule. Order multiple workouts on the same day or leave days empty.
 - Saving a training plan captures snapshots of the selected workouts. Later edits or deletions of the source workouts leave those snapshots in place. Saving the plan again captures the current workouts. Scheduled sessions are independent copies. Relative targets resolve against the person's Profile. Absolute targets stay fixed.
 - Public links publish individual workout definitions. An athlete can save a shared workout to their library and a one-entry Monday training plan.
 - Completion stores performed metrics, notes, and the latest actual snapshot in `Activity`.
@@ -156,23 +154,30 @@ claim that all browser checks have passed.
 
 ## Current Capabilities
 
-- Credentials authentication, direct personal signup, compatibility role setup for accounts without a role, and optional Google OAuth.
+- Personal sign-up supports credentials and Google OAuth. Home is the default
+  destination after sign-up.
 - A personal workout library with a visual editor, reusable training plans, and Calendar scheduling.
 - Athlete Home, Calendar, Workouts, Session, Live, Activity, Profile, and Settings surfaces.
 - Personal maximum-heart-rate and race-based pace zones that resolve in workout creation.
 - Planned session adjustments, actual outcome editing, baseline and actual comparison, and completion.
 - Explicit FIT, TCX, and GPX activity-file review and import, including optional matching to an unfinished planned session and recorded metric bars in the imported-activity workspace.
-- Public sanitized workout snapshots with explicit authenticated intake.
+- Sanitized workout links with explicit authenticated intake. In Community,
+  people can publish plans and workouts and save private copies of shared items.
 - Athlete guided workout drafts from sport, length, effort, and interval choices, informed by the athlete's recent completed training. TempoBuilder picks one of its standard patterns, and drafts are reviewed in the normal workout editor before saving.
 
 ## Capabilities and Constraints
 
 - The Block timer (Live) is a local workout clock: one Start, then each timed block runs into the next by itself, with optional soft beeps and spoken cues (both off by default). Blocks without their own target show the zone's Olympiatoppen heart-rate range when a maximum heart rate is set. Blocks without a set time wait for Next block. It does not collect device or sensor telemetry.
+- Indoor rides offer an animated course and optional YouTube playback at desktop
+  widths. Riders bring their own video links. Phones offer the course.
 - Activity recording imports support both user-selected files and a Strava OAuth/webhook review flow. Users choose whether to import a Strava activity and may match it to an unfinished planned session.
 - A saved activity with recorded data can be posted to Strava from its workout page or the ride summary, after an editable preview (title and description). Each activity is posted at most once; the page then shows **Posted to Strava** with a **View on Strava** link. Activities that came from Strava are never posted back. A .tcx download covers manual upload.
 - Messaging, shared business accounts, custom sports, and deep analytics are not implemented.
-- Routine application repeats one weekly pattern over a chosen calendar month. Different patterns for successive weeks, open-ended recurrence, automatic progression and public routine distribution remain outside the current model. Application adds sessions alongside existing calendar content; it does not replace a plan.
-- Public sharing exposes only a sanitized workout definition; it never exposes ownership, relationship, private notes, or actual data.
+- Calendar placement repeats a weekly plan for one to twelve weeks and adds
+  sessions alongside existing entries. Different patterns for successive weeks,
+  open-ended recurrence, and automatic progression are outside the current model.
+- Workout links expose a sanitized workout definition. Community displays the
+  author's first name and last initial with the published workout or plan.
 
 ## Brand Commitments
 
@@ -223,15 +228,3 @@ overwrite another tab's work. Failed saves retain changes, new-workout retries
 reuse their request identity, and stale edits must not silently replace newer
 server content. Public privacy/support remains a release gate until operator
 facts and retention policies are established. Email verification is deferred.
-
-## Imported workout interpretation
-
-People can explicitly request background interpretation for independently supplied
-running files at import or from recorded session review. Show detected efforts and
-recoveries, pooled average interval pace, likely intended structure, estimated
-steady target and cautious training emphasis. Reuse colorful scheduled-workout
-blocks with actual durations and visible intensity basis. Evidence remains
-inspectable, missing measurements remain explicit, and user-confirmed intention
-is separate from recorded performance and saved plans. Strava API imports are
-excluded pending source permission. Initial segmentation is implemented;
-accuracy optimization follows rather than blocking the complete workflow.
