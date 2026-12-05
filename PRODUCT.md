@@ -134,7 +134,7 @@ claim that all browser checks have passed.
   they are scheduled and marked done.
   **Customize** starts a draft that becomes an owned workout when saved.
 - Calendar supports week and month review, rescheduling, and placement of independent workout copies. Place workouts on multiple dates or apply a training plan to the calendar.
-- **Training plans** offers built-in one-week triathlon plans and reusable personal plans. Athletes choose workout alternatives and a Monday-starting week before applying a built-in plan. **Customize** opens a draft with the built-in plan's default workouts. Saving makes an editable personal copy.
+- **Training plans** offers built-in one-week triathlon plans and reusable personal plans. A day can hold several workouts (all are done) and options (pick one). When adding a plan to the Calendar, athletes choose the option for each week: options rotate week by week by default, can be set to one option every week, and any single week can be changed in the review. Personal plans offer the same: **Add option** on a workout turns it into a choice. **Customize** opens a draft with the built-in plan's workouts and options. Saving makes an editable personal copy.
 - Personal plans group saved and public workouts into a Monday-to-Sunday schedule. Order multiple workouts on the same day or leave days empty.
 - Saving a training plan captures snapshots of the selected workouts. Later edits or deletions of the source workouts leave those snapshots in place. Saving the plan again captures the current workouts. Scheduled sessions are independent copies. Relative targets resolve against the person's Profile. Absolute targets stay fixed.
 - Public links publish individual workout definitions. An athlete can save a shared workout to their library and a one-entry Monday training plan.
@@ -174,8 +174,9 @@ claim that all browser checks have passed.
 - A saved activity with recorded data can be posted to Strava from its workout page or the ride summary, after an editable preview (title and description). Each activity is posted at most once; the page then shows **Posted to Strava** with a **View on Strava** link. Activities that came from Strava are never posted back. A .tcx download covers manual upload.
 - Messaging, shared business accounts, custom sports, and deep analytics are not implemented.
 - Calendar placement repeats a weekly plan for one to twelve weeks and adds
-  sessions alongside existing entries. Different patterns for successive weeks,
-  open-ended recurrence, and automatic progression are outside the current model.
+  sessions alongside existing entries. Beyond per-week option choices, different
+  patterns for successive weeks, open-ended recurrence, and automatic
+  progression are outside the current model.
 - Workout links expose a sanitized workout definition. Community displays the
   author's first name and last initial with the published workout or plan.
 

@@ -80,7 +80,7 @@ export function BuiltInTrainingPlans({ plans, openSlug, onCustomize, busy }: {
                               <div key={slot.id}>
                                 <p>
                                   {slot.label}{sameDuration ? <span className="data text-[var(--text-muted)]"> &nbsp;/&nbsp; {formatDurationExact(first.durationSec)}</span> : null}
-                                  <span className="text-[13px] text-[var(--text-muted)]">, choose one (first is the default)</span>
+                                  <span className="text-[13px] text-[var(--text-muted)]">, pick one each week (rotates by default)</span>
                                 </p>
                                 <ul className="mt-1 space-y-0.5 text-[13px] text-[var(--text-muted)]">
                                   {slot.options.map((option) => (
