@@ -398,7 +398,8 @@ test('training plan editor picks workouts with the Calendar workout browser', as
   assert.match(templatesPage, /loadAddableWorkouts\(user\.id\)/);
   assert.match(templatesClient, /<PlanWorkoutDialog/);
   assert.match(templatesClient, /setPicker\(\{ kind: 'add', weekdays: \[weekday\] \}\)/);
-  assert.match(templatesClient, /setPicker\(\{ kind: 'replace', weekday, currentKey: entry\.workoutValue, entryKey: entry\.key \}\)/);
+  assert.match(templatesClient, /setPicker\(\{ kind: 'replace', weekday, currentKey: option\.workoutValue, entryKey: option\.key \}\)/);
+  assert.match(templatesClient, /setPicker\(\{ kind: 'alternative', weekday, itemKey: item\.key/);
   assert.doesNotMatch(templatesClient, /<optgroup|Days for this workout/);
   for (const source of [planDialog, addWorkoutDialog]) assert.match(source, /<WorkoutBrowser/);
   assert.match(planDialog, /Which days of the week\?/);

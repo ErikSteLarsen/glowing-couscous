@@ -164,6 +164,17 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
 
 - Built-in triathlon weeks (Essentials, Build, High Volume) with selectable
   alternatives; owned plans compose saved and public workouts.
+- Weekly plan options (2026-12-05, branch `t3/plan-workout-options`). A day
+  in a personal plan can hold options (`choiceGroup` in `routineJson`; no
+  migration) next to fixed workouts. Add training plan picks an option per week
+  for built-in and personal plans: rotation by default, one option every week
+  per slot, and per-week dropdowns in the review. Local Chromium at 1440 and
+  390 px checked the builder, saving, both dialog steps, and that four weeks
+  placed 5×8, VO2 (a hand-changed week), VO2, then 5×8 on Tuesdays.
+  On top of current `main`, `pnpm test:db` passed (712), and typecheck, lint,
+  the dead-code check and the build passed (migrations ran on a disposable
+  database). Community previews show options as "A or B". Production checks
+  remain open.
 - Community (2026-12-01): plans and saved workouts can be made public; a public
   plan shares its workouts after a listing dialog. Visibility changes take a
   per-owner advisory lock. Save a copy is idempotent per request key

@@ -32,16 +32,17 @@ export function createTemplateService({ db = prisma }: { db?: typeof prisma } = 
         });
         const entries: RoutineEntry[] = [];
         for (const selection of selections) {
+          const choice = selection.choiceGroup === undefined ? {} : { choiceGroup: selection.choiceGroup };
           if (selection.catalogWorkoutSlug !== undefined) {
             const workout = findCatalogWorkout(workoutCatalog, selection.catalogWorkoutSlug);
             if (!workout) return { error: 'One of these public workouts is unavailable. Choose another workout.' };
-            entries.push({ weekday: selection.weekday, catalogWorkoutSlug: workout.slug, ...catalogWorkoutToSourceEntry(workout) });
+            entries.push({ weekday: selection.weekday, ...choice, catalogWorkoutSlug: workout.slug, ...catalogWorkoutToSourceEntry(workout) });
             continue;
           }
           const workout = workouts.find(item => item.id === selection.workoutId);
           if (!workout || !workout.blocks.length) return { error: 'One of these workouts was deleted. Choose another from My workouts.' };
           entries.push({
-            weekday: selection.weekday, workoutId: workout.id,
+            weekday: selection.weekday, ...choice, workoutId: workout.id,
             ...(workout.catalogWorkoutSlug ? { sourceCatalogWorkoutSlug: workout.catalogWorkoutSlug } : {}),
             title: workout.title, sport: workout.sport, summary: workout.summary,
             sportMetricsJson: workout.sportMetricsJson,

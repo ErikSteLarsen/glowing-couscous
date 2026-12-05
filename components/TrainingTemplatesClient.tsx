@@ -3,9 +3,9 @@
 import { AlertDialog } from '@ui-sdk/react/alert-dialog';
 import { ConfirmationDialogContent } from '@/components/tempobuilder/ConfirmationDialogContent';
 import { SearchField } from '@/components/tempobuilder/SearchField';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { ArrowDown, ArrowUp, Copy, Globe, Lock, Plus, Repeat2, Trash2 } from 'lucide-react';
+import { ArrowDown, ArrowUp, Copy, Globe, Lock, Plus, Repeat2, Shuffle, Trash2 } from 'lucide-react';
 import { Menu, MenuContent, MenuItem, MenuSeparator, OverflowMenuTrigger } from '@/components/tempobuilder/Menu';
 import { Badge, sectionHeadingClassName, ActionLink, buttonFocusClassName, Surface, EmptyState, primaryButtonClassName, secondaryButtonClassName, compactSecondaryButtonClassName, compactDangerButtonClassName, formFieldClassName, formLabelClassName, ghostButtonClassName, dangerTextClassName, successTextClassName, formTextareaClassName } from '@/components/ui';
 import { PlanWorkoutDialog, type PlanWorkoutRequest } from '@/components/PlanWorkoutDialog';
@@ -16,15 +16,17 @@ import { PlanVisibilityDialogContent, type SharedPlanWorkout } from '@/component
 import { SwitchTabs } from '@/components/tempobuilder/SwitchTabs';
 import { resolvePlanTab, trainingPlansHref, type PlanTab } from '@/lib/training-plan-tabs';
 import { createCopyRequestKeys } from '@/lib/community-copy-keys';
-import { selectPlanWorkouts, type BuiltInPlanPreview } from '@/lib/plan-catalog/selection';
-import { ROUTINE_DAYS, type RoutineSelection } from '@/lib/template-routine';
+import type { BuiltInPlanPreview } from '@/lib/plan-catalog/selection';
+import { ROUTINE_DAYS, routineSlots, type RoutineSelection } from '@/lib/template-routine';
 import { getCalendarPlacementHref } from '@/lib/calendar-navigation';
 import { formatDuration } from '@/lib/format-duration';
 import type { AddableWorkout } from '@/lib/placement-options';
 
 type PlanEntry = RoutineSelection & { title: string; sport: string };
 type Template = { id: number; name: string; summary: string | null; isPublic: boolean; entries: PlanEntry[] | null };
-type Selection = { key: number; weekday: number; workoutValue: string; sport: string; title: string };
+type Selection = { key: number; workoutValue: string; sport: string; title: string };
+/** One workout on a day, or several options the athlete picks one of each week. */
+type Item = { key: number; weekday: number; options: Selection[] };
 type Confirmation =
   | { kind: 'discard' }
   | { kind: 'delete'; template: Template }
@@ -36,7 +38,7 @@ const tabLabels = {
   mine: { title: 'My plans', hint: 'Plans you built or customized. Make one public to share it, with its workouts, in Community.' },
   community: { title: 'Community', hint: 'Plans other athletes share. Save a copy to add it to your Calendar or change it.' },
 } satisfies Record<PlanTab, { title: string; hint: string }>;
-type Draft = { id?: number; catalogPlanSlug?: string; name: string; summary: string; entries: Selection[] };
+type Draft = { id?: number; catalogPlanSlug?: string; name: string; summary: string; items: Item[] };
 
 /** A plan holds at most this many workouts a week (the template contract). */
 const MAX_PLAN_ENTRIES = 70;
@@ -106,14 +108,19 @@ export function TrainingTemplatesClient({ templates, workouts, builtInPlans, ope
     setConfirmationOpen(true);
   }
 
-  function openDraft(nextDraft: Omit<Draft, 'entries'>, entries: PlanEntry[]) {
-    const opened: Draft = {
-      ...nextDraft,
-      entries: entries.map(({ weekday, title, sport, workoutId, catalogWorkoutSlug }) => ({
-        key: nextKey.current++, weekday, title, sport,
-        workoutValue: workoutId === undefined ? `catalog:${catalogWorkoutSlug}` : `workout:${workoutId}`,
-      })),
-    };
+  function openDraft(nextDraft: Omit<Draft, 'items'>, entries: PlanEntry[]) {
+    const items: Item[] = [];
+    const choices = new Map<string, Item>();
+    for (const { weekday, choiceGroup, title, sport, workoutId, catalogWorkoutSlug } of entries) {
+      const option = { key: nextKey.current++, title, sport, workoutValue: workoutId === undefined ? `catalog:${catalogWorkoutSlug}` : `workout:${workoutId}` };
+      const choiceKey = choiceGroup === undefined ? null : `${weekday}:${choiceGroup}`;
+      const choice = choiceKey ? choices.get(choiceKey) : undefined;
+      if (choice) { choice.options.push(option); continue; }
+      const item = { key: nextKey.current++, weekday, options: [option] };
+      items.push(item);
+      if (choiceKey) choices.set(choiceKey, item);
+    }
+    const opened: Draft = { ...nextDraft, items };
     setDraft(opened);
     setOpenedDraft(opened);
     setNotice(null);
@@ -126,12 +133,14 @@ export function TrainingTemplatesClient({ templates, workouts, builtInPlans, ope
     openDraft({ id: template?.id, name: template?.name ?? '', summary: template?.summary ?? '' }, template?.entries ?? []);
   }
 
+  /** Alternatives stay choices; a slot suggesting rest (optional recovery) is left out. */
   function customize(plan: BuiltInPlanPreview) {
     openDraft(
       { name: `${plan.name} (my version)`, summary: '', catalogPlanSlug: plan.slug },
-      selectPlanWorkouts(plan.slots, {}).map(({ weekday, option }) => ({
-        weekday, title: option.title, sport: option.sport, catalogWorkoutSlug: option.id,
-      })),
+      plan.slots.flatMap((slot, index) => slot.options[0].durationSec ? slot.options.map(option => ({
+        weekday: slot.weekday, title: option.title, sport: option.sport, catalogWorkoutSlug: option.id,
+        ...(slot.options.length > 1 ? { choiceGroup: index } : {}),
+      })) : []),
     );
   }
 
@@ -159,15 +168,29 @@ export function TrainingTemplatesClient({ templates, workouts, builtInPlans, ope
 
   function move(key: number, direction: number) {
     if (!draft) return;
-    const entry = draft.entries.find(item => item.key === key)!;
-    const siblings = draft.entries.filter(item => item.weekday === entry.weekday);
-    const neighbor = siblings[siblings.indexOf(entry) + direction];
+    const item = draft.items.find(entry => entry.key === key)!;
+    const siblings = draft.items.filter(entry => entry.weekday === item.weekday);
+    const neighbor = siblings[siblings.indexOf(item) + direction];
     if (!neighbor) return;
-    const entries = [...draft.entries];
-    const from = entries.indexOf(entry), to = entries.indexOf(neighbor);
-    [entries[from], entries[to]] = [entries[to], entries[from]];
-    setDraft({ ...draft, entries });
+    const items = [...draft.items];
+    const from = items.indexOf(item), to = items.indexOf(neighbor);
+    [items[from], items[to]] = [items[to], items[from]];
+    setDraft({ ...draft, items });
   }
+
+  /** Removing the last option removes the item; one option left makes it a plain workout again. */
+  function remove(itemKey: number, optionKey: number) {
+    if (!draft) return;
+    setDraft({ ...draft, items: draft.items.flatMap(item => {
+      if (item.key !== itemKey) return [item];
+      const options = item.options.filter(option => option.key !== optionKey);
+      return options.length ? [{ ...item, options }] : [];
+    }) });
+  }
+
+  const entryCount = draft?.items.reduce((sum, item) => sum + item.options.length, 0) ?? 0;
+  const choiceCount = draft?.items.filter(item => item.options.length > 1).length ?? 0;
+
 
   const editedPublic = draft?.id !== undefined && templates.some(template => template.id === draft?.id && template.isPublic);
 
@@ -186,9 +209,13 @@ export function TrainingTemplatesClient({ templates, workouts, builtInPlans, ope
         summary: draft.summary,
         catalogPlanSlug: draft.catalogPlanSlug,
         shareWorkoutIds,
-        entries: draft.entries.map(({ weekday, workoutValue }) => workoutValue.startsWith('workout:')
-          ? { weekday, workoutId: Number(workoutValue.slice('workout:'.length)) }
-          : { weekday, catalogWorkoutSlug: workoutValue.slice('catalog:'.length) }),
+        entries: draft.items.flatMap(({ weekday, options }, index) => options.map(({ workoutValue }) => ({
+          weekday,
+          ...(options.length > 1 ? { choiceGroup: index } : {}),
+          ...(workoutValue.startsWith('workout:')
+            ? { workoutId: Number(workoutValue.slice('workout:'.length)) }
+            : { catalogWorkoutSlug: workoutValue.slice('catalog:'.length) }),
+        }))),
       },
     );
   }
@@ -255,37 +282,61 @@ export function TrainingTemplatesClient({ templates, workouts, builtInPlans, ope
           <div className="flex flex-wrap items-end justify-between gap-3">
             <div className="space-y-1">
               <h3 className="font-semibold">Your weekly plan</h3>
-              <p role="status" aria-live="polite" className="text-sm text-[var(--text-secondary)]">{draft.entries.length} {draft.entries.length === 1 ? 'workout' : 'workouts'} a week. Days without workouts stay empty on your Calendar.</p>
+              <p role="status" aria-live="polite" className="text-sm text-[var(--text-secondary)]">{draft.items.length} {draft.items.length === 1 ? 'workout' : 'workouts'} a week{choiceCount ? `, ${choiceCount} with options` : ''}. Days without workouts stay empty on your Calendar.</p>
             </div>
-            <button type="button" disabled={draft.entries.length >= MAX_PLAN_ENTRIES} className={`${secondaryButtonClassName} max-md:min-h-11`} onClick={() => setPicker({ kind: 'add', weekdays: [] })}><Plus aria-hidden="true" size={16} />Add a workout</button>
+            <button type="button" disabled={entryCount >= MAX_PLAN_ENTRIES} className={`${secondaryButtonClassName} max-md:min-h-11`} onClick={() => setPicker({ kind: 'add', weekdays: [] })}><Plus aria-hidden="true" size={16} />Add a workout</button>
           </div>
+          <dl className="grid gap-2 rounded-lg bg-[var(--raised)] px-3 py-2.5 text-[13px] leading-5 text-[var(--text-secondary)] sm:grid-cols-2 sm:gap-4">
+            <div className="flex gap-2"><Plus aria-hidden="true" size={14} className="mt-0.5 shrink-0" /><div><dt className="inline font-medium text-[var(--text)]">Add workout: </dt><dd className="inline">every workout on a day is done that day.</dd></div></div>
+            <div className="flex gap-2"><Shuffle aria-hidden="true" size={14} className="mt-0.5 shrink-0 text-[var(--brand)]" /><div><dt className="inline font-medium text-[var(--text)]">Add option: </dt><dd className="inline">offer a choice instead. You pick one option each week when adding the plan to your Calendar.</dd></div></div>
+          </dl>
           <div className="divide-y divide-[var(--border)] border-y border-[var(--border)]">{ROUTINE_DAYS.map((day, weekday) => {
-            const entries = draft.entries.filter(entry => entry.weekday === weekday);
+            const items = draft.items.filter(item => item.weekday === weekday);
             return <section key={day} aria-label={day} className="grid gap-2 py-3 md:grid-cols-[120px_minmax(0,1fr)] md:gap-3">
               <h4 className="text-sm font-semibold md:pt-2">{day}</h4>
               <div className="min-w-0 space-y-2">
-                {entries.map((entry, index) => {
-                  const workout = byKey.get(entry.workoutValue);
-                  return <div key={entry.key} className="flex flex-wrap items-center gap-2 rounded-lg border border-[var(--border)] px-3 py-2">
-                    <div className="min-w-0 flex-1 basis-48">
-                      <p className="truncate text-sm font-medium text-[var(--text)]">{entry.title}{workout ? null : <span className="font-normal text-[var(--status-warning)]"> (unavailable, change it)</span>}</p>
-                      <p className="mt-0.5 flex items-center gap-2 text-[12px] text-[var(--text-muted)]">
-                        <SportBadge sport={entry.sport} />
-                        {workout ? <span className="data">{formatDuration(workout.durationSec)}{workout.tss === null ? '' : ` · ${workout.tss} TSS`}</span> : null}
-                        {workout?.focus ? <span className="truncate">{workout.focus}</span> : null}
-                      </p>
+                {items.map((item, index) => {
+                  const choice = item.options.length > 1;
+                  const label = `${day} workout ${index + 1}`;
+                  const moveButtons = items.length > 1 ? <><button type="button" aria-label={`Move ${label} earlier`} disabled={index === 0} className={`${compactSecondaryButtonClassName} max-md:min-h-11 max-md:min-w-11`} onClick={() => move(item.key, -1)}><ArrowUp size={16} /></button><button type="button" aria-label={`Move ${label} later`} disabled={index === items.length - 1} className={`${compactSecondaryButtonClassName} max-md:min-h-11 max-md:min-w-11`} onClick={() => move(item.key, 1)}><ArrowDown size={16} /></button></> : null;
+                  const addOption = (text: ReactNode, className: string) => <button type="button" disabled={entryCount >= MAX_PLAN_ENTRIES} aria-label={`Add an option to ${label}`} className={className} onClick={() => setPicker({ kind: 'alternative', weekday, itemKey: item.key, currentKey: item.options[0].workoutValue, current: item.options.map(option => option.title) })}><Shuffle aria-hidden="true" size={14} />{text}</button>;
+                  const optionRow = (option: Selection, optionIndex: number) => {
+                    const workout = byKey.get(option.workoutValue);
+                    const name = choice ? `${label}, option ${optionIndex + 1}: ${option.title}` : `${label}: ${option.title}`;
+                    return <div key={option.key} className={`flex flex-wrap items-center gap-2 ${choice ? 'px-3 py-2' : ''}`}>
+                      <div className="min-w-0 flex-1 basis-48">
+                        <p className="truncate text-sm font-medium text-[var(--text)]">{option.title}{workout ? null : <span className="font-normal text-[var(--status-warning)]"> (unavailable, change it)</span>}</p>
+                        <p className="mt-0.5 flex items-center gap-2 text-[12px] text-[var(--text-muted)]">
+                          <SportBadge sport={option.sport} />
+                          {workout ? <span className="data">{formatDuration(workout.durationSec)}{workout.tss === null ? '' : ` · ${workout.tss} TSS`}</span> : null}
+                          {workout?.focus ? <span className="truncate">{workout.focus}</span> : null}
+                        </p>
+                      </div>
+                      <div className="flex gap-1">
+                        <button type="button" aria-label={`Change ${name}`} className={`${compactSecondaryButtonClassName} max-md:min-h-11`} onClick={() => setPicker({ kind: 'replace', weekday, currentKey: option.workoutValue, entryKey: option.key })}><Repeat2 aria-hidden="true" size={16} /><span className="max-sm:sr-only">Change</span></button>
+                        {choice ? null : addOption(<span className="max-sm:sr-only">Add option</span>, `${compactSecondaryButtonClassName} max-md:min-h-11 max-md:min-w-11`)}
+                        {choice ? null : moveButtons}
+                        <button type="button" aria-label={`Remove ${name}`} className={`${compactDangerButtonClassName} max-md:min-h-11 max-md:min-w-11`} onClick={() => remove(item.key, option.key)}><Trash2 size={16} /></button>
+                      </div>
+                    </div>;
+                  };
+                  if (!choice) return <div key={item.key} className="rounded-lg border border-[var(--border)] px-3 py-2">{optionRow(item.options[0], 0)}</div>;
+                  return <div key={item.key} role="group" aria-label={`${label}: pick one of ${item.options.length} options each week`} className="overflow-hidden rounded-lg border border-[var(--field-selected-border)]">
+                    <div className="flex flex-wrap items-center justify-between gap-2 bg-[var(--brand-tint)] px-3 py-1.5">
+                      <p className="flex items-center gap-1.5 text-[13px] font-medium text-[var(--text)]"><Shuffle aria-hidden="true" size={14} className="text-[var(--brand)]" />Pick 1 of {item.options.length} each week</p>
+                      {moveButtons ? <div className="flex gap-1">{moveButtons}</div> : null}
                     </div>
-                    <div className="flex gap-1">
-                      <button type="button" aria-label={`Change ${day} workout ${index + 1}: ${entry.title}`} className={`${compactSecondaryButtonClassName} max-md:min-h-11`} onClick={() => setPicker({ kind: 'replace', weekday, currentKey: entry.workoutValue, entryKey: entry.key })}><Repeat2 aria-hidden="true" size={16} /><span className="max-sm:sr-only">Change</span></button>
-                      {entries.length > 1 && <><button type="button" aria-label={`Move ${day} workout ${index + 1} earlier`} disabled={index === 0} className={`${compactSecondaryButtonClassName} max-md:min-h-11 max-md:min-w-11`} onClick={() => move(entry.key, -1)}><ArrowUp size={16} /></button><button type="button" aria-label={`Move ${day} workout ${index + 1} later`} disabled={index === entries.length - 1} className={`${compactSecondaryButtonClassName} max-md:min-h-11 max-md:min-w-11`} onClick={() => move(entry.key, 1)}><ArrowDown size={16} /></button></>}
-                      <button type="button" aria-label={`Remove ${day} workout ${index + 1}`} className={`${compactDangerButtonClassName} max-md:min-h-11 max-md:min-w-11`} onClick={() => setDraft({ ...draft, entries: draft.entries.filter(item => item.key !== entry.key) })}><Trash2 size={16} /></button>
-                    </div>
+                    {item.options.map((option, optionIndex) => <div key={option.key}>
+                      {optionIndex ? <div aria-hidden="true" className="flex items-center gap-2 px-3 text-[11px] font-medium uppercase tracking-wide text-[var(--text-muted)]"><span className="h-px flex-1 bg-[var(--border)]" />or<span className="h-px flex-1 bg-[var(--border)]" /></div> : null}
+                      {optionRow(option, optionIndex)}
+                    </div>)}
+                    <div className="border-t border-[var(--border)] px-1 py-1">{addOption('Add another option', `${ghostButtonClassName('compact')} max-md:min-h-11`)}</div>
                   </div>;
                 })}
                 <div className="flex flex-wrap items-center gap-x-3">
-                  {entries.length ? null : <p className="text-sm text-[var(--text-muted)]">No workout</p>}
-                  <button type="button" disabled={draft.entries.length >= MAX_PLAN_ENTRIES} aria-label={`Add a workout on ${day}`} className={`${ghostButtonClassName('compact')} ${entries.length ? '-ml-2' : ''} max-md:min-h-11`} onClick={() => setPicker({ kind: 'add', weekdays: [weekday] })}>
-                    <Plus aria-hidden="true" size={14} strokeWidth={1.8} />{entries.length ? 'Add another' : 'Add workout'}
+                  {items.length ? null : <p className="text-sm text-[var(--text-muted)]">No workout</p>}
+                  <button type="button" disabled={entryCount >= MAX_PLAN_ENTRIES} aria-label={`Add a workout on ${day}`} className={`${ghostButtonClassName('compact')} ${items.length ? '-ml-2' : ''} max-md:min-h-11`} onClick={() => setPicker({ kind: 'add', weekdays: [weekday] })}>
+                    <Plus aria-hidden="true" size={14} strokeWidth={1.8} />{items.length ? 'Add another workout' : 'Add workout'}
                   </button>
                 </div>
               </div>
@@ -295,25 +346,26 @@ export function TrainingTemplatesClient({ templates, workouts, builtInPlans, ope
         <p className="text-sm leading-6 text-[var(--text-secondary)]">Saving copies these workouts as they are now. Targets based on your Profile (pace, power, heart rate) update with it; fixed targets stay fixed. Editing a workout later doesn’t change this training plan or workouts already on your Calendar.</p>
         {notice && <p role={notice.error ? 'alert' : 'status'} className={notice.error ? dangerTextClassName : successTextClassName}>{notice.text}</p>}
         {editedPublic ? <p className="text-sm leading-6 text-[var(--text-secondary)]">This plan is public. Saving shares your changes, and any workouts you added, in Community.</p> : null}
-        <button type="button" disabled={!draft.name.trim() || !draft.entries.length || draft.entries.some(entry => !byKey.has(entry.workoutValue))} className={`${primaryButtonClassName} max-md:min-h-11`} onClick={(event) => {
-          const newlyShared = editedPublic ? sharedWorkouts(draft.entries).filter(workout => workout.status === 'becomes-public') : [];
+        <button type="button" disabled={!draft.name.trim() || !draft.items.length || draft.items.some(item => item.options.some(option => !byKey.has(option.workoutValue)))} className={`${primaryButtonClassName} max-md:min-h-11`} onClick={(event) => {
+          const newlyShared = editedPublic ? sharedWorkouts(draft.items.flatMap(item => item.options)).filter(workout => workout.status === 'becomes-public') : [];
           if (newlyShared.length) confirm({ kind: 'save-shared', workouts: newlyShared }, event.currentTarget);
           else void saveDraft();
         }}>{busy ? 'Saving…' : 'Save training plan'}</button>
       </fieldset>
     </Surface> : tab === 'mine' ? <div role="tabpanel" id="plans-panel-mine" aria-labelledby="plans-tab-mine" className="space-y-6"><div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">{templates.length ? <SearchField label="Search training plans" labelClassName="flex-1 sm:max-w-md" value={filter} onChange={(event) => setFilter(event.target.value)} placeholder="Search training plans" /> : null}<button type="button" disabled={busy} className={`${primaryButtonClassName} max-md:min-h-11`} ref={newTemplateButton} onClick={() => edit()}>New training plan</button></div>
     {visible.length ? <div className="space-y-4">{visible.map(template => {
-      const filledDays = template.entries ? ROUTINE_DAYS.flatMap((day, weekday) => {
-        const titles = template.entries?.filter(entry => entry.weekday === weekday).map(entry => entry.title) ?? [];
+      const slots = template.entries ? routineSlots(template.entries) : [];
+      const filledDays = ROUTINE_DAYS.flatMap((day, weekday) => {
+        const titles = slots.filter(slot => slot.weekday === weekday).map(slot => slot.entries.map(({ entry }) => entry.title).join(' or '));
         return titles.length ? [{ day, titles }] : [];
-      }) : [];
+      });
       return <Surface key={template.id} className="space-y-4">
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0 space-y-1">
             <h2 className={`break-words ${sectionHeadingClassName}`}><button type="button" disabled={busy} aria-label={`Edit ${template.name}`} className={`rounded-sm text-left underline-offset-4 max-md:min-h-11 control-hover:text-[var(--brand)] control-hover:underline disabled:opacity-60 ${buttonFocusClassName}`} onClick={() => edit(template)}>{template.name}</button></h2>
             {template.isPublic ? <Badge tone="brand">Public</Badge> : null}
             {template.summary && <p className="text-sm leading-6 text-[var(--text-secondary)] break-words">{template.summary}</p>}
-            <p className="text-sm text-[var(--text-muted)]">{template.entries ? `${template.entries.length} ${template.entries.length === 1 ? 'workout' : 'workouts'} a week` : 'This training plan can’t be read. Edit it and save again.'}</p>
+            <p className="text-sm text-[var(--text-muted)]">{template.entries ? `${slots.length} ${slots.length === 1 ? 'workout' : 'workouts'} a week${slots.some(slot => slot.entries.length > 1) ? ', some with options' : ''}` : 'This training plan can’t be read. Edit it and save again.'}</p>
           </div>
           <Menu>
             <OverflowMenuTrigger id={`template-menu-${template.id}`} disabled={busy} aria-label={`More actions for ${template.name}`} />
@@ -355,16 +407,20 @@ export function TrainingTemplatesClient({ templates, workouts, builtInPlans, ope
       key={JSON.stringify(picker)}
       workouts={workouts}
       request={picker}
-      room={MAX_PLAN_ENTRIES - draft.entries.length}
+      room={MAX_PLAN_ENTRIES - entryCount}
       onClose={() => setPicker(null)}
       onAdd={(workout, weekdays) => {
-        const added = weekdays.map(weekday => ({ key: nextKey.current++, weekday, workoutValue: workout.key, sport: workout.sport, title: workout.title }));
-        setDraft({ ...draft, entries: [...draft.entries, ...added] });
+        const added = weekdays.map(weekday => ({ key: nextKey.current++, weekday, options: [{ key: nextKey.current++, workoutValue: workout.key, sport: workout.sport, title: workout.title }] }));
+        setDraft({ ...draft, items: [...draft.items, ...added] });
         setPicker(null);
       }}
-      onReplace={(workout) => {
-        if (picker.kind !== 'replace') return;
-        setDraft({ ...draft, entries: draft.entries.map(item => item.key === picker.entryKey ? { ...item, workoutValue: workout.key, sport: workout.sport, title: workout.title } : item) });
+      onPick={(workout) => {
+        const picked = { workoutValue: workout.key, sport: workout.sport, title: workout.title };
+        if (picker.kind === 'replace') {
+          setDraft({ ...draft, items: draft.items.map(item => ({ ...item, options: item.options.map(option => option.key === picker.entryKey ? { ...option, ...picked } : option) })) });
+        } else if (picker.kind === 'alternative') {
+          setDraft({ ...draft, items: draft.items.map(item => item.key === picker.itemKey ? { ...item, options: [...item.options, { key: nextKey.current++, ...picked }] } : item) });
+        }
         setPicker(null);
       }}
     /> : null}
