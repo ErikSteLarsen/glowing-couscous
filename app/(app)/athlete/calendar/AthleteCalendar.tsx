@@ -71,6 +71,7 @@ import { formatTss } from '@/lib/session-load';
 import { formatDistance } from '@/lib/format-distance';
 import { getSportLabel } from '@/lib/sport';
 import { complianceLabels, fromDayKey, type ComplianceState, type WeekSummary } from '@/lib/training-load';
+import { CalendarWorkoutPreview } from './CalendarWorkoutPreview';
 
 export type CalendarSession = {
   id: number;
@@ -186,6 +187,7 @@ export function AthleteCalendar({
     return moved ? { tone: 'status', text: `Moved ${moved.session.title} to ${formatDay(moved.day)}.` } : null;
   });
   const [activeId, setActiveId] = useState<number | null>(null);
+  const [preview, setPreview] = useState<{ session: CalendarSession; day: CalendarDay; trigger: HTMLButtonElement } | null>(null);
   const [selectedDay, setSelectedDay] = useState<string | null>(() =>
     weeks.some((week) => week.days.some((entry) => entry.isoDate === day && entry.isCurrentMonth)) ? day : null,
   );
@@ -203,7 +205,7 @@ export function AthleteCalendar({
     useSensor(MouseSensor, { activationConstraint: { distance: 6 } }),
     useSensor(TouchSensor, { activationConstraint: { delay: 250, tolerance: 6 } }),
     useSensor(KeyboardSensor, {
-      // Enter still opens the session; Space picks it up.
+      // Enter previews the workout; Space picks it up.
       keyboardCodes: { start: ['Space'], cancel: ['Escape'], end: ['Space', 'Enter'] },
       coordinateGetter: dayKeyboardCoordinates,
     }),
@@ -238,7 +240,7 @@ export function AthleteCalendar({
   useEffect(() => {
     if (!shortcutsEnabled) return;
     function onKeyDown(event: KeyboardEvent) {
-      if (dragging.current) return;
+      if (dragging.current || preview) return;
       const target = event.target instanceof HTMLElement ? event.target : null;
       const shortcut = getCalendarShortcut({
         key: event.key,
@@ -257,7 +259,7 @@ export function AthleteCalendar({
     }
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [router, view, day, focusDay, today, shortcutsEnabled]);
+  }, [router, view, day, focusDay, today, shortcutsEnabled, preview]);
 
   async function moveSession(sessionId: number, toDay: string) {
     const session = sessionsById.get(sessionId);
@@ -364,7 +366,8 @@ export function AthleteCalendar({
   // Back from the workout returns to this view; in Month it reopens the day.
   const sessionHref = (sessionId: number, entry: CalendarDay) =>
     withBackOrigin(`/athlete/session/${sessionId}`, 'calendar', formatCalendarPlace({ view, day: view === 'month' && !entry.isCurrentMonth ? day : entry.isoDate }));
-  const shared = { pendingIds: busyIds, onMove: moveSession, onMoved: handleMoved, onSessionDeleted: handleSessionDeleted, addHref, sessionHref, today };
+  const onPreview: MoveProps['onPreview'] = (session, entry, trigger) => setPreview({ session, day: entry, trigger });
+  const shared = { pendingIds: busyIds, onMove: moveSession, onMoved: handleMoved, onSessionDeleted: handleSessionDeleted, addHref, onPreview, today };
 
   return (
     <div className="flex flex-col gap-6">
@@ -419,7 +422,7 @@ export function AthleteCalendar({
         accessibility={{
           announcements,
           screenReaderInstructions: {
-            draggable: 'To move a workout, press space, use the arrow keys to choose a day, and press space again to drop it. Press escape to cancel. Press enter to open it.',
+            draggable: 'To move a workout, press space, use the arrow keys to choose a day, and press space again to drop it. Press escape to cancel. Press enter to preview it.',
           },
         }}
         onDragStart={handleDragStart}
@@ -432,7 +435,7 @@ export function AthleteCalendar({
         {view === 'week' ? (
           <WeekBoard week={weeks[0]} showTotals={showTotals} {...shared} />
         ) : (
-          <MonthBoard weeks={weeks} showTotals={showTotals} selectedDay={selectedDay} onSelectDay={setSelectedDay} pendingIds={busyIds} sessionHref={sessionHref} />
+          <MonthBoard weeks={weeks} showTotals={showTotals} selectedDay={selectedDay} onSelectDay={setSelectedDay} pendingIds={busyIds} onPreview={onPreview} />
         )}
         <DragOverlay dropAnimation={null}>
           {activeSession ? (
@@ -443,6 +446,16 @@ export function AthleteCalendar({
         </DragOverlay>
         {view === 'month' && selected ? <DayDetail day={selected} onClose={() => setSelectedDay(null)} {...shared} /> : null}
       </DndContext>
+      {preview && shortcutsEnabled ? (
+        <CalendarWorkoutPreview
+          key={preview.session.id}
+          session={preview.session}
+          day={preview.day.isoDate}
+          href={sessionHref(preview.session.id, preview.day)}
+          trigger={preview.trigger}
+          onClose={() => setPreview(null)}
+        />
+      ) : null}
     </div>
   );
 }
@@ -453,7 +466,7 @@ type MoveProps = {
   onMoved: (session: CalendarSession, toDay: string) => void;
   onSessionDeleted: (title: string, undoToken: string | null) => void;
   addHref: (day: string) => string;
-  sessionHref: (sessionId: number, day: CalendarDay) => string;
+  onPreview: (session: CalendarSession, day: CalendarDay, trigger: HTMLButtonElement) => void;
   today: string;
 };
 
@@ -612,7 +625,7 @@ function useSessionDrag(session: CalendarSession, pending: boolean, draggable = 
     data: { sessionId: session.id },
     disabled: !enabled || pending,
   });
-  // The session stays a link: keep its role and only borrow the drag description.
+  // Keep the preview button’s semantics and borrow only the drag description.
   const dragProps = enabled
     ? { ...listeners, 'aria-describedby': attributes['aria-describedby'] }
     : {};
@@ -629,7 +642,7 @@ function SessionCard({
   pending,
   onMoved,
   onSessionDeleted,
-  sessionHref,
+  onPreview,
   today,
   draggable = true,
 }: {
@@ -637,7 +650,7 @@ function SessionCard({
   day: CalendarDay;
   pending: boolean;
   draggable?: boolean;
-} & Pick<MoveProps, 'onMoved' | 'onSessionDeleted' | 'sessionHref' | 'today'>) {
+} & Pick<MoveProps, 'onMoved' | 'onSessionDeleted' | 'onPreview' | 'today'>) {
   const { setNodeRef, setActivatorNodeRef, dragProps, isDragging } = useSessionDrag(session, pending, draggable);
   const [moving, setMoving] = useState(false);
   const [removing, setRemoving] = useState(false);
@@ -645,11 +658,13 @@ function SessionCard({
 
   return (
     <div ref={setNodeRef} className={`relative min-w-0 ${isDragging ? 'opacity-40' : ''}`}>
-      <Link
+      <button
+        type="button"
         ref={setActivatorNodeRef}
-        href={sessionHref(session.id, day)}
-        aria-label={`Open ${sessionLabel(session, day.isoDate)}`}
-        className={`block space-y-2 rounded-lg border border-[var(--border)] bg-[var(--surface)] py-2.5 pl-3.5 pr-3 transition-colors hover:border-[var(--border-strong)] ${
+        onClick={(event) => onPreview(session, day, event.currentTarget)}
+        aria-haspopup="dialog"
+        aria-label={`Preview ${sessionLabel(session, day.isoDate)}`}
+        className={`block w-full space-y-2 text-left rounded-lg border border-[var(--border)] bg-[var(--surface)] py-2.5 pl-3.5 pr-3 transition-colors hover:border-[var(--border-strong)] ${
           draggable && session.canReschedule ? 'active:cursor-grabbing' : ''
         } ${pending ? 'opacity-70' : ''} ${buttonFocusClassName}`}
         style={complianceStyle(session.compliance)}
@@ -665,9 +680,8 @@ function SessionCard({
         />
         <ComplianceMark state={session.compliance} showLabel />
         <SessionBlockBar segments={session.segments} size="compact" />
-      </Link>
+      </button>
       {hasActions ? (
-        // A sibling of the link: popups must stay outside clickable cards.
         <Menu>
           <OverflowMenuTrigger
             disabled={pending}
@@ -756,14 +770,14 @@ function MonthBoard({
   selectedDay,
   onSelectDay,
   pendingIds,
-  sessionHref,
+  onPreview,
 }: {
   weeks: CalendarWeek[];
   showTotals: boolean;
   pendingIds: number[];
   selectedDay: string | null;
   onSelectDay: (day: string) => void;
-  sessionHref: MoveProps['sessionHref'];
+  onPreview: MoveProps['onPreview'];
 }) {
   return (
     <section aria-label="Month" className="min-w-0 space-y-2">
@@ -776,7 +790,7 @@ function MonthBoard({
       {weeks.map((week) => (
         <div key={week.weekStart} className={`grid grid-cols-7 gap-1 sm:gap-1.5 ${showTotals ? 'xl:grid-cols-[repeat(7,minmax(0,1fr))_12rem]' : ''}`}>
           {week.days.map((entry) => (
-            <MonthCell key={entry.isoDate} day={entry} selected={entry.isoDate === selectedDay} onSelect={onSelectDay} pendingIds={pendingIds} sessionHref={sessionHref} />
+            <MonthCell key={entry.isoDate} day={entry} selected={entry.isoDate === selectedDay} onSelect={onSelectDay} pendingIds={pendingIds} onPreview={onPreview} />
           ))}
           {showTotals ? <WeekSummaryPanel summary={week.summary} compact className="col-span-7 xl:col-span-1" /> : null}
         </div>
@@ -785,7 +799,7 @@ function MonthBoard({
   );
 }
 
-function MonthCell({ day, selected, onSelect, pendingIds, sessionHref }: { day: CalendarDay; selected: boolean; onSelect: (day: string) => void; pendingIds: number[]; sessionHref: MoveProps['sessionHref'] }) {
+function MonthCell({ day, selected, onSelect, pendingIds, onPreview }: { day: CalendarDay; selected: boolean; onSelect: (day: string) => void; pendingIds: number[]; onPreview: MoveProps['onPreview'] }) {
   const { setNodeRef, isOver } = useDroppable({ id: dayDropId(day.isoDate), data: { day: day.isoDate } });
   const count = day.sessions.length;
 
@@ -827,7 +841,7 @@ function MonthCell({ day, selected, onSelect, pendingIds, sessionHref }: { day: 
       <div className="hidden min-w-0 flex-col gap-1 sm:flex">
         {day.events.map((event) => <EventCalendarLink key={event.id} event={event} compact />)}
         {day.sessions.map((session) => (
-          <MonthChip key={session.id} session={session} day={day} pending={pendingIds.includes(session.id)} href={sessionHref(session.id, day)} />
+          <MonthChip key={session.id} session={session} day={day} pending={pendingIds.includes(session.id)} onPreview={onPreview} />
         ))}
       </div>
     </div>
@@ -841,16 +855,18 @@ function EventCalendarLink({ event, compact = false }: { event: CalendarDay['eve
   </Link>;
 }
 
-function MonthChip({ session, day, pending, href }: { session: CalendarSession; day: CalendarDay; pending: boolean; href: string }) {
+function MonthChip({ session, day, pending, onPreview }: { session: CalendarSession; day: CalendarDay; pending: boolean; onPreview: MoveProps['onPreview'] }) {
   const { setNodeRef, setActivatorNodeRef, dragProps, isDragging } = useSessionDrag(session, pending);
 
   return (
     <div ref={setNodeRef} className={isDragging ? 'opacity-40' : undefined}>
-      <Link
+      <button
+        type="button"
         ref={setActivatorNodeRef}
-        href={href}
-        aria-label={`Open ${sessionLabel(session, day.isoDate)}`}
-        className={`flex min-h-8 min-w-0 items-center gap-1.5 rounded-md border border-[var(--border)] bg-[var(--surface)] py-1 pl-2 pr-1.5 text-xs transition-colors hover:border-[var(--border-strong)] ${
+        onClick={(event) => onPreview(session, day, event.currentTarget)}
+        aria-haspopup="dialog"
+        aria-label={`Preview ${sessionLabel(session, day.isoDate)}`}
+        className={`flex min-h-8 w-full min-w-0 items-center gap-1.5 text-left rounded-md border border-[var(--border)] bg-[var(--surface)] py-1 pl-2 pr-1.5 text-xs transition-colors hover:border-[var(--border-strong)] ${
           session.canReschedule ? 'active:cursor-grabbing' : ''
         } ${buttonFocusClassName}`}
         style={complianceStyle(session.compliance)}
@@ -859,7 +875,7 @@ function MonthChip({ session, day, pending, href }: { session: CalendarSession; 
         <span className="min-w-0 flex-1 truncate text-[var(--text)]">{session.title}</span>
         <span className="data hidden shrink-0 text-[var(--text-muted)] lg:inline">{formatDuration(session.durationSec)}{session.distanceMeters === null ? '' : `\u00A0– ${formatDistance(session.distanceMeters)}`}</span>
         <ComplianceMark state={session.compliance} />
-      </Link>
+      </button>
     </div>
   );
 }
