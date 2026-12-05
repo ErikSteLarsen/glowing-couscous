@@ -1,13 +1,14 @@
 import { addDays, addMonths, differenceInCalendarDays, endOfDay, endOfMonth, endOfWeek, format, isSameDay, startOfMonth, startOfWeek } from 'date-fns';
-import { Prisma } from '@prisma/client';
+import { Prisma, type Block } from '@prisma/client';
 import { hasExecutionSteps } from './athlete-execution.ts';
 import { readOverviewCardsFromPrefsJson } from './overview-preferences.ts';
 import { prisma } from './prisma.ts';
 import { derivePlannerSessionMetrics } from './planner-source-metrics.ts';
 import { getTempoZoneMeta } from './tempo-blocks.ts';
+import { buildWorkoutProfile } from './workout-profile.ts';
 import { parseActivitySegments, parseActivityTelemetry } from './activity-metrics.ts';
 import { bucketActivityMetric, type ActivityIntensityTimeline } from './activity-series.ts';
-import { parsePerformanceProfileJson } from './performance-profile.ts';
+import { parsePerformanceProfileJson, type PerformanceProfile } from './performance-profile.ts';
 import { zoneForHeartRateBpm } from './profile-training-zones.ts';
 import { formatResolvedWorkoutTarget, formatWorkoutTarget } from './workout-target-resolution.ts';
 import { normalizeWorkoutTarget, type WorkoutTarget, type WorkoutTargetReference } from './workout-targets.ts';
@@ -101,6 +102,32 @@ function rideSessionState(session: { status: string; activity: { id: number } | 
   if (session.activity || session.status === 'completed') return 'completed';
   if (session.status === SKIPPED_SESSION_STATUS) return 'skipped';
   return 'planned';
+}
+
+function describeWorkoutBlocks(blocks: Block[], sport: string, profile: PerformanceProfile) {
+  return blocks.map((block) => {
+    const meta = getTempoZoneMeta(block.zone);
+    const target: WorkoutTarget | null = block.targetType && block.targetLow !== null && block.targetHigh !== null
+      ? { metric: block.targetType as WorkoutTarget['metric'], mode: block.targetMode === 'relative' ? 'relative' : 'absolute', reference: block.targetReference as WorkoutTargetReference | null, low: Number(block.targetLowDecimal ?? block.targetLow), high: Number(block.targetHighDecimal ?? block.targetHigh) }
+      : null;
+    return {
+      id: block.id,
+      label: block.kind === 'pause' ? 'Pause' : `${meta.label} ${meta.name}`,
+      kind: block.kind,
+      zone: block.zone,
+      durationSec: block.durationSec,
+      reps: block.reps,
+      targetLabel: target
+        ? (target.mode === 'absolute' ? formatWorkoutTarget(target, sport) : formatResolvedWorkoutTarget(target, profile, sport) ?? formatWorkoutTarget(target, sport))
+        : null,
+      targetBasis: target?.mode === 'relative' ? formatWorkoutTarget(target, sport) : null,
+      target,
+      note: block.note,
+      skipped: block.skipped,
+      color: meta.solid,
+      tint: meta.tint,
+    };
+  });
 }
 
 export function createAthleteService({ db = prisma, now = () => new Date() }: AthleteServiceDeps = {}) {
@@ -692,6 +719,44 @@ export function createAthleteService({ db = prisma, now = () => new Date() }: At
       return sessions.map((session) => ({ id: session.id, title: session.title, status: rideSessionState(session) }));
     },
 
+    async loadCalendarWorkoutPreview(userId: number, sessionId: number) {
+      const session = await db.session.findUnique({
+        where: { id: sessionId, athleteId: userId, date: { not: null } },
+        include: {
+          athlete: { select: { performanceProfileJson: true } },
+          blocks: { orderBy: { sortOrder: 'asc' } },
+          activity: {
+            select: {
+              durationSec: true,
+              tss: true,
+              distanceMeters: true,
+              metricsSource: true,
+              zoneDistributionJson: true,
+              importedSessionStatus: true,
+            },
+          },
+        },
+      });
+      if (!session?.athlete || !session.date) return null;
+
+      const profile = parsePerformanceProfileJson(session.athlete.performanceProfileJson);
+      const ftpWatts = profile.cycling.ftpWatts;
+      const blocks = describeWorkoutBlocks(session.blocks, session.sport, profile);
+      const { plannedDurationSec, plannedTss } = mapSessionSummary({ ...session, date: session.date }, { ftpWatts });
+      const activityOnly = session.activity !== null && isActivityOnlySession(session, session.activity.importedSessionStatus);
+      return {
+        summary: session.summary,
+        structure: buildWorkoutProfile(blocks, { sport: session.sport, profile, ftpWatts }),
+        ftpWatts,
+        plan: activityOnly || (session.activity && !plannedDurationSec) ? null : { durationSec: plannedDurationSec, tss: plannedTss },
+        result: session.activity ? {
+          durationSec: session.activity.durationSec,
+          tss: recordedTss(session.activity),
+          distanceMeters: session.activity.distanceMeters,
+        } : null,
+      };
+    },
+
     /** `includeUnsaved` also opens a started workout that has no result yet, shown as today's. */
     async loadSessionDetail(userId: number, sessionId: number, { timeZone, includeUnsaved = false }: { timeZone?: string; includeUnsaved?: boolean } = {}) {
       if (!Number.isInteger(sessionId) || sessionId <= 0) {
@@ -766,29 +831,7 @@ export function createAthleteService({ db = prisma, now = () => new Date() }: At
           activityCompletedAt: session.activity?.completedAt ?? null,
           activityTimezoneOffsetMinutes: session.activity?.sourceTimezoneOffsetMinutes ?? null,
           editor,
-          blocks: session.blocks.map((block) => {
-            const meta = getTempoZoneMeta(block.zone as 1 | 2 | 3 | 4 | 5);
-            const target: WorkoutTarget | null = block.targetType && block.targetLow !== null && block.targetHigh !== null
-              ? { metric: block.targetType as WorkoutTarget['metric'], mode: block.targetMode === 'relative' ? 'relative' : 'absolute', reference: block.targetReference as WorkoutTargetReference | null, low: Number(block.targetLowDecimal ?? block.targetLow), high: Number(block.targetHighDecimal ?? block.targetHigh) }
-              : null;
-            return {
-              id: block.id,
-              label: block.kind === 'pause' ? 'Pause' : `${meta.label} ${meta.name}`,
-              kind: block.kind,
-              zone: block.zone,
-              durationSec: block.durationSec,
-              reps: block.reps,
-              targetLabel: target
-                ? (target.mode === 'absolute' ? formatWorkoutTarget(target, session.sport) : formatResolvedWorkoutTarget(target, profile, session.sport) ?? formatWorkoutTarget(target, session.sport))
-                : null,
-              targetBasis: target?.mode === 'relative' ? formatWorkoutTarget(target, session.sport) : null,
-              target,
-              note: block.note,
-              skipped: block.skipped,
-              color: meta.solid,
-              tint: meta.tint,
-            };
-          }),
+          blocks: describeWorkoutBlocks(session.blocks, session.sport, profile),
         },
       };
     },

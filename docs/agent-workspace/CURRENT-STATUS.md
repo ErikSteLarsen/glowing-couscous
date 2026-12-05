@@ -1,6 +1,7 @@
 # Current status
 
-Last verified locally and in production on **2026-12-03**. Source code and tests are authoritative.
+Last verified locally on **2026-12-05** and in production on **2026-12-03**.
+Source code and tests are authoritative.
 This is a snapshot, not a changelog: the latest evidence per capability and the
 gates that are still open. Ownership is in [WORK-INDEX.md](WORK-INDEX.md),
 contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
@@ -111,6 +112,16 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
   lint and build passed.
 
 ### Calendar and planning (`PLAN-001`, `CALENDAR-001`)
+
+- Calendar workout cards and month entries open a preview on the same page.
+  The preview uses the workout profile and expandable block prescriptions.
+  Open workout preserves the Calendar view and selected day on return.
+  Chromium checked week and month at 1440 px and the month agenda at 390 px,
+  including mouse drag, keyboard drag activation, Escape and focus return,
+  block selection, Calendar shortcuts, and return navigation. The preview API
+  returned 401 signed out and 404 for missing, unscheduled, or other-owned
+  workouts. `pnpm test` passed 620 tests with 45 DB-only skips. Lint and the
+  Webpack production build passed against a disposable local database.
 
 - Add workout (saved and public library, any sport) and Add training plan
   (1–12 Monday weeks, built-in or personal) are dialogs over the Calendar via
