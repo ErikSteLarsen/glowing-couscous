@@ -154,7 +154,7 @@ const workoutShapes = {
   tempo: ({ load }) => {
     const workSec = Math.max(600, roundTo(900 * load, 300));
     return {
-      title: `Tempo 2×${workSec / 60}′`,
+      title: `Tempo 2 × ${workSec / 60} min`,
       summary: 'Comfortably hard tempo blocks.',
       blocks: [
         { kind: 'warmup', zone: 1, durationSec: 900, note: '15 min easy' },
@@ -167,7 +167,7 @@ const workoutShapes = {
   threshold: ({ load }) => {
     const reps = load < 0.7 ? 3 : load < 1 ? 4 : 5;
     return {
-      title: `Threshold ${reps}×8′`,
+      title: `Threshold ${reps} × 8 min`,
       summary: 'Even threshold reps with short recoveries.',
       blocks: [
         { kind: 'warmup', zone: 1, durationSec: 900, note: '15 min easy + strides' },
@@ -180,7 +180,7 @@ const workoutShapes = {
   vo2: ({ load }) => {
     const reps = load < 0.7 ? 4 : load < 1 ? 5 : 6;
     return {
-      title: `VO2 ${reps}×3′`,
+      title: `VO2 ${reps} × 3 min`,
       summary: 'Short, sharp intervals with full recovery.',
       blocks: [
         { kind: 'warmup', zone: 1, durationSec: 900, note: '15 min easy + strides' },
@@ -480,7 +480,7 @@ async function main() {
     athleteId: sofie.id,
     date: null,
     source: 'athlete-library',
-    title: 'Threshold 4×8′',
+    title: 'Threshold 4 × 8 min',
     sport: 'RUNNING',
     summary: 'Controlled threshold intervals with easy recovery.',
     blocks: [
@@ -496,7 +496,7 @@ async function main() {
     athleteId: sofie.id,
     date: null,
     source: 'athlete-library',
-    title: 'Endurance 90′',
+    title: 'Endurance 90 min',
     sport: 'BIKING',
     summary: 'Long aerobic endurance session.',
     blocks: [
@@ -535,7 +535,7 @@ async function main() {
     date: addHours(addDays(weekStart, 0), 6),
     timeLabel: '06:30',
     sport: 'RUNNING',
-    title: 'Threshold 4×8′',
+    title: 'Threshold 4 × 8 min',
     summary: 'Keep the threshold reps controlled and negative-split the last two.',
     source: 'athlete',
     blocks: maraThresholdBlocks,
@@ -561,7 +561,7 @@ async function main() {
     date: addHours(addDays(weekStart, 3), 7),
     timeLabel: '07:00',
     sport: 'RUNNING',
-    title: 'VO2 6×3′',
+    title: 'VO2 6 × 3 min',
     summary: 'Short and sharp, stay relaxed between reps.',
     source: 'athlete',
     blocks: [
@@ -578,7 +578,7 @@ async function main() {
     date: addHours(addDays(weekStart, 1), 7),
     timeLabel: '07:00',
     sport: 'BIKING',
-    title: 'Endurance 90′',
+    title: 'Endurance 90 min',
     summary: 'Comfortable aerobic work with smooth cadence.',
     source: 'athlete',
     blocks: enduranceWorkout.blocks.map(({ kind, zone, durationSec, reps, targetType, targetMode, targetReference, targetLow, targetHigh, note }) => ({
@@ -601,7 +601,7 @@ async function main() {
     date: addHours(addDays(weekStart, 2), 18),
     timeLabel: '18:00',
     sport: 'RUNNING',
-    title: 'Tempo 2×20′',
+    title: 'Tempo 2 × 20 min',
     summary: 'Tempo session with smooth pacing.',
     source: 'self',
     adjusted: true,

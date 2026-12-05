@@ -4,10 +4,11 @@ import assert from 'node:assert/strict';
 import { createActivityImportService } from '../lib/activity-import-service.ts';
 import { createAthleteCompletionService } from '../lib/athlete-completion-service.ts';
 import { createAthleteService } from '../lib/athlete-service.ts';
-import { createStartedWorkoutService } from '../lib/started-workout-service.ts';
+import { createStartedWorkoutService, type StartSource } from '../lib/started-workout-service.ts';
 import { createTrainingLoadService } from '../lib/training-load-service.ts';
 import { createWorkoutCatalogService } from '../lib/workout-catalog-service.ts';
 import { createWorkoutLibraryService } from '../lib/workout-library-service.ts';
+import { workoutCatalog } from '../lib/workout-catalog/index.ts';
 import { disposableDatabaseSkip, withDisposableDatabase } from './disposable-postgres.ts';
 
 const SLUG = 'falling-ridgeline';
@@ -69,6 +70,24 @@ test('starting a workout planned for today opens that copy', { skip: disposableD
     assert.deepEqual(await started.start(athlete.id, { kind: 'catalog', slug: SLUG }, { date: DAY }), { ok: true, sessionId: scheduled.sessionIds[0], planned: true });
     const other = await started.start(athlete.id, { kind: 'catalog', slug: SLUG }, { date: '2026-11-20' });
     assert.ok(other.ok && !other.planned);
+  });
+});
+
+test('starting a public workout again resumes the unfinished session after a title-only change', { skip: disposableDatabaseSkip }, async () => {
+  await withDisposableDatabase(async (db) => {
+    const athlete = await db.user.create({ data: { email: 'renamed@example.test' } });
+    const slug = 'run-intervals-75-5x8-lt2';
+    const workout = workoutCatalog.find(workout => workout.slug === slug);
+    assert.ok(workout);
+    const source: StartSource = { kind: 'catalog', slug };
+    const startWith = (catalog: typeof workoutCatalog) => createStartedWorkoutService({ db, now, catalog }).start(athlete.id, source, { date: DAY });
+    const original = await startWith([{ ...workout, name: 'Threshold Run 5 × 8' }]);
+    assert.ok(original.ok);
+
+    assert.deepEqual(await startWith([workout]), original);
+    const changed = await startWith([{ ...workout, summary: 'Updated workout instructions.' }]);
+    assert.ok(changed.ok);
+    assert.notEqual(changed.sessionId, original.sessionId);
   });
 });
 
