@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { PageShell, Surface, TopBar, buttonFocusClassName, getSegmentedChoiceClassName, switchTrackClassName } from '@/components/ui';
+import { PageShell, Surface, TopBar, getSegmentedChoiceClassName, switchTrackClassName } from '@/components/ui';
 import { isAdminEmail } from '@/lib/admin';
 import { getCurrentUser } from '@/lib/auth-session';
 import { feedbackService, feedbackStatuses, isFeedbackStatus } from '@/lib/feedback-service';
@@ -34,9 +34,9 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
                 key={value}
                 href={value === 'NEW' ? '/admin' : `/admin?status=${value}`}
                 aria-current={value === status ? 'page' : undefined}
-                className={`${getSegmentedChoiceClassName(value === status, 'compact')} ${buttonFocusClassName}`}
+                className={`${getSegmentedChoiceClassName(value === status, 'compact', 'content')} gap-1.5`}
               >
-                {statusLabels[value]}<span className="data ml-1.5 text-[var(--text-muted)]">{totals[value]}</span>
+                {statusLabels[value]}<span className="data text-[var(--text-muted)]">{totals[value]}</span>
               </Link>
             ))}
           </nav>

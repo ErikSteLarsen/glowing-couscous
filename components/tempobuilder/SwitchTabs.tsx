@@ -27,7 +27,7 @@ export function SwitchTabs<T extends string>({ idPrefix, label, tabs, selected, 
     select(tabs[next].id, true);
   }
   return (
-    <div role="tablist" aria-label={label} className={`${switchTrackClassName} w-full sm:w-fit`}>
+    <div role="tablist" aria-label={label} className={switchTrackClassName}>
       {tabs.map(({ id, title, count }, index) => (
         <button
           key={id}
@@ -40,7 +40,7 @@ export function SwitchTabs<T extends string>({ idPrefix, label, tabs, selected, 
           tabIndex={selected === id ? 0 : -1}
           onClick={() => select(id, false)}
           onKeyDown={(event) => handleKey(event, index)}
-          className={`${getSwitchOptionClassName(selected === id)} flex-1 gap-2 whitespace-nowrap min-h-11`}
+          className={`${getSwitchOptionClassName(selected === id)} min-h-11 gap-2`}
         >
           {title}
           {count === undefined ? null : <span className="data text-xs font-medium text-[var(--text-secondary)]">{count}</span>}
