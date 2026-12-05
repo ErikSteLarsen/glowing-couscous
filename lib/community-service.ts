@@ -1,7 +1,7 @@
 import { prisma } from './prisma.ts';
 import { sourceBlockCreateData } from './athlete-planner-service.ts';
 import { derivePlannerSourceDurationSec } from './planner-source-metrics.ts';
-import { parseTemplateRoutine, type TemplateRoutine } from './template-routine.ts';
+import { parseTemplateRoutine, routineSlots, type TemplateRoutine } from './template-routine.ts';
 
 /** How many shared items one Community list loads, newest first. */
 const COMMUNITY_LIST_LIMIT = 300;
@@ -54,8 +54,14 @@ function toPublicWorkout<T extends PublicWorkoutRow>({ athlete, athleteId, ...wo
   return { ...workout, author: publicAuthorName(athlete?.name), mine: athleteId === viewerId, templateId: null };
 }
 
+/** One row per planned workout; options read "A or B" and count the first option's time. */
 function planEntries(routine: TemplateRoutine) {
-  return routine.entries.map(({ weekday, title, sport, blocks }) => ({ weekday, title, sport, durationSec: derivePlannerSourceDurationSec(blocks) }));
+  return routineSlots(routine.entries).map(({ weekday, entries: [{ entry: first }, ...others] }) => ({
+    weekday,
+    title: [first, ...others.map(({ entry }) => entry)].map(entry => entry.title).join(' or '),
+    sport: first.sport,
+    durationSec: derivePlannerSourceDurationSec(first.blocks),
+  }));
 }
 
 /** Workout ids a plan's entries were built from; snapshots of deleted workouts keep their old id. */

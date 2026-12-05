@@ -226,8 +226,11 @@ See [operations](docs/OPERATIONS.md) for setup/deployment and
 ## Training plans
 
 `lib/plan-catalog` defines versioned built-in weeks and their reusable workout
-variants by stable slug. Placement takes a plan slug, version, per-workout
-choices, and one complete Monday-starting week. The planner resolves choices
+variants by stable slug. Placement takes a plan slug, version, choices, and
+whole Monday-starting weeks. A choice maps a slot to one option id for every
+week, or to an array with one option id per week (`lib/template-routine.ts`
+`WeeklyChoices`). The Add training plan dialog rotates a slot's workouts week by
+week by default; a slot that offers rest keeps its suggested option. The planner resolves choices
 against the catalog and creates independent session snapshots in the same
 transaction as the retry record. Each session stores the plan slug, plan version, and public workout slug in
 indexed lineage fields that survive edits and rescheduling. A change
@@ -248,9 +251,14 @@ entry accepts a weekday and either a saved workout ID or a public workout slug.
 The service checks ownership and standalone-library scope for saved workouts and
 resolves public slugs against the catalog. It captures the blocks from those
 sources, and retains the public workout slug when a saved workout has one.
-Existing v1 entries with only a saved workout ID still load.
+Existing v1 entries with only a saved workout ID still load. An entry may carry
+a `choiceGroup`: entries on the same weekday with the same group are one slot of
+alternatives (`routineSlots`), placed where the first was saved. The athlete
+picks one per week when applying the plan, with the same `WeeklyChoices` shape
+as built-in plans; slot ids are `entry-<index of the first alternative>`.
 
-Customize opens an unsaved draft with the built-in plan's default choices.
+Customize opens an unsaved draft that keeps the built-in plan's alternatives as
+choice groups and leaves out optional-recovery slots that suggest rest.
 Creation resolves its optional plan slug against the catalog and records the
 current version. Duplication retains the snapshots and catalog lineage. Plan
 edits retain the original plan lineage. A saved plan keeps its snapshots when
@@ -309,6 +317,11 @@ moves to `/api/athlete/planner/sessions/[sessionId]/schedule`.
 `athletePlannerService.rescheduleSession` atomically checks athlete ownership,
 and completion. It preserves local time and workout content and updates the
 Monday-based plan. Calendar content and summaries refresh from server data.
+
+Calendar opens the workout preview in place. The preview loads one dated
+workout on demand through `/api/athlete/sessions/[sessionId]/preview`.
+`athleteService.loadCalendarWorkoutPreview` scopes the read to the athlete
+and shares block target and profile calculations with the full workout page.
 
 `athletePlannerService.deleteSession` locks the dated workout before it reads
 the snapshot and saves a `SessionRemoval` in the same transaction as the

@@ -3,7 +3,7 @@
 import { useEffect, useId, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { ChevronDown, ChevronRight, Plus } from 'lucide-react';
+import { ChevronDown, ChevronRight, Plus, Shuffle } from 'lucide-react';
 
 import { filterChipClassName } from '@/components/library/CollectionFilters';
 import { SportIcon } from '@/components/tempobuilder/SportBadge';
@@ -28,8 +28,8 @@ import {
 } from '@/lib/calendar-placement';
 import { formatDuration } from '@/lib/format-duration';
 import { getSportLabel } from '@/lib/sport';
-import { selectPlanWorkouts } from '@/lib/plan-catalog/selection';
-import { ROUTINE_DAYS } from '@/lib/template-routine';
+import { defaultSlotPattern, selectPlanWorkouts, weeklyChoices, type SlotPattern } from '@/lib/plan-catalog/selection';
+import { choicesForWeek, ROUTINE_DAYS } from '@/lib/template-routine';
 import { MAX_PLACEMENTS_PER_REQUEST } from '@/lib/template-period';
 import { addDayKeys, weekStartOf } from '@/lib/training-load';
 import { AddDialogFrame, usePlacementRequest } from '@/components/AddDialogFrame';
@@ -84,7 +84,9 @@ export function AddPlanDialog({
   const [selectedKey, setSelectedKey] = useState<string | null>(initial?.key ?? null);
   const [start, setStart] = useState(initialStart);
   const [weeks, setWeeks] = useState(initial?.defaultWeeks ?? 1);
-  const [choices, setChoices] = useState<Record<string, string>>({});
+  // Each choice slot rotates or repeats one option; the review can change single weeks.
+  const [patterns, setPatterns] = useState<Record<string, SlotPattern>>({});
+  const [overrides, setOverrides] = useState<Record<string, Record<number, string>>>({});
   const { send, isPending, error, setError } = usePlacementRequest();
   const [existing, setExisting] = useState<ExistingDays | null>(null);
 
@@ -116,7 +118,7 @@ export function AddPlanDialog({
     const mine = plans.filter((entry) => entry.origin === 'mine');
     const builtIn = plans.filter((entry) => entry.origin === 'built-in');
     const choose = (entry: AddablePlan) => {
-      if (entry.key !== selectedKey) { setChoices({}); setWeeks(entry.defaultWeeks); }
+      if (entry.key !== selectedKey) { setPatterns({}); setOverrides({}); setWeeks(entry.defaultWeeks); }
       setSelectedKey(entry.key);
       setStep('dates');
       setError('');
@@ -143,11 +145,14 @@ export function AddPlanDialog({
     );
   }
 
-  const week = weekOf(plan, choices);
+  const choices = weeklyChoices(plan.slots, weeks, patterns, overrides);
+  const weekPlans = Array.from({ length: weeks }, (_, index) => weekOf(plan, choicesForWeek(choices, index)));
+  const week = weekPlans[0];
+  const totalDurationSec = weekPlans.reduce((sum, entry) => sum + entry.durationSec, 0);
   const monday = parseCalendarDay(start) ? weekStartOf(start) : null;
   const dates = monday ? getPlanDates(monday, weeks) : [];
   const placements = dates.length
-    ? Array.from({ length: weeks }, (_, index) => week.workouts.map(({ weekday, option }) => ({ date: dates[index * 7 + weekday], title: option.title, sport: option.sport, durationSec: option.durationSec }))).flat()
+    ? weekPlans.flatMap((entry, index) => entry.workouts.map(({ slotId, weekday, option }) => ({ slotId, date: dates[index * 7 + weekday], title: option.title, sport: option.sport, durationSec: option.durationSec })))
     : [];
   const thisWeek = weekStartOf(today);
   const nextWeek = addDayKeys(thisWeek, 7);
@@ -161,7 +166,7 @@ export function AddPlanDialog({
     const [kind, id] = splitSourceKey(plan.key);
     const body = kind === 'built-in-plan'
       ? { sourceKind: 'built-in-plan', sourceId: id, version: plan.version, choices, dates }
-      : { sourceKind: 'template', sourceId: Number(id), dates };
+      : { sourceKind: 'template', sourceId: Number(id), choices, dates };
     send('/api/athlete/planner/placements', body, (sessionIds) => router.push(getPlacementReturnHref(view, dates, sessionIds.length || placements.length), { scroll: false }));
   }
 
@@ -217,38 +222,43 @@ export function AddPlanDialog({
                 </button>
               ))}
             </div>
-            {dates.length ? <p className="data text-[13px] text-[var(--text-secondary)]">{getDateRangeLabel(dates)} · the same week repeats each week</p> : null}
+            {dates.length ? <p className="data text-[13px] text-[var(--text-secondary)]">{getDateRangeLabel(dates)} · {alternatives.length ? 'the week repeats, with your weekly choices' : 'the same week repeats each week'}</p> : null}
             {tooMany ? <p className="text-[13px] text-[var(--status-warning)]">That is {placements.length} workouts. Choose fewer weeks to add at most {MAX_PLACEMENTS_PER_REQUEST} at once.</p> : null}
           </fieldset>
 
           {alternatives.length ? (
-            <details className="group rounded-xl border border-[var(--border)]">
-              <summary className={`flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 rounded-xl px-4 py-2 text-sm hover:bg-[var(--raised)] [&::-webkit-details-marker]:hidden ${buttonFocusClassName}`}>
-                <span className="flex flex-wrap items-baseline gap-x-2">
-                  <span className="font-medium text-[var(--text)]">Workout choices</span>
-                  <span className="text-[13px] text-[var(--text-muted)]">Optional: {alternatives.length} days let you pick another workout</span>
-                </span>
-                <ChevronDown aria-hidden="true" size={16} className="shrink-0 text-[var(--text-muted)] transition-transform group-open:rotate-180" />
-              </summary>
-              <div className="space-y-3 border-t border-[var(--border)] p-4">
-                {alternatives.map((slot) => (
-                  <label key={slot.id} className="block">
-                    <span className={formLabelClassName}>{ROUTINE_DAYS[slot.weekday]}: {slot.label}</span>
-                    <select
-                      className={`${formSelectClassName} max-md:min-h-11`}
-                      value={choices[slot.id] ?? slot.options[0].id}
-                      onChange={(event) => setChoices({ ...choices, [slot.id]: event.target.value })}
-                    >
-                      {slot.options.map((option, index) => (
-                        <option key={option.id} value={option.id}>
-                          {option.title}{option.durationSec ? ` (${formatDuration(option.durationSec)})` : ''}{index === 0 ? ', suggested' : ''}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                ))}
+            <fieldset className="flex flex-col gap-3">
+              <legend className="mb-1 text-sm font-medium text-[var(--text)]">Weekly choices</legend>
+              <p className="text-[13px] text-[var(--text-secondary)]">
+                {alternatives.length === 1 ? 'One day offers' : `${alternatives.length} days offer`} a choice of workouts. Rotate between them or keep one. You can change any single week in the review.
+              </p>
+              <div className="flex flex-col gap-3 rounded-xl border border-[var(--border)] p-4">
+                {alternatives.map((slot) => {
+                  const pattern = patterns[slot.id] ?? defaultSlotPattern(slot);
+                  return (
+                    <label key={slot.id} className="block">
+                      <span className={formLabelClassName}>{ROUTINE_DAYS[slot.weekday]}: {slot.label} <span className="font-normal text-[var(--text-muted)]">({slot.options.length} options)</span></span>
+                      <select
+                        className={`${formSelectClassName} max-md:min-h-11`}
+                        value={pattern === 'rotate' ? 'rotate' : pattern.always}
+                        onChange={(event) => {
+                          const value = event.target.value;
+                          setPatterns({ ...patterns, [slot.id]: value === 'rotate' ? 'rotate' : { always: value } });
+                          setOverrides({ ...overrides, [slot.id]: {} });
+                        }}
+                      >
+                        <option value="rotate">Rotate through all {slot.options.length}, one per week</option>
+                        {slot.options.map((option) => (
+                          <option key={option.id} value={option.id}>
+                            Every week: {option.title}{option.durationSec ? ` (${formatDuration(option.durationSec)})` : ''}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  );
+                })}
               </div>
-            </details>
+            </fieldset>
           ) : null}
         </div>
       </AddDialogFrame>
@@ -272,8 +282,9 @@ export function AddPlanDialog({
         <div className="space-y-1">
           <h3 className="text-base font-medium text-[var(--text)]">{plan.name}</h3>
           <p className="data text-[13px] text-[var(--text-secondary)]">
-            {getDateRangeLabel(dates)} · {weeks === 1 ? '1 week' : `${weeks} weeks`} · {placements.length} workouts · {formatDuration(week.durationSec * weeks)} in total
+            {getDateRangeLabel(dates)} · {weeks === 1 ? '1 week' : `${weeks} weeks`} · {placements.length} workouts · {formatDuration(totalDurationSec)} in total
           </p>
+          {alternatives.length ? <p className="text-[13px] text-[var(--text-muted)]">Days marked <Shuffle aria-label="choice" size={12} className="inline align-[-1px]" /> offer a choice. Pick the workout for each week.</p> : null}
         </div>
 
         {existingSessions === undefined ? <p role="status" className="text-[13px] text-[var(--text-muted)]">Checking what is already on your Calendar…</p> : null}
@@ -295,32 +306,61 @@ export function AddPlanDialog({
                     <ChevronDown aria-hidden="true" size={16} className="shrink-0 text-[var(--text-muted)] transition-transform group-open:rotate-180" />
                   </summary>
                   <ul className="divide-y divide-[var(--border)] border-t border-[var(--border)]">
-                    {weekDates.map((date) => {
+                    {weekDates.map((date, weekday) => {
                       const onDay = weekPlacements.filter((entry) => entry.date === date);
+                      const daySlots = plan.slots.filter((slot) => slot.weekday === weekday);
                       const already = weekExisting.filter((entry) => entry.day === date);
+                      const lines = daySlots.flatMap((slot) => {
+                        if (slot.options.length > 1) {
+                          const picked = slot.options.find((option) => option.id === choices[slot.id][index]) ?? slot.options[0];
+                          return [(
+                            <ReviewLine
+                              key={slot.id}
+                              centerIcon
+                              icon={<Shuffle aria-hidden="true" size={14} className="text-[var(--brand)]" />}
+                              badge={picked.durationSec ? NEW_BADGE : null}
+                              duration={picked.durationSec ? formatDuration(picked.durationSec) : null}
+                            >
+                              <label className="block">
+                                <span className="sr-only">Week {index + 1}, {ROUTINE_DAYS[weekday]}: {slot.label}</span>
+                                <select
+                                  value={picked.id}
+                                  disabled={isPending}
+                                  onChange={(event) => setOverrides({ ...overrides, [slot.id]: { ...overrides[slot.id], [index]: event.target.value } })}
+                                  className="w-full min-w-0 truncate rounded-md border border-[var(--field-border)] bg-[var(--field-surface)] py-1 pl-2 pr-7 text-[13px] text-[var(--text)] control-hover:border-[var(--field-border-hover)] focus:border-[var(--field-focus)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--field-focus)]/40 max-md:min-h-11"
+                                >
+                                  {slot.options.map((option) => <option key={option.id} value={option.id}>{option.title}</option>)}
+                                </select>
+                              </label>
+                            </ReviewLine>
+                          )];
+                        }
+                        const entry = onDay.find((placement) => placement.slotId === slot.id);
+                        return entry ? [(
+                          <ReviewLine key={slot.id} icon={<SportIcon sport={entry.sport} size={14} />} badge={NEW_BADGE} duration={formatDuration(entry.durationSec)}>
+                            <span className="sr-only">New, {getSportLabel(entry.sport)}: </span>
+                            <span className="text-[var(--text)]">{entry.title}</span>
+                          </ReviewLine>
+                        )] : [];
+                      });
                       return (
-                        <li key={date} className="grid grid-cols-[6.5rem_minmax(0,1fr)] gap-3 px-4 py-2 text-[13px]">
-                          <span className="data text-[var(--text-muted)]">{formatPlacementDate(date)}</span>
-                          <span className="flex min-w-0 flex-col gap-1">
+                        <li key={date} className="px-4 py-3 text-[13px] sm:grid sm:grid-cols-[6.5rem_minmax(0,1fr)] sm:gap-3 sm:py-2">
+                          <span className="data mb-2 block font-medium text-[var(--text-secondary)] sm:mb-0 sm:font-normal sm:text-[var(--text-muted)]">{formatPlacementDate(date)}</span>
+                          <span className="flex min-w-0 flex-col gap-2 sm:gap-1">
+                            {lines}
                             {already.map((entry) => (
-                              <span key={`existing-${entry.id}`} className="flex min-w-0 items-center gap-2 text-[var(--text-secondary)]">
-                                <SportIcon sport={entry.sport} size={14} />
+                              <ReviewLine
+                                key={`existing-${entry.id}`}
+                                muted
+                                icon={<SportIcon sport={entry.sport} size={14} />}
+                                badge={<span aria-hidden="true" className="rounded-full border border-[var(--border)] px-1.5 text-[11px] leading-4">Planned</span>}
+                                duration={formatDuration(entry.durationSec)}
+                              >
                                 <span className="sr-only">Already planned, {getSportLabel(entry.sport)}: </span>
-                                <span className="min-w-0 truncate">{entry.title}</span>
-                                <span aria-hidden="true" className="shrink-0 rounded-full border border-[var(--border)] px-1.5 text-[11px] leading-4">Planned</span>
-                                <span className="data ml-auto shrink-0 text-[var(--text-muted)]">{formatDuration(entry.durationSec)}</span>
-                              </span>
+                                {entry.title}
+                              </ReviewLine>
                             ))}
-                            {onDay.map((entry, entryIndex) => (
-                              <span key={entryIndex} className="flex min-w-0 items-center gap-2">
-                                <span className="text-[var(--text-secondary)]"><SportIcon sport={entry.sport} size={14} /></span>
-                                <span className="sr-only">New, {getSportLabel(entry.sport)}: </span>
-                                <span className="min-w-0 truncate text-[var(--text)]">{entry.title}</span>
-                                <span aria-hidden="true" className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-[var(--brand-tint)] px-1.5 text-[11px] leading-4 text-[var(--text)]"><Plus size={10} strokeWidth={2.4} />New</span>
-                                <span className="data ml-auto shrink-0 text-[var(--text-muted)]">{formatDuration(entry.durationSec)}</span>
-                              </span>
-                            ))}
-                            {!onDay.length && !already.length ? <span className="text-[var(--text-muted)]">{emptyDayLabel(existingSessions)}</span> : null}
+                            {!lines.length && !already.length ? <span className="text-[var(--text-muted)]">{emptyDayLabel(existingSessions)}</span> : null}
                           </span>
                         </li>
                       );
@@ -338,6 +378,39 @@ export function AddPlanDialog({
         <div role="alert" className="empty:hidden">{error ? <p className={dangerTextClassName}>{error}</p> : null}</div>
       </div>
     </AddDialogFrame>
+  );
+}
+
+const NEW_BADGE = <span aria-hidden="true" className="inline-flex items-center gap-0.5 rounded-full bg-[var(--brand-tint)] px-1.5 text-[11px] leading-4 text-[var(--text)]"><Plus size={10} strokeWidth={2.4} />New</span>;
+
+/**
+ * One workout in the review: title, then badge and duration on the same row.
+ * On phones a title too long for the row wraps, and the badge and duration move
+ * underneath; wider screens keep one line.
+ */
+function ReviewLine({ icon, badge, duration, muted = false, centerIcon = false, children }: {
+  icon: ReactNode;
+  badge: ReactNode;
+  /** Null for a rest choice, which needs no badge or duration. */
+  duration: string | null;
+  muted?: boolean;
+  /** Center the icon on a one-line control such as the choice dropdown. */
+  centerIcon?: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <span className={`flex min-w-0 gap-2 ${centerIcon ? 'items-center' : 'items-start'} ${muted ? 'text-[var(--text-secondary)]' : ''}`}>
+      <span className={`shrink-0 ${centerIcon ? '' : 'mt-0.5'} ${muted ? '' : 'text-[var(--text-secondary)]'}`}>{icon}</span>
+      <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-0.5 sm:flex-nowrap">
+        <span className="min-w-0 flex-[1_1_9rem] leading-5 [overflow-wrap:anywhere] sm:truncate">{children}</span>
+        {duration ? (
+          <span className="ml-auto flex shrink-0 items-center gap-2 text-[12px]">
+            {badge}
+            <span className="data text-[var(--text-muted)]">{duration}</span>
+          </span>
+        ) : null}
+      </span>
+    </span>
   );
 }
 

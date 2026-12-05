@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { useEffect, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Check, ChevronDown, Ellipsis, Pause, Play, RotateCcw, SkipBack, SkipForward, Volume2, VolumeX } from 'lucide-react';
@@ -75,9 +75,13 @@ function stepName(step: ExecutionStep): string {
   return step.name ?? step.label;
 }
 
+function stepZone(step: ExecutionStep | undefined): number | undefined {
+  return step?.kind === 'pause' ? undefined : step?.zone;
+}
+
 function zoneColor(step: ExecutionStep): string {
-  if (step.kind === 'pause' || step.zone === undefined) return 'var(--text-muted)';
-  return intensityColor(step.zone);
+  const zone = stepZone(step);
+  return zone === undefined ? 'var(--text-muted)' : intensityColor(zone);
 }
 
 const dockSideButtonClassName =
@@ -120,6 +124,11 @@ export function LiveSessionClient({ sessionId, blocks, isDone, unsaved = false, 
   const currentIndex = state.currentIndex;
   const currentStep = blocks[currentIndex];
   const nextStep = blocks.slice(currentIndex + 1).find((_, offset) => !state.skipped[currentIndex + 1 + offset]);
+  const currentZone = stepZone(currentStep);
+  const nextZone = stepZone(nextStep);
+  const timerStyle: CSSProperties & { '--timer-zone'?: string } = {
+    '--timer-zone': !saved && !complete && currentZone !== undefined ? zoneColor(currentStep) : undefined,
+  };
   const active = isExecutionActive(timer) && !saved && !complete;
   const remainingMs = currentStep && now !== null ? getExecutionTimerRemainingMs(timer, currentStep.durationSec, now) : null;
   const remainingSec = remainingMs === null ? currentStep?.durationSec ?? 0 : remainingMs / 1000;
@@ -276,7 +285,11 @@ export function LiveSessionClient({ sessionId, blocks, isDone, unsaved = false, 
       <main
         className={`mx-auto grid w-full max-w-[1140px] flex-1 content-start gap-3 px-4 pt-[clamp(0.75rem,2dvh,1.5rem)] md:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)] md:gap-5 md:px-6 ${showDock ? 'pb-36 [@media(max-height:700px)]:pb-28' : 'pb-8'}`}
       >
-        <section aria-labelledby="live-current-step" className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] px-[clamp(1rem,2.5dvh,1.5rem)] py-[clamp(0.875rem,2.4dvh,1.5rem)]">
+        <section
+          aria-labelledby="live-current-step"
+          className="self-start rounded-2xl border border-[color-mix(in_srgb,var(--timer-zone,var(--border))_24%,var(--border))] bg-[color-mix(in_srgb,var(--timer-zone,var(--surface))_13%,var(--surface))] px-[clamp(1rem,2.5dvh,1.5rem)] pt-[clamp(1rem,2.5dvh,1.5rem)]"
+          style={timerStyle}
+        >
           {saved ? (
             <div className="space-y-3 py-6 text-center">
               <h2 id="live-current-step" className="text-xl font-medium">Workout done</h2>
@@ -284,7 +297,7 @@ export function LiveSessionClient({ sessionId, blocks, isDone, unsaved = false, 
               <Link href={workoutHref} className={ghostButtonClassName('default')}>Open workout</Link>
             </div>
           ) : !hasBlocks ? (
-            <p id="live-current-step" role="alert" className={dangerTextClassName}>This workout has no blocks.</p>
+            <p id="live-current-step" role="alert" className={`${dangerTextClassName} pb-4`}>This workout has no blocks.</p>
           ) : complete ? (
             <div className="space-y-2 py-[clamp(1rem,6dvh,4rem)] text-center">
               <h2 id="live-current-step" className="text-2xl font-medium">All blocks done</h2>
@@ -293,23 +306,14 @@ export function LiveSessionClient({ sessionId, blocks, isDone, unsaved = false, 
             </div>
           ) : currentStep ? (
             <>
-              <div className="flex items-start justify-between gap-3">
-                <div className="min-w-0">
-                  <h2 id="live-current-step" className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[clamp(1.125rem,2.8dvh,1.5rem)] font-medium tracking-[-0.01em]">
-                    {currentStep.kind !== 'pause' && currentStep.zone !== undefined ? (
-                      <span className="inline-flex h-6 items-center gap-1.5 rounded-full border px-2 text-xs font-medium" style={{ borderColor: zoneColor(currentStep) }}>
-                        <span aria-hidden="true" className="size-2 rounded-full" style={{ backgroundColor: zoneColor(currentStep) }} />
-                        Z{currentStep.zone}
-                      </span>
-                    ) : null}
-                    {stepName(currentStep)}
-                  </h2>
-                  {currentStep.rep ? <p className="data mt-0.5 text-sm text-[var(--text-secondary)]">Rep {currentStep.rep.index} of {currentStep.rep.count}</p> : null}
-                  {currentStep.targetLabel ? <p className="data mt-1 text-[clamp(1rem,2.4dvh,1.25rem)] font-medium">{currentStep.targetLabel}</p> : null}
-                  {currentStep.note ? <p className="mt-1 line-clamp-2 max-w-prose text-[13px] text-[var(--text-secondary)] [@media(max-height:700px)]:line-clamp-1">{currentStep.note}</p> : null}
-                </div>
-                <p className="data shrink-0 pt-1 text-xs text-[var(--text-muted)]">Block {currentIndex + 1} of {blocks.length}</p>
-              </div>
+              <h2 id="live-current-step" className="data flex items-center gap-2.5 text-[clamp(1.125rem,3.3dvh,1.625rem)] font-semibold tracking-tight">
+                {currentZone !== undefined ? (
+                  <span className="inline-flex h-7 min-w-9 shrink-0 items-center justify-center rounded-full bg-[color-mix(in_srgb,var(--timer-zone)_6%,var(--surface))] px-2 text-[13px] tracking-normal">
+                    Z{currentZone}
+                  </span>
+                ) : null}
+                <span className="min-w-0">{currentStep.timerTarget ?? currentStep.targetLabel ?? stepName(currentStep)}</span>
+              </h2>
 
               {openBlock ? (
                 <div className="py-[clamp(1rem,5dvh,3rem)] text-center">
@@ -321,57 +325,41 @@ export function LiveSessionClient({ sessionId, blocks, isDone, unsaved = false, 
                   <p
                     role="timer"
                     aria-label={`Time left in this block ${formatClock(remainingSec)}${active ? '' : ', stopped'}`}
-                    className="data py-[clamp(0.5rem,3.5dvh,2.25rem)] text-center text-[clamp(3.5rem,12.5dvh,7.5rem)] font-medium leading-none tracking-[-0.04em] md:text-[clamp(4.5rem,17dvh,9.5rem)]"
+                    className="data py-[clamp(0.75rem,2.5dvh,2.25rem)] text-center text-[clamp(3.5rem,min(13.3dvh,23vw),6rem)] font-semibold leading-none tracking-[-0.04em] md:text-[clamp(4.5rem,17dvh,9.5rem)]"
                   >
                     {now === null ? '--:--' : formatClock(remainingSec)}
                   </p>
-                  <div aria-hidden="true" className="h-1.5 overflow-hidden rounded-full bg-[var(--sunken)]">
-                    <div className="h-full rounded-full" style={{ width: `${blockProgress * 100}%`, backgroundColor: zoneColor(currentStep) }} />
-                  </div>
-                  <div className="data mt-1.5 flex justify-between text-[13px] text-[var(--text-muted)]">
-                    <span>{active ? `${formatClock(currentStep.durationSec - remainingSec)} done` : started ? 'Paused' : 'Ready'}</span>
-                    <span>{formatClock(currentStep.durationSec)}</span>
+                  <div aria-hidden="true" className="h-1.5 overflow-hidden rounded-full bg-[color-mix(in_srgb,var(--timer-zone,var(--border))_20%,var(--sunken))]">
+                    <div className="h-full rounded-full bg-[color-mix(in_srgb,var(--timer-zone,var(--text-muted))_74%,var(--text))]" style={{ width: `${blockProgress * 100}%` }} />
                   </div>
                 </>
               )}
 
-              <div className="mt-[clamp(0.75rem,2dvh,1.25rem)] flex items-center gap-3 rounded-xl bg-[var(--sunken)] px-3.5 py-[clamp(0.5rem,1.4dvh,0.75rem)]">
-                <span aria-hidden="true" className="w-1.5 self-stretch rounded-full" style={{ backgroundColor: nextStep ? zoneColor(nextStep) : 'var(--border-strong)' }} />
-                <p className="min-w-0 text-sm">
-                  <span className="block text-xs font-medium text-[var(--text-muted)]">Next</span>
-                  {nextStep ? (
-                    <>
-                      <span className="font-medium">{stepName(nextStep)}</span>{' '}
-                      <span className="data text-[var(--text-secondary)]">
-                        {nextStep.durationSec > 0 ? formatClock(nextStep.durationSec) : 'No set time'}
-                        {nextStep.targetLabel ? ` – ${nextStep.targetLabel}` : ''}
-                      </span>
-                    </>
-                  ) : <span className="text-[var(--text-secondary)]">Last block</span>}
-                </p>
+              <div className="mt-3 flex min-h-13 items-center justify-between gap-3 border-t border-[color-mix(in_srgb,var(--timer-zone,var(--border))_24%,var(--border))] py-2 text-sm">
+                <span className="text-[var(--text-secondary)]">{nextStep ? 'Next' : 'Last block'}</span>
+                {nextStep ? (
+                  <span className="data inline-flex items-center gap-2 text-right font-medium">
+                    <span aria-hidden="true" className="size-2 shrink-0 rounded-full" style={{ backgroundColor: zoneColor(nextStep) }} />
+                    <span>{nextZone === undefined ? stepName(nextStep) : `Z${nextZone}`}</span>
+                    <span>{nextStep.durationSec > 0 ? formatClock(nextStep.durationSec) : 'No set time'}</span>
+                  </span>
+                ) : null}
               </div>
             </>
           ) : null}
-          {error ? <p role="alert" className={`${dangerTextClassName} mt-3`}>{error}</p> : null}
+          {error ? <p role="alert" className={`${dangerTextClassName} pb-4`}>{error}</p> : null}
         </section>
 
         {hasBlocks ? (
           <div className="space-y-3 md:space-y-5">
-            <div className="rounded-2xl border border-[var(--border)] px-4 py-3">
-              <dl className="flex items-baseline justify-between gap-4">
-                <div>
-                  <dt className="text-xs font-medium text-[var(--text-muted)]">Done</dt>
-                  <dd className="data text-[clamp(1.125rem,2.8dvh,1.5rem)] font-medium">{formatClock(elapsedSec)}</dd>
-                </div>
-                <div className="text-right">
-                  <dt className="text-xs font-medium text-[var(--text-muted)]">Left</dt>
-                  <dd className="data text-[clamp(1.125rem,2.8dvh,1.5rem)] font-medium">{formatClock(leftSec)}</dd>
-                </div>
-              </dl>
+            <div className="border-b border-[var(--border)] px-3 pb-3 pt-1.5 md:rounded-2xl md:border md:p-4">
+              <p className="data flex justify-between gap-3 text-xs text-[var(--text-muted)] md:text-sm">
+                <span>Block {Math.min(currentIndex + 1, blocks.length)} of {blocks.length}</span>
+                <span className="font-semibold text-[var(--text-secondary)]">{formatClock(leftSec)} left</span>
+              </p>
               <div
-                role="img"
-                aria-label={`Workout progress: block ${Math.min(currentIndex + 1, blocks.length)} of ${blocks.length}`}
-                className="mt-2.5 flex h-7 items-end gap-0.5 [@media(max-height:700px)]:h-5"
+                aria-hidden="true"
+                className="mt-2 flex h-5 items-end gap-px md:h-7 md:gap-0.5"
               >
                 {blocks.map((step, index) => {
                   const current = index === currentIndex && !complete && !saved;

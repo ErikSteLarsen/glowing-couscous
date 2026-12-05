@@ -1,4 +1,4 @@
-import { parseTemplateRoutine, expandTemplateRoutine, validateRoutineDates } from './template-routine.ts';
+import { parseTemplateRoutine, expandTemplateRoutine, validateRoutineDates, routineSlots, choicesForWeek, validateWeeklyChoices, type WeeklyChoices } from './template-routine.ts';
 import { createHash, randomBytes } from 'node:crypto';
 
 import { Prisma } from '@prisma/client';
@@ -20,10 +20,12 @@ import {
   validateSessionEditorDraft,
 } from './session-editor.ts';
 
+/** One option id for every week, or one per week. */
+const choicesSchema = z.record(z.string().max(160), z.union([z.string().max(160), z.array(z.string().max(160)).max(52)]));
 const planSelectionSchema = z.object({
   sourceId: z.string().min(1).max(80),
   version: z.number().int().positive(),
-  choices: z.record(z.string(), z.string()),
+  choices: choicesSchema,
 });
 
 const BUILT_IN_PLAN_SOURCE = 'athlete-plan-catalog';
@@ -55,6 +57,11 @@ export function createAthletePlannerService({ db = prisma }: AthletePlannerDeps 
         return { ok: false as const, error: 'Choose a workout or training plan.', status: 400 };
       }
       const selection = planSelection?.data;
+      const templateChoices = sourceKind === 'template' ? choicesSchema.optional().safeParse(record.choices) : null;
+      if (templateChoices && !templateChoices.success) {
+        return { ok: false as const, error: 'Choose a valid training plan and its workout options.', status: 400 };
+      }
+      const choices: WeeklyChoices = selection?.choices ?? templateChoices?.data ?? {};
       const requestKey = typeof record.requestKey === 'string' && record.requestKey.trim().length > 0 && record.requestKey.length <= 128
         ? record.requestKey.trim()
         : null;
@@ -77,10 +84,10 @@ export function createAthletePlannerService({ db = prisma }: AthletePlannerDeps 
       if (selection && timeLabel !== null) {
         return { ok: false as const, error: 'Set a start time on each workout after adding the plan.', status: 400 };
       }
-      const planIdentity = selection ? {
-        version: selection.version,
-        choices: Object.entries(selection.choices).sort(([a], [b]) => a.localeCompare(b)),
-      } : null;
+      const sortedChoices = Object.entries(choices).sort(([a], [b]) => a.localeCompare(b));
+      let planIdentity: { version?: number; choices: typeof sortedChoices } | null = null;
+      if (selection) planIdentity = { version: selection.version, choices: sortedChoices };
+      else if (sortedChoices.length) planIdentity = { choices: sortedChoices };
 
       const payloadHash = createHash('sha256')
         .update(JSON.stringify({ sourceKind, sourceId, dates: requestedDates, timeLabel, ...planIdentity }))
@@ -118,15 +125,12 @@ export function createAthletePlannerService({ db = prisma }: AthletePlannerDeps 
             }
             const rangeError = validateWeekRange(requestedDates);
             if (rangeError) throw new PlacementError(rangeError, 400);
-            for (const [slotId, optionId] of Object.entries(selection.choices)) {
-              const slot = plan.slots.find((item) => item.id === slotId);
-              if (!slot?.options.some((option) => option.id === optionId)) {
-                throw new PlacementError('One of those workout options is unavailable. Choose another option.', 400);
-              }
-            }
-            // The plan's week repeats for every week in the range.
-            const weekOffsets = Array.from({ length: requestedDates.length / 7 }, (_, week) => week * 7);
-            placements = weekOffsets.flatMap((offset) => selectPlanWorkouts(plan.slots, selection.choices).flatMap(({ weekday, option }) => option.workout
+            const weekCount = requestedDates.length / 7;
+            const choiceError = validateWeeklyChoices(plan.slots, choices, weekCount);
+            if (choiceError) throw new PlacementError(choiceError, 400);
+            // The plan's week repeats for every week in the range, with that week's choices.
+            const weekOffsets = Array.from({ length: weekCount }, (_, week) => week * 7);
+            placements = weekOffsets.flatMap((offset) => selectPlanWorkouts(plan.slots, choicesForWeek(choices, offset / 7)).flatMap(({ weekday, option }) => option.workout
               ? [{
                   date: requestedDates[offset + weekday],
                   entry: catalogWorkoutToSourceEntry(option.workout),
@@ -141,8 +145,11 @@ export function createAthletePlannerService({ db = prisma }: AthletePlannerDeps 
             if (!routine) throw new PlacementError('This training plan can’t be read. Edit it and save it again.', 400);
             const rangeError = validateRoutineDates(requestedDates);
             if (rangeError) throw new PlacementError(rangeError, 400);
+            const slots = routineSlots(routine.entries).map(({ id, entries }) => ({ id, options: entries }));
+            const choiceError = validateWeeklyChoices(slots, choices, Math.ceil(requestedDates.length / 7));
+            if (choiceError) throw new PlacementError(choiceError, 400);
             templateId = template.id;
-            placements = expandTemplateRoutine(routine, requestedDates).map((placement) => ({
+            placements = expandTemplateRoutine(routine, requestedDates, choices).map((placement) => ({
               ...placement,
               source: 'athlete-template',
               lineage: {

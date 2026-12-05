@@ -125,10 +125,14 @@ test('live targets preserve relative decimal prescriptions and optionally resolv
     clientId: 'work', durationSec: 300,
     target: { metric: 'power', mode: 'relative', reference: 'ftp', low: 90.5, high: 100 },
   })];
-  assert.equal(createExecutionSteps(blocks, 'BIKING')[0].targetLabel, '90.5-100% FTP');
+  const [withoutFtp] = createExecutionSteps(blocks, 'BIKING');
+  assert.equal(withoutFtp.timerTarget, '90.5-100% FTP');
+  assert.equal(withoutFtp.targetLabel, '90.5-100% FTP');
   const profile = createEmptyPerformanceProfile();
   profile.cycling.ftpWatts = 250;
-  assert.equal(createExecutionSteps(blocks, 'BIKING', profile)[0].targetLabel, '90.5-100% FTP\u00A0– 226-250\u00A0W');
+  const [step] = createExecutionSteps(blocks, 'BIKING', profile);
+  assert.equal(step.timerTarget, '226–250\u00A0W');
+  assert.equal(step.targetLabel, '90.5-100% FTP\u00A0– 226-250\u00A0W');
   assert.equal(blocks[0].target?.low, 90.5);
 });
 
@@ -207,6 +211,8 @@ test('blocks show Olympiatoppen heart-rate ranges from the maximum heart rate', 
   const [easy, hard] = createExecutionSteps([zoneOnly, olt], 'RUNNING', profile);
   assert.equal(easy.targetLabel, 'I-2\u00A0– 137–155 bpm');
   assert.equal(hard.targetLabel, 'I-5\u00A0– 175-190\u00A0bpm');
+  assert.equal(easy.timerTarget, '137–155 bpm');
+  assert.equal(hard.timerTarget, '175–190\u00A0bpm');
   assert.equal(createExecutionSteps([zoneOnly], 'RUNNING', createEmptyPerformanceProfile())[0].targetLabel, null);
 });
 

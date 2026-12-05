@@ -38,8 +38,8 @@ export default async function AthleteTemplatesPage({ searchParams }: { searchPar
         communityPlans={communityPlans}
         templates={templates.map(({ id, name, summary, routineJson, publishedAt }) => ({
           id, name, summary, isPublic: publishedAt !== null,
-          entries: parseTemplateRoutine(routineJson)?.entries.map(({ weekday, title, sport, workoutId, catalogWorkoutSlug }) =>
-            workoutId === undefined ? { weekday, title, sport, catalogWorkoutSlug } : { weekday, title, sport, workoutId },
+          entries: parseTemplateRoutine(routineJson)?.entries.map(({ weekday, choiceGroup, title, sport, workoutId, catalogWorkoutSlug }) =>
+            workoutId === undefined ? { weekday, choiceGroup, title, sport, catalogWorkoutSlug } : { weekday, choiceGroup, title, sport, workoutId },
           ) ?? null,
         }))}
         workouts={workouts}

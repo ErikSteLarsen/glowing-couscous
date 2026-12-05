@@ -32,7 +32,8 @@ function clockLabel(totalSec: number): string {
   return minutes % 60 === 0 ? `${hours}h` : `${hours}h\u00A0${minutes % 60}m`;
 }
 
-function chartSizeClassName(chartHeight: 'regular' | 'short'): string {
+function chartSizeClassName(chartHeight: 'regular' | 'short' | 'compact'): string {
+  if (chartHeight === 'compact') return 'ml-11 h-28';
   return chartHeight === 'short' ? 'ml-11 h-40' : 'ml-11 h-44 sm:h-56';
 }
 
@@ -74,8 +75,8 @@ export function WorkoutProfile({
   ftpWatts?: number | null;
   selectedStep?: number | null;
   onSelectStep?: (index: number) => void;
-  /** `short` leaves room for the builder's step list on one desktop screen. */
-  chartHeight?: 'regular' | 'short';
+  /** Smaller charts keep the block list visible in the builder and Calendar preview. */
+  chartHeight?: 'regular' | 'short' | 'compact';
   /** Appended to each selectable bar's name, e.g. "Edit block" in the builder. */
   stepActionLabel?: string;
   /** Id of the panel that shows the selected step. */

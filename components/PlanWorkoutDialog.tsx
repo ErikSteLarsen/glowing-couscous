@@ -1,6 +1,6 @@
 'use client';
 
-import { useId, useState } from 'react';
+import { useId, useState, type ReactNode } from 'react';
 import { ArrowLeft } from 'lucide-react';
 
 import { AddDialogFrame } from '@/components/AddDialogFrame';
@@ -14,36 +14,38 @@ export type PlanWorkoutRequest =
   /** Add one workout on one or more weekdays, starting with `weekdays` ticked. */
   | { kind: 'add'; weekdays: number[] }
   /** Swap the workout on one day for another. */
-  | { kind: 'replace'; weekday: number; currentKey: string; entryKey: number };
+  | { kind: 'replace'; weekday: number; currentKey: string; entryKey: number }
+  /** Offer another workout in a day's slot: the athlete picks one of them each week. */
+  | { kind: 'alternative'; weekday: number; currentKey: string; itemKey: number; current: string[] };
 
 /**
  * The training plan editor's workout picker: the same browser as the Calendar's
- * Add workout, then the weekdays it goes on. Changing a day's workout skips the
- * days step.
+ * Add workout, then the weekdays it goes on. Changing a day's workout, or adding
+ * an alternative to it, skips the days step.
  */
-export function PlanWorkoutDialog({ workouts, request, room, onAdd, onReplace, onClose }: {
+export function PlanWorkoutDialog({ workouts, request, room, onAdd, onPick, onClose }: {
   workouts: AddableWorkout[];
   request: PlanWorkoutRequest;
   /** How many more workouts the plan can hold. */
   room: number;
   onAdd: (workout: AddableWorkout, weekdays: number[]) => void;
-  onReplace: (workout: AddableWorkout) => void;
+  /** The workout chosen to replace, or to offer as an alternative. */
+  onPick: (workout: AddableWorkout) => void;
   onClose: () => void;
 }) {
   const ids = useId();
-  const current = request.kind === 'replace' ? workouts.find((workout) => workout.key === request.currentKey) : undefined;
+  const current = request.kind === 'add' ? undefined : workouts.find((workout) => workout.key === request.currentKey);
   const browser = useWorkoutBrowser(workouts, current?.origin);
   const [selected, setSelected] = useState<AddableWorkout | null>(null);
   const [weekdays, setWeekdays] = useState<number[]>(request.kind === 'add' ? request.weekdays : []);
-  const dayName = request.kind === 'replace' ? ROUTINE_DAYS[request.weekday] : null;
-  const title = dayName ? `Change ${dayName}’s workout` : 'Add a workout to your plan';
+  const { title, hint, description } = pickerCopy(request, current);
   const cancel = <button type="button" onClick={onClose} className={`${secondaryButtonClassName} max-md:min-h-11`}>Cancel</button>;
 
-  if (!selected || request.kind === 'replace') {
+  if (!selected || request.kind !== 'add') {
     return (
       <AddDialogFrame
         title={title}
-        description={current ? <>Now: {current.title}</> : undefined}
+        description={description}
         steps={request.kind === 'add' ? [{ label: 'Workout', state: 'current' }, { label: 'Days', state: 'next' }] : undefined}
         busy={false}
         onClose={onClose}
@@ -52,8 +54,8 @@ export function PlanWorkoutDialog({ workouts, request, room, onAdd, onReplace, o
         <WorkoutBrowser
           workouts={workouts}
           state={browser}
-          hint={request.kind === 'add' ? 'Choose one to see it and pick the days.' : `Choose one to use on ${dayName}.`}
-          onChoose={(workout) => (request.kind === 'replace' ? onReplace(workout) : setSelected(workout))}
+          hint={hint}
+          onChoose={(workout) => (request.kind === 'add' ? setSelected(workout) : onPick(workout))}
         />
       </AddDialogFrame>
     );
@@ -103,4 +105,23 @@ export function PlanWorkoutDialog({ workouts, request, room, onAdd, onReplace, o
       </div>
     </AddDialogFrame>
   );
+}
+
+function pickerCopy(request: PlanWorkoutRequest, current: AddableWorkout | undefined): { title: string; hint: string; description: ReactNode } {
+  switch (request.kind) {
+    case 'add':
+      return { title: 'Add a workout to your plan', hint: 'Choose one to see it and pick the days.', description: undefined };
+    case 'replace': {
+      const day = ROUTINE_DAYS[request.weekday];
+      return { title: `Change ${day}’s workout`, hint: `Choose one to use on ${day}.`, description: current ? <>Now: {current.title}</> : undefined };
+    }
+    case 'alternative': {
+      const day = ROUTINE_DAYS[request.weekday];
+      return {
+        title: `Add an option on ${day}`,
+        hint: `Choose one to offer on ${day}.`,
+        description: <>Each week you pick one of: {[...request.current, '…'].join(', ')}. Choosing happens when you add the plan to your Calendar.</>,
+      };
+    }
+  }
 }

@@ -1,6 +1,6 @@
 'use client';
 
-import { createContext, useContext, useId, useState, type CSSProperties, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { ChevronDown } from 'lucide-react';
 import { Surface, buttonFocusClassName, formSelectClassName, sectionHeadingClassName } from '@/components/ui';
 import { WorkoutProfile } from '@/components/WorkoutProfile';
@@ -54,22 +54,25 @@ export function SessionStructureProvider({ children }: { children: ReactNode }) 
   );
 }
 
-export function SessionWorkoutProfileCard({ model, header, ftpWatts, title, className }: {
+export function SessionWorkoutProfileCard({ model, header, ftpWatts, title, className, compact = false }: {
   model: WorkoutProfileModel<SessionStructureBlock>;
   header: ReactNode;
   ftpWatts: number | null;
   title: string;
   className?: string;
+  compact?: boolean;
 }) {
   const { selection, select, panelId } = useSelection();
+  const Container = compact ? 'section' : Surface;
   return (
-    <Surface className={`min-w-0 space-y-4 ${className ?? ''}`}>
+    <Container className={`min-w-0 ${compact ? 'space-y-3' : 'space-y-4'} ${className ?? ''}`}>
       {header}
       {model.steps.length ? (
         <>
           <WorkoutProfile
             model={model}
             ftpWatts={ftpWatts}
+            chartHeight={compact ? 'compact' : 'regular'}
             label={`${title} workout profile`}
             selectedStep={selection?.step ?? null}
             onSelectStep={(step) => select({ block: model.steps[step].blockIndex, step })}
@@ -81,7 +84,7 @@ export function SessionWorkoutProfileCard({ model, header, ftpWatts, title, clas
           </p>
         </>
       ) : <p className="text-[13px] text-[var(--text-secondary)]">{model.blocks.length ? 'Every block in this workout is skipped.' : 'This workout has no blocks.'}</p>}
-    </Surface>
+    </Container>
   );
 }
 
@@ -126,16 +129,92 @@ export function SessionBlockDetails({ model, className }: { model: WorkoutProfil
                 {step?.repetition ? <span className="metric-text text-[12px] font-medium text-[var(--text-secondary)]">Rep {step.repetition.index} of {step.repetition.of}</span> : null}
                 {block.skipped ? <span className="text-[12px] font-medium text-[var(--text-secondary)]">Skipped</span> : null}
               </div>
-              <dl className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <div><dt className="text-[12px] text-[var(--text-secondary)]">Duration</dt><dd className="metric-text mt-1 text-[13px] font-semibold text-[var(--text)]">{formatDurationExact(block.durationSec * (block.reps ?? 1))}{block.reps && block.reps > 1 ? ` (${block.reps} × ${formatDurationExact(block.durationSec)})` : ''}</dd></div>
-                <div><dt className="text-[12px] text-[var(--text-secondary)]">Target</dt><dd className="mt-1 break-words text-[13px] font-semibold text-[var(--text)]">{block.targetLabel || 'No target'}{block.targetBasis && block.targetBasis !== block.targetLabel ? <span className="mt-1 block text-[12px] font-normal text-[var(--text-secondary)]">{block.targetBasis}, based on your Profile</span> : null}</dd></div>
-              </dl>
-              {block.note ? <p className="whitespace-pre-wrap break-words text-[13px] leading-relaxed text-[var(--text)]">{block.note}</p> : null}
+              <BlockPrescription block={block} />
               <p className="text-[12px] text-[var(--text-secondary)]">View only</p>
             </>
           ) : <p className="text-[13px] text-[var(--text-secondary)]">Select a block in the chart, or choose one above.</p>}
         </div>
       </div>
     </Surface>
+  );
+}
+
+function BlockPrescription({ block, compact = false }: { block: SessionStructureBlock; compact?: boolean }) {
+  const duration = formatDurationExact(block.durationSec * (block.reps ?? 1));
+  const detail = block.reps && block.reps > 1 ? ` (${block.reps} × ${formatDurationExact(block.durationSec)})` : '';
+  return (
+    <>
+      <dl className={`grid gap-4 ${compact ? 'grid-cols-2' : 'grid-cols-1 sm:grid-cols-2'}`}>
+        <div>
+          <dt className="text-[12px] text-[var(--text-secondary)]">Duration</dt>
+          <dd className="metric-text mt-1 text-[13px] font-semibold text-[var(--text)]">{duration}{detail}</dd>
+        </div>
+        <div>
+          <dt className="text-[12px] text-[var(--text-secondary)]">Target</dt>
+          <dd className="mt-1 break-words text-[13px] font-semibold text-[var(--text)]">
+            {block.targetLabel || 'No target'}
+            {block.targetBasis && block.targetBasis !== block.targetLabel ? (
+              <span className="mt-1 block text-[12px] font-normal text-[var(--text-secondary)]">{block.targetBasis}, based on your Profile</span>
+            ) : null}
+          </dd>
+        </div>
+      </dl>
+      {block.note ? <p className="whitespace-pre-wrap break-words text-[13px] leading-relaxed text-[var(--text)]">{block.note}</p> : null}
+    </>
+  );
+}
+
+export function SessionBlockList({ model }: { model: WorkoutProfileModel<SessionStructureBlock> }) {
+  const { selection, select, setDetailsOpen, detailsOpen, panelId } = useSelection();
+  const selectedRow = useRef<HTMLLIElement>(null);
+  const headingId = useId();
+  const activeBlock = detailsOpen ? selection?.block : undefined;
+  useEffect(() => {
+    selectedRow.current?.scrollIntoView({ block: 'nearest' });
+  }, [activeBlock]);
+
+  if (!model.blocks.length) return null;
+
+  return (
+    <section aria-labelledby={headingId} id={panelId} className="space-y-2">
+      <h3 id={headingId} className={sectionHeadingClassName}>Blocks</h3>
+      <ol className="divide-y divide-[var(--border)] border-y border-[var(--border)]">
+        {model.blocks.map((block, index) => {
+          const expanded = activeBlock === index;
+          const detailsId = `${panelId}-${block.id}`;
+          const title = block.kind === 'warmup' ? 'Warm-up' : block.kind === 'cooldown' ? 'Cool-down'
+            : block.kind === 'recovery' ? 'Recovery' : block.label.replace(/^Z[1-5] /, '');
+          return (
+            <li key={block.id} ref={expanded ? selectedRow : null}>
+              <button type="button" aria-expanded={expanded} aria-controls={detailsId}
+                onClick={() => {
+                  if (expanded) setDetailsOpen(false);
+                  else {
+                    const step = model.steps.findIndex((candidate) => candidate.blockIndex === index);
+                    select({ block: index, step: step >= 0 ? step : null });
+                  }
+                }}
+                className={`grid min-h-11 w-full grid-cols-[2rem_minmax(0,1fr)_auto_auto] items-center gap-2.5 rounded-md px-1.5 py-2 text-left control-hover:bg-[var(--raised)] ${buttonFocusClassName}`}
+              >
+                <span aria-hidden="true" className="flex h-5 items-center justify-center rounded text-xs font-semibold" style={chipStyle(block)}>
+                  {block.kind === 'pause' ? '—' : `Z${block.zone}`}
+                </span>
+                <span className="text-sm font-medium">{title}
+                  {block.kind === 'pause' ? null : <span className="sr-only">, zone {block.zone}</span>}
+                  {block.skipped ? <span className="ml-2 text-xs text-[var(--text-muted)]">Skipped</span> : null}
+                </span>
+                <span className="metric-text text-xs text-[var(--text-secondary)]">
+                  {block.reps && block.reps > 1 ? `${block.reps} × ` : ''}{formatDurationExact(block.durationSec)}
+                </span>
+                <ChevronDown aria-hidden="true" size={15} className={`text-[var(--text-muted)] ${expanded ? 'rotate-180' : ''}`} />
+              </button>
+              <div id={detailsId} hidden={!expanded}>
+                {expanded ? <div className="space-y-3 px-2 pt-1 pb-3 sm:pl-11"><BlockPrescription block={block} compact /></div> : null}
+              </div>
+            </li>
+          );
+        })}
+      </ol>
+    </section>
   );
 }

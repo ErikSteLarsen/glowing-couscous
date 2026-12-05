@@ -1,6 +1,7 @@
 # Current status
 
-Last verified locally and in production on **2026-12-03**. Source code and tests are authoritative.
+Last verified locally on **2026-12-05** and in production on **2026-12-03**.
+Source code and tests are authoritative.
 This is a snapshot, not a changelog: the latest evidence per capability and the
 gates that are still open. Ownership is in [WORK-INDEX.md](WORK-INDEX.md),
 contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
@@ -82,6 +83,12 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
   night-palette token; Ride stays dark by design. User-facing copy follows the
   **Voice and terms** glossary in [DESIGN.md](../../DESIGN.md). Values never
   split across lines (non-breaking spaces in shared formatters).
+- Counted switches (2026-12-05) size to their contents and wrap whole options.
+  Authenticated local Chromium checked counts from 0 to 1,000,000 at 320, 390
+  and 1440 px across the three Workouts tabs, Training plans, the Calendar
+  workout picker, Activity, the Strava inbox and Admin feedback. Workouts and
+  Training plans kept a 12 px inset. `pnpm test` passed (620 passed, 45 skipped),
+  as did lint and the build on disposable local PostgreSQL.
 - Back navigation: every detail page has one `BackLink` resolved by
   `resolveBackTarget` in `lib/app-navigation.ts` (allowlisted `from=` origin,
   else the page's parent; never `router.back()`).
@@ -105,6 +112,16 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
   lint and build passed.
 
 ### Calendar and planning (`PLAN-001`, `CALENDAR-001`)
+
+- Calendar workout cards and month entries open a preview on the same page.
+  The preview uses the workout profile and expandable block prescriptions.
+  Open workout preserves the Calendar view and selected day on return.
+  Chromium checked week and month at 1440 px and the month agenda at 390 px,
+  including mouse drag, keyboard drag activation, Escape and focus return,
+  block selection, Calendar shortcuts, and return navigation. The preview API
+  returned 401 signed out and 404 for missing, unscheduled, or other-owned
+  workouts. `pnpm test` passed 620 tests with 45 DB-only skips. Lint and the
+  Webpack production build passed against a disposable local database.
 
 - Add workout (saved and public library, any sport) and Add training plan
   (1–12 Monday weeks, built-in or personal) are dialogs over the Calendar via
@@ -153,6 +170,17 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
 
 - Built-in triathlon weeks (Essentials, Build, High Volume) with selectable
   alternatives; owned plans compose saved and public workouts.
+- Weekly plan options (2026-12-05, branch `t3/plan-workout-options`). A day
+  in a personal plan can hold options (`choiceGroup` in `routineJson`; no
+  migration) next to fixed workouts. Add training plan picks an option per week
+  for built-in and personal plans: rotation by default, one option every week
+  per slot, and per-week dropdowns in the review. Local Chromium at 1440 and
+  390 px checked the builder, saving, both dialog steps, and that four weeks
+  placed 5×8, VO2 (a hand-changed week), VO2, then 5×8 on Tuesdays.
+  On top of current `main`, `pnpm test:db` passed (712), and typecheck, lint,
+  the dead-code check and the build passed (migrations ran on a disposable
+  database). Community previews show options as "A or B". Production checks
+  remain open.
 - Community (2026-12-01): plans and saved workouts can be made public; a public
   plan shares its workouts after a listing dialog. Visibility changes take a
   per-owner advisory lock. Save a copy is idempotent per request key
@@ -176,8 +204,13 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
   Zod validates unknown JSON at session/plan service entry points.
 - Recorded outcomes keep their data: completed sessions from a recording or
   import only accept note edits (409 otherwise). The Block timer runs the whole
-  workout from one Start with auto-advance; zone-only blocks show Olympiatoppen
-  I-1–I-5 heart-rate ranges.
+  workout from one Start with auto-advance. The zone-tinted card shows the
+  target and countdown. The timeline shows block position and time left, and
+  Workout blocks contains the coaching notes and full targets.
+- Block timer (2026-12-05): Chromium at 320, 390 and 1440 px covered Z5 to Z1,
+  light and dark themes, pause and reload, BPM, running pace, cycling watts,
+  and saved completion. Tests (620 passed, 45 database cases skipped), lint,
+  and build passed. Build migrations ran on disposable local PostgreSQL.
 - Known: Live countdown is browser-local, restores paused, does not sync across
   devices and records no telemetry. History totals can count a legacy import
   with missing load as zero. A first visit renders once in UTC before the

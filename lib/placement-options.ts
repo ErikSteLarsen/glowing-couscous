@@ -3,10 +3,11 @@ import { summarizeOwnedWorkout } from './owned-workout-summary.ts';
 import { builtInPlanPreviews } from './plan-catalog/index.ts';
 import type { PlanSlot } from './plan-catalog/selection.ts';
 import { derivePlannerSourceDurationSec } from './planner-source-metrics.ts';
+import { getSportLabel } from './sport.ts';
 import { getTempoZoneMeta, type TempoZone } from './tempo-blocks.ts';
 import { templateService } from './template-service.ts';
 import { getTemplateCadence } from './template-cadence.ts';
-import { parseTemplateRoutine } from './template-routine.ts';
+import { parseTemplateRoutine, routineSlots } from './template-routine.ts';
 import { workoutCatalog } from './workout-catalog/index.ts';
 import { expandCatalogItems } from './workout-catalog/metrics.ts';
 import { categoryLabel, createCatalogListEntries, levelLabel } from './workout-catalog/query.ts';
@@ -46,7 +47,7 @@ export type AddablePlan = {
   version: number | null;
   /** Weeks offered first; a plan saved as monthly starts at four. */
   defaultWeeks: number;
-  /** One week of workouts by weekday. Built-in slots can offer alternatives. */
+  /** One week of workouts by weekday. A slot with several options is picked week by week. */
   slots: PlanSlot[];
 };
 
@@ -95,6 +96,13 @@ export async function loadAddableWorkouts(userId: number) {
   return [...mine, ...catalogOptions];
 }
 
+/** A single workout is named by its title; a choice by its sport ("Running"), or "Workout" when sports are mixed. */
+function slotLabel(entries: Array<{ title: string; sport: string }>): string {
+  if (entries.length === 1) return entries[0].title;
+  if (new Set(entries.map((entry) => entry.sport)).size === 1) return getSportLabel(entries[0].sport);
+  return 'Workout';
+}
+
 /** Everything Add training plan offers: your plans first, then the built-in weeks. */
 export async function loadAddablePlans(userId: number): Promise<AddablePlan[]> {
   const templates = await templateService.listForOwner(userId);
@@ -108,12 +116,10 @@ export async function loadAddablePlans(userId: number): Promise<AddablePlan[]> {
       summary: template.summary,
       version: null,
       defaultWeeks: getTemplateCadence(template.cadence) === 'month' ? 4 : 1,
-      slots: routine.entries.map((entry, index) => ({
-        id: `entry-${index}`,
-        weekday: entry.weekday,
-        label: entry.title,
-        options: [{ id: `entry-${index}`, title: entry.title, sport: entry.sport, durationSec: derivePlannerSourceDurationSec(entry.blocks) }],
-      })),
+      slots: routineSlots(routine.entries).map(({ id, weekday, entries: [first, ...others] }) => {
+        const option = ({ id: optionId, entry }: typeof first) => ({ id: optionId, title: entry.title, sport: entry.sport, durationSec: derivePlannerSourceDurationSec(entry.blocks) });
+        return { id, weekday, label: slotLabel([first, ...others].map(({ entry }) => entry)), options: [option(first), ...others.map(option)] };
+      }),
     }];
   });
   const builtIn = builtInPlanPreviews.map((plan): AddablePlan => ({
