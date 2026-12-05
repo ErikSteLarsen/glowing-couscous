@@ -170,8 +170,13 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
   Zod validates unknown JSON at session/plan service entry points.
 - Recorded outcomes keep their data: completed sessions from a recording or
   import only accept note edits (409 otherwise). The Block timer runs the whole
-  workout from one Start with auto-advance; zone-only blocks show Olympiatoppen
-  I-1–I-5 heart-rate ranges.
+  workout from one Start with auto-advance. The zone-tinted card shows the
+  target and countdown. The timeline shows block position and time left, and
+  Workout blocks contains the coaching notes and full targets.
+- Block timer (2026-12-05): Chromium at 320, 390 and 1440 px covered Z5 to Z1,
+  light and dark themes, pause and reload, BPM, running pace, cycling watts,
+  and saved completion. Tests (620 passed, 45 database cases skipped), lint,
+  and build passed. Build migrations ran on disposable local PostgreSQL.
 - Known: Live countdown is browser-local, restores paused, does not sync across
   devices and records no telemetry. History totals can count a legacy import
   with missing load as zero. A first visit renders once in UTC before the

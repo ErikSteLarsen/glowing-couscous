@@ -108,8 +108,7 @@ for (const width of [390, 1440]) test(`TempoBuilder controls preserve keyboard, 
     await page.getByText('Saved. The workout is marked as done.').waitFor();
 
     await page.goto(`${pathToFileURL(join(directory, 'index.html')).href}?live`);
-    const warmup = page.getByRole('region', { name: 'Warm-up' });
-    await warmup.getByText('50% FTP').waitFor();
+    await page.getByRole('heading', { name: '50% FTP' }).waitFor();
     const workoutSteps = page.getByRole('list');
     assert.equal(await workoutSteps.isVisible(), false);
     await page.getByText('Workout blocks', { exact: true }).click();

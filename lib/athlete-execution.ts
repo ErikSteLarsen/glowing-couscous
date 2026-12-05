@@ -10,6 +10,8 @@ export type ExecutionStep = {
   label: string;
   durationSec: number;
   targetLabel: string | null;
+  /** The active Block timer's target, using concrete units when available. */
+  timerTarget?: string | null;
   /** The target as written (e.g. "75% FTP"), without any profile-resolved value. */
   prescribedTarget: string | null;
   /** A heart-rate or power target resolved against the profile, as a number range and its unit. */
@@ -40,8 +42,12 @@ export function createExecutionSteps(blocks: SessionEditorBlock[], sport: string
     const genericTarget = block.target ? formatWorkoutTarget(block.target) : null;
     const resolvedTarget = block.target?.mode === 'relative' ? formatResolvedWorkoutTarget(block.target, profile, sport) : null;
     const resolvedRange = block.target?.mode === 'relative' && block.target.metric !== 'pace' ? resolveWorkoutTarget(block.target, profile, sport) : null;
+    const resolvedMetric = resolvedRange
+      ? { value: resolvedRange.high === null || resolvedRange.high === resolvedRange.low ? String(resolvedRange.low) : `${resolvedRange.low}–${resolvedRange.high}`, unit: resolvedRange.unit }
+      : null;
     const zoneHeartRate = !block.target && block.kind !== 'pause' ? heartRateZones?.[block.zone as TempoZone] : undefined;
-    const zoneTarget = zoneHeartRate ? `I-${block.zone}\u00A0– ${zoneHeartRate.low}–${zoneHeartRate.high} bpm` : null;
+    const zoneBpm = zoneHeartRate ? `${zoneHeartRate.low}–${zoneHeartRate.high} bpm` : null;
+    const zoneTarget = zoneBpm ? `I-${block.zone}\u00A0– ${zoneBpm}` : null;
     const oltLevel = block.target?.metric === 'hr' && block.target.mode === 'relative' && block.target.reference === 'max-hr'
       ? (Object.entries(OLYMPIATOPPEN_HEART_RATE_PERCENT_BANDS).find(([, band]) => band.low === block.target?.low && band.high === block.target?.high)?.[0] ?? null)
       : null;
@@ -50,10 +56,9 @@ export function createExecutionSteps(blocks: SessionEditorBlock[], sport: string
       label: `${block.kind === 'warmup' ? 'Warm-up' : block.kind === 'cooldown' ? 'Cool-down' : `${meta.label} ${meta.name}`}${block.repetitionCount > 1 ? `\u00A0– Rep ${block.occurrence + 1} of ${block.repetitionCount}` : ''}`,
       durationSec: block.durationSec,
       targetLabel: resolvedTarget ? `${oltLevel ? `I-${oltLevel}` : genericTarget}\u00A0– ${resolvedTarget}` : genericTarget ?? zoneTarget,
+      timerTarget: resolvedMetric ? `${resolvedMetric.value}\u00A0${resolvedMetric.unit}` : resolvedTarget ?? genericTarget ?? zoneBpm,
       prescribedTarget: genericTarget,
-      resolvedTarget: resolvedRange
-        ? { value: resolvedRange.high === null || resolvedRange.high === resolvedRange.low ? String(resolvedRange.low) : `${resolvedRange.low}–${resolvedRange.high}`, unit: resolvedRange.unit }
-        : null,
+      resolvedTarget: resolvedMetric,
       missingReference: block.target?.mode === 'relative' && block.target.metric !== 'rpe' && !resolvedTarget ? block.target.reference : null,
       note: block.note,
       zone: block.zone,

@@ -416,17 +416,24 @@ pages with one line saying so, Mark as done is primary on the planned workout, a
 
 `/athlete/live/<id>` is full-bleed like the Ride screen: a slim header (back,
 title, Beeps toggle, ⋯ with spoken cues and Restart workout), the current block
-card, a Done/Left tile with the workout strip, and a fixed bottom bar with
+card, a compact workout strip, collapsible **Workout blocks**, and a fixed bottom bar with
 **Previous**, the round main button (**Start**, **Pause**, **Resume**, **Mark as
 done**) and **Next block**. One Start runs the whole workout: a timed block
 moves straight into the next, catching up time spent with the screen off. Open
 blocks show **No set time** and wait for Next block. Soft beeps count the last
 three seconds and mark each new block; beeps and spoken cues are both off by
-default, and nothing vibrates. A block without its own target shows its zone's
-Olympiatoppen heart-rate range from the maximum heart rate ("I-4 – 166–175
-bpm"); Olympiatoppen HRmax targets use the same I-level label. The screen stays awake while it
-runs. The countdown, spacing and bar scale with screen height so the block,
-target, clock, next block and controls fit on short phones.
+default, and nothing vibrates. The screen stays awake while it runs.
+
+Tint the current card with the block's zone in both themes and pair that tint
+with the written zone badge. Put the target beside the badge and the large
+countdown below. Prefer a resolved target such as **178–193 bpm** or **226–250 W**
+when profile data is available. For blocks without a prescribed target, use the
+zone's Olympiatoppen heart-rate range when maximum heart rate is available.
+The **Next** row shows the upcoming zone and duration. Put the block number and
+workout time left above the workout strip. Names, repeats, full target labels
+and coaching notes live inside **Workout blocks**. The countdown and spacing
+scale with screen height so the target, clock, next block and controls fit on
+short phones.
 
 ### Primary and secondary actions
 
