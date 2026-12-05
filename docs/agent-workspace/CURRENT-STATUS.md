@@ -82,6 +82,12 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
   night-palette token; Ride stays dark by design. User-facing copy follows the
   **Voice and terms** glossary in [DESIGN.md](../../DESIGN.md). Values never
   split across lines (non-breaking spaces in shared formatters).
+- Counted switches (2026-12-05) size to their contents and wrap whole options.
+  Authenticated local Chromium checked counts from 0 to 1,000,000 at 320, 390
+  and 1440 px across the three Workouts tabs, Training plans, the Calendar
+  workout picker, Activity, the Strava inbox and Admin feedback. Workouts and
+  Training plans kept a 12 px inset. `pnpm test` passed (620 passed, 45 skipped),
+  as did lint and the build on disposable local PostgreSQL.
 - Back navigation: every detail page has one `BackLink` resolved by
   `resolveBackTarget` in `lib/app-navigation.ts` (allowlisted `from=` origin,
   else the page's parent; never `router.back()`).

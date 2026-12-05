@@ -70,7 +70,7 @@ export default async function AthleteActivityPage({ searchParams }: {
       <div className="flex flex-col gap-3">
         {/* Wraps on phones so every source stays visible; nothing hides off the edge. */}
         <nav aria-label="Where activities came from" className="min-w-0">
-          <div className={`${switchTrackClassName} max-w-full flex-wrap`}>
+          <div className={switchTrackClassName}>
             {tabs.map((tab) => {
               const active = filters.source === tab.id;
               const Icon = tab.id ? SOURCE_ICONS[tab.id] : null;

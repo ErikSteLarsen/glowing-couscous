@@ -64,13 +64,19 @@ export function ghostButtonClassName(size: 'default' | 'compact') {
 export const iconButtonClassName =
   `inline-flex size-10 max-md:size-11 shrink-0 items-center justify-center rounded-full border border-[var(--border)] text-[var(--text-secondary)] transition-colors control-hover:border-[var(--border-strong)] control-hover:bg-[var(--raised)] control-hover:text-[var(--text)] ${buttonFocusClassName} ${buttonDisabledClassName}`;
 
-export function getSegmentedChoiceClassName(selected: boolean, size: 'default' | 'compact' = 'default') {
+export function getSegmentedChoiceClassName(
+  selected: boolean,
+  size: 'default' | 'compact' = 'default',
+  width: 'fill' | 'content' = 'fill',
+) {
   const sizeClassName =
     size === 'compact'
       ? 'min-h-8 rounded-md px-2.5 py-1 text-[13px] font-medium'
       : 'min-h-10 rounded-lg px-4 py-2 text-sm font-medium';
 
-  return `flex min-w-0 flex-1 items-center justify-center border transition-colors ${sizeClassName} ${buttonFocusClassName} ${
+  const widthClassName = width === 'content' ? 'shrink-0 whitespace-nowrap' : 'min-w-0 flex-1';
+
+  return `flex items-center justify-center border transition-colors ${widthClassName} ${sizeClassName} ${buttonFocusClassName} ${
     selected
       ? 'border-[var(--field-selected-border)] bg-[var(--brand-tint)] text-[var(--field-selected-text)] control-hover:border-[var(--field-focus)]'
       : 'border-[var(--field-border)] bg-[var(--field-surface)] text-[var(--text-secondary)] control-hover:border-[var(--border-strong)] control-hover:text-[var(--text)]'
@@ -79,12 +85,12 @@ export function getSegmentedChoiceClassName(selected: boolean, size: 'default' |
 
 /** Segmented switch in the instrument style: a raised track with a lifted active option. */
 export function getSwitchOptionClassName(selected: boolean) {
-  return `inline-flex min-h-8 items-center justify-center rounded-md px-3 text-[13px] font-medium transition-colors ${buttonFocusClassName} ${
+  return `inline-flex min-h-8 shrink-0 items-center justify-center whitespace-nowrap rounded-md px-3 text-[13px] font-medium transition-colors ${buttonFocusClassName} ${
     selected ? 'bg-[var(--border-strong)] text-[var(--text)] control-hover:bg-[var(--selection)]' : 'text-[var(--text-muted)] control-hover:text-[var(--text)]'
   }`;
 }
 
-export const switchTrackClassName = 'inline-flex gap-0.5 rounded-lg bg-[var(--raised)] p-0.5';
+export const switchTrackClassName = 'inline-flex max-w-full flex-wrap gap-0.5 rounded-lg bg-[var(--raised)] p-0.5';
 
 export function PageShell({
   children,

@@ -222,9 +222,9 @@ export function StravaImportPanel({
       {notice ? <p role="status" className={successTextClassName}>{notice}</p> : null}
       {connection.connected ? (
         <div className="space-y-3">
-          <SegmentedControl value={showAllActivities ? 'all' : 'review'} onValueChange={(value) => { if (value) setShowAllActivities(value === 'all'); }} aria-label="Strava inbox filter" className="flex w-full max-w-sm gap-2">
-            <SegmentedControlItem ref={inboxFilterRef} value="review" className={getSegmentedChoiceClassName(!showAllActivities)}>Needs review ({pendingActivities.length})</SegmentedControlItem>
-            <SegmentedControlItem value="all" className={getSegmentedChoiceClassName(showAllActivities)}>All activities</SegmentedControlItem>
+          <SegmentedControl value={showAllActivities ? 'all' : 'review'} onValueChange={(value) => { if (value) setShowAllActivities(value === 'all'); }} aria-label="Strava inbox filter" className="flex flex-wrap gap-2">
+            <SegmentedControlItem ref={inboxFilterRef} value="review" className={`${getSegmentedChoiceClassName(!showAllActivities, 'default', 'content')} data`}>Needs review ({pendingActivities.length})</SegmentedControlItem>
+            <SegmentedControlItem value="all" className={getSegmentedChoiceClassName(showAllActivities, 'default', 'content')}>All activities</SegmentedControlItem>
           </SegmentedControl>
         </div>
       ) : null}

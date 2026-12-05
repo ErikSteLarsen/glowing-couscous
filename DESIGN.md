@@ -319,7 +319,9 @@ Use the exports in `components/ui.tsx`; do not restyle buttons in a route.
 - **Segmented switch:** `switchTrackClassName` (raised track, `p-0.5`, `gap-0.5`)
   with `getSwitchOptionClassName(selected)`: the active option is lifted on
   rule-strong with ink 1 text; inactive is ink 3. Use for view and range
-  switching, not for form values.
+  switching, not for form values. Size counted options to their labels and
+  counts with fixed side padding. Wrap whole options when the track runs out of
+  room.
 - **Focus and disabled:** every button shows a visible trace ring with offset
   from the ground; disabled stays legible at reduced opacity.
 
