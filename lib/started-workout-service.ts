@@ -66,7 +66,8 @@ export function createStartedWorkoutService({ db = prisma, catalog = workoutCata
         summary: serialized.summary,
         sportMetricsJson: JSON.stringify(serialized.sportMetrics),
       };
-      const payloadHash = createHash('sha256').update(JSON.stringify({ ...content, blocks })).digest('hex');
+      const hashWithTitle = (title: string) => createHash('sha256').update(JSON.stringify({ ...content, title, blocks })).digest('hex');
+      const payloadHash = hashWithTitle(content.title);
       const requestKey = `start:${source.kind}:${source.kind === 'catalog' ? source.slug : source.id}`;
       const identity = { userId_requestKey: { userId: athleteId, requestKey } };
 
@@ -91,14 +92,19 @@ export function createStartedWorkoutService({ db = prisma, catalog = workoutCata
         if (planned) return { ok: true as const, sessionId: planned.id, planned: true };
 
         const previous = await tx.placementRequest.findUnique({ where: identity });
-        const previousId = previous?.payloadHash === payloadHash ? Number(JSON.parse(previous.sessionIdsJson)[0]) : null;
+        const previousId = previous && (source.kind === 'catalog' || previous.payloadHash === payloadHash)
+          ? Number(JSON.parse(previous.sessionIdsJson)[0])
+          : null;
         const unsaved = previousId
           ? await tx.session.findFirst({
               where: { id: previousId, athleteId, source: STARTED_WORKOUT_SOURCE, date: null, status: 'planned', activity: { is: null } },
-              select: { id: true },
+              select: { id: true, title: true },
             })
           : null;
-        if (unsaved) return { ok: true as const, sessionId: unsaved.id, planned: false };
+        // A catalog rename can resume the same session if the rest of its content still matches.
+        if (unsaved && previous && (previous.payloadHash === payloadHash || previous.payloadHash === hashWithTitle(unsaved.title))) {
+          return { ok: true as const, sessionId: unsaved.id, planned: false };
+        }
 
         await tx.session.deleteMany({
           where: { athleteId, source: STARTED_WORKOUT_SOURCE, date: null, activity: { is: null }, updatedAt: { lt: new Date(now().getTime() - ABANDONED_AFTER_MS) } },
