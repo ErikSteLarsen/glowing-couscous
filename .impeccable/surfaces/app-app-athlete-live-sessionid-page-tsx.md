@@ -13,9 +13,9 @@ THESIS: Live mode is a working timer, not a static checklist. The current block 
 
 OWN-WORLD: Follow DESIGN.md's Monolith light/dark layers, contrasting actions, semantic zones, duration-weighted bars, tabular metrics and shared focus states. Do not introduce a competing palette.
 
-STORY: Begin with a ready state and a prominent Start workout action. During execution the athlete sees the current block, target, note, large stable countdown, remaining-session time, and progress. Timed blocks advance automatically; manual next and skip are distinct. Pausing is reliable, going previous rewinds safely, and the final block stops at zero and offers completion. Refresh behavior is stated plainly.
+STORY: Begin with a ready state and a prominent Start workout action. During execution the zone-tinted card shows the zone, target, large countdown, and a compact preview of the next block. Open Workout blocks to read names, repeats, and coaching notes. Timed blocks advance automatically. Pausing is reliable, going previous rewinds safely, and the final block stops at zero and offers completion.
 
-FIRST VIEWPORT: On desktop, place the large current-block countdown and controls in the primary column, with the full session score and ordered upcoming blocks alongside. On mobile, show current block and large countdown first, a much smaller session countdown and progress next, then full-width touch controls above the secondary sequence. Start/pause and skip targets are generous; previous and next remain visible and labeled.
+FIRST VIEWPORT: On desktop, place the current-block card beside the compact workout strip and Workout blocks disclosure. On mobile, stack the card, strip, and disclosure above the pinned controls. The strip shows the block position and the time left. Previous, Start or Pause, and Next block remain visible and labeled.
 
 FORM: Extend the current authenticated shell and WorkoutCanvasEditor system in code. The experience remains familiar and quiet while the timer makes the current block unmistakable. Keep density responsive and the current block above the fold on a phone; reduced motion must not remove state information.
 
