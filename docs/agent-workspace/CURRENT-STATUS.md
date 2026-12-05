@@ -132,6 +132,12 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
   timer only; swims have no start. Customize opens a draft in the owned editor;
   copies keep their source slug. 91 built-in bike workouts match their
   converted session blocks for TSS.
+- Minute units in workout titles (2026-12-05). Public workout titles with
+  bare minute counts and demo titles with prime marks now use `min`.
+  Compared all 121 public definitions, confirmed 11 title-only changes,
+  and checked the titles in built-in plan previews. `pnpm test` passed
+  (620 passed, 45 skipped), lint passed, and the build passed against a
+  fresh disposable PostgreSQL database.
 - `WorkoutDetail` (2026-12-01): chart, stat tiles, Blocks beside Time in zone
   from `xl`, labelled key efforts; checked as Mara at 1440 px light/dark and
   390 px light. `pnpm test` (612) and build passed.

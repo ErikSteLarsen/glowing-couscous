@@ -54,15 +54,15 @@ function shortRepeats(repeat: number, onSec: number, offSec: number, easy: strin
 }
 
 const runSets: Set[] = [
-  { key: '5x8-lt2', category: 'threshold', label: '5 × 8', level: 'intermediate', summary: 'Five 8-minute threshold efforts with 2-minute jog recoveries.', items: [thresholdRepeat(5, 8, voice.RUNNING.easy)] },
-  { key: '8x4-lt2', category: 'threshold', label: '8 × 4', level: 'intermediate', summary: 'Eight 4-minute threshold efforts with 2-minute jog recoveries.', items: [thresholdRepeat(8, 4, voice.RUNNING.easy)] },
+  { key: '5x8-lt2', category: 'threshold', label: '5 × 8 min', level: 'intermediate', summary: 'Five 8-minute threshold efforts with 2-minute jog recoveries.', items: [thresholdRepeat(5, 8, voice.RUNNING.easy)] },
+  { key: '8x4-lt2', category: 'threshold', label: '8 × 4 min', level: 'intermediate', summary: 'Eight 4-minute threshold efforts with 2-minute jog recoveries.', items: [thresholdRepeat(8, 4, voice.RUNNING.easy)] },
   { key: '40-20-vo2', category: 'vo2max', label: '40/20', level: 'advanced', summary: 'Three sets of ten 40-second hard efforts with 20 seconds easy between them.', items: shortRepeats(10, 40, 20, voice.RUNNING.easy) },
 ];
 
 const bikeSets: Set[] = [
-  { key: '5x10-lt2', category: 'threshold', label: '5 × 10', level: 'intermediate', summary: 'Five 10-minute threshold efforts with 2-minute recoveries.', items: [thresholdRepeat(5, 10, voice.BIKING.easy)] },
-  { key: '6x10-lt2', category: 'threshold', label: '6 × 10', level: 'advanced', summary: 'Six 10-minute threshold efforts with 2-minute recoveries.', items: [thresholdRepeat(6, 10, voice.BIKING.easy)] },
-  { key: '8-and-4-lt2', category: 'threshold', label: '4 × 8 + 4 × 4', level: 'advanced', summary: 'Four 8-minute and four 4-minute threshold efforts with 2-minute recoveries.', items: [thresholdRepeat(4, 8, voice.BIKING.easy), thresholdRepeat(4, 4, voice.BIKING.easy)] },
+  { key: '5x10-lt2', category: 'threshold', label: '5 × 10 min', level: 'intermediate', summary: 'Five 10-minute threshold efforts with 2-minute recoveries.', items: [thresholdRepeat(5, 10, voice.BIKING.easy)] },
+  { key: '6x10-lt2', category: 'threshold', label: '6 × 10 min', level: 'advanced', summary: 'Six 10-minute threshold efforts with 2-minute recoveries.', items: [thresholdRepeat(6, 10, voice.BIKING.easy)] },
+  { key: '8-and-4-lt2', category: 'threshold', label: '4 × 8 min + 4 × 4 min', level: 'advanced', summary: 'Four 8-minute and four 4-minute threshold efforts with 2-minute recoveries.', items: [thresholdRepeat(4, 8, voice.BIKING.easy), thresholdRepeat(4, 4, voice.BIKING.easy)] },
   { key: '45-15-vo2', category: 'vo2max', label: '45/15', level: 'advanced', summary: 'Three sets of twelve 45-second hard efforts with 15 seconds easy between them.', items: shortRepeats(12, 45, 15, voice.BIKING.easy) },
 ];
 

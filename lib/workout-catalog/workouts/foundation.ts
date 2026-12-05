@@ -296,7 +296,7 @@ export const foundationWorkouts: CatalogWorkout[] = [
   },
   {
     slug: "aerobic-base-90",
-    name: "Aerobic Base 90",
+    name: "Aerobic Base 90 min",
     sport: "BIKING",
     category: "endurance",
     level: "intermediate",
