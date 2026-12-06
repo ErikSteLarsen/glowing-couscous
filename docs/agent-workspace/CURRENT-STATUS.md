@@ -292,10 +292,20 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
 
 ### Indoor ride (`RIDE-001`, `RIDE-ENT-001`)
 
-- Web Bluetooth FTMS/Cycling Power/HR/CSC with ERG, 1 Hz recording from
-  notifications, gaps for missing telemetry, per-user checkpoints
-  (`tempo-ride-v2-<userId>-<sessionId>`), and uploads that keep the device copy
-  until the server confirms. Orphaned rides can be saved as activities.
+- Web Bluetooth FTMS/Cycling Power/HR/CSC with ERG records at 1 Hz from
+  notifications and keeps gaps for missing telemetry. Orphaned recordings can
+  be saved as activities.
+- Crash recovery (candidate, 2026-12-06) keeps the first recorded second and
+  then about one checkpoint per minute in IndexedDB, with an additional disk
+  copy in the desktop app. It can restore paused, save what was recorded,
+  or discard after confirmation. Chromium fixtures at 390 and 1440 px verified
+  offline checkpoints, abrupt renderer crash, cross-tab exclusion, failed
+  import and retry, and confirmed discard from Ride and the unsaved-rides notice.
+  The desktop-width fixture began a workout mid-ride and recovered to that
+  workout. On the stacked branch, `pnpm test` passed 647 tests with 48 DB-only
+  skips. `pnpm test:db` passed 736 tests. Typecheck, lint, dead-code check,
+  `pnpm test:ui`, nine desktop storage tests, and the build against disposable
+  PostgreSQL passed. Installed-app crash recovery remains open.
 - Every ride runs on a chosen route (Lakeside Loop or Riverside Flats);
   distance, speed and elevation come from measured power through the bike
   model (hidden 75 kg rider plus 9 kg bike), trainer speed only without power,

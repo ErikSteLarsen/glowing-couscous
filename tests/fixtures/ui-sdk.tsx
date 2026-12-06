@@ -4,15 +4,49 @@ import { SessionComparisonDialog } from '../../components/SessionComparisonDialo
 import { createEmptySessionEditorDraft } from '../../lib/session-editor';
 import { Toggle } from '../../components/tempobuilder/Toggle';
 import { SessionDeleteAction } from '../../components/SessionDeleteAction';
+import { UnsavedRidesNotice } from '../../components/UnsavedRidesNotice';
 import { RideClient } from '../../app/(app)/athlete/ride/[sessionId]/RideClient';
 import { LiveSessionClient } from '../../app/(app)/athlete/live/[sessionId]/LiveSessionClient';
 import type { ExecutionStep } from '../../lib/athlete-execution';
+import type { RideWorkout } from '../../lib/ride/ride-workout-service';
 import { resolveBackTarget } from '../../lib/app-navigation';
 
-window.fetch = async () => new Response(JSON.stringify({
-  baseline: createEmptySessionEditorDraft({ title: 'Planned run', mode: 'planned' }),
-  actual: createEmptySessionEditorDraft({ title: 'Actual run', mode: 'actual' }),
-}));
+const rideWorkout: RideWorkout = {
+  sessionId: 1, title: 'Indoor ride', plannedTss: 0, notPlanned: false, plannedDay: null,
+  plan: {
+    steps: [
+      { id: 'warmup', kind: 'warmup', zone: 1, startSec: 0, durationSec: 2, lowWatts: null, highWatts: null, startWatts: null, endWatts: null },
+      { id: 'steady', kind: 'work', zone: 2, startSec: 2, durationSec: 178, lowWatts: null, highWatts: null, startWatts: null, endWatts: null },
+    ],
+    totalSec: 180, ftpWatts: null,
+  },
+  steps: [
+    { id: 'warmup', label: 'Warm-up', durationSec: 2, targetLabel: null, prescribedTarget: null, note: '' },
+    { id: 'steady', label: 'Steady', durationSec: 178, targetLabel: null, prescribedTarget: null, note: '' },
+  ],
+};
+
+window.fetch = async (input) => {
+  const url = String(input);
+  if (url.startsWith('/api/athlete/ride-checkpoints')) {
+    return Response.json({ sessions: [{ id: 1, title: rideWorkout.title, status: 'planned' }] });
+  }
+  if (url.startsWith('/api/athlete/ride/workouts?')) {
+    return Response.json({ choices: [{ id: 1, title: rideWorkout.title, source: 'planned', durationSec: 180 }] });
+  }
+  if (url === '/api/athlete/ride/workouts/1') {
+    const edited = new URLSearchParams(location.search).has('edited-workout');
+    const workout = edited ? {
+      ...rideWorkout, plan: { ...rideWorkout.plan, steps: rideWorkout.plan.steps.slice(0, 1), totalSec: 2 },
+      steps: rideWorkout.steps.slice(0, 1),
+    } : rideWorkout;
+    return Response.json({ workout });
+  }
+  return Response.json({
+    baseline: createEmptySessionEditorDraft({ title: 'Planned run', mode: 'planned' }),
+    actual: createEmptySessionEditorDraft({ title: 'Actual run', mode: 'actual' }),
+  });
+};
 
 function Fixture() {
   const [checked, setChecked] = useState(false);
@@ -32,24 +66,13 @@ const liveSteps: ExecutionStep[] = [
   { id: 'warmup', label: 'Warm-up', durationSec: 60, targetLabel: '50% FTP', prescribedTarget: '50% FTP', note: 'Spin smoothly.' },
   { id: 'untimed', label: 'Cool-down', durationSec: 0, targetLabel: null, prescribedTarget: null, note: '' },
 ];
-if (root) createRoot(root).render(params.has('ride') ? (
+if (root) createRoot(root).render((params.has('ride') || params.has('free')) ? (
   <RideClient
     userId={1}
-    workout={params.has('free') ? null : {
-      sessionId: 1,
-      title: 'Indoor ride',
-      plan: {
-        steps: [{ id: 'work:1', kind: 'work', zone: 2, startSec: 0, durationSec: 60, lowWatts: 155, highWatts: 155, startWatts: 155, endWatts: 155 }],
-        totalSec: 60,
-        ftpWatts: null,
-      },
-      steps: [{ id: 'work:1', label: 'Endurance', durationSec: 60, targetLabel: '155 W', prescribedTarget: '155 W', note: '' }],
-      plannedTss: 0,
-      notPlanned: false,
-      plannedDay: null,
-    }}
+    workout={params.has('free') ? null : rideWorkout}
     ftpWatts={null}
     back={resolveBackTarget({ route: 'session-ride', sessionId: 1 })}
     linkOrigin={{ from: null, calendar: null }} heartRateMaxBpm={null}
   />
-) : params.has('live') ? <LiveSessionClient sessionId={2} blocks={liveSteps} isDone={false} title="Live ride" back={resolveBackTarget({ route: 'session-live', sessionId: 2 })} workoutHref="/athlete/session/2" /> : <Fixture />);
+) : params.has('notice') ? <UnsavedRidesNotice userId={1} />
+  : params.has('live') ? <LiveSessionClient sessionId={2} blocks={liveSteps} isDone={false} title="Live ride" back={resolveBackTarget({ route: 'session-live', sessionId: 2 })} workoutHref="/athlete/session/2" /> : <Fixture />);

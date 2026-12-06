@@ -635,12 +635,12 @@ test('ride checkpoint keys are scoped per user and fit the desktop store key rul
 });
 
 test('recovery keeps the newest matching checkpoint and ignores records under the wrong session key', async (t) => {
-  const { listStoredRides, rideStorageKey } = await import('../lib/ride/recording-store.ts');
+  const { readStoredRides, rideStorageKey } = await import('../lib/ride/recording-store.ts');
   const rec = recordedRide(7);
   installStorage(t, new Map([[rideStorageKey(1, 7), serializeCheckpoint(rec, 1000)], [rideStorageKey(1, 8), serializeCheckpoint(rec, 3000)]]), [
     { key: rideStorageKey(1, 7), json: serializeCheckpoint(rec, 2000) },
   ]);
-  assert.deepEqual((await listStoredRides(1)).map(({ key, savedAtMs }) => [key, savedAtMs]), [[rideStorageKey(1, 7), 2000]]);
+  assert.deepEqual((await readStoredRides(1)).rides.map(({ key, savedAtMs }) => [key, savedAtMs]), [[rideStorageKey(1, 7), 2000]]);
 });
 
 test('each checkpoint store retains its legacy backup until it saves a scoped replacement', async (t) => {
@@ -655,33 +655,30 @@ test('each checkpoint store retains its legacy backup until it saves a scoped re
   assert.ok(desktop);
   const desktopWrite = t.mock.method(desktop, 'saveRecording', async () => { throw new Error('Disk full'); });
 
-  saveRideCheckpoint(1, recording);
-  await flushBluetooth();
+  await saveRideCheckpoint(1, recording);
   assert.ok(local.has(legacyKey));
   assert.deepEqual(deleted, []);
 
   localWrite.mock.restore();
-  saveRideCheckpoint(1, recording);
-  await flushBluetooth();
+  await saveRideCheckpoint(1, recording);
   assert.ok(local.has(scopedKey));
   assert.ok(!local.has(legacyKey));
   assert.deepEqual(deleted, []);
 
   desktopWrite.mock.restore();
-  saveRideCheckpoint(1, recording);
-  await flushBluetooth();
+  await saveRideCheckpoint(1, recording);
   assert.deepEqual(deleted, [legacyKey]);
 });
 
 test('another user\'s checkpoints are never listed, and legacy checkpoints are flagged for ownership checks', async (t) => {
-  const { listStoredRides, rideStorageKey, legacyRideStorageKey } = await import('../lib/ride/recording-store.ts');
+  const { readStoredRides, rideStorageKey, legacyRideStorageKey } = await import('../lib/ride/recording-store.ts');
   installStorage(t, new Map([
     [rideStorageKey(1, 7), serializeCheckpoint(recordedRide(7, 'Mine'), 1000)],
     [rideStorageKey(2, 9), serializeCheckpoint(recordedRide(9, 'Theirs'), 2000)],
     [legacyRideStorageKey(11), serializeCheckpoint(recordedRide(11, 'Unknown owner'), 3000)],
   ]));
-  assert.deepEqual((await listStoredRides(1)).map(({ recording, legacy }) => [recording.sessionTitle, legacy]), [['Unknown owner', true], ['Mine', false]]);
-  assert.deepEqual((await listStoredRides(1, 9)), []);
+  assert.deepEqual((await readStoredRides(1)).rides.map(({ recording, legacy }) => [recording.sessionTitle, legacy]), [['Unknown owner', true], ['Mine', false]]);
+  assert.deepEqual((await readStoredRides(1, 9)).rides, []);
 });
 
 test('the notice shows owned legacy rides only after the server confirms them and offers backup for orphaned rides', async () => {
@@ -700,9 +697,9 @@ test('clearing a checkpoint removes this user\'s copy and a legacy copy of the s
     [rideStorageKey(1, 7), 'a'], [legacyRideStorageKey(7), 'b'], [rideStorageKey(2, 7), 'c'],
   ]);
   const { deleted } = installStorage(t, local);
-  clearRideCheckpoint(1, 7);
+  assert.equal(await clearRideCheckpoint(1, 7), true);
   assert.deepEqual([...local.keys()], [rideStorageKey(2, 7)]);
-  assert.deepEqual(deleted, [rideStorageKey(1, 7), legacyRideStorageKey(7)]);
+  assert.deepEqual(deleted, [rideStorageKey(1, 7), legacyRideStorageKey(7), `${rideStorageKey(1, 7)}-saved`]);
 });
 
 test('ride session states only include sessions owned by the signed-in athlete', async () => {
@@ -877,4 +874,118 @@ test('a picked device without the role service explains what it lacks', async (t
   assert.equal(manager.getSnapshot().trainer.offerAllDevices, true);
   await manager.connect('heartRate', { allDevices: true });
   assert.equal(manager.getSnapshot().heartRate.message, 'This device doesn’t send heart rate.');
+});
+
+test('checkpoints the first second and every minute, and restores only the committed samples after interruption', async (t) => {
+  const { createRideCheckpointWriter, readStoredRides } = await import('../lib/ride/recording-store.ts');
+  installStorage(t, new Map());
+  const writer = createRideCheckpointWriter(1);
+  const ride = plan();
+  const started = startRecording(createRecording(23, 'Recovery', ride), ride, 10_000);
+  const first = tick(started, ride, 11_000, reading(180));
+  const minute = tick(first, ride, 71_000, reading(225));
+  const interrupted = tick(minute, ride, 119_000);
+
+  assert.equal(await writer.write(first, 11_000), true);
+  assert.equal(writer.write(tick(first, ride, 70_000), 70_000), undefined);
+  assert.equal(await writer.write(minute, 71_000), true);
+  assert.equal(writer.write(interrupted, 119_000), undefined);
+
+  const { rides: [checkpoint] } = await readStoredRides(1, 23);
+  assert.equal(checkpoint.savedAtMs, 71_000);
+  assert.deepEqual(checkpoint.recording.samples, minute.samples);
+  assert.deepEqual(checkpoint.recording.laps, minute.laps);
+  const restored = restoreRecording(checkpoint.recording);
+  assert.equal(restored.status, 'paused');
+  const restarted = resumeRecording(restored, ride, 500_000);
+  const resumed = tick(restarted, ride, 501_000, reading(212));
+  assert.equal(resumed.elapsedSec, minute.elapsedSec + 1);
+  assert.deepEqual(resumed.samples.slice(0, -1), minute.samples);
+  assert.equal(resumed.samples.at(-1)?.p, 212);
+});
+
+test('checkpoint writer waits for in-flight desktop saves before deleting and reports a failed cleanup', async (t) => {
+  const { createRideCheckpointWriter, readStoredRides } = await import('../lib/ride/recording-store.ts');
+  installStorage(t, new Map());
+  const desktop = window.tempoDesktop;
+  assert.ok(desktop);
+  const disk = new Map<string, string>();
+  let finishWrite = () => {};
+  const canWrite = new Promise<void>((resolve) => { finishWrite = resolve; });
+  t.mock.method(desktop, 'saveRecording', async (key: string, json: string) => {
+    await canWrite;
+    disk.set(key, json);
+  });
+  t.mock.method(desktop, 'listRecordings', async () => [...disk].map(([key, json]) => ({ key, json })));
+  const deletion = t.mock.method(desktop, 'deleteRecording', async () => { throw new Error('Disk unavailable'); });
+  const writer = createRideCheckpointWriter(1);
+  const write = writer.write(recordedRide(24), 1000);
+  const discard = writer.clear(24);
+  assert.equal(deletion.mock.callCount(), 0);
+
+  finishWrite();
+  assert.equal(await write, true);
+  assert.equal(await discard, false);
+  assert.equal((await readStoredRides(1, 24)).rides.length, 1);
+  deletion.mock.restore();
+  t.mock.method(desktop, 'deleteRecording', async (key: string) => { disk.delete(key); });
+
+  assert.equal(await writer.clear(24), true);
+  assert.deepEqual((await readStoredRides(1, 24)).rides, []);
+});
+
+test('a save receipt identifies an older desktop copy after deletion fails', async (t) => {
+  const { clearRideCheckpoint, readStoredRides, rideStorageKey, saveStoredRide } = await import('../lib/ride/recording-store.ts');
+  const key = rideStorageKey(1, 25);
+  const older = recordedRide(25);
+  const newer = tick(older, plan(), 61_000, reading(200));
+  const local = new Map([[key, serializeCheckpoint(newer, 61_000)]]);
+  installStorage(t, local, [{ key, json: serializeCheckpoint(older, 1000) }]);
+  const desktop = window.tempoDesktop;
+  assert.ok(desktop);
+  t.mock.method(desktop, 'saveRecording', async () => { throw new Error('Disk full'); });
+  const deleteOnDisk = t.mock.method(desktop, 'deleteRecording', async () => { throw new Error('Disk unavailable'); });
+
+  const result = await saveStoredRide(1, newer, { standalone: false, savedAtMs: 61_000 }, async (_url, init) => {
+    assert.equal(JSON.parse(String(init?.body)).durationSec, 61);
+    return Response.json({ sessionId: 25 });
+  });
+  assert.deepEqual(result, { ok: true, sessionId: 25, duplicate: false, cleanupPending: true });
+  assert.equal(local.has(key), false);
+  const { rides: [remaining] } = await readStoredRides(1, 25);
+  assert.equal(remaining.recording.timerSec, 1);
+  assert.equal(remaining.savedSessionId, 25);
+
+  deleteOnDisk.mock.restore();
+  t.mock.method(desktop, 'listRecordings', async () => []);
+  assert.equal(await clearRideCheckpoint(1, 25), true);
+  assert.deepEqual(local, new Map());
+});
+
+test('an unreadable store leaves a fallback available and a partial save keeps every checkpoint', async (t) => {
+  const { readStoredRides, rideStorageKey, saveRideCheckpoint, saveStoredRide } = await import('../lib/ride/recording-store.ts');
+  const local = new Map<string, string>();
+  installStorage(t, local);
+  Object.defineProperty(window, 'indexedDB', {
+    get() { throw new DOMException('IndexedDB permission denied', 'SecurityError'); },
+  });
+  const recording = recordedRide(26);
+  assert.equal(await saveRideCheckpoint(1, recording, 1000), true);
+  const { rides: [available], complete } = await readStoredRides(1, 26);
+  assert.equal(complete, false);
+  assert.equal(available.recording.timerSec, 1);
+
+  assert.deepEqual(
+    await saveStoredRide(1, available.recording, { standalone: false, savedAtMs: available.savedAtMs, keepCheckpoint: !complete }, async () => Response.json({ sessionId: 26 })),
+    { ok: true, sessionId: 26, duplicate: false, cleanupPending: true },
+  );
+  assert.ok(local.has(rideStorageKey(1, 26)));
+  const { rides: [retained] } = await readStoredRides(1, 26);
+  assert.equal(retained.savedSessionId, 26);
+
+  const longer = tick(recording, plan(), 2000, reading(200));
+  local.set(rideStorageKey(1, 26), serializeCheckpoint(longer, 2000));
+  const { rides: [discovered] } = await readStoredRides(1, 26);
+  assert.equal(discovered.recording.timerSec, 2);
+  assert.equal(discovered.savedSessionId, undefined);
 });

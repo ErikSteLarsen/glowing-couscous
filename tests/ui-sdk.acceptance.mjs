@@ -1,11 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, writeFile, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { pathToFileURL } from 'node:url';
 import { build } from 'esbuild';
-import { chromium } from '@playwright/test';
+import { chromium, expect } from '@playwright/test';
 import { installRideBluetooth } from './fixtures/ride-bluetooth.mjs';
 
 // Isolated real components: router navigation is outside this interaction test.
@@ -17,12 +16,21 @@ for (const width of [390, 1440]) test(`TempoBuilder controls preserve keyboard, 
       builder.onResolve({ filter: /^next\/navigation$/ }, () => ({ path: 'router', namespace: 'fixture' }));
       builder.onLoad({ filter: /.*/, namespace: 'fixture' }, () => ({ contents: 'export const useRouter = () => ({ refresh() {} });' }));
     } }] });
-    await writeFile(join(directory, 'index.html'), '<div id="root"></div><script src="fixture.js"></script>');
+    const fixture = await readFile(join(directory, 'fixture.js'));
     browser = await chromium.launch({ headless: true });
-    const page = await browser.newPage({ viewport: { width, height: 900 } });
+    const context = await browser.newContext({ viewport: { width, height: 900 } });
+    const origin = 'http://localhost';
+    await context.route(`${origin}/**`, async (route) => {
+      const { pathname } = new URL(route.request().url());
+      if (pathname === '/fixture.js') await route.fulfill({ body: fixture, contentType: 'text/javascript' });
+      else await route.fulfill({ body: '<div id="root"></div><script src="/fixture.js"></script>', contentType: 'text/html' });
+    });
+    let page = await context.newPage();
+    context.setDefaultTimeout(7500);
     const errors = [];
-    page.on('pageerror', error => errors.push(error.message));
-    await page.goto(pathToFileURL(join(directory, 'index.html')).href);
+    context.on('page', (opened) => opened.on('pageerror', (error) => errors.push(error.message)));
+    page.on('pageerror', (error) => errors.push(error.message));
+    await page.goto(origin);
     const setting = page.getByRole('switch', { name: 'Weekly summary' });
     await setting.focus();
     await page.keyboard.press('Space');
@@ -63,7 +71,9 @@ for (const width of [390, 1440]) test(`TempoBuilder controls preserve keyboard, 
     assert.equal(await page.locator('output').textContent(), 'Morning run');
 
     await page.addInitScript(installRideBluetooth, { cancelTrainerOnce: true });
-    await page.goto(`${pathToFileURL(join(directory, 'index.html')).href}?ride&denyBluetooth`);
+    const rideUrl = `${origin}/?${width < 640 ? 'ride' : 'free'}`;
+    const rideKey = `tempo-ride-v2-1-${width < 640 ? '1' : 'free'}`;
+    await page.goto(`${rideUrl}&denyBluetooth`);
     const setup = page.getByRole('region', { name: 'Connect your devices' });
     const connectTrainer = setup.getByRole('button', { name: 'Connect trainer / power', exact: true });
     await connectTrainer.focus();
@@ -77,6 +87,8 @@ for (const width of [390, 1440]) test(`TempoBuilder controls preserve keyboard, 
     await setup.getByText('Pairing denied').waitFor();
     assert.equal(await setup.getByRole('button', { name: 'Connect heart rate' }).isVisible(), true);
     assert.equal(await setup.getByRole('button', { name: 'Connect cadence' }).isVisible(), true);
+    await page.clock.install();
+    await page.clock.pauseAt(new Date(Date.now() + 2000));
     await setup.getByRole('button', { name: 'Start without devices' }).click();
     const pause = page.getByRole('button', { name: 'Pause', exact: true });
     await pause.waitFor();
@@ -91,48 +103,190 @@ for (const width of [390, 1440]) test(`TempoBuilder controls preserve keyboard, 
     await devicesDialog.waitFor({ state: 'hidden' });
     const connectedDevices = page.getByRole('button', { name: 'Devices: Heart rate: HRM-Pro', exact: true }).first();
     assert.equal(await connectedDevices.evaluate(el => el === document.activeElement), true);
-    await page.getByText(/^0:0[1-9]$/).first().waitFor();
-    await pause.click();
-    await page.reload();
-    await page.getByRole('button', { name: 'Resume ride', exact: true }).click();
-    await page.getByRole('button', { name: 'Resume', exact: true }).waitFor();
+    const readCheckpointJson = (tab) => tab.evaluate(async (key) => {
+      const databases = await indexedDB.databases();
+      if (!databases.some(({ name }) => name === 'tempo-ride-checkpoints')) return null;
+      const request = indexedDB.open('tempo-ride-checkpoints', 1);
+      const db = await new Promise((resolve, reject) => {
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+      });
+      try {
+        if (!db.objectStoreNames.contains('recordings')) return null;
+        const read = db.transaction('recordings').objectStore('recordings').get(key);
+        return await new Promise((resolve, reject) => {
+          read.onsuccess = () => resolve(read.result ?? null);
+          read.onerror = () => reject(read.error);
+        });
+      } finally {
+        db.close();
+      }
+    }, rideKey);
+    const readCheckpoint = (tab, seconds) => expect.poll(async () => {
+      return JSON.parse((await readCheckpointJson(tab)) ?? 'null')?.recording.timerSec ?? null;
+    }).toBe(seconds);
+    const secondTab = await context.newPage();
+    await secondTab.goto(rideUrl);
+    await secondTab.getByText('This ride is open in another tab.', { exact: false }).waitFor();
+    await secondTab.close();
+
+    // Simulate a minute of offline riding, then kill the renderer without pagehide.
+    await context.setOffline(true);
+    await page.clock.fastForward(1000);
+    await readCheckpoint(page, 1);
+    if (width >= 640) {
+      await page.getByRole('button', { name: 'Start workout', exact: true }).click();
+      const picker = page.getByRole('dialog', { name: 'Start a workout' });
+      await picker.getByRole('button', { name: 'Start', exact: true }).click();
+      await picker.waitFor({ state: 'hidden' });
+    }
+    await page.clock.fastForward(60_000);
+    await readCheckpoint(page, 61);
+    await page.clock.fastForward(10_000);
+    await readCheckpoint(page, 61);
+    // The CDP crash closes the target and rejects its pending command.
+    const cdp = await context.newCDPSession(page);
+    const crashed = page.waitForEvent('crash');
+    void cdp.send('Page.crash').catch(() => {});
+    await crashed;
+    await page.close();
+    await context.setOffline(false);
+
+    page = await context.newPage();
+    await page.goto(width < 640 ? rideUrl : `${rideUrl}&edited-workout`);
+    await page.getByRole('heading', { name: 'Unfinished ride found' }).waitFor();
+    await page.getByText('1:01', { exact: true }).waitFor();
+    const discard = page.getByRole('button', { name: 'Discard…', exact: true });
+    await discard.click();
+    const discardDialog = page.getByRole('alertdialog', { name: 'Discard this unsaved ride?' });
+    await discardDialog.waitFor();
+    const keepRide = discardDialog.getByRole('button', { name: 'Keep ride' });
+    assert.equal(await keepRide.evaluate((button) => button === document.activeElement), true);
+    await keepRide.click();
+    await discardDialog.waitFor({ state: 'hidden' });
+    await readCheckpoint(page, 61);
+
     await page.evaluate(() => {
       window.fetch = async () => new Response(JSON.stringify({ error: 'Save rejected' }), { status: 409 });
     });
-    await page.getByRole('button', { name: width < 640 ? 'Finish ride' : 'Finish', exact: true }).click();
-    await page.getByRole('button', { name: 'Finish and save', exact: true }).click();
+    if (width < 640) {
+      await page.getByRole('button', { name: 'Restore paused ride' }).click();
+      await page.getByRole('button', { name: 'Resume', exact: true }).waitFor();
+      await page.getByRole('button', { name: 'Finish ride', exact: true }).click();
+      await page.getByRole('button', { name: 'Finish and save' }).click();
+    } else {
+      await page.getByText('The workout could not be restored.', { exact: false }).waitFor();
+      assert.equal(await page.getByRole('button', { name: 'Restore paused ride' }).count(), 0);
+      await page.getByRole('button', { name: 'Save what I have' }).click();
+    }
     await page.getByRole('alert').filter({ hasText: 'Save rejected' }).waitFor();
+    await readCheckpoint(page, 61);
+    if (width >= 640) {
+      const { recording } = JSON.parse(await readCheckpointJson(page));
+      assert.deepEqual(recording.segments.map(({ kind, startSec, endSec }) => [kind, startSec, endSec]), [
+        ['free', 0, 1], ['workout', 1, 61],
+      ]);
+    }
     await page.evaluate(() => {
-      window.fetch = async () => new Response(JSON.stringify({ sessionId: 1 }));
+      window.fetch = async (_url, options) => {
+        const body = JSON.parse(options.body);
+        if (body.plannedSessionId !== 1 || body.durationSec !== 61) return Response.json({ error: 'Wrong recovered ride' }, { status: 400 });
+        return Response.json({ sessionId: 1 });
+      };
     });
     await page.getByRole('button', { name: 'Try again', exact: true }).click();
     await page.getByText('Saved. The workout is marked as done.').waitFor();
+    await readCheckpoint(page, null);
 
-    await page.goto(`${pathToFileURL(join(directory, 'index.html')).href}?ride`);
-    await connectTrainer.click();
-    await showAll.focus();
-    await page.keyboard.press('Enter');
-    await setup.getByText(/Tacx Flux.*Power only/).waitFor();
-    const disconnectTrainer = setup.getByRole('button', { name: 'Disconnect trainer / power' });
-    assert.equal(await disconnectTrainer.evaluate(el => el === document.activeElement), true);
-    await setup.getByRole('button', { name: 'Connect heart rate' }).click();
-    await setup.getByText('HRM-Pro').waitFor();
-    await page.getByRole('button', { name: 'Route', exact: true }).click();
-    await setup.getByRole('button', { name: 'Start ride', exact: true }).click();
-    await page.getByRole('group', { name: /Virtual course/ }).waitFor();
-    const paired = page.getByRole('button', { name: 'Devices: Trainer / power: Tacx Flux, Heart rate: HRM-Pro' }).first();
-    await paired.click();
-    await devicesDialog.getByRole('button', { name: 'Disconnect heart rate' }).click();
-    await devicesDialog.getByRole('button', { name: 'Close', exact: true }).click();
-    await page.getByRole('button', { name: 'Devices: Trainer / power: Tacx Flux', exact: true }).first().waitFor();
+    await page.reload();
+    await page.getByRole('button', { name: 'Start without devices' }).click();
+    await page.clock.fastForward(1000);
+    await readCheckpoint(page, 1);
+    if (width < 640) await page.reload();
+    else await page.goto(`${origin}/?notice`);
+    await discard.click();
+    await discardDialog.getByRole('button', { name: 'Discard ride', exact: true }).click();
+    await discardDialog.waitFor({ state: 'hidden' });
+    await readCheckpoint(page, null);
+    await page.goto(rideUrl);
+    await page.getByRole('button', { name: 'Start without devices' }).waitFor();
 
-    await page.goto(`${pathToFileURL(join(directory, 'index.html')).href}?ride&free`);
-    await setup.getByRole('button', { name: 'Connect cadence' }).click();
-    await setup.getByText('Garmin Cadence').waitFor();
-    await setup.getByRole('button', { name: 'Start free ride', exact: true }).click();
-    await page.getByRole('button', { name: 'Devices: Cadence: Garmin Cadence', exact: true }).first().waitFor();
+    if (width >= 640) {
+      // A tab without Web Locks can export, but cannot adopt or delete a checkpoint.
+      await page.getByRole('button', { name: 'Start without devices' }).click();
+      await page.clock.fastForward(1000);
+      await readCheckpoint(page, 1);
+      await context.addInitScript(() => {
+        const params = new URLSearchParams(location.search);
+        if (params.has('no-lock')) Object.defineProperty(navigator, 'locks', { value: undefined });
+        if (params.has('no-idb')) Object.defineProperty(window, 'indexedDB', {
+          get() { throw new DOMException('IndexedDB permission denied', 'SecurityError'); },
+        });
+      });
+      const readOnlyTab = await context.newPage();
+      await readOnlyTab.goto(`${rideUrl}&no-lock`);
+      await readOnlyTab.getByText('This browser can’t safely record or change rides across tabs.').waitFor();
+      assert.equal(await readOnlyTab.getByRole('button', { name: 'Download backup' }).isVisible(), true);
+      assert.equal(await readOnlyTab.getByRole('button', { name: 'Restore paused ride' }).count(), 0);
+      assert.equal(await readOnlyTab.getByRole('button', { name: 'Discard…' }).count(), 0);
+      await readOnlyTab.close();
 
-    await page.goto(`${pathToFileURL(join(directory, 'index.html')).href}?live`);
+      // Recover the localStorage copy while IndexedDB is unreadable and leave all copies intact.
+      const json = await readCheckpointJson(page);
+      await page.evaluate(([key, value]) => localStorage.setItem(key, value), [rideKey, json]);
+      await page.goto(`${rideUrl}&no-idb`);
+      await page.getByText('Some device storage is unavailable.', { exact: false }).waitFor();
+      assert.equal(await page.getByRole('button', { name: 'Restore paused ride' }).count(), 0);
+      assert.equal(await page.getByRole('button', { name: 'Discard…' }).count(), 0);
+      await page.evaluate(() => {
+        window.fetch = async () => Response.json({ sessionId: 1 });
+      });
+      await page.getByRole('button', { name: 'Save what I have' }).click();
+      await page.getByText('Saved and added to your Calendar.', { exact: false }).waitFor();
+      assert.equal(await page.evaluate((key) => localStorage.getItem(key), rideKey), json);
+      await page.reload();
+      await page.getByRole('heading', { name: 'This ride was already saved' }).waitFor();
+      assert.equal(await page.getByRole('button', { name: 'Save what I have' }).count(), 0);
+
+      await page.goto(rideUrl);
+      await readCheckpoint(page, 1);
+      await page.getByRole('button', { name: 'Remove device copy' }).click();
+      await page.getByRole('button', { name: 'Start without devices' }).waitFor();
+      await readCheckpoint(page, null);
+    }
+
+    await page.clock.resume();
+    await page.addInitScript(installRideBluetooth, { cancelTrainerOnce: true });
+    await page.goto(`${origin}/?ride`);
+    {
+      const setup = page.getByRole('region', { name: 'Connect your devices' });
+      const showAll = setup.getByRole('button', { name: 'Show all devices for trainer / power' });
+      const devicesDialog = page.getByRole('dialog', { name: 'Devices' });
+      await setup.getByRole('button', { name: 'Connect trainer / power', exact: true }).click();
+      await showAll.focus();
+      await page.keyboard.press('Enter');
+      await setup.getByText(/Tacx Flux.*Power only/).waitFor();
+      const disconnectTrainer = setup.getByRole('button', { name: 'Disconnect trainer / power' });
+      assert.equal(await disconnectTrainer.evaluate(el => el === document.activeElement), true);
+      await setup.getByRole('button', { name: 'Connect heart rate' }).click();
+      await setup.getByText('HRM-Pro').waitFor();
+      await page.getByRole('button', { name: 'Route', exact: true }).click();
+      await setup.getByRole('button', { name: 'Start ride', exact: true }).click();
+      await page.getByRole('group', { name: /Virtual course/ }).waitFor();
+      const paired = page.getByRole('button', { name: 'Devices: Trainer / power: Tacx Flux, Heart rate: HRM-Pro' }).first();
+      await paired.click();
+      await devicesDialog.getByRole('button', { name: 'Disconnect heart rate' }).click();
+      await devicesDialog.getByRole('button', { name: 'Close', exact: true }).click();
+      await page.getByRole('button', { name: 'Devices: Trainer / power: Tacx Flux', exact: true }).first().waitFor();
+
+      await page.goto(`${origin}/?ride&free`);
+      await setup.getByRole('button', { name: 'Connect cadence' }).click();
+      await setup.getByText('Garmin Cadence').waitFor();
+      await setup.getByRole('button', { name: 'Start free ride', exact: true }).click();
+      await page.getByRole('button', { name: 'Devices: Cadence: Garmin Cadence', exact: true }).first().waitFor();
+    }
+
+    await page.goto(`${origin}/?live`);
     await page.getByRole('heading', { name: '50% FTP' }).waitFor();
     const workoutSteps = page.getByRole('list');
     assert.equal(await workoutSteps.isVisible(), false);
