@@ -1,6 +1,6 @@
 # Current status
 
-Last verified locally on **2026-12-05** and in production on **2026-12-03**.
+Last verified locally on **2026-12-06** and in production on **2026-12-03**.
 Source code and tests are authoritative.
 This is a snapshot, not a changelog: the latest evidence per capability and the
 gates that are still open. Ownership is in [WORK-INDEX.md](WORK-INDEX.md),
@@ -39,6 +39,17 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
   saved with the old hex colors keep working. `pnpm test` passed 627 tests,
   typecheck, lint, dead-code check and `next build --webpack` passed. Chromium
   checked the preview block list and Profile zones in light and dark at 1440 px.
+
+- Bluetooth discovery on Linux (2026-12-06): Chrome on Linux (BlueZ 5.87)
+  listed no devices when every chooser filter was a service filter, even though
+  a Tacx Flux nearby advertised FTMS and Cycling Power. Each role's chooser now
+  also matches common brand name prefixes, which makes Chrome's service filters
+  match again. Picking a device that's already connected in another role shows an
+  error and leaves the other role connected. Google Chrome 156 with Web Bluetooth on, driven over CDP, now
+  lists the Tacx Flux, an Assioma power meter and a third FTMS device for the
+  trainer, and an HRM-Pro for heart rate. Chromium without the Web Bluetooth flag has no
+  `navigator.bluetooth`. `pnpm test` passed 630 tests and skipped 48;
+  typecheck, lint and `next build --webpack` passed.
 
 ## Capabilities
 
@@ -279,7 +290,8 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
   cover steady power, ERG low speed, dropouts and both routes.
 - Bluetooth notice: the Start workout chooser and Connections dialog explain
   why Bluetooth can't work per browser/OS. Electron 45 on Linux scanned nearby
-  BLE devices; no trainer was in range.
+  BLE devices; no trainer was in range. Chrome on Linux lists a Tacx Flux in
+  the trainer chooser now that name-prefix filters sit next to service filters.
 - Entertainment (key V) offers the animated course and YouTube. Riders at
   desktop widths bring a video via the Send to TempoBuilder bookmark, drag and
   drop, paste, or `tempo-ride://video`. Playback requires a per-account terms
