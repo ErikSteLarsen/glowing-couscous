@@ -190,3 +190,16 @@ test('step names and zone totals read the stored blocks', () => {
   const totals = zoneTotals([step('work', 4, 300, { reps: 3 }), step('pause', 1, 60), step('work', 2, 60, { skipped: true }), step('recovery', 1, 120)]);
   assert.deepEqual(totals.map((item) => item.durationSec), [120, 0, 0, 900, 0]);
 });
+
+test('sets of intervals show as one set row each, with the recovery between sets as its own step', () => {
+  const blocks: SessionEditorBlock[] = [];
+  for (let set = 0; set < 3; set += 1) {
+    for (let rep = 0; rep < 10; rep += 1) {
+      blocks.push(step('work', 5, 60));
+      if (rep < 9) blocks.push(step('recovery', 1, 15));
+    }
+    if (set < 2) blocks.push(step('recovery', 1, 180));
+  }
+  const rows = buildBuilderRows(blocks);
+  assert.deepEqual(rows.map((row) => row.type === 'set' ? `set ${row.repeats}×${row.width}` : 'step'), ['set 10×2', 'step', 'set 10×2', 'step', 'set 10×2']);
+});

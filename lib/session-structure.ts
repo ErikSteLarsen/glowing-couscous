@@ -59,7 +59,8 @@ export function groupSessionStructure(blocks: StructureBlock[]): SessionStructur
       let bestCount = 1;
       for (let width = 1; width <= Math.floor((blocks.length - start) / 2); width += 1) {
         const pattern = blocks.slice(start, start + width);
-        if (pattern.some((block) => block.skipped || block.kind === 'warmup' || block.kind === 'cooldown')) continue;
+        // A set never starts with a recovery: that recovery belongs between the sets around it.
+        if (recovery(pattern[0]) || pattern.some((block) => block.skipped || block.kind === 'warmup' || block.kind === 'cooldown')) continue;
         let count = 1;
         while (start + (count + 1) * width <= blocks.length
           && pattern.every((block, offset) => equivalent(block, blocks[start + count * width + offset]))) count += 1;
@@ -76,6 +77,70 @@ export function groupSessionStructure(blocks: StructureBlock[]): SessionStructur
   return groups;
 }
 
+export type SessionStructureUnit = { type: 'group'; group: SessionStructureGroup } | { type: 'sets'; sets: SessionStructureGroup[]; between: StructureBlock[] };
+
+function sameGroup(a: SessionStructureGroup, b: SessionStructureGroup) {
+  return a.blocks.length === b.blocks.length && a.blocks.every((block, index) => equivalent(block, b.blocks[index]));
+}
+
+function singleRecovery(group: SessionStructureGroup | undefined) {
+  return group && group.blocks.length === 1 && recovery(group.blocks[0]) && !group.blocks[0].skipped && (group.blocks[0].reps ?? 1) === 1 ? group.blocks[0] : null;
+}
+
+/** A set of efforts: a repeated work/recovery group, or one work block stored with reps. */
+function isEffortSet(group: SessionStructureGroup) {
+  if (group.blocks.some((block) => block.skipped)) return false;
+  if (group.repeats > 1) return group.pattern.some((block) => block.kind === 'work');
+  return group.blocks.length === 1 && group.blocks[0].kind === 'work' && (group.blocks[0].reps ?? 1) > 1;
+}
+
+function single(block: StructureBlock): SessionStructureGroup {
+  return { blocks: [block], pattern: [block], repeats: 1, recoveryCount: 0 };
+}
+
+/**
+ * The second level of structure: consecutive identical sets of efforts with the same recovery
+ * between them become one unit, so "3 × 10 × 1m" is not read as a 10 × 1m set followed by a
+ * longer set that starts with the recovery. Recoveries between sets never name the unit.
+ */
+export function nestSessionStructure(groups: SessionStructureGroup[]): SessionStructureUnit[] {
+  // "3 × (10 × 1m work, 3m recovery)" stored as reps on one block: each stored block is a set.
+  const flat = groups.flatMap((group) => group.repeats > 1 && group.pattern.length === 2 && group.pattern[0].kind === 'work' && (group.pattern[0].reps ?? 1) > 1
+    ? group.blocks.map(single)
+    : [group]);
+  const units: SessionStructureUnit[] = [];
+  for (let index = 0; index < flat.length;) {
+    const first = flat[index];
+    const pause = singleRecovery(flat[index + 1]);
+    let end = index + 1;
+    const sets = [first];
+    const between: StructureBlock[] = [];
+    if (isEffortSet(first) && pause) {
+      while (end + 1 < flat.length && singleRecovery(flat[end]) && equivalent(pause, singleRecovery(flat[end])!) && sameGroup(first, flat[end + 1])) {
+        between.push(flat[end].blocks[0]);
+        sets.push(flat[end + 1]);
+        end += 2;
+      }
+    }
+    units.push(sets.length > 1 ? { type: 'sets', sets, between } : { type: 'group', group: first });
+    index = end;
+  }
+  return units;
+}
+
+/** "10 × 1m": the efforts of a set, without the recoveries between them. */
+export function effortSetLabel(group: SessionStructureGroup) {
+  if (group.repeats === 1) {
+    const block = group.blocks[0];
+    return `${block.reps ?? 1} × ${formatDurationExact(block.durationSec)}`;
+  }
+  const efforts = group.pattern.filter((block) => !recovery(block));
+  const duration = efforts.length === 1
+    ? `${efforts[0].reps && efforts[0].reps > 1 ? `${efforts[0].reps} × ` : ''}${formatDurationExact(efforts[0].durationSec)}`
+    : formatDurationExact(group.pattern.reduce((sum, block) => sum + block.durationSec * (block.reps ?? 1), 0));
+  return `${group.repeats} × ${duration}`;
+}
+
 export function structureBlockLabel(block: StructureBlock) {
   const kind = block.kind === 'warmup' ? 'Warm-up' : block.kind === 'cooldown' ? 'Cool-down'
     : block.kind === 'pause' ? 'Pause' : block.kind === 'recovery' ? 'Recovery' : `Zone ${block.zone}`;
@@ -89,4 +154,10 @@ export function describeStructureGroup(group: SessionStructureGroup) {
   }
   const pattern = group.pattern.map(structureBlockLabel).join(' + ');
   return group.repeats > 1 ? `${group.repeats} × (${pattern})` : pattern;
+}
+
+/** "3 × 10 × 1m zone 5, 15s recovery between, 3m recovery between sets". */
+export function describeStructureSets(sets: SessionStructureGroup[], between: StructureBlock[]) {
+  const inner = sets[0].repeats > 1 ? describeStructureGroup(sets[0]) : structureBlockLabel(sets[0].blocks[0]);
+  return `${sets.length} × ${inner}${between.length ? `, ${structureBlockLabel(between[0])} between sets` : ''}`;
 }
