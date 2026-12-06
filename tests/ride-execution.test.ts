@@ -194,7 +194,7 @@ test('the saved extra interval reaches Calendar, My activities, Compare and Stra
     const post = await stravaPostService.loadForUser(owner.id, saved.activityId);
     assert.match(post?.draft.description ?? '', /^4 × 15m\nEffort power 200, 200, 200, 200 W\nAvg 200 W, NP 200 W, TSS 69/m);
 
-    const hrOnly = await activityImportService.importForUser(owner.id, { ...payload, plannedSessionId: null, points: payload.points.map(({ elapsedSec, heartRateBpm }) => ({ elapsedSec, heartRateBpm })), distanceModel: undefined });
+    const hrOnly = await activityImportService.importForUser(owner.id, { ...payload, plannedSessionId: null, startedAt: new Date(Date.parse(payload.startedAt) - 86_400_000).toISOString(), points: payload.points.map(({ elapsedSec, heartRateBpm }) => ({ elapsedSec, heartRateBpm })), distanceModel: undefined });
     assert.ok(hrOnly.ok);
     assert.equal((await db.activity.findUniqueOrThrow({ where: { id: hrOnly.activityId } })).tss, null);
   });
