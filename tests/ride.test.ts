@@ -356,6 +356,8 @@ class MockCharacteristic extends EventTarget {
 
 function mockBluetooth(t: TestContext, characteristics: Map<number, MockCharacteristic>) {
   const device = Object.assign(new EventTarget(), {
+    id: 'mock-device',
+    name: 'Mock device',
     gatt: {
       connect: async () => ({
         getPrimaryService: async () => ({
@@ -789,4 +791,45 @@ test('a standalone payload is the same upload without a planned session, so it k
   assert.deepEqual(standalone, planned);
   const validated = validateActivityImport(standalone);
   assert.equal(validated.ok && validated.value.plannedSessionId, null);
+});
+
+test('every Bluetooth role asks for its services and name prefixes so Chrome on Linux lists devices', async () => {
+  const { requestOptions } = await import('../lib/ride/bluetooth.ts');
+  const roles = { trainer: [0x1826, 0x1818], heartRate: [0x180d], cadence: [0x1816] } as const;
+  for (const [role, services] of Object.entries(roles) as [keyof typeof roles, readonly number[]][]) {
+    const { filters = [], optionalServices = [] } = requestOptions(role);
+    for (const service of services) {
+      assert.ok(filters.some((filter) => filter.services?.length === 1 && filter.services[0] === service), `${role} filters on ${service}`);
+      assert.ok(optionalServices.includes(service), `${role} can read ${service}`);
+    }
+    assert.ok(filters.some((filter) => filter.namePrefix), `${role} has a name filter`);
+  }
+  assert.ok(requestOptions('trainer').filters?.some((filter) => filter.namePrefix === 'Tacx'));
+});
+
+test('connecting a trainer passes the role request options to the chooser', async (t) => {
+  const { RideDeviceManager, requestOptions } = await import('../lib/ride/bluetooth.ts');
+  let received: RequestDeviceOptions | null = null;
+  Object.defineProperty(navigator, 'bluetooth', { configurable: true, value: { requestDevice: async (options: RequestDeviceOptions) => { received = options; throw new DOMException('User cancelled the requestDevice() chooser.', 'NotFoundError'); } } });
+  t.after(() => Reflect.deleteProperty(navigator, 'bluetooth'));
+  const manager = new RideDeviceManager();
+  t.after(() => manager.dispose());
+  await manager.connect('trainer');
+  assert.deepEqual(received, requestOptions('trainer'));
+  assert.equal(manager.getSnapshot().trainer.status, 'disconnected');
+});
+
+test('picking a device already connected in another role leaves that role connected', async (t) => {
+  const { RideDeviceManager } = await import('../lib/ride/bluetooth.ts');
+  mockBluetooth(t, new Map([[0x2a37, new MockCharacteristic()]]));
+  const manager = new RideDeviceManager();
+  t.after(() => manager.dispose());
+  await manager.connect('heartRate');
+  assert.equal(manager.getSnapshot().heartRate.status, 'connected');
+  await manager.connect('trainer');
+  assert.equal(manager.getSnapshot().heartRate.status, 'connected');
+  assert.deepEqual(
+    { status: manager.getSnapshot().trainer.status, message: manager.getSnapshot().trainer.message },
+    { status: 'error', message: 'Mock device is already connected as your heart-rate sensor.' },
+  );
 });
