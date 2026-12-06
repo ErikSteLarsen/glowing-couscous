@@ -171,6 +171,10 @@ claim that all browser checks have passed.
 - A ride is one recording from start to finish. Riders can start in **Free ride** (ERG at a power they choose, or no ERG), start a workout in the middle of it, end a workout and keep riding free, or switch workouts. Everything ridden is saved as one activity (and one Strava post), attached to the workout ridden longest; a ride that was all free riding is saved as its own activity.
 - Indoor rides offer an animated course and optional YouTube playback at desktop
   widths. Riders bring their own video links. Phones offer the course.
+- Indoor rides keep a recovery copy on the recording device about once a minute,
+  including during offline riding. After an interruption, riders can restore
+  paused or save what was recorded. Discarding an unsaved recording requires
+  explicit confirmation.
 - Activity recording imports support both user-selected files and a Strava OAuth/webhook review flow. Users choose whether to import a Strava activity and may match it to an unfinished planned session.
 - A saved activity with recorded data can be posted to Strava from its workout page or the ride summary, after an editable preview (title and description). Each activity is posted at most once; the page then shows **Posted to Strava** with a **View on Strava** link. Activities that came from Strava are never posted back. A .tcx download covers manual upload.
 - Messaging, shared business accounts, custom sports, and deep analytics are not implemented.

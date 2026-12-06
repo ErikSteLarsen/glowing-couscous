@@ -831,6 +831,11 @@ Recovery offers explicit Restore and Discard actions with timestamps and
 says the changes are only on this device. Present stale workout edits as new copies rather than
 silently overwriting the saved source. Live restores paused; counting elapsed
 time is a separate explicit choice, and Finish remains the persistence action.
+Ride recovery shows the recorded time and last checkpoint, and offers
+**Restore paused ride**, **Save what I have** and **Download backup**. If the
+workout can't be restored, the recording can still be saved. **Discard…** opens
+a destructive confirmation with **Keep ride** focused first. Show checkpoint
+write failures on the ride screen and cleanup failures in the confirmation.
 The Profile Account section stays outside its training form and save bar's
 meaning: session controls, sign-in capability, connection access and downloads
 are independently actionable. Export omissions must be visible before download.

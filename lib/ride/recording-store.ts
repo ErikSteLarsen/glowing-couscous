@@ -1,5 +1,6 @@
 'use client';
 
+import { deleteBrowserCheckpoint, readBrowserCheckpoints, writeBrowserCheckpoint } from './checkpoint-db.ts';
 import { hasRecordedData, parseCheckpoint, rideSaveTarget, serializeCheckpoint, toImportPayload, type RideRecording } from './recorder.ts';
 import { FREE_RIDE_PATH, rideSessionPath } from './launch.ts';
 
@@ -35,87 +36,136 @@ export function legacyRideStorageKey(sessionId: number) {
 /** `legacy` rides have no recorded owner and are shown only after the server confirms the session is the rider's. */
 export type StoredRide = { key: string; savedAtMs: number; legacy: boolean; recording: RideRecording };
 
-function removeEverywhere(key: string) {
-  try {
-    localStorage.removeItem(key);
-  } catch {
-    // Best effort.
-  }
-  window.tempoDesktop?.deleteRecording(key).catch(() => undefined);
+export const RIDE_IN_USE = 'This ride is open in another tab. Close that tab to continue here.';
+export const RIDE_CLEANUP_FAILED = 'TempoBuilder could not remove every copy from this device. Try again.';
+
+/** The browser releases the lock if its tab crashes. Older clients can still record and recover. */
+export async function withRideLock<T>(userId: number, sessionId: number | null, work: () => Promise<T>): Promise<T | null> {
+  if (!navigator.locks) return work();
+  return navigator.locks.request(rideStorageKey(userId, sessionId), { ifAvailable: true }, (lock) => lock ? work() : null);
 }
 
-const retiredDesktopLegacySessions = new Set<number>();
+function retireLegacy(remove: () => void | Promise<void>) {
+  return Promise.resolve().then(remove).catch(() => undefined);
+}
 
-/**
- * Writes the checkpoint to this browser and, inside the desktop app, to its disk store.
- * Only call it for a session the server has confirmed belongs to `userId`; a legacy copy of it is then retired.
- */
-export function saveRideCheckpoint(userId: number, recording: RideRecording): void {
-  const { sessionId } = recording;
-  const json = serializeCheckpoint(recording, Date.now());
-  const key = rideStorageKey(userId, sessionId);
-  const legacyKey = sessionId === null ? null : legacyRideStorageKey(sessionId);
-  try {
-    localStorage.setItem(key, json);
-    if (legacyKey) localStorage.removeItem(legacyKey);
-  } catch {
-    // A full or blocked store keeps its legacy copy when the replacement write fails.
-  }
+/** A successful write in either the browser or the desktop store keeps the raw recording recoverable. */
+export async function saveRideCheckpoint(userId: number, recording: RideRecording, savedAtMs = Date.now()): Promise<boolean> {
+  const key = rideStorageKey(userId, recording.sessionId);
+  const legacyKey = recording.sessionId === null ? null : legacyRideStorageKey(recording.sessionId);
+  const json = serializeCheckpoint(recording, savedAtMs);
   const desktop = window.tempoDesktop;
-  if (!desktop) return;
-  if (sessionId === null || legacyKey === null) {
-    void desktop.saveRecording(key, json).catch(() => undefined);
-    return;
-  }
-  void desktop.saveRecording(key, json).then(async () => {
-    if (retiredDesktopLegacySessions.has(sessionId)) return;
-    retiredDesktopLegacySessions.add(sessionId);
-    try {
-      await desktop.deleteRecording(legacyKey);
-    } catch {
-      retiredDesktopLegacySessions.delete(sessionId);
-    }
-  }).catch(() => undefined);
+  const [browser, disk] = await Promise.allSettled([
+    (async () => {
+      const inDatabase = await writeBrowserCheckpoint(key, json).catch(() => false);
+      if (!inDatabase) localStorage.setItem(key, json);
+      if (legacyKey) await retireLegacy(() => localStorage.removeItem(legacyKey));
+    })(),
+    desktop?.saveRecording(key, json).then(() => legacyKey ? retireLegacy(() => desktop.deleteRecording(legacyKey)) : undefined),
+  ]);
+  return browser.status === 'fulfilled' || (desktop !== undefined && disk.status === 'fulfilled');
 }
 
-/** Removes the rider's copy and any legacy copy; only call it for a session confirmed to be the rider's. */
-export function clearRideCheckpoint(userId: number, sessionId: number | null): void {
-  removeEverywhere(rideStorageKey(userId, sessionId));
-  if (sessionId !== null) removeEverywhere(legacyRideStorageKey(sessionId));
+/** Await every delete so a failed backend never reports the ride as discarded. */
+export async function clearRideCheckpoint(userId: number, sessionId: number | null): Promise<boolean> {
+  const key = rideStorageKey(userId, sessionId);
+  const keys = sessionId === null ? [key] : [key, legacyRideStorageKey(sessionId)];
+  const results = await Promise.allSettled([
+    deleteBrowserCheckpoint(key),
+    ...keys.map(async (entry) => localStorage.removeItem(entry)),
+    ...keys.map(async (entry) => window.tempoDesktop?.deleteRecording(entry)),
+  ]);
+  return results.every((result) => result.status === 'fulfilled');
 }
 
 /**
- * The rider's unsaved rides plus unowned legacy ones from this browser and the desktop store; the newest copy per
- * session wins. Other users' checkpoints are never returned.
+ * A minute between committed snapshots, with an early first write and a short
+ * retry after failure. Forced writes (pause, finish, page hide) share the queue
+ * so an older snapshot can't replace one taken later.
  */
-export async function listStoredRides(userId: number, sessionId?: number | null): Promise<StoredRide[]> {
+export function createRideCheckpointWriter(userId: number) {
+  let pending = Promise.resolve(true);
+  let busy = false;
+  let nextWriteAt = 0;
+  return {
+    write(recording: RideRecording, now: number, force = false): Promise<boolean> | undefined {
+      if (!hasRecordedData(recording) || (!force && (busy || now < nextWriteAt))) return;
+      busy = true;
+      const write = pending.then(() => saveRideCheckpoint(userId, recording, now)).catch(() => false);
+      pending = write;
+      void write.then((saved) => {
+        if (pending !== write) return;
+        busy = false;
+        nextWriteAt = now + (saved ? 60_000 : 5_000);
+      });
+      return write;
+    },
+    flush: () => pending,
+    clear(sessionId: number | null) {
+      const cleared = pending.then(() => clearRideCheckpoint(userId, sessionId));
+      pending = cleared;
+      void cleared.then(() => {
+        busy = false;
+        nextWriteAt = 0;
+      });
+      return cleared;
+    },
+  };
+}
+
+/**
+ * Read the rider's own checkpoints and any unowned legacy copies, with the
+ * newest valid copy per session taking precedence. Legacy ownership is checked
+ * by callers against the signed-in athlete's sessions.
+ */
+export async function listStoredRides(userId: number, sessionId?: number | null, { strict = false } = {}): Promise<StoredRide[]> {
   const prefix = userPrefix(userId);
   const bySession = new Map<number | null, StoredRide>();
-  const consider = (key: string | null, json: string | null) => {
-    if (!key) return;
-    const legacy = key.startsWith(LEGACY_PREFIX);
-    if (!legacy && !key.startsWith(prefix)) return;
-    const parsed = parseCheckpoint(json);
+  const consider = (key: string, json: unknown) => {
+    if (!key.startsWith(LEGACY_PREFIX) && !key.startsWith(prefix)) return;
+    const parsed = typeof json === 'string' ? parseCheckpoint(json) : null;
     if (!parsed || !hasRecordedData(parsed.recording)) return;
     const id = parsed.recording.sessionId;
-    if ((sessionId !== undefined && id !== sessionId) || key !== (legacy ? id !== null && legacyRideStorageKey(id) : rideStorageKey(userId, id))) return;
+    const legacy = key.startsWith(LEGACY_PREFIX);
+    const expectedKey = legacy && id !== null ? legacyRideStorageKey(id) : rideStorageKey(userId, id);
+    if ((sessionId !== undefined && id !== sessionId) || key !== expectedKey) return;
     const existing = bySession.get(id);
-    if (!existing || existing.savedAtMs < parsed.savedAtMs) bySession.set(id, { key, legacy, ...parsed });
-  };
-  try {
-    for (let index = 0; index < localStorage.length; index += 1) {
-      const key = localStorage.key(index);
-      consider(key, key ? localStorage.getItem(key) : null);
+    if (!existing || existing.savedAtMs < parsed.savedAtMs || (existing.savedAtMs === parsed.savedAtMs && existing.legacy && !legacy)) {
+      bySession.set(id, { key: expectedKey, legacy, ...parsed });
     }
-  } catch {
-    // Ignore unavailable storage.
+  };
+  const sources = await Promise.allSettled([
+    readBrowserCheckpoints(prefix, sessionId === undefined ? undefined : rideStorageKey(userId, sessionId)),
+    Promise.resolve().then(() => {
+      const keys = sessionId === undefined
+        ? Array.from({ length: localStorage.length }, (_, index) => localStorage.key(index))
+        : [rideStorageKey(userId, sessionId), sessionId === null ? null : legacyRideStorageKey(sessionId)];
+      for (const key of keys) {
+        if (key?.startsWith(prefix) || key?.startsWith(LEGACY_PREFIX)) consider(key, localStorage.getItem(key));
+      }
+    }),
+    Promise.resolve().then(() => window.tempoDesktop?.listRecordings()),
+  ]);
+  if (strict && sources.some((source) => source.status === 'rejected')) throw new Error('Could not check this device for an unfinished ride.');
+  const [database, , desktop] = sources;
+  if (database.status === 'fulfilled') {
+    for (const { key, json } of database.value) if (typeof key === 'string') consider(key, json);
   }
-  try {
-    for (const entry of (await window.tempoDesktop?.listRecordings()) ?? []) consider(entry.key, entry.json);
-  } catch {
-    // The desktop bridge is optional.
-  }
+  if (desktop.status === 'fulfilled') for (const entry of desktop.value ?? []) consider(entry.key, entry.json);
   return [...bySession.values()].sort((left, right) => right.savedAtMs - left.savedAtMs);
+}
+
+/** The notice may have been open while the ride changed elsewhere. Recheck under the same lock as the recorder. */
+export async function withStoredRide<T>(userId: number, expected: StoredRide, work: (current: StoredRide) => Promise<T>): Promise<T> {
+  const result = await withRideLock(userId, expected.recording.sessionId, async () => {
+    const [current] = await listStoredRides(userId, expected.recording.sessionId, { strict: true });
+    if (current?.key !== expected.key || current.savedAtMs !== expected.savedAtMs) {
+      throw new Error('This recording changed. Review the latest recording and try again.');
+    }
+    return { value: await work(current) };
+  });
+  if (!result) throw new Error(RIDE_IN_USE);
+  return result.value;
 }
 
 export type RideSessionStatus = 'planned' | 'skipped' | 'completed';
@@ -141,13 +191,13 @@ export function classifyStoredRides(rides: StoredRide[], ownedStatuses: Readonly
     // All free riding: nothing to check, it always saves as its own activity.
     if (sessionId === null && !ride.legacy) return [{ ride, state: 'open' as const, resumable }];
     const status = sessionId === null ? undefined : ownedStatuses.get(sessionId);
-    if (ride.legacy && !status) return [];
+    if (ride.legacy && (origin === null || !ownedStatuses.has(origin))) return [];
     const state = status === 'planned' ? 'open' as const : 'closed' as const;
     return [{ ride, state, resumable: state === 'open' && resumable }];
   });
 }
 
-export type StoredRideSaveResult = { ok: true; sessionId: number; duplicate: boolean } | { ok: false; error: string };
+export type StoredRideSaveResult = { ok: true; sessionId: number; duplicate: boolean; cleanupPending?: true } | { ok: false; error: string };
 
 /**
  * Saves an unsaved ride and clears its checkpoint: to its workout, or (`standalone`, when that is gone, skipped or
@@ -169,8 +219,8 @@ export async function saveStoredRide(userId: number, recording: RideRecording, {
   if (!response.ok || typeof body?.sessionId !== 'number') {
     return { ok: false, error: typeof body?.error === 'string' ? body.error : 'TempoBuilder could not save this ride.' };
   }
-  clearRideCheckpoint(userId, recording.sessionId);
-  return { ok: true, sessionId: body.sessionId, duplicate: body.duplicate === true };
+  const cleared = await clearRideCheckpoint(userId, recording.sessionId);
+  return { ok: true, sessionId: body.sessionId, duplicate: body.duplicate === true, ...(!cleared && { cleanupPending: true }) };
 }
 
 export function downloadRideBackup(recording: RideRecording): void {

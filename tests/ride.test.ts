@@ -655,21 +655,18 @@ test('each checkpoint store retains its legacy backup until it saves a scoped re
   assert.ok(desktop);
   const desktopWrite = t.mock.method(desktop, 'saveRecording', async () => { throw new Error('Disk full'); });
 
-  saveRideCheckpoint(1, recording);
-  await flushBluetooth();
+  await saveRideCheckpoint(1, recording);
   assert.ok(local.has(legacyKey));
   assert.deepEqual(deleted, []);
 
   localWrite.mock.restore();
-  saveRideCheckpoint(1, recording);
-  await flushBluetooth();
+  await saveRideCheckpoint(1, recording);
   assert.ok(local.has(scopedKey));
   assert.ok(!local.has(legacyKey));
   assert.deepEqual(deleted, []);
 
   desktopWrite.mock.restore();
-  saveRideCheckpoint(1, recording);
-  await flushBluetooth();
+  await saveRideCheckpoint(1, recording);
   assert.deepEqual(deleted, [legacyKey]);
 });
 
@@ -700,7 +697,7 @@ test('clearing a checkpoint removes this user\'s copy and a legacy copy of the s
     [rideStorageKey(1, 7), 'a'], [legacyRideStorageKey(7), 'b'], [rideStorageKey(2, 7), 'c'],
   ]);
   const { deleted } = installStorage(t, local);
-  clearRideCheckpoint(1, 7);
+  assert.equal(await clearRideCheckpoint(1, 7), true);
   assert.deepEqual([...local.keys()], [rideStorageKey(2, 7)]);
   assert.deepEqual(deleted, [rideStorageKey(1, 7), legacyRideStorageKey(7)]);
 });
@@ -832,4 +829,62 @@ test('picking a device already connected in another role leaves that role connec
     { status: manager.getSnapshot().trainer.status, message: manager.getSnapshot().trainer.message },
     { status: 'error', message: 'Mock device is already connected as your heart-rate sensor.' },
   );
+});
+
+test('checkpoints the first second and every minute, and restores only the committed samples after interruption', async (t) => {
+  const { createRideCheckpointWriter, listStoredRides } = await import('../lib/ride/recording-store.ts');
+  installStorage(t, new Map());
+  const writer = createRideCheckpointWriter(1);
+  const ride = plan();
+  const started = startRecording(createRecording(23, 'Recovery', ride), ride, 10_000);
+  const first = tick(started, ride, 11_000, reading(180));
+  const minute = tick(first, ride, 71_000, reading(225));
+  const interrupted = tick(minute, ride, 119_000);
+
+  assert.equal(await writer.write(first, 11_000), true);
+  assert.equal(writer.write(tick(first, ride, 70_000), 70_000), undefined);
+  assert.equal(await writer.write(minute, 71_000), true);
+  assert.equal(writer.write(interrupted, 119_000), undefined);
+
+  const [checkpoint] = await listStoredRides(1, 23);
+  assert.equal(checkpoint.savedAtMs, 71_000);
+  assert.deepEqual(checkpoint.recording.samples, minute.samples);
+  assert.deepEqual(checkpoint.recording.laps, minute.laps);
+  const restored = restoreRecording(checkpoint.recording);
+  assert.equal(restored.status, 'paused');
+  const restarted = resumeRecording(restored, ride, 500_000);
+  const resumed = tick(restarted, ride, 501_000, reading(212));
+  assert.equal(resumed.elapsedSec, minute.elapsedSec + 1);
+  assert.deepEqual(resumed.samples.slice(0, -1), minute.samples);
+  assert.equal(resumed.samples.at(-1)?.p, 212);
+});
+
+test('checkpoint writer waits for in-flight desktop saves before deleting and reports a failed cleanup', async (t) => {
+  const { createRideCheckpointWriter, listStoredRides } = await import('../lib/ride/recording-store.ts');
+  installStorage(t, new Map());
+  const desktop = window.tempoDesktop;
+  assert.ok(desktop);
+  const disk = new Map<string, string>();
+  let finishWrite = () => {};
+  const canWrite = new Promise<void>((resolve) => { finishWrite = resolve; });
+  t.mock.method(desktop, 'saveRecording', async (key: string, json: string) => {
+    await canWrite;
+    disk.set(key, json);
+  });
+  t.mock.method(desktop, 'listRecordings', async () => [...disk].map(([key, json]) => ({ key, json })));
+  const deletion = t.mock.method(desktop, 'deleteRecording', async () => { throw new Error('Disk unavailable'); });
+  const writer = createRideCheckpointWriter(1);
+  const write = writer.write(recordedRide(24), 1000);
+  const discard = writer.clear(24);
+  assert.equal(deletion.mock.callCount(), 0);
+
+  finishWrite();
+  assert.equal(await write, true);
+  assert.equal(await discard, false);
+  assert.equal((await listStoredRides(1, 24)).length, 1);
+  deletion.mock.restore();
+  t.mock.method(desktop, 'deleteRecording', async (key: string) => { disk.delete(key); });
+
+  assert.equal(await writer.clear(24), true);
+  assert.deepEqual(await listStoredRides(1, 24), []);
 });

@@ -53,7 +53,7 @@ rules, and existing service queries retain ownership and authorization checks.
 - `/athlete/session/[sessionId]` - read-only workout profile, block inspector and outcome review; `lib/session-structure.ts` groups identical instructions, `lib/workout-profile.ts` unrolls them into the shared `components/WorkoutProfile.tsx`, and the route's `SessionStructure.tsx` owns selection/disclosure
 - `/athlete/live/[sessionId]` - local countdown-based block execution and explicit completion
 - `/athlete/ride/free` - the same ride screen opened without a workout (free ride); a workout can be started from it mid-ride
-- `/athlete/ride/[sessionId]` - indoor bike ride for BIKING sessions: targets-only timer or Web Bluetooth trainer/HR/cadence with ERG targets, 1 Hz recording checkpointed to localStorage (and `window.tempoDesktop` when present), saved through `POST /api/activity-imports` as a `file-import` attached to the planned session
+- `/athlete/ride/[sessionId]` - indoor bike ride for BIKING sessions: targets-only timer or Web Bluetooth trainer/HR/cadence with ERG targets, 1 Hz recording checkpointed on the device and saved through `POST /api/activity-imports`
 - `/athlete/activity` - History for completed sessions, manual logs and imported activities, paginated with URL name/sport filters and matching totals
 - `/athlete/import` - activity-file and Strava review/import
 - `/athlete/events` - athlete-owned event milestones, targets, and results
@@ -109,6 +109,19 @@ rules, and existing service queries retain ownership and authorization checks.
 | Workout catalog | `lib/workout-catalog/*`, `lib/workout-catalog-service.ts`, `components/library/*` | Read-only catalog data in code (not the database); pure expansion, %FTP metrics (NP estimate, IF, TSS, time in zone), duration buckets, filter/search/sort and URL state, schema validation, and conversion to canonical relative-FTP editor blocks (sets unrolled, cue and cadence in the block note, warm-up/cool-down ranges ridden as ramps). Starting a workout is `lib/started-workout-service.ts` (undated `athlete-started` session, dated when its result is saved; a copy planned for today is reused). Ride now and Schedule copy through `athletePlannerService.saveSession`. Customize builds an unsaved editor draft. Saving goes through `workoutLibraryService.saveForOwner`, which records the validated public workout slug. Ride now accepts bike and run workouts. Swim workouts can be scheduled. Slugs are stable URLs |
 | Sharing | `lib/share-link.ts`, `lib/share-link-service.ts` | Sanitized snapshots, opaque tokens, public lookup, and explicit recipient copies |
 | Community sharing | `lib/community-service.ts`, `components/library/CommunityWorkoutsBrowser.tsx`, `components/CommunityTrainingPlans.tsx`, `components/PlanVisibilityDialogContent.tsx` | Owner-only publish/unpublish, listing other athletes' public plans and workouts, and independent private copies |
+
+Ride checkpoints use `lib/ride/recording-store.ts` and
+`lib/ride/checkpoint-db.ts`. A snapshot holds the full recorder metadata and raw
+samples, with the same per-account key for a workout ride or the free-ride entry.
+The writer stores the first recorded second and commits again about once a
+minute. Pause, finish and control changes request an immediate checkpoint, and
+page hide requests a final write. IndexedDB is the primary browser store, with
+localStorage for fallback and legacy reads. The desktop app also writes the
+snapshot through its existing disk bridge. Recovery selects the newest valid
+copy, checks ownership before exposing unowned legacy data, and restores paused.
+When Web Locks is available, a ride page and notice actions use the same
+exclusive lock. Import confirmation or explicit discard clears the device
+copies. Upload errors preserve the checkpoint.
 
 ## Data Ownership
 
