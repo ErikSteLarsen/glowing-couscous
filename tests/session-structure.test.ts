@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { groupSessionStructure, describeStructureGroup, type StructureBlock } from '../lib/session-structure.ts';
+import { groupSessionStructure, describeStructureGroup, describeStructureSets, effortSetLabel, nestSessionStructure, type StructureBlock } from '../lib/session-structure.ts';
 
 function block(id: number, kind = 'work', overrides: Partial<StructureBlock> = {}): StructureBlock {
   return { id, kind, zone: kind === 'work' ? 4 : 1, durationSec: kind === 'work' ? 600 : 120, reps: null, targetLabel: null, note: null, skipped: false, ...overrides };
@@ -40,4 +40,50 @@ test('empty, single, skipped and stored-repetition structures remain truthful', 
   assert.equal(describeStructureGroup(groupSessionStructure([block(1, 'work', { reps: 4 })])[0]), '4 × 10m zone 4');
   assert.match(describeStructureGroup(groupSessionStructure([block(1, 'work', { skipped: true })])[0]), /skipped/);
   assert.equal(groupSessionStructure([block(1, 'warmup'), block(2, 'warmup')]).length, 2);
+});
+
+function threeSets(id = 1) {
+  const blocks: StructureBlock[] = [];
+  for (let set = 0; set < 3; set += 1) {
+    for (let rep = 0; rep < 10; rep += 1) {
+      blocks.push(block(id++, 'work', { zone: 5, durationSec: 60 }));
+      if (rep < 9) blocks.push(block(id++, 'recovery', { durationSec: 15 }));
+    }
+    if (set < 2) blocks.push(block(id++, 'recovery', { durationSec: 180 }));
+  }
+  return blocks;
+}
+
+test('sets of intervals fold per set, never into a set that starts with the recovery between sets', () => {
+  const blocks = threeSets();
+  const groups = groupSessionStructure(blocks);
+  assert.deepEqual(groups.map((group) => [group.repeats, group.blocks.length]), [[10, 19], [1, 1], [10, 19], [1, 1], [10, 19]]);
+  assert.deepEqual(groups.flatMap((group) => group.blocks), blocks);
+});
+
+test('identical sets with the same recovery between them nest into one block named by its efforts', () => {
+  const units = nestSessionStructure(groupSessionStructure([block(0, 'warmup'), ...threeSets(), block(99, 'cooldown')]));
+  assert.deepEqual(units.map((unit) => unit.type), ['group', 'sets', 'group']);
+  const sets = units[1];
+  assert.ok(sets.type === 'sets');
+  assert.equal(sets.sets.length, 3);
+  assert.equal(sets.between.length, 2);
+  assert.equal(`${sets.sets.length} × ${effortSetLabel(sets.sets[0])}`, '3 × 10 × 1m');
+  assert.equal(describeStructureSets(sets.sets, sets.between), '3 × 10 × 1m zone 5, 15s recovery between efforts, 3m recovery between sets');
+});
+
+test('sets stored as reps on one block nest the same way', () => {
+  const blocks = [block(1, 'work', { zone: 5, durationSec: 60, reps: 10 }), block(2, 'recovery', { durationSec: 180 }), block(3, 'work', { zone: 5, durationSec: 60, reps: 10 }), block(4, 'recovery', { durationSec: 180 }), block(5, 'work', { zone: 5, durationSec: 60, reps: 10 })];
+  const units = nestSessionStructure(groupSessionStructure(blocks));
+  assert.equal(units.length, 1);
+  assert.ok(units[0].type === 'sets');
+  assert.equal(`${units[0].sets.length} × ${effortSetLabel(units[0].sets[0])}`, '3 × 10 × 1m');
+});
+
+test('different sets or different recoveries between them stay separate', () => {
+  const blocks = threeSets();
+  blocks[blocks.length - 1] = block(500, 'work', { zone: 4, durationSec: 60 });
+  assert.equal(nestSessionStructure(groupSessionStructure(blocks)).filter((unit) => unit.type === 'sets').length, 1, 'the changed third set does not join');
+  const plain = nestSessionStructure(groupSessionStructure([block(1), block(2, 'recovery'), block(3), block(4, 'recovery'), block(5)]));
+  assert.deepEqual(plain.map((unit) => unit.type), ['group'], 'one interval set is not a block of sets');
 });
