@@ -7,7 +7,7 @@ import {
 } from '../activity-import-limits.ts';
 import { measuredPowerTss, normalizedPowerFrom } from '../measured-power-load.ts';
 import { toDayKey } from '../training-load.ts';
-import { prescribedRideSteps, prescribedStepsSchema, riddenStepSchema, type RideExecution, type RiddenBlock, type RiddenSegment, type RiddenStep } from './ride-execution.ts';
+import { longestRiddenWorkout, prescribedRideSteps, prescribedStepsSchema, riddenStepSchema, type RideExecution, type RiddenBlock, type RiddenSegment, type RiddenStep } from './ride-execution.ts';
 import { planSignature, targetWattsAt, type RidePlan } from './ride-plan.ts';
 import type { RideDistanceModel } from './distance-model.ts';
 import { BIKE_MASS_KG, COURSES, DEFAULT_COURSE_ID, createRiderState, elevationAt, isCourseId, riderPhysics, step as stepRider, type CourseId } from './virtual-course.ts';
@@ -275,17 +275,7 @@ export function summarizeSegments(recording: Pick<RideRecording, 'segments' | 't
  * was all free riding. Saving marks only that workout done.
  */
 export function rideSaveTarget(recording: Pick<RideRecording, 'segments' | 'timerSec'>): { sessionId: number; title: string } | null {
-  const seconds = new Map<number, { title: string; sec: number; first: number }>();
-  summarizeSegments(recording).forEach((segment, index) => {
-    if (segment.kind !== 'workout' || segment.durationSec <= 0) return;
-    const entry = seconds.get(segment.sessionId) ?? { title: segment.title, sec: 0, first: index };
-    seconds.set(segment.sessionId, { ...entry, sec: entry.sec + segment.durationSec });
-  });
-  let best: { sessionId: number; title: string; sec: number; first: number } | null = null;
-  for (const [sessionId, entry] of seconds) {
-    if (!best || entry.sec > best.sec || (entry.sec === best.sec && entry.first < best.first)) best = { sessionId, ...entry };
-  }
-  return best ? { sessionId: best.sessionId, title: best.title } : null;
+  return longestRiddenWorkout(summarizeSegments(recording));
 }
 
 /** The segment a lap belongs to. */

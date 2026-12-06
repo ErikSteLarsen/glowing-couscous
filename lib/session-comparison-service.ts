@@ -17,7 +17,6 @@ type ComparisonSession = {
     actualSnapshotJson: string | null;
     rideExecutionJson?: string | null;
     compliancePct?: number | null;
-    recordedWith?: string | null;
     metricsSource: string;
     durationSec?: number;
     tss?: number | null;
@@ -82,7 +81,7 @@ export function createSessionComparisonService({
           date: true,
           plannedBaselineJson: true,
           blocks: { orderBy: { sortOrder: 'asc' } },
-          activity: { select: { actualSnapshotJson: true, rideExecutionJson: true, compliancePct: true, recordedWith: true, metricsSource: true, zoneDistributionJson: true, durationSec: true, tss: true, distanceMeters: true } },
+          activity: { select: { actualSnapshotJson: true, rideExecutionJson: true, compliancePct: true, metricsSource: true, zoneDistributionJson: true, durationSec: true, tss: true, distanceMeters: true } },
           athlete: { select: { performanceProfileJson: true } },
         },
       });

@@ -32,6 +32,22 @@ type RiddenWorkoutSegment = Extract<RiddenSegment, { kind: 'workout' }>;
 export type RiddenBlock = z.infer<typeof blockSchema>;
 type PrescribedSteps = z.infer<typeof prescribedStepsSchema>;
 
+export function longestRiddenWorkout(segments: ReadonlyArray<{ kind: 'free'; durationSec: number } | { kind: 'workout'; sessionId: number; title: string; durationSec: number }>) {
+  const totals = new Map<number, { sessionId: number; title: string; durationSec: number }>();
+  for (const segment of segments) {
+    if (segment.kind !== 'workout' || segment.durationSec <= 0) continue;
+    const { sessionId, title, durationSec } = segment;
+    const existing = totals.get(sessionId);
+    if (existing) existing.durationSec += durationSec;
+    else totals.set(sessionId, { sessionId, title, durationSec });
+  }
+  let longest: { sessionId: number; title: string; durationSec: number } | undefined;
+  for (const entry of totals.values()) {
+    if (!longest || entry.durationSec > longest.durationSec) longest = entry;
+  }
+  return longest ? { sessionId: longest.sessionId, title: longest.title } : null;
+}
+
 export function prescribedRideSteps(plan: RidePlan): PrescribedSteps {
   const timed = plan.steps.filter((step) => step.durationSec > 0);
   const work = timed.filter((step) => step.kind === 'work');
@@ -73,15 +89,17 @@ export function riddenBlockLabel({ step, startSec, endSec }: RiddenBlock) {
 export function summarizeRideStructure(execution: RideExecution | null, sessionId?: number | null) {
   if (!execution) return null;
   const workouts = execution.segments.filter((segment) => segment.kind === 'workout');
-  const primaryId = workouts.some((segment) => segment.sessionId === sessionId) ? sessionId : workouts[0]?.sessionId;
+  const primaryId = workouts.some((segment) => segment.sessionId === sessionId) ? sessionId
+    : longestRiddenWorkout(workouts.map((segment) => ({ ...segment, durationSec: segment.endSec - segment.startSec })))?.sessionId;
+  const parts = workouts.map((segment) => ({
+    startSec: segment.startSec,
+    title: segment.title,
+    work: describeRideWork(segment.blocks),
+    compliancePct: segment.prescribed ? rideStructureCompliance(segment.blocks, segment.prescribed) : null,
+  }));
   return {
-    work: describeRideWork(workouts.filter((segment) => segment.sessionId === primaryId).flatMap((segment) => segment.blocks)),
-    workouts: workouts.map((segment) => ({
-      startSec: segment.startSec,
-      title: segment.title,
-      work: describeRideWork(segment.blocks),
-      compliancePct: segment.prescribed ? rideStructureCompliance(segment.blocks, segment.prescribed) : null,
-    })),
+    work: parts.length === 1 ? parts[0].work : describeRideWork(workouts.filter((segment) => segment.sessionId === primaryId).flatMap((segment) => segment.blocks)),
+    workouts: parts,
     segments: execution.segments.flatMap((segment) => segment.blocks).map((block) => ({
       key: `ridden-${block.startSec}`,
       zone: block.step?.zone ?? null,

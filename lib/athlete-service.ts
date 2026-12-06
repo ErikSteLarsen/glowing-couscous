@@ -175,7 +175,6 @@ export function createAthleteService({ db = prisma, now = () => new Date() }: At
       zoneDistributionJson?: string | null;
       telemetryJson?: string | null;
       rideExecutionJson?: string | null;
-      recordedWith?: string | null;
     } | null;
   }, options: { includeIntensityTimeline?: boolean; heartRateMaxBpm?: number | null; ftpWatts?: number | null; today?: Date } = {}) {
     const today = options.today ?? now();
@@ -311,7 +310,7 @@ export function createAthleteService({ db = prisma, now = () => new Date() }: At
                   segmentsJson: true,
                   metricsSource: true,
                   zoneDistributionJson: true,
-                  recordedWith: true,
+                  rideExecutionJson: true,
                 },
               },
             },
@@ -328,7 +327,7 @@ export function createAthleteService({ db = prisma, now = () => new Date() }: At
               tss: true,
               metricsSource: true,
               zoneDistributionJson: true,
-              recordedWith: true,
+              rideExecutionJson: true,
               importTitle: true,
               rpe: true,
               notes: true,
@@ -358,7 +357,7 @@ export function createAthleteService({ db = prisma, now = () => new Date() }: At
             ? { gte: startOfDayInZone(format(currentWeekStart, 'yyyy-MM-dd'), timeZone), lte: endOfDayInZone(format(currentWeekEnd, 'yyyy-MM-dd'), timeZone) }
             : { gte: currentWeekStart, lte: currentWeekEnd },
         },
-        select: { id: true, sessionId: true, completedAt: true, durationSec: true, tss: true, metricsSource: true, zoneDistributionJson: true, recordedWith: true, session: { select: { title: true } } },
+        select: { id: true, sessionId: true, completedAt: true, durationSec: true, tss: true, metricsSource: true, zoneDistributionJson: true, rideExecutionJson: true, session: { select: { title: true } } },
         orderBy: [{ completedAt: 'desc' }, { id: 'desc' }],
       });
 
@@ -497,7 +496,6 @@ export function createAthleteService({ db = prisma, now = () => new Date() }: At
                   distanceMeters: true,
                   telemetryJson: resolvedView === 'week',
                   rideExecutionJson: true,
-                  recordedWith: true,
                 },
               },
             },
@@ -750,7 +748,6 @@ export function createAthleteService({ db = prisma, now = () => new Date() }: At
               importedSessionStatus: true,
               compliancePct: true,
               rideExecutionJson: true,
-              recordedWith: true,
             },
           },
         },

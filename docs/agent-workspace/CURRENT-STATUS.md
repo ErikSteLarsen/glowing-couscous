@@ -308,6 +308,14 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
   workout → back → reload/resume → save, and Switch (cancel keeps the workout).
   `pnpm test` passed 645 and skipped 48; typecheck, lint, the dead-code check
   and `pnpm build` passed. No trainer: ERG commands unverified.
+- Actual ride structure (candidate, 2026-12-06): saved laps carry the block
+  visited inside each workout segment. The ride summary, Calendar, My
+  activities, Compare and Strava use that sequence. A replay of 3 × 15m with
+  an extra interval and a checkpoint restore saves as 4 × 15m with 75%
+  compliance. Ride TSS uses the recorded power and the whole ride timer.
+  `pnpm test` passed 661 and skipped 49 database-only tests. `pnpm test:db`
+  passed all 751. Lint, typecheck, the dead-code check and `pnpm build`
+  against disposable PostgreSQL passed. Browser and hardware checks remain open.
 - Bluetooth notice: the Start workout chooser and Connections dialog explain
   why Bluetooth can't work per browser/OS. Electron 45 on Linux scanned nearby
   BLE devices; no trainer was in range. Chrome on Linux lists a Tacx Flux in

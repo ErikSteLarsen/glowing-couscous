@@ -433,5 +433,6 @@ test('My activities marks what was recorded in TempoBuilder', async () => {
   assert.doesNotMatch(page, /Apply filters/);
   assert.match(live, /via: 'live'/);
   assert.match(completionRoute, /via: body\.via === 'live' \? 'live' : undefined/);
-  assert.match(importService, /recordedWith: !provenance\.sourceProvider && value\.recorder === 'ride' \? 'ride' : null/);
+  assert.match(importService, /const isRide = !provenance\.sourceProvider && value\.recorder === 'ride'/);
+  assert.match(importService, /recordedWith: isRide \? 'ride' : null/);
 });
