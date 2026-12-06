@@ -135,7 +135,8 @@ export function ownedWorkoutDetailItems(profile: WorkoutProfileModel<OwnedProfil
   })));
   const items: OwnedDetailItem[] = [];
   for (const group of groups) {
-    if (group.repeats > 1) {
+    // A set of blocks that carry their own reps reads as those blocks, so every rep is counted.
+    if (group.repeats > 1 && group.pattern.every((block) => (block.reps ?? 1) === 1)) {
       const width = group.pattern.length;
       const full = Math.floor(group.blocks.length / width);
       items.push({ repeat: full, blocks: group.pattern.map((block) => row(block.id)) });

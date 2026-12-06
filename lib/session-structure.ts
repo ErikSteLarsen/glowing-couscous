@@ -30,6 +30,12 @@ function recovery(block: StructureBlock) {
   return block.kind === 'pause' || block.kind === 'recovery';
 }
 
+/** Whether the blocks hold an effort, a recovery, and the same effort again. */
+function hasIntervalRun(blocks: StructureBlock[]) {
+  return blocks.some((block, index) => block.kind === 'work' && blocks[index + 1] && recovery(blocks[index + 1])
+    && blocks[index + 2] && equivalent(block, blocks[index + 2]));
+}
+
 // Only identical, consecutive instructions are folded; every original block
 // remains available to inspect. Never infer missing warm-ups or recoveries.
 export function groupSessionStructure(blocks: StructureBlock[]): SessionStructureGroup[] {
@@ -59,8 +65,8 @@ export function groupSessionStructure(blocks: StructureBlock[]): SessionStructur
       let bestCount = 1;
       for (let width = 1; width <= Math.floor((blocks.length - start) / 2); width += 1) {
         const pattern = blocks.slice(start, start + width);
-        // A set never starts with a recovery: that recovery belongs between the sets around it.
-        if (recovery(pattern[0]) || pattern.some((block) => block.skipped || block.kind === 'warmup' || block.kind === 'cooldown')) continue;
+        // A recovery in front of a run of intervals belongs between the sets around it, not to a set.
+        if ((recovery(pattern[0]) && hasIntervalRun(pattern)) || pattern.some((block) => block.skipped || block.kind === 'warmup' || block.kind === 'cooldown')) continue;
         let count = 1;
         while (start + (count + 1) * width <= blocks.length
           && pattern.every((block, offset) => equivalent(block, blocks[start + count * width + offset]))) count += 1;
@@ -83,6 +89,13 @@ function sameGroup(a: SessionStructureGroup, b: SessionStructureGroup) {
   return a.blocks.length === b.blocks.length && a.blocks.every((block, index) => equivalent(block, b.blocks[index]));
 }
 
+/** The final set may leave out the recovery after its last effort. */
+function sameGroupButLastRecovery(a: SessionStructureGroup, b: SessionStructureGroup) {
+  const last = a.blocks.at(-1);
+  return a.repeats > 1 && b.repeats === a.repeats && !!last && recovery(last)
+    && b.blocks.length === a.blocks.length - 1 && b.blocks.every((block, index) => equivalent(block, a.blocks[index]));
+}
+
 function singleRecovery(group: SessionStructureGroup | undefined) {
   return group && group.blocks.length === 1 && recovery(group.blocks[0]) && !group.blocks[0].skipped && (group.blocks[0].reps ?? 1) === 1 ? group.blocks[0] : null;
 }
@@ -94,8 +107,15 @@ function isEffortSet(group: SessionStructureGroup) {
   return group.blocks.length === 1 && group.blocks[0].kind === 'work' && (group.blocks[0].reps ?? 1) > 1;
 }
 
-function single(block: StructureBlock): SessionStructureGroup {
+export function singleBlockGroup(block: StructureBlock): SessionStructureGroup {
   return { blocks: [block], pattern: [block], repeats: 1, recoveryCount: 0 };
+}
+
+/** "3 × (10 × 1m work, 3m recovery)" stored as reps on one block: each stored block is a set of its own. */
+function isStoredRepSets(group: SessionStructureGroup) {
+  const [effort, rest] = group.pattern;
+  return group.repeats > 1 && group.pattern.length === 2 && effort.kind === 'work' && (effort.reps ?? 1) > 1
+    && recovery(rest) && (rest.reps ?? 1) === 1;
 }
 
 /**
@@ -104,10 +124,7 @@ function single(block: StructureBlock): SessionStructureGroup {
  * longer set that starts with the recovery. Recoveries between sets never name the unit.
  */
 export function nestSessionStructure(groups: SessionStructureGroup[]): SessionStructureUnit[] {
-  // "3 × (10 × 1m work, 3m recovery)" stored as reps on one block: each stored block is a set.
-  const flat = groups.flatMap((group) => group.repeats > 1 && group.pattern.length === 2 && group.pattern[0].kind === 'work' && (group.pattern[0].reps ?? 1) > 1
-    ? group.blocks.map(single)
-    : [group]);
+  const flat = groups.flatMap((group) => isStoredRepSets(group) ? group.blocks.map(singleBlockGroup) : [group]);
   const units: SessionStructureUnit[] = [];
   for (let index = 0; index < flat.length;) {
     const first = flat[index];
@@ -116,10 +133,16 @@ export function nestSessionStructure(groups: SessionStructureGroup[]): SessionSt
     const sets = [first];
     const between: StructureBlock[] = [];
     if (isEffortSet(first) && pause) {
-      while (end + 1 < flat.length && singleRecovery(flat[end]) && equivalent(pause, singleRecovery(flat[end])!) && sameGroup(first, flat[end + 1])) {
-        between.push(flat[end].blocks[0]);
-        sets.push(flat[end + 1]);
+      while (end + 1 < flat.length) {
+        const gap = singleRecovery(flat[end]);
+        const next = flat[end + 1];
+        if (!gap || !equivalent(pause, gap)) break;
+        const last = !sameGroup(first, next);
+        if (last && !sameGroupButLastRecovery(first, next)) break;
+        between.push(gap);
+        sets.push(next);
         end += 2;
+        if (last) break;
       }
     }
     units.push(sets.length > 1 ? { type: 'sets', sets, between } : { type: 'group', group: first });
@@ -128,17 +151,14 @@ export function nestSessionStructure(groups: SessionStructureGroup[]): SessionSt
   return units;
 }
 
-/** "10 × 1m": the efforts of a set, without the recoveries between them. */
-export function effortSetLabel(group: SessionStructureGroup) {
-  if (group.repeats === 1) {
-    const block = group.blocks[0];
-    return `${block.reps ?? 1} × ${formatDurationExact(block.durationSec)}`;
-  }
+/** "10 × 1m": a set named by its efforts, never by the recoveries between them. Stored reps are kept: "2 × 10 × 1m". */
+export function effortSetLabel(group: Pick<SessionStructureGroup, 'pattern' | 'repeats'>) {
   const efforts = group.pattern.filter((block) => !recovery(block));
-  const duration = efforts.length === 1
-    ? `${efforts[0].reps && efforts[0].reps > 1 ? `${efforts[0].reps} × ` : ''}${formatDurationExact(efforts[0].durationSec)}`
-    : formatDurationExact(group.pattern.reduce((sum, block) => sum + block.durationSec * (block.reps ?? 1), 0));
-  return `${group.repeats} × ${duration}`;
+  const named = efforts.length ? efforts : group.pattern;
+  const inner = named.length === 1
+    ? `${named[0].reps && named[0].reps > 1 ? `${named[0].reps} × ` : ''}${formatDurationExact(named[0].durationSec)}`
+    : formatDurationExact(named.reduce((sum, block) => sum + block.durationSec * (block.reps ?? 1), 0));
+  return group.repeats > 1 ? `${group.repeats} × ${inner}` : inner;
 }
 
 export function structureBlockLabel(block: StructureBlock) {

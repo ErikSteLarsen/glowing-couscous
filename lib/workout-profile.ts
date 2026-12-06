@@ -2,7 +2,7 @@ import { formatDurationExact } from './format-duration.ts';
 import { intensityColor } from './intensity-color.ts';
 import { powerTargetEndpoints } from './planned-power-load.ts';
 import type { PerformanceProfile } from './performance-profile.ts';
-import { describeStructureSets, effortSetLabel, groupSessionStructure, nestSessionStructure, structureBlockLabel, type SessionStructureGroup, type StructureBlock } from './session-structure.ts';
+import { describeStructureSets, effortSetLabel, groupSessionStructure, nestSessionStructure, singleBlockGroup, structureBlockLabel, type SessionStructureGroup, type StructureBlock } from './session-structure.ts';
 import type { TempoBlockKind, TempoZone } from './tempo-blocks.ts';
 import { zoneForPct } from './workout-catalog/metrics.ts';
 import { chartIntensityFraction, ZONE_BANDS } from './workout-zone-intensity.ts';
@@ -48,8 +48,10 @@ export type WorkoutProfileSet = {
   startSec: number;
   durationSec: number;
   repeats: number;
-  /** Longest first: "2 × 18m zone 4 + 3m recovery", "2 × 21m", "2×". */
+  /** Longest first: "2 × 18m zone 4 + 3m recovery", "2 × 18m", "2×". */
   labels: string[];
+  /** Full wording for the tooltip when `labels` leaves it out, as for each set in a block of sets. */
+  detail?: string;
 };
 
 /** A labelled stretch of the workout under the profile: Warm-up, Repeat, Endurance, Cool-down. */
@@ -171,15 +173,12 @@ function setZones(steps: WorkoutProfileStep[]): TempoZone[] {
   return (efforts.length ? efforts : steps.filter((step) => step.kind !== 'pause')).map((step) => step.zone);
 }
 
-function setLabels(pattern: StructureBlock[], repeats: number, recoveryBetweenOnly: boolean, durationSec: number): string[] {
+function setLabels(pattern: StructureBlock[], repeats: number, recoveryBetweenOnly: boolean): string[] {
   const parts = pattern.map(structureBlockLabel);
   const full = recoveryBetweenOnly && parts.length === 2
     ? `${repeats} × ${parts[0]}, ${parts[1]} between`
     : `${repeats} × ${parts.join(' + ')}`;
-  // The short label names the effort; recoveries between efforts don't drive it.
-  const efforts = pattern.filter((block) => block.kind !== 'recovery' && block.kind !== 'pause');
-  const short = efforts.length === 1 ? efforts[0].durationSec : Math.round(durationSec / repeats);
-  return [full, `${repeats} × ${formatDurationExact(short)}`, `${repeats}×`];
+  return [full, effortSetLabel({ pattern, repeats }), `${repeats}×`];
 }
 
 /** "Warm-up", "Recovery", "Cool-down" or "Pause", and the zone's name for an effort ("Threshold"). */
@@ -250,7 +249,11 @@ export function buildWorkoutProfile<B extends WorkoutProfileBlock>(
     if (repeats > 1) {
       const pattern = group.repeats > 1 ? group.pattern : [{ ...group.blocks[0], reps: null }];
       const betweenOnly = group.recoveryCount > 0 && group.recoveryCount < group.repeats;
-      sets.push({ startSec: groupStart, durationSec: groupSec, repeats, labels: setLabels(pattern, repeats, betweenOnly, groupSec) });
+      const labels = setLabels(pattern, repeats, betweenOnly);
+      // Inside a block of sets the bracket shows only the efforts; the phase below names the block.
+      sets.push(withPhases
+        ? { startSec: groupStart, durationSec: groupSec, repeats, labels }
+        : { startSec: groupStart, durationSec: groupSec, repeats, labels: labels.slice(1), detail: labels[0] });
       if (withPhases) rawPhases.push({ title: 'Repeat', set: true, startSec: groupStart, durationSec: groupSec, zones: setZones(steps.slice(firstStep)), firstStep });
       return;
     }
@@ -278,7 +281,7 @@ export function buildWorkoutProfile<B extends WorkoutProfileBlock>(
     unit.sets.forEach((set, index) => {
       addGroup(set, false);
       const between = unit.between[index];
-      if (between) addGroup({ blocks: [between], pattern: [between], repeats: 1, recoveryCount: 0 }, false);
+      if (between) addGroup(singleBlockGroup(between), false);
     });
     rawPhases.push({
       title: `${unit.sets.length} × ${effortSetLabel(unit.sets[0])}`,

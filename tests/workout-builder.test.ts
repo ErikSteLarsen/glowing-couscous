@@ -203,3 +203,11 @@ test('sets of intervals show as one set row each, with the recovery between sets
   const rows = buildBuilderRows(blocks);
   assert.deepEqual(rows.map((row) => row.type === 'set' ? `set ${row.repeats}×${row.width}` : 'step'), ['set 10×2', 'step', 'set 10×2', 'step', 'set 10×2']);
 });
+
+test('a recovery repeated with the effort after it stays one set the builder can shrink back', () => {
+  const draft = draftOf([step('recovery', 1, 180), step('work', 5, 60)]);
+  const repeated = repeatWithNext(draft, 0);
+  const rows = buildBuilderRows(repeated.blocks);
+  assert.deepEqual(rows.map((row) => row.type), ['set']);
+  assert.deepEqual(shape(setRepeatCount(repeated, rows[0] as BuilderSetRow, 1).blocks), ['r1:180', 'w5:60']);
+});
