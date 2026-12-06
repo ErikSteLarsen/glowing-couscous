@@ -43,6 +43,8 @@ means compatibility code, not the extension point for new work.
 
 ## Active work
 
+- [Completed rides show the blocks ridden](tasks/2026-12-06-actual-ride-structure.md).
+
 - [Desktop update reminders and browser sign-in](tasks/2026-11-30-desktop-updates-oauth.md) needs live provider and device acceptance.
 
 - [Indoor ride screen redesign](tasks/2026-11-23-ride-screen-redesign.md) — local Focus candidate awaiting feedback.

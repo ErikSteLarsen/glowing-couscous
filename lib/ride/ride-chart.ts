@@ -1,5 +1,6 @@
 import { applyBias, type RidePlan, type RidePlanStep } from './ride-plan.ts';
 import type { RideRecording } from './recorder.ts';
+import type { RideExecution } from './ride-execution.ts';
 
 export type RideChartBucket = { x: number; width: number; power: number | null; target: number | null; heartRate: number | null };
 
@@ -11,16 +12,13 @@ export function planPositionSec(recording: Pick<RideRecording, 'stepIndex' | 'st
   return plan.totalSec + (freeLap && freeLap.stepIndex >= plan.steps.length ? recording.timerSec - freeLap.startSec : 0);
 }
 
-/**
- * Recorded power mapped onto the plan timeline (via laps) and averaged into at most
- * `maxBuckets` columns, so the trace lines up with the workout profile after skips.
- */
-export function powerBuckets(recording: RideRecording, plan: RidePlan, domainSec: number, maxBuckets = 300): RideChartBucket[] {
+/** Recorded power buckets on the plan while riding, or on the ride timer for the finished trace. */
+export function powerBuckets(recording: RideRecording, plan: RidePlan, domainSec: number, maxBuckets = 300, timeline: 'plan' | 'recorded' = 'plan'): RideChartBucket[] {
   const width = Math.max(1, Math.ceil(domainSec / maxBuckets));
   const sums = new Map<number, { power: number; powerCount: number; target: number; targetCount: number; hr: number; hrCount: number }>();
   for (const lap of recording.laps) {
     const step = plan.steps[lap.stepIndex];
-    const base = step ? step.startSec : plan.totalSec;
+    const base = timeline === 'recorded' ? lap.startSec : step?.startSec ?? plan.totalSec;
     const end = lap.endSec ?? recording.timerSec;
     for (let t = lap.startSec; t < end && t < recording.samples.length; t += 1) {
       const sample = recording.samples[t];
@@ -34,11 +32,23 @@ export function powerBuckets(recording: RideRecording, plan: RidePlan, domainSec
   }
   return [...sums.entries()].sort(([left], [right]) => left - right).map(([bucket, entry]) => ({
     x: bucket * width,
-    width,
+    width: timeline === 'recorded' ? Math.min(width, domainSec - bucket * width) : width,
     power: entry.powerCount ? Math.round(entry.power / entry.powerCount) : null,
     target: entry.targetCount ? Math.round(entry.target / entry.targetCount) : null,
     heartRate: entry.hrCount ? Math.round(entry.hr / entry.hrCount) : null,
   }));
+}
+
+export function recordedRideProfile(execution: RideExecution | null, timerSec: number, ftpWatts: number | null): RidePlan {
+  const steps = execution?.blocks.flatMap(({ step, startSec, endSec }): RidePlanStep[] => {
+    if (!step) return [];
+    const durationSec = endSec - startSec;
+    const { startWatts } = step;
+    const endWatts = startWatts === null || step.endWatts === null ? null
+      : startWatts + (step.endWatts - startWatts) * durationSec / step.plannedDurationSec;
+    return [{ ...step, id: `ridden-${startSec}`, startSec, durationSec, endWatts, lowWatts: null, highWatts: null }];
+  }) ?? [];
+  return { steps, totalSec: timerSec, ftpWatts };
 }
 
 /** On target within ±5% (or ±10 W at low power). */

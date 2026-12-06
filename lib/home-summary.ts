@@ -9,6 +9,7 @@ export type HomeActivity = {
   tss: number | null;
   metricsSource: string;
   zoneDistributionJson?: string | null;
+  recordedWith?: string | null;
   importTitle?: string | null;
   session: { title: string };
 };
@@ -22,9 +23,9 @@ export type HomeTotals = {
 
 // Imports with no calibrated HR samples store 0 as a legacy sentinel. A real
 // rounded zero remains valid when the saved zone distribution contains time.
-export function homeActivityLoadAvailable(activity: Pick<HomeActivity, 'tss' | 'metricsSource' | 'zoneDistributionJson'>) {
+export function homeActivityLoadAvailable(activity: Pick<HomeActivity, 'tss' | 'metricsSource' | 'zoneDistributionJson' | 'recordedWith'>) {
   if (activity.tss === null) return false;
-  if (!['file-import', 'strava-import'].includes(activity.metricsSource) || activity.tss !== 0) return true;
+  if (activity.recordedWith === 'ride' || !['file-import', 'strava-import'].includes(activity.metricsSource) || activity.tss !== 0) return true;
   try {
     const zones: unknown = JSON.parse(activity.zoneDistributionJson ?? 'null');
     return Array.isArray(zones) && zones.length === 5 && zones.every((value) => typeof value === 'number' && Number.isFinite(value) && value >= 0)

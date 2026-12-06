@@ -7,7 +7,8 @@ import {
 } from '../activity-import-limits.ts';
 import { measuredPowerTss, normalizedPowerFrom } from '../measured-power-load.ts';
 import { toDayKey } from '../training-load.ts';
-import { targetWattsAt, type RidePlan } from './ride-plan.ts';
+import { riddenStepSchema, type RideExecution, type RiddenBlock, type RiddenStep } from './ride-execution.ts';
+import { planSignature, targetWattsAt, type RidePlan } from './ride-plan.ts';
 import type { RideDistanceModel } from './distance-model.ts';
 import { BIKE_MASS_KG, COURSES, DEFAULT_COURSE_ID, createRiderState, elevationAt, isCourseId, riderPhysics, step as stepRider, type CourseId } from './virtual-course.ts';
 
@@ -52,7 +53,13 @@ export type RideCourse = {
 };
 
 /** Laps follow plan steps; `stepIndex === plan.steps.length` is free riding after the plan. */
-export type RideLap = { stepIndex: number; startSec: number; endSec: number | null };
+export type RideLap = {
+  stepIndex: number;
+  startSec: number;
+  endSec: number | null;
+  /** Null for free ride, absent in checkpoints recorded before step snapshots. */
+  step?: RiddenStep | null;
+};
 
 type Accumulator = { power: [number, number]; hr: [number, number]; cad: [number, number]; spd: [number, number] };
 
@@ -89,10 +96,6 @@ const RIDE_CHECKPOINT_VERSION = 1;
 
 function emptyAccumulator(): Accumulator {
   return { power: [0, 0], hr: [0, 0], cad: [0, 0], spd: [0, 0] };
-}
-
-export function planSignature(plan: RidePlan): string {
-  return JSON.stringify(plan.steps.map((step) => [step.id, step.durationSec]));
 }
 
 export function createRecording(
@@ -169,8 +172,18 @@ function skipZeroLengthSteps(recording: RideRecording, plan: RidePlan): RideReco
   return next;
 }
 
-function openLap(recording: RideRecording): RideRecording {
-  return { ...recording, laps: [...recording.laps, { stepIndex: recording.stepIndex, startSec: recording.timerSec, endSec: null }] };
+function openLap(recording: RideRecording, plan: RidePlan): RideRecording {
+  const { stepIndex, timerSec, laps } = recording;
+  const current = plan.steps[stepIndex];
+  const step = current ? {
+    id: current.id,
+    kind: current.kind,
+    zone: current.zone,
+    plannedDurationSec: current.durationSec,
+    startWatts: current.startWatts,
+    endWatts: current.endWatts,
+  } : null;
+  return { ...recording, laps: [...laps, { stepIndex, startSec: timerSec, endSec: null, step }] };
 }
 
 function closeLap(recording: RideRecording): RideRecording {
@@ -187,7 +200,7 @@ export function advanceStep(recording: RideRecording, plan: RidePlan, nowMs?: nu
   if (recording.stepIndex >= plan.steps.length || recording.status === 'finished') return recording;
   let next = closeLap(recording);
   next = skipZeroLengthSteps({ ...next, stepIndex: next.stepIndex + 1, stepElapsedSec: 0 }, plan);
-  return recording.status === 'ready' ? next : openLap(next);
+  return recording.status === 'ready' ? next : openLap(next, plan);
 }
 
 /** Ends the current lap and restarts the previous plan step from its beginning. From free ride it returns to the last step. */
@@ -197,13 +210,13 @@ export function previousStep(recording: RideRecording, plan: RidePlan, nowMs?: n
   let index = Math.min(current.stepIndex, plan.steps.length) - 1;
   while (index >= 0 && plan.steps[index].durationSec <= 0) index -= 1;
   if (index < 0) return current;
-  return openLap({ ...closeLap(current), stepIndex: index, stepElapsedSec: 0 });
+  return openLap({ ...closeLap(current), stepIndex: index, stepElapsedSec: 0 }, plan);
 }
 
 export function startRecording(recording: RideRecording, plan: RidePlan, nowMs: number): RideRecording {
   if (recording.status !== 'ready') return recording;
   const started = skipZeroLengthSteps({ ...recording, status: 'running', startedAtMs: nowMs, lastTickAtMs: nowMs, elapsedTickAtMs: nowMs }, plan);
-  return openLap(started);
+  return openLap(started, plan);
 }
 
 /** Advances the recording to `nowMs`, writing one sample per whole elapsed second. */
@@ -446,6 +459,7 @@ export type RideImportPayload = {
   localDay: string;
   points: RideImportPoint[];
   laps: Array<{ startSec: number; endSec: number; timerSec: number; origin: 'device' }>;
+  rideExecution?: RideExecution;
   /** Marks the activity as recorded in TempoBuilder, not imported. */
   recorder: 'ride';
 };
@@ -501,6 +515,17 @@ export function downsampleSamples(samples: RideSample[], maxPoints = MAX_ACTIVIT
   return points;
 }
 
+export function recordedRideExecution(recording: RideRecording): RideExecution | null {
+  const blocks: RiddenBlock[] = [];
+  for (const { startSec, endSec, step } of recording.laps) {
+    const end = endSec ?? recording.timerSec;
+    if (end <= startSec) continue;
+    if (step === undefined) return null;
+    blocks.push({ startSec, endSec: end, step });
+  }
+  return blocks.length ? { planSignature: recording.planSignature, blocks } : null;
+}
+
 /** The `/api/activity-imports` body for a finished ride attached to its planned session. */
 /** `standalone` drops the planned session so the importer files the ride as its own completed activity. */
 export function toImportPayload(recording: RideRecording, { standalone = false }: { standalone?: boolean } = {}): RideImportPayload {
@@ -513,6 +538,7 @@ export function toImportPayload(recording: RideRecording, { standalone = false }
     .map((lap) => ({ ...lap, timerSec: lap.endSec - lap.startSec, origin: 'device' as const }));
   const startedAtMs = recording.startedAtMs ?? recording.finishedAtMs ?? 0;
   const distanceModel = distanceModelFor(recording);
+  const rideExecution = recordedRideExecution(recording);
   const spanSec = recording.finishedAtMs === null ? null : (recording.finishedAtMs - startedAtMs) / 1000;
   // A finish outside the importer's bounds (e.g. a checkpoint recovered days later) falls back to start + duration.
   const finishedAt = spanSec !== null && spanSec >= durationSec - ACTIVITY_IMPORT_FINISH_TOLERANCE_SEC && spanSec <= MAX_ACTIVITY_IMPORT_SPAN_SEC
@@ -531,6 +557,7 @@ export function toImportPayload(recording: RideRecording, { standalone = false }
     ...(standalone ? {} : { plannedSessionId: recording.sessionId }),
     points,
     laps,
+    ...(rideExecution ? { rideExecution } : {}),
     recorder: 'ride',
   };
 }
@@ -588,6 +615,7 @@ export function parseCheckpoint(serialized: string | null): { savedAtMs: number;
   let lapEnd = 0;
   for (const [index, lap] of r.laps.entries()) {
     if (!isRecord(lap) || !nonNegativeInt(lap.stepIndex) || lap.startSec !== lapEnd) return null;
+    if (lap.step !== undefined && lap.step !== null && !riddenStepSchema.safeParse(lap.step).success) return null;
     if (lap.endSec === null) {
       if (index !== r.laps.length - 1 || r.status === 'ready' || r.status === 'finished') return null;
       lapEnd = r.timerSec;

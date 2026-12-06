@@ -6,6 +6,7 @@ import { ArrowRight, X } from 'lucide-react';
 import { Dialog, DialogBackdrop, DialogClose, DialogContent, DialogDescription, DialogTitle } from '@ui-sdk/react/dialog';
 import { ComplianceMark } from '@/components/tempobuilder/ComplianceMark';
 import { MetricPair } from '@/components/tempobuilder/MetricPair';
+import { RiddenBlocksSummary } from '@/components/ride/RiddenBlocksSummary';
 import {
   iconButtonClassName,
   noticeBoxClassNames,
@@ -114,6 +115,7 @@ export function CalendarWorkoutPreview({ session, day, href, trigger, onClose }:
                 <section className="space-y-2">
                   <h3 className={sectionHeadingClassName}>Your result</h3>
                   <PreviewMetrics durationLabel="Duration" loadLabel="Training load" {...workout.result} />
+                  {workout.result.rideStructure ? <RiddenBlocksSummary structure={workout.result.rideStructure} compliancePct={workout.result.compliancePct} /> : null}
                 </section>
               ) : null}
             </div>

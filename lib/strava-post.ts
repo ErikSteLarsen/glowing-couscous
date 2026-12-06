@@ -1,5 +1,6 @@
 import type { ActivitySeriesPoint } from './activity-series.ts';
 import { normalizedPowerFrom } from './measured-power-load.ts';
+import { describeRideWork, type RideExecution } from './ride/ride-execution.ts';
 
 /** Strava limits are generous; keep posts short and inside what TempoBuilder can show in the preview. */
 export const STRAVA_POST_TITLE_MAX = 120;
@@ -136,9 +137,18 @@ function plannedEffortLine(blocks: StravaPostBlock[]) {
  * The description, in decreasing importance: the hard efforts as ridden, then average power,
  * NP and TSS, then heart rate. Lines without data are left out.
  */
-function formatPostDescription(input: { stats: StravaPostStats; efforts: StravaPostEffort[] | null; blocks: StravaPostBlock[] }) {
+function formatPostDescription(input: { stats: StravaPostStats; efforts: StravaPostEffort[] | null; blocks: StravaPostBlock[]; recordedRide?: { execution: RideExecution | null; points: ActivitySeriesPoint[] } }) {
   const { stats } = input;
-  const work = (input.efforts && formatEffortLine(input.efforts)) ?? plannedEffortLine(input.blocks);
+  const { recordedRide } = input;
+  const ridden = recordedRide?.execution?.blocks;
+  const work = recordedRide
+    ? ridden ? describeRideWork(ridden) : null
+    : (input.efforts && formatEffortLine(input.efforts)) ?? plannedEffortLine(input.blocks);
+  const efforts = ridden?.filter(({ step }) => step?.kind === 'work') ?? [];
+  const watts = recordedRide ? efforts.slice(0, 10).map(({ startSec, endSec }) => averagePowerBetween(recordedRide.points, startSec, endSec)) : [];
+  const effortPower = watts.some((value) => value !== null)
+    ? `Effort power ${watts.map((value) => value ?? '—').join(', ')}${efforts.length > watts.length ? ', …' : ''} W`
+    : null;
   const load = [
     stats.averagePowerWatts !== null ? `Avg ${stats.averagePowerWatts} W` : null,
     stats.normalizedPowerWatts !== null ? `NP ${stats.normalizedPowerWatts} W` : null,
@@ -148,7 +158,7 @@ function formatPostDescription(input: { stats: StravaPostStats; efforts: StravaP
     stats.averageHeartRateBpm !== null ? `${stats.averageHeartRateBpm} avg` : null,
     stats.maxHeartRateBpm !== null ? `${stats.maxHeartRateBpm} max` : null,
   ].filter(Boolean).join(', ');
-  return [work, load, heart ? `HR ${heart}` : null].filter(Boolean).join('\n');
+  return [work, effortPower, load, heart ? `HR ${heart}` : null].filter(Boolean).join('\n');
 }
 
 export function buildStravaPostDraft(input: {
@@ -156,10 +166,11 @@ export function buildStravaPostDraft(input: {
   stats: StravaPostStats;
   blocks: StravaPostBlock[];
   efforts?: StravaPostEffort[] | null;
+  recordedRide?: { execution: RideExecution | null; points: ActivitySeriesPoint[] };
 }): StravaPostDraft {
   return {
     name: input.title.trim().slice(0, STRAVA_POST_TITLE_MAX) || 'TempoBuilder ride',
-    description: formatPostDescription({ stats: input.stats, efforts: input.efforts ?? null, blocks: input.blocks }),
+    description: formatPostDescription({ ...input, efforts: input.efforts ?? null }),
   };
 }
 

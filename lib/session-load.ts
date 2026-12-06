@@ -5,8 +5,8 @@ import { homeActivityLoadAvailable } from './home-summary.ts';
  * that was done never borrows its planned TSS. Calendar, Home, My activities and
  * the workout page all read load through this rule.
  */
-export function recordedTss(activity: { tss: number | null; metricsSource?: string | null; zoneDistributionJson?: string | null }): number | null {
-  return homeActivityLoadAvailable({ tss: activity.tss, metricsSource: activity.metricsSource ?? '', zoneDistributionJson: activity.zoneDistributionJson }) ? activity.tss : null;
+export function recordedTss(activity: { tss: number | null; metricsSource?: string | null; zoneDistributionJson?: string | null; recordedWith?: string | null }): number | null {
+  return homeActivityLoadAvailable({ ...activity, metricsSource: activity.metricsSource ?? '' }) ? activity.tss : null;
 }
 
 /** "42 TSS", "42 TSS planned", or "No TSS" when an activity has no recorded load. */

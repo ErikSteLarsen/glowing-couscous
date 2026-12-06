@@ -3,6 +3,7 @@ import { prisma } from './prisma.ts';
 import { createSessionEditorDraftFromPersisted, deriveSessionEditorMetrics, type PersistedSessionBlock } from './session-editor.ts';
 import { recordedTss } from './session-load.ts';
 import { projectSessionSnapshotJson } from './session-snapshot-service.ts';
+import { readRideExecution, summarizeRideStructure } from './ride/ride-execution.ts';
 
 type ComparisonSession = {
   id: number;
@@ -14,6 +15,9 @@ type ComparisonSession = {
   blocks?: PersistedSessionBlock[];
   activity: {
     actualSnapshotJson: string | null;
+    rideExecutionJson?: string | null;
+    compliancePct?: number | null;
+    recordedWith?: string | null;
     metricsSource: string;
     durationSec?: number;
     tss?: number | null;
@@ -42,7 +46,13 @@ export function canCompareActivity({ metricsSource, plannedBaselineJson, planned
 
 export type ComparisonTotals = {
   planned: { durationSec: number; tss: number } | null;
-  recorded: { durationSec: number; tss: number | null; distanceMeters: number | null } | null;
+  recorded: {
+    durationSec: number;
+    tss: number | null;
+    distanceMeters: number | null;
+    rideStructure?: NonNullable<ReturnType<typeof summarizeRideStructure>>;
+    compliancePct?: number | null;
+  } | null;
 };
 
 export type SessionComparisonResult =
@@ -72,7 +82,7 @@ export function createSessionComparisonService({
           date: true,
           plannedBaselineJson: true,
           blocks: { orderBy: { sortOrder: 'asc' } },
-          activity: { select: { actualSnapshotJson: true, metricsSource: true, zoneDistributionJson: true, durationSec: true, tss: true, distanceMeters: true } },
+          activity: { select: { actualSnapshotJson: true, rideExecutionJson: true, compliancePct: true, recordedWith: true, metricsSource: true, zoneDistributionJson: true, durationSec: true, tss: true, distanceMeters: true } },
           athlete: { select: { performanceProfileJson: true } },
         },
       });
@@ -86,6 +96,7 @@ export function createSessionComparisonService({
         ? createSessionEditorDraftFromPersisted('planned', { ...session, scheduledDate: session.date ?? null })
         : null);
       const activity = session.activity;
+      const rideStructure = summarizeRideStructure(readRideExecution(activity?.rideExecutionJson, activity?.durationSec));
       const plannedMetrics = baseline ? deriveSessionEditorMetrics(baseline, ftpWatts) : null;
       return {
         ok: true,
@@ -97,7 +108,12 @@ export function createSessionComparisonService({
         totals: {
           planned: plannedMetrics ? { durationSec: plannedMetrics.durationSec, tss: plannedMetrics.tss } : null,
           recorded: activity && typeof activity.durationSec === 'number'
-            ? { durationSec: activity.durationSec, tss: recordedTss({ ...activity, tss: activity.tss ?? null }), distanceMeters: activity.distanceMeters ?? null }
+            ? {
+              durationSec: activity.durationSec,
+              tss: recordedTss({ ...activity, tss: activity.tss ?? null }),
+              distanceMeters: activity.distanceMeters ?? null,
+              ...(rideStructure ? { rideStructure, compliancePct: activity.compliancePct } : {}),
+            }
             : null,
         },
       };

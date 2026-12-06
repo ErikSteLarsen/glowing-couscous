@@ -121,11 +121,11 @@ export default async function AthleteActivityPage({ searchParams }: {
               <WorkoutCardGrid label={`Activities in ${month.label}`}>
                 {month.activities.map((activity) => {
                   const imported = IMPORT_SOURCES.includes(activity.metricsSource);
-                  const comparable = !['manual-unplanned', 'manual-paired', ...IMPORT_SOURCES].includes(activity.metricsSource);
-                  const outcome = imported || activity.metricsSource === 'manual-paired'
+                  const comparable = activity.compliancePct !== null || !['manual-unplanned', 'manual-paired', ...IMPORT_SOURCES].includes(activity.metricsSource);
+                  const outcome = activity.compliancePct !== null ? `${activity.compliancePct}%`
+                    : imported || activity.metricsSource === 'manual-paired'
                     ? activity.plannedDurationSec > 0 ? `${formatDuration(activity.plannedDurationSec)} planned` : 'No plan'
-                    : activity.metricsSource === 'manual-unplanned' ? 'No plan'
-                      : activity.compliancePct === null ? 'No data' : `${activity.compliancePct}%`;
+                    : activity.metricsSource === 'manual-unplanned' ? 'No plan' : 'No data';
                   const when = imported && activity.sourceTimezoneOffsetMinutes !== null
                     ? formatActivityDateTime(activity.completedAt, activity.sourceTimezoneOffsetMinutes)
                     : format(activity.completedAt, 'EEE d MMM');
@@ -137,6 +137,7 @@ export default async function AthleteActivityPage({ searchParams }: {
                         </WorkoutCardHeader>
                         <WorkoutCardMeta>
                           <span>{when}&nbsp;– {getSportLabel(activity.sport)}</span>
+                          {activity.rideWork ? <span>{activity.rideWork}</span> : null}
                         </WorkoutCardMeta>
                         <p className="mt-2"><SourceBadge source={activity.source} /></p>
                         <WorkoutCardProfile position="inline">

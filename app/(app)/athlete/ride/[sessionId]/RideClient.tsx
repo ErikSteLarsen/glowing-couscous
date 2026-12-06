@@ -15,8 +15,9 @@ import { intensityColor } from '@/lib/intensity-color';
 import { RideDeviceManager, type RideDeviceRole, type RideDeviceState } from '@/lib/ride/bluetooth';
 import { currentBluetoothBlocker, currentBluetoothCaution, type BluetoothBlocker } from '@/lib/ride/bluetooth-support';
 import { BluetoothNotice } from '@/components/BluetoothNotice';
-import { ergTargetChanged, planHasPowerTargets, targetWattsAt, type RidePlan } from '@/lib/ride/ride-plan';
-import { complianceTone, planPositionSec, powerBuckets, shortDuration, stepIntensityZone } from '@/lib/ride/ride-chart';
+import { ergTargetChanged, planHasPowerTargets, planSignature, targetWattsAt, type RidePlan } from '@/lib/ride/ride-plan';
+import { complianceTone, planPositionSec, powerBuckets, recordedRideProfile, shortDuration, stepIntensityZone } from '@/lib/ride/ride-chart';
+import { describeRideWork, rideStructureCompliance, riddenBlockLabel } from '@/lib/ride/ride-execution';
 import {
   advanceStep,
   previousStep,
@@ -25,7 +26,7 @@ import {
   emptyReading,
   finishRecording,
   pauseRecording,
-  planSignature,
+  recordedRideExecution,
   recordReading,
   restoreRecording,
   resumeRecording,
@@ -827,7 +828,13 @@ export function RideClient({ userId, sessionId, sessionTitle, plan, plannedTss, 
   }
 
   if (status === 'finished') {
-    const summary = summarizeRecording(recording, plan.ftpWatts);
+    const summary = workout;
+    const execution = recordedRideExecution(recording);
+    const workLabel = execution && describeRideWork(execution.blocks);
+    const matchesPlan = recording.planSignature === planSignature(plan);
+    const compliance = execution && matchesPlan ? rideStructureCompliance(execution.blocks, plan) : null;
+    const rideProfile = recordedRideProfile(execution, timerSec, plan.ftpWatts);
+    const rideBuckets = powerBuckets(recording, plan, timerSec, 300, 'recorded');
     const lapRows = summarizeLaps(recording).filter((entry) => entry.durationSec > 0);
     const saveButton = saveState.kind === 'saved' ? (
       <>
@@ -886,12 +893,16 @@ export function RideClient({ userId, sessionId, sessionTitle, plan, plannedTss, 
           </p>
         ) : null}
 
-        <section aria-label="Workout profile">
-          <WorkoutProfileChart plan={plan} positionSec={null} buckets={buckets} domainSec={domainSec} heartRateMaxBpm={heartRateMaxBpm} className="h-52 sm:h-64" />
+        <section aria-label="Recorded ride profile">
+          <WorkoutProfileChart plan={rideProfile} positionSec={null} buckets={rideBuckets} domainSec={timerSec} heartRateMaxBpm={heartRateMaxBpm} className="h-52 sm:h-64" />
         </section>
 
         <section aria-labelledby="ride-blocks" className="pt-4">
-          <h3 id="ride-blocks" className="text-[16px] font-medium text-[var(--text)]">Blocks</h3>
+          <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+            <h3 id="ride-blocks" className="text-[16px] font-medium text-[var(--text)]">Blocks ridden</h3>
+            {workLabel ? <p className="data text-sm text-[var(--text)]">{workLabel}</p> : null}
+            {compliance !== null ? <p className="data text-xs text-[var(--text-secondary)]">{compliance}% plan compliance</p> : null}
+          </div>
           {lapRows.length ? (
             <div className="mt-3 overflow-x-auto">
               <table className="data w-full min-w-[640px] text-left text-[14px]">
@@ -908,7 +919,8 @@ export function RideClient({ userId, sessionId, sessionTitle, plan, plannedTss, 
                 </thead>
                 <tbody>
                   {lapRows.map((entry, index) => {
-                    const step = plan.steps[entry.stepIndex];
+                    const block = execution?.blocks[index];
+                    const step = block ? block.step ?? undefined : plan.steps[entry.stepIndex];
                     const tone = complianceTone(entry.averagePowerWatts, entry.averageTargetWatts);
                     const delta = entry.averagePowerWatts !== null && entry.averageTargetWatts !== null ? entry.averagePowerWatts - entry.averageTargetWatts : null;
                     return (
@@ -916,7 +928,7 @@ export function RideClient({ userId, sessionId, sessionTitle, plan, plannedTss, 
                         <td className="py-2.5 pr-4">
                           <span className="inline-flex items-center gap-2.5">
                             <span aria-hidden="true" className="h-4 w-1 rounded-full" style={{ background: step ? intensityColor(stepIntensityZone(step, plan.ftpWatts)) : 'var(--text-muted)' }} />
-                            <span className="font-sans">{stepLabel(entry.stepIndex)}</span>
+                            <span className="font-sans">{block ? riddenBlockLabel(block) : matchesPlan ? stepLabel(entry.stepIndex) : `Lap ${index + 1}`}</span>
                           </span>
                         </td>
                         <td className="py-2.5 pr-4 text-right">{formatClock(entry.durationSec)}</td>
