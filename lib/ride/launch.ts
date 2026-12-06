@@ -8,6 +8,18 @@ export type RideDownload = { id: string; os: Exclude<RideOs, 'other'>; label: st
 /** The released TempoBuilder version the website links to. Must match `desktop/package.json` (a test enforces it). */
 export const RIDE_DESKTOP_VERSION = '0.5.1';
 
+/**
+ * True for a desktop app too old to finish Google sign-in. Before 0.5.0 the app opened Google in the
+ * system browser without the hand-off back to its own window, so the callback lacked Auth.js's state
+ * cookie and failed as `error=Configuration`. A missing or unreadable version is treated as too old.
+ */
+export function desktopAppCannotFinishGoogleSignIn(version: string | null | undefined): boolean {
+  const match = /^(\d+)\.(\d+)\./.exec(version ?? '');
+  if (!match) return true;
+  const [major, minor] = [Number(match[1]), Number(match[2])];
+  return major === 0 && minor < 5;
+}
+
 /** Pinned to the release tag so the links never depend on which GitHub release is marked latest. */
 const DEFAULT_RIDE_DOWNLOAD_BASE = `https://github.com/ErikSteLarsen/glowing-couscous/releases/download/desktop-v${RIDE_DESKTOP_VERSION}`;
 

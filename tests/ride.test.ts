@@ -834,6 +834,16 @@ test('picking a device already connected in another role leaves that role connec
   );
 });
 
+test('desktop apps before 0.5.0 cannot finish Google sign-in', async () => {
+  const { desktopAppCannotFinishGoogleSignIn, RIDE_DESKTOP_VERSION } = await import('../lib/ride/launch.ts');
+  for (const version of ['0.2.2', '0.3.0', '0.4.0', undefined, null, '', 'dev']) {
+    assert.equal(desktopAppCannotFinishGoogleSignIn(version), true, String(version));
+  }
+  for (const version of ['0.5.0', '0.5.1', '0.12.0', '1.0.0', RIDE_DESKTOP_VERSION]) {
+    assert.equal(desktopAppCannotFinishGoogleSignIn(version), false, version);
+  }
+});
+
 test('the all-devices chooser lists every device and still asks for the role services', async () => {
   const { requestOptions } = await import('../lib/ride/bluetooth.ts');
   assert.deepEqual(requestOptions('trainer', true), { acceptAllDevices: true, optionalServices: [0x1826, 0x1818, 0x1816, 0x180d] });
