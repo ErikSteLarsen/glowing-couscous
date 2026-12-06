@@ -306,6 +306,13 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
   skips. `pnpm test:db` passed 736 tests. Typecheck, lint, dead-code check,
   `pnpm test:ui`, nine desktop storage tests, and the build against disposable
   PostgreSQL passed. Installed-app crash recovery remains open.
+- Bluetooth reconnect replaces the browser's notification session so the
+  current ride resumes heart rate and power recording. Simulated disconnects
+  cover heart rate, FTMS and Cycling Power and retain the gap in each recording.
+  Reselecting a device while the old subscription is closing also has
+  regression coverage. `pnpm test` passed 634 tests with 48 DB-only skips.
+  Lint, typecheck and `pnpm build` against disposable PostgreSQL passed.
+  Physical reconnect testing is open.
 - Every ride runs on a chosen route (Lakeside Loop or Riverside Flats);
   distance, speed and elevation come from measured power through the bike
   model (hidden 75 kg rider plus 9 kg bike), trainer speed only without power,
@@ -364,6 +371,13 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
   partition are unchanged. Linux deep links work from AppImage and .deb;
   desktop ride backups are scoped per origin. Published downloads are pinned to
   `desktop-v<RIDE_DESKTOP_VERSION>`.
+- Desktop apps before 0.5.0 open Google in the system browser with no hand-off,
+  so Auth.js finds no state cookie and shows `error=Configuration` (seen in
+  production from 0.2.2 on 2026-12-06). These apps have no update check. The site
+  reads `window.tempoDesktop.version` and, below 0.5.0, shows an update note
+  in place of Google sign-in, sign-up, Connect Google and the Google
+  confirmation for account deletion. `pnpm test` (676, 0 failed), lint and the
+  bundle-only `next build --webpack` passed. No browser check yet.
 - Open: live Google and Strava handoff, macOS and Windows installation and deep
   links, browser launch into the installed app, Go-menu keys, and physical
   Bluetooth pairing. After the internal rename the app may ask for one more

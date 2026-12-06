@@ -347,6 +347,7 @@ class MockCharacteristic extends EventTarget {
   value: DataView | null = null;
   writes: number[][] = [];
   async startNotifications() { return this; }
+  async stopNotifications() { return this; }
   async writeValueWithResponse(value: ArrayBuffer) { this.writes.push([...new Uint8Array(value)]); }
   notify(...packet: number[]) {
     this.value = new DataView(bytes(...packet).buffer);
@@ -354,19 +355,22 @@ class MockCharacteristic extends EventTarget {
   }
 }
 
-function mockBluetooth(t: TestContext, characteristics: Map<number, MockCharacteristic>) {
+function mockBluetooth(t: TestContext, characteristics: Map<number, MockCharacteristic>, service?: number) {
   const device = Object.assign(new EventTarget(), {
     id: 'mock-device',
     name: 'Mock device',
     gatt: {
       connect: async () => ({
-        getPrimaryService: async () => ({
-          getCharacteristic: async (uuid: number) => {
-            const characteristic = characteristics.get(uuid);
-            if (!characteristic) throw new Error('Missing characteristic');
-            return characteristic;
-          },
-        }),
+        getPrimaryService: async (uuid: number) => {
+          if (service !== undefined && uuid !== service) throw new Error('Missing service');
+          return {
+            getCharacteristic: async (uuid: number) => {
+              const characteristic = characteristics.get(uuid);
+              if (!characteristic) throw new Error('Missing characteristic');
+              return characteristic;
+            },
+          };
+        },
       }),
       disconnect() { device.dispatchEvent(new Event('gattserverdisconnected')); },
     },
@@ -377,6 +381,106 @@ function mockBluetooth(t: TestContext, characteristics: Map<number, MockCharacte
 }
 
 const flushBluetooth = () => new Promise<void>((resolve) => setImmediate(resolve));
+
+for (const { label, role, service, measurement, field, packet } of [
+  { label: 'heart rate', role: 'heartRate', service: 0x180d, measurement: 0x2a37, field: 'hr', packet: (value: number) => [0, value] },
+  { label: 'FTMS power', role: 'trainer', service: 0x1826, measurement: 0x2ad2, field: 'p', packet: (value: number) => [0x41, 0, value, 0] },
+  { label: 'Cycling Power', role: 'trainer', service: 0x1818, measurement: 0x2a63, field: 'p', packet: (value: number) => [0, 0, value, 0] },
+] as const) {
+  test(`a ride keeps recording ${label} after reconnect with a retained notification session`, async (t) => {
+    const { RideDeviceManager } = await import('../lib/ride/bluetooth.ts');
+    t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+    const original = new MockCharacteristic();
+    const reconnected = new MockCharacteristic();
+    const characteristics = new Map([[measurement, original]]);
+    const device = mockBluetooth(t, characteristics, service);
+    // Chromium can reuse a browser-side session and continue sending to its original characteristic.
+    let recipient: MockCharacteristic | undefined;
+    t.mock.method(original, 'startNotifications', async () => {
+      recipient = original;
+      return original;
+    });
+    t.mock.method(reconnected, 'startNotifications', async () => {
+      recipient ??= reconnected;
+      return reconnected;
+    });
+    t.mock.method(reconnected, 'stopNotifications', async () => {
+      await Promise.resolve();
+      recipient = undefined;
+      return reconnected;
+    });
+
+    const manager = new RideDeviceManager();
+    t.after(() => manager.dispose());
+    const ride = plan();
+    await manager.connect(role);
+    let recording = startRecording(createRecording(7, 'Threshold', ride), ride, Date.now());
+    t.after(manager.subscribeReadings((now) => {
+      recording = recordReading(recording, ride, now, manager.getReading(now));
+    }));
+
+    recipient?.notify(...packet(120));
+    t.mock.timers.tick(1000);
+    recording = tick(recording, ride, Date.now(), manager.getReading());
+    assert.equal(recording.samples[0][field], 120);
+
+    device.gatt.disconnect();
+    assert.equal(manager.getSnapshot()[role].status, 'reconnecting');
+    characteristics.set(measurement, reconnected);
+    t.mock.timers.tick(1000);
+    await flushBluetooth();
+    recording = tick(recording, ride, Date.now(), manager.getReading());
+    assert.equal(manager.getSnapshot()[role].status, 'connected');
+
+    original.notify(...packet(200));
+    recipient?.notify(...packet(145));
+    t.mock.timers.tick(1000);
+    recording = tick(recording, ride, Date.now(), manager.getReading());
+    recipient?.notify(...packet(151));
+    t.mock.timers.tick(1000);
+    recording = tick(recording, ride, Date.now(), manager.getReading());
+    assert.deepEqual(recording.samples.map((sample) => sample[field]), [120, null, 145, 151]);
+  });
+}
+
+test('reselecting the same sensor while it reconnects keeps the replacement subscription', async (t) => {
+  const { RideDeviceManager } = await import('../lib/ride/bluetooth.ts');
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const original = new MockCharacteristic();
+  const reconnecting = new MockCharacteristic();
+  const replacement = new MockCharacteristic();
+  const characteristics = new Map([[0x2a37, original]]);
+  const device = mockBluetooth(t, characteristics);
+  const finishStop = Promise.withResolvers<void>();
+  let recipient: MockCharacteristic | undefined;
+  t.mock.method(reconnecting, 'stopNotifications', async () => {
+    await finishStop.promise;
+    recipient = undefined;
+    return reconnecting;
+  });
+  t.mock.method(replacement, 'startNotifications', async () => {
+    recipient = replacement;
+    return replacement;
+  });
+
+  const manager = new RideDeviceManager();
+  t.after(() => manager.dispose());
+  await manager.connect('heartRate');
+  device.gatt.disconnect();
+  characteristics.set(0x2a37, reconnecting);
+  t.mock.timers.tick(1000);
+  await flushBluetooth();
+  manager.disconnect('heartRate');
+  characteristics.set(0x2a37, replacement);
+  const connect = manager.connect('heartRate');
+  await flushBluetooth();
+  finishStop.resolve();
+  await connect;
+
+  assert.equal(manager.getSnapshot().heartRate.status, 'connected');
+  recipient?.notify(0, 138);
+  assert.equal(manager.getReading().heartRateBpm, 138);
+});
 
 test('FTMS waits for control indications and reapplies the latest target after reconnect', async (t) => {
   const { RideDeviceManager } = await import('../lib/ride/bluetooth.ts');
@@ -829,6 +933,16 @@ test('picking a device already connected in another role leaves that role connec
     { status: manager.getSnapshot().trainer.status, message: manager.getSnapshot().trainer.message },
     { status: 'error', message: 'Mock device is already connected as your heart-rate sensor.' },
   );
+});
+
+test('desktop apps before 0.5.0 cannot finish Google sign-in', async () => {
+  const { desktopAppCannotFinishGoogleSignIn, RIDE_DESKTOP_VERSION } = await import('../lib/ride/launch.ts');
+  for (const version of ['0.2.2', '0.3.0', '0.4.0', undefined, null, '', 'dev']) {
+    assert.equal(desktopAppCannotFinishGoogleSignIn(version), true, String(version));
+  }
+  for (const version of ['0.5.0', '0.5.1', '0.12.0', '1.0.0', RIDE_DESKTOP_VERSION]) {
+    assert.equal(desktopAppCannotFinishGoogleSignIn(version), false, version);
+  }
 });
 
 test('the all-devices chooser lists every device and still asks for the role services', async () => {
