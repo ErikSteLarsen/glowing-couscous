@@ -790,3 +790,13 @@ test('a standalone payload is the same upload without a planned session, so it k
   const validated = validateActivityImport(standalone);
   assert.equal(validated.ok && validated.value.plannedSessionId, null);
 });
+
+test('desktop apps before 0.5.0 cannot finish Google sign-in', async () => {
+  const { desktopAppCannotFinishGoogleSignIn, RIDE_DESKTOP_VERSION } = await import('../lib/ride/launch.ts');
+  for (const version of ['0.2.2', '0.3.0', '0.4.0', undefined, null, '', 'dev']) {
+    assert.equal(desktopAppCannotFinishGoogleSignIn(version), true, String(version));
+  }
+  for (const version of ['0.5.0', '0.5.1', '0.12.0', '1.0.0', RIDE_DESKTOP_VERSION]) {
+    assert.equal(desktopAppCannotFinishGoogleSignIn(version), false, version);
+  }
+});

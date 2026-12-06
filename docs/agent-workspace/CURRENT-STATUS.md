@@ -308,6 +308,13 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
   partition are unchanged. Linux deep links work from AppImage and .deb;
   desktop ride backups are scoped per origin. Published downloads are pinned to
   `desktop-v<RIDE_DESKTOP_VERSION>`.
+- Desktop apps before 0.5.0 open Google in the system browser with no hand-off,
+  so Auth.js finds no state cookie and shows `error=Configuration` (seen in
+  production from 0.2.2 on 2026-12-06). These apps have no update check. The site
+  reads `window.tempoDesktop.version` and, below 0.5.0, shows an update note
+  in place of Google sign-in, sign-up, Connect Google and the Google
+  confirmation for account deletion. `pnpm test` (676, 0 failed), lint and the
+  bundle-only `next build --webpack` passed. No browser check yet.
 - Open: live Google and Strava handoff, macOS and Windows installation and deep
   links, browser launch into the installed app, Go-menu keys, and physical
   Bluetooth pairing. After the internal rename the app may ask for one more
