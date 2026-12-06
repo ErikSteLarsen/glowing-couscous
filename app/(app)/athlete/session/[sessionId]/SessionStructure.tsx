@@ -214,8 +214,10 @@ export function SessionBlockList({ model }: { model: WorkoutProfileModel<Session
                     select({ block: index, step: step >= 0 ? step : null });
                   }
                 }}
-                className={`grid min-h-11 w-full grid-cols-[2rem_minmax(0,1fr)_auto_auto] items-center gap-2.5 rounded-md px-1.5 py-2 text-left control-hover:bg-[var(--raised)] ${buttonFocusClassName}`}
+                className={`grid min-h-11 w-full grid-cols-[0.25rem_2rem_minmax(0,1fr)_auto_auto] items-center gap-2.5 rounded-md px-1.5 py-2 text-left control-hover:bg-[var(--raised)] ${buttonFocusClassName}`}
               >
+                {/* The zone stripe lets a long list read as easy and hard stretches at a glance. */}
+                <span aria-hidden="true" className={`h-full min-h-5 rounded-full ${block.kind === 'pause' ? 'bg-[var(--border-strong)]' : `ink-zone-${Math.min(Math.max(block.zone, 1), 5)}`}`} />
                 <span aria-hidden="true" className="flex h-5 items-center justify-center rounded text-xs font-semibold" style={chipStyle(block)}>
                   {block.kind === 'pause' ? '—' : `Z${block.zone}`}
                 </span>
@@ -229,7 +231,7 @@ export function SessionBlockList({ model }: { model: WorkoutProfileModel<Session
                 <ChevronDown aria-hidden="true" size={15} className={`text-[var(--text-muted)] ${expanded ? 'rotate-180' : ''}`} />
               </button>
               <div id={detailsId} hidden={!expanded}>
-                {expanded ? <div className="space-y-3 px-2 pt-1 pb-3 sm:pl-11"><BlockPrescription block={block} compact /></div> : null}
+                {expanded ? <div className="space-y-3 px-2 pt-1 pb-3 sm:pl-[3.75rem]"><BlockPrescription block={block} compact /></div> : null}
               </div>
             </li>
           );

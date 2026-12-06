@@ -15,7 +15,7 @@ import { intensityColor } from '@/lib/intensity-color';
 import { RideDeviceManager, type RideDeviceRole, type RideDeviceState } from '@/lib/ride/bluetooth';
 import { currentBluetoothBlocker, currentBluetoothCaution, type BluetoothBlocker } from '@/lib/ride/bluetooth-support';
 import { BluetoothNotice } from '@/components/BluetoothNotice';
-import { ergTargetChanged, planHasPowerTargets, targetWattsAt, type RidePlan } from '@/lib/ride/ride-plan';
+import { ergTargetChanged, planHasPowerTargets, targetWattsAt, type RidePlan, type RidePlanStep } from '@/lib/ride/ride-plan';
 import { complianceTone, planPositionSec, powerBuckets, shortDuration, stepIntensityZone } from '@/lib/ride/ride-chart';
 import {
   advanceStep,
@@ -52,6 +52,12 @@ import { DEFAULT_COURSE_ID, isCourseId, type CourseId } from '@/lib/ride/virtual
 import { describeRideDistance } from '@/lib/ride/distance-model';
 
 const CHECKPOINT_INTERVAL_MS = 5000;
+
+/** A step's zone color, matching the Ride chart; pauses stay neutral. */
+function stepSwatchColor(step: RidePlanStep | undefined, ftpWatts: number | null): string {
+  if (!step) return 'var(--text-muted)';
+  return step.kind === 'pause' ? 'var(--text-muted)' : intensityColor(stepIntensityZone(step, ftpWatts));
+}
 const SAMPLE_INTERVAL_MS = 250;
 const SAVE_RETRY_LIMIT = 5;
 const ROLES = ['trainer', 'heartRate', 'cadence'] as const;
@@ -915,7 +921,7 @@ export function RideClient({ userId, sessionId, sessionTitle, plan, plannedTss, 
                       <tr key={`${entry.stepIndex}-${index}`} className="border-b border-[var(--border)] text-[var(--text)]">
                         <td className="py-2.5 pr-4">
                           <span className="inline-flex items-center gap-2.5">
-                            <span aria-hidden="true" className="h-4 w-1 rounded-full" style={{ background: step ? intensityColor(stepIntensityZone(step, plan.ftpWatts)) : 'var(--text-muted)' }} />
+                            <span aria-hidden="true" className="h-4 w-1 rounded-full" style={{ background: stepSwatchColor(step, plan.ftpWatts) }} />
                             <span className="font-sans">{stepLabel(entry.stepIndex)}</span>
                           </span>
                         </td>
@@ -1014,7 +1020,7 @@ export function RideClient({ userId, sessionId, sessionTitle, plan, plannedTss, 
   const nextTargetText = nextShownTarget ? ` – ${nextShownTarget.value}${nextShownTarget.unit ? `\u00A0${nextShownTarget.unit}` : ''}` : null;
   const remainingSec = Math.max(0, plan.totalSec - positionSec);
   const deviation = delta !== null && targetWatts ? Math.max(-1, Math.min(1, delta / Math.max(20, targetWatts * 0.25))) : null;
-  const intervalColor = currentStep?.kind === 'pause' ? 'var(--text-muted)' : currentStep ? intensityColor(stepIntensityZone(currentStep, plan.ftpWatts)) : 'var(--brand)';
+  const intervalColor = currentStep ? stepSwatchColor(currentStep, plan.ftpWatts) : 'var(--brand)';
   const hasPowerTargets = planHasPowerTargets(plan);
   const ftpPercent = threeSecond !== null && plan.ftpWatts ? Math.round((threeSecond / plan.ftpWatts) * 100) : null;
   const biasText = `${recording.biasPct > 0 ? '+' : recording.biasPct < 0 ? '−' : ''}${Math.abs(recording.biasPct)}%`;
@@ -1529,7 +1535,7 @@ export function RideClient({ userId, sessionId, sessionTitle, plan, plannedTss, 
             {currentStep ? (
               <p className="mt-5 break-words text-base text-[var(--text)]">
                 <span className="text-[var(--text-secondary)]">Next </span>
-                {nextStep ? <>{stepLabel(stepIndex + 1)}<span className="data">{nextTargetText ?? ` – Z${nextStep.zone}`} – {shortDuration(nextStep.durationSec)}</span></> : 'Free ride'}
+                {nextStep ? <><span aria-hidden="true" className="mr-2 inline-block h-3.5 w-1 rounded-full align-[-1px]" style={{ background: stepSwatchColor(nextStep, plan.ftpWatts) }} />{stepLabel(stepIndex + 1)}<span className="data">{nextTargetText ?? ` – Z${nextStep.zone}`} – {shortDuration(nextStep.durationSec)}</span></> : 'Free ride'}
               </p>
             ) : null}
             <div role="group" aria-label="Block navigation" className="mt-3.5 flex flex-wrap items-center gap-2">

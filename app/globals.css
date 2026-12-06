@@ -42,16 +42,6 @@
   --color-signal-ink: #FFFFFF;
   --color-liquid: #68776B;
   --color-liquid-tint: #EDF1ED;
-  --color-zone-1: #2563EB;
-  --color-zone-1-tint: #E4EDFF;
-  --color-zone-2: #16A34A;
-  --color-zone-2-tint: #E1F4E7;
-  --color-zone-3: #CA8A04;
-  --color-zone-3-tint: #FBF1D2;
-  --color-zone-4: #EA580C;
-  --color-zone-4-tint: #FDE7D9;
-  --color-zone-5: #DC2626;
-  --color-zone-5-tint: #FBE4E2;
 }
 
 :root {
@@ -129,10 +119,6 @@
   --nav-surface: #070808; --nav-text: #f8f9f7; --nav-muted: #c6ccc7; --nav-border: #393d3a;
   --nav-active: #1a2c50; --nav-signal: #a9c5ff;
   --status-planned: #f7f8f5; --status-planned-tint: #292c2a; --status-planned-border: #919993;
-  --color-zone-1: #4b91f5; --color-zone-2: #31c46a; --color-zone-3: #e5b328;
-  --color-zone-4: #f07324; --color-zone-5: #e85050;
-  --color-zone-1-tint: #112744; --color-zone-2-tint: #102f1f; --color-zone-3-tint: #372d0d;
-  --color-zone-4-tint: #3d2112; --color-zone-5-tint: #3d191d;
   --color-liquid: #aeb8b0; --color-liquid-tint: #282d29;
   --scrollbar-thumb: #7d8780; --scrollbar-thumb-hover: #a9b4ac;
   --status-success: #9ad6ae; --status-success-tint: #1c3225; --status-success-border: #587a62;
@@ -628,6 +614,18 @@ button.tile:where(:not(:disabled, [aria-disabled="true"], [data-disabled])):hove
   padding: 0.5rem 1rem;
   font-size: 0.8125rem;
   font-weight: 500;
+}
+
+/* One zone palette per theme (@theme, the light workspace and Ride mode); tints are the same hue at 16%,
+   recomputed wherever the zone colors are redefined. */
+:root,
+:root[data-workspace-theme],
+.ride-mode {
+  --color-zone-1-tint: color-mix(in srgb, var(--color-zone-1) 16%, transparent);
+  --color-zone-2-tint: color-mix(in srgb, var(--color-zone-2) 16%, transparent);
+  --color-zone-3-tint: color-mix(in srgb, var(--color-zone-3) 16%, transparent);
+  --color-zone-4-tint: color-mix(in srgb, var(--color-zone-4) 16%, transparent);
+  --color-zone-5-tint: color-mix(in srgb, var(--color-zone-5) 16%, transparent);
 }
 
 .ink-zone-1 { background: var(--color-zone-1); }

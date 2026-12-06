@@ -310,7 +310,7 @@ export function ProfileClient({ account }: { account: Account }) {
                       const range = heartRateZones[zone];
                       const percentages = OLYMPIATOPPEN_HEART_RATE_PERCENT_BANDS[zone];
                       return <div key={zone} className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-3 py-2 text-sm">
-                        <span className="font-medium text-[var(--text)]">Zone {zone}&nbsp;– {zoneNames[zone]}</span>
+                        <span className="flex items-center gap-2 font-medium text-[var(--text)]"><span aria-hidden="true" className={`h-3.5 w-1 shrink-0 rounded-full ink-zone-${zone}`} />Zone {zone}&nbsp;– {zoneNames[zone]}</span>
                         <span className="flex gap-x-2 tabular-nums text-[var(--text-secondary)]"><span>I-{zone}</span><span>{percentages.low}–{percentages.high}%</span></span>
                         <span className="tabular-nums text-[var(--text-secondary)]">{range.low}–{range.high}&nbsp;bpm</span>
                       </div>;
@@ -349,7 +349,7 @@ export function ProfileClient({ account }: { account: Account }) {
                     </div>
                     <div className="space-y-3">
                       {zones.map((zone) => <div key={zone} className="grid grid-cols-[minmax(0,0.9fr)_minmax(0,1fr)_minmax(0,1fr)] items-center gap-2 sm:gap-4">
-                        <span className="text-sm font-medium text-[var(--text)]">Zone {zone}<span className="hidden text-[var(--text-secondary)] sm:inline"> – {zoneNames[zone]}</span></span>
+                        <span className="flex items-center gap-2 text-sm font-medium text-[var(--text)]"><span aria-hidden="true" className={`h-3.5 w-1 shrink-0 rounded-full ink-zone-${zone}`} /><span>Zone {zone}<span className="hidden text-[var(--text-secondary)] sm:inline"> – {zoneNames[zone]}</span></span></span>
                         <PaceInput label={`Zone ${zone} fastest pace per kilometre`} value={paceDrafts[zone].fastest} onChange={(value) => changePaceBound(zone, 'fastest', value)} />
                         <PaceInput label={`Zone ${zone} slowest pace per kilometre`} value={paceDrafts[zone].slowest} onChange={(value) => changePaceBound(zone, 'slowest', value)} />
                       </div>)}

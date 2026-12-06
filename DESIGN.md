@@ -226,10 +226,19 @@ reserved for load charts and their legends.
 
 ### Intensity zones
 
-`{colors.zone-1}` through `{colors.zone-5}` run cool to hot, mirrored in
-`lib/tempo-blocks.ts` (tints are the same hue at 16% alpha). Used by
+`{colors.zone-1}` through `{colors.zone-5}` run cool to hot. They are the only
+zone palette: the light workspace defines its own darker steps of the same hues,
+and `--color-zone-N-tint` is always the zone color at 16%. `lib/tempo-blocks.ts`
+points at these tokens instead of keeping its own hex values. Used by
 `SessionBlockBar`, `WorkoutProfile`, block details, and the `.ink-zone-N` classes. Zone color
 always travels with a "Z1" to "Z5" label or accessible text.
+
+Wherever a list names zones, each row carries its zone color as a small
+vertical swatch beside the label, so easy and hard stretches read at a glance:
+the workout preview's block rows (a full-height stripe plus the tinted Z chip),
+the builder's step list, library block rows, and Profile's heart-rate and pace
+zones. Pauses use a neutral swatch. Keep the color to the swatch, chip or bar;
+rows themselves stay neutral.
 
 ## Typography
 

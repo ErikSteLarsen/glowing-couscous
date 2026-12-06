@@ -30,6 +30,16 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
   Live Google sign-up and signed-in Calendar placement still need browser
   verification.
 
+- Zone colors (2026-12-06): one zone palette per theme. Dark mode now uses the
+  DESIGN.md night zone colors instead of an older bright set. Zone tints are the
+  zone color at 16% in every theme, including Ride mode. `TEMPO_ZONE_META` points
+  at the CSS tokens. The workout preview's block rows, Profile heart-rate and pace
+  zones, and Ride's Next readout carry zone swatches; Ride pauses stay neutral.
+  Shared-workout snapshots ignore stored segment colors when validating, so links
+  saved with the old hex colors keep working. `pnpm test` passed 627 tests,
+  typecheck, lint, dead-code check and `next build --webpack` passed. Chromium
+  checked the preview block list and Profile zones in light and dark at 1440 px.
+
 ## Capabilities
 
 ### Authentication, privacy and admin (`AUTH-001`, `FEEDBACK-001`, `ADMIN-USAGE-001`)

@@ -218,8 +218,8 @@ test('session editor represents skipped blocks and excludes them from TempoBuild
         zone: 1,
         durationSec: 300,
         label: 'Z1 Easy',
-        color: '#2563EB',
-        tint: '#E4EDFF',
+        color: 'var(--color-zone-1)',
+        tint: 'var(--color-zone-1-tint)',
       },
     ],
   });
