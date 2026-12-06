@@ -119,9 +119,16 @@ page hide requests a final write. IndexedDB is the primary browser store, with
 localStorage for fallback and legacy reads. The desktop app also writes the
 snapshot through its existing disk bridge. Recovery selects the newest valid
 copy, checks ownership before exposing unowned legacy data, and restores paused.
-When Web Locks is available, a ride page and notice actions use the same
-exclusive lock. Import confirmation or explicit discard clears the device
-copies. Upload errors preserve the checkpoint.
+A ride page and notice actions use the same exclusive Web Lock. Browsers
+without Web Locks can read and export existing checkpoints. When a storage
+backend is unreadable, a partial save keeps the device copies and resume waits
+until all stores can be checked. Recovery seals the recorded laps and segments
+at the checkpoint without consulting the current workout plan. A save receipt
+identifies older copies of the saved recording until cleanup succeeds. On the
+server, a Ride import's fingerprint is its start instant, so every checkpoint of
+one recording resolves to the same activity even when the receipt is unreadable;
+a copy longer than the saved activity is refused and kept on the device. Upload
+errors preserve the checkpoint and discard requires explicit confirmation.
 
 ## Data Ownership
 

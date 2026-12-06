@@ -26,6 +26,7 @@ import { DELETABLE_METRICS_SOURCES, describeActivitySource, isActivityOnlySessio
 import { parseRideDistanceModel, type RideDistanceModel } from './ride/distance-model.ts';
 
 const MAX_TITLE_LENGTH = 140;
+export const RIDE_SAVED_SHORTER = 'A shorter copy of this ride is already saved. Download a backup to keep the full recording.';
 
 export type ActivityImportInput = {
   title: string;
@@ -337,8 +338,12 @@ export function createActivityImportService({ db = prisma as unknown as ImportDa
       };
 
       const findDuplicate = async (): Promise<ActivityImportResult | null> => {
-        const existing = await db.activity.findFirst({ where: { athleteId: userId, importFingerprint: fingerprint }, select: { id: true, sessionId: true } });
+        const existing = await db.activity.findFirst({ where: { athleteId: userId, importFingerprint: fingerprint }, select: { id: true, sessionId: true, durationSec: true } });
         if (!existing) return null;
+        // A longer device copy of a ride already saved must not be thrown away as a duplicate.
+        if (value.recorder === 'ride' && typeof existing.durationSec === 'number' && existing.durationSec < value.durationSec) {
+          return { ok: false, status: 409, error: RIDE_SAVED_SHORTER };
+        }
         return { ok: true, activityId: existing.id as number, sessionId: existing.sessionId as number, duplicate: true };
       };
       const existing = await findDuplicate();
@@ -516,7 +521,14 @@ function parseSourceMetadata(value: unknown) {
   }
 }
 
+/**
+ * Every checkpoint of one Ride recording shares its start instant, so an older or
+ * partial copy resolves to the activity already saved instead of creating another.
+ */
 function createImportFingerprint(value: ActivityImportInput) {
+  if (value.recorder === 'ride') {
+    return createHash('sha256').update(JSON.stringify({ recorder: 'ride', sport: value.sport, startedAt: value.startedAt })).digest('hex');
+  }
   return createHash('sha256').update(JSON.stringify({
     sport: value.sport,
     startedAt: value.startedAt,

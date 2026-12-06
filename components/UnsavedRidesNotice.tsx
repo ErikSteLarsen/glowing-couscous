@@ -11,15 +11,18 @@ import {
   storedRideCheckIds,
   clearRideCheckpoint,
   downloadRideBackup,
-  listStoredRides,
+  readStoredRides,
   saveStoredRide,
   storedRideId,
   storedRidePath,
   storedRideSessionId,
   RIDE_CLEANUP_FAILED,
+  RIDE_STORAGE_UNAVAILABLE,
+  rideLocksAvailable,
   withStoredRide,
   type ClassifiedRide,
   type RideSessionStatus,
+  type StoredRideSaveResult,
 } from '@/lib/ride/recording-store';
 import { formatDuration } from '@/lib/format-duration';
 
@@ -28,7 +31,7 @@ const actionClassName = 'underline underline-offset-2 control-hover:text-[var(--
 const mainActionClassName = 'font-medium text-[var(--text)] underline underline-offset-2 control-hover:text-[var(--brand)] disabled:no-underline disabled:opacity-70';
 
 type OwnedSession = { id: number; title: string; status: RideSessionStatus };
-type RideNotice = ClassifiedRide & { reason: string | null };
+type RideNotice = ClassifiedRide & { reason: string | null; complete: boolean };
 type FollowedWorkout = { sessionId: number; title: string };
 type SaveState = { kind: 'saving' } | { kind: 'failed'; error: string } | { kind: 'saved'; sessionId: number; title: string; cleanupPending?: true };
 
@@ -71,7 +74,8 @@ export function UnsavedRidesNotice({ userId, excludeSessionId }: { userId: numbe
     const refresh = async () => {
       controller.abort();
       const current = (controller = new AbortController());
-      const stored = (await listStoredRides(userId)).filter(({ recording }) => excludeSessionId === undefined || recording.sessionId !== excludeSessionId);
+      const { rides: allRides, complete } = await readStoredRides(userId);
+      const stored = allRides.filter(({ recording }) => excludeSessionId === undefined || recording.sessionId !== excludeSessionId);
       const followedIds = listExecutionProgressSessions().filter((id) => id !== excludeSessionId);
       const rideSessionIds = stored.flatMap(({ recording }) => storedRideCheckIds(recording));
       const ids = [...new Set([...rideSessionIds, ...followedIds])].slice(0, 50);
@@ -83,6 +87,7 @@ export function UnsavedRidesNotice({ userId, excludeSessionId }: { userId: numbe
         : stored.filter(({ legacy }) => !legacy).map((ride) => ({ ride, state: 'open' as const, resumable: true }));
       const notices = classified.map((entry) => ({
         ...entry,
+        complete,
         reason: entry.state === 'open' ? null : closedReason[owned?.get(storedRideSessionId(entry.ride.recording) ?? 0)?.status ?? 'missing'],
       }));
       setRides(notices);
@@ -104,7 +109,10 @@ export function UnsavedRidesNotice({ userId, excludeSessionId }: { userId: numbe
 
   const discard = async (target: RideNotice) => {
     try {
-      const cleared = await withStoredRide(userId, target.ride, ({ recording }) => clearRideCheckpoint(userId, recording.sessionId));
+      const cleared = await withStoredRide(userId, target.ride, ({ recording }, complete) => {
+        if (!complete) throw new Error('Could not check all device copies. Try again.');
+        return clearRideCheckpoint(userId, recording.sessionId);
+      });
       if (!cleared) return RIDE_CLEANUP_FAILED;
       setRides((previous) => previous.filter(({ ride }) => ride.recording.sessionId !== target.ride.recording.sessionId));
       return null;
@@ -127,7 +135,17 @@ export function UnsavedRidesNotice({ userId, excludeSessionId }: { userId: numbe
     savingIds.current.add(id);
     setSaves((previous) => ({ ...previous, [id]: { kind: 'saving' } }));
     try {
-      const result = await withStoredRide(userId, ride, (current) => saveStoredRide(userId, current.recording, { standalone: state === 'closed' }));
+      const result = await withStoredRide<StoredRideSaveResult>(userId, ride, async (current, complete) => {
+        if (current.savedSessionId !== undefined) {
+          if (!complete || !await clearRideCheckpoint(userId, current.recording.sessionId)) {
+            return { ok: false, error: RIDE_CLEANUP_FAILED };
+          }
+          return { ok: true, sessionId: current.savedSessionId, duplicate: true };
+        }
+        return saveStoredRide(userId, current.recording, {
+          standalone: state === 'closed', savedAtMs: current.savedAtMs, keepCheckpoint: !complete,
+        });
+      });
       if (!result.ok) {
         setSaves((previous) => ({ ...previous, [id]: { kind: 'failed', error: result.error } }));
         return;
@@ -137,6 +155,7 @@ export function UnsavedRidesNotice({ userId, excludeSessionId }: { userId: numbe
         [id]: { kind: 'saved', sessionId: result.sessionId, title: recording.sessionTitle || 'Indoor ride', cleanupPending: result.cleanupPending },
       }));
       if (!result.cleanupPending) setRides((previous) => previous.filter((entry) => storedRideId(entry.ride.recording) !== id));
+      else setRefreshCount((count) => count + 1);
       router.refresh();
     } catch (error) {
       setSaves((previous) => ({ ...previous, [id]: { kind: 'failed', error: error instanceof Error ? error.message : 'Could not open this recording.' } }));
@@ -147,8 +166,9 @@ export function UnsavedRidesNotice({ userId, excludeSessionId }: { userId: numbe
   };
 
   const saved = Object.values(saves).filter((save): save is Extract<SaveState, { kind: 'saved' }> => save.kind === 'saved');
-  const unsavedCount = rides.length + followed.length;
-  if (unsavedCount === 0 && saved.length === 0 && !discardTarget) return null;
+  const canUseLock = rideLocksAvailable();
+  const unsavedCount = rides.filter(({ ride }) => ride.savedSessionId === undefined).length + followed.length;
+  if (rides.length === 0 && followed.length === 0 && saved.length === 0 && !discardTarget) return null;
   return (
     <aside aria-label={unsavedCount ? 'Workouts not saved yet' : 'Saved rides'} className={unsavedCount ? noticeBoxClassNames.warning : noticeBoxClassNames.info}>
       {unsavedCount ? <p className="font-medium">{unsavedCount === 1 ? 'One workout is not saved yet' : `${unsavedCount} workouts are not saved yet`}</p> : null}
@@ -161,7 +181,7 @@ export function UnsavedRidesNotice({ userId, excludeSessionId }: { userId: numbe
           </li>
         ))}
         {rides.slice(0, MAX_SHOWN).map((notice) => {
-          const { ride: { key, savedAtMs, recording }, state, resumable, reason } = notice;
+          const { ride: { key, savedAtMs, recording, savedSessionId }, state, resumable, reason, complete } = notice;
           const rideHref = storedRidePath(recording);
           const save = saves[storedRideId(recording)];
           const saving = save?.kind === 'saving';
@@ -170,13 +190,31 @@ export function UnsavedRidesNotice({ userId, excludeSessionId }: { userId: numbe
               <span className="text-[var(--text)]">{recording.sessionTitle || 'Indoor ride'}</span>{' '}
               <span className="data">– {formatDuration(recording.timerSec)} recorded · Last checkpoint {new Date(savedAtMs).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}</span>
               <div className="mt-0.5 flex flex-wrap items-baseline gap-x-4 gap-y-1">
-                {reason ? <span>{reason}.</span> : null}
-                {resumable ? <Link href={rideHref} className={mainActionClassName}>Continue</Link> : null}
-                <button type="button" className={resumable ? actionClassName : mainActionClassName} disabled={saving} aria-busy={saving} onClick={() => void saveRide(notice)}>
-                  {saving ? 'Saving…' : state === 'open' ? 'Save what I have' : 'Save as activity'}
-                </button>
-                {state === 'closed' ? <button type="button" className={actionClassName} onClick={() => downloadRideBackup(recording)}>Download backup</button> : null}
-                <button type="button" className={actionClassName} disabled={saving} onClick={() => setDiscardTarget(notice)}>Discard…</button>
+                {savedSessionId !== undefined ? (
+                  <>
+                    <Link href={`/athlete/session/${savedSessionId}`} className={mainActionClassName}>Already saved · Open activity</Link>
+                    {canUseLock && complete ? (
+                      <button type="button" className={actionClassName} disabled={saving} onClick={() => void saveRide(notice)}>
+                        {saving ? 'Removing…' : 'Remove device copy'}
+                      </button>
+                    ) : null}
+                  </>
+                ) : (
+                  <>
+                    {reason ? <span>{reason}.</span> : null}
+                    {!complete && canUseLock ? <span>{RIDE_STORAGE_UNAVAILABLE}</span> : null}
+                    {resumable ? <Link href={rideHref} className={mainActionClassName}>{complete && canUseLock ? 'Continue' : 'Open recording'}</Link> : null}
+                    {canUseLock ? (
+                      <button type="button" className={resumable ? actionClassName : mainActionClassName} disabled={saving} aria-busy={saving} onClick={() => void saveRide(notice)}>
+                        {saving ? 'Saving…' : state === 'open' ? 'Save what I have' : 'Save as activity'}
+                      </button>
+                    ) : null}
+                    {state === 'closed' || !complete || !canUseLock || save?.kind === 'failed' ? (
+                      <button type="button" className={actionClassName} onClick={() => downloadRideBackup(recording)}>Download backup</button>
+                    ) : null}
+                    {canUseLock && complete ? <button type="button" className={actionClassName} disabled={saving} onClick={() => setDiscardTarget(notice)}>Discard…</button> : null}
+                  </>
+                )}
                 {save?.kind === 'failed' ? <span role="alert" className="w-full text-[var(--text)]">{save.error}</span> : null}
               </div>
             </li>

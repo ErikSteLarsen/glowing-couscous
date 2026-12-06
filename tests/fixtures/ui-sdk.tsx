@@ -14,10 +14,16 @@ import { resolveBackTarget } from '../../lib/app-navigation';
 const rideWorkout: RideWorkout = {
   sessionId: 1, title: 'Indoor ride', plannedTss: 0, notPlanned: false, plannedDay: null,
   plan: {
-    steps: [{ id: 'steady', kind: 'work', zone: 2, startSec: 0, durationSec: 180, lowWatts: null, highWatts: null, startWatts: null, endWatts: null }],
+    steps: [
+      { id: 'warmup', kind: 'warmup', zone: 1, startSec: 0, durationSec: 2, lowWatts: null, highWatts: null, startWatts: null, endWatts: null },
+      { id: 'steady', kind: 'work', zone: 2, startSec: 2, durationSec: 178, lowWatts: null, highWatts: null, startWatts: null, endWatts: null },
+    ],
     totalSec: 180, ftpWatts: null,
   },
-  steps: [{ id: 'steady', label: 'Steady', durationSec: 180, targetLabel: null, prescribedTarget: null, note: '' }],
+  steps: [
+    { id: 'warmup', label: 'Warm-up', durationSec: 2, targetLabel: null, prescribedTarget: null, note: '' },
+    { id: 'steady', label: 'Steady', durationSec: 178, targetLabel: null, prescribedTarget: null, note: '' },
+  ],
 };
 
 window.fetch = async (input) => {
@@ -28,7 +34,14 @@ window.fetch = async (input) => {
   if (url.startsWith('/api/athlete/ride/workouts?')) {
     return Response.json({ choices: [{ id: 1, title: rideWorkout.title, source: 'planned', durationSec: 180 }] });
   }
-  if (url === '/api/athlete/ride/workouts/1') return Response.json({ workout: rideWorkout });
+  if (url === '/api/athlete/ride/workouts/1') {
+    const edited = new URLSearchParams(location.search).has('edited-workout');
+    const workout = edited ? {
+      ...rideWorkout, plan: { ...rideWorkout.plan, steps: rideWorkout.plan.steps.slice(0, 1), totalSec: 2 },
+      steps: rideWorkout.steps.slice(0, 1),
+    } : rideWorkout;
+    return Response.json({ workout });
+  }
   return Response.json({
     baseline: createEmptySessionEditorDraft({ title: 'Planned run', mode: 'planned' }),
     actual: createEmptySessionEditorDraft({ title: 'Actual run', mode: 'actual' }),

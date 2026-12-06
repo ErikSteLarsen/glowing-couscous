@@ -1,5 +1,6 @@
 const databaseName = 'tempo-ride-checkpoints';
 const storeName = 'recordings';
+export const receiptSuffix = '-saved';
 
 async function transact<T>(
   mode: IDBTransactionMode,
@@ -41,7 +42,7 @@ export async function writeBrowserCheckpoint(key: string, json: string): Promise
 
 export async function readBrowserCheckpoints(prefix: string, key?: string): Promise<Array<{ key: IDBValidKey; json: unknown }>> {
   return (await transact('readonly', (store) => {
-    const range = key ?? IDBKeyRange.bound(prefix, `${prefix}￿`);
+    const range = key === undefined ? IDBKeyRange.bound(prefix, `${prefix}\uffff`) : IDBKeyRange.bound(key, key + receiptSuffix);
     const keys = store.getAllKeys(range);
     const values = store.getAll(range);
     return () => keys.result.map((storedKey, index) => ({ key: storedKey, json: values.result[index] }));

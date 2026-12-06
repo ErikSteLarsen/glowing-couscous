@@ -96,28 +96,28 @@ for (const width of [390, 1440]) test(`TempoBuilder controls preserve keyboard, 
     await page.clock.install();
     await page.clock.pauseAt(new Date(Date.now() + 2000));
     await page.getByRole('button', { name: 'Start without devices' }).click();
-    const readCheckpoint = async (tab, expected) => {
-      await expect.poll(() => tab.evaluate(async (key) => {
-        const databases = await indexedDB.databases();
-        if (!databases.some(({ name }) => name === 'tempo-ride-checkpoints')) return null;
-        const request = indexedDB.open('tempo-ride-checkpoints', 1);
-        const db = await new Promise((resolve, reject) => {
-          request.onsuccess = () => resolve(request.result);
-          request.onerror = () => reject(request.error);
+    const readCheckpointJson = (tab) => tab.evaluate(async (key) => {
+      const databases = await indexedDB.databases();
+      if (!databases.some(({ name }) => name === 'tempo-ride-checkpoints')) return null;
+      const request = indexedDB.open('tempo-ride-checkpoints', 1);
+      const db = await new Promise((resolve, reject) => {
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+      });
+      try {
+        if (!db.objectStoreNames.contains('recordings')) return null;
+        const read = db.transaction('recordings').objectStore('recordings').get(key);
+        return await new Promise((resolve, reject) => {
+          read.onsuccess = () => resolve(read.result ?? null);
+          read.onerror = () => reject(read.error);
         });
-        try {
-          if (!db.objectStoreNames.contains('recordings')) return null;
-          const read = db.transaction('recordings').objectStore('recordings').get(key);
-          const json = await new Promise((resolve, reject) => {
-            read.onsuccess = () => resolve(read.result);
-            read.onerror = () => reject(read.error);
-          });
-          return JSON.parse(json ?? 'null')?.recording.timerSec ?? null;
-        } finally {
-          db.close();
-        }
-      }, rideKey)).toBe(expected);
-    };
+      } finally {
+        db.close();
+      }
+    }, rideKey);
+    const readCheckpoint = (tab, seconds) => expect.poll(async () => {
+      return JSON.parse((await readCheckpointJson(tab)) ?? 'null')?.recording.timerSec ?? null;
+    }).toBe(seconds);
     const secondTab = await context.newPage();
     await secondTab.goto(rideUrl);
     await secondTab.getByText('This ride is open in another tab.', { exact: false }).waitFor();
@@ -146,7 +146,7 @@ for (const width of [390, 1440]) test(`TempoBuilder controls preserve keyboard, 
     await context.setOffline(false);
 
     page = await context.newPage();
-    await page.goto(rideUrl);
+    await page.goto(width < 640 ? rideUrl : `${rideUrl}&edited-workout`);
     await page.getByRole('heading', { name: 'Unfinished ride found' }).waitFor();
     await page.getByText('1:01', { exact: true }).waitFor();
     const discard = page.getByRole('button', { name: 'Discard…', exact: true });
@@ -168,11 +168,18 @@ for (const width of [390, 1440]) test(`TempoBuilder controls preserve keyboard, 
       await page.getByRole('button', { name: 'Finish ride', exact: true }).click();
       await page.getByRole('button', { name: 'Finish and save' }).click();
     } else {
-      assert.equal(await page.getByRole('button', { name: 'Restore paused ride' }).isVisible(), true);
+      await page.getByText('The workout could not be restored.', { exact: false }).waitFor();
+      assert.equal(await page.getByRole('button', { name: 'Restore paused ride' }).count(), 0);
       await page.getByRole('button', { name: 'Save what I have' }).click();
     }
     await page.getByRole('alert').filter({ hasText: 'Save rejected' }).waitFor();
     await readCheckpoint(page, 61);
+    if (width >= 640) {
+      const { recording } = JSON.parse(await readCheckpointJson(page));
+      assert.deepEqual(recording.segments.map(({ kind, startSec, endSec }) => [kind, startSec, endSec]), [
+        ['free', 0, 1], ['workout', 1, 61],
+      ]);
+    }
     await page.evaluate(() => {
       window.fetch = async (_url, options) => {
         const body = JSON.parse(options.body);
@@ -196,6 +203,50 @@ for (const width of [390, 1440]) test(`TempoBuilder controls preserve keyboard, 
     await readCheckpoint(page, null);
     await page.goto(rideUrl);
     await page.getByRole('button', { name: 'Start without devices' }).waitFor();
+
+    if (width >= 640) {
+      // A tab without Web Locks can export, but cannot adopt or delete a checkpoint.
+      await page.getByRole('button', { name: 'Start without devices' }).click();
+      await page.clock.fastForward(1000);
+      await readCheckpoint(page, 1);
+      await context.addInitScript(() => {
+        const params = new URLSearchParams(location.search);
+        if (params.has('no-lock')) Object.defineProperty(navigator, 'locks', { value: undefined });
+        if (params.has('no-idb')) Object.defineProperty(window, 'indexedDB', {
+          get() { throw new DOMException('IndexedDB permission denied', 'SecurityError'); },
+        });
+      });
+      const readOnlyTab = await context.newPage();
+      await readOnlyTab.goto(`${rideUrl}&no-lock`);
+      await readOnlyTab.getByText('This browser can’t safely record or change rides across tabs.').waitFor();
+      assert.equal(await readOnlyTab.getByRole('button', { name: 'Download backup' }).isVisible(), true);
+      assert.equal(await readOnlyTab.getByRole('button', { name: 'Restore paused ride' }).count(), 0);
+      assert.equal(await readOnlyTab.getByRole('button', { name: 'Discard…' }).count(), 0);
+      await readOnlyTab.close();
+
+      // Recover the localStorage copy while IndexedDB is unreadable and leave all copies intact.
+      const json = await readCheckpointJson(page);
+      await page.evaluate(([key, value]) => localStorage.setItem(key, value), [rideKey, json]);
+      await page.goto(`${rideUrl}&no-idb`);
+      await page.getByText('Some device storage is unavailable.', { exact: false }).waitFor();
+      assert.equal(await page.getByRole('button', { name: 'Restore paused ride' }).count(), 0);
+      assert.equal(await page.getByRole('button', { name: 'Discard…' }).count(), 0);
+      await page.evaluate(() => {
+        window.fetch = async () => Response.json({ sessionId: 1 });
+      });
+      await page.getByRole('button', { name: 'Save what I have' }).click();
+      await page.getByText('Saved and added to your Calendar.', { exact: false }).waitFor();
+      assert.equal(await page.evaluate((key) => localStorage.getItem(key), rideKey), json);
+      await page.reload();
+      await page.getByRole('heading', { name: 'This ride was already saved' }).waitFor();
+      assert.equal(await page.getByRole('button', { name: 'Save what I have' }).count(), 0);
+
+      await page.goto(rideUrl);
+      await readCheckpoint(page, 1);
+      await page.getByRole('button', { name: 'Remove device copy' }).click();
+      await page.getByRole('button', { name: 'Start without devices' }).waitFor();
+      await readCheckpoint(page, null);
+    }
 
     await page.clock.resume();
     await page.goto(`${origin}/?live`);
