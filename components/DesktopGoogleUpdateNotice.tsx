@@ -1,7 +1,7 @@
 'use client';
 
 import { useSyncExternalStore } from 'react';
-import { GetDesktopAppLink } from '@/components/RideAppLaunch';
+import Link from 'next/link';
 import { desktopAppCannotFinishGoogleSignIn } from '@/lib/ride/launch';
 
 const subscribeToNothing = () => () => undefined;
@@ -20,7 +20,7 @@ export function useDesktopAppCannotFinishGoogle(): boolean {
 export function DesktopGoogleUpdateNotice({ alternative }: { alternative?: string }) {
   return (
     <p className="text-sm text-[var(--text-secondary)]" role="note">
-      To use Google in the desktop app, update it first. <GetDesktopAppLink>Get the newest version</GetDesktopAppLink>.
+      To use Google in the desktop app, update it first. <Link href="/download" className="text-[var(--brand)] underline-offset-4 hover:underline">Get the newest version</Link>.
       {alternative ? ` ${alternative}` : ''}
     </p>
   );
