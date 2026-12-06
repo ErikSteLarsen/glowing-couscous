@@ -338,7 +338,13 @@ export function createActivityImportService({ db = prisma as unknown as ImportDa
       };
 
       const findDuplicate = async (): Promise<ActivityImportResult | null> => {
-        const existing = await db.activity.findFirst({ where: { athleteId: userId, importFingerprint: fingerprint }, select: { id: true, sessionId: true, durationSec: true } });
+        const select = { id: true, sessionId: true, durationSec: true };
+        const existing = await db.activity.findFirst({ where: { athleteId: userId, importFingerprint: fingerprint }, select })
+          // Rides saved before Ride imports had a start-instant fingerprint carry a sample-based one; match them by start.
+          ?? (value.recorder === 'ride' ? await db.activity.findFirst({
+            where: { athleteId: userId, startedAt: new Date(value.startedAt), metricsSource: 'file-import', externalSource: null, importFingerprint: { not: null } },
+            select,
+          }) : null);
         if (!existing) return null;
         // A longer device copy of a ride already saved must not be thrown away as a duplicate.
         if (value.recorder === 'ride' && typeof existing.durationSec === 'number' && existing.durationSec < value.durationSec) {

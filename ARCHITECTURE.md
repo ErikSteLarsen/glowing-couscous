@@ -126,7 +126,8 @@ until all stores can be checked. Recovery seals the recorded laps and segments
 at the checkpoint without consulting the current workout plan. A save receipt
 identifies older copies of the saved recording until cleanup succeeds. On the
 server, a Ride import's fingerprint is its start instant, so every checkpoint of
-one recording resolves to the same activity even when the receipt is unreadable;
+one recording resolves to the same activity even when the receipt is unreadable
+(Ride activities saved before this fingerprint are matched by exact start);
 a copy longer than the saved activity is refused and kept on the device. Upload
 errors preserve the checkpoint and discard requires explicit confirmation.
 

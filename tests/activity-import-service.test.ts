@@ -573,6 +573,28 @@ test('every checkpoint of one Ride recording saves as one activity, and a longer
   assert.deepEqual(await service.importForUser(7, steadyHour), { ok: true, activityId: 71, sessionId: 27, duplicate: false });
 });
 
+test('a Ride copy of an activity saved under the older sample fingerprint returns that activity instead of a second one', async () => {
+  const calls: Array<{ owner: string; args: Record<string, unknown> }> = [];
+  const lookups: Array<Record<string, unknown>> = [];
+  const service = createActivityImportService({ db: fakeDatabase(calls, {
+    performanceProfileJson: powerProfile,
+    findActivityFirst: async (args) => {
+      const { where } = args as { where: Record<string, unknown> };
+      lookups.push(where);
+      return where.startedAt instanceof Date && where.startedAt.toISOString() === steadyHour.startedAt
+        ? { id: 90, sessionId: 55, durationSec: 3600 } : null;
+    },
+  }) as never });
+  assert.deepEqual(await service.importForUser(7, { ...steadyHour, recorder: 'ride' }), { ok: true, activityId: 90, sessionId: 55, duplicate: true });
+  assert.deepEqual(await service.importForUser(7, { ...steadyHour, recorder: 'ride', durationSec: 3700, finishedAt: undefined }), { ok: false, status: 409, error: RIDE_SAVED_SHORTER });
+  assert.equal(calls.filter((call) => call.owner === 'session.create').length, 0);
+  assert.deepEqual(lookups[1], { athleteId: 7, startedAt: new Date(steadyHour.startedAt), metricsSource: 'file-import', externalSource: null, importFingerprint: { not: null } });
+
+  lookups.length = 0;
+  await service.importForUser(7, steadyHour);
+  assert.equal(lookups.some((where) => 'startedAt' in where), false);
+});
+
 test('deleting a moved import restores its exact original plan or finds an owned weekly fallback', { skip: disposableDatabaseSkip }, async () => {
   await withDisposableDatabase(async (db) => {
     const owner = await db.user.create({ data: { email: 'move-import@example.test' } });
