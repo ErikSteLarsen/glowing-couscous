@@ -390,7 +390,8 @@ export class RideDeviceManager {
       previousSession.stopping = characteristic.stopNotifications().finally(() => {
         previousSession.stopping = undefined;
       });
-      await previousSession.stopping;
+      // A characteristic without a live session may reject; the new subscription still needs to start.
+      await previousSession.stopping.catch(() => undefined);
       signal.throwIfAborted();
     }
     characteristic.addEventListener('characteristicvaluechanged', () => {
