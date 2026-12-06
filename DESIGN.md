@@ -881,7 +881,8 @@ Each workout is a card with its title and one word: how hard it felt once done
 (Easy, Moderate, Hard or Very hard from the athlete's RPE, with a four-step
 meter), Done when no RPE was recorded, or Planned (dashed), Missed (missed tint)
 or Skipped. A card opens the shared workout preview, which carries duration,
-load, RPE and structure. From `md` the days sit in one tile divided by hairline
+load, RPE and structure; its Blocks list starts collapsed and opens on its own
+when a block is picked on the profile. From `md` the days sit in one tile divided by hairline
 rules (four columns, seven from `xl`); today has a trace tint and top rule, and
 empty days stay blank. On phones seven day chips (one dot per workout: filled
 when done, hollow when planned, missed color when missed) sit above the

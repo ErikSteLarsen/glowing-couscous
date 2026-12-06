@@ -168,7 +168,11 @@ export function SessionBlockList({ model }: { model: WorkoutProfileModel<Session
   const { selection, select, setDetailsOpen, detailsOpen, panelId } = useSelection();
   const selectedRow = useRef<HTMLLIElement>(null);
   const headingId = useId();
+  const listId = useId();
   const activeBlock = detailsOpen ? selection?.block : undefined;
+  // Collapsed by default; picking a block on the profile opens it so the details show.
+  const [listOpen, setListOpen] = useState(false);
+  const open = listOpen || activeBlock !== undefined;
   useEffect(() => {
     selectedRow.current?.scrollIntoView({ block: 'nearest' });
   }, [activeBlock]);
@@ -177,8 +181,24 @@ export function SessionBlockList({ model }: { model: WorkoutProfileModel<Session
 
   return (
     <section aria-labelledby={headingId} id={panelId} className="space-y-2">
-      <h3 id={headingId} className={sectionHeadingClassName}>Blocks</h3>
-      <ol className="divide-y divide-[var(--border)] border-y border-[var(--border)]">
+      <h3 id={headingId} className={sectionHeadingClassName}>
+        <button
+          type="button"
+          aria-expanded={open}
+          aria-controls={listId}
+          onClick={() => {
+            if (open) setDetailsOpen(false);
+            setListOpen(!open);
+          }}
+          className={`-mx-1.5 flex min-h-11 w-[calc(100%+0.75rem)] items-center justify-between gap-3 rounded-md px-1.5 text-left control-hover:bg-[var(--raised)] ${buttonFocusClassName}`}
+        >
+          <span>
+            Blocks <span className="metric-text ml-1 text-sm font-normal text-[var(--text-muted)]">{model.blocks.length}</span>
+          </span>
+          <ChevronDown aria-hidden="true" size={16} className={`text-[var(--text-muted)] transition-transform ${open ? 'rotate-180' : ''}`} />
+        </button>
+      </h3>
+      <ol id={listId} hidden={!open} className="divide-y divide-[var(--border)] border-y border-[var(--border)]">
         {model.blocks.map((block, index) => {
           const expanded = activeBlock === index;
           const detailsId = `${panelId}-${block.id}`;
