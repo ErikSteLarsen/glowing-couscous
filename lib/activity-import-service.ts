@@ -24,8 +24,8 @@ import { measuredPowerTssFromPoints } from './measured-power-load.ts';
 import { ACTIVITY_SPORT_OPTIONS } from './sport.ts';
 import { DELETABLE_METRICS_SOURCES, describeActivitySource, isActivityOnlySession } from './activity-source.ts';
 import { parseRideDistanceModel, type RideDistanceModel } from './ride/distance-model.ts';
-import { parseRideExecution, rideStructureCompliance, type RideExecution } from './ride/ride-execution.ts';
-import { createRidePlan, planSignature } from './ride/ride-plan.ts';
+import { completedWorkoutCompliance, parseRideExecution, type RideExecution } from './ride/ride-execution.ts';
+import { createRidePlan } from './ride/ride-plan.ts';
 import { createSessionEditorDraftFromPersisted, type PersistedSessionBlock } from './session-editor.ts';
 
 const MAX_TITLE_LENGTH = 140;
@@ -413,8 +413,8 @@ export function createActivityImportService({ db = prisma as unknown as ImportDa
             const activity = await transaction.activity.create({
               data: {
                 ...activityData,
-                compliancePct: rideExecution && ridePlan && rideExecution.planSignature === planSignature(ridePlan)
-                  ? rideStructureCompliance(rideExecution.blocks, ridePlan)
+                compliancePct: rideExecution && ridePlan
+                  ? completedWorkoutCompliance(rideExecution, sessionId, ridePlan)
                   : null,
                 sessionId,
                 importedSessionStatus: planned.status,

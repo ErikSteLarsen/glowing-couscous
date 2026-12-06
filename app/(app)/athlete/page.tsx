@@ -2,13 +2,14 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { format, getISOWeek } from 'date-fns';
-import { ArrowRight, CalendarPlus, Play } from 'lucide-react';
+import { ArrowRight, Bike, CalendarPlus, Play } from 'lucide-react';
 import { PerformanceChart } from '@/components/charts/PerformanceChart';
 import { WeeklyVolumeChart, type VolumeWeek } from '@/components/charts/WeeklyVolumeChart';
 import { SessionBlockBar } from '@/components/tempobuilder/SessionBlockBar';
 import { MetricPair } from '@/components/tempobuilder/MetricPair';
 import { SessionRow } from '@/components/tempobuilder/SessionRow';
 import { canStartWorkout } from '@/lib/workout-start';
+import { FREE_RIDE_PATH } from '@/lib/ride/launch';
 import { WorkoutStartChooser } from '@/components/WorkoutStartChooser';
 import { HomeSummaryDialog } from '@/components/HomeSummaryDialog';
 import { HomeWeekDays } from '@/components/HomeWeekDays';
@@ -142,10 +143,16 @@ export default async function AthletePage() {
         eyebrow={`${format(today, 'EEEE\u00A0d\u00A0MMMM')}\u00A0– Week\u00A0${getISOWeek(today)}`}
         title={`${greetingFor(hourInZone(timeZone))}, ${firstName}`}
         actions={
-          <Link href="/athlete/workouts" className={`${primaryButtonClassName} max-sm:w-full max-md:min-h-11`}>
-            <Play aria-hidden="true" size={15} strokeWidth={1.8} fill="currentColor" />
-            Start workout
-          </Link>
+          <div className="flex flex-wrap gap-2 max-sm:w-full">
+            <Link href={`${FREE_RIDE_PATH}?from=home`} className={`${secondaryButtonClassName} max-sm:flex-1 max-md:min-h-11`}>
+              <Bike aria-hidden="true" size={16} strokeWidth={1.8} />
+              Free ride
+            </Link>
+            <Link href="/athlete/workouts" className={`${primaryButtonClassName} max-sm:flex-1 max-md:min-h-11`}>
+              <Play aria-hidden="true" size={15} strokeWidth={1.8} fill="currentColor" />
+              Start workout
+            </Link>
+          </div>
         }
       />
       <div className={`grid gap-4 ${upcoming.length > 0 ? 'lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]' : ''}`}>

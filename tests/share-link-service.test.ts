@@ -60,11 +60,11 @@ test('shared projection keeps workout definition content and drops private sessi
           zone: 4,
           durationSec: 900,
           label: 'Z4 Threshold',
-          color: '#EA580C',
-          tint: '#FDE7D9',
+          color: 'var(--color-zone-4)',
+          tint: 'var(--color-zone-4-tint)',
         },
-        { key: 'work-0-1', zone: 4, durationSec: 900, label: 'Z4 Threshold', color: '#EA580C', tint: '#FDE7D9' },
-        { key: 'work-0-2', zone: 4, durationSec: 900, label: 'Z4 Threshold', color: '#EA580C', tint: '#FDE7D9' },
+        { key: 'work-0-1', zone: 4, durationSec: 900, label: 'Z4 Threshold', color: 'var(--color-zone-4)', tint: 'var(--color-zone-4-tint)' },
+        { key: 'work-0-2', zone: 4, durationSec: 900, label: 'Z4 Threshold', color: 'var(--color-zone-4)', tint: 'var(--color-zone-4-tint)' },
       ],
     },
   });
@@ -138,6 +138,24 @@ test('shared projection parser rejects malformed snapshots', () => {
   );
   const parsed = parseSharedWorkoutProjection(JSON.stringify({ ...valid, privateNotes: 'must not escape' }));
   assert.equal(parsed && 'privateNotes' in parsed, false);
+});
+
+test('shared projection parser accepts snapshots saved with older segment colors', () => {
+  const valid = createSharedWorkoutProjection({
+    sourceKind: 'session',
+    title: 'Saved before the palette change',
+    sport: 'RUNNING',
+    blocks: [{ kind: 'work', zone: 4, durationSec: 600, sortOrder: 0 }],
+  });
+  const stored = JSON.stringify({
+    ...valid,
+    metrics: { ...valid.metrics, segments: valid.metrics.segments.map((segment) => ({ ...segment, color: '#EA580C', tint: '#FDE7D9' })) },
+  });
+  const parsed = parseSharedWorkoutProjection(stored);
+  assert.ok(parsed);
+  assert.equal(parsed.metrics.segments[0].color, 'var(--color-zone-4)');
+  // The block data is still checked: changed timing is rejected.
+  assert.equal(parseSharedWorkoutProjection(stored.replace('"durationSec":600', '"durationSec":601')), null);
 });
 
 test('share link creation hashes an opaque token and stores exactly one sanitized source', async () => {

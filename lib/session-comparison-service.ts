@@ -96,7 +96,7 @@ export function createSessionComparisonService({
         ? createSessionEditorDraftFromPersisted('planned', { ...session, scheduledDate: session.date ?? null })
         : null);
       const activity = session.activity;
-      const rideStructure = summarizeRideStructure(readRideExecution(activity?.rideExecutionJson, activity?.durationSec));
+      const rideStructure = summarizeRideStructure(readRideExecution(activity?.rideExecutionJson, activity?.durationSec), sessionId);
       const plannedMetrics = baseline ? deriveSessionEditorMetrics(baseline, ftpWatts) : null;
       return {
         ok: true,

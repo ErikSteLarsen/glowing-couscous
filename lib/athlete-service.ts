@@ -196,7 +196,7 @@ export function createAthleteService({ db = prisma, now = () => new Date() }: At
       .find((candidate) => candidate !== null);
 
     const status = getSessionDisplayStatus(session);
-    const rideStructure = summarizeRideStructure(readRideExecution(session.activity?.rideExecutionJson, session.activity?.durationSec));
+    const rideStructure = summarizeRideStructure(readRideExecution(session.activity?.rideExecutionJson, session.activity?.durationSec), session.id);
     const planned = plannedMetrics(
       session,
       { completed: status === 'completed', metricsSource: session.activity?.metricsSource },
@@ -692,7 +692,7 @@ export function createAthleteService({ db = prisma, now = () => new Date() }: At
           totals: { durationSec: Number(summary.durationSec), tss: Number(summary.tss), unknownLoad: Number(summary.unknownLoad) },
           sourceCounts,
           activities: activities.map((activity) => {
-            const rideStructure = summarizeRideStructure(readRideExecution(activity.rideExecutionJson, activity.durationSec));
+            const rideStructure = summarizeRideStructure(readRideExecution(activity.rideExecutionJson, activity.durationSec), activity.sessionId);
             return {
               id: activity.id,
               sessionId: activity.sessionId,

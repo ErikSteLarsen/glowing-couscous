@@ -3,10 +3,10 @@ import test from 'node:test';
 import { activityImportService, validateActivityImport } from '../lib/activity-import-service.ts';
 import { createAthleteService } from '../lib/athlete-service.ts';
 import { createEmptyPerformanceProfile } from '../lib/performance-profile.ts';
-import { powerBuckets, recordedRideProfile } from '../lib/ride/ride-chart.ts';
-import { describeRideWork, readRideExecution, rideStructureCompliance } from '../lib/ride/ride-execution.ts';
+import { rideTimelineBuckets, rideTimelinePlan } from '../lib/ride/ride-chart.ts';
+import { completedWorkoutCompliance, describeRideWork, readRideExecution, summarizeRideStructure } from '../lib/ride/ride-execution.ts';
 import { createRidePlan } from '../lib/ride/ride-plan.ts';
-import { advanceStep, createRecording, finishRecording, parseCheckpoint, previousStep, restoreRecording, resumeRecording, serializeCheckpoint, startRecording, summarizeRecording, tick, toImportPayload } from '../lib/ride/recorder.ts';
+import { advanceStep, createFreeRideRecording, createRecording, finishRecording, freeRidePlan, parseCheckpoint, previousStep, restoreRecording, resumeRecording, serializeCheckpoint, startRecording, startWorkoutSegment, summarizeRecording, tick, toImportPayload } from '../lib/ride/recorder.ts';
 import { sessionComparisonService } from '../lib/session-comparison-service.ts';
 import { createSessionEditorDraftFromPersisted } from '../lib/session-editor.ts';
 import { buildStravaPostDraft, statsFromPoints } from '../lib/strava-post.ts';
@@ -56,23 +56,25 @@ function rideExtraInterval(id: number, blocks = plannedBlocks.map((block, index)
 
 test('a repeated 15-minute interval stays in the ride after restoring a checkpoint', () => {
   const { plan, recording, originalTss, payload, execution } = rideExtraInterval(7);
-  const work = execution.blocks.filter(({ step }) => step?.kind === 'work');
+  const { blocks } = execution.segments[0];
+  const work = blocks.filter(({ step }) => step?.kind === 'work');
   assert.deepEqual(work.map(({ step }) => step?.id), [0, 2, 4, 4].map((index) => plan.steps[index].id));
   assert.deepEqual(work.map(({ startSec, endSec }) => [startSec, endSec]), [[0, 900], [1020, 1920], [2040, 2940], [2950, 3850]]);
-  assert.equal(describeRideWork(execution.blocks), '4 × 15m');
-  assert.equal(rideStructureCompliance(execution.blocks, plan), 75);
+  assert.equal(describeRideWork(blocks), '4 × 15m');
+  assert.equal(completedWorkoutCompliance(execution, 7, plan), 75);
   assert.deepEqual(validateActivityImport(payload).ok, true);
   assert.equal(validateActivityImport({ ...payload, recorder: undefined }).ok, false);
-  assert.equal(validateActivityImport({ ...payload, rideExecution: { ...execution, blocks: execution.blocks.slice(1) } }).ok, false);
+  const brokenSegment = { ...execution.segments[0], blocks: blocks.slice(1) };
+  assert.equal(validateActivityImport({ ...payload, rideExecution: { segments: [brokenSegment] } }).ok, false);
 
   const summary = summarizeRecording(recording, profile.cycling.ftpWatts);
   assert.equal(summary.normalizedPowerWatts, 200);
   assert.equal(summary.timerSec, 3880);
   assert.equal(summary.tss, 69);
   assert.equal(originalTss, 52);
-  const chart = recordedRideProfile(execution, summary.timerSec, profile.cycling.ftpWatts);
+  const chart = rideTimelinePlan(recording, profile.cycling.ftpWatts);
   assert.equal(chart.steps.filter(({ kind }) => kind === 'work').length, 4);
-  assert.equal(powerBuckets(recording, plan, summary.timerSec, summary.timerSec, 'recorded').length, summary.timerSec);
+  assert.equal(rideTimelineBuckets(recording, summary.timerSec, summary.timerSec).length, summary.timerSec);
 
   // Checkpoints written before the step snapshot remain recoverable.
   const legacy = { ...recording, laps: recording.laps.map(({ startSec, endSec, stepIndex }) => ({ startSec, endSec, stepIndex })) };
@@ -98,9 +100,9 @@ test('jumping over one effort and repeating another cannot replace it in complia
   recording = finishRecording(recording, plan, start + 120_000);
   const execution = toImportPayload(recording).rideExecution;
   assert.ok(execution);
-  assert.equal(execution.blocks.length, 2);
-  assert.ok(execution.blocks.every(({ step }) => step?.id === plan.steps[0].id));
-  assert.equal(rideStructureCompliance(execution.blocks, plan), 33);
+  assert.equal(execution.segments[0].blocks.length, 2);
+  assert.ok(execution.segments[0].blocks.every(({ step }) => step?.id === plan.steps[0].id));
+  assert.equal(completedWorkoutCompliance(execution, 7, plan), 33);
   assert.equal(summarizeRecording(recording, profile.cycling.ftpWatts).tss, null);
 });
 
@@ -114,7 +116,48 @@ test('labels repeated sets by their ridden efforts and keeps the longer recoveri
   const started = startRecording(createRecording(7, 'Sets', plan), plan, start);
   const execution = toImportPayload(finishRecording(started, plan, start + plan.totalSec * 1000)).rideExecution;
   assert.ok(execution);
-  assert.equal(describeRideWork(execution.blocks), '3 × 10 × 1m');
+  assert.equal(describeRideWork(execution.segments[0].blocks), '3 × 10 × 1m');
+});
+
+test('workout segments keep their own steps and compliance inside one power recording', () => {
+  const workout = (sessionId: number, title: string, durationSec: number) => ({
+    sessionId, title,
+    plan: createRidePlan(createSessionEditorDraftFromPersisted('planned', {
+      id: sessionId, blocks: [{ id: sessionId, kind: 'work', zone: 4, durationSec }],
+    }).blocks, profile),
+  });
+  const free = freeRidePlan(profile.cycling.ftpWatts);
+  const first = workout(7, 'Threshold', 60);
+  const second = workout(8, 'Tempo', 40);
+  let recording = startRecording(createFreeRideRecording(profile.cycling.ftpWatts), free, start);
+  const rideTo = (second: number, plan = free) => {
+    for (let index = recording.timerSec + 1; index <= second; index += 1) {
+      recording = tick(recording, plan, start + index * 1000, reading);
+    }
+  };
+  rideTo(10);
+  recording = startWorkoutSegment(recording, free, first, start + 10_000);
+  rideTo(70, first.plan);
+  rideTo(80);
+  recording = startWorkoutSegment(recording, free, second, start + 80_000);
+  rideTo(100, second.plan);
+  recording = finishRecording(recording, second.plan, start + 100_000);
+  const payload = toImportPayload(recording);
+  const execution = payload.rideExecution;
+  assert.ok(execution);
+  assert.equal(payload.plannedSessionId, 7);
+  assert.equal(payload.points.length, 100);
+  assert.equal(validateActivityImport(payload).ok, true);
+  assert.deepEqual(execution.segments.map((segment) => [segment.kind, segment.startSec, segment.endSec, segment.blocks[0].step?.id]), [
+    ['free', 0, 10, undefined], ['workout', 10, 70, first.plan.steps[0].id],
+    ['free', 70, 80, undefined], ['workout', 80, 100, second.plan.steps[0].id],
+  ]);
+  assert.deepEqual(summarizeRideStructure(execution, 7)?.workouts.map(({ work, compliancePct }) => [work, compliancePct]), [['1m', 100], ['20s', 50]]);
+  assert.equal(completedWorkoutCompliance(execution, 7, first.plan), 100);
+  const summary = summarizeRecording(recording, profile.cycling.ftpWatts);
+  assert.equal(summary.tss, 2);
+  const draft = buildStravaPostDraft({ title: payload.title, blocks: [], stats: statsFromPoints(payload.points, payload.durationSec, summary.tss), recordedRide: { execution, points: payload.points } });
+  assert.match(draft.description, /^Free ride · 10s\nThreshold · 1m\nFree ride · 10s\nTempo · 20s\n/);
 });
 
 test('the saved extra interval reaches Calendar, My activities, Compare and Strava with measured TSS', { skip: disposableDatabaseSkip }, async () => {

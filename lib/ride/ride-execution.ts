@@ -3,7 +3,7 @@ import { MAX_ACTIVITY_IMPORT_DURATION_SEC } from '../activity-import-limits.ts';
 import { formatDurationExact } from '../format-duration.ts';
 import { effortSetLabel, groupSessionStructure, nestSessionStructure, structureBlockLabel, type StructureBlock } from '../session-structure.ts';
 import { getTempoZoneMeta } from '../tempo-blocks.ts';
-import type { RidePlan } from './ride-plan.ts';
+import { planSignature, type RidePlan } from './ride-plan.ts';
 
 const second = z.int().min(0).max(MAX_ACTIVITY_IMPORT_DURATION_SEC);
 const watts = z.number().nonnegative().nullable();
@@ -17,24 +17,40 @@ export const riddenStepSchema = z.object({
   endWatts: watts,
 });
 
-const executionSchema = z.object({
-  planSignature: z.string().min(1),
-  blocks: z.array(z.object({ startSec: second, endSec: second, step: riddenStepSchema.nullable() })).min(1),
-});
+const blockSchema = z.object({ startSec: second, endSec: second, step: riddenStepSchema.nullable().optional() });
+const segmentShape = { startSec: second, endSec: second, blocks: z.array(blockSchema).min(1) };
+export const prescribedStepsSchema = z.array(z.object({ id: z.string().min(1), durationSec: z.int().positive() }));
+const executionSchema = z.object({ segments: z.array(z.discriminatedUnion('kind', [
+  z.object({ ...segmentShape, kind: z.literal('free') }),
+  z.object({ ...segmentShape, kind: z.literal('workout'), sessionId: z.int().positive(), title: z.string(), planSignature: z.string(), prescribed: prescribedStepsSchema.optional() }),
+])).min(1) });
 
 export type RiddenStep = z.infer<typeof riddenStepSchema>;
 export type RideExecution = z.infer<typeof executionSchema>;
-export type RiddenBlock = RideExecution['blocks'][number];
+export type RiddenSegment = RideExecution['segments'][number];
+type RiddenWorkoutSegment = Extract<RiddenSegment, { kind: 'workout' }>;
+export type RiddenBlock = z.infer<typeof blockSchema>;
+type PrescribedSteps = z.infer<typeof prescribedStepsSchema>;
 
-/** The visits partition the ride timer. A null step is free riding. */
+export function prescribedRideSteps(plan: RidePlan): PrescribedSteps {
+  const timed = plan.steps.filter((step) => step.durationSec > 0);
+  const work = timed.filter((step) => step.kind === 'work');
+  return (work.length ? work : timed).map(({ id, durationSec }) => ({ id, durationSec }));
+}
+
+/** Segments partition the ride timer, and block visits partition each segment. */
 export function parseRideExecution(input: unknown, durationSec: number): RideExecution | null {
   const parsed = executionSchema.safeParse(input);
   if (!parsed.success) return null;
   let end = 0;
-  for (const block of parsed.data.blocks) {
-    if (block.startSec !== end || block.endSec <= end || block.endSec > durationSec) return null;
-    if (block.step && block.endSec - block.startSec > block.step.plannedDurationSec) return null;
-    end = block.endSec;
+  for (const segment of parsed.data.segments) {
+    if (segment.startSec !== end || segment.endSec <= end || segment.endSec > durationSec) return null;
+    for (const block of segment.blocks) {
+      if (block.startSec !== end || block.endSec <= end || block.endSec > segment.endSec) return null;
+      if (block.step && (segment.kind === 'free' || block.endSec - block.startSec > block.step.plannedDurationSec)) return null;
+      end = block.endSec;
+    }
+    if (end !== segment.endSec) return null;
   }
   return end === durationSec ? parsed.data : null;
 }
@@ -51,14 +67,22 @@ export function readRideExecution(json: string | null | undefined, durationSec: 
 export function riddenBlockLabel({ step, startSec, endSec }: RiddenBlock) {
   return step
     ? structureBlockLabel({ ...step, id: startSec, durationSec: endSec - startSec, reps: null, targetLabel: null, note: null, skipped: false })
-    : `${formatDurationExact(endSec - startSec)} free ride`;
+    : `${formatDurationExact(endSec - startSec)} ${step === null ? 'free ride' : 'lap'}`;
 }
 
-export function summarizeRideStructure(execution: RideExecution | null) {
+export function summarizeRideStructure(execution: RideExecution | null, sessionId?: number | null) {
   if (!execution) return null;
+  const workouts = execution.segments.filter((segment) => segment.kind === 'workout');
+  const primaryId = workouts.some((segment) => segment.sessionId === sessionId) ? sessionId : workouts[0]?.sessionId;
   return {
-    work: describeRideWork(execution.blocks),
-    segments: execution.blocks.map((block) => ({
+    work: describeRideWork(workouts.filter((segment) => segment.sessionId === primaryId).flatMap((segment) => segment.blocks)),
+    workouts: workouts.map((segment) => ({
+      startSec: segment.startSec,
+      title: segment.title,
+      work: describeRideWork(segment.blocks),
+      compliancePct: segment.prescribed ? rideStructureCompliance(segment.blocks, segment.prescribed) : null,
+    })),
+    segments: execution.segments.flatMap((segment) => segment.blocks).map((block) => ({
       key: `ridden-${block.startSec}`,
       zone: block.step?.zone ?? null,
       durationSec: block.endSec - block.startSec,
@@ -114,10 +138,8 @@ export function describeRideWork(blocks: RiddenBlock[]): string | null {
 }
 
 /** Time matched per prescribed effort, with missed and repeated seconds both reducing compliance. */
-export function rideStructureCompliance(blocks: RiddenBlock[], plan: RidePlan): number | null {
-  const work = plan.steps.filter((step) => step.kind === 'work' && step.durationSec > 0);
-  const prescribed = work.length ? work : plan.steps.filter((step) => step.durationSec > 0);
-  if (prescribed.length === 0) return null;
+export function rideStructureCompliance(blocks: RiddenBlock[], prescribed: PrescribedSteps): number | null {
+  if (prescribed.length === 0 || blocks.some(({ step }) => step === undefined)) return null;
   const ridden = new Map<string, { total: number; longest: number }>();
   for (const { step, startSec, endSec } of blocks) {
     if (!step) continue;
@@ -134,4 +156,13 @@ export function rideStructureCompliance(blocks: RiddenBlock[], plan: RidePlan): 
     totalSec += step.durationSec + (visits?.total ?? 0) - matched;
   }
   return Math.round(100 * matchedSec / totalSec);
+}
+
+/** Score the workout this activity completes. Time in other workouts and free ride belongs only to the ride totals. */
+export function completedWorkoutCompliance(execution: RideExecution, sessionId: number, plan?: RidePlan) {
+  const segments = execution.segments.filter((segment): segment is RiddenWorkoutSegment => segment.kind === 'workout' && segment.sessionId === sessionId);
+  const signature = plan ? planSignature(plan) : segments[0]?.planSignature;
+  const prescribed = plan ? prescribedRideSteps(plan) : segments[0]?.prescribed;
+  if (!prescribed || segments.some((segment) => segment.planSignature !== signature)) return null;
+  return rideStructureCompliance(segments.flatMap((segment) => segment.blocks), prescribed);
 }

@@ -1,6 +1,7 @@
 import type { ActivitySeriesPoint } from './activity-series.ts';
 import { normalizedPowerFrom } from './measured-power-load.ts';
 import { describeRideWork, type RideExecution } from './ride/ride-execution.ts';
+import { formatDurationExact } from './format-duration.ts';
 
 /** Strava limits are generous; keep posts short and inside what TempoBuilder can show in the preview. */
 export const STRAVA_POST_TITLE_MAX = 120;
@@ -133,6 +134,19 @@ function plannedEffortLine(blocks: StravaPostBlock[]) {
   return listEfforts(hard);
 }
 
+function recordedWorkDescription(execution: RideExecution) {
+  const { segments } = execution;
+  if (segments.length === 1 && segments[0].kind === 'workout') return describeRideWork(segments[0].blocks);
+  const shown = segments.slice(0, 5).map((segment) => {
+    const duration = formatDurationExact(segment.endSec - segment.startSec);
+    if (segment.kind === 'free') return `Free ride · ${duration}`;
+    const title = segment.title.trim().slice(0, 100) || 'Workout';
+    return `${title} · ${describeRideWork(segment.blocks) ?? duration}`;
+  });
+  if (segments.length > shown.length) shown.push('…');
+  return shown.join('\n');
+}
+
 /**
  * The description, in decreasing importance: the hard efforts as ridden, then average power,
  * NP and TSS, then heart rate. Lines without data are left out.
@@ -140,11 +154,10 @@ function plannedEffortLine(blocks: StravaPostBlock[]) {
 function formatPostDescription(input: { stats: StravaPostStats; efforts: StravaPostEffort[] | null; blocks: StravaPostBlock[]; recordedRide?: { execution: RideExecution | null; points: ActivitySeriesPoint[] } }) {
   const { stats } = input;
   const { recordedRide } = input;
-  const ridden = recordedRide?.execution?.blocks;
-  const work = recordedRide
-    ? ridden ? describeRideWork(ridden) : null
+  const execution = recordedRide?.execution;
+  const work = execution ? recordedWorkDescription(execution) : recordedRide ? null
     : (input.efforts && formatEffortLine(input.efforts)) ?? plannedEffortLine(input.blocks);
-  const efforts = ridden?.filter(({ step }) => step?.kind === 'work') ?? [];
+  const efforts = execution?.segments.flatMap((segment) => segment.blocks.filter(({ step }) => step?.kind === 'work')) ?? [];
   const watts = recordedRide ? efforts.slice(0, 10).map(({ startSec, endSec }) => averagePowerBetween(recordedRide.points, startSec, endSec)) : [];
   const effortPower = watts.some((value) => value !== null)
     ? `Effort power ${watts.map((value) => value ?? '—').join(', ')}${efforts.length > watts.length ? ', …' : ''} W`

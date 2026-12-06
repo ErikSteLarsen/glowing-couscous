@@ -139,6 +139,22 @@ function isSharedWorkoutProjection(input: unknown): input is SharedWorkoutProjec
   );
 }
 
+// Segment colors are presentation and follow the current zone palette, so older
+// snapshots that stored hex colors still match the metrics regenerated from their blocks.
+function withoutSegmentColors(metrics: unknown) {
+  const value = metrics as Record<string, unknown>;
+  return {
+    ...value,
+    segments: Array.isArray(value.segments)
+      ? value.segments.map((segment) => {
+        if (!segment || typeof segment !== 'object') return segment;
+        const { color: _color, tint: _tint, ...rest } = segment as Record<string, unknown>;
+        return rest;
+      })
+      : value.segments,
+  };
+}
+
 export function parseSharedWorkoutProjection(input: string | null | undefined): SharedWorkoutProjection | null {
   if (!input) return null;
   try {
@@ -162,7 +178,7 @@ export function parseSharedWorkoutProjection(input: string | null | undefined): 
       summary: parsed.summary,
       blocks: parsed.blocks,
     });
-    return JSON.stringify(sanitized.metrics) === JSON.stringify(parsed.metrics) ? sanitized : null;
+    return JSON.stringify(withoutSegmentColors(sanitized.metrics)) === JSON.stringify(withoutSegmentColors(parsed.metrics)) ? sanitized : null;
   } catch {
     return null;
   }

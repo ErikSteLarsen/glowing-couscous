@@ -1,6 +1,6 @@
 # Current status
 
-Last verified locally on **2026-12-05** and in production on **2026-12-03**.
+Last verified locally on **2026-12-06** and in production on **2026-12-03**.
 Source code and tests are authoritative.
 This is a snapshot, not a changelog: the latest evidence per capability and the
 gates that are still open. Ownership is in [WORK-INDEX.md](WORK-INDEX.md),
@@ -29,6 +29,27 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
   Vercel no longer has `ACTIVITY_ANALYSIS_WORKER_SECRET` in production.
   Live Google sign-up and signed-in Calendar placement still need browser
   verification.
+
+- Zone colors (2026-12-06): one zone palette per theme. Dark mode now uses the
+  DESIGN.md night zone colors instead of an older bright set. Zone tints are the
+  zone color at 16% in every theme, including Ride mode. `TEMPO_ZONE_META` points
+  at the CSS tokens. The workout preview's block rows, Profile heart-rate and pace
+  zones, and Ride's Next readout carry zone swatches; Ride pauses stay neutral.
+  Shared-workout snapshots ignore stored segment colors when validating, so links
+  saved with the old hex colors keep working. `pnpm test` passed 627 tests,
+  typecheck, lint, dead-code check and `next build --webpack` passed. Chromium
+  checked the preview block list and Profile zones in light and dark at 1440 px.
+
+- Bluetooth discovery on Linux (2026-12-06): Chrome on Linux (BlueZ 5.87)
+  listed no devices when every chooser filter was a service filter, even though
+  a Tacx Flux nearby advertised FTMS and Cycling Power. Each role's chooser now
+  also matches common brand name prefixes, which makes Chrome's service filters
+  match again. Picking a device that's already connected in another role shows an
+  error and leaves the other role connected. Google Chrome 156 with Web Bluetooth on, driven over CDP, now
+  lists the Tacx Flux, an Assioma power meter and a third FTMS device for the
+  trainer, and an HRM-Pro for heart rate. Chromium without the Web Bluetooth flag has no
+  `navigator.bluetooth`. `pnpm test` passed 630 tests and skipped 48;
+  typecheck, lint and `next build --webpack` passed.
 
 ## Capabilities
 
@@ -275,9 +296,22 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
   model (hidden 75 kg rider plus 9 kg bike), trainer speed only without power,
   and the saved activity, TCX and Strava carry the same totals. Replay tests
   cover steady power, ERG low speed, dropouts and both routes.
+- Free ride and workout switching (candidate, 2026-12-06): one recording is a
+  list of contiguous segments (workout or free). `/athlete/ride/free` starts
+  with ERG at a set power or no ERG; Start workout picks a planned-today or
+  saved bike workout mid-ride, and Switch replaces the workout in progress; End
+  workout (or the last block ending) keeps riding free. The whole ride saves as one activity on the workout ridden
+  longest, or standalone as "Free ride". Checkpoints are recording v2; v1
+  checkpoints upgrade on load, and free rides use `tempo-ride-v2-<userId>-free`.
+  `tests/ride-segments.test.ts` covers the transitions. Chromium against the
+  disposable database rode free → workout → free → save and workout → End
+  workout → back → reload/resume → save, and Switch (cancel keeps the workout).
+  `pnpm test` passed 645 and skipped 48; typecheck, lint, the dead-code check
+  and `pnpm build` passed. No trainer: ERG commands unverified.
 - Bluetooth notice: the Start workout chooser and Connections dialog explain
   why Bluetooth can't work per browser/OS. Electron 45 on Linux scanned nearby
-  BLE devices; no trainer was in range.
+  BLE devices; no trainer was in range. Chrome on Linux lists a Tacx Flux in
+  the trainer chooser now that name-prefix filters sit next to service filters.
 - Entertainment (key V) offers the animated course and YouTube. Riders at
   desktop widths bring a video via the Send to TempoBuilder bookmark, drag and
   drop, paste, or `tempo-ride://video`. Playback requires a per-account terms
