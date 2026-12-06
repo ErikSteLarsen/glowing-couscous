@@ -45,19 +45,46 @@ const WHEEL_CIRCUMFERENCE_M = 2.105;
 const MAX_BACKOFF_MS = 30_000;
 const WRITE_RETRY_LIMIT = 3;
 
+const ROLE_LABELS: Record<RideDeviceRole, string> = { trainer: 'trainer', heartRate: 'heart-rate sensor', cadence: 'cadence sensor' };
+
 const emptyDevice: RideDeviceState = { status: 'disconnected', name: null, protocol: null, message: null };
 
-const REQUEST_OPTIONS: Record<RideDeviceRole, RequestDeviceOptions> = {
-  trainer: {
-    filters: [{ services: [BLE_UUIDS.fitnessMachineService] }, { services: [BLE_UUIDS.cyclingPowerService] }],
-    optionalServices: [BLE_UUIDS.fitnessMachineService, BLE_UUIDS.cyclingPowerService, BLE_UUIDS.cyclingSpeedCadenceService, BLE_UUIDS.heartRateService],
-  },
-  heartRate: { filters: [{ services: [BLE_UUIDS.heartRateService] }] },
-  cadence: {
-    filters: [{ services: [BLE_UUIDS.cyclingSpeedCadenceService] }],
-    optionalServices: [BLE_UUIDS.cyclingSpeedCadenceService],
-  },
+/**
+ * Chrome on Linux (tested with BlueZ 5.87) listed no devices when every filter was a service filter.
+ * With a namePrefix filter present Chrome skips the platform scan filter, and devices that match a
+ * service filter show up again, so each role also lists common brand names.
+ */
+const NAME_PREFIXES: Record<RideDeviceRole, string[]> = {
+  trainer: [
+    'Tacx', 'KICKR', 'Zwift Hub', 'DIRETO', 'SUITO', 'ZUMO', 'JUSTO', 'Elite', 'Saris', 'CycleOps',
+    'Wattbike', 'Stages', 'Kinetic', 'JetBlack', 'Van Rysel', 'Assioma', 'Favero', '4iiii',
+  ],
+  heartRate: ['HRM', 'Polar', 'TICKR', 'Wahoo', 'Garmin', 'Forerunner', 'COROS', 'CooSpo', 'Magene', 'Suunto'],
+  cadence: ['Wahoo', 'Garmin', 'Magene', 'XOSS', 'CooSpo', 'Moofit'],
 };
+
+const ROLE_SERVICES: Record<RideDeviceRole, number[]> = {
+  trainer: [BLE_UUIDS.fitnessMachineService, BLE_UUIDS.cyclingPowerService],
+  heartRate: [BLE_UUIDS.heartRateService],
+  cadence: [BLE_UUIDS.cyclingSpeedCadenceService],
+};
+
+/** Trainers may also report cadence and heart rate. */
+const EXTRA_SERVICES: Record<RideDeviceRole, number[]> = {
+  trainer: [BLE_UUIDS.cyclingSpeedCadenceService, BLE_UUIDS.heartRateService],
+  heartRate: [],
+  cadence: [],
+};
+
+export function requestOptions(role: RideDeviceRole): RequestDeviceOptions {
+  return {
+    filters: [
+      ...ROLE_SERVICES[role].map((service) => ({ services: [service] })),
+      ...NAME_PREFIXES[role].map((namePrefix) => ({ namePrefix })),
+    ],
+    optionalServices: [...ROLE_SERVICES[role], ...EXTRA_SERVICES[role]],
+  };
+}
 
 /** Brave's setting and Chromium's kill switch reject with the same error as a cancelled chooser; the message tells them apart. */
 export function isGlobalBlock(error: unknown): boolean {
@@ -153,7 +180,7 @@ export class RideDeviceManager {
     this.chooser = chooser;
     let device: BluetoothDevice;
     try {
-      device = await navigator.bluetooth!.requestDevice(REQUEST_OPTIONS[role]);
+      device = await navigator.bluetooth!.requestDevice(requestOptions(role));
     } catch (error) {
       if (this.chooser !== chooser) return;
       this.chooser = null;
@@ -168,6 +195,13 @@ export class RideDeviceManager {
     }
     if (this.chooser !== chooser) return;
     this.chooser = null;
+    const otherRole = (Object.keys(this.connections) as RideDeviceRole[])
+      .find((current) => current !== role && this.connections[current]!.device.id === device.id);
+    if (otherRole) {
+      // Roles share the device's GATT server, so connecting it twice would drop the other role too.
+      this.update(role, { status: 'error', message: `${device.name ?? 'This device'} is already connected as your ${ROLE_LABELS[otherRole]}.` });
+      return;
+    }
     this.disconnect(role);
 
     const connection: Connection = { device, lifetime: new AbortController() };
