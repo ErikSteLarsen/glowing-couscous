@@ -13,6 +13,7 @@ import {
   TopBar,
 } from '@/components/ui';
 import { getSafeCallbackPath } from '@/lib/auth-callback';
+import { DesktopGoogleUpdateNotice, useDesktopAppCannotFinishGoogle } from '@/components/DesktopGoogleUpdateNotice';
 
 export default function SignupPage() {
   const [name, setName] = useState('');
@@ -22,6 +23,7 @@ export default function SignupPage() {
   const [loading, setLoading] = useState(false);
   const [googleEnabled, setGoogleEnabled] = useState(false);
   const router = useRouter();
+  const desktopNeedsUpdateForGoogle = useDesktopAppCannotFinishGoogle();
 
   useEffect(() => {
     let active = true;
@@ -144,12 +146,16 @@ export default function SignupPage() {
               <span className="text-xs text-[var(--text-muted)]">or</span>
               <div className="h-px flex-1 bg-[var(--border)]" />
             </div>
-            <button
-              onClick={() => signIn('google', { callbackUrl: readCallbackUrl() ?? '/' })}
-              className={`${secondaryButtonClassName} w-full`}
-            >
-              Continue with Google
-            </button>
+            {desktopNeedsUpdateForGoogle ? (
+              <DesktopGoogleUpdateNotice alternative="Until then, create your account with email and password." />
+            ) : (
+              <button
+                onClick={() => signIn('google', { callbackUrl: readCallbackUrl() ?? '/' })}
+                className={`${secondaryButtonClassName} w-full`}
+              >
+                Continue with Google
+              </button>
+            )}
           </>
         )}
         <p className="mt-5 text-center text-sm text-[var(--text-secondary)]">

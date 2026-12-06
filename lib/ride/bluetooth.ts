@@ -31,6 +31,8 @@ export type RideDeviceState = {
   /** 'ftms' trainers accept ERG targets; 'cycling-power' trainers only report power. */
   protocol: 'ftms' | 'cycling-power' | 'heart-rate' | 'csc' | null;
   message: string | null;
+  /** The rider closed the filtered chooser, so offer the list of every nearby device. */
+  offerAllDevices: boolean;
 };
 
 /** `blocker` is set when the browser refuses Bluetooth only once asked, as Brave does with its setting off. */
@@ -47,17 +49,18 @@ const WRITE_RETRY_LIMIT = 3;
 
 const ROLE_LABELS: Record<RideDeviceRole, string> = { trainer: 'trainer', heartRate: 'heart-rate sensor', cadence: 'cadence sensor' };
 
-const emptyDevice: RideDeviceState = { status: 'disconnected', name: null, protocol: null, message: null };
+const emptyDevice: RideDeviceState = { status: 'disconnected', name: null, protocol: null, message: null, offerAllDevices: false };
 
 /**
  * Chrome on Linux (tested with BlueZ 5.87) listed no devices when every filter was a service filter.
  * With a namePrefix filter present Chrome skips the platform scan filter, and devices that match a
- * service filter show up again, so each role also lists common brand names.
+ * service filter show up again, so each role also lists common brand names. Names are case-sensitive.
  */
 const NAME_PREFIXES: Record<RideDeviceRole, string[]> = {
   trainer: [
-    'Tacx', 'KICKR', 'Zwift Hub', 'DIRETO', 'SUITO', 'ZUMO', 'JUSTO', 'Elite', 'Saris', 'CycleOps',
-    'Wattbike', 'Stages', 'Kinetic', 'JetBlack', 'Van Rysel', 'Assioma', 'Favero', '4iiii',
+    'Tacx', 'TACX', 'KICKR', 'WAHOO KICKR', 'Wahoo KICKR', 'Zwift Hub', 'DIRETO', 'SUITO', 'ZUMO', 'JUSTO', 'AVANTI',
+    'Elite', 'ELITE', 'Saris', 'CycleOps', 'Wattbike', 'Stages', 'Kinetic', 'JetBlack', 'Volt', 'VANRYSEL-HT-',
+    'Van Rysel', 'THINK X', 'THINK-', 'THINK_', 'Assioma', 'Favero', '4iiii',
   ],
   heartRate: ['HRM', 'Polar', 'TICKR', 'Wahoo', 'Garmin', 'Forerunner', 'COROS', 'CooSpo', 'Magene', 'Suunto'],
   cadence: ['Wahoo', 'Garmin', 'Magene', 'XOSS', 'CooSpo', 'Moofit'],
@@ -76,19 +79,36 @@ const EXTRA_SERVICES: Record<RideDeviceRole, number[]> = {
   cadence: [],
 };
 
-export function requestOptions(role: RideDeviceRole): RequestDeviceOptions {
+export function requestOptions(role: RideDeviceRole, allDevices = false): RequestDeviceOptions {
+  const optionalServices = [...ROLE_SERVICES[role], ...EXTRA_SERVICES[role]];
+  if (allDevices) return { acceptAllDevices: true, optionalServices };
   return {
     filters: [
       ...ROLE_SERVICES[role].map((service) => ({ services: [service] })),
       ...NAME_PREFIXES[role].map((namePrefix) => ({ namePrefix })),
     ],
-    optionalServices: [...ROLE_SERVICES[role], ...EXTRA_SERVICES[role]],
+    optionalServices,
   };
 }
 
 /** Brave's setting and Chromium's kill switch reject with the same error as a cancelled chooser; the message tells them apart. */
 export function isGlobalBlock(error: unknown): boolean {
   return error instanceof DOMException && error.name === 'NotFoundError' && /globally disabled/i.test(error.message);
+}
+
+const MISSING_SERVICE_MESSAGES: Record<RideDeviceRole, string> = {
+  trainer: 'This device doesn’t send power, so it can’t be used as a trainer.',
+  heartRate: 'This device doesn’t send heart rate.',
+  cadence: 'This device doesn’t send cadence.',
+};
+
+async function requireService(server: BluetoothRemoteGATTServer, service: number, role: RideDeviceRole): Promise<BluetoothRemoteGATTService> {
+  try {
+    return await server.getPrimaryService(service);
+  } catch (error) {
+    if (error instanceof DOMException && error.name === 'NotFoundError') throw new Error(MISSING_SERVICE_MESSAGES[role]);
+    throw error;
+  }
 }
 
 function isWebBluetoothAvailable(): boolean {
@@ -171,8 +191,8 @@ export class RideDeviceManager {
     };
   }
 
-  /** Must be called from a user gesture (button click). */
-  async connect(role: RideDeviceRole): Promise<void> {
+  /** Must be called from a user gesture (button click). `allDevices` lists every nearby device, for ones the filters miss. */
+  async connect(role: RideDeviceRole, { allDevices = false } = {}): Promise<void> {
     if (this.disposed || this.chooser || this.snapshot[role].status === 'connecting') return;
     if (!isWebBluetoothAvailable()) {
       this.update(role, { status: 'error', message: 'This browser can’t use Bluetooth.' });
@@ -182,7 +202,7 @@ export class RideDeviceManager {
     this.chooser = chooser;
     let device: BluetoothDevice;
     try {
-      device = await navigator.bluetooth!.requestDevice(requestOptions(role));
+      device = await navigator.bluetooth!.requestDevice(requestOptions(role, allDevices));
     } catch (error) {
       if (this.chooser !== chooser) return;
       this.chooser = null;
@@ -191,7 +211,10 @@ export class RideDeviceManager {
         this.update(role, { status: 'disconnected', message: null });
         return;
       }
-      if (error instanceof DOMException && error.name === 'NotFoundError') return;
+      if (error instanceof DOMException && error.name === 'NotFoundError') {
+        if (!allDevices && this.snapshot[role].status !== 'connected') this.update(role, { offerAllDevices: true });
+        return;
+      }
       this.update(role, { status: 'error', message: error instanceof Error ? error.message : 'Could not open the list of Bluetooth devices.' });
       return;
     }
@@ -201,7 +224,7 @@ export class RideDeviceManager {
       .find((current) => current !== role && this.connections[current]!.device.id === device.id);
     if (otherRole) {
       // Roles share the device's GATT server, so connecting it twice would drop the other role too.
-      this.update(role, { status: 'error', message: `${device.name ?? 'This device'} is already connected as your ${ROLE_LABELS[otherRole]}.` });
+      this.update(role, { status: 'error', message: `${device.name ?? 'This device'} is already connected as your ${ROLE_LABELS[otherRole]}.`, offerAllDevices: true });
       return;
     }
     this.disconnect(role);
@@ -216,7 +239,7 @@ export class RideDeviceManager {
     } catch (error) {
       if (signal.aborted || this.snapshot[role].status === 'reconnecting') return;
       this.disconnect(role);
-      this.update(role, { status: 'error', name: device.name ?? null, message: error instanceof Error ? error.message : 'Could not connect.' });
+      this.update(role, { status: 'error', name: device.name ?? null, message: error instanceof Error ? error.message : 'Could not connect.', offerAllDevices: true });
     }
   }
 
@@ -308,7 +331,7 @@ export class RideDeviceManager {
 
   private async setup(role: RideDeviceRole, server: BluetoothRemoteGATTServer, signal: AbortSignal, previousSession: NotificationSession | undefined): Promise<RideDeviceState['protocol']> {
     if (role === 'heartRate') {
-      const characteristic = await (await server.getPrimaryService(BLE_UUIDS.heartRateService)).getCharacteristic(BLE_UUIDS.heartRateMeasurement);
+      const characteristic = await (await requireService(server, BLE_UUIDS.heartRateService, role)).getCharacteristic(BLE_UUIDS.heartRateMeasurement);
       await this.listen(characteristic, signal, (data) => {
         const value = parseHeartRateMeasurement(data);
         this.strapHeartRate = value ? { value, at: Date.now() } : null;
@@ -316,7 +339,7 @@ export class RideDeviceManager {
       return 'heart-rate';
     }
     if (role === 'cadence') {
-      const characteristic = await (await server.getPrimaryService(BLE_UUIDS.cyclingSpeedCadenceService)).getCharacteristic(BLE_UUIDS.cscMeasurement);
+      const characteristic = await (await requireService(server, BLE_UUIDS.cyclingSpeedCadenceService, role)).getCharacteristic(BLE_UUIDS.cscMeasurement);
       await this.listen(characteristic, signal, (data) => {
         const measurement = parseCscMeasurement(data);
         if (measurement.crank) this.handleCrank('cadence', measurement.crank);
@@ -352,7 +375,7 @@ export class RideDeviceManager {
       }
       return 'ftms';
     }
-    const power = await (await server.getPrimaryService(BLE_UUIDS.cyclingPowerService)).getCharacteristic(BLE_UUIDS.cyclingPowerMeasurement);
+    const power = await (await requireService(server, BLE_UUIDS.cyclingPowerService, role)).getCharacteristic(BLE_UUIDS.cyclingPowerMeasurement);
     await this.listen(power, signal, (value) => {
       const parsed = parseCyclingPowerMeasurement(value);
       this.power = { value: Math.max(0, parsed.powerWatts), at: Date.now() };

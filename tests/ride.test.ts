@@ -935,6 +935,61 @@ test('picking a device already connected in another role leaves that role connec
   );
 });
 
+test('desktop apps before 0.5.0 cannot finish Google sign-in', async () => {
+  const { desktopAppCannotFinishGoogleSignIn, RIDE_DESKTOP_VERSION } = await import('../lib/ride/launch.ts');
+  for (const version of ['0.2.2', '0.3.0', '0.4.0', undefined, null, '', 'dev']) {
+    assert.equal(desktopAppCannotFinishGoogleSignIn(version), true, String(version));
+  }
+  for (const version of ['0.5.0', '0.5.1', '0.12.0', '1.0.0', RIDE_DESKTOP_VERSION]) {
+    assert.equal(desktopAppCannotFinishGoogleSignIn(version), false, version);
+  }
+});
+
+test('the all-devices chooser lists every device and still asks for the role services', async () => {
+  const { requestOptions } = await import('../lib/ride/bluetooth.ts');
+  assert.deepEqual(requestOptions('trainer', true), { acceptAllDevices: true, optionalServices: [0x1826, 0x1818, 0x1816, 0x180d] });
+  assert.deepEqual(requestOptions('heartRate', true), { acceptAllDevices: true, optionalServices: [0x180d] });
+  const names = requestOptions('trainer').filters?.map((filter) => filter.namePrefix);
+  for (const name of ['VANRYSEL-HT-', 'Volt', 'TACX', 'WAHOO KICKR']) assert.ok(names?.includes(name), name);
+});
+
+test('closing the filtered chooser offers every device, and that chooser uses acceptAllDevices', async (t) => {
+  const { RideDeviceManager, requestOptions } = await import('../lib/ride/bluetooth.ts');
+  const received: RequestDeviceOptions[] = [];
+  Object.defineProperty(navigator, 'bluetooth', { configurable: true, value: { requestDevice: async (options: RequestDeviceOptions) => { received.push(options); throw new DOMException('User cancelled the requestDevice() chooser.', 'NotFoundError'); } } });
+  t.after(() => Reflect.deleteProperty(navigator, 'bluetooth'));
+  const manager = new RideDeviceManager();
+  t.after(() => manager.dispose());
+  assert.equal(manager.getSnapshot().trainer.offerAllDevices, false);
+  await manager.connect('trainer');
+  assert.equal(manager.getSnapshot().trainer.offerAllDevices, true);
+  await manager.connect('trainer', { allDevices: true });
+  assert.deepEqual(received, [requestOptions('trainer'), requestOptions('trainer', true)]);
+  assert.equal(manager.getSnapshot().trainer.status, 'disconnected');
+});
+
+test('a picked device without the role service explains what it lacks', async (t) => {
+  const { RideDeviceManager } = await import('../lib/ride/bluetooth.ts');
+  const device = Object.assign(new EventTarget(), {
+    id: 'speaker',
+    name: 'Speaker',
+    gatt: {
+      connect: async () => ({ getPrimaryService: async () => { throw new DOMException('No Services matching UUID found in Device.', 'NotFoundError'); } }),
+      disconnect() {},
+    },
+  });
+  Object.defineProperty(navigator, 'bluetooth', { configurable: true, value: { requestDevice: async () => device } });
+  t.after(() => Reflect.deleteProperty(navigator, 'bluetooth'));
+  const manager = new RideDeviceManager();
+  t.after(() => manager.dispose());
+  await manager.connect('trainer', { allDevices: true });
+  assert.equal(manager.getSnapshot().trainer.status, 'error');
+  assert.equal(manager.getSnapshot().trainer.message, 'This device doesn’t send power, so it can’t be used as a trainer.');
+  assert.equal(manager.getSnapshot().trainer.offerAllDevices, true);
+  await manager.connect('heartRate', { allDevices: true });
+  assert.equal(manager.getSnapshot().heartRate.message, 'This device doesn’t send heart rate.');
+});
+
 test('checkpoints the first second and every minute, and restores only the committed samples after interruption', async (t) => {
   const { createRideCheckpointWriter, readStoredRides } = await import('../lib/ride/recording-store.ts');
   installStorage(t, new Map());

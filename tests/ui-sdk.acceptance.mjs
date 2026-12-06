@@ -72,8 +72,9 @@ for (const width of [390, 1440]) test(`TempoBuilder controls preserve keyboard, 
     await page.addInitScript(() => {
       Object.defineProperty(navigator, 'bluetooth', {
         value: {
-          requestDevice() {
+          requestDevice(options) {
             if (!navigator.userActivation.isActive) throw new Error('Missing user activation');
+            if (!options.acceptAllDevices) throw new DOMException('User cancelled the requestDevice() chooser.', 'NotFoundError');
             throw new DOMException('Pairing denied', 'NotAllowedError');
           },
         },
@@ -87,6 +88,10 @@ for (const width of [390, 1440]) test(`TempoBuilder controls preserve keyboard, 
     await connections.focus();
     await page.keyboard.press('Enter');
     await connectionsDialog.getByRole('button', { name: 'Connect trainer / power' }).click();
+    const showAll = connectionsDialog.getByRole('button', { name: 'Show all devices for trainer / power' });
+    await showAll.waitFor();
+    if (process.env.UI_SCREENSHOT_DIR) await connectionsDialog.screenshot({ path: join(process.env.UI_SCREENSHOT_DIR, `connections-show-all-${width}.png`) });
+    await showAll.click();
     await connectionsDialog.getByText('Pairing denied').waitFor();
     assert.equal(await connectionsDialog.getByRole('button', { name: 'Connect heart rate' }).isVisible(), true);
     assert.equal(await connectionsDialog.getByRole('button', { name: 'Connect cadence' }).isVisible(), true);
