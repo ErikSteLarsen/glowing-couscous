@@ -18,6 +18,7 @@ import type { athleteService } from '@/lib/athlete-service';
 import { formatDistance } from '@/lib/format-distance';
 import { formatDurationExact } from '@/lib/format-duration';
 import { formatSessionWhen } from '@/lib/session-display';
+import { perceivedEffort } from '@/lib/perceived-effort';
 import { formatTss } from '@/lib/session-load';
 import { getSportLabel } from '@/lib/sport';
 import { fromDayKey } from '@/lib/training-load';
@@ -29,8 +30,11 @@ type PreviewState =
   | { kind: 'loading' | 'unavailable' | 'error' }
   | { kind: 'ready'; workout: WorkoutPreview };
 
+/** Home's week opens the same preview, so it needs only what the header shows. */
+type PreviewSession = Pick<CalendarSession, 'id' | 'title' | 'sport' | 'timeLabel' | 'compliance'>;
+
 export function CalendarWorkoutPreview({ session, day, href, trigger, onClose }: {
-  session: CalendarSession;
+  session: PreviewSession;
   day: string;
   href: string;
   trigger: HTMLButtonElement;
@@ -144,15 +148,17 @@ export function CalendarWorkoutPreview({ session, day, href, trigger, onClose }:
   );
 }
 
-function PreviewMetrics({ durationLabel, loadLabel, durationSec, tss, distanceMeters }: {
+function PreviewMetrics({ durationLabel, loadLabel, durationSec, tss, distanceMeters, rpe }: {
   durationLabel: string;
   loadLabel: string;
   durationSec: number;
   tss: number | null;
   distanceMeters?: number | null;
+  rpe?: number | null;
 }) {
   const metrics = [
     { label: durationLabel, value: formatDurationExact(durationSec) },
+    ...(perceivedEffort(rpe) ? [{ label: 'How hard it felt', value: `RPE ${rpe}` }] : []),
     { label: loadLabel, value: formatTss(tss) },
     ...(distanceMeters == null ? [] : [{ label: 'Distance', value: formatDistance(distanceMeters) }]),
   ];

@@ -378,11 +378,12 @@ test('Home has no quick-access Events button; Events lives in the drawer', async
 
 test('Home adds workouts on a chosen day through the Calendar dialog and comes back on Cancel', async () => {
   const homeSource = await read('app/(app)/athlete/page.tsx');
+  const weekSource = await read('components/HomeWeekDays.tsx');
   const calendarPageSource = await read('app/(app)/athlete/calendar/page.tsx');
   assert.match(homeSource, /getCalendarHref\('week', day, \{ place: 'workout', back: '\/athlete' \}\)/);
   // Every day from today on has its own Add; Plan a workout picks tomorrow once today is done.
   assert.match(homeSource, /day\.isoDate >= dashboard\.todayKey \?/);
-  assert.match(homeSource, /aria-label=\{`Add a workout on \$\{weekday\} \$\{day\.dateLabel\}`\}/);
+  assert.match(weekSource, /aria-label=\{`Add a workout on \$\{day\.weekday\} \$\{day\.dateLabel\}`\}/);
   assert.match(homeSource, /doneToday\.length > 0 \? addDayKeys\(dashboard\.todayKey, 1\) : dashboard\.todayKey/);
   assert.match(calendarPageSource, /returnHref: parseCalendarReturn\(back\)/);
   for (const dialog of ['AddWorkoutDialog', 'AddPlanDialog']) {

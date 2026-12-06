@@ -2,10 +2,9 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { format, getISOWeek } from 'date-fns';
-import { ArrowRight, CalendarPlus, Play, Plus } from 'lucide-react';
+import { ArrowRight, CalendarPlus, Play } from 'lucide-react';
 import { PerformanceChart } from '@/components/charts/PerformanceChart';
 import { WeeklyVolumeChart, type VolumeWeek } from '@/components/charts/WeeklyVolumeChart';
-import { ComplianceMark } from '@/components/tempobuilder/ComplianceMark';
 import { SessionBlockBar } from '@/components/tempobuilder/SessionBlockBar';
 import { MetricPair } from '@/components/tempobuilder/MetricPair';
 import { SessionRow } from '@/components/tempobuilder/SessionRow';
@@ -102,6 +101,14 @@ export default async function AthletePage() {
   const planDay = doneToday.length > 0 ? addDayKeys(dashboard.todayKey, 1) : dashboard.todayKey;
   const upcoming = dashboard.nextDays.flatMap((day) => day.sessions.map((session) => ({ day, session }))).slice(0, 3);
   const thisWeek = load.weeks.find((week) => week.weekStart === dashboard.weekDays[0]?.isoDate);
+  // Done time counts planned work only; unplanned time is named on its own.
+  const weekSummary: Array<{ key: 'done' | 'extra' | 'missed'; text: string }> = [];
+  if (thisWeek && thisWeek.planned.durationSec > 0) {
+    const doneSec = thisWeek.completed.durationSec - thisWeek.extra.durationSec;
+    weekSummary.push({ key: 'done', text: `${formatDuration(doneSec)} of ${formatDuration(thisWeek.planned.durationSec)} done` });
+  }
+  if (thisWeek && thisWeek.extra.sessions > 0) weekSummary.push({ key: 'extra', text: `${formatDuration(thisWeek.extra.durationSec)} unplanned` });
+  if (thisWeek && thisWeek.missed > 0) weekSummary.push({ key: 'missed', text: `${thisWeek.missed} missed` });
   const fitnessChange = load.current.fitness28DaysAgo === null ? null : load.current.fitness - load.current.fitness28DaysAgo;
   const unknownLoadSessions = load.sessions.filter((session) => session.actualDurationSec !== null && session.actualTss === null).length;
   const formTone = load.current.formZone === 'overreaching' ? 'watch' : load.current.formZone === 'fresh' ? 'good' : 'neutral';
@@ -250,11 +257,11 @@ export default async function AthletePage() {
         <div className="flex flex-wrap items-end justify-between gap-2">
           <div>
             <h2 id="week-heading" className={sectionHeadingClassName}>This week</h2>
-            {thisWeek ? (
-              <p className="data mt-0.5 text-[13px] text-[var(--text-muted)]">
-                {formatDuration(thisWeek.completed.durationSec - thisWeek.extra.durationSec)} of {formatDuration(thisWeek.planned.durationSec)} planned&nbsp;– {thisWeek.completed.unknownLoadSessions ? `no TSS for ${thisWeek.completed.unknownLoadSessions} activities` : `${thisWeek.completed.tss - thisWeek.extra.tss} of ${thisWeek.planned.tss}\u00A0TSS`}
-                {thisWeek.extra.sessions > 0 ? `\u00A0– plus ${formatDuration(thisWeek.extra.durationSec)} unplanned` : ''}
-                {thisWeek.missed > 0 ? `\u00A0– ${thisWeek.missed} missed` : ''}
+            {weekSummary.length > 0 ? (
+              <p className="data mt-0.5 flex flex-wrap gap-x-4 text-[13px] text-[var(--text-muted)]">
+                {weekSummary.map((part) => (
+                  <span key={part.key} className={part.key === 'missed' ? 'font-medium text-[var(--status-missed)]' : undefined}>{part.text}</span>
+                ))}
               </p>
             ) : null}
           </div>
@@ -263,82 +270,26 @@ export default async function AthletePage() {
             <ArrowRight aria-hidden="true" size={14} strokeWidth={1.8} />
           </Link>
         </div>
-        {thisWeek && thisWeek.planned.durationSec > 0 ? (
-          <div
-            className="h-1.5 overflow-hidden rounded-full bg-[var(--raised)]"
-            role="progressbar"
-            aria-label="Planned time done this week"
-            aria-valuemin={0}
-            aria-valuemax={100}
-            aria-valuenow={Math.min(100, thisWeek.completionPct ?? 0)}
-          >
-            <div className="h-full rounded-full bg-[var(--brand)]" style={{ width: `${Math.min(100, thisWeek.completionPct ?? 0)}%` }} />
-          </div>
-        ) : null}
         <HomeWeekDays
           key={dashboard.todayKey}
           days={dashboard.weekDays.map((day) => {
             const weekday = format(fromDayKey(day.isoDate), 'EEEE');
-            const dayDurationSec = day.sessions.reduce((total, session) => total + session.durationSec, 0);
             return {
               isoDate: day.isoDate,
               label: day.label,
               dateLabel: day.dateLabel,
-              longLabel: `${weekday} ${day.dateLabel}`,
+              weekday,
               isToday: day.isToday,
-              marks: day.sessions.map((session) => session.compliance ?? 'planned'),
-              panel: (
-                <section
-                  aria-labelledby={`home-day-${day.isoDate}`}
-                  className={`ink-day-channel flex h-full min-w-0 flex-col rounded-xl border p-2 ${day.isToday ? 'ink-day-channel--today' : 'bg-[var(--surface)]'}`}
-                >
-                  <div className="flex items-baseline justify-between gap-2 px-0.5">
-                    <h3 id={`home-day-${day.isoDate}`} className="text-xs text-[var(--text-muted)]">
-                      <span className="max-md:hidden">{day.label} </span>
-                      <span className="md:hidden">{weekday} </span>
-                      <span className="data text-sm font-medium text-[var(--text)]">{day.dateLabel}</span>
-                    </h3>
-                    {day.isToday ? <span className="text-[11px] font-medium text-[var(--brand)]">Today</span> : null}
-                    {!day.isToday && day.sessions.length > 0 ? (
-                      <span className="flex gap-1 max-md:hidden">
-                        {day.sessions.map((session) => (session.compliance ? <ComplianceMark key={session.id} state={session.compliance} /> : null))}
-                      </span>
-                    ) : null}
-                    {!day.isToday && day.sessions.length > 0 ? (
-                      <span className="data text-xs text-[var(--text-muted)] md:hidden">
-                        {day.sessions.length} {day.sessions.length === 1 ? 'workout' : 'workouts'}&nbsp;– {formatDuration(dayDurationSec)}
-                      </span>
-                    ) : null}
-                  </div>
-                  <div className="mt-1.5 flex flex-1 flex-col gap-1.5">
-                    {day.sessions.length > 0 ? (
-                      // Phones show one full-width day, so its rows carry the workout's stats.
-                      day.sessions.map((session) => (
-                        <div key={session.id}>
-                          <div className="md:hidden [&>a]:min-h-11">
-                            <SessionRow session={session} href={`/athlete/session/${session.id}?from=home`} variant="day" />
-                          </div>
-                          <div className="max-md:hidden">
-                            <SessionRow session={session} href={`/athlete/session/${session.id}?from=home`} variant="month" />
-                          </div>
-                        </div>
-                      ))
-                    ) : (
-                      <p className="px-0.5 py-0.5 text-xs text-[var(--text-muted)]">Rest</p>
-                    )}
-                    {day.isoDate >= dashboard.todayKey ? (
-                      <Link
-                        href={addWorkoutHref(day.isoDate)}
-                        aria-label={`Add a workout on ${weekday} ${day.dateLabel}`}
-                        className={`${ghostButtonClassName('compact')} mt-auto w-full justify-start max-md:min-h-11`}
-                      >
-                        <Plus aria-hidden="true" size={14} strokeWidth={1.8} />
-                        Add
-                      </Link>
-                    ) : null}
-                  </div>
-                </section>
-              ),
+              // Every day from today on has its own Add.
+              addHref: day.isoDate >= dashboard.todayKey ? addWorkoutHref(day.isoDate) : null,
+              workouts: day.sessions.map((session) => ({
+                id: session.id,
+                title: session.title,
+                sport: session.sport,
+                timeLabel: session.timeLabel,
+                compliance: session.compliance ?? 'planned',
+                rpe: session.activityRpe,
+              })),
             };
           })}
         />

@@ -730,6 +730,7 @@ export function createAthleteService({ db = prisma, now = () => new Date() }: At
               durationSec: true,
               tss: true,
               distanceMeters: true,
+              rpe: true,
               metricsSource: true,
               zoneDistributionJson: true,
               importedSessionStatus: true,
@@ -753,6 +754,7 @@ export function createAthleteService({ db = prisma, now = () => new Date() }: At
           durationSec: session.activity.durationSec,
           tss: recordedTss(session.activity),
           distanceMeters: session.activity.distanceMeters,
+          rpe: session.activity.rpe,
         } : null,
       };
     },

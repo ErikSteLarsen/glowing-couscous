@@ -873,12 +873,19 @@ The long description lives on the session page. Training trends, Weekly volume
 and Last activity are tiles with one value line and a word-sized sparkline;
 each opens its full chart and explanation in `HomeSummaryDialog`. Settings
 switches hide their tiles and the row reflows. Missed sessions appear only in
-the week strip summary and on Calendar. Phones stack in the same order.
-On phones the week strip is seven day chips (one dot per workout, colored by
-compliance, hollow when planned) above the selected day's workouts, each with
-one stats line (time, sport, duration, TSS); today is
-selected on load. Wider screens show every day as a top-aligned column that is
-only as tall as its own workouts.
+the week strip and on Calendar. Phones stack in the same order.
+
+This week shows only what reads at a glance. The header says time done of time
+planned, then unplanned time and the missed count when there are any; no TSS.
+Each workout is a card with its title and one word: how hard it felt once done
+(Easy, Moderate, Hard or Very hard from the athlete's RPE, with a four-step
+meter), Done when no RPE was recorded, or Planned (dashed), Missed (missed tint)
+or Skipped. A card opens the shared workout preview, which carries duration,
+load, RPE and structure. From `md` the days sit in one tile divided by hairline
+rules (four columns, seven from `xl`); today has a trace tint and top rule, and
+empty days stay blank. On phones seven day chips (one dot per workout: filled
+when done, hollow when planned, missed color when missed) sit above the
+selected day; today is selected on load. Every day from today on has Add.
 
 The page header carries Home's one primary action, Start workout, which opens
 Workouts to pick something to do (full width under the greeting on phones).

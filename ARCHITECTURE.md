@@ -318,7 +318,7 @@ moves to `/api/athlete/planner/sessions/[sessionId]/schedule`.
 and completion. It preserves local time and workout content and updates the
 Monday-based plan. Calendar content and summaries refresh from server data.
 
-Calendar opens the workout preview in place. The preview loads one dated
+Calendar and Home's This week open the workout preview in place. The preview loads one dated
 workout on demand through `/api/athlete/sessions/[sessionId]/preview`.
 `athleteService.loadCalendarWorkoutPreview` scopes the read to the athlete
 and shares block target and profile calculations with the full workout page.

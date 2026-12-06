@@ -644,14 +644,10 @@ button.tile:where(:not(:disabled, [aria-disabled="true"], [data-disabled])):hove
   background: var(--surface);
 }
 
-.ink-day-channel {
-  position: relative;
-  border-color: var(--border);
-}
-
-.ink-day-channel--today {
-  border-color: var(--field-selected-border) !important;
-  background: var(--brand-tint);
+/* Today's column on Home's week: the trace tint over the tile surface, with a trace rule on top. */
+.home-week-day--today {
+  background: linear-gradient(var(--brand-tint), var(--brand-tint)), var(--surface);
+  box-shadow: inset 0 2px 0 var(--brand);
 }
 
 
@@ -718,19 +714,6 @@ button.tile:where(:not(:disabled, [aria-disabled="true"], [data-disabled])):hove
   border-radius: 50%;
   content: '';
   opacity: 0.48;
-}
-
-@media (min-width: 1536px) {
-  .ink-week-track > :not(:last-child) > .ink-day-channel::after {
-    position: absolute;
-    top: 17px;
-    right: -13px;
-    width: 12px;
-    height: 1px;
-    background: var(--color-liquid);
-    content: '';
-    opacity: 0.42;
-  }
 }
 
 /* Workspace geometry: change these tokens to adjust every production page. */

@@ -105,11 +105,18 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
 ### Home (`HOME-001`)
 
 - Compact overview: header Start workout link to Workouts, Today with a
-  Start workout chooser and Details, This week (phone day chips; equal-height
-  day cards from `md` with Add pinned to the bottom), Coming up and summary
+  Start workout chooser and Details, This week, Coming up and summary
   tiles. Unsaved rides are surfaced here through `UnsavedRidesNotice`.
-  Last checked as Mara at 1440, 1024 and 390 px (2026-12-01); `pnpm test`,
-  lint and build passed.
+- This week (2026-12-06): one ruled tile from `md`, phone day chips below. Each
+  workout card shows its title and one word: Easy, Moderate, Hard or Very hard
+  from the saved RPE (`lib/perceived-effort.ts`), or Done, Planned, Missed or
+  Skipped. Cards open the Calendar workout preview, which now also shows RPE.
+  The header is time done of planned, unplanned time and missed count; the
+  progress bar and TSS are gone. Chromium checked a local throwaway account
+  with every card state at 1440 px (light and dark), 1024 and 390 px,
+  including the preview panel and phone sheet. `pnpm typecheck`, lint, the
+  dead-code check and `next build --webpack` passed; `pnpm test` passed 626
+  tests with the DB-only tests skipped.
 
 ### Calendar and planning (`PLAN-001`, `CALENDAR-001`)
 
