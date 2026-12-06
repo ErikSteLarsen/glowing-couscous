@@ -69,6 +69,10 @@ for (const width of [390, 1440]) test(`TempoBuilder controls preserve keyboard, 
     await connectTrainer.focus();
     await page.keyboard.press('Enter');
     const showAll = setup.getByRole('button', { name: 'Show all devices for trainer / power' });
+    if (process.env.UI_SCREENSHOT_DIR) {
+      await showAll.waitFor();
+      await setup.screenshot({ path: join(process.env.UI_SCREENSHOT_DIR, `connections-show-all-${width}.png`) });
+    }
     await showAll.click();
     await setup.getByText('Pairing denied').waitFor();
     assert.equal(await setup.getByRole('button', { name: 'Connect heart rate' }).isVisible(), true);
