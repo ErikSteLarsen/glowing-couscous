@@ -35,12 +35,21 @@ const liveSteps: ExecutionStep[] = [
 if (root) createRoot(root).render(params.has('ride') ? (
   <RideClient
     userId={1}
-    sessionId={1}
-    sessionTitle="Indoor ride"
-    plan={{ steps: [], totalSec: 0, ftpWatts: null }}
-    plannedTss={0}
-    steps={[]}
+    workout={params.has('free') ? null : {
+      sessionId: 1,
+      title: 'Indoor ride',
+      plan: {
+        steps: [{ id: 'work:1', kind: 'work', zone: 2, startSec: 0, durationSec: 60, lowWatts: 155, highWatts: 155, startWatts: 155, endWatts: 155 }],
+        totalSec: 60,
+        ftpWatts: null,
+      },
+      steps: [{ id: 'work:1', label: 'Endurance', durationSec: 60, targetLabel: '155 W', prescribedTarget: '155 W', note: '' }],
+      plannedTss: 0,
+      notPlanned: false,
+      plannedDay: null,
+    }}
+    ftpWatts={null}
     back={resolveBackTarget({ route: 'session-ride', sessionId: 1 })}
-    sessionHref="/athlete/session/1" notPlanned={false} plannedDay={null} heartRateMaxBpm={null}
+    linkOrigin={{ from: null, calendar: null }} heartRateMaxBpm={null}
   />
 ) : params.has('live') ? <LiveSessionClient sessionId={2} blocks={liveSteps} isDone={false} title="Live ride" back={resolveBackTarget({ route: 'session-live', sessionId: 2 })} workoutHref="/athlete/session/2" /> : <Fixture />);

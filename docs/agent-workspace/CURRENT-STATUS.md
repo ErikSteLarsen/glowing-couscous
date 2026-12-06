@@ -301,10 +301,33 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
   model (hidden 75 kg rider plus 9 kg bike), trainer speed only without power,
   and the saved activity, TCX and Strava carry the same totals. Replay tests
   cover steady power, ERG low speed, dropouts and both routes.
-- Bluetooth notice: the Start workout chooser and Connections dialog explain
+- Free ride and workout switching (candidate, 2026-12-06): one recording is a
+  list of contiguous segments (workout or free). `/athlete/ride/free` starts
+  with ERG at a set power or no ERG; Start workout picks a planned-today or
+  saved bike workout mid-ride, and Switch replaces the workout in progress; End
+  workout (or the last block ending) keeps riding free. The whole ride saves as one activity on the workout ridden
+  longest, or standalone as "Free ride". Checkpoints are recording v2; v1
+  checkpoints upgrade on load, and free rides use `tempo-ride-v2-<userId>-free`.
+  `tests/ride-segments.test.ts` covers the transitions. Chromium against the
+  disposable database rode free → workout → free → save and workout → End
+  workout → back → reload/resume → save, and Switch (cancel keeps the workout).
+  `pnpm test` passed 645 and skipped 48; typecheck, lint, the dead-code check
+  and `pnpm build` passed. No trainer: ERG commands unverified.
+- Bluetooth notice: the Start workout chooser, ride setup and Devices dialog explain
   why Bluetooth can't work per browser/OS. Electron 45 on Linux scanned nearby
   BLE devices; no trainer was in range. Chrome on Linux lists a Tacx Flux in
   the trainer chooser now that name-prefix filters sit next to service filters.
+- Ride device setup (candidate, 2026-12-06): workout rides and Free ride show
+  pairing and **Start without devices** in the setup screen. The active ride
+  shows connected roles in the header and opens **Devices** for full names and
+  pairing controls. Course power and heart-rate values are 4px larger.
+  Authenticated Chromium against disposable PostgreSQL checked both entry
+  points, the unsupported-browser skip path, and simulated devices at 320,
+  390 and 1440px. `pnpm test:ui` passed both viewports, including chooser
+  fallback success and failure, keyboard focus, skipping, resume and save.
+  `pnpm test` passed 648 and skipped 48 DB-only cases. Typecheck, lint, the
+  dead-code check and `pnpm build` passed. Physical pairing remains unverified
+  for this change.
 - Entertainment (key V) offers the animated course and YouTube. Riders at
   desktop widths bring a video via the Send to TempoBuilder bookmark, drag and
   drop, paste, or `tempo-ride://video`. Playback requires a per-account terms
@@ -315,8 +338,6 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
   design feedback on the [Focus redesign](tasks/2026-11-23-ride-screen-redesign.md);
   a real `YOUTUBE_API_KEY` (waits for terms, privacy and branding), real drag,
   the bookmark in a real bookmarks bar, iOS Safari and YouTube logo attribution.
-  `pnpm test:ui` failed at the Ride fixture's "Advanced options" step when last
-  run, so its Live acceptance steps are unverified.
 
 ### Desktop app (`DESKTOP-001`)
 

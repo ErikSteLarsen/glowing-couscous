@@ -8,38 +8,53 @@ import { BackLink, buttonFocusClassName, primaryButtonClassName, secondaryButton
 import type { BackTarget } from '@/lib/app-navigation';
 import { UnsavedRidesNotice } from '@/components/UnsavedRidesNotice';
 import { MAX_ACTIVITY_IMPORT_DURATION_SEC } from '@/lib/activity-import-limits';
-import type { ExecutionStep } from '@/lib/athlete-execution';
 import { formatDistance } from '@/lib/format-distance';
 import { toDayKey } from '@/lib/training-load';
 import { intensityColor } from '@/lib/intensity-color';
 import { RideDeviceManager } from '@/lib/ride/bluetooth';
 import { currentBluetoothBlocker, currentBluetoothCaution, type BluetoothBlocker } from '@/lib/ride/bluetooth-support';
 import { ergTargetChanged, planHasPowerTargets, targetWattsAt, type RidePlan, type RidePlanStep } from '@/lib/ride/ride-plan';
-import { complianceTone, planPositionSec, powerBuckets, shortDuration, stepIntensityZone } from '@/lib/ride/ride-chart';
+import { complianceTone, planPositionSec, powerBuckets, rideTimelineBuckets, rideTimelinePlan, shortDuration, stepIntensityZone } from '@/lib/ride/ride-chart';
 import {
   advanceStep,
   previousStep,
+  createFreeRideRecording,
   createRecording,
   currentLapStats,
+  currentSegment,
   emptyReading,
+  endWorkoutSegment,
   finishRecording,
+  FREE_RIDE_TITLE,
+  FREE_WATTS_STEP,
+  freeRidePlan,
   pauseRecording,
-  planSignature,
   recordReading,
   restoreRecording,
   resumeRecording,
   setBias,
   setCourse,
+  rideSaveTarget,
+  segmentOfLap,
   setErg,
+  setFreeWatts,
   startRecording,
+  startWorkoutSegment,
   summarizeLaps,
   summarizeRecording,
   tick,
   toImportPayload,
+  planSignature,
   type RideReading,
   type RideRecording,
 } from '@/lib/ride/recorder';
 import { clearRideCheckpoint, downloadRideBackup, listStoredRides, saveRideCheckpoint } from '@/lib/ride/recording-store';
+import type { RideWorkout } from '@/lib/ride/ride-workout-service';
+import type { ExecutionStep } from '@/lib/athlete-execution';
+import { parseBackOrigin, withBackOrigin } from '@/lib/app-navigation';
+import { RideSegmentStrip } from '@/components/ride/RideSegmentStrip';
+import { RideWorkoutPicker, type PickedWorkout } from '@/components/ride/RideWorkoutPicker';
+import { fetchRideWorkout } from '@/lib/ride/ride-workout-client';
 import { WorkoutProfileChart } from './WorkoutProfileChart';
 import { StravaPostAction } from '@/components/StravaPostAction';
 import { EntertainmentStage, type YouTubeInbox } from '@/components/ride/entertainment/EntertainmentStage';
@@ -122,7 +137,7 @@ function subscribePhone(onChange: () => void) {
 type SaveState =
   | { kind: 'idle' }
   | { kind: 'saving'; attempt: number }
-  | { kind: 'saved'; note: string | null; activityId: number | null }
+  | { kind: 'saved'; sessionId: number; note: string | null; activityId: number | null }
   | { kind: 'failed'; error: string };
 
 function formatClock(totalSeconds: number): string {
@@ -226,21 +241,60 @@ function switchLabel({ to, video }: PendingSwitch): string {
   return to === 'course' ? 'Switch to the course' : 'Back to data only';
 }
 
-export function RideClient({ userId, sessionId, sessionTitle, plan, plannedTss, steps, back, sessionHref, notPlanned, plannedDay, heartRateMaxBpm }: {
+const FREE_RIDE_KEY = 'tempo.ride.free';
+
+/** The free-ride trainer setting chosen last time, remembered per browser. */
+function readFreeSetting(): { erg: boolean; watts: number | null } {
+  try {
+    const value = JSON.parse(window.localStorage.getItem(FREE_RIDE_KEY) ?? 'null') as { erg?: unknown; watts?: unknown } | null;
+    return { erg: value?.erg === true, watts: typeof value?.watts === 'number' ? value.watts : null };
+  } catch {
+    return { erg: false, watts: null };
+  }
+}
+
+function rememberFreeSetting(recording: RideRecording) {
+  try { window.localStorage.setItem(FREE_RIDE_KEY, JSON.stringify({ erg: recording.ergEnabled, watts: recording.freeWatts })); } catch { /* preference only */ }
+}
+
+/**
+ * The ride screen. One recording spans the whole ride: it opens in `workout`, or in free ride when that is null, and
+ * the rider can end a workout and keep riding free, or start a workout in the middle of a free ride. Saving files every
+ * segment as one activity on the workout ridden longest.
+ */
+export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, linkOrigin, heartRateMaxBpm }: {
   userId: number;
-  sessionId: number;
-  sessionTitle: string;
-  plan: RidePlan;
-  plannedTss: number;
-  steps: ExecutionStep[];
+  /** The workout the ride opens in; null opens a free ride. */
+  workout: RideWorkout | null;
+  ftpWatts: number | null;
   back: BackTarget;
-  sessionHref: string;
-  /** Started without planning it: in the Calendar only once this ride is saved. */
-  notPlanned: boolean;
-  /** The planned workout's day (yyyy-MM-dd); saving on another day moves it to the day ridden. */
-  plannedDay: string | null;
+  /** Where links to the saved workout return to. */
+  linkOrigin: { from: string | null; calendar: string | null };
   heartRateMaxBpm: number | null;
 }) {
+  const initialSessionId = initialWorkout?.sessionId ?? null;
+  const freePlan = useMemo(() => freeRidePlan(ftpWatts), [ftpWatts]);
+  // Workouts this ride can follow, by session; a workout started mid-ride is added before its segment begins.
+  const [workouts, setWorkouts] = useState<ReadonlyMap<number, RideWorkout>>(() => new Map(initialWorkout ? [[initialWorkout.sessionId, initialWorkout]] : []));
+  const workoutsRef = useRef(workouts);
+  const addWorkout = useCallback((next: RideWorkout) => {
+    const map = new Map(workoutsRef.current);
+    map.set(next.sessionId, next);
+    workoutsRef.current = map;
+    setWorkouts(map);
+  }, []);
+  /** The plan the recorder follows: the open workout's, or in free ride the workout just before it (so B can go back into it). */
+  const planFor = useCallback((current: RideRecording): RidePlan => {
+    const segment = currentSegment(current);
+    const followed = segment.kind === 'workout' ? segment : current.segments.at(-2);
+    return (followed?.kind === 'workout' ? workoutsRef.current.get(followed.sessionId)?.plan : undefined) ?? freePlan;
+  }, [freePlan]);
+  const sessionHrefFor = useCallback((id: number) => withBackOrigin(`/athlete/session/${id}`, parseBackOrigin('session', linkOrigin.from ?? undefined), linkOrigin.calendar), [linkOrigin]);
+  const newRecording = useCallback(() => {
+    if (initialWorkout) return createRecording(initialWorkout.sessionId, initialWorkout.title, initialWorkout.plan);
+    const remembered = readFreeSetting();
+    return createFreeRideRecording(ftpWatts, { ergEnabled: remembered.erg, ...(remembered.watts !== null ? { freeWatts: remembered.watts } : {}) });
+  }, [initialWorkout, ftpWatts]);
   const [manager] = useState(() => new RideDeviceManager());
   const devices = useSyncExternalStore(manager.subscribe, manager.getSnapshot, manager.getSnapshot);
   const browserBlocker = useSyncExternalStore(subscribeNever, currentBluetoothBlocker, () => null);
@@ -248,7 +302,8 @@ export function RideClient({ userId, sessionId, sessionTitle, plan, plannedTss, 
   const bluetoothCaution = useSyncExternalStore(subscribeNever, currentBluetoothCaution, () => null);
   const fullscreen = useSyncExternalStore(subscribeFullscreen, () => Boolean(document.fullscreenElement), () => false);
   const fullscreenSupported = useSyncExternalStore(subscribeNever, () => Boolean(document.fullscreenEnabled), () => false);
-  const [recording, setRecording] = useState<RideRecording>(() => createRecording(sessionId, sessionTitle, plan));
+  // A free ride reads its remembered trainer setting here; the setup screen shows it only after hydration.
+  const [recording, setRecording] = useState<RideRecording>(newRecording);
   const [recovered, setRecovered] = useState<{ recording: RideRecording; savedAtMs: number; compatible: boolean } | null>(null);
   const [live, setLive] = useState<RideReading>(emptyReading);
   const [saveState, setSaveState] = useState<SaveState>({ kind: 'idle' });
@@ -364,15 +419,23 @@ export function RideClient({ userId, sessionId, sessionTitle, plan, plannedTss, 
     }
   }, [userId]);
 
-  // Look for an unfinished ride for this session in this browser or the desktop store.
+  // Look for an unfinished ride opened here (this workout, or a free ride) in this browser or the desktop store. A ride
+  // can be resumed when the workout it is in still has the same blocks; that workout is loaded if it isn't this page's.
   useEffect(() => {
     let active = true;
-    void listStoredRides(userId, sessionId).then(([match]) => {
+    void listStoredRides(userId, initialSessionId).then(async ([match]) => {
       if (!active || !match || recordingRef.current.status !== 'ready') return;
-      setRecovered({ recording: match.recording, savedAtMs: match.savedAtMs, compatible: match.recording.planSignature === planSignature(plan) });
+      const segment = currentSegment(match.recording);
+      let compatible = true;
+      if (segment.kind === 'workout') {
+        const known = workoutsRef.current.get(segment.sessionId) ?? await fetchRideWorkout(segment.sessionId).then((result) => result.ok ? result.workout : null);
+        if (known && !workoutsRef.current.has(known.sessionId)) addWorkout(known);
+        compatible = known != null && planSignature(known.plan) === segment.planSignature;
+      }
+      if (active) setRecovered({ recording: match.recording, savedAtMs: match.savedAtMs, compatible });
     });
     return () => { active = false; };
-  }, [userId, plan, sessionId]);
+  }, [userId, initialSessionId, addWorkout]);
 
   useEffect(() => {
     manager.activate();
@@ -419,7 +482,7 @@ export function RideClient({ userId, sessionId, sessionTitle, plan, plannedTss, 
     const unsubscribe = manager.subscribeReadings((now) => {
       const current = recordingRef.current;
       if (current.status !== 'running') return;
-      const next = recordReading(current, plan, now, manager.getReading(now));
+      const next = recordReading(current, planFor(current), now, manager.getReading(now));
       if (next.timerSec !== current.timerSec || next.elapsedSec !== current.elapsedSec) {
         commit(next, next.status === 'finished' || now - lastCheckpointRef.current >= CHECKPOINT_INTERVAL_MS);
       } else {
@@ -432,7 +495,7 @@ export function RideClient({ userId, sessionId, sessionTitle, plan, plannedTss, 
       const now = Date.now();
       const reading = manager.getReading(now);
       if (!persist) setLive(reading);
-      const next = tick(current, plan, now, reading);
+      const next = tick(current, planFor(current), now, reading);
       if (next !== current || persist) commit(next, persist || next.status === 'finished' || now - lastCheckpointRef.current >= CHECKPOINT_INTERVAL_MS);
     };
     const interval = window.setInterval(syncClock, SAMPLE_INTERVAL_MS);
@@ -448,11 +511,11 @@ export function RideClient({ userId, sessionId, sessionTitle, plan, plannedTss, 
       const current = recordingRef.current;
       if (current.status === 'running' || current.status === 'paused') {
         const now = Date.now();
-        const next = tick(current, plan, now, manager.getReading(now));
+        const next = tick(current, planFor(current), now, manager.getReading(now));
         if (next.timerSec > 0) saveRideCheckpoint(userId, next);
       }
     };
-  }, [userId, active, commit, manager, plan]);
+  }, [userId, active, commit, manager, planFor]);
 
   // Keep the screen awake while riding; the lock is dropped when the tab hides, so re-acquire.
   useEffect(() => {
@@ -477,11 +540,23 @@ export function RideClient({ userId, sessionId, sessionTitle, plan, plannedTss, 
     };
   }, [status]);
 
-  // Push ERG targets on step changes, ramps (5 W steps), bias and ERG toggles.
+  // What the screen shows: the open workout and its plan, or free ride over the whole ride's timeline.
+  const segment = currentSegment(recording);
+  const freeRiding = segment.kind === 'free';
+  const activeWorkout = segment.kind === 'workout' ? workouts.get(segment.sessionId) : undefined;
+  const plan = activeWorkout?.plan ?? freePlan;
+  const steps = activeWorkout?.steps ?? [];
+  const sessionTitle = segment.kind === 'workout' ? segment.title : FREE_RIDE_TITLE;
+  const saveTarget = rideSaveTarget(recording);
+  const saveWorkout = saveTarget ? workouts.get(saveTarget.sessionId) : undefined;
+  const notPlanned = saveWorkout?.notPlanned ?? false;
+  const plannedDay = saveWorkout?.plannedDay ?? null;
+
+  // Push ERG targets on step and segment changes, ramps (5 W steps), bias, free-ride watts and ERG toggles.
   const { biasPct, ergEnabled } = recording;
-  const currentStep = plan.steps[recording.stepIndex];
-  const { stepIndex: commandStepIndex } = recording;
-  const targetWatts = targetWattsAt(currentStep, recording.stepElapsedSec, recording.biasPct);
+  const currentStep = freeRiding ? undefined : plan.steps[recording.stepIndex];
+  const commandStepIndex = recording.segments.length * 10_000 + recording.stepIndex;
+  const targetWatts = freeRiding ? (ergEnabled ? recording.freeWatts : null) : targetWattsAt(currentStep, recording.stepElapsedSec, recording.biasPct);
   useEffect(() => {
     if (status === 'ready') {
       lastCommandRef.current = null;
@@ -498,34 +573,69 @@ export function RideClient({ userId, sessionId, sessionTitle, plan, plannedTss, 
 
   const start = useCallback(() => {
     lastCheckpointRef.current = Date.now();
-    commit(startRecording(setCourse(recordingRef.current, courseChoice), plan, Date.now()), true);
-  }, [commit, plan, courseChoice]);
+    const current = recordingRef.current;
+    if (current.sessionId === null) rememberFreeSetting(current);
+    commit(startRecording(setCourse(current, courseChoice), planFor(current), Date.now()), true);
+  }, [commit, planFor, courseChoice]);
 
   const togglePause = useCallback(() => {
     const current = recordingRef.current;
     const now = Date.now();
-    if (current.status === 'running') commit(pauseRecording(current, plan, now, manager.getReading(now)), true);
-    else if (current.status === 'paused') commit(resumeRecording(current, plan, now), true);
-  }, [commit, manager, plan]);
+    if (current.status === 'running') commit(pauseRecording(current, planFor(current), now, manager.getReading(now)), true);
+    else if (current.status === 'paused') commit(resumeRecording(current, planFor(current), now), true);
+  }, [commit, manager, planFor]);
 
   const skip = useCallback(() => {
     const now = Date.now();
-    commit(advanceStep(recordingRef.current, plan, now, manager.getReading(now)), true);
-  }, [commit, manager, plan]);
+    commit(advanceStep(recordingRef.current, planFor(recordingRef.current), now, manager.getReading(now)), true);
+  }, [commit, manager, planFor]);
   const goBack = useCallback(() => {
     const now = Date.now();
-    commit(previousStep(recordingRef.current, plan, now, manager.getReading(now)), true);
-  }, [commit, manager, plan]);
+    commit(previousStep(recordingRef.current, planFor(recordingRef.current), now, manager.getReading(now)), true);
+  }, [commit, manager, planFor]);
+  /** + and − change the workout's intensity by 1%, or the free-ride ERG target by 5 W. */
   const bias = useCallback((delta: number) => {
     const now = Date.now();
-    const current = tick(recordingRef.current, plan, now, manager.getReading(now));
-    commit(setBias(current, current.biasPct + delta), true);
-  }, [commit, manager, plan]);
+    const current = tick(recordingRef.current, planFor(recordingRef.current), now, manager.getReading(now));
+    const free = currentSegment(current).kind === 'free';
+    const next = free ? setFreeWatts(current, current.freeWatts + delta * FREE_WATTS_STEP) : setBias(current, current.biasPct + delta);
+    if (free) rememberFreeSetting(next);
+    commit(next, current.status !== 'ready');
+  }, [commit, manager, planFor]);
   const toggleErg = useCallback(() => {
     const now = Date.now();
-    const current = tick(recordingRef.current, plan, now, manager.getReading(now));
-    commit(setErg(current, !current.ergEnabled), true);
-  }, [commit, manager, plan]);
+    const current = tick(recordingRef.current, planFor(recordingRef.current), now, manager.getReading(now));
+    const next = setErg(current, !current.ergEnabled);
+    if (currentSegment(next).kind === 'free') rememberFreeSetting(next);
+    commit(next, current.status !== 'ready');
+  }, [commit, manager, planFor]);
+
+  const pickerRef = useRef<HTMLDialogElement>(null);
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const attachPicker = useCallback((node: HTMLDialogElement | null) => {
+    pickerRef.current = node;
+    if (!node) setPickerOpen(false);
+  }, []);
+  const openPicker = useCallback(() => {
+    pickerRef.current?.showModal();
+    setPickerOpen(true);
+  }, []);
+  /** Starts a workout from its first block; the ride, its clock and its recording carry on. */
+  const startWorkout = useCallback((picked: PickedWorkout) => {
+    const current = recordingRef.current;
+    const now = Date.now();
+    // Finish the outgoing segment on the plan it followed, then follow the revision just loaded (it may have been edited).
+    const outgoing = planFor(current);
+    addWorkout(picked);
+    commit(startWorkoutSegment(current, outgoing, { sessionId: picked.sessionId, title: picked.title, plan: picked.plan }, now, manager.getReading(now)), true);
+    pickerRef.current?.close();
+  }, [addWorkout, commit, manager, planFor]);
+  /** Leaves the workout and keeps riding free, with ERG released. */
+  const endWorkout = useCallback(() => {
+    const current = recordingRef.current;
+    const now = Date.now();
+    commit(endWorkoutSegment(current, planFor(current), now, manager.getReading(now)), true);
+  }, [commit, manager, planFor]);
 
   const toggleFullscreen = useCallback(() => {
     if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined);
@@ -556,11 +666,16 @@ export function RideClient({ userId, sessionId, sessionTitle, plan, plannedTss, 
         }
         const payload = response ? await response.json().catch(() => null) : null;
         if (signal.aborted) return;
-        if (response?.ok && payload?.sessionId === sessionId) {
+        // Saved to the workout ridden longest, or (all free riding) as a new activity with its own session. A duplicate
+        // is wherever this recording was saved before, e.g. as its own activity from the unsaved-rides notice.
+        const target = rideSaveTarget(current);
+        const savedSessionId = Number.isSafeInteger(payload?.sessionId) ? payload.sessionId as number : null;
+        if (response?.ok && savedSessionId !== null && (target === null || savedSessionId === target.sessionId || payload.duplicate === true)) {
           savedRef.current = true;
-          clearRideCheckpoint(userId, sessionId);
+          clearRideCheckpoint(userId, current.sessionId);
           setSaveState({
             kind: 'saved',
+            sessionId: savedSessionId,
             note: payload.duplicate === true ? 'This ride was already saved.' : null,
             activityId: Number.isSafeInteger(payload.activityId) ? payload.activityId : null,
           });
@@ -589,30 +704,30 @@ export function RideClient({ userId, sessionId, sessionTitle, plan, plannedTss, 
     } finally {
       pendingSaveRef.current = null;
     }
-  }, [userId, sessionId]);
+  }, [userId]);
 
   const finish = useCallback(() => {
     const current = recordingRef.current;
     if (current.status !== 'running' && current.status !== 'paused') return;
     const now = Date.now();
-    const finished = finishRecording(current, plan, now, manager.getReading(now));
+    const finished = finishRecording(current, planFor(current), now, manager.getReading(now));
     commit(finished, true);
     if (finished.timerSec > 0) void save();
-  }, [commit, manager, plan, save]);
+  }, [commit, manager, planFor, save]);
 
   const discard = useCallback(() => {
     if (pendingSaveRef.current || savedRef.current) return;
-    clearRideCheckpoint(userId, sessionId);
+    clearRideCheckpoint(userId, recordingRef.current.sessionId);
     setRecovered(null);
     setSaveState({ kind: 'idle' });
-    commit(createRecording(sessionId, sessionTitle, plan));
-  }, [userId, commit, plan, sessionId, sessionTitle]);
+    commit(newRecording());
+  }, [userId, commit, newRecording]);
 
   // Keyboard: space pause/resume, N next step, B previous step, E toggle ERG, +/- intensity, F fullscreen.
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement | null;
-      if (connectionsRef.current?.open || switchDialogRef.current?.open || finishDialogRef.current?.open || phoneSheetRef.current?.open || event.metaKey || event.ctrlKey || event.altKey || target?.closest('input, textarea, select, [contenteditable="true"]')) return;
+      if (connectionsRef.current?.open || switchDialogRef.current?.open || finishDialogRef.current?.open || phoneSheetRef.current?.open || pickerRef.current?.open || event.metaKey || event.ctrlKey || event.altKey || target?.closest('input, textarea, select, [contenteditable="true"]')) return;
       // A focused control keeps its native Space activation; letter shortcuts still work after a click.
       if (event.key === ' ' && target?.closest('button, a, summary')) return;
       if ((event.key === 'f' || event.key === 'F') && document.fullscreenEnabled) { toggleFullscreen(); return; }
@@ -631,13 +746,25 @@ export function RideClient({ userId, sessionId, sessionTitle, plan, plannedTss, 
 
   const { samples, laps: recordedLaps, timerSec, stepIndex, stepElapsedSec } = recording;
   const lap = useMemo(() => currentLapStats({ samples, laps: recordedLaps }), [samples, recordedLaps]);
-  const workout = useMemo(() => summarizeRecording(recording, plan.ftpWatts), [recording, plan.ftpWatts]);
-  const positionSec = planPositionSec({ stepIndex, stepElapsedSec, timerSec, laps: recordedLaps }, plan);
-  const domainSec = Math.max(plan.totalSec, positionSec);
-  const buckets = useMemo(
-    () => powerBuckets({ ...recording, samples, laps: recordedLaps, timerSec }, plan, domainSec),
-    [samples, recordedLaps, timerSec, plan, domainSec], // eslint-disable-line react-hooks/exhaustive-deps
+  const workout = useMemo(() => summarizeRecording(recording, ftpWatts), [recording, ftpWatts]);
+  // Free ride, and a finished ride with several segments, chart the whole ride on its own clock; a workout charts its plan.
+  const timeline = freeRiding || (status === 'finished' && recording.segments.length > 1);
+  const segmentStartSec = segment.startSec;
+  const segmentLaps = useMemo(() => recordedLaps.filter((entry) => entry.startSec >= segmentStartSec), [recordedLaps, segmentStartSec]);
+  const positionSec = timeline ? timerSec : planPositionSec({ stepIndex, stepElapsedSec, timerSec, laps: segmentLaps }, plan);
+  const domainSec = !timeline ? Math.max(plan.totalSec, positionSec)
+    : status === 'finished' ? Math.max(1, timerSec) : Math.max(600, Math.ceil((timerSec + 300) / 300) * 300);
+  const timelinePlan = useMemo(
+    () => timeline ? rideTimelinePlan({ laps: recordedLaps, samples, timerSec }, ftpWatts) : null,
+    [timeline, recordedLaps, samples, timerSec, ftpWatts],
   );
+  const chartPlan = timelinePlan ?? plan;
+  const buckets = useMemo(
+    () => timeline ? rideTimelineBuckets({ samples }, domainSec) : powerBuckets({ ...recording, samples, laps: segmentLaps, timerSec }, plan, domainSec),
+    [timeline, samples, segmentLaps, timerSec, plan, domainSec], // eslint-disable-line react-hooks/exhaustive-deps
+  );
+  const totalLabel = freeRiding || recording.segments.length > 1 ? 'Ride' : 'Workout';
+  const showStrip = recording.segments.length > 1;
 
   const lostDevices = RIDE_DEVICE_ROLES.filter((role) => devices[role].status === 'reconnecting');
   const stepLabel = (index: number) => steps[index]?.label ?? (index >= plan.steps.length ? 'Free ride' : `Block ${index + 1}`);
@@ -691,6 +818,16 @@ export function RideClient({ userId, sessionId, sessionTitle, plan, plannedTss, 
   const moveNote = !notPlanned && plannedDay !== null && rideDay !== null && plannedDay !== rideDay
     ? `moves it from ${format(parseISO(plannedDay), 'EEE\u00A0d\u00A0MMM')} to ${rideDay === latestDay ? 'today' : format(parseISO(rideDay), 'EEE\u00A0d\u00A0MMM')}`
     : null;
+  // One activity for the whole ride, named after and attached to the workout ridden longest.
+  const otherWorkouts = new Set(recording.segments.flatMap((entry) => entry.kind === 'workout' && entry.sessionId !== saveTarget?.sessionId ? [entry.sessionId] : [])).size;
+  const finishText = !saveTarget
+    ? 'Saving adds this free ride to your Calendar as one activity. Discarding deletes it.'
+    : <>
+      {recording.segments.length > 1 ? <>The whole ride is saved as one activity on <span className="text-[var(--text)]">{saveTarget.title}</span>. </> : null}
+      {notPlanned ? 'Saving adds it to your Calendar.' : `Saving marks ${recording.segments.length > 1 ? 'that' : 'the planned'} workout as done${moveNote ? ` and ${moveNote}` : ''}.`}
+      {otherWorkouts ? ` ${otherWorkouts === 1 ? 'The other workout stays' : 'Other workouts stay'} as ${otherWorkouts === 1 ? 'it was' : 'they were'}.` : ''}
+      {' '}Discarding deletes this ride{notPlanned ? '' : ' and keeps the workout planned'}.
+    </>;
   const finishDialog = (
     <dialog
       ref={attachFinishDialog}
@@ -701,7 +838,7 @@ export function RideClient({ userId, sessionId, sessionTitle, plan, plannedTss, 
     >
       <h2 id="ride-finish-title" className="text-base font-medium">Finish this ride?</h2>
       <p id="ride-finish-text" className="mt-2 text-sm leading-relaxed text-[var(--text-secondary)]">
-        {notPlanned ? 'Saving adds it to your Calendar.' : `Saving marks the planned workout as done${moveNote ? ` and ${moveNote}` : ''}.`} Discarding deletes this ride{notPlanned ? '' : ' and keeps the workout planned'}.
+        {finishText}
       </p>
       <div className="mt-5 flex flex-wrap justify-end gap-2">
         <button type="button" className={`${secondaryButtonClassName} sm:mr-auto`} onClick={() => finishDialogRef.current?.close()}>Keep riding</button>
@@ -716,10 +853,14 @@ export function RideClient({ userId, sessionId, sessionTitle, plan, plannedTss, 
       <div className="flex items-center gap-1.5"><dt><Kbd>Space</Kbd></dt><dd>Pause</dd></div>
       <div className="flex items-center gap-1.5"><dt className="flex gap-1"><Kbd>B</Kbd><Kbd>N</Kbd></dt><dd>Previous / next block</dd></div>
       <div className="flex items-center gap-1.5"><dt><Kbd>E</Kbd></dt><dd>ERG</dd></div>
-      <div className="flex items-center gap-1.5"><dt className="flex gap-1"><Kbd>+</Kbd><Kbd>−</Kbd></dt><dd>Intensity</dd></div>
+      <div className="flex items-center gap-1.5"><dt className="flex gap-1"><Kbd>+</Kbd><Kbd>−</Kbd></dt><dd>{freeRiding ? 'ERG power' : 'Intensity'}</dd></div>
       {status === 'ready' ? null : <div className="flex items-center gap-1.5"><dt><Kbd>V</Kbd></dt><dd>Entertainment</dd></div>}
       {fullscreenSupported ? <div className="flex items-center gap-1.5"><dt><Kbd>F</Kbd></dt><dd>Full screen</dd></div> : null}
     </dl>
+  );
+
+  const pickerDialog = (
+    <RideWorkoutPicker ref={attachPicker} open={pickerOpen} switching={!freeRiding} onClose={() => setPickerOpen(false)} onPick={startWorkout} />
   );
 
   const frame = (stateLabel: string, controls: ReactNode, body: ReactNode, label: string, fill = false) => (
@@ -728,7 +869,7 @@ export function RideClient({ userId, sessionId, sessionTitle, plan, plannedTss, 
         <div className="flex min-w-0 flex-1 basis-40 items-center gap-2">
           {backLink}
           <div className="min-w-0">
-            <h1 className="truncate text-[15px] font-medium text-[var(--text)]">{sessionTitle}</h1>
+            <h1 className="truncate text-[15px] font-medium text-[var(--text)]">{status === 'finished' ? saveTarget?.title ?? FREE_RIDE_TITLE : sessionTitle}</h1>
             <p className="truncate text-[12px] text-[var(--text-muted)]">{stateLabel}</p>
           </div>
         </div>
@@ -744,11 +885,12 @@ export function RideClient({ userId, sessionId, sessionTitle, plan, plannedTss, 
       {(active || (recovered && status === 'ready')) ? connectionsDialog : null}
       {active ? switchDialog : null}
       {active ? finishDialog : null}
+      {active ? pickerDialog : null}
     </div>
   );
 
   if (recovered && status === 'ready') {
-    const recoveredSummary = summarizeRecording(recovered.recording, plan.ftpWatts);
+    const recoveredSummary = summarizeRecording(recovered.recording, ftpWatts);
     const canResume = recovered.compatible && recovered.recording.status !== 'finished';
     return frame('Unfinished ride', null, (
       <div className="mx-auto flex w-full max-w-2xl flex-1 flex-col justify-center gap-8 px-5 py-10">
@@ -768,7 +910,7 @@ export function RideClient({ userId, sessionId, sessionTitle, plan, plannedTss, 
             type="button"
             className={canResume ? secondaryButtonClassName : primaryButtonClassName}
             onClick={() => {
-              commit(finishRecording(restoreRecording(recovered.recording), plan, recovered.savedAtMs), true);
+              commit(finishRecording(restoreRecording(recovered.recording), planFor(recovered.recording), recovered.savedAtMs), true);
               setRecovered(null);
               void save();
             }}
@@ -783,14 +925,23 @@ export function RideClient({ userId, sessionId, sessionTitle, plan, plannedTss, 
   }
 
   if (status === 'finished') {
-    const summary = summarizeRecording(recording, plan.ftpWatts);
-    const lapRows = summarizeLaps(recording).filter((entry) => entry.durationSec > 0);
+    const summary = workout;
+    // Each lap is labeled from the segment it was ridden in: a block of that workout, or free ride.
+    const lapRows = summarizeLaps(recording).flatMap((entry) => {
+      if (entry.durationSec <= 0) return [];
+      const lapSegment = segmentOfLap(recording, entry);
+      const lapWorkout = lapSegment?.kind === 'workout' ? workouts.get(lapSegment.sessionId) : undefined;
+      const lapStep = lapWorkout?.plan.steps[entry.stepIndex];
+      const label = lapSegment?.kind !== 'workout' ? FREE_RIDE_TITLE
+        : lapWorkout?.steps[entry.stepIndex]?.label ?? (lapWorkout && entry.stepIndex >= lapWorkout.plan.steps.length ? FREE_RIDE_TITLE : `Block ${entry.stepIndex + 1}`);
+      return [{ ...entry, label, step: lapStep, workoutTitle: lapSegment?.kind === 'workout' && recording.segments.length > 1 ? lapSegment.title : null }];
+    });
     const saveButton = saveState.kind === 'saved' ? (
       <>
-        <Link href={sessionHref} className={primaryButtonClassName}>Open workout</Link>
+        <Link href={sessionHrefFor(saveState.sessionId)} className={primaryButtonClassName}>{saveTarget ? 'Open workout' : 'Open activity'}</Link>
         {/* Optional: the workout page keeps the same Post to Strava action for later. */}
         {saveState.activityId !== null ? (
-          <StravaPostAction activityId={saveState.activityId} returnPath={`/athlete/session/${sessionId}?post=strava`} />
+          <StravaPostAction activityId={saveState.activityId} returnPath={`/athlete/session/${saveState.sessionId}?post=strava`} />
         ) : null}
       </>
     ) : (
@@ -804,7 +955,7 @@ export function RideClient({ userId, sessionId, sessionTitle, plan, plannedTss, 
           <div>
             <h2 className="text-[clamp(1.75rem,1.4rem+1.2vw,2.5rem)] font-medium tracking-[-0.02em] text-[var(--text)]">Ride complete</h2>
             <div className="mt-2 min-h-5 text-[14px]">
-              {saveState.kind === 'saved' ? <p role="status" className="text-[var(--status-success)]">{notPlanned ? 'Saved and added to your Calendar.' : 'Saved. The workout is marked as done.'}{saveState.note ? ` ${saveState.note}` : ''}</p> : null}
+              {saveState.kind === 'saved' ? <p role="status" className="text-[var(--status-success)]">{!saveTarget || notPlanned ? 'Saved and added to your Calendar.' : 'Saved. The workout is marked as done.'}{saveState.note ? ` ${saveState.note}` : ''}</p> : null}
               {saveState.kind === 'saved' && saveState.activityId !== null ? <p className="mt-1 text-[var(--text-secondary)]">Post it to Strava now, or later from the workout page.</p> : null}
               {saveState.kind === 'failed' ? <p role="alert" className="text-[var(--status-danger)]">{saveState.error}</p> : null}
               {saveState.kind === 'saving' ? <p role="status" className="text-[var(--text-secondary)]">Saving to TempoBuilder…</p> : null}
@@ -842,8 +993,9 @@ export function RideClient({ userId, sessionId, sessionTitle, plan, plannedTss, 
           </p>
         ) : null}
 
-        <section aria-label="Workout profile">
-          <WorkoutProfileChart plan={plan} positionSec={null} buckets={buckets} domainSec={domainSec} heartRateMaxBpm={heartRateMaxBpm} className="h-52 sm:h-64" />
+        <section aria-label={timeline ? 'Ride profile' : 'Workout profile'} className="space-y-3">
+          {recording.segments.length > 1 ? <RideSegmentStrip recording={recording} /> : null}
+          <WorkoutProfileChart plan={chartPlan} positionSec={null} buckets={buckets} domainSec={domainSec} heartRateMaxBpm={heartRateMaxBpm} className="h-52 sm:h-64" />
         </section>
 
         <section aria-labelledby="ride-blocks" className="pt-4">
@@ -864,15 +1016,15 @@ export function RideClient({ userId, sessionId, sessionTitle, plan, plannedTss, 
                 </thead>
                 <tbody>
                   {lapRows.map((entry, index) => {
-                    const step = plan.steps[entry.stepIndex];
+                    const { step } = entry;
                     const tone = complianceTone(entry.averagePowerWatts, entry.averageTargetWatts);
                     const delta = entry.averagePowerWatts !== null && entry.averageTargetWatts !== null ? entry.averagePowerWatts - entry.averageTargetWatts : null;
                     return (
                       <tr key={`${entry.stepIndex}-${index}`} className="border-b border-[var(--border)] text-[var(--text)]">
                         <td className="py-2.5 pr-4">
                           <span className="inline-flex items-center gap-2.5">
-                            <span aria-hidden="true" className="h-4 w-1 rounded-full" style={{ background: stepSwatchColor(step, plan.ftpWatts) }} />
-                            <span className="font-sans">{stepLabel(entry.stepIndex)}</span>
+                            <span aria-hidden="true" className="h-4 w-1 rounded-full" style={{ background: stepSwatchColor(step, ftpWatts) }} />
+                            <span className="font-sans">{entry.label}{entry.workoutTitle ? <span className="text-[var(--text-muted)]"> – {entry.workoutTitle}</span> : null}</span>
                           </span>
                         </td>
                         <td className="py-2.5 pr-4 text-right">{formatClock(entry.durationSec)}</td>
@@ -895,8 +1047,56 @@ export function RideClient({ userId, sessionId, sessionTitle, plan, plannedTss, 
     ), 'Ride summary');
   }
 
+  if (status === 'ready' && freeRiding) {
+    const choiceClassName = (selected: boolean) => `inline-flex h-11 items-center gap-2 rounded-md border px-3 text-sm transition-colors ${buttonFocusClassName} ${selected ? 'border-[var(--brand)] text-[var(--text)] shadow-[inset_0_0_0_1px_var(--brand)]' : 'border-[var(--border)] text-[var(--text-secondary)] hover:bg-[var(--raised)] hover:text-[var(--text)]'}`;
+    return frame('Ready to ride', null, (
+      <div className="mx-auto flex w-full max-w-[1400px] flex-col gap-6 px-4 py-6 sm:px-8 sm:py-8">
+        <div className="grid items-start gap-5 lg:grid-cols-[22rem_minmax(0,1fr)] lg:gap-10">
+          <RideDeviceSetup {...deviceControls} onStart={start} startLabel="Start free ride" />
+          <div>
+            <h2 className="text-[clamp(1.75rem,1.3rem+1.6vw,3rem)] font-medium leading-tight tracking-[-0.025em] text-[var(--text)]">Free ride</h2>
+            <p className="mt-2 max-w-2xl text-[14px] text-[var(--text-secondary)]">Ride as long as you like. Start a workout from the ride screen at any time, and go back to free riding when it ends. Everything is saved as one activity.</p>
+            <fieldset className="mt-6">
+              <legend className="mb-1.5 text-[11px] font-medium uppercase tracking-[0.08em] text-[var(--text-muted)]">Trainer</legend>
+              {/* The remembered setting is read on the client only. */}
+              {hydrated ? (
+                <div className="flex flex-wrap items-center gap-2">
+                  <button type="button" className={choiceClassName(ergEnabled)} aria-pressed={ergEnabled} onClick={() => { if (!ergEnabled) toggleErg(); }}>ERG at a set power</button>
+                  <button type="button" className={choiceClassName(!ergEnabled)} aria-pressed={!ergEnabled} onClick={() => { if (ergEnabled) toggleErg(); }}>No ERG</button>
+                  {ergEnabled ? (
+                    <div className="flex items-center gap-1" role="group" aria-label="ERG power">
+                      <button type="button" className={iconControlClassName} onClick={() => bias(-1)} aria-label={`Decrease ERG power ${FREE_WATTS_STEP} W`}><Minus aria-hidden="true" size={15} strokeWidth={1.8} /></button>
+                      <span className="data min-w-16 text-center text-sm font-medium text-[var(--text)]" aria-live="polite">{recording.freeWatts}&nbsp;W</span>
+                      <button type="button" className={iconControlClassName} onClick={() => bias(1)} aria-label={`Increase ERG power ${FREE_WATTS_STEP} W`}><Plus aria-hidden="true" size={15} strokeWidth={1.8} /></button>
+                    </div>
+                  ) : null}
+                </div>
+              ) : <div className="h-11" />}
+              <p className="mt-2 text-[13px] text-[var(--text-secondary)]">
+                {ergEnabled ? 'The trainer holds this power whatever your cadence. Change it with + and − while you ride.' : 'The trainer rides like a flat road: you set the effort with your gears and cadence.'}
+              </p>
+            </fieldset>
+            <div className="mt-6">
+              <RideSetupPicker
+                courseId={hydrated ? courseChoice : DEFAULT_COURSE_ID}
+                onCourse={chooseCourse}
+                screen={!hydrated ? 'off' : isPhone && entertainment === 'youtube' ? 'course' : entertainment}
+                onScreen={setEntertainment}
+                allowVideo={!isPhone}
+              />
+            </div>
+            <p className="mt-4 text-[13px] text-[var(--text-secondary)]">Saving adds the ride to your Calendar. A workout you ride in it is marked as done.</p>
+          </div>
+        </div>
+        <UnsavedRidesNotice userId={userId} excludeSessionId={null} />
+        {shortcutLegend}
+      </div>
+    ), 'Ride setup');
+  }
+
   if (status === 'ready') {
     const blockCount = plan.steps.filter((step) => step.kind !== 'pause' && step.durationSec > 0).length;
+    const plannedTss = activeWorkout?.plannedTss ?? 0;
     return frame('Ready to ride', null, (
       <div className="mx-auto flex w-full max-w-[1400px] flex-col gap-6 px-4 py-6 sm:px-8 sm:py-8">
         <div className="grid items-start gap-5 lg:grid-cols-[22rem_minmax(0,1fr)] lg:gap-10">
@@ -923,9 +1123,9 @@ export function RideClient({ userId, sessionId, sessionTitle, plan, plannedTss, 
             </p>
           </div>
         </div>
-        <UnsavedRidesNotice userId={userId} excludeSessionId={sessionId} />
+        <UnsavedRidesNotice userId={userId} excludeSessionId={initialSessionId} />
         <section aria-label="Workout profile" className="flex flex-col pb-4">
-          <WorkoutProfileChart plan={plan} positionSec={null} buckets={[]} domainSec={plan.totalSec} heartRateMaxBpm={heartRateMaxBpm} className="h-[clamp(180px,35dvh,360px)]" />
+          <WorkoutProfileChart plan={chartPlan} positionSec={null} buckets={[]} domainSec={plan.totalSec} heartRateMaxBpm={heartRateMaxBpm} className="h-[clamp(180px,35dvh,360px)]" />
         </section>
         {steps.some((step) => step.missingReference === 'ftp') ? (
           <p className="text-[14px] text-[var(--status-warning)]">
@@ -951,7 +1151,12 @@ export function RideClient({ userId, sessionId, sessionTitle, plan, plannedTss, 
   const shownTarget = currentStep ? stepTarget(targetWatts, steps[stepIndex]) : null;
   // Only a %FTP target without FTP asks for FTP; other targets ride by their own numbers.
   const needsFtp = currentStep !== undefined && steps[stepIndex]?.missingReference === 'ftp';
-  const workoutFinished = plan.steps.length > 0 && !currentStep;
+  // Free riding straight after a workout ridden to its last block.
+  const previousSegment = recording.segments.at(-2);
+  const finishedWorkout = freeRiding && previousSegment?.kind === 'workout' ? workouts.get(previousSegment.sessionId) : undefined;
+  const lastLapBefore = recordedLaps.filter((entry) => entry.startSec < segmentStartSec).at(-1);
+  const lastStepIndex = finishedWorkout ? finishedWorkout.plan.steps.findLastIndex((step) => step.durationSec > 0) : -1;
+  const workoutFinished = finishedWorkout !== undefined && lastLapBefore?.stepIndex === lastStepIndex;
   const ergOn = recording.ergEnabled && devices.ergAvailable;
   const stepTime = currentStep
     ? currentStep.durationSec - stepElapsedSec
@@ -969,7 +1174,15 @@ export function RideClient({ userId, sessionId, sessionTitle, plan, plannedTss, 
   const biasText = `${recording.biasPct > 0 ? '+' : recording.biasPct < 0 ? '−' : ''}${Math.abs(recording.biasPct)}%`;
   const unit = (value: number | null | undefined, text: string) => value === null || value === undefined ? undefined : text;
 
-  const canGoBack = plan.steps.slice(0, Math.min(stepIndex, plan.steps.length)).some((step) => step.durationSec > 0);
+  // In the free ride straight after a workout, Previous goes back into that workout's last block.
+  const canGoBack = freeRiding
+    ? previousSegment?.kind === 'workout' && (workouts.get(previousSegment.sessionId)?.plan.steps.some((step) => step.durationSec > 0) ?? false)
+    : plan.steps.slice(0, Math.min(stepIndex, plan.steps.length)).some((step) => step.durationSec > 0);
+  let freeRideDetail = 'No ERG';
+  if (!freeRiding) freeRideDetail = 'After workout plan';
+  else if (workoutFinished) freeRideDetail = 'Workout finished';
+  else if (ergEnabled) freeRideDetail = `ERG at ${recording.freeWatts}\u00A0W`;
+  const rideParts = recording.segments.length > 1 ? `${recording.segments.length} parts` : undefined;
   const ergButton = (
     <button
       type="button"
@@ -985,11 +1198,32 @@ export function RideClient({ userId, sessionId, sessionTitle, plan, plannedTss, 
     </button>
   );
 
+  // One recording, many segments: free ride offers a workout; a workout can end and the ride carry on free.
+  const segmentButton = freeRiding ? (
+    <button type="button" className={`${primaryButtonClassName} !h-10 gap-2`} aria-haspopup="dialog" onClick={openPicker}>
+      <Play aria-hidden="true" size={16} strokeWidth={1.8} />Start workout
+    </button>
+  ) : (
+    <>
+      <button type="button" className={`${secondaryButtonClassName} !h-10`} aria-haspopup="dialog" onClick={openPicker} title="Pick another workout to ride instead">Switch</button>
+      <button type="button" className={`${secondaryButtonClassName} !h-10 gap-2`} onClick={endWorkout} title="End this workout and keep riding free">
+        <SkipForward aria-hidden="true" size={16} strokeWidth={1.8} />End workout
+      </button>
+    </>
+  );
   const controls = (
     <>
       <div role="group" aria-label="Trainer control" className="flex items-center gap-2">
         {ergButton}
-        {hasPowerTargets ? (
+        {freeRiding ? (
+          ergEnabled ? (
+            <div className="flex items-center gap-1" role="group" aria-label="ERG power" title="ERG power (+ / −)">
+              <button type="button" className={iconControlClassName} onClick={() => bias(-1)} aria-label={`Decrease ERG power ${FREE_WATTS_STEP} W`} aria-keyshortcuts="-"><Minus aria-hidden="true" size={15} strokeWidth={1.8} /></button>
+              <span className="data min-w-16 text-center text-sm font-medium text-[var(--text)]" aria-live="polite" aria-label={`ERG power ${recording.freeWatts} watts`}>{recording.freeWatts}&nbsp;W</span>
+              <button type="button" className={iconControlClassName} onClick={() => bias(1)} aria-label={`Increase ERG power ${FREE_WATTS_STEP} W`} aria-keyshortcuts="+"><Plus aria-hidden="true" size={15} strokeWidth={1.8} /></button>
+            </div>
+          ) : null
+        ) : hasPowerTargets ? (
           <div className="flex items-center gap-1" role="group" aria-label="Intensity" title="Intensity (+ / −)">
             <span aria-hidden="true" className="mr-1 hidden text-sm text-[var(--text-secondary)] 2xl:inline">Intensity</span>
             <button type="button" className={iconControlClassName} onClick={() => bias(-1)} aria-label="Decrease intensity 1%" aria-keyshortcuts="-"><Minus aria-hidden="true" size={15} strokeWidth={1.8} /></button>
@@ -1000,6 +1234,7 @@ export function RideClient({ userId, sessionId, sessionTitle, plan, plannedTss, 
       </div>
       <span aria-hidden="true" className="mx-1 hidden h-6 w-px bg-[var(--border-strong)] sm:block" />
       <div role="group" aria-label="Ride" className="flex items-center gap-2">
+        {segmentButton}
         <button type="button" className={`${status === 'paused' ? primaryButtonClassName : secondaryButtonClassName} !h-10 gap-2`} onClick={togglePause} aria-keyshortcuts="Space" title={`${status === 'paused' ? 'Resume' : 'Pause'} (Space)`}>
           {status === 'paused' ? <Play aria-hidden="true" size={16} strokeWidth={1.8} /> : <Pause aria-hidden="true" size={16} strokeWidth={1.8} />}
           {status === 'paused' ? 'Resume' : 'Pause'}
@@ -1036,10 +1271,10 @@ export function RideClient({ userId, sessionId, sessionTitle, plan, plannedTss, 
   let entertainmentMode: EntertainmentMode | null = null;
   if (entertainment !== 'off') entertainmentMode = isPhone ? 'course' : entertainment;
   const entertainmentRide: EntertainmentRide = {
-    sessionId,
+    sessionId: recording.sessionId ?? 0,
     userId,
     status: status === 'paused' ? 'paused' : 'running',
-    obscured: connectionsOpen || sheetOpen || finishOpen || pendingSwitch !== null,
+    obscured: connectionsOpen || sheetOpen || finishOpen || pickerOpen || pendingSwitch !== null,
     reading: live,
     threeSecondPowerWatts: threeSecond,
     targetWatts,
@@ -1102,8 +1337,9 @@ export function RideClient({ userId, sessionId, sessionTitle, plan, plannedTss, 
     <div role="status" className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-[var(--brand)] bg-[var(--brand-tint)] px-4 py-3 sm:px-7">
       <p className="min-w-0 flex-1 basis-56 text-sm text-[var(--text)]">
         <span className="font-medium">Workout finished.</span>{' '}
-        <span className="text-[var(--text-secondary)]">Keep riding in free ride, or save it now.{moveNote ? ` Saving ${moveNote}.` : ''}</span>
+        <span className="text-[var(--text-secondary)]">Keep riding free, start another workout, or save the ride now.{moveNote ? ` Saving ${moveNote}.` : ''}</span>
       </p>
+      <button type="button" className={`${secondaryButtonClassName} shrink-0`} aria-haspopup="dialog" onClick={openPicker}>Start workout</button>
       <button type="button" className={`${primaryButtonClassName} shrink-0`} onClick={finish}>Finish and save</button>
     </div>
   ) : null;
@@ -1127,7 +1363,7 @@ export function RideClient({ userId, sessionId, sessionTitle, plan, plannedTss, 
     );
     const nextText = currentStep
       ? nextStep ? `next: ${stepLabel(stepIndex + 1)}${nextTargetText ?? ''}` : 'free ride next'
-      : 'Workout finished, free ride';
+      : freeRideDetail;
 
     return (
       <div className="ride-mode flex h-dvh flex-col overflow-hidden">
@@ -1223,7 +1459,7 @@ export function RideClient({ userId, sessionId, sessionTitle, plan, plannedTss, 
             {entertainmentOn ? null : (
               <div className="mt-3 grid grid-cols-2 gap-4 border-t border-[var(--border)] pt-3">
                 {phoneAvg(currentStep ? 'Block avg' : 'Free ride avg', lap?.averagePowerWatts, lap?.averageHeartRateBpm)}
-                {phoneAvg('Workout avg', workout.averagePowerWatts, workout.averageHeartRateBpm)}
+                {phoneAvg(`${totalLabel} avg`, workout.averagePowerWatts, workout.averageHeartRateBpm)}
               </div>
             )}
           </section>
@@ -1233,7 +1469,7 @@ export function RideClient({ userId, sessionId, sessionTitle, plan, plannedTss, 
           ) : (
           <section aria-label="Workout profile" className="flex min-h-0 flex-1 flex-col pt-3">
             <div className="min-h-12 flex-1 pb-6 pt-2">
-              <WorkoutProfileChart plan={plan} positionSec={positionSec} buckets={buckets} domainSec={domainSec} heartRateMaxBpm={heartRateMaxBpm} activeStepIndex={currentStep ? stepIndex : null} biasPct={recording.biasPct} className="h-full" />
+              <WorkoutProfileChart plan={chartPlan} positionSec={positionSec} buckets={buckets} domainSec={domainSec} heartRateMaxBpm={heartRateMaxBpm} activeStepIndex={currentStep ? stepIndex : null} biasPct={recording.biasPct} className="h-full" />
             </div>
           </section>
           )}
@@ -1271,7 +1507,27 @@ export function RideClient({ userId, sessionId, sessionTitle, plan, plannedTss, 
             <button type="button" className={secondaryButtonClassName} autoFocus onClick={closeSheet}>Close</button>
           </div>
 
-          {hasPowerTargets ? (
+          <div className="mt-4 border-t border-[var(--border)] pt-4">
+            {freeRiding
+              ? <button type="button" className={`${primaryButtonClassName} !h-12 w-full gap-2`} aria-haspopup="dialog" onClick={() => { closeSheet(); openPicker(); }}><Play aria-hidden="true" size={16} strokeWidth={1.8} />Start workout</button>
+              : (
+                <div className="grid gap-2">
+                  <button type="button" className={`${secondaryButtonClassName} !h-12 w-full gap-2`} onClick={() => { closeSheet(); endWorkout(); }}><SkipForward aria-hidden="true" size={16} strokeWidth={1.8} />End workout, keep riding</button>
+                  <button type="button" className={`${secondaryButtonClassName} !h-12 w-full`} aria-haspopup="dialog" onClick={() => { closeSheet(); openPicker(); }}>Switch workout</button>
+                </div>
+              )}
+          </div>
+
+          {freeRiding && ergEnabled ? (
+            <div className="mt-4 flex items-center justify-between gap-3 border-t border-[var(--border)] pt-4" role="group" aria-label="ERG power">
+              <span className="text-sm text-[var(--text-secondary)]">ERG power</span>
+              <div className="flex items-center gap-2">
+                <button type="button" className={`${iconControlClassName} !size-11`} onClick={() => bias(-1)} aria-label={`Decrease ERG power ${FREE_WATTS_STEP} W`}><Minus aria-hidden="true" size={16} strokeWidth={1.8} /></button>
+                <span className="data min-w-16 text-center text-base font-medium" aria-live="polite">{recording.freeWatts}&nbsp;W</span>
+                <button type="button" className={`${iconControlClassName} !size-11`} onClick={() => bias(1)} aria-label={`Increase ERG power ${FREE_WATTS_STEP} W`}><Plus aria-hidden="true" size={16} strokeWidth={1.8} /></button>
+              </div>
+            </div>
+          ) : !freeRiding && hasPowerTargets ? (
             <div className="mt-4 flex items-center justify-between gap-3 border-t border-[var(--border)] pt-4" role="group" aria-label="Intensity">
               <span className="text-sm text-[var(--text-secondary)]">Intensity</span>
               <div className="flex items-center gap-2">
@@ -1311,6 +1567,7 @@ export function RideClient({ userId, sessionId, sessionTitle, plan, plannedTss, 
         {connectionsDialog}
         {switchDialog}
         {finishDialog}
+        {pickerDialog}
       </div>
     );
   }
@@ -1356,7 +1613,7 @@ export function RideClient({ userId, sessionId, sessionTitle, plan, plannedTss, 
           {toneLine}
         </div>
         <div className={railCard}><p className={`${railLabel} mb-1.5`}>{currentStep ? 'Block avg' : 'Free ride avg'}</p>{avgValue(lap?.averagePowerWatts, 'W')}</div>
-        <div className={railCard}><p className={`${railLabel} mb-1.5`}>Workout avg</p>{avgValue(workout.averagePowerWatts, 'W')}</div>
+        <div className={railCard}><p className={`${railLabel} mb-1.5`}>{totalLabel} avg</p>{avgValue(workout.averagePowerWatts, 'W')}</div>
       </div>
     );
     const bodyRail = (
@@ -1375,7 +1632,7 @@ export function RideClient({ userId, sessionId, sessionTitle, plan, plannedTss, 
               <div className="min-w-0 flex-1 basis-40">
                 <h2 className="truncate text-base font-medium text-[var(--text)]">{stepLabel(stepIndex)}</h2>
                 <p className="truncate text-[13px] text-[var(--text-secondary)]">
-                  {currentStep ? `Block ${stepIndex + 1} of ${plan.steps.length}` : workoutFinished ? 'Workout finished' : 'After workout plan'}
+                  {currentStep ? `Block ${stepIndex + 1} of ${plan.steps.length}` : freeRideDetail}
                   {currentStep ? <span className="data">{nextStep ? ` – next ${stepLabel(stepIndex + 1)}${nextTargetText ?? ''}` : ' – free ride next'}</span> : null}
                 </p>
               </div>
@@ -1406,8 +1663,9 @@ export function RideClient({ userId, sessionId, sessionTitle, plan, plannedTss, 
             {withRails ? <section aria-label="Heart rate and cadence" className="hidden min-h-0 lg:flex">{bodyRail}</section> : null}
           </div>
 
-          <section aria-label="Workout profile" className="shrink-0 pt-3">
-            <WorkoutProfileChart plan={plan} positionSec={positionSec} buckets={buckets} domainSec={domainSec} heartRateMaxBpm={heartRateMaxBpm} activeStepIndex={currentStep ? stepIndex : null} biasPct={recording.biasPct} className="mb-5 h-24 xl:h-28" />
+          <section aria-label={timeline ? 'Ride profile' : 'Workout profile'} className="shrink-0 pt-3">
+            {showStrip ? <RideSegmentStrip recording={recording} className="mb-3" /> : null}
+            <WorkoutProfileChart plan={chartPlan} positionSec={positionSec} buckets={buckets} domainSec={domainSec} heartRateMaxBpm={heartRateMaxBpm} activeStepIndex={currentStep ? stepIndex : null} biasPct={recording.biasPct} className="mb-5 h-24 xl:h-28" />
           </section>
           <div className="shrink-0 border-t border-[var(--border)] pt-2 [@media(max-height:820px)]:hidden">{shortcutLegend}</div>
         </div>
@@ -1466,7 +1724,7 @@ export function RideClient({ userId, sessionId, sessionTitle, plan, plannedTss, 
           </section>
 
           <section aria-labelledby="ride-block" className={columnClassName}>
-            <ColumnHeading id="ride-block" title={currentStep ? 'This block' : 'Free ride'} detail={currentStep ? `${stepLabel(stepIndex)} – ${stepIndex + 1} of ${plan.steps.length}` : workoutFinished ? 'Workout finished' : 'After workout plan'} />
+            <ColumnHeading id="ride-block" title={currentStep ? 'This block' : 'Free ride'} detail={currentStep ? `${stepLabel(stepIndex)} – ${stepIndex + 1} of ${plan.steps.length}` : freeRideDetail} />
             <ColumnClock value={formatClock(stepTime)} detail={currentStep ? `left of ${formatClock(currentStep.durationSec)}` : 'ridden'} />
             {currentStep ? <ProgressBar value={stepProgress} label="Block progress" color={intervalColor} className="mt-3.5 h-1.5" /> : <div aria-hidden="true" className="mt-3.5 h-1.5" />}
             <dl className="mt-4 grid grid-cols-2 gap-x-4 gap-y-4">
@@ -1491,11 +1749,11 @@ export function RideClient({ userId, sessionId, sessionTitle, plan, plannedTss, 
           </section>
 
           <section aria-labelledby="ride-workout" className={`${columnClassName} lg:!pr-0`}>
-            <ColumnHeading id="ride-workout" title="Workout" detail={sessionTitle} />
+            <ColumnHeading id="ride-workout" title={freeRiding ? 'Ride' : 'Workout'} detail={freeRiding ? rideParts : sessionTitle} />
             {remainingSec > 0
               ? <ColumnClock value={formatClock(remainingSec)} detail={`left of ${formatClock(plan.totalSec)}`} />
               : <ColumnClock value={formatClock(timerSec)} detail="elapsed" />}
-            <ProgressBar value={plan.totalSec > 0 ? positionSec / plan.totalSec : 1} label="Workout progress" className="mt-3.5 h-1.5" />
+            {freeRiding ? null : <ProgressBar value={plan.totalSec > 0 ? positionSec / plan.totalSec : 1} label="Workout progress" className="mt-3.5 h-1.5" />}
             <dl className={`mt-4 grid gap-x-4 gap-y-4 grid-cols-2 ${moreData ? 'xl:grid-cols-3' : ''}`}>
               {metric('Avg power', display(workout.averagePowerWatts), 'W', averageSize)}
               {metric('Avg heart rate', display(workout.averageHeartRateBpm), 'bpm', averageSize, 'var(--ride-hr)')}
@@ -1517,8 +1775,9 @@ export function RideClient({ userId, sessionId, sessionTitle, plan, plannedTss, 
           </section>
         </div>
 
-        <section aria-label="Workout profile" className="flex flex-1 flex-col pb-5 pt-5">
-          <WorkoutProfileChart plan={plan} positionSec={positionSec} buckets={buckets} domainSec={domainSec} heartRateMaxBpm={heartRateMaxBpm} activeStepIndex={currentStep ? stepIndex : null} biasPct={recording.biasPct} className="mb-6 min-h-36 flex-1" />
+        <section aria-label={timeline ? 'Ride profile' : 'Workout profile'} className="flex flex-1 flex-col pb-5 pt-5">
+          {showStrip ? <RideSegmentStrip recording={recording} className="mb-3" /> : null}
+          <WorkoutProfileChart plan={chartPlan} positionSec={positionSec} buckets={buckets} domainSec={domainSec} heartRateMaxBpm={heartRateMaxBpm} activeStepIndex={currentStep ? stepIndex : null} biasPct={recording.biasPct} className="mb-6 min-h-36 flex-1" />
         </section>
 
         <div className="border-t border-[var(--border)] pb-5 pt-3 [@media(max-height:820px)]:hidden">{shortcutLegend}</div>

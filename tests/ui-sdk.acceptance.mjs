@@ -122,6 +122,12 @@ for (const width of [390, 1440]) test(`TempoBuilder controls preserve keyboard, 
     await devicesDialog.getByRole('button', { name: 'Close', exact: true }).click();
     await page.getByRole('button', { name: 'Devices: Trainer / power: Tacx Flux', exact: true }).first().waitFor();
 
+    await page.goto(`${pathToFileURL(join(directory, 'index.html')).href}?ride&free`);
+    await setup.getByRole('button', { name: 'Connect cadence' }).click();
+    await setup.getByText('Garmin Cadence').waitFor();
+    await setup.getByRole('button', { name: 'Start free ride', exact: true }).click();
+    await page.getByRole('button', { name: 'Devices: Cadence: Garmin Cadence', exact: true }).first().waitFor();
+
     await page.goto(`${pathToFileURL(join(directory, 'index.html')).href}?live`);
     await page.getByRole('heading', { name: '50% FTP' }).waitFor();
     const workoutSteps = page.getByRole('list');

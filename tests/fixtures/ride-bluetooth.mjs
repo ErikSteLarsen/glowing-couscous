@@ -22,8 +22,10 @@ export function installRideBluetooth({ cancelTrainerOnce = false } = {}) {
 
   const cyclingPowerService = 0x1818;
   const heartRateService = 0x180d;
+  const cadenceService = 0x1816;
   const trainer = makeDevice('Tacx Flux', cyclingPowerService, [0, 0, 210, 0]);
   const heartRate = makeDevice('HRM-Pro', heartRateService, [0, 142]);
+  const cadence = makeDevice('Garmin Cadence', cadenceService, [0]);
   Object.defineProperty(navigator, 'bluetooth', {
     configurable: true,
     value: Object.assign(new EventTarget(), {
@@ -34,6 +36,7 @@ export function installRideBluetooth({ cancelTrainerOnce = false } = {}) {
           throw new DOMException('Pairing denied', 'NotAllowedError');
         }
         if (options.optionalServices.includes(heartRateService) && !options.optionalServices.includes(cyclingPowerService)) return heartRate;
+        if (options.optionalServices.length === 1 && options.optionalServices.includes(cadenceService)) return cadence;
         if (cancelTrainerOnce) {
           cancelTrainerOnce = false;
           throw new DOMException('User cancelled the requestDevice() chooser.', 'NotFoundError');

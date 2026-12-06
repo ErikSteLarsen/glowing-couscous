@@ -94,7 +94,10 @@ export function RideDeviceControls({ devices, manager, blocker, notice, emphasiz
   );
 }
 
-export function RideDeviceSetup({ onStart, ...controls }: DeviceControlsProps & { onStart: () => void }) {
+export function RideDeviceSetup({ onStart, startLabel = 'Start ride', ...controls }: DeviceControlsProps & {
+  onStart: () => void;
+  startLabel?: string;
+}) {
   const titleId = useId();
   const startRef = useRef<HTMLButtonElement>(null);
   const { devices, blocker } = controls;
@@ -113,7 +116,7 @@ export function RideDeviceSetup({ onStart, ...controls }: DeviceControlsProps & 
       <RideDeviceControls {...controls} emphasizeTrainer={!hasDevice} />
       <div className="mt-4 flex justify-end">
         <button ref={startRef} type="button" className={`${startStyle} min-h-11`} onClick={onStart}>
-          {hasDevice ? <><Play aria-hidden="true" size={16} />Start ride</> : 'Start without devices'}
+          {hasDevice ? <><Play aria-hidden="true" size={16} />{startLabel}</> : 'Start without devices'}
         </button>
       </div>
     </section>

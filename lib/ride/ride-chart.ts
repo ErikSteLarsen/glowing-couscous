@@ -99,3 +99,36 @@ export function blockLabelLines(
     && lines.length * LABEL_LINE_EM * room.fontPx + LABEL_MARGIN_PX <= room.heightPx;
   return forms.find(fits) ?? [];
 }
+
+/**
+ * The whole ride as a profile, one block per lap at the ERG target that was held (a ramp from its first to last
+ * target); laps without a target draw low and faint. Used for free ride and rides with several segments, where no
+ * single workout plan describes the timeline.
+ */
+export function rideTimelinePlan(recording: Pick<RideRecording, 'laps' | 'samples' | 'timerSec'>, ftpWatts: number | null): RidePlan {
+  const steps: RidePlanStep[] = [];
+  recording.laps.forEach((lap, index) => {
+    const end = Math.min(lap.endSec ?? recording.timerSec, recording.samples.length);
+    if (end <= lap.startSec) return;
+    const targets = recording.samples.slice(lap.startSec, end).map((sample) => sample.tgt).filter((value): value is number => value !== null);
+    const startWatts = targets.length ? targets[0] : null;
+    const endWatts = targets.length ? targets[targets.length - 1] : null;
+    steps.push({ id: `lap-${index}`, kind: 'work', zone: 1, startSec: lap.startSec, durationSec: end - lap.startSec, lowWatts: startWatts, highWatts: endWatts, startWatts, endWatts });
+  });
+  return { steps, totalSec: recording.timerSec, ftpWatts };
+}
+
+/** Recorded power and heart rate on the ride's own clock, averaged into at most `maxBuckets` columns. */
+export function rideTimelineBuckets(recording: Pick<RideRecording, 'samples'>, domainSec: number, maxBuckets = 300): RideChartBucket[] {
+  const width = Math.max(1, Math.ceil(domainSec / maxBuckets));
+  const buckets: RideChartBucket[] = [];
+  for (let start = 0; start < recording.samples.length; start += width) {
+    const slice = recording.samples.slice(start, start + width);
+    const mean = (values: Array<number | null>, positiveOnly = false) => {
+      const present = values.filter((value): value is number => value !== null && (!positiveOnly || value > 0));
+      return present.length ? Math.round(present.reduce((sum, value) => sum + value, 0) / present.length) : null;
+    };
+    buckets.push({ x: start, width, power: mean(slice.map((sample) => sample.p)), target: mean(slice.map((sample) => sample.tgt)), heartRate: mean(slice.map((sample) => sample.hr), true) });
+  }
+  return buckets;
+}
