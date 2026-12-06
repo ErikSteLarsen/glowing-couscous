@@ -159,15 +159,31 @@ function deviceStatusText(state: RideDeviceState) {
 
 const iconControlClassName = `inline-flex size-10 shrink-0 items-center justify-center rounded-lg border border-[var(--border-strong)] text-[var(--text-secondary)] transition-colors enabled:hover:bg-[var(--raised)] enabled:hover:text-[var(--text)] disabled:cursor-not-allowed disabled:opacity-40 ${buttonFocusClassName}`;
 
-function DeviceRow({ role, state, onConnect, onDisconnect }: { role: RideDeviceRole; state: RideDeviceState; onConnect: () => void; onDisconnect: () => void }) {
+type DeviceRowProps = {
+  role: RideDeviceRole;
+  state: RideDeviceState;
+  onConnect: () => void;
+  onConnectAny: () => void;
+  onDisconnect: () => void;
+};
+
+function DeviceRow({ role, state, onConnect, onConnectAny, onDisconnect }: DeviceRowProps) {
   const idle = state.status === 'disconnected' || state.status === 'error';
   return (
-    <li className="flex items-center justify-between gap-3 py-3">
-      <div className="min-w-0">
-        <p className="text-[14px] font-medium text-[var(--text)]">{ROLE_LABEL[role]}</p>
-        <p className="mt-0.5 flex items-center gap-1.5 break-words text-[12px] text-[var(--text-secondary)]"><span aria-hidden="true" className={`inline-block size-2 shrink-0 rounded-full ${deviceDot(state)}`} />{deviceStatusText(state)}</p>
+    <li className="py-3">
+      <div className="flex items-center justify-between gap-3">
+        <div className="min-w-0">
+          <p className="text-[14px] font-medium text-[var(--text)]">{ROLE_LABEL[role]}</p>
+          <p className="mt-0.5 flex items-center gap-1.5 break-words text-[12px] text-[var(--text-secondary)]"><span aria-hidden="true" className={`inline-block size-2 shrink-0 rounded-full ${deviceDot(state)}`} />{deviceStatusText(state)}</p>
+        </div>
+        <button type="button" className={`${secondaryButtonClassName} shrink-0`} aria-label={`${idle ? 'Connect' : 'Disconnect'} ${ROLE_LABEL[role].toLowerCase()}`} onClick={idle ? onConnect : onDisconnect}>{idle ? 'Connect' : 'Disconnect'}</button>
       </div>
-      <button type="button" className={`${secondaryButtonClassName} shrink-0`} aria-label={`${idle ? 'Connect' : 'Disconnect'} ${ROLE_LABEL[role].toLowerCase()}`} onClick={idle ? onConnect : onDisconnect}>{idle ? 'Connect' : 'Disconnect'}</button>
+      {idle && state.offerAllDevices ? (
+        <p className="mt-1 flex items-center gap-1 text-[12px] text-[var(--text-secondary)]">
+          Not in the list?
+          <button type="button" className={`inline-flex min-h-8 items-center rounded underline underline-offset-2 hover:text-[var(--text)] ${buttonFocusClassName}`} aria-label={`Show all devices for ${ROLE_LABEL[role].toLowerCase()}`} onClick={onConnectAny}>Show all devices</button>
+        </p>
+      ) : null}
     </li>
   );
 }
@@ -707,7 +723,7 @@ export function RideClient({ userId, sessionId, sessionTitle, plan, plannedTss, 
         <>
           <ul className="mt-3 divide-y divide-[var(--border)]">
             {ROLES.map((role) => (
-              <DeviceRow key={role} role={role} state={devices[role]} onConnect={() => void manager.connect(role)} onDisconnect={() => manager.disconnect(role)} />
+              <DeviceRow key={role} role={role} state={devices[role]} onConnect={() => void manager.connect(role)} onConnectAny={() => void manager.connect(role, { allDevices: true })} onDisconnect={() => manager.disconnect(role)} />
             ))}
           </ul>
         </>
