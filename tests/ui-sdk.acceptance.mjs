@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { build } from 'esbuild';
 import { chromium } from '@playwright/test';
+import { installRideBluetooth } from './fixtures/ride-bluetooth.mjs';
 
 // Isolated real components: router navigation is outside this interaction test.
 for (const width of [390, 1440]) test(`TempoBuilder controls preserve keyboard, focus, and workout actions at ${width}px`, async () => {
@@ -61,56 +62,65 @@ for (const width of [390, 1440]) test(`TempoBuilder controls preserve keyboard, 
     await dialog.waitFor({ state: 'hidden' });
     assert.equal(await page.locator('output').textContent(), 'Morning run');
 
-    await page.addInitScript(() => {
-      Object.defineProperty(navigator, 'bluetooth', {
-        value: {
-          requestDevice(options) {
-            if (!navigator.userActivation.isActive) throw new Error('Missing user activation');
-            if (!options.acceptAllDevices) throw new DOMException('User cancelled the requestDevice() chooser.', 'NotFoundError');
-            throw new DOMException('Pairing denied', 'NotAllowedError');
-          },
-        },
-      });
-    });
-    await page.goto(`${pathToFileURL(join(directory, 'index.html')).href}?ride`);
-    const connections = page.getByRole('button', { name: 'Connections' });
-    const connectionsDialog = page.getByRole('dialog', { name: 'Connections' });
-    await connections.focus();
+    await page.addInitScript(installRideBluetooth, { cancelTrainerOnce: true });
+    await page.goto(`${pathToFileURL(join(directory, 'index.html')).href}?ride&denyBluetooth`);
+    const setup = page.getByRole('region', { name: 'Connect your devices' });
+    const connectTrainer = setup.getByRole('button', { name: 'Connect trainer / power', exact: true });
+    await connectTrainer.focus();
     await page.keyboard.press('Enter');
-    await connectionsDialog.getByRole('button', { name: 'Connect trainer / power' }).click();
-    const showAll = connectionsDialog.getByRole('button', { name: 'Show all devices for trainer / power' });
-    await showAll.waitFor();
-    if (process.env.UI_SCREENSHOT_DIR) await connectionsDialog.screenshot({ path: join(process.env.UI_SCREENSHOT_DIR, `connections-show-all-${width}.png`) });
+    const showAll = setup.getByRole('button', { name: 'Show all devices for trainer / power' });
     await showAll.click();
-    await connectionsDialog.getByText('Pairing denied').waitFor();
-    assert.equal(await connectionsDialog.getByRole('button', { name: 'Connect heart rate' }).isVisible(), true);
-    assert.equal(await connectionsDialog.getByRole('button', { name: 'Connect cadence' }).isVisible(), true);
+    await setup.getByText('Pairing denied').waitFor();
+    assert.equal(await setup.getByRole('button', { name: 'Connect heart rate' }).isVisible(), true);
+    assert.equal(await setup.getByRole('button', { name: 'Connect cadence' }).isVisible(), true);
+    await setup.getByRole('button', { name: 'Start without devices' }).click();
+    const pause = page.getByRole('button', { name: 'Pause', exact: true });
+    await pause.waitFor();
+
+    const devices = page.getByRole('button', { name: 'Connect devices', exact: true }).first();
+    const devicesDialog = page.getByRole('dialog', { name: 'Devices' });
+    await devices.focus();
+    await page.keyboard.press('Enter');
+    await devicesDialog.getByRole('button', { name: 'Connect heart rate' }).click();
+    await devicesDialog.getByText('HRM-Pro').waitFor();
     await page.keyboard.press('Escape');
-    await connectionsDialog.waitFor({ state: 'hidden' });
-    assert.equal(await connections.evaluate(el => el === document.activeElement), true);
-    await page.getByRole('button', { name: 'Start without devices' }).click();
-    await page.getByRole('button', { name: 'Pause', exact: true }).waitFor();
-    const intensity = page.getByRole('button', { name: 'Increase intensity 1%' });
-    assert.equal(await intensity.isVisible(), false);
-    await page.getByText('Advanced options', { exact: true }).click();
-    await intensity.click();
-    assert.equal(await page.getByRole('group', { name: 'Intensity' }).getByText('+1%').isVisible(), true);
-    await page.getByRole('region', { name: 'Workout', exact: true }).getByText('0:01', { exact: true }).waitFor();
-    await page.getByRole('button', { name: 'Pause', exact: true }).click();
+    await devicesDialog.waitFor({ state: 'hidden' });
+    const connectedDevices = page.getByRole('button', { name: 'Devices: Heart rate: HRM-Pro', exact: true }).first();
+    assert.equal(await connectedDevices.evaluate(el => el === document.activeElement), true);
+    await page.getByText(/^0:0[1-9]$/).first().waitFor();
+    await pause.click();
     await page.reload();
     await page.getByRole('button', { name: 'Resume ride', exact: true }).click();
     await page.getByRole('button', { name: 'Resume', exact: true }).waitFor();
     await page.evaluate(() => {
       window.fetch = async () => new Response(JSON.stringify({ error: 'Save rejected' }), { status: 409 });
     });
-    page.once('dialog', dialog => dialog.accept());
-    await page.getByRole('button', { name: 'Finish', exact: true }).click();
+    await page.getByRole('button', { name: width < 640 ? 'Finish ride' : 'Finish', exact: true }).click();
+    await page.getByRole('button', { name: 'Finish and save', exact: true }).click();
     await page.getByRole('alert').filter({ hasText: 'Save rejected' }).waitFor();
     await page.evaluate(() => {
       window.fetch = async () => new Response(JSON.stringify({ sessionId: 1 }));
     });
     await page.getByRole('button', { name: 'Try again', exact: true }).click();
     await page.getByText('Saved. The workout is marked as done.').waitFor();
+
+    await page.goto(`${pathToFileURL(join(directory, 'index.html')).href}?ride`);
+    await connectTrainer.click();
+    await showAll.focus();
+    await page.keyboard.press('Enter');
+    await setup.getByText(/Tacx Flux.*Power only/).waitFor();
+    const disconnectTrainer = setup.getByRole('button', { name: 'Disconnect trainer / power' });
+    assert.equal(await disconnectTrainer.evaluate(el => el === document.activeElement), true);
+    await setup.getByRole('button', { name: 'Connect heart rate' }).click();
+    await setup.getByText('HRM-Pro').waitFor();
+    await page.getByRole('button', { name: 'Route', exact: true }).click();
+    await setup.getByRole('button', { name: 'Start ride', exact: true }).click();
+    await page.getByRole('group', { name: /Virtual course/ }).waitFor();
+    const paired = page.getByRole('button', { name: 'Devices: Trainer / power: Tacx Flux, Heart rate: HRM-Pro' }).first();
+    await paired.click();
+    await devicesDialog.getByRole('button', { name: 'Disconnect heart rate' }).click();
+    await devicesDialog.getByRole('button', { name: 'Close', exact: true }).click();
+    await page.getByRole('button', { name: 'Devices: Trainer / power: Tacx Flux', exact: true }).first().waitFor();
 
     await page.goto(`${pathToFileURL(join(directory, 'index.html')).href}?live`);
     await page.getByRole('heading', { name: '50% FTP' }).waitFor();
