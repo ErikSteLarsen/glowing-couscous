@@ -283,6 +283,13 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
   notifications, gaps for missing telemetry, per-user checkpoints
   (`tempo-ride-v2-<userId>-<sessionId>`), and uploads that keep the device copy
   until the server confirms. Orphaned rides can be saved as activities.
+- Bluetooth reconnect replaces the browser's notification session so the
+  current ride resumes heart rate and power recording. Simulated disconnects
+  cover heart rate, FTMS and Cycling Power and retain the gap in each recording.
+  Reselecting a device while the old subscription is closing also has
+  regression coverage. `pnpm test` passed 634 tests with 48 DB-only skips.
+  Lint, typecheck and `pnpm build` against disposable PostgreSQL passed.
+  Physical reconnect testing is open.
 - Every ride runs on a chosen route (Lakeside Loop or Riverside Flats);
   distance, speed and elevation come from measured power through the bike
   model (hidden 75 kg rider plus 9 kg bike), trainer speed only without power,

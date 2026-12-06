@@ -101,6 +101,7 @@ type Connection = {
   lifetime: AbortController;
   notifications?: AbortController;
 };
+type NotificationSession = { stopping?: Promise<BluetoothRemoteGATTCharacteristic> };
 type TrainerControl = {
   characteristic: BluetoothRemoteGATTCharacteristic;
   signal: AbortSignal;
@@ -115,6 +116,7 @@ type TrainerControl = {
  */
 export class RideDeviceManager {
   private connections: Partial<Record<RideDeviceRole, Connection>> = {};
+  private notificationSessions = new Map<string, NotificationSession>();
   private chooser: symbol | null = null;
   private reconnectTimers: Partial<Record<RideDeviceRole, ReturnType<typeof setTimeout>>> = {};
   private reconnectAttempts: Partial<Record<RideDeviceRole, number>> = {};
@@ -295,20 +297,22 @@ export class RideDeviceManager {
     }
     signal.throwIfAborted();
     if (!server) throw new Error('This device can’t connect to TempoBuilder.');
-    const protocol = await this.setup(role, server, signal);
+    const previousSession = this.notificationSessions.get(connection.device.id);
+    if (!previousSession) this.notificationSessions.set(connection.device.id, {});
+    const protocol = await this.setup(role, server, signal, previousSession);
     signal.throwIfAborted();
     this.reconnectAttempts[role] = 0;
     this.update(role, { status: 'connected', protocol, message: null }, this.control !== null);
     if (role === 'trainer') this.pushCommand(0);
   }
 
-  private async setup(role: RideDeviceRole, server: BluetoothRemoteGATTServer, signal: AbortSignal): Promise<RideDeviceState['protocol']> {
+  private async setup(role: RideDeviceRole, server: BluetoothRemoteGATTServer, signal: AbortSignal, previousSession: NotificationSession | undefined): Promise<RideDeviceState['protocol']> {
     if (role === 'heartRate') {
       const characteristic = await (await server.getPrimaryService(BLE_UUIDS.heartRateService)).getCharacteristic(BLE_UUIDS.heartRateMeasurement);
       await this.listen(characteristic, signal, (data) => {
         const value = parseHeartRateMeasurement(data);
         this.strapHeartRate = value ? { value, at: Date.now() } : null;
-      });
+      }, previousSession);
       return 'heart-rate';
     }
     if (role === 'cadence') {
@@ -321,7 +325,7 @@ export class RideDeviceManager {
           this.lastWheel = measurement.wheel;
           if (speed !== null) this.wheelSpeed = { value: speed, at: Date.now() };
         }
-      });
+      }, previousSession);
       return 'csc';
     }
 
@@ -335,14 +339,14 @@ export class RideDeviceManager {
         if (parsed.cadenceRpm !== null) this.trainerCadence = { value: parsed.cadenceRpm, at: now };
         if (parsed.speedKmh !== null) this.trainerSpeed = { value: parsed.speedKmh / 3.6, at: now };
         if (parsed.heartRateBpm) this.trainerHeartRate = { value: parsed.heartRateBpm, at: now };
-      });
+      }, previousSession);
       const control = await ftms.getCharacteristic(BLE_UUIDS.fitnessMachineControlPoint).catch(() => null);
       if (control) {
         const state: TrainerControl = { characteristic: control, signal, granted: false, busy: false };
         await this.listen(control, signal, (value) => {
           const response = parseControlPointResponse(value);
           if (response) state.onResponse?.(response);
-        }, false);
+        }, previousSession, false);
         signal.throwIfAborted();
         this.control = state;
       }
@@ -353,7 +357,7 @@ export class RideDeviceManager {
       const parsed = parseCyclingPowerMeasurement(value);
       this.power = { value: Math.max(0, parsed.powerWatts), at: Date.now() };
       if (parsed.crank) this.handleCrank('trainer', parsed.crank);
-    });
+    }, previousSession);
     return 'cycling-power';
   }
 
@@ -371,8 +375,24 @@ export class RideDeviceManager {
     else this.trainerCadence = { value: cadence, at: now };
   }
 
-  private listen(characteristic: BluetoothRemoteGATTCharacteristic, signal: AbortSignal, onValue: (value: DataView) => void, telemetry = true) {
+  private async listen(
+    characteristic: BluetoothRemoteGATTCharacteristic,
+    signal: AbortSignal,
+    onValue: (value: DataView) => void,
+    previousSession: NotificationSession | undefined,
+    telemetry = true,
+  ) {
     signal.throwIfAborted();
+    if (previousSession) {
+      // Chromium can keep a notify session bound to the pre-disconnect characteristic.
+      if (previousSession.stopping) await previousSession.stopping.catch(() => undefined);
+      signal.throwIfAborted();
+      previousSession.stopping = characteristic.stopNotifications().finally(() => {
+        previousSession.stopping = undefined;
+      });
+      await previousSession.stopping;
+      signal.throwIfAborted();
+    }
     characteristic.addEventListener('characteristicvaluechanged', () => {
       if (!characteristic.value) return;
       try {
