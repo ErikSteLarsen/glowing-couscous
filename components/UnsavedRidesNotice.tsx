@@ -7,10 +7,14 @@ import { noticeBoxClassNames } from '@/components/ui';
 import { clearExecutionProgress, executionProgressKey, listExecutionProgressSessions } from '@/lib/athlete-execution-progress-store';
 import {
   classifyStoredRides,
+  storedRideCheckIds,
   clearRideCheckpoint,
   downloadRideBackup,
   listStoredRides,
   saveStoredRide,
+  storedRideId,
+  storedRidePath,
+  storedRideSessionId,
   type ClassifiedRide,
   type RideSessionStatus,
 } from '@/lib/ride/recording-store';
@@ -51,12 +55,13 @@ async function loadOwnedSessions(sessionIds: number[], signal: AbortSignal): Pro
  * Rides whose session is gone, skipped or completed get a backup and a
  * discard control instead of a link. Legacy checkpoints without an owner appear only once the server confirms them.
  */
-export function UnsavedRidesNotice({ userId, excludeSessionId }: { userId: number; excludeSessionId?: number }) {
+/** `excludeSessionId` hides the ride open on this page: a workout's id, or null on the free-ride screen. */
+export function UnsavedRidesNotice({ userId, excludeSessionId }: { userId: number; excludeSessionId?: number | null }) {
   const router = useRouter();
   const [followed, setFollowed] = useState<FollowedWorkout[]>([]);
   const [rides, setRides] = useState<RideNotice[]>([]);
-  const [saves, setSaves] = useState<Record<number, SaveState>>({});
-  const savingIds = useRef(new Set<number>());
+  const [saves, setSaves] = useState<Record<string, SaveState>>({});
+  const savingIds = useRef(new Set<string>());
 
   useEffect(() => {
     let controller = new AbortController();
@@ -64,18 +69,19 @@ export function UnsavedRidesNotice({ userId, excludeSessionId }: { userId: numbe
     const refresh = async () => {
       controller.abort();
       const current = (controller = new AbortController());
-      const stored = (await listStoredRides(userId)).filter(({ recording }) => recording.sessionId !== excludeSessionId);
+      const stored = (await listStoredRides(userId)).filter(({ recording }) => excludeSessionId === undefined || recording.sessionId !== excludeSessionId);
       const followedIds = listExecutionProgressSessions().filter((id) => id !== excludeSessionId);
-      const ids = [...new Set([...stored.map(({ recording }) => recording.sessionId), ...followedIds])].slice(0, 50);
+      const rideSessionIds = stored.flatMap(({ recording }) => storedRideCheckIds(recording));
+      const ids = [...new Set([...rideSessionIds, ...followedIds])].slice(0, 50);
       const owned = await loadOwnedSessions(ids, current.signal);
       if (current.signal.aborted) return;
       // Without a server answer, keep the rider's own rides reachable and hide unowned legacy ones.
       const classified = owned
         ? classifyStoredRides(stored, new Map([...owned].map(([id, { status }]) => [id, status])))
-        : stored.filter(({ legacy }) => !legacy).map((ride) => ({ ride, state: 'open' as const }));
+        : stored.filter(({ legacy }) => !legacy).map((ride) => ({ ride, state: 'open' as const, resumable: true }));
       const notices = classified.map((entry) => ({
         ...entry,
-        reason: entry.state === 'open' ? null : closedReason[owned?.get(entry.ride.recording.sessionId)?.status ?? 'missing'],
+        reason: entry.state === 'open' ? null : closedReason[owned?.get(storedRideSessionId(entry.ride.recording) ?? 0)?.status ?? 'missing'],
         live: entry.ride.recording.status === 'running' && Date.now() - entry.ride.savedAtMs < LIVE_CHECKPOINT_MS,
       }));
       setRides(notices);
@@ -97,7 +103,7 @@ export function UnsavedRidesNotice({ userId, excludeSessionId }: { userId: numbe
     };
   }, [userId, excludeSessionId]);
 
-  const discard = (sessionId: number) => {
+  const discard = (sessionId: number | null) => {
     if (!window.confirm('Discard this unsaved ride? This cannot be undone.')) return;
     clearRideCheckpoint(userId, sessionId);
     setRides((previous) => previous.filter(({ ride }) => ride.recording.sessionId !== sessionId));
@@ -110,7 +116,7 @@ export function UnsavedRidesNotice({ userId, excludeSessionId }: { userId: numbe
   };
 
   const saveRide = async ({ ride: { recording }, state }: RideNotice) => {
-    const id = recording.sessionId;
+    const id = storedRideId(recording);
     if (savingIds.current.has(id)) return;
     savingIds.current.add(id);
     setSaves((previous) => ({ ...previous, [id]: { kind: 'saving' } }));
@@ -121,7 +127,7 @@ export function UnsavedRidesNotice({ userId, excludeSessionId }: { userId: numbe
       [id]: result.ok ? { kind: 'saved', sessionId: result.sessionId, title: recording.sessionTitle || 'Indoor ride' } : { kind: 'failed', error: result.error },
     }));
     if (!result.ok) return;
-    setRides((previous) => previous.filter(({ ride }) => ride.recording.sessionId !== id));
+    setRides((previous) => previous.filter(({ ride }) => storedRideId(ride.recording) !== id));
     router.refresh();
   };
 
@@ -139,9 +145,9 @@ export function UnsavedRidesNotice({ userId, excludeSessionId }: { userId: numbe
           </li>
         ))}
         {rides.slice(0, MAX_SHOWN).map((notice) => {
-          const { ride: { key, savedAtMs, recording }, state, reason, live } = notice;
-          const rideHref = `/athlete/ride/${recording.sessionId}`;
-          const save = saves[recording.sessionId];
+          const { ride: { key, savedAtMs, recording }, state, resumable, reason, live } = notice;
+          const rideHref = storedRidePath(recording);
+          const save = saves[storedRideId(recording)];
           const saving = save?.kind === 'saving';
           return (
             <li key={key}>
@@ -151,8 +157,8 @@ export function UnsavedRidesNotice({ userId, excludeSessionId }: { userId: numbe
                 {reason ? <span>{reason}.</span> : null}
                 {live ? <span>Open in another tab, or just closed. Checking…</span> : (
                   <>
-                    {state === 'open' ? <Link href={rideHref} className={mainActionClassName}>Continue</Link> : null}
-                    <button type="button" className={state === 'open' ? actionClassName : mainActionClassName} disabled={saving} aria-busy={saving} onClick={() => void saveRide(notice)}>
+                    {resumable ? <Link href={rideHref} className={mainActionClassName}>Continue</Link> : null}
+                    <button type="button" className={resumable ? actionClassName : mainActionClassName} disabled={saving} aria-busy={saving} onClick={() => void saveRide(notice)}>
                       {saving ? 'Saving…' : state === 'open' ? 'Save what I have' : 'Save as activity'}
                     </button>
                     {state === 'closed' ? <button type="button" className={actionClassName} onClick={() => downloadRideBackup(recording)}>Download backup</button> : null}

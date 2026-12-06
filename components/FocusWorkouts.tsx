@@ -1,14 +1,17 @@
 'use client';
 
 import type { ComponentProps, ReactNode } from 'react';
+import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
+import { Bike } from 'lucide-react';
 import { LibraryBrowser } from '@/components/library/LibraryBrowser';
 import { CommunityWorkoutsBrowser, describeCommunityWorkout, type CommunityWorkout } from '@/components/library/CommunityWorkoutsBrowser';
 import { useCollectionQuery } from '@/components/library/useCollectionQuery';
 import { WorkoutSportChooser } from '@/components/library/WorkoutSportChooser';
 import { SwitchTabs } from '@/components/tempobuilder/SwitchTabs';
 import { WorkoutLibraryClient } from '@/components/WorkoutLibraryClient';
-import { TopBar } from '@/components/ui';
+import { secondaryButtonClassName, TopBar } from '@/components/ui';
+import { FREE_RIDE_PATH } from '@/lib/ride/launch';
 import { athleteWorkoutsHref, myWorkoutHref, resolveWorkoutTab, type WorkoutTab } from '@/lib/athlete-workouts-navigation';
 import { countCatalogBySport, countCollectionBySport, emptySportCounts, parseCatalogQuery, switchCatalogSport, toWorkoutSport, type CatalogEntry, type WorkoutSport } from '@/lib/workout-catalog/query';
 
@@ -54,6 +57,12 @@ export function FocusWorkouts({ catalogEntries, communityWorkouts, ...libraryPro
       <div className="mb-6">
         <TopBar
           title="Workouts"
+          actions={(
+            <Link href={FREE_RIDE_PATH} className={`${secondaryButtonClassName} max-md:min-h-11`}>
+              <Bike aria-hidden="true" size={16} strokeWidth={1.8} />
+              Free ride
+            </Link>
+          )}
           titleAside={catalogEntries ? (
             <WorkoutSportChooser
               sport={query.sport}
