@@ -1,0 +1,48 @@
+export function installRideBluetooth({ cancelTrainerOnce = false } = {}) {
+  function makeDevice(name, serviceId, bytes) {
+    const characteristic = new EventTarget();
+    characteristic.value = new DataView(Uint8Array.from(bytes).buffer);
+    let notifications;
+    characteristic.startNotifications = async () => {
+      notifications = setInterval(() => characteristic.dispatchEvent(new Event('characteristicvaluechanged')), 400);
+    };
+    return Object.assign(new EventTarget(), {
+      id: name,
+      name,
+      gatt: {
+        async connect() { return this; },
+        async getPrimaryService(id) {
+          if (id !== serviceId) throw new DOMException('Missing service', 'NotFoundError');
+          return { async getCharacteristic() { return characteristic; } };
+        },
+        disconnect() { clearInterval(notifications); },
+      },
+    });
+  }
+
+  const cyclingPowerService = 0x1818;
+  const heartRateService = 0x180d;
+  const cadenceService = 0x1816;
+  const trainer = makeDevice('Tacx Flux', cyclingPowerService, [0, 0, 210, 0]);
+  const heartRate = makeDevice('HRM-Pro', heartRateService, [0, 142]);
+  const cadence = makeDevice('Garmin Cadence', cadenceService, [0]);
+  Object.defineProperty(navigator, 'bluetooth', {
+    configurable: true,
+    value: Object.assign(new EventTarget(), {
+      async getAvailability() { return true; },
+      async requestDevice(options) {
+        if (!navigator.userActivation.isActive) throw new Error('Missing user activation');
+        if (options.acceptAllDevices && new URLSearchParams(location.search).has('denyBluetooth')) {
+          throw new DOMException('Pairing denied', 'NotAllowedError');
+        }
+        if (options.optionalServices.includes(heartRateService) && !options.optionalServices.includes(cyclingPowerService)) return heartRate;
+        if (options.optionalServices.length === 1 && options.optionalServices.includes(cadenceService)) return cadence;
+        if (cancelTrainerOnce) {
+          cancelTrainerOnce = false;
+          throw new DOMException('User cancelled the requestDevice() chooser.', 'NotFoundError');
+        }
+        return trainer;
+      },
+    }),
+  });
+}

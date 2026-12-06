@@ -50,6 +50,19 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
   trainer, and an HRM-Pro for heart rate. Chromium without the Web Bluetooth flag has no
   `navigator.bluetooth`. `pnpm test` passed 630 tests and skipped 48;
   typecheck, lint and `next build --webpack` passed.
+  Shipped to production on 2026-12-06 as `85a38e2`.
+- Bluetooth discovery fallback (2026-12-06, branch `t3/trainer-discovery-fallback`):
+  more trainer name prefixes (`TACX`, `WAHOO KICKR`, `AVANTI`, `ELITE`, `Volt`,
+  `VANRYSEL-HT-`, ThinkRider `THINK X`/`THINK-`/`THINK_`). Closing the filtered
+  chooser shows "Not in the list? Show all devices", which opens Chrome's chooser
+  without the app's role filters, listing every device Chrome discovers. A failed
+  pairing keeps that link. A picked device without the role's service says what
+  it lacks. Chrome 156 on Linux listed the Tacx Flux in the filtered chooser and
+  71 devices in the full list. Tacx NEO/NEO 2T/Flow/Vortex/Bushido, older KICKR
+  firmware and older Saris/Kinetic units pair for power only: their ERG uses
+  proprietary protocols the app doesn't speak. `pnpm test` passed 633 tests.
+  `pnpm test:ui` reaches the new step and then fails at a stale "Advanced options"
+  step that also fails on `main`.
 
 ## Capabilities
 
@@ -287,10 +300,27 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
 
 ### Indoor ride (`RIDE-001`, `RIDE-ENT-001`)
 
-- Web Bluetooth FTMS/Cycling Power/HR/CSC with ERG, 1 Hz recording from
-  notifications, gaps for missing telemetry, per-user checkpoints
-  (`tempo-ride-v2-<userId>-<sessionId>`), and uploads that keep the device copy
-  until the server confirms. Orphaned rides can be saved as activities.
+- Web Bluetooth FTMS/Cycling Power/HR/CSC with ERG records at 1 Hz from
+  notifications and keeps gaps for missing telemetry. Orphaned recordings can
+  be saved as activities.
+- Crash recovery (candidate, 2026-12-06) keeps the first recorded second and
+  then about one checkpoint per minute in IndexedDB, with an additional disk
+  copy in the desktop app. It can restore paused, save what was recorded,
+  or discard after confirmation. Chromium fixtures at 390 and 1440 px verified
+  offline checkpoints, abrupt renderer crash, cross-tab exclusion, failed
+  import and retry, and confirmed discard from Ride and the unsaved-rides notice.
+  The desktop-width fixture began a workout mid-ride and recovered to that
+  workout. On the stacked branch, `pnpm test` passed 647 tests with 48 DB-only
+  skips. `pnpm test:db` passed 736 tests. Typecheck, lint, dead-code check,
+  `pnpm test:ui`, nine desktop storage tests, and the build against disposable
+  PostgreSQL passed. Installed-app crash recovery remains open.
+- Bluetooth reconnect replaces the browser's notification session so the
+  current ride resumes heart rate and power recording. Simulated disconnects
+  cover heart rate, FTMS and Cycling Power and retain the gap in each recording.
+  Reselecting a device while the old subscription is closing also has
+  regression coverage. `pnpm test` passed 634 tests with 48 DB-only skips.
+  Lint, typecheck and `pnpm build` against disposable PostgreSQL passed.
+  Physical reconnect testing is open.
 - Every ride runs on a chosen route (Lakeside Loop or Riverside Flats);
   distance, speed and elevation come from measured power through the bike
   model (hidden 75 kg rider plus 9 kg bike), trainer speed only without power,
@@ -316,10 +346,21 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
   `pnpm test` passed 661 and skipped 49 database-only tests. `pnpm test:db`
   passed all 751. Lint, typecheck, the dead-code check and `pnpm build`
   against disposable PostgreSQL passed. Browser and hardware checks remain open.
-- Bluetooth notice: the Start workout chooser and Connections dialog explain
+- Bluetooth notice: the Start workout chooser, ride setup and Devices dialog explain
   why Bluetooth can't work per browser/OS. Electron 45 on Linux scanned nearby
   BLE devices; no trainer was in range. Chrome on Linux lists a Tacx Flux in
   the trainer chooser now that name-prefix filters sit next to service filters.
+- Ride device setup (candidate, 2026-12-06): workout rides and Free ride show
+  pairing and **Start without devices** in the setup screen. The active ride
+  shows connected roles in the header and opens **Devices** for full names and
+  pairing controls. Course power and heart-rate values are 4px larger.
+  Authenticated Chromium against disposable PostgreSQL checked both entry
+  points, the unsupported-browser skip path, and simulated devices at 320,
+  390 and 1440px. `pnpm test:ui` passed both viewports, including chooser
+  fallback success and failure, keyboard focus, skipping, resume and save.
+  `pnpm test` passed 648 and skipped 48 DB-only cases. Typecheck, lint, the
+  dead-code check and `pnpm build` passed. Physical pairing remains unverified
+  for this change.
 - Entertainment (key V) offers the animated course and YouTube. Riders at
   desktop widths bring a video via the Send to TempoBuilder bookmark, drag and
   drop, paste, or `tempo-ride://video`. Playback requires a per-account terms
@@ -330,8 +371,6 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
   design feedback on the [Focus redesign](tasks/2026-11-23-ride-screen-redesign.md);
   a real `YOUTUBE_API_KEY` (waits for terms, privacy and branding), real drag,
   the bookmark in a real bookmarks bar, iOS Safari and YouTube logo attribution.
-  `pnpm test:ui` failed at the Ride fixture's "Advanced options" step when last
-  run, so its Live acceptance steps are unverified.
 
 ### Desktop app (`DESKTOP-001`)
 
@@ -348,6 +387,13 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
   partition are unchanged. Linux deep links work from AppImage and .deb;
   desktop ride backups are scoped per origin. Published downloads are pinned to
   `desktop-v<RIDE_DESKTOP_VERSION>`.
+- Desktop apps before 0.5.0 open Google in the system browser with no hand-off,
+  so Auth.js finds no state cookie and shows `error=Configuration` (seen in
+  production from 0.2.2 on 2026-12-06). These apps have no update check. The site
+  reads `window.tempoDesktop.version` and, below 0.5.0, shows an update note
+  in place of Google sign-in, sign-up, Connect Google and the Google
+  confirmation for account deletion. `pnpm test` (676, 0 failed), lint and the
+  bundle-only `next build --webpack` passed. No browser check yet.
 - Open: live Google and Strava handoff, macOS and Windows installation and deep
   links, browser launch into the installed app, Go-menu keys, and physical
   Bluetooth pairing. After the internal rename the app may ask for one more

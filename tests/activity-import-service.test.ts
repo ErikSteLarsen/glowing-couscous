@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createActivityImportService, validateActivityImport } from '../lib/activity-import-service.ts';
+import { createActivityImportService, RIDE_SAVED_SHORTER, validateActivityImport } from '../lib/activity-import-service.ts';
 import { DELETABLE_METRICS_SOURCES, TOTALS_ONLY_METRICS_SOURCES } from '../lib/activity-source.ts';
 import { createAthleteService } from '../lib/athlete-service.ts';
 import { findOrCreatePlan } from '../lib/athlete-planner-service.ts';
@@ -547,6 +547,52 @@ test('a standalone save of a ride already saved to its planned session returns t
   saved.set(fingerprint, { id: 90, sessionId: 55 });
   const service = createActivityImportService({ db: fingerprintedDatabase(calls, saved) as never });
   assert.deepEqual(await service.importForUser(7, steadyHour), { ok: true, activityId: 90, sessionId: 55, duplicate: true });
+});
+
+test('every checkpoint of one Ride recording saves as one activity, and a longer copy is kept for the rider', async () => {
+  const calls: Array<{ owner: string; args: Record<string, unknown> }> = [];
+  const saved = new Map<string, { id: number; sessionId: number; durationSec: number }>();
+  const db = fingerprintedDatabase(calls, saved);
+  const create = db.session.create;
+  db.session.create = async (args: unknown) => {
+    const result = await create(args);
+    const { importFingerprint, durationSec } = (args as { data: { activity: { create: { importFingerprint: string; durationSec: number } } } }).data.activity.create;
+    saved.set(importFingerprint, { id: 71, sessionId: 27, durationSec });
+    return result;
+  };
+  const service = createActivityImportService({ db: db as never });
+  const ride = { ...steadyHour, recorder: 'ride' as const };
+  const firstMinutes = { ...ride, finishedAt: undefined, durationSec: 1800, points: ride.points.slice(0, 180) };
+  assert.deepEqual(await service.importForUser(7, ride), { ok: true, activityId: 71, sessionId: 27, duplicate: false });
+  assert.deepEqual(await service.importForUser(7, firstMinutes), { ok: true, activityId: 71, sessionId: 27, duplicate: true });
+  assert.equal(calls.filter((call) => call.owner === 'session.create').length, 1);
+
+  saved.clear();
+  assert.equal((await service.importForUser(7, firstMinutes)).ok, true);
+  assert.deepEqual(await service.importForUser(7, ride), { ok: false, status: 409, error: RIDE_SAVED_SHORTER });
+  assert.deepEqual(await service.importForUser(7, steadyHour), { ok: true, activityId: 71, sessionId: 27, duplicate: false });
+});
+
+test('a Ride copy of an activity saved under the older sample fingerprint returns that activity instead of a second one', async () => {
+  const calls: Array<{ owner: string; args: Record<string, unknown> }> = [];
+  const lookups: Array<Record<string, unknown>> = [];
+  const service = createActivityImportService({ db: fakeDatabase(calls, {
+    performanceProfileJson: powerProfile,
+    findActivityFirst: async (args) => {
+      const { where } = args as { where: Record<string, unknown> };
+      lookups.push(where);
+      return where.startedAt instanceof Date && where.startedAt.toISOString() === steadyHour.startedAt
+        ? { id: 90, sessionId: 55, durationSec: 3600 } : null;
+    },
+  }) as never });
+  assert.deepEqual(await service.importForUser(7, { ...steadyHour, recorder: 'ride' }), { ok: true, activityId: 90, sessionId: 55, duplicate: true });
+  assert.deepEqual(await service.importForUser(7, { ...steadyHour, recorder: 'ride', durationSec: 3700, finishedAt: undefined }), { ok: false, status: 409, error: RIDE_SAVED_SHORTER });
+  assert.equal(calls.filter((call) => call.owner === 'session.create').length, 0);
+  assert.deepEqual(lookups[1], { athleteId: 7, startedAt: new Date(steadyHour.startedAt), metricsSource: 'file-import', externalSource: null, importFingerprint: { not: null } });
+
+  lookups.length = 0;
+  await service.importForUser(7, steadyHour);
+  assert.equal(lookups.some((where) => 'startedAt' in where), false);
 });
 
 test('deleting a moved import restores its exact original plan or finds an owned weekly fallback', { skip: disposableDatabaseSkip }, async () => {

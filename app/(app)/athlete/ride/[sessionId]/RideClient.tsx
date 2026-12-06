@@ -7,13 +7,13 @@ import { ChevronDown, ChevronUp, Ellipsis, Maximize, Minimize, Minus, Pause, Pla
 import { BackLink, buttonFocusClassName, primaryButtonClassName, secondaryButtonClassName } from '@/components/ui';
 import type { BackTarget } from '@/lib/app-navigation';
 import { UnsavedRidesNotice } from '@/components/UnsavedRidesNotice';
+import { DiscardRideDialog } from '@/components/ride/DiscardRideDialog';
 import { MAX_ACTIVITY_IMPORT_DURATION_SEC } from '@/lib/activity-import-limits';
 import { formatDistance } from '@/lib/format-distance';
 import { toDayKey } from '@/lib/training-load';
 import { intensityColor } from '@/lib/intensity-color';
-import { RideDeviceManager, type RideDeviceRole, type RideDeviceState } from '@/lib/ride/bluetooth';
+import { RideDeviceManager } from '@/lib/ride/bluetooth';
 import { currentBluetoothBlocker, currentBluetoothCaution, type BluetoothBlocker } from '@/lib/ride/bluetooth-support';
-import { BluetoothNotice } from '@/components/BluetoothNotice';
 import { ergTargetChanged, planHasPowerTargets, planSignature, targetWattsAt, type RidePlan } from '@/lib/ride/ride-plan';
 import { complianceTone, planPositionSec, powerBuckets, rideTimelineBuckets, rideTimelinePlan, shortDuration, stepIntensityZone } from '@/lib/ride/ride-chart';
 import { completedWorkoutCompliance, riddenBlockLabel, summarizeRideStructure, type RiddenStep } from '@/lib/ride/ride-execution';
@@ -28,6 +28,7 @@ import {
   emptyReading,
   endWorkoutSegment,
   finishRecording,
+  finishRideCheckpoint,
   FREE_RIDE_TITLE,
   FREE_WATTS_STEP,
   freeRidePlan,
@@ -51,7 +52,18 @@ import {
   type RideReading,
   type RideRecording,
 } from '@/lib/ride/recorder';
-import { clearRideCheckpoint, downloadRideBackup, listStoredRides, saveRideCheckpoint } from '@/lib/ride/recording-store';
+import {
+  createRideCheckpointWriter,
+  downloadRideBackup,
+  readStoredRides,
+  RIDE_CLEANUP_FAILED,
+  RIDE_IN_USE,
+  RIDE_LOCK_UNAVAILABLE,
+  RIDE_STORAGE_UNAVAILABLE,
+  rideLocksAvailable,
+  withRideLock,
+  type StoredRide,
+} from '@/lib/ride/recording-store';
 import type { RideWorkout } from '@/lib/ride/ride-workout-service';
 import type { ExecutionStep } from '@/lib/athlete-execution';
 import { parseBackOrigin, withBackOrigin } from '@/lib/app-navigation';
@@ -64,11 +76,10 @@ import { EntertainmentStage, type YouTubeInbox } from '@/components/ride/enterta
 import { EntertainmentMenu } from '@/components/ride/entertainment/EntertainmentMenu';
 import type { ActivityCheck, EntertainmentMode, EntertainmentRide, TrackActivity } from '@/components/ride/entertainment/types';
 import { useYouTubeInbox, type IncomingYouTubeVideo } from '@/components/ride/entertainment/youtube/use-youtube-inbox';
+import { RIDE_DEVICE_LABEL, RIDE_DEVICE_ROLES, RideDeviceControls, RideDeviceSetup, RideDeviceStatusButton } from '@/components/ride/RideDevices';
 import { RideSetupPicker } from '@/components/ride/RideSetupPicker';
 import { DEFAULT_COURSE_ID, isCourseId, type CourseId } from '@/lib/ride/virtual-course';
 import { describeRideDistance } from '@/lib/ride/distance-model';
-
-const CHECKPOINT_INTERVAL_MS = 5000;
 
 /** A step's zone color, matching the Ride chart; pauses stay neutral. */
 function stepSwatchColor(step: Pick<RiddenStep, 'kind' | 'zone' | 'startWatts' | 'endWatts'> | undefined, ftpWatts: number | null): string {
@@ -77,7 +88,6 @@ function stepSwatchColor(step: Pick<RiddenStep, 'kind' | 'zone' | 'startWatts' |
 }
 const SAMPLE_INTERVAL_MS = 250;
 const SAVE_RETRY_LIMIT = 5;
-const ROLES = ['trainer', 'heartRate', 'cadence'] as const;
 const subscribeNever = () => () => undefined;
 
 const NO_ADAPTER: BluetoothBlocker = { reason: 'Bluetooth looks unavailable.', fix: 'Check that Bluetooth is on, then connect.', flags: [] };
@@ -160,34 +170,7 @@ function subscribeFullscreen(onChange: () => void) {
   return () => document.removeEventListener('fullscreenchange', onChange);
 }
 
-const ROLE_LABEL: Record<RideDeviceRole, string> = { trainer: 'Trainer / power', heartRate: 'Heart rate', cadence: 'Cadence' };
-
-function deviceDot(state: RideDeviceState) {
-  return state.status === 'connected' ? 'bg-[var(--status-success)]'
-    : state.status === 'reconnecting' || state.status === 'connecting' ? 'bg-[var(--status-warning)] motion-safe:animate-pulse'
-    : state.status === 'error' ? 'bg-[var(--status-danger)]' : 'bg-[var(--border-strong)]';
-}
-
-function deviceStatusText(state: RideDeviceState) {
-  return state.status === 'connected'
-    ? `${state.name ?? 'Connected'}${state.protocol === 'cycling-power' ? ', power only' : ''}`
-    : state.status === 'connecting' ? 'Connecting…' : state.status === 'reconnecting' ? state.message ?? 'Reconnecting…' : state.status === 'error' ? state.message ?? 'Connection failed' : 'Not connected';
-}
-
 const iconControlClassName = `inline-flex size-10 shrink-0 items-center justify-center rounded-lg border border-[var(--border-strong)] text-[var(--text-secondary)] transition-colors enabled:hover:bg-[var(--raised)] enabled:hover:text-[var(--text)] disabled:cursor-not-allowed disabled:opacity-40 ${buttonFocusClassName}`;
-
-function DeviceRow({ role, state, onConnect, onDisconnect }: { role: RideDeviceRole; state: RideDeviceState; onConnect: () => void; onDisconnect: () => void }) {
-  const idle = state.status === 'disconnected' || state.status === 'error';
-  return (
-    <li className="flex items-center justify-between gap-3 py-3">
-      <div className="min-w-0">
-        <p className="text-[14px] font-medium text-[var(--text)]">{ROLE_LABEL[role]}</p>
-        <p className="mt-0.5 flex items-center gap-1.5 break-words text-[12px] text-[var(--text-secondary)]"><span aria-hidden="true" className={`inline-block size-2 shrink-0 rounded-full ${deviceDot(state)}`} />{deviceStatusText(state)}</p>
-      </div>
-      <button type="button" className={`${secondaryButtonClassName} shrink-0`} aria-label={`${idle ? 'Connect' : 'Disconnect'} ${ROLE_LABEL[role].toLowerCase()}`} onClick={idle ? onConnect : onDisconnect}>{idle ? 'Connect' : 'Disconnect'}</button>
-    </li>
-  );
-}
 
 function Kbd({ children }: { children: ReactNode }) {
   return <kbd className="data inline-flex h-6 min-w-6 items-center justify-center rounded-md border border-[var(--border-strong)] px-1.5 text-[11px] text-[var(--text)]">{children}</kbd>;
@@ -334,11 +317,18 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
   const fullscreenSupported = useSyncExternalStore(subscribeNever, () => Boolean(document.fullscreenEnabled), () => false);
   // A free ride reads its remembered trainer setting here; the setup screen shows it only after hydration.
   const [recording, setRecording] = useState<RideRecording>(newRecording);
-  const [recovered, setRecovered] = useState<{ recording: RideRecording; savedAtMs: number; compatible: boolean } | null>(null);
+  const [recovered, setRecovered] = useState<(StoredRide & { compatible: boolean }) | null>(null);
+  const [checkpointAccess, setCheckpointAccess] = useState<'checking' | 'ready' | 'busy' | 'unavailable' | 'degraded' | 'read-only'>('checking');
+  const [accessAttempt, setAccessAttempt] = useState(0);
+  const [checkpointFailed, setCheckpointFailed] = useState(false);
+  const [discardOpen, setDiscardOpen] = useState(false);
+  const [savedCleanupError, setSavedCleanupError] = useState<string>();
+  const [cleaningSavedCopy, setCleaningSavedCopy] = useState(false);
+  const discarding = useRef(false);
   const [live, setLive] = useState<RideReading>(emptyReading);
   const [saveState, setSaveState] = useState<SaveState>({ kind: 'idle' });
   const recordingRef = useRef(recording);
-  const lastCheckpointRef = useRef(0);
+  const checkpointWriter = useMemo(() => createRideCheckpointWriter(userId), [userId]);
   const lastCommandRef = useRef<{ stepIndex: number; watts: number | null; erg: boolean; biasPct: number } | null>(null);
   const pendingSaveRef = useRef<AbortController | null>(null);
   const savedRef = useRef(false);
@@ -347,7 +337,7 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
   // Open dialogs cover the entertainment stage; YouTube pauses and hides its player meanwhile.
   const [connectionsOpen, setConnectionsOpen] = useState(false);
   // Brave reports unavailable while its setting is off, so its caution replaces the adapter hint.
-  const adapterMissing = useAdapterMissing(connectionsOpen && !bluetoothBlocker && !bluetoothCaution);
+  const adapterMissing = useAdapterMissing((connectionsOpen || (recording.status === 'ready' && !recovered)) && !bluetoothBlocker && !bluetoothCaution);
   const connectionsNotice = bluetoothBlocker ?? bluetoothCaution ?? (adapterMissing ? NO_ADAPTER : null);
   const connectionsCloseRef = useRef<HTMLButtonElement>(null);
   // A refusal replaces the device rows, including the focused Connect button.
@@ -440,32 +430,55 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
 
   useEffect(() => () => pendingSaveRef.current?.abort(), []);
 
+  const checkpoint = useCallback((next: RideRecording, force = false) => {
+    if (discarding.current || checkpointAccess !== 'ready') return;
+    void checkpointWriter.write(next, Date.now(), force)?.then((saved) => setCheckpointFailed(!saved));
+  }, [checkpointAccess, checkpointWriter]);
+
   const commit = useCallback((next: RideRecording, persist = false) => {
     recordingRef.current = next;
     setRecording(next);
-    if (persist && next.timerSec > 0) {
-      lastCheckpointRef.current = Date.now();
-      saveRideCheckpoint(userId, next);
-    }
-  }, [userId]);
+    checkpoint(next, persist);
+  }, [checkpoint]);
 
-  // Look for an unfinished ride opened here (this workout, or a free ride) in this browser or the desktop store. A ride
-  // can be resumed when the workout it is in still has the same blocks; that workout is loaded if it isn't this page's.
   useEffect(() => {
-    let active = true;
-    void listStoredRides(userId, initialSessionId).then(async ([match]) => {
-      if (!active || !match || recordingRef.current.status !== 'ready') return;
-      const segment = currentSegment(match.recording);
+    let cancelled = false;
+    let release: () => void;
+    const untilUnmount = new Promise<void>((resolve) => { release = resolve; });
+    const loadCheckpoint = async (locked: boolean) => {
+      if (cancelled) return;
+      const { rides: [match], complete } = await readStoredRides(userId, initialSessionId);
+      const segment = match ? currentSegment(match.recording) : null;
       let compatible = true;
-      if (segment.kind === 'workout') {
+      if (locked && complete && !cancelled && segment?.kind === 'workout' && match?.savedSessionId === undefined && match?.recording.status !== 'finished') {
         const known = workoutsRef.current.get(segment.sessionId) ?? await fetchRideWorkout(segment.sessionId).then((result) => result.ok ? result.workout : null);
-        if (known && !workoutsRef.current.has(known.sessionId)) addWorkout(known);
+        if (!cancelled && known && !workoutsRef.current.has(known.sessionId)) addWorkout(known);
         compatible = known != null && planSignature(known.plan) === segment.planSignature;
       }
-      if (active) setRecovered({ recording: match.recording, savedAtMs: match.savedAtMs, compatible });
+      if (!cancelled) {
+        setRecovered(match ? { ...match, compatible } : null);
+        setCheckpointAccess(!locked ? 'read-only' : complete ? 'ready' : 'degraded');
+      }
+    };
+    const load = rideLocksAvailable()
+      ? withRideLock(userId, initialSessionId, async () => {
+        await loadCheckpoint(true);
+        await untilUnmount;
+        // The clock's unmount cleanup queues its last snapshot before the lock is released.
+        await checkpointWriter.flush();
+        return true;
+      })
+      : loadCheckpoint(false);
+    void load.then((owned) => {
+      if (!cancelled && owned === null) setCheckpointAccess('busy');
+    }).catch(() => {
+      if (!cancelled) setCheckpointAccess('unavailable');
     });
-    return () => { active = false; };
-  }, [userId, initialSessionId, addWorkout]);
+    return () => {
+      cancelled = true;
+      release();
+    };
+  }, [accessAttempt, addWorkout, checkpointWriter, initialSessionId, userId]);
 
   useEffect(() => {
     manager.activate();
@@ -514,7 +527,7 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
       if (current.status !== 'running') return;
       const next = recordReading(current, planFor(current), now, manager.getReading(now));
       if (next.timerSec !== current.timerSec || next.elapsedSec !== current.elapsedSec) {
-        commit(next, next.status === 'finished' || now - lastCheckpointRef.current >= CHECKPOINT_INTERVAL_MS);
+        commit(next, next.status === 'finished');
       } else {
         recordingRef.current = next;
       }
@@ -526,7 +539,7 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
       const reading = manager.getReading(now);
       if (!persist) setLive(reading);
       const next = tick(current, planFor(current), now, reading);
-      if (next !== current || persist) commit(next, persist || next.status === 'finished' || now - lastCheckpointRef.current >= CHECKPOINT_INTERVAL_MS);
+      if (next !== current || persist) commit(next, persist || next.status === 'finished');
     };
     const interval = window.setInterval(syncClock, SAMPLE_INTERVAL_MS);
     const onPageHide = () => syncClock(true);
@@ -542,10 +555,10 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
       if (current.status === 'running' || current.status === 'paused') {
         const now = Date.now();
         const next = tick(current, planFor(current), now, manager.getReading(now));
-        if (next.timerSec > 0) saveRideCheckpoint(userId, next);
+        checkpoint(next, true);
       }
     };
-  }, [userId, active, commit, manager, planFor]);
+  }, [active, checkpoint, commit, manager, planFor]);
 
   // Keep the screen awake while riding; the lock is dropped when the tab hides, so re-acquire.
   useEffect(() => {
@@ -602,7 +615,6 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
   }, [biasPct, commandStepIndex, ergEnabled, manager, status, targetWatts]);
 
   const start = useCallback(() => {
-    lastCheckpointRef.current = Date.now();
     const current = recordingRef.current;
     if (current.sessionId === null) rememberFreeSetting(current);
     commit(startRecording(setCourse(current, courseChoice), planFor(current), Date.now()), true);
@@ -678,8 +690,10 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
     const operation = new AbortController();
     pendingSaveRef.current = operation;
     const { signal } = operation;
+    setSaveState({ kind: 'saving', attempt: 1 });
 
     try {
+      await checkpointWriter.flush();
       const body = JSON.stringify(toImportPayload(current));
       for (let attempt = 1; !signal.aborted; attempt += 1) {
         setSaveState({ kind: 'saving', attempt });
@@ -702,11 +716,12 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
         const savedSessionId = Number.isSafeInteger(payload?.sessionId) ? payload.sessionId as number : null;
         if (response?.ok && savedSessionId !== null && (target === null || savedSessionId === target.sessionId || payload.duplicate === true)) {
           savedRef.current = true;
-          clearRideCheckpoint(userId, current.sessionId);
+          setCheckpointFailed(false);
+          const cleared = await checkpointWriter.acknowledge(current, savedSessionId, checkpointAccess !== 'ready');
           setSaveState({
             kind: 'saved',
             sessionId: savedSessionId,
-            note: payload.duplicate === true ? 'This ride was already saved.' : null,
+            note: !cleared ? 'A device copy may still appear under unsaved rides.' : payload.duplicate === true ? 'This ride was already saved.' : null,
             activityId: Number.isSafeInteger(payload.activityId) ? payload.activityId : null,
           });
           return;
@@ -716,7 +731,7 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
           const error = response?.ok ? 'TempoBuilder could not confirm that this ride was saved.'
             : typeof payload?.error === 'string' ? payload.error
               : response ? 'TempoBuilder could not save this ride.' : 'Could not reach TempoBuilder.';
-          setSaveState({ kind: 'failed', error: `${error} Your ride is still on this device.` });
+          setSaveState({ kind: 'failed', error });
           return;
         }
         await new Promise<void>((resolve) => {
@@ -730,11 +745,11 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
         });
       }
     } catch {
-      setSaveState({ kind: 'failed', error: 'TempoBuilder could not get this ride ready to save. Your ride is still on this device.' });
+      setSaveState({ kind: 'failed', error: 'TempoBuilder could not get this ride ready to save.' });
     } finally {
       pendingSaveRef.current = null;
     }
-  }, [userId]);
+  }, [checkpointAccess, checkpointWriter]);
 
   const finish = useCallback(() => {
     const current = recordingRef.current;
@@ -745,19 +760,26 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
     if (finished.timerSec > 0) void save();
   }, [commit, manager, planFor, save]);
 
-  const discard = useCallback(() => {
-    if (pendingSaveRef.current || savedRef.current) return;
-    clearRideCheckpoint(userId, recordingRef.current.sessionId);
-    setRecovered(null);
-    setSaveState({ kind: 'idle' });
-    commit(newRecording());
-  }, [userId, commit, newRecording]);
+  const discard = async () => {
+    if (pendingSaveRef.current || savedRef.current) return 'This ride is being saved or has already been saved.';
+    discarding.current = true;
+    try {
+      if (!await checkpointWriter.clear(initialSessionId)) return RIDE_CLEANUP_FAILED;
+      setRecovered(null);
+      setSaveState({ kind: 'idle' });
+      setCheckpointFailed(false);
+      commit(newRecording());
+      return null;
+    } finally {
+      discarding.current = false;
+    }
+  };
 
   // Keyboard: space pause/resume, N next step, B previous step, E toggle ERG, +/- intensity, F fullscreen.
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement | null;
-      if (connectionsRef.current?.open || switchDialogRef.current?.open || finishDialogRef.current?.open || phoneSheetRef.current?.open || pickerRef.current?.open || event.metaKey || event.ctrlKey || event.altKey || target?.closest('input, textarea, select, [contenteditable="true"]')) return;
+      if (discardOpen || connectionsRef.current?.open || switchDialogRef.current?.open || finishDialogRef.current?.open || phoneSheetRef.current?.open || pickerRef.current?.open || event.metaKey || event.ctrlKey || event.altKey || target?.closest('input, textarea, select, [contenteditable="true"]')) return;
       // A focused control keeps its native Space activation; letter shortcuts still work after a click.
       if (event.key === ' ' && target?.closest('button, a, summary')) return;
       if ((event.key === 'f' || event.key === 'F') && document.fullscreenEnabled) { toggleFullscreen(); return; }
@@ -772,7 +794,7 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [active, bias, goBack, skip, toggleEntertainment, toggleErg, toggleFullscreen, togglePause]);
+  }, [active, bias, discardOpen, goBack, skip, toggleEntertainment, toggleErg, toggleFullscreen, togglePause]);
 
   const { samples, laps: recordedLaps, timerSec, stepIndex, stepElapsedSec } = recording;
   const lap = useMemo(() => currentLapStats({ samples, laps: recordedLaps }), [samples, recordedLaps]);
@@ -795,9 +817,7 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
   const totalLabel = freeRiding || recording.segments.length > 1 ? 'Ride' : 'Workout';
   const showStrip = recording.segments.length > 1;
 
-  const connectedCount = ROLES.filter((role) => devices[role].status === 'connected').length;
-  const anyDevice = connectedCount > 0;
-  const lostDevices = ROLES.filter((role) => devices[role].status === 'reconnecting');
+  const lostDevices = RIDE_DEVICE_ROLES.filter((role) => devices[role].status === 'reconnecting');
   const stepLabel = (index: number) => steps[index]?.label ?? (index >= plan.steps.length ? 'Free ride' : `Block ${index + 1}`);
 
   const backLink = <BackLink target={back} variant="compact" />;
@@ -806,16 +826,7 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
       {fullscreen ? <Minimize aria-hidden="true" size={18} strokeWidth={1.6} /> : <Maximize aria-hidden="true" size={18} strokeWidth={1.6} />}
     </button>
   ) : null;
-  const connectionsRow = (
-    <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-      <p role="status" className="text-sm text-[var(--text-secondary)]">
-        {connectedCount === 0 ? 'No devices connected' : `${connectedCount} ${connectedCount === 1 ? 'device' : 'devices'} connected`}
-      </p>
-      <button type="button" className={secondaryButtonClassName} aria-haspopup="dialog" onClick={openConnections}>
-        Connections
-      </button>
-    </div>
-  );
+  const deviceControls = { devices, manager, blocker: bluetoothBlocker, notice: connectionsNotice };
 
   const connectionsDialog = (
     <dialog
@@ -825,21 +836,10 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
       className="tempobuilder-alert-dialog w-[calc(100%-2rem)] max-w-md rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5 text-[var(--text)] shadow-[var(--shadow-overlay)]"
     >
       <div className="flex items-center justify-between gap-3">
-        <h2 id="ride-connections-title" className="text-base font-medium">Connections</h2>
+        <h2 id="ride-connections-title" className="text-base font-medium">Devices</h2>
         <button ref={connectionsCloseRef} type="button" className={secondaryButtonClassName} autoFocus onClick={() => connectionsRef.current?.close()}>Close</button>
       </div>
-      <div role="status">
-        {connectionsNotice ? <BluetoothNotice blocker={connectionsNotice} live={false} className="mt-3" /> : null}
-      </div>
-      {bluetoothBlocker ? null : (
-        <>
-          <ul className="mt-3 divide-y divide-[var(--border)]">
-            {ROLES.map((role) => (
-              <DeviceRow key={role} role={role} state={devices[role]} onConnect={() => void manager.connect(role)} onDisconnect={() => manager.disconnect(role)} />
-            ))}
-          </ul>
-        </>
-      )}
+      <RideDeviceControls {...deviceControls} />
     </dialog>
   );
 
@@ -893,7 +893,7 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
       </p>
       <div className="mt-5 flex flex-wrap justify-end gap-2">
         <button type="button" className={`${secondaryButtonClassName} sm:mr-auto`} onClick={() => finishDialogRef.current?.close()}>Keep riding</button>
-        <button type="button" className={secondaryButtonClassName} onClick={() => { if (window.confirm('Discard this ride? This cannot be undone.')) { finishDialogRef.current?.close(); discard(); } }}>Discard</button>
+        <button type="button" className={secondaryButtonClassName} onClick={() => { finishDialogRef.current?.close(); setDiscardOpen(true); }}>Discard…</button>
         <button type="button" className={primaryButtonClassName} onClick={() => { finishDialogRef.current?.close(); finish(); }}>Finish and save</button>
       </div>
     </dialog>
@@ -914,6 +914,15 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
     <RideWorkoutPicker ref={attachPicker} open={pickerOpen} switching={!freeRiding} onClose={() => setPickerOpen(false)} onPick={startWorkout} />
   );
 
+  const discardDialog = discardOpen ? (
+    <DiscardRideDialog title={recovered?.recording.sessionTitle ?? recording.sessionTitle} onClose={() => setDiscardOpen(false)} onDiscard={discard} />
+  ) : null;
+  const checkpointWarning = checkpointFailed ? (
+    <p role="alert" className="border-b border-[var(--status-warning-border)] bg-[var(--status-warning-tint)] px-4 py-2 text-sm text-[var(--text)]">
+      TempoBuilder couldn’t keep the latest ride data on this device. Keep this tab open and save or download your ride at the end.
+    </p>
+  ) : null;
+
   const frame = (stateLabel: string, controls: ReactNode, body: ReactNode, label: string, fill = false) => (
     <div className={`ride-mode flex flex-col ${fill ? 'h-dvh overflow-hidden' : 'min-h-dvh'}`}>
       <header className="flex min-h-16 flex-wrap items-center gap-x-4 gap-y-2 border-b border-[var(--border)] px-3 py-2 sm:px-5">
@@ -924,7 +933,7 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
             <p className="truncate text-[12px] text-[var(--text-muted)]">{stateLabel}</p>
           </div>
         </div>
-        {(active || (recovered && status === 'ready')) ? connectionsRow : null}
+        {(active || (recovered && status === 'ready')) ? <RideDeviceStatusButton devices={devices} onOpen={openConnections} /> : null}
         {controls ? (
           <div className="flex flex-wrap items-center gap-2 max-xl:basis-full sm:gap-3">
             {controls}
@@ -932,23 +941,74 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
           </div>
         ) : fullscreenButton}
       </header>
+      {checkpointWarning}
       <main id="ride" aria-label={label} className="flex min-h-0 flex-1 flex-col">{body}</main>
-      {connectionsDialog}
+      {(active || (recovered && status === 'ready')) ? connectionsDialog : null}
       {active ? switchDialog : null}
       {active ? finishDialog : null}
       {active ? pickerDialog : null}
+      {discardDialog}
     </div>
   );
 
+  const canChangeRecording = checkpointAccess === 'ready';
+  const storageNotice = checkpointAccess === 'read-only' ? RIDE_LOCK_UNAVAILABLE : RIDE_STORAGE_UNAVAILABLE;
+
+  if (!canChangeRecording && !recovered && status === 'ready') {
+    const checking = checkpointAccess === 'checking';
+    const accessText = checkpointAccess === 'busy' ? RIDE_IN_USE
+      : checkpointAccess === 'read-only' ? RIDE_LOCK_UNAVAILABLE
+      : 'Could not check this device for an unfinished ride.';
+    return frame('Ride', null, (
+      <div className="mx-auto w-full max-w-2xl space-y-4 px-5 py-10">
+        <p role={checking ? 'status' : 'alert'}>{checking ? 'Checking this device for an unfinished ride…' : accessText}</p>
+        {!checking ? <button type="button" className={secondaryButtonClassName} onClick={() => { setCheckpointAccess('checking'); setAccessAttempt((count) => count + 1); }}>Try again</button> : null}
+      </div>
+    ), 'Check for an unfinished ride');
+  }
+
+  if (recovered?.savedSessionId !== undefined && status === 'ready') {
+    const savedSessionId = recovered.savedSessionId;
+    const cleanup = async () => {
+      if (cleaningSavedCopy) return;
+      setCleaningSavedCopy(true);
+      setSavedCleanupError(undefined);
+      try {
+        const { rides: [current], complete } = await readStoredRides(userId, initialSessionId);
+        if (!complete || current?.savedSessionId !== savedSessionId || current.recording.startedAtMs !== recovered.recording.startedAtMs) {
+          setSavedCleanupError('Could not verify the saved device copy. Reload this page and try again.');
+          return;
+        }
+        if (await checkpointWriter.clear(initialSessionId)) setRecovered(null);
+        else setSavedCleanupError(RIDE_CLEANUP_FAILED);
+      } finally {
+        setCleaningSavedCopy(false);
+      }
+    };
+    return frame('Ride saved', null, (
+      <div className="mx-auto w-full max-w-2xl space-y-4 px-5 py-10">
+        <h2 className="text-xl font-medium">This ride was already saved</h2>
+        {!canChangeRecording ? <p>Device copies can be removed when storage and tab coordination are available.</p> : null}
+        {savedCleanupError ? <p role="alert" className="text-[var(--status-danger)]">{savedCleanupError}</p> : null}
+        <div className="flex flex-wrap gap-3">
+          <Link href={sessionHrefFor(savedSessionId)} className={primaryButtonClassName}>Open activity</Link>
+          {canChangeRecording ? <button type="button" className={secondaryButtonClassName} disabled={cleaningSavedCopy} onClick={() => void cleanup()}>{cleaningSavedCopy ? 'Removing…' : 'Remove device copy'}</button> : null}
+          <button type="button" className={secondaryButtonClassName} onClick={() => downloadRideBackup(recovered.recording)}>Download backup</button>
+        </div>
+      </div>
+    ), 'Saved ride');
+  }
+
   if (recovered && status === 'ready') {
     const recoveredSummary = summarizeRecording(recovered.recording, ftpWatts);
-    const canResume = recovered.compatible && recovered.recording.status !== 'finished';
+    const canResume = canChangeRecording && recovered.compatible && recovered.recording.status !== 'finished';
     return frame('Unfinished ride', null, (
       <div className="mx-auto flex w-full max-w-2xl flex-1 flex-col justify-center gap-8 px-5 py-10">
         <div>
           <h2 className="text-[28px] font-medium tracking-[-0.02em] text-[var(--text)]">Unfinished ride found</h2>
-          <p className="mt-2 text-[14px] text-[var(--text-secondary)]">Saved on this device {new Date(recovered.savedAtMs).toLocaleString()}.</p>
-          {!recovered.compatible ? <p className="mt-2 text-[14px] text-[var(--status-warning)]">The workout has changed since this ride, so you can’t resume it. You can still save it.</p> : null}
+          <p className="mt-2 text-[14px] text-[var(--text-secondary)]">Last checkpoint {new Date(recovered.savedAtMs).toLocaleString()} · Only on this device</p>
+          {!canChangeRecording ? <p role="alert" className="mt-2 text-[14px] text-[var(--status-warning)]">{storageNotice}</p> : null}
+          {canChangeRecording && !recovered.compatible ? <p className="mt-2 text-[14px] text-[var(--status-warning)]">The workout could not be restored. You can still save this recording.</p> : null}
         </div>
         <div className="grid grid-cols-3 gap-6 border-y border-[var(--border)] py-6">
           <Stat label="Recorded" value={formatClock(recoveredSummary.timerSec)} />
@@ -956,20 +1016,20 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
           <Stat label="Avg HR" value={display(recoveredSummary.averageHeartRateBpm)} unit="bpm" />
         </div>
         <div className="flex flex-wrap gap-3">
-          {canResume ? <button type="button" className={primaryButtonClassName} onClick={() => { commit(restoreRecording(recovered.recording)); setRecovered(null); }}>Resume ride</button> : null}
-          <button
+          {canResume ? <button type="button" className={primaryButtonClassName} onClick={() => { commit(restoreRecording(recovered.recording), true); setRecovered(null); }}>Restore paused ride</button> : null}
+          {checkpointAccess !== 'read-only' ? <button
             type="button"
             className={canResume ? secondaryButtonClassName : primaryButtonClassName}
             onClick={() => {
-              commit(finishRecording(restoreRecording(recovered.recording), planFor(recovered.recording), recovered.savedAtMs), true);
+              commit(finishRideCheckpoint(recovered.recording, recovered.savedAtMs), true);
               setRecovered(null);
               void save();
             }}
           >
             Save what I have
-          </button>
+          </button> : null}
           <button type="button" className={secondaryButtonClassName} onClick={() => downloadRideBackup(recovered.recording)}>Download backup</button>
-          <button type="button" className={`${secondaryButtonClassName} sm:ml-auto`} onClick={() => { if (window.confirm('Discard this unsaved ride? This cannot be undone.')) discard(); }}>Discard</button>
+          {canChangeRecording ? <button type="button" className={`${secondaryButtonClassName} sm:ml-auto`} onClick={() => setDiscardOpen(true)}>Discard…</button> : null}
         </div>
       </div>
     ), 'Unfinished ride');
@@ -1019,7 +1079,7 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
           <div className="flex flex-wrap items-center gap-3">
             {saveButton}
             <button type="button" className={secondaryButtonClassName} onClick={() => downloadRideBackup(recording)}>Download backup</button>
-            {saveState.kind !== 'saved' ? <button type="button" className={secondaryButtonClassName} disabled={saveState.kind === 'saving'} onClick={() => { if (window.confirm('Discard this ride without saving?')) discard(); }}>Discard</button> : null}
+            {canChangeRecording && saveState.kind !== 'saved' ? <button type="button" className={secondaryButtonClassName} disabled={saveState.kind === 'saving'} onClick={() => setDiscardOpen(true)}>Discard…</button> : null}
           </div>
         </div>
 
@@ -1109,7 +1169,8 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
     const choiceClassName = (selected: boolean) => `inline-flex h-11 items-center gap-2 rounded-md border px-3 text-sm transition-colors ${buttonFocusClassName} ${selected ? 'border-[var(--brand)] text-[var(--text)] shadow-[inset_0_0_0_1px_var(--brand)]' : 'border-[var(--border)] text-[var(--text-secondary)] hover:bg-[var(--raised)] hover:text-[var(--text)]'}`;
     return frame('Ready to ride', null, (
       <div className="mx-auto flex w-full max-w-[1400px] flex-col gap-6 px-4 py-6 sm:px-8 sm:py-8">
-        <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_auto] lg:gap-10">
+        <div className="grid items-start gap-5 lg:grid-cols-[22rem_minmax(0,1fr)] lg:gap-10">
+          <RideDeviceSetup {...deviceControls} onStart={start} startLabel="Start free ride" />
           <div>
             <h2 className="text-[clamp(1.75rem,1.3rem+1.6vw,3rem)] font-medium leading-tight tracking-[-0.025em] text-[var(--text)]">Free ride</h2>
             <p className="mt-2 max-w-2xl text-[14px] text-[var(--text-secondary)]">Ride as long as you like. Start a workout from the ride screen at any time, and go back to free riding when it ends. Everything is saved as one activity.</p>
@@ -1142,14 +1203,7 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
                 allowVideo={!isPhone}
               />
             </div>
-          </div>
-          <div className="flex flex-col gap-3">
-            <button type="button" className={`${primaryButtonClassName} min-h-11 gap-2`} onClick={start}>
-              <Play aria-hidden="true" size={18} strokeWidth={1.8} />
-              {anyDevice ? 'Start free ride' : 'Start without devices'}
-            </button>
-            {connectionsRow}
-            <p className="max-w-xs text-[13px] text-[var(--text-secondary)]">Saving adds the ride to your Calendar. A workout you ride in it is marked as done.</p>
+            <p className="mt-4 text-[13px] text-[var(--text-secondary)]">Saving adds the ride to your Calendar. A workout you ride in it is marked as done.</p>
           </div>
         </div>
         <UnsavedRidesNotice userId={userId} excludeSessionId={null} />
@@ -1163,7 +1217,8 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
     const plannedTss = activeWorkout?.plannedTss ?? 0;
     return frame('Ready to ride', null, (
       <div className="mx-auto flex w-full max-w-[1400px] flex-col gap-6 px-4 py-6 sm:px-8 sm:py-8">
-        <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_auto] lg:gap-10">
+        <div className="grid items-start gap-5 lg:grid-cols-[22rem_minmax(0,1fr)] lg:gap-10">
+          <RideDeviceSetup {...deviceControls} onStart={start} />
           <div>
             <h2 className="text-[clamp(1.75rem,1.3rem+1.6vw,3rem)] font-medium leading-tight tracking-[-0.025em] text-[var(--text)]">{sessionTitle}</h2>
             <div className="mt-4 grid max-w-2xl grid-cols-2 gap-4 sm:grid-cols-4">
@@ -1181,15 +1236,7 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
                 allowVideo={!isPhone}
               />
             </div>
-          </div>
-          <div className="flex flex-col gap-3">
-            <button type="button" className={`${primaryButtonClassName} min-h-11 gap-2`} onClick={start}>
-              <Play aria-hidden="true" size={18} strokeWidth={1.8} />
-              {anyDevice ? 'Start ride' : 'Start without devices'}
-            </button>
-            {connectionsRow}
-            <p className="max-w-xs text-[13px] text-[var(--text-secondary)]">Press V to switch between the data screen and your route or video.</p>
-            <p className="max-w-xs text-[13px] text-[var(--text-secondary)]">
+            <p className="mt-4 text-[13px] text-[var(--text-secondary)]">
               {notPlanned ? 'Not in your plan. It’s added to your Calendar only when you finish and save the ride.' : 'In your plan. Saving the ride marks it as done.'}
             </p>
           </div>
@@ -1345,7 +1392,7 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
     sessionId: recording.sessionId ?? 0,
     userId,
     status: status === 'paused' ? 'paused' : 'running',
-    obscured: connectionsOpen || sheetOpen || finishOpen || pickerOpen || pendingSwitch !== null,
+    obscured: connectionsOpen || sheetOpen || discardOpen || finishOpen || pickerOpen || pendingSwitch !== null,
     reading: live,
     threeSecondPowerWatts: threeSecond,
     targetWatts,
@@ -1442,9 +1489,10 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
           {backLink}
           <div className="min-w-0 flex-1">
             <h1 className="truncate text-[15px] font-medium text-[var(--text)]">{sessionTitle}</h1>
-            <p className="truncate text-[12px] text-[var(--text-muted)]">
-              {status === 'paused' ? 'Paused' : 'Riding'}, {connectedCount === 0 ? 'no devices' : `${connectedCount} ${connectedCount === 1 ? 'device' : 'devices'}`}
-            </p>
+            <div className="flex items-center gap-1">
+              <p className="text-[12px] text-[var(--text-muted)] max-[374px]:sr-only">{status === 'paused' ? 'Paused' : 'Riding'}</p>
+              <RideDeviceStatusButton devices={devices} onOpen={openConnections} compact />
+            </div>
           </div>
           {phoneEntertainmentButton}
           {ergButton}
@@ -1455,11 +1503,12 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
 
         {lostDevices.length ? (
           <p role="status" className="shrink-0 truncate border-b border-[var(--status-warning-border)] bg-[var(--status-warning-tint)] px-4 py-1.5 text-[12px] text-[var(--text)]">
-            {lostDevices.map((role) => ROLE_LABEL[role]).join(' and ')} disconnected. Reconnecting…
+            {lostDevices.map((role) => RIDE_DEVICE_LABEL[role]).join(' and ')} disconnected. Reconnecting…
           </p>
         ) : null}
         {status === 'paused' ? <p role="status" className="shrink-0 border-b border-[var(--border)] bg-[var(--raised)] px-4 py-1.5 text-[12px] text-[var(--text)]">Paused. The timer is stopped.</p> : null}
         {finishedBanner}
+        {checkpointWarning}
 
         <main id="ride" aria-label="Ride" className="flex min-h-0 flex-1 flex-col px-4">
           <section aria-label="Current block" className="shrink-0 pt-3">
@@ -1495,7 +1544,7 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
                 ) : null}
               </div>
               <p className="mt-1 flex items-baseline gap-1.5">
-                <span className={`ride-numeral !leading-none ${entertainmentOn ? 'text-[3.5rem]' : 'text-[4.5rem]'}`}>{display(threeSecond)}</span>
+                <span className={`ride-numeral !leading-none ${entertainmentOn ? 'text-[3.75rem]' : 'text-[4.5rem]'}`}>{display(threeSecond)}</span>
                 {threeSecond !== null ? <span className="text-base text-[var(--text-muted)]">W</span> : null}
               </p>
               {deviation !== null ? (
@@ -1518,7 +1567,7 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
             <dl className="mt-3 grid grid-cols-2 gap-4 border-t border-[var(--border)] pt-3">
               <div>
                 <dt className="text-[12px] text-[var(--text-secondary)]">Heart rate</dt>
-                <dd className="mt-1 flex items-baseline gap-1"><span className="ride-numeral !leading-none text-[2.25rem]" style={{ color: live.heartRateBpm !== null ? 'var(--ride-hr)' : undefined }}>{display(live.heartRateBpm)}</span>{live.heartRateBpm !== null ? <span className="text-[12px] text-[var(--text-muted)]">bpm</span> : null}</dd>
+                <dd className="mt-1 flex items-baseline gap-1"><span className={`ride-numeral !leading-none ${entertainmentOn ? 'text-[2.5rem]' : 'text-[2.25rem]'}`} style={{ color: live.heartRateBpm !== null ? 'var(--ride-hr)' : undefined }}>{display(live.heartRateBpm)}</span>{live.heartRateBpm !== null ? <span className="text-[12px] text-[var(--text-muted)]">bpm</span> : null}</dd>
               </div>
               <div>
                 <dt className="text-[12px] text-[var(--text-secondary)]">Cadence</dt>
@@ -1627,9 +1676,7 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
           </section>
 
           <div className="mt-5 flex flex-col gap-2 border-t border-[var(--border)] pt-4">
-            <button type="button" className={`${secondaryButtonClassName} !h-12 w-full`} aria-haspopup="dialog" onClick={() => { closeSheet(); openConnections(); }}>
-              Connections – {connectedCount === 0 ? 'none connected' : `${connectedCount} connected`}
-            </button>
+            <RideDeviceStatusButton devices={devices} onOpen={() => { closeSheet(); openConnections(); }} />
             {fullscreenSupported ? <button type="button" className={`${secondaryButtonClassName} !h-12 w-full`} onClick={() => { closeSheet(); toggleFullscreen(); }}>{fullscreen ? 'Exit full screen' : 'Full screen'}</button> : null}
             <button type="button" className={`${secondaryButtonClassName} !h-12 w-full gap-2`} aria-haspopup="dialog" onClick={() => { closeSheet(); openFinish(); }}>
               <Square aria-hidden="true" size={14} strokeWidth={1.8} />Finish ride
@@ -1640,6 +1687,7 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
         {switchDialog}
         {finishDialog}
         {pickerDialog}
+        {discardDialog}
       </div>
     );
   }
@@ -1660,7 +1708,7 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
     <>
       {lostDevices.length ? (
         <p role="status" className="border-b border-[var(--status-warning-border)] bg-[var(--status-warning-tint)] px-5 py-2 text-[13px] text-[var(--text)] sm:px-7">
-          {lostDevices.map((role) => ROLE_LABEL[role]).join(' and ')} disconnected. Still recording. Reconnecting…
+          {lostDevices.map((role) => RIDE_DEVICE_LABEL[role]).join(' and ')} disconnected. Still recording. Reconnecting…
         </p>
       ) : null}
       {status === 'paused' ? (
@@ -1669,7 +1717,7 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
       {finishedBanner}
     </>
   );
-  const stateLabel = status === 'paused' ? 'Paused' : anyDevice ? 'Riding' : 'Riding, no devices';
+  const stateLabel = status === 'paused' ? 'Paused' : 'Riding';
 
   if (entertainmentOn) {
     const railLabel = 'text-[12px] text-[var(--text-secondary)]';

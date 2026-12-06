@@ -348,6 +348,7 @@ class MockCharacteristic extends EventTarget {
   value: DataView | null = null;
   writes: number[][] = [];
   async startNotifications() { return this; }
+  async stopNotifications() { return this; }
   async writeValueWithResponse(value: ArrayBuffer) { this.writes.push([...new Uint8Array(value)]); }
   notify(...packet: number[]) {
     this.value = new DataView(bytes(...packet).buffer);
@@ -355,19 +356,22 @@ class MockCharacteristic extends EventTarget {
   }
 }
 
-function mockBluetooth(t: TestContext, characteristics: Map<number, MockCharacteristic>) {
+function mockBluetooth(t: TestContext, characteristics: Map<number, MockCharacteristic>, service?: number) {
   const device = Object.assign(new EventTarget(), {
     id: 'mock-device',
     name: 'Mock device',
     gatt: {
       connect: async () => ({
-        getPrimaryService: async () => ({
-          getCharacteristic: async (uuid: number) => {
-            const characteristic = characteristics.get(uuid);
-            if (!characteristic) throw new Error('Missing characteristic');
-            return characteristic;
-          },
-        }),
+        getPrimaryService: async (uuid: number) => {
+          if (service !== undefined && uuid !== service) throw new Error('Missing service');
+          return {
+            getCharacteristic: async (uuid: number) => {
+              const characteristic = characteristics.get(uuid);
+              if (!characteristic) throw new Error('Missing characteristic');
+              return characteristic;
+            },
+          };
+        },
       }),
       disconnect() { device.dispatchEvent(new Event('gattserverdisconnected')); },
     },
@@ -378,6 +382,106 @@ function mockBluetooth(t: TestContext, characteristics: Map<number, MockCharacte
 }
 
 const flushBluetooth = () => new Promise<void>((resolve) => setImmediate(resolve));
+
+for (const { label, role, service, measurement, field, packet } of [
+  { label: 'heart rate', role: 'heartRate', service: 0x180d, measurement: 0x2a37, field: 'hr', packet: (value: number) => [0, value] },
+  { label: 'FTMS power', role: 'trainer', service: 0x1826, measurement: 0x2ad2, field: 'p', packet: (value: number) => [0x41, 0, value, 0] },
+  { label: 'Cycling Power', role: 'trainer', service: 0x1818, measurement: 0x2a63, field: 'p', packet: (value: number) => [0, 0, value, 0] },
+] as const) {
+  test(`a ride keeps recording ${label} after reconnect with a retained notification session`, async (t) => {
+    const { RideDeviceManager } = await import('../lib/ride/bluetooth.ts');
+    t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+    const original = new MockCharacteristic();
+    const reconnected = new MockCharacteristic();
+    const characteristics = new Map([[measurement, original]]);
+    const device = mockBluetooth(t, characteristics, service);
+    // Chromium can reuse a browser-side session and continue sending to its original characteristic.
+    let recipient: MockCharacteristic | undefined;
+    t.mock.method(original, 'startNotifications', async () => {
+      recipient = original;
+      return original;
+    });
+    t.mock.method(reconnected, 'startNotifications', async () => {
+      recipient ??= reconnected;
+      return reconnected;
+    });
+    t.mock.method(reconnected, 'stopNotifications', async () => {
+      await Promise.resolve();
+      recipient = undefined;
+      return reconnected;
+    });
+
+    const manager = new RideDeviceManager();
+    t.after(() => manager.dispose());
+    const ride = plan();
+    await manager.connect(role);
+    let recording = startRecording(createRecording(7, 'Threshold', ride), ride, Date.now());
+    t.after(manager.subscribeReadings((now) => {
+      recording = recordReading(recording, ride, now, manager.getReading(now));
+    }));
+
+    recipient?.notify(...packet(120));
+    t.mock.timers.tick(1000);
+    recording = tick(recording, ride, Date.now(), manager.getReading());
+    assert.equal(recording.samples[0][field], 120);
+
+    device.gatt.disconnect();
+    assert.equal(manager.getSnapshot()[role].status, 'reconnecting');
+    characteristics.set(measurement, reconnected);
+    t.mock.timers.tick(1000);
+    await flushBluetooth();
+    recording = tick(recording, ride, Date.now(), manager.getReading());
+    assert.equal(manager.getSnapshot()[role].status, 'connected');
+
+    original.notify(...packet(200));
+    recipient?.notify(...packet(145));
+    t.mock.timers.tick(1000);
+    recording = tick(recording, ride, Date.now(), manager.getReading());
+    recipient?.notify(...packet(151));
+    t.mock.timers.tick(1000);
+    recording = tick(recording, ride, Date.now(), manager.getReading());
+    assert.deepEqual(recording.samples.map((sample) => sample[field]), [120, null, 145, 151]);
+  });
+}
+
+test('reselecting the same sensor while it reconnects keeps the replacement subscription', async (t) => {
+  const { RideDeviceManager } = await import('../lib/ride/bluetooth.ts');
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const original = new MockCharacteristic();
+  const reconnecting = new MockCharacteristic();
+  const replacement = new MockCharacteristic();
+  const characteristics = new Map([[0x2a37, original]]);
+  const device = mockBluetooth(t, characteristics);
+  const finishStop = Promise.withResolvers<void>();
+  let recipient: MockCharacteristic | undefined;
+  t.mock.method(reconnecting, 'stopNotifications', async () => {
+    await finishStop.promise;
+    recipient = undefined;
+    return reconnecting;
+  });
+  t.mock.method(replacement, 'startNotifications', async () => {
+    recipient = replacement;
+    return replacement;
+  });
+
+  const manager = new RideDeviceManager();
+  t.after(() => manager.dispose());
+  await manager.connect('heartRate');
+  device.gatt.disconnect();
+  characteristics.set(0x2a37, reconnecting);
+  t.mock.timers.tick(1000);
+  await flushBluetooth();
+  manager.disconnect('heartRate');
+  characteristics.set(0x2a37, replacement);
+  const connect = manager.connect('heartRate');
+  await flushBluetooth();
+  finishStop.resolve();
+  await connect;
+
+  assert.equal(manager.getSnapshot().heartRate.status, 'connected');
+  recipient?.notify(0, 138);
+  assert.equal(manager.getReading().heartRateBpm, 138);
+});
 
 test('FTMS waits for control indications and reapplies the latest target after reconnect', async (t) => {
   const { RideDeviceManager } = await import('../lib/ride/bluetooth.ts');
@@ -633,12 +737,12 @@ test('ride checkpoint keys are scoped per user and fit the desktop store key rul
 });
 
 test('recovery keeps the newest matching checkpoint and ignores records under the wrong session key', async (t) => {
-  const { listStoredRides, rideStorageKey } = await import('../lib/ride/recording-store.ts');
+  const { readStoredRides, rideStorageKey } = await import('../lib/ride/recording-store.ts');
   const rec = recordedRide(7);
   installStorage(t, new Map([[rideStorageKey(1, 7), serializeCheckpoint(rec, 1000)], [rideStorageKey(1, 8), serializeCheckpoint(rec, 3000)]]), [
     { key: rideStorageKey(1, 7), json: serializeCheckpoint(rec, 2000) },
   ]);
-  assert.deepEqual((await listStoredRides(1)).map(({ key, savedAtMs }) => [key, savedAtMs]), [[rideStorageKey(1, 7), 2000]]);
+  assert.deepEqual((await readStoredRides(1)).rides.map(({ key, savedAtMs }) => [key, savedAtMs]), [[rideStorageKey(1, 7), 2000]]);
 });
 
 test('each checkpoint store retains its legacy backup until it saves a scoped replacement', async (t) => {
@@ -653,33 +757,30 @@ test('each checkpoint store retains its legacy backup until it saves a scoped re
   assert.ok(desktop);
   const desktopWrite = t.mock.method(desktop, 'saveRecording', async () => { throw new Error('Disk full'); });
 
-  saveRideCheckpoint(1, recording);
-  await flushBluetooth();
+  await saveRideCheckpoint(1, recording);
   assert.ok(local.has(legacyKey));
   assert.deepEqual(deleted, []);
 
   localWrite.mock.restore();
-  saveRideCheckpoint(1, recording);
-  await flushBluetooth();
+  await saveRideCheckpoint(1, recording);
   assert.ok(local.has(scopedKey));
   assert.ok(!local.has(legacyKey));
   assert.deepEqual(deleted, []);
 
   desktopWrite.mock.restore();
-  saveRideCheckpoint(1, recording);
-  await flushBluetooth();
+  await saveRideCheckpoint(1, recording);
   assert.deepEqual(deleted, [legacyKey]);
 });
 
 test('another user\'s checkpoints are never listed, and legacy checkpoints are flagged for ownership checks', async (t) => {
-  const { listStoredRides, rideStorageKey, legacyRideStorageKey } = await import('../lib/ride/recording-store.ts');
+  const { readStoredRides, rideStorageKey, legacyRideStorageKey } = await import('../lib/ride/recording-store.ts');
   installStorage(t, new Map([
     [rideStorageKey(1, 7), serializeCheckpoint(recordedRide(7, 'Mine'), 1000)],
     [rideStorageKey(2, 9), serializeCheckpoint(recordedRide(9, 'Theirs'), 2000)],
     [legacyRideStorageKey(11), serializeCheckpoint(recordedRide(11, 'Unknown owner'), 3000)],
   ]));
-  assert.deepEqual((await listStoredRides(1)).map(({ recording, legacy }) => [recording.sessionTitle, legacy]), [['Unknown owner', true], ['Mine', false]]);
-  assert.deepEqual((await listStoredRides(1, 9)), []);
+  assert.deepEqual((await readStoredRides(1)).rides.map(({ recording, legacy }) => [recording.sessionTitle, legacy]), [['Unknown owner', true], ['Mine', false]]);
+  assert.deepEqual((await readStoredRides(1, 9)).rides, []);
 });
 
 test('the notice shows owned legacy rides only after the server confirms them and offers backup for orphaned rides', async () => {
@@ -698,9 +799,9 @@ test('clearing a checkpoint removes this user\'s copy and a legacy copy of the s
     [rideStorageKey(1, 7), 'a'], [legacyRideStorageKey(7), 'b'], [rideStorageKey(2, 7), 'c'],
   ]);
   const { deleted } = installStorage(t, local);
-  clearRideCheckpoint(1, 7);
+  assert.equal(await clearRideCheckpoint(1, 7), true);
   assert.deepEqual([...local.keys()], [rideStorageKey(2, 7)]);
-  assert.deepEqual(deleted, [rideStorageKey(1, 7), legacyRideStorageKey(7)]);
+  assert.deepEqual(deleted, [rideStorageKey(1, 7), legacyRideStorageKey(7), `${rideStorageKey(1, 7)}-saved`]);
 });
 
 test('ride session states only include sessions owned by the signed-in athlete', async () => {
@@ -830,4 +931,173 @@ test('picking a device already connected in another role leaves that role connec
     { status: manager.getSnapshot().trainer.status, message: manager.getSnapshot().trainer.message },
     { status: 'error', message: 'Mock device is already connected as your heart-rate sensor.' },
   );
+});
+
+test('desktop apps before 0.5.0 cannot finish Google sign-in', async () => {
+  const { desktopAppCannotFinishGoogleSignIn, RIDE_DESKTOP_VERSION } = await import('../lib/ride/launch.ts');
+  for (const version of ['0.2.2', '0.3.0', '0.4.0', undefined, null, '', 'dev']) {
+    assert.equal(desktopAppCannotFinishGoogleSignIn(version), true, String(version));
+  }
+  for (const version of ['0.5.0', '0.5.1', '0.12.0', '1.0.0', RIDE_DESKTOP_VERSION]) {
+    assert.equal(desktopAppCannotFinishGoogleSignIn(version), false, version);
+  }
+});
+
+test('the all-devices chooser lists every device and still asks for the role services', async () => {
+  const { requestOptions } = await import('../lib/ride/bluetooth.ts');
+  assert.deepEqual(requestOptions('trainer', true), { acceptAllDevices: true, optionalServices: [0x1826, 0x1818, 0x1816, 0x180d] });
+  assert.deepEqual(requestOptions('heartRate', true), { acceptAllDevices: true, optionalServices: [0x180d] });
+  const names = requestOptions('trainer').filters?.map((filter) => filter.namePrefix);
+  for (const name of ['VANRYSEL-HT-', 'Volt', 'TACX', 'WAHOO KICKR']) assert.ok(names?.includes(name), name);
+});
+
+test('closing the filtered chooser offers every device, and that chooser uses acceptAllDevices', async (t) => {
+  const { RideDeviceManager, requestOptions } = await import('../lib/ride/bluetooth.ts');
+  const received: RequestDeviceOptions[] = [];
+  Object.defineProperty(navigator, 'bluetooth', { configurable: true, value: { requestDevice: async (options: RequestDeviceOptions) => { received.push(options); throw new DOMException('User cancelled the requestDevice() chooser.', 'NotFoundError'); } } });
+  t.after(() => Reflect.deleteProperty(navigator, 'bluetooth'));
+  const manager = new RideDeviceManager();
+  t.after(() => manager.dispose());
+  assert.equal(manager.getSnapshot().trainer.offerAllDevices, false);
+  await manager.connect('trainer');
+  assert.equal(manager.getSnapshot().trainer.offerAllDevices, true);
+  await manager.connect('trainer', { allDevices: true });
+  assert.deepEqual(received, [requestOptions('trainer'), requestOptions('trainer', true)]);
+  assert.equal(manager.getSnapshot().trainer.status, 'disconnected');
+});
+
+test('a picked device without the role service explains what it lacks', async (t) => {
+  const { RideDeviceManager } = await import('../lib/ride/bluetooth.ts');
+  const device = Object.assign(new EventTarget(), {
+    id: 'speaker',
+    name: 'Speaker',
+    gatt: {
+      connect: async () => ({ getPrimaryService: async () => { throw new DOMException('No Services matching UUID found in Device.', 'NotFoundError'); } }),
+      disconnect() {},
+    },
+  });
+  Object.defineProperty(navigator, 'bluetooth', { configurable: true, value: { requestDevice: async () => device } });
+  t.after(() => Reflect.deleteProperty(navigator, 'bluetooth'));
+  const manager = new RideDeviceManager();
+  t.after(() => manager.dispose());
+  await manager.connect('trainer', { allDevices: true });
+  assert.equal(manager.getSnapshot().trainer.status, 'error');
+  assert.equal(manager.getSnapshot().trainer.message, 'This device doesn’t send power, so it can’t be used as a trainer.');
+  assert.equal(manager.getSnapshot().trainer.offerAllDevices, true);
+  await manager.connect('heartRate', { allDevices: true });
+  assert.equal(manager.getSnapshot().heartRate.message, 'This device doesn’t send heart rate.');
+});
+
+test('checkpoints the first second and every minute, and restores only the committed samples after interruption', async (t) => {
+  const { createRideCheckpointWriter, readStoredRides } = await import('../lib/ride/recording-store.ts');
+  installStorage(t, new Map());
+  const writer = createRideCheckpointWriter(1);
+  const ride = plan();
+  const started = startRecording(createRecording(23, 'Recovery', ride), ride, 10_000);
+  const first = tick(started, ride, 11_000, reading(180));
+  const minute = tick(first, ride, 71_000, reading(225));
+  const interrupted = tick(minute, ride, 119_000);
+
+  assert.equal(await writer.write(first, 11_000), true);
+  assert.equal(writer.write(tick(first, ride, 70_000), 70_000), undefined);
+  assert.equal(await writer.write(minute, 71_000), true);
+  assert.equal(writer.write(interrupted, 119_000), undefined);
+
+  const { rides: [checkpoint] } = await readStoredRides(1, 23);
+  assert.equal(checkpoint.savedAtMs, 71_000);
+  assert.deepEqual(checkpoint.recording.samples, minute.samples);
+  assert.deepEqual(checkpoint.recording.laps, minute.laps);
+  const restored = restoreRecording(checkpoint.recording);
+  assert.equal(restored.status, 'paused');
+  const restarted = resumeRecording(restored, ride, 500_000);
+  const resumed = tick(restarted, ride, 501_000, reading(212));
+  assert.equal(resumed.elapsedSec, minute.elapsedSec + 1);
+  assert.deepEqual(resumed.samples.slice(0, -1), minute.samples);
+  assert.equal(resumed.samples.at(-1)?.p, 212);
+});
+
+test('checkpoint writer waits for in-flight desktop saves before deleting and reports a failed cleanup', async (t) => {
+  const { createRideCheckpointWriter, readStoredRides } = await import('../lib/ride/recording-store.ts');
+  installStorage(t, new Map());
+  const desktop = window.tempoDesktop;
+  assert.ok(desktop);
+  const disk = new Map<string, string>();
+  let finishWrite = () => {};
+  const canWrite = new Promise<void>((resolve) => { finishWrite = resolve; });
+  t.mock.method(desktop, 'saveRecording', async (key: string, json: string) => {
+    await canWrite;
+    disk.set(key, json);
+  });
+  t.mock.method(desktop, 'listRecordings', async () => [...disk].map(([key, json]) => ({ key, json })));
+  const deletion = t.mock.method(desktop, 'deleteRecording', async () => { throw new Error('Disk unavailable'); });
+  const writer = createRideCheckpointWriter(1);
+  const write = writer.write(recordedRide(24), 1000);
+  const discard = writer.clear(24);
+  assert.equal(deletion.mock.callCount(), 0);
+
+  finishWrite();
+  assert.equal(await write, true);
+  assert.equal(await discard, false);
+  assert.equal((await readStoredRides(1, 24)).rides.length, 1);
+  deletion.mock.restore();
+  t.mock.method(desktop, 'deleteRecording', async (key: string) => { disk.delete(key); });
+
+  assert.equal(await writer.clear(24), true);
+  assert.deepEqual((await readStoredRides(1, 24)).rides, []);
+});
+
+test('a save receipt identifies an older desktop copy after deletion fails', async (t) => {
+  const { clearRideCheckpoint, readStoredRides, rideStorageKey, saveStoredRide } = await import('../lib/ride/recording-store.ts');
+  const key = rideStorageKey(1, 25);
+  const older = recordedRide(25);
+  const newer = tick(older, plan(), 61_000, reading(200));
+  const local = new Map([[key, serializeCheckpoint(newer, 61_000)]]);
+  installStorage(t, local, [{ key, json: serializeCheckpoint(older, 1000) }]);
+  const desktop = window.tempoDesktop;
+  assert.ok(desktop);
+  t.mock.method(desktop, 'saveRecording', async () => { throw new Error('Disk full'); });
+  const deleteOnDisk = t.mock.method(desktop, 'deleteRecording', async () => { throw new Error('Disk unavailable'); });
+
+  const result = await saveStoredRide(1, newer, { standalone: false, savedAtMs: 61_000 }, async (_url, init) => {
+    assert.equal(JSON.parse(String(init?.body)).durationSec, 61);
+    return Response.json({ sessionId: 25 });
+  });
+  assert.deepEqual(result, { ok: true, sessionId: 25, duplicate: false, cleanupPending: true });
+  assert.equal(local.has(key), false);
+  const { rides: [remaining] } = await readStoredRides(1, 25);
+  assert.equal(remaining.recording.timerSec, 1);
+  assert.equal(remaining.savedSessionId, 25);
+
+  deleteOnDisk.mock.restore();
+  t.mock.method(desktop, 'listRecordings', async () => []);
+  assert.equal(await clearRideCheckpoint(1, 25), true);
+  assert.deepEqual(local, new Map());
+});
+
+test('an unreadable store leaves a fallback available and a partial save keeps every checkpoint', async (t) => {
+  const { readStoredRides, rideStorageKey, saveRideCheckpoint, saveStoredRide } = await import('../lib/ride/recording-store.ts');
+  const local = new Map<string, string>();
+  installStorage(t, local);
+  Object.defineProperty(window, 'indexedDB', {
+    get() { throw new DOMException('IndexedDB permission denied', 'SecurityError'); },
+  });
+  const recording = recordedRide(26);
+  assert.equal(await saveRideCheckpoint(1, recording, 1000), true);
+  const { rides: [available], complete } = await readStoredRides(1, 26);
+  assert.equal(complete, false);
+  assert.equal(available.recording.timerSec, 1);
+
+  assert.deepEqual(
+    await saveStoredRide(1, available.recording, { standalone: false, savedAtMs: available.savedAtMs, keepCheckpoint: !complete }, async () => Response.json({ sessionId: 26 })),
+    { ok: true, sessionId: 26, duplicate: false, cleanupPending: true },
+  );
+  assert.ok(local.has(rideStorageKey(1, 26)));
+  const { rides: [retained] } = await readStoredRides(1, 26);
+  assert.equal(retained.savedSessionId, 26);
+
+  const longer = tick(recording, plan(), 2000, reading(200));
+  local.set(rideStorageKey(1, 26), serializeCheckpoint(longer, 2000));
+  const { rides: [discovered] } = await readStoredRides(1, 26);
+  assert.equal(discovered.recording.timerSec, 2);
+  assert.equal(discovered.savedSessionId, undefined);
 });

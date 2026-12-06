@@ -579,6 +579,11 @@ export function finishRecording(recording: RideRecording, plan: RidePlan, nowMs:
   return ticked.status === 'finished' ? ticked : finishAt(ticked, nowMs);
 }
 
+/** Seals the exact recorded portion. Recovery may no longer have the plan that produced it. */
+export function finishRideCheckpoint(recording: RideRecording, savedAtMs: number): RideRecording {
+  return recording.status === 'running' || recording.status === 'paused' ? finishAt(recording, savedAtMs) : recording;
+}
+
 function finishAt(recording: RideRecording, finishedAtMs: number | null): RideRecording {
   const open = currentSegment(recording);
   const segments = open.endSec === null ? [...recording.segments.slice(0, -1), { ...open, endSec: recording.timerSec }] : recording.segments;

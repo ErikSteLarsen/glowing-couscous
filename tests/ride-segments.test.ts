@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 
 import { createRidePlan } from '../lib/ride/ride-plan.ts';
 import {
-  advanceStep, createFreeRideRecording, createRecording, currentSegment, defaultFreeWatts, endWorkoutSegment, finishRecording,
+  advanceStep, createFreeRideRecording, createRecording, currentSegment, defaultFreeWatts, endWorkoutSegment, finishRecording, finishRideCheckpoint,
   freeRidePlan, parseCheckpoint, pauseRecording, previousStep, rideSaveTarget, resumeRecording, segmentOfLap, serializeCheckpoint, setErg,
   setFreeWatts, startRecording, startWorkoutSegment, summarizeSegments, tick, toImportPayload, type RideRecording,
 } from '../lib/ride/recorder.ts';
@@ -280,4 +280,21 @@ test('a ride continues only where it was opened: when that workout is gone, the 
   const stored = { key: 'k', savedAtMs: 1, legacy: false, recording: rec };
   assert.deepEqual(classifyStoredRides([stored], new Map([[41, 'completed'], [42, 'planned']])).map(({ state, resumable }) => [state, resumable]), [['open', false]]);
   assert.deepEqual(classifyStoredRides([stored], new Map([[41, 'planned'], [42, 'planned']])).map(({ state, resumable }) => [state, resumable]), [['open', true]]);
+});
+
+test('finishing a checkpoint preserves the ridden segments and their save target without a current plan', () => {
+  const prior = ride(startRecording(createRecording(41, 'Threshold', threshold.plan), threshold.plan, 0), threshold.plan, 0, 4);
+  const switched = startWorkoutSegment(prior, threshold.plan, endurance, second(4));
+  const checkpoint = ride(switched, endurance.plan, 4, 10);
+  const loaded = parseCheckpoint(serializeCheckpoint(checkpoint, second(10)));
+  assert.ok(loaded);
+  const finished = finishRideCheckpoint(loaded.recording, loaded.savedAtMs);
+
+  assert.deepEqual(finished.samples, checkpoint.samples);
+  assert.deepEqual(finished.segments.map(({ kind, startSec, endSec }) => [kind, startSec, endSec]), [
+    ['workout', 0, 4], ['workout', 4, 10],
+  ]);
+  assert.deepEqual(finished.laps.at(-1), { stepIndex: 1, startSec: 8, endSec: 10 });
+  assert.equal(toImportPayload(finished).plannedSessionId, 42);
+  assert.equal(finishRideCheckpoint(finished, second(20)), finished);
 });

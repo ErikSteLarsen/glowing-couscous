@@ -626,12 +626,24 @@ persistence before claiming a save.
 Sticky editor actions sit at the viewport bottom. On mobile their bottom
 padding includes the device safe area (`env(safe-area-inset-bottom)`).
 
+### Ride device setup
+
+- Workout rides and Free ride open with **Connect your devices** in the setup
+  screen. Show trainer / power, heart rate and cadence together. Emphasize
+  trainer pairing when no device is connected and offer **Start without devices**
+  in the same panel. Once a device is connected, emphasize starting the ride.
+  Show Bluetooth blockers in the setup panel and in **Devices** during the ride.
+- Keep device controls in one header button on the active ride. Show the device
+  icons and names on desktop, the connected roles as icons on a phone, and a
+  Bluetooth icon with the number connected where the phone header is narrow.
+  **Devices** shows the full names and pairing, disconnect and retry controls.
+
 ### Ride entertainment
 
 - One header menu, **Entertainment** (popcorn icon), on the active ride only: **Data only**, **YouTube**, **Ride a course**. While a view is on, the button names it and a × beside it goes straight back to the data screen. V toggles the last view, and opens the menu when there is none. The stage has no header of its own. The open menu must end above the YouTube player. The choice is remembered per browser.
 - Leaving a video that plays (or that TempoBuilder paused), or a course ridden 50 m or more since it opened, asks first: **Leave the video?** / **Leave the course?**, with **Keep watching** / **Keep riding it** focused and a button naming the result (**Back to data only**, **Switch to YouTube**, **Switch to the course**, **Play the video**). Nothing else asks. In the desktop app any open video asks, since its state is unknown.
 - Desktop keeps the block row, a compact profile chart and the shortcut legend. With YouTube, the player takes all the room left: full window width, narrow rails (power left, heart rate and cadence right), and no shortcut legend below 820 px of height. With a course, the stage is full width and the stats sit over the scene at its edges, never over the rider.
-- Phone (under 640 px): no YouTube; the screen is too small for a player beside the stats. the header button (**Ride a course**) turns the course on and off, with no menu (also when YouTube was the remembered view). The stage replaces the profile chart and the block and workout averages, below the live power, heart rate and cadence. The course overlay shows only speed, distance, gradient and the loop profile.
+- Phone (under 640 px): no YouTube; the screen is too small for a player beside the stats. the header button (**Ride a course**) turns the course on and off, with no menu (also when YouTube was the remembered view). The stage replaces the profile chart and the block and workout averages, below the live power, heart rate and cadence. The course overlay shows only speed, distance, gradient and the loop profile. In Course view, live power and heart rate are 44px and 32px in the desktop overlay, or 60px and 40px above the scene on phones.
 - YouTube is not browsed inside TempoBuilder. The rider uses YouTube itself, signed in with their own recommendations, and brings one video to the ride. The empty view is a calm panel: **Pick a video on YouTube**, an **Open YouTube** button (a named browser window of its own beside the ride, so the ride tab stays visible: "YouTube opens in its own window next to your ride…"; in the desktop app, the system browser), then three short rows: the **Send to TempoBuilder** bookmark ("Drag this to your bookmarks bar. On any YouTube video, click it."), dragging a video's thumbnail or title onto the panel (outlined with **Drop to play** while dragging), and pasting a link (Ctrl/Cmd+V anywhere on the ride screen outside a text field and while no dialog is open, or the **Paste a YouTube link** field). A link dropped anywhere else on the ride screen never navigates away. In the desktop app the bookmark row has **Get the bookmark**, which opens the bookmark page (`/athlete/ride/send` without a link) in the system browser. App versions that block the player (0.2.2 and earlier) show "This version of the desktop app can't play videos. Update the app…" and offer **Open on YouTube** only. **Recently played** (per account, 30-day expiry, **Clear**) sits below as thumbnails.
 - The bookmark opens a small TempoBuilder window and then pauses the YouTube video (it doesn't pause when the browser blocks the window, and says "Allow pop-ups for YouTube to send videos to TempoBuilder."). It sends the player's position, 0 included, and none for a live stream. The window hands the video to one open ride in the same browser (the first ride tab to answer) and closes itself: "Sent to your ride – you can close this window". Without a running ride: "No ride is open in this browser.", with **Send to the desktop app** (opens `tempo-ride://video`), **Send again** and **Close**. Signed-out setup returns after sign-in too. The bookmark carries a key private to this browser; a send window opened any other way shows the link with **Send to ride** and **Close** and sends only on that click. Signed out, the window returns to itself after sign-in. A video brought in while entertainment is off or on the course switches to YouTube (asking first when the course is under way).
 - First video only (per account and browser): a small block above the picker, "Videos play through YouTube. By continuing, you agree to…", with **Agree and play** and **Not now**; nothing is looked up or embedded before that. The picker ends with one quiet line: YouTube's logo (linked, 24 px, never recoloured), **YouTube Terms of Service** and **YouTube privacy notice**, which unfolds in place. Nothing is shown outside the YouTube view.
@@ -831,6 +843,11 @@ Recovery offers explicit Restore and Discard actions with timestamps and
 says the changes are only on this device. Present stale workout edits as new copies rather than
 silently overwriting the saved source. Live restores paused; counting elapsed
 time is a separate explicit choice, and Finish remains the persistence action.
+Ride recovery shows the recorded time and last checkpoint, and offers
+**Restore paused ride**, **Save what I have** and **Download backup**. If the
+workout can't be restored, the recording can still be saved. **Discard…** opens
+a destructive confirmation with **Keep ride** focused first. Show checkpoint
+write failures on the ride screen and cleanup failures in the confirmation.
 The Profile Account section stays outside its training form and save bar's
 meaning: session controls, sign-in capability, connection access and downloads
 are independently actionable. Export omissions must be visible before download.

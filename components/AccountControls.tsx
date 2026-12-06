@@ -7,6 +7,7 @@ import { clearClientRecovery, loadSignedOutDocument } from '@/lib/client-recover
 import { SignOutButton } from '@/components/SignOutButton';
 import { AccountDeletionControls } from '@/components/AccountDeletionControls';
 import { AccountCredentials } from '@/components/AccountCredentialsForms';
+import { DesktopGoogleUpdateNotice, useDesktopAppCannotFinishGoogle } from '@/components/DesktopGoogleUpdateNotice';
 import { dangerTextClassName, secondaryButtonClassName, sectionHeadingClassName } from '@/components/ui';
 
 type Controls = { email: string; hasPassword: boolean; providers: string[]; strava: { connected: boolean; athleteName: string | null } };
@@ -16,6 +17,8 @@ export function AccountControls({ userId, controls, resetEmailAvailable }: { use
   const [error, setError] = useState('');
   const [googleAvailable, setGoogleAvailable] = useState(false);
   const hasGoogle = controls.providers.includes('google');
+  const desktopNeedsUpdateForGoogle = useDesktopAppCannotFinishGoogle();
+  const canConnectGoogle = !hasGoogle && googleAvailable;
 
   useEffect(() => {
     if (hasGoogle) return;
@@ -49,10 +52,11 @@ export function AccountControls({ userId, controls, resetEmailAvailable }: { use
       <div><dt className="text-[var(--text-secondary)]">Strava</dt><dd className="mt-1">{controls.strava.connected ? `Connected${controls.strava.athleteName ? ` as ${controls.strava.athleteName}` : ''}` : 'Not connected'}</dd></div>
     </dl>
     <AccountCredentials email={controls.email} hasPassword={controls.hasPassword} resetEmailAvailable={resetEmailAvailable}>
-      {!hasGoogle && googleAvailable ? <button type="button" className={secondaryButtonClassName} onClick={() => signIn('google', { redirectTo: '/profile#account' }, { prompt: 'select_account' })}>Connect Google</button> : null}
+      {canConnectGoogle && !desktopNeedsUpdateForGoogle ? <button type="button" className={secondaryButtonClassName} onClick={() => signIn('google', { redirectTo: '/profile#account' }, { prompt: 'select_account' })}>Connect Google</button> : null}
       <Link href="/athlete/import?from=profile#strava" className={secondaryButtonClassName}>Manage Strava access</Link>
     </AccountCredentials>
-    {!hasGoogle && googleAvailable ? <p className="text-sm text-[var(--text-secondary)]">Connect Google to sign in with it, here and in the desktop app. You can use any Google account; your password keeps working.</p> : null}
+    {canConnectGoogle && desktopNeedsUpdateForGoogle ? <DesktopGoogleUpdateNotice alternative="Or connect Google from TempoBuilder in your web browser." /> : null}
+    {canConnectGoogle && !desktopNeedsUpdateForGoogle ? <p className="text-sm text-[var(--text-secondary)]">Connect Google to sign in with it, here and in the desktop app. You can use any Google account; your password keeps working.</p> : null}
     <p className="text-sm text-[var(--text-secondary)]">Disconnecting Strava removes the activities you imported from it. Planned workouts they were matched to go back to how they were.</p>
     <div className="flex flex-wrap items-start gap-3"><SignOutButton /><button type="button" disabled={pending} onClick={endSessions} className={secondaryButtonClassName}>{pending ? 'Signing out everywhere…' : 'Sign out everywhere'}</button></div>
     <p className="text-sm text-[var(--text-secondary)]">Signing out deletes unsaved changes on this device. Sign out everywhere also signs out your other devices the next time they open TempoBuilder.</p>
