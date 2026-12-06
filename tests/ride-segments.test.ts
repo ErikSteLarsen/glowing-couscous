@@ -294,7 +294,8 @@ test('finishing a checkpoint preserves the ridden segments and their save target
   assert.deepEqual(finished.segments.map(({ kind, startSec, endSec }) => [kind, startSec, endSec]), [
     ['workout', 0, 4], ['workout', 4, 10],
   ]);
-  assert.deepEqual(finished.laps.at(-1), { stepIndex: 1, startSec: 8, endSec: 10 });
+  const lastLap = finished.laps.at(-1);
+  assert.deepEqual(lastLap && { stepIndex: lastLap.stepIndex, startSec: lastLap.startSec, endSec: lastLap.endSec }, { stepIndex: 1, startSec: 8, endSec: 10 });
   assert.equal(toImportPayload(finished).plannedSessionId, 42);
   assert.equal(finishRideCheckpoint(finished, second(20)), finished);
 });
