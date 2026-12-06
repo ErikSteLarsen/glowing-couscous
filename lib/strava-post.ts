@@ -1,6 +1,6 @@
 import type { ActivitySeriesPoint } from './activity-series.ts';
 import { normalizedPowerFrom } from './measured-power-load.ts';
-import { describeRideWork, type RideExecution } from './ride/ride-execution.ts';
+import { summarizeRideStructure, type RideExecution } from './ride/ride-execution.ts';
 import { formatDurationExact } from './format-duration.ts';
 
 /** Strava limits are generous; keep posts short and inside what TempoBuilder can show in the preview. */
@@ -134,16 +134,18 @@ function plannedEffortLine(blocks: StravaPostBlock[]) {
   return listEfforts(hard);
 }
 
+/** One line per workout ridden (all its visits together), then the free riding, when the ride had more than one part. */
 function recordedWorkDescription(execution: RideExecution) {
-  const { segments } = execution;
-  if (segments.length === 1 && segments[0].kind === 'workout') return describeRideWork(segments[0].blocks);
-  const shown = segments.slice(0, 5).map((segment) => {
-    const duration = formatDurationExact(segment.endSec - segment.startSec);
-    if (segment.kind === 'free') return `Free ride · ${duration}`;
-    const title = segment.title.trim().slice(0, 100) || 'Workout';
-    return `${title} · ${describeRideWork(segment.blocks) ?? duration}`;
+  const structure = summarizeRideStructure(execution);
+  if (!structure) return null;
+  const freeSec = execution.segments.reduce((total, segment) => total + (segment.kind === 'free' ? segment.endSec - segment.startSec : 0), 0);
+  if (structure.workouts.length === 1 && freeSec === 0) return structure.work;
+  const shown = structure.workouts.slice(0, 5).map((workout) => {
+    const title = workout.title.trim().slice(0, 100) || 'Workout';
+    return `${title} · ${workout.work ?? formatDurationExact(workout.durationSec)}`;
   });
-  if (segments.length > shown.length) shown.push('…');
+  if (structure.workouts.length > shown.length) shown.push('…');
+  if (freeSec > 0) shown.push(`Free ride · ${formatDurationExact(freeSec)}`);
   return shown.join('\n');
 }
 

@@ -52,7 +52,11 @@ export type RideCourse = {
   powerSec: number;
 };
 
-/** Laps follow plan steps; `stepIndex === plan.steps.length` is free riding after the plan. */
+/**
+ * Laps follow plan steps inside a workout segment. A segment change always closes the lap, so a lap belongs to the
+ * segment that contains its `startSec`. Free-ride laps carry `stepIndex` 0 and no step. In recordings from before
+ * segments, `stepIndex === plan.steps.length` is free riding after the plan.
+ */
 export type RideLap = {
   stepIndex: number;
   startSec: number;
@@ -767,7 +771,10 @@ export function recordedRideExecution(recording: RideRecording): RideExecution |
   return { segments };
 }
 
-/** Saves the entire ride to the workout ridden longest, or as a standalone activity. */
+/**
+ * The `/api/activity-imports` body for a finished ride: every segment in one activity, attached to the workout ridden
+ * longest (`rideSaveTarget`). `standalone`, or a ride that was all free riding, files it as its own completed activity.
+ */
 export function toImportPayload(recording: RideRecording, { standalone = false }: { standalone?: boolean } = {}): RideImportPayload {
   const durationSec = Math.max(1, recording.timerSec);
   const points = recording.samples.length ? downsampleSamples(recording.samples) : [{ elapsedSec: 0 }];

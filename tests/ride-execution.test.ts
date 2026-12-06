@@ -157,7 +157,7 @@ test('workout segments keep their own steps and compliance inside one power reco
   const summary = summarizeRecording(recording, profile.cycling.ftpWatts);
   assert.equal(summary.tss, 2);
   const draft = buildStravaPostDraft({ title: payload.title, blocks: [], stats: statsFromPoints(payload.points, payload.durationSec, summary.tss), recordedRide: { execution, points: payload.points } });
-  assert.match(draft.description, /^Free ride · 10s\nThreshold · 1m\nFree ride · 10s\nTempo · 20s\n/);
+  assert.match(draft.description, /^Threshold · 1m\nTempo · 20s\nFree ride · 20s\n/);
 });
 
 test('the saved extra interval reaches Calendar, My activities, Compare and Strava with measured TSS', { skip: disposableDatabaseSkip }, async () => {
@@ -198,4 +198,38 @@ test('the saved extra interval reaches Calendar, My activities, Compare and Stra
     assert.ok(hrOnly.ok);
     assert.equal((await db.activity.findUniqueOrThrow({ where: { id: hrOnly.activityId } })).tss, null);
   });
+});
+
+test('going back into a finished workout after free riding scores the workout once', () => {
+  const step = (id: string, kind: 'work' | 'recovery', durationSec: number) => ({ id, kind, zone: kind === 'work' ? 4 : 1, plannedDurationSec: durationSec, startWatts: null, endWatts: null });
+  const work = (index: number) => step(`effort-${index}`, 'work', 900);
+  const workout = { kind: 'workout' as const, sessionId: 7, title: 'Threshold ride', planSignature: 'plan-a', prescribed: [1, 2, 3].map((index) => ({ id: `effort-${index}`, durationSec: 900 })) };
+  const execution = readRideExecution(JSON.stringify({ segments: [
+    { ...workout, startSec: 0, endSec: 2940, blocks: [
+      { startSec: 0, endSec: 900, step: work(1) }, { startSec: 900, endSec: 1020, step: step('rec-1', 'recovery', 120) },
+      { startSec: 1020, endSec: 1920, step: work(2) }, { startSec: 1920, endSec: 2040, step: step('rec-2', 'recovery', 120) },
+      { startSec: 2040, endSec: 2940, step: work(3) },
+    ] },
+    { kind: 'free', startSec: 2940, endSec: 3000, blocks: [{ startSec: 2940, endSec: 3000, step: null }] },
+    { ...workout, startSec: 3000, endSec: 3900, blocks: [{ startSec: 3000, endSec: 3900, step: work(3) }] },
+  ] }), 3900);
+  assert.ok(execution);
+  const structure = summarizeRideStructure(execution, 7);
+  assert.equal(structure?.work, '4 × 15m');
+  assert.deepEqual(structure?.workouts.map(({ work: label, compliancePct }) => [label, compliancePct]), [['4 × 15m', completedWorkoutCompliance(execution, 7)]]);
+  assert.equal(completedWorkoutCompliance(execution, 7), 75);
+  const draft = buildStravaPostDraft({ title: 'Threshold ride', blocks: [], stats: statsFromPoints([{ elapsedSec: 0 }], 3900, null), recordedRide: { execution, points: [{ elapsedSec: 0 }] } });
+  assert.match(draft.description, /^Threshold ride · 4 × 15m\nFree ride · 1m$/m);
+});
+
+test('a ride that was all free riding keeps its measured bar instead of a ridden structure', () => {
+  const execution = readRideExecution(JSON.stringify({ segments: [{ kind: 'free', startSec: 0, endSec: 3600, blocks: [{ startSec: 0, endSec: 3600, step: null }] }] }), 3600);
+  assert.ok(execution);
+  assert.equal(summarizeRideStructure(execution), null);
+});
+
+test('stored executions reject oversized text', () => {
+  const segment = { kind: 'workout', sessionId: 7, title: 'x'.repeat(201), planSignature: '', startSec: 0, endSec: 60, blocks: [{ startSec: 0, endSec: 60 }] };
+  assert.equal(readRideExecution(JSON.stringify({ segments: [segment] }), 60), null);
+  assert.ok(readRideExecution(JSON.stringify({ segments: [{ ...segment, title: 'Ride' }] }), 60));
 });
