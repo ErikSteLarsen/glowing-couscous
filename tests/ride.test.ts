@@ -161,12 +161,12 @@ test('recorder writes 1 Hz samples, follows steps as laps and pauses without mov
   assert.ok(rec.laps.every((lap) => lap.endSec !== null));
 });
 
-test('recorder after the plan keeps recording as a free-ride lap', () => {
+test('recorder after the plan keeps recording as a free-ride segment and lap', () => {
   const ride = plan();
   let rec = startRecording(createRecording(7, 'Threshold', ride), ride, 0);
   rec = tick(rec, ride, 15000, reading(200));
-  assert.equal(rec.stepIndex, ride.steps.length);
-  assert.equal(rec.laps.at(-1)?.stepIndex, ride.steps.length);
+  assert.deepEqual(rec.segments.map((segment) => [segment.kind, segment.startSec, segment.endSec]), [['workout', 0, 12], ['free', 12, null]]);
+  assert.deepEqual(rec.laps.at(-1), { stepIndex: 0, startSec: 12, endSec: null });
   assert.equal(rec.samples.at(-1)?.tgt, null);
   // With no notifications during a stalled callback, only the latest second has a reading.
   assert.equal(rec.samples[3].p, null);
@@ -497,7 +497,7 @@ test('going back restarts the previous block in a new lap', () => {
   assert.equal(previousStep(back, ride).laps.length, 3);
 
   let freeRide = back;
-  while (freeRide.stepIndex < ride.steps.length) freeRide = advanceStep(freeRide, ride);
+  while (freeRide.segments.at(-1)?.kind === 'workout') freeRide = advanceStep(freeRide, ride);
   assert.equal(previousStep(freeRide, ride).stepIndex, ride.steps.length - 1);
   assert.equal(previousStep(createRecording(7, 'Threshold', ride), ride).status, 'ready');
 });

@@ -168,6 +168,7 @@ claim that all browser checks have passed.
 ## Capabilities and Constraints
 
 - The Block timer (Live) is a local workout clock: one Start, then each timed block runs into the next by itself, with optional soft beeps and spoken cues (both off by default). Blocks without their own target show the zone's Olympiatoppen heart-rate range when a maximum heart rate is set. Blocks without a set time wait for Next block. It does not collect device or sensor telemetry.
+- A ride is one recording from start to finish. Riders can start in **Free ride** (ERG at a power they choose, or no ERG), start a workout in the middle of it, end a workout and keep riding free, or switch workouts. Everything ridden is saved as one activity (and one Strava post), attached to the workout ridden longest; a ride that was all free riding is saved as its own activity.
 - Indoor rides offer an animated course and optional YouTube playback at desktop
   widths. Riders bring their own video links. Phones offer the course.
 - Activity recording imports support both user-selected files and a Strava OAuth/webhook review flow. Users choose whether to import a Strava activity and may match it to an unfinished planned session.

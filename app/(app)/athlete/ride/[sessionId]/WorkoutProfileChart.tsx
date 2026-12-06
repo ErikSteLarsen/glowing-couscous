@@ -93,7 +93,8 @@ export function WorkoutProfileChart({ plan, positionSec, buckets, domainSec, hea
   const powerPaths = segments((bucket) => bucket.power, y, true);
   const hrPaths = segments((bucket) => bucket.heartRate, hrY, false);
   const tall = pixelSize !== null && pixelSize.height >= TALL_PX;
-  const ticks = [0.25, 0.5, 0.75].map((fraction) => Math.round((domain * fraction) / 60) * 60);
+  // Whole minutes; a ride shorter than a few minutes has fewer (or no) gridlines rather than repeated ones.
+  const ticks = [...new Set([0.25, 0.5, 0.75].map((fraction) => Math.round((domain * fraction) / 60) * 60))].filter((tick) => tick > 0 && tick < domain);
   const hasTrace = powerPaths.length > 0 || hrPaths.length > 0;
 
   return (
