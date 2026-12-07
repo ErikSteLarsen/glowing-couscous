@@ -7,9 +7,9 @@ names. Never copy real secrets into tracked documentation.
 ## Install and commands
 
 Use Node.js 24 or newer (declared in `package.json`) and the pinned pnpm
-10.26.0. First run `pnpm install --frozen-lockfile`. Build, test and type-check
-commands explicitly generate Prisma Client, including on a fresh checkout;
-there is no schema-text cache to invalidate.
+10.26.0. First run `pnpm install --frozen-lockfile`. Installing does not
+generate Prisma Client; the commands that need it generate it into gitignored
+`lib/generated/prisma`, so there is no schema-text cache to invalidate.
 
 | Command | Effect |
 |---|---|
@@ -23,7 +23,7 @@ there is no schema-text cache to invalidate.
 | `pnpm start` | Serve existing production output |
 | `pnpm db:migrate` | Apply committed PostgreSQL migrations |
 | `pnpm db:push` | Prototype local schema without creating migrations |
-| `pnpm db:seed` | **Delete application data**, then create demo data |
+| `pnpm db:seed` | Generate Prisma Client, **delete application data**, then create demo data |
 | `pnpm db:setup` | Apply migrations and run destructive seed |
 | `pnpm strava:webhook` | Create/find app-wide Strava webhook subscription |
 
@@ -148,10 +148,21 @@ running against a local stub; never point it at a real host. Every saved
 activity with recorded data also offers **Download .tcx file** (session ⋯ menu)
 for manual upload at strava.com/upload/select.
 
-Prisma CLI reads `.env`, so a database-only `.env.local` is not sufficient for
-`pnpm db:push`, `pnpm db:migrate`, or `pnpm db:setup`. `DATABASE_URL` is the
-pooled runtime URL; `DIRECT_URL` is used for Prisma migrations and
-should not use Neon’s `-pooler` hostname.
+`prisma.config.ts` loads `.env` for the Prisma CLI, so a database-only
+`.env.local` is not sufficient for `pnpm db:push`, `pnpm db:migrate`, or
+`pnpm db:setup`. `DATABASE_URL` is the pooled runtime URL; `DIRECT_URL` is used
+for Prisma migrations and should not use Neon’s `-pooler` hostname.
+
+## Database connections
+
+The app connects with node-postgres through `lib/prisma-client.ts`: at most 10
+connections per server instance, 5 seconds to get one, 5 minutes idle. Of
+Prisma's own URL parameters only `schema` still applies; `connection_limit`,
+`pool_timeout`, `connect_timeout` and `pgbouncer` are ignored. Server
+certificates are verified, and `sslmode=require` currently means `verify-full`
+(node-postgres warns that version 9 will change this). The database time zone
+must be UTC, as on Neon: the adapter stores and reads `timestamptz` columns
+wrongly under any other zone.
 
 ## Neon and Vercel
 
@@ -225,8 +236,8 @@ No environment variables or external services are involved.
 
 ## Environment troubleshooting
 
-- Windows app processes can lock Prisma's engine DLL. Stop the relevant local
-  process before regenerating; do not reset a database to resolve a file lock.
+- A missing `lib/generated/prisma` module means the client has not been
+  generated; run `pnpm exec prisma generate`.
 - Prior checks with intact dependencies used
   `pnpm_config_verify_deps_before_run=false` to bypass pnpm's reinstall preflight.
   Install/restore dependencies if the tree is actually incomplete.

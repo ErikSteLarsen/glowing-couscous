@@ -9,6 +9,14 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
 
 ## Latest change
 
+- Prisma 6.19.3 to 7.10.1 (2026-12-07), no intended behavior change; not yet
+  deployed. `test:db` passed 834/834 on Node 24 and 26, `pnpm test` 743 with 50
+  database-only skips, `test:ui` 2/2, with lint, typecheck, dead-code check, a
+  fresh migrate and seed, build, and signed-in `next start` and `next dev` smokes
+  on a disposable database. Neon, Vercel and live Google sign-in are unverified.
+  Of the explicit acceptance files, `http-deletion` fails on a stale `[deleted]`
+  text assertion that predates this change; it passes with the current copy.
+
 - Architecture pass (2026-12-07), behavior-preserving apart from three
   efficiency changes: the lazy share editor (with a retry boundary), one plan
   lookup per week in multi-date saves, and one fewer account query on Live and
@@ -428,16 +436,19 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
 
 ## Platform and tooling
 
-- Next.js 16.4.6, Auth.js 5.0.0-beta.32, Prisma 6.19.3, React 19.3.1,
+- Next.js 16.4.6, Auth.js 5.0.0-beta.32, Prisma 7.10.1, React 19.3.1,
   Tailwind 4.3.5; Node >=24 and the pinned pnpm version. Webpack is the
   verified production bundler; earlier Turbopack stalls were not investigated.
 - `pnpm build` deploys migrations before building. `test:db` validates the
   disposable target and pins every child datasource variable to it.
 - Knip has explicit entrypoints; the dead-code gate covers files, dependencies
   and import resolution. Full Knip lists unused exports for case-by-case review.
-- `pnpm audit` reports no known vulnerabilities. A scoped `pnpm-workspace.yaml`
-  override pins `@prisma/config`'s deepmerge-ts to 8.0.2
-  (GHSA-ggr8-5vv4-36mx); remove it when upgrading to Prisma 7.
+- `pnpm audit` reports four findings in lint tooling (`cross-spawn`,
+  `minimatch`), none through Prisma. A scoped `pnpm-workspace.yaml` override pins
+  `@prisma/config`'s effect to 3.22.1 (GHSA-7589-6fvf-x4pw); Prisma 7.10.1 still
+  ships 3.20.0.
+- Prisma 7.10.1 makes node-postgres print a `client.query()` deprecation warning
+  for some relation reads inside transactions. Results are unaffected.
 - Known flakes: the disposable-schema `athlete-session-adjustment-service`
   test and occasional whole-file runner failures pass on rerun. The Node
   DEP0205 warning remains.

@@ -253,7 +253,12 @@ returns an instruction to revoke TempoBuilder from Strava manually. No backup-er
 or live-provider verification is implied by active-database deletion.
 
 PostgreSQL is the current datasource. `prisma/migrations/` owns committed schema
-changes; pooled `DATABASE_URL` serves runtime, direct `DIRECT_URL` serves Prisma.
+changes; pooled `DATABASE_URL` serves runtime, direct `DIRECT_URL` serves the
+Prisma CLI (`prisma.config.ts`). `lib/prisma-client.ts` is the one place that
+builds a client, over node-postgres (`@prisma/adapter-pg`); `lib/prisma.ts` holds
+the app's shared instance, whose URL is fixed when first imported. The client is
+generated into gitignored `lib/generated/prisma`; import types and `Prisma` from
+`generated/prisma/client.ts`, not `@prisma/client`.
 `PlacementRequest` records user-scoped request identity, normalized payload and
 placement results for atomic retry-safe batches. Do not replace database uniqueness or
 transactions with UI-only guards.
