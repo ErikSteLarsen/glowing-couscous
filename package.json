@@ -8,7 +8,7 @@
     "start": "next start",
     "lint": "eslint .",
     "test:ui": "node --test tests/ui-sdk.acceptance.mjs",
-    "test": "prisma generate && node --experimental-strip-types --test tests/*.test.mjs tests/*.test.ts",
+    "test": "prisma generate && node --test tests/*.test.mjs tests/*.test.ts",
     "db:push": "prisma db push",
     "strava:webhook": "node scripts/strava-webhook-subscribe.mjs",
     "admin:set-password": "node --env-file-if-exists=.env scripts/set-temporary-password.mjs",
