@@ -1,3 +1,4 @@
+// Must stay the first import: it sets DATABASE_URL before the shared client is built.
 import { sharedClientSchema } from './shared-client-schema.ts';
 import assert from 'node:assert/strict';
 import test from 'node:test';
