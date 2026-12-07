@@ -13,6 +13,7 @@ function createLazyBuilder() {
 
 // Shared by every editor, so a builder that has loaded renders straight away when an editor
 // reopens or its key changes. React caches a rejected import, so Try again replaces it.
+// Assumes one editor is mounted at a time: Try again would not update a second mounted editor.
 let latestBuilder = createLazyBuilder();
 
 /**
