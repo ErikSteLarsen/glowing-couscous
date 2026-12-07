@@ -338,10 +338,21 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
   workout → back → reload/resume → save, and Switch (cancel keeps the workout).
   `pnpm test` passed 645 and skipped 48; typecheck, lint, the dead-code check
   and `pnpm build` passed. No trainer: ERG commands unverified.
-- Bluetooth notice: the Start workout chooser and Connections dialog explain
+- Bluetooth notice: the Start workout chooser, ride setup and Devices dialog explain
   why Bluetooth can't work per browser/OS. Electron 45 on Linux scanned nearby
   BLE devices; no trainer was in range. Chrome on Linux lists a Tacx Flux in
   the trainer chooser now that name-prefix filters sit next to service filters.
+- Ride device setup (candidate, 2026-12-06): workout rides and Free ride show
+  pairing and **Start without devices** in the setup screen. The active ride
+  shows connected roles in the header and opens **Devices** for full names and
+  pairing controls. Course power and heart-rate values are 4px larger.
+  Authenticated Chromium against disposable PostgreSQL checked both entry
+  points, the unsupported-browser skip path, and simulated devices at 320,
+  390 and 1440px. `pnpm test:ui` passed both viewports, including chooser
+  fallback success and failure, keyboard focus, skipping, resume and save.
+  `pnpm test` passed 648 and skipped 48 DB-only cases. Typecheck, lint, the
+  dead-code check and `pnpm build` passed. Physical pairing remains unverified
+  for this change.
 - Entertainment (key V) offers the animated course and YouTube. Riders at
   desktop widths bring a video via the Send to TempoBuilder bookmark, drag and
   drop, paste, or `tempo-ride://video`. Playback requires a per-account terms

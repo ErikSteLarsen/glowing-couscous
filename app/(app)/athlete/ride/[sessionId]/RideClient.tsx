@@ -12,9 +12,8 @@ import { MAX_ACTIVITY_IMPORT_DURATION_SEC } from '@/lib/activity-import-limits';
 import { formatDistance } from '@/lib/format-distance';
 import { toDayKey } from '@/lib/training-load';
 import { intensityColor } from '@/lib/intensity-color';
-import { RideDeviceManager, type RideDeviceRole, type RideDeviceState } from '@/lib/ride/bluetooth';
+import { RideDeviceManager } from '@/lib/ride/bluetooth';
 import { currentBluetoothBlocker, currentBluetoothCaution, type BluetoothBlocker } from '@/lib/ride/bluetooth-support';
-import { BluetoothNotice } from '@/components/BluetoothNotice';
 import { ergTargetChanged, planHasPowerTargets, targetWattsAt, type RidePlan, type RidePlanStep } from '@/lib/ride/ride-plan';
 import { complianceTone, planPositionSec, powerBuckets, rideTimelineBuckets, rideTimelinePlan, shortDuration, stepIntensityZone } from '@/lib/ride/ride-chart';
 import {
@@ -75,6 +74,7 @@ import { EntertainmentStage, type YouTubeInbox } from '@/components/ride/enterta
 import { EntertainmentMenu } from '@/components/ride/entertainment/EntertainmentMenu';
 import type { ActivityCheck, EntertainmentMode, EntertainmentRide, TrackActivity } from '@/components/ride/entertainment/types';
 import { useYouTubeInbox, type IncomingYouTubeVideo } from '@/components/ride/entertainment/youtube/use-youtube-inbox';
+import { RIDE_DEVICE_LABEL, RIDE_DEVICE_ROLES, RideDeviceControls, RideDeviceSetup, RideDeviceStatusButton } from '@/components/ride/RideDevices';
 import { RideSetupPicker } from '@/components/ride/RideSetupPicker';
 import { DEFAULT_COURSE_ID, isCourseId, type CourseId } from '@/lib/ride/virtual-course';
 import { describeRideDistance } from '@/lib/ride/distance-model';
@@ -86,7 +86,6 @@ function stepSwatchColor(step: RidePlanStep | undefined, ftpWatts: number | null
 }
 const SAMPLE_INTERVAL_MS = 250;
 const SAVE_RETRY_LIMIT = 5;
-const ROLES = ['trainer', 'heartRate', 'cadence'] as const;
 const subscribeNever = () => () => undefined;
 
 const NO_ADAPTER: BluetoothBlocker = { reason: 'Bluetooth looks unavailable.', fix: 'Check that Bluetooth is on, then connect.', flags: [] };
@@ -169,50 +168,7 @@ function subscribeFullscreen(onChange: () => void) {
   return () => document.removeEventListener('fullscreenchange', onChange);
 }
 
-const ROLE_LABEL: Record<RideDeviceRole, string> = { trainer: 'Trainer / power', heartRate: 'Heart rate', cadence: 'Cadence' };
-
-function deviceDot(state: RideDeviceState) {
-  return state.status === 'connected' ? 'bg-[var(--status-success)]'
-    : state.status === 'reconnecting' || state.status === 'connecting' ? 'bg-[var(--status-warning)] motion-safe:animate-pulse'
-    : state.status === 'error' ? 'bg-[var(--status-danger)]' : 'bg-[var(--border-strong)]';
-}
-
-function deviceStatusText(state: RideDeviceState) {
-  return state.status === 'connected'
-    ? `${state.name ?? 'Connected'}${state.protocol === 'cycling-power' ? ', power only' : ''}`
-    : state.status === 'connecting' ? 'Connecting…' : state.status === 'reconnecting' ? state.message ?? 'Reconnecting…' : state.status === 'error' ? state.message ?? 'Connection failed' : 'Not connected';
-}
-
 const iconControlClassName = `inline-flex size-10 shrink-0 items-center justify-center rounded-lg border border-[var(--border-strong)] text-[var(--text-secondary)] transition-colors enabled:hover:bg-[var(--raised)] enabled:hover:text-[var(--text)] disabled:cursor-not-allowed disabled:opacity-40 ${buttonFocusClassName}`;
-
-type DeviceRowProps = {
-  role: RideDeviceRole;
-  state: RideDeviceState;
-  onConnect: () => void;
-  onConnectAny: () => void;
-  onDisconnect: () => void;
-};
-
-function DeviceRow({ role, state, onConnect, onConnectAny, onDisconnect }: DeviceRowProps) {
-  const idle = state.status === 'disconnected' || state.status === 'error';
-  return (
-    <li className="py-3">
-      <div className="flex items-center justify-between gap-3">
-        <div className="min-w-0">
-          <p className="text-[14px] font-medium text-[var(--text)]">{ROLE_LABEL[role]}</p>
-          <p className="mt-0.5 flex items-center gap-1.5 break-words text-[12px] text-[var(--text-secondary)]"><span aria-hidden="true" className={`inline-block size-2 shrink-0 rounded-full ${deviceDot(state)}`} />{deviceStatusText(state)}</p>
-        </div>
-        <button type="button" className={`${secondaryButtonClassName} shrink-0`} aria-label={`${idle ? 'Connect' : 'Disconnect'} ${ROLE_LABEL[role].toLowerCase()}`} onClick={idle ? onConnect : onDisconnect}>{idle ? 'Connect' : 'Disconnect'}</button>
-      </div>
-      {idle && state.offerAllDevices ? (
-        <p className="mt-1 flex items-center gap-1 text-[12px] text-[var(--text-secondary)]">
-          Not in the list?
-          <button type="button" className={`inline-flex min-h-8 items-center rounded underline underline-offset-2 hover:text-[var(--text)] ${buttonFocusClassName}`} aria-label={`Show all devices for ${ROLE_LABEL[role].toLowerCase()}`} onClick={onConnectAny}>Show all devices</button>
-        </p>
-      ) : null}
-    </li>
-  );
-}
 
 function Kbd({ children }: { children: ReactNode }) {
   return <kbd className="data inline-flex h-6 min-w-6 items-center justify-center rounded-md border border-[var(--border-strong)] px-1.5 text-[11px] text-[var(--text)]">{children}</kbd>;
@@ -379,7 +335,7 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
   // Open dialogs cover the entertainment stage; YouTube pauses and hides its player meanwhile.
   const [connectionsOpen, setConnectionsOpen] = useState(false);
   // Brave reports unavailable while its setting is off, so its caution replaces the adapter hint.
-  const adapterMissing = useAdapterMissing(connectionsOpen && !bluetoothBlocker && !bluetoothCaution);
+  const adapterMissing = useAdapterMissing((connectionsOpen || (recording.status === 'ready' && !recovered)) && !bluetoothBlocker && !bluetoothCaution);
   const connectionsNotice = bluetoothBlocker ?? bluetoothCaution ?? (adapterMissing ? NO_ADAPTER : null);
   const connectionsCloseRef = useRef<HTMLButtonElement>(null);
   // A refusal replaces the device rows, including the focused Connect button.
@@ -860,9 +816,7 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
   const totalLabel = freeRiding || recording.segments.length > 1 ? 'Ride' : 'Workout';
   const showStrip = recording.segments.length > 1;
 
-  const connectedCount = ROLES.filter((role) => devices[role].status === 'connected').length;
-  const anyDevice = connectedCount > 0;
-  const lostDevices = ROLES.filter((role) => devices[role].status === 'reconnecting');
+  const lostDevices = RIDE_DEVICE_ROLES.filter((role) => devices[role].status === 'reconnecting');
   const stepLabel = (index: number) => steps[index]?.label ?? (index >= plan.steps.length ? 'Free ride' : `Block ${index + 1}`);
 
   const backLink = <BackLink target={back} variant="compact" />;
@@ -871,16 +825,7 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
       {fullscreen ? <Minimize aria-hidden="true" size={18} strokeWidth={1.6} /> : <Maximize aria-hidden="true" size={18} strokeWidth={1.6} />}
     </button>
   ) : null;
-  const connectionsRow = (
-    <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-      <p role="status" className="text-sm text-[var(--text-secondary)]">
-        {connectedCount === 0 ? 'No devices connected' : `${connectedCount} ${connectedCount === 1 ? 'device' : 'devices'} connected`}
-      </p>
-      <button type="button" className={secondaryButtonClassName} aria-haspopup="dialog" onClick={openConnections}>
-        Connections
-      </button>
-    </div>
-  );
+  const deviceControls = { devices, manager, blocker: bluetoothBlocker, notice: connectionsNotice };
 
   const connectionsDialog = (
     <dialog
@@ -890,21 +835,10 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
       className="tempobuilder-alert-dialog w-[calc(100%-2rem)] max-w-md rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5 text-[var(--text)] shadow-[var(--shadow-overlay)]"
     >
       <div className="flex items-center justify-between gap-3">
-        <h2 id="ride-connections-title" className="text-base font-medium">Connections</h2>
+        <h2 id="ride-connections-title" className="text-base font-medium">Devices</h2>
         <button ref={connectionsCloseRef} type="button" className={secondaryButtonClassName} autoFocus onClick={() => connectionsRef.current?.close()}>Close</button>
       </div>
-      <div role="status">
-        {connectionsNotice ? <BluetoothNotice blocker={connectionsNotice} live={false} className="mt-3" /> : null}
-      </div>
-      {bluetoothBlocker ? null : (
-        <>
-          <ul className="mt-3 divide-y divide-[var(--border)]">
-            {ROLES.map((role) => (
-              <DeviceRow key={role} role={role} state={devices[role]} onConnect={() => void manager.connect(role)} onConnectAny={() => void manager.connect(role, { allDevices: true })} onDisconnect={() => manager.disconnect(role)} />
-            ))}
-          </ul>
-        </>
-      )}
+      <RideDeviceControls {...deviceControls} />
     </dialog>
   );
 
@@ -998,7 +932,7 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
             <p className="truncate text-[12px] text-[var(--text-muted)]">{stateLabel}</p>
           </div>
         </div>
-        {(active || (recovered && status === 'ready')) ? connectionsRow : null}
+        {(active || (recovered && status === 'ready')) ? <RideDeviceStatusButton devices={devices} onOpen={openConnections} /> : null}
         {controls ? (
           <div className="flex flex-wrap items-center gap-2 max-xl:basis-full sm:gap-3">
             {controls}
@@ -1008,7 +942,7 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
       </header>
       {checkpointWarning}
       <main id="ride" aria-label={label} className="flex min-h-0 flex-1 flex-col">{body}</main>
-      {connectionsDialog}
+      {(active || (recovered && status === 'ready')) ? connectionsDialog : null}
       {active ? switchDialog : null}
       {active ? finishDialog : null}
       {active ? pickerDialog : null}
@@ -1227,7 +1161,8 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
     const choiceClassName = (selected: boolean) => `inline-flex h-11 items-center gap-2 rounded-md border px-3 text-sm transition-colors ${buttonFocusClassName} ${selected ? 'border-[var(--brand)] text-[var(--text)] shadow-[inset_0_0_0_1px_var(--brand)]' : 'border-[var(--border)] text-[var(--text-secondary)] hover:bg-[var(--raised)] hover:text-[var(--text)]'}`;
     return frame('Ready to ride', null, (
       <div className="mx-auto flex w-full max-w-[1400px] flex-col gap-6 px-4 py-6 sm:px-8 sm:py-8">
-        <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_auto] lg:gap-10">
+        <div className="grid items-start gap-5 lg:grid-cols-[22rem_minmax(0,1fr)] lg:gap-10">
+          <RideDeviceSetup {...deviceControls} onStart={start} startLabel="Start free ride" />
           <div>
             <h2 className="text-[clamp(1.75rem,1.3rem+1.6vw,3rem)] font-medium leading-tight tracking-[-0.025em] text-[var(--text)]">Free ride</h2>
             <p className="mt-2 max-w-2xl text-[14px] text-[var(--text-secondary)]">Ride as long as you like. Start a workout from the ride screen at any time, and go back to free riding when it ends. Everything is saved as one activity.</p>
@@ -1260,14 +1195,7 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
                 allowVideo={!isPhone}
               />
             </div>
-          </div>
-          <div className="flex flex-col gap-3">
-            <button type="button" className={`${primaryButtonClassName} min-h-11 gap-2`} onClick={start}>
-              <Play aria-hidden="true" size={18} strokeWidth={1.8} />
-              {anyDevice ? 'Start free ride' : 'Start without devices'}
-            </button>
-            {connectionsRow}
-            <p className="max-w-xs text-[13px] text-[var(--text-secondary)]">Saving adds the ride to your Calendar. A workout you ride in it is marked as done.</p>
+            <p className="mt-4 text-[13px] text-[var(--text-secondary)]">Saving adds the ride to your Calendar. A workout you ride in it is marked as done.</p>
           </div>
         </div>
         <UnsavedRidesNotice userId={userId} excludeSessionId={null} />
@@ -1281,7 +1209,8 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
     const plannedTss = activeWorkout?.plannedTss ?? 0;
     return frame('Ready to ride', null, (
       <div className="mx-auto flex w-full max-w-[1400px] flex-col gap-6 px-4 py-6 sm:px-8 sm:py-8">
-        <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_auto] lg:gap-10">
+        <div className="grid items-start gap-5 lg:grid-cols-[22rem_minmax(0,1fr)] lg:gap-10">
+          <RideDeviceSetup {...deviceControls} onStart={start} />
           <div>
             <h2 className="text-[clamp(1.75rem,1.3rem+1.6vw,3rem)] font-medium leading-tight tracking-[-0.025em] text-[var(--text)]">{sessionTitle}</h2>
             <div className="mt-4 grid max-w-2xl grid-cols-2 gap-4 sm:grid-cols-4">
@@ -1299,15 +1228,7 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
                 allowVideo={!isPhone}
               />
             </div>
-          </div>
-          <div className="flex flex-col gap-3">
-            <button type="button" className={`${primaryButtonClassName} min-h-11 gap-2`} onClick={start}>
-              <Play aria-hidden="true" size={18} strokeWidth={1.8} />
-              {anyDevice ? 'Start ride' : 'Start without devices'}
-            </button>
-            {connectionsRow}
-            <p className="max-w-xs text-[13px] text-[var(--text-secondary)]">Press V to switch between the data screen and your route or video.</p>
-            <p className="max-w-xs text-[13px] text-[var(--text-secondary)]">
+            <p className="mt-4 text-[13px] text-[var(--text-secondary)]">
               {notPlanned ? 'Not in your plan. It’s added to your Calendar only when you finish and save the ride.' : 'In your plan. Saving the ride marks it as done.'}
             </p>
           </div>
@@ -1560,9 +1481,10 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
           {backLink}
           <div className="min-w-0 flex-1">
             <h1 className="truncate text-[15px] font-medium text-[var(--text)]">{sessionTitle}</h1>
-            <p className="truncate text-[12px] text-[var(--text-muted)]">
-              {status === 'paused' ? 'Paused' : 'Riding'}, {connectedCount === 0 ? 'no devices' : `${connectedCount} ${connectedCount === 1 ? 'device' : 'devices'}`}
-            </p>
+            <div className="flex items-center gap-1">
+              <p className="text-[12px] text-[var(--text-muted)] max-[374px]:sr-only">{status === 'paused' ? 'Paused' : 'Riding'}</p>
+              <RideDeviceStatusButton devices={devices} onOpen={openConnections} compact />
+            </div>
           </div>
           {phoneEntertainmentButton}
           {ergButton}
@@ -1573,7 +1495,7 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
 
         {lostDevices.length ? (
           <p role="status" className="shrink-0 truncate border-b border-[var(--status-warning-border)] bg-[var(--status-warning-tint)] px-4 py-1.5 text-[12px] text-[var(--text)]">
-            {lostDevices.map((role) => ROLE_LABEL[role]).join(' and ')} disconnected. Reconnecting…
+            {lostDevices.map((role) => RIDE_DEVICE_LABEL[role]).join(' and ')} disconnected. Reconnecting…
           </p>
         ) : null}
         {status === 'paused' ? <p role="status" className="shrink-0 border-b border-[var(--border)] bg-[var(--raised)] px-4 py-1.5 text-[12px] text-[var(--text)]">Paused. The timer is stopped.</p> : null}
@@ -1614,7 +1536,7 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
                 ) : null}
               </div>
               <p className="mt-1 flex items-baseline gap-1.5">
-                <span className={`ride-numeral !leading-none ${entertainmentOn ? 'text-[3.5rem]' : 'text-[4.5rem]'}`}>{display(threeSecond)}</span>
+                <span className={`ride-numeral !leading-none ${entertainmentOn ? 'text-[3.75rem]' : 'text-[4.5rem]'}`}>{display(threeSecond)}</span>
                 {threeSecond !== null ? <span className="text-base text-[var(--text-muted)]">W</span> : null}
               </p>
               {deviation !== null ? (
@@ -1637,7 +1559,7 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
             <dl className="mt-3 grid grid-cols-2 gap-4 border-t border-[var(--border)] pt-3">
               <div>
                 <dt className="text-[12px] text-[var(--text-secondary)]">Heart rate</dt>
-                <dd className="mt-1 flex items-baseline gap-1"><span className="ride-numeral !leading-none text-[2.25rem]" style={{ color: live.heartRateBpm !== null ? 'var(--ride-hr)' : undefined }}>{display(live.heartRateBpm)}</span>{live.heartRateBpm !== null ? <span className="text-[12px] text-[var(--text-muted)]">bpm</span> : null}</dd>
+                <dd className="mt-1 flex items-baseline gap-1"><span className={`ride-numeral !leading-none ${entertainmentOn ? 'text-[2.5rem]' : 'text-[2.25rem]'}`} style={{ color: live.heartRateBpm !== null ? 'var(--ride-hr)' : undefined }}>{display(live.heartRateBpm)}</span>{live.heartRateBpm !== null ? <span className="text-[12px] text-[var(--text-muted)]">bpm</span> : null}</dd>
               </div>
               <div>
                 <dt className="text-[12px] text-[var(--text-secondary)]">Cadence</dt>
@@ -1746,9 +1668,7 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
           </section>
 
           <div className="mt-5 flex flex-col gap-2 border-t border-[var(--border)] pt-4">
-            <button type="button" className={`${secondaryButtonClassName} !h-12 w-full`} aria-haspopup="dialog" onClick={() => { closeSheet(); openConnections(); }}>
-              Connections – {connectedCount === 0 ? 'none connected' : `${connectedCount} connected`}
-            </button>
+            <RideDeviceStatusButton devices={devices} onOpen={() => { closeSheet(); openConnections(); }} />
             {fullscreenSupported ? <button type="button" className={`${secondaryButtonClassName} !h-12 w-full`} onClick={() => { closeSheet(); toggleFullscreen(); }}>{fullscreen ? 'Exit full screen' : 'Full screen'}</button> : null}
             <button type="button" className={`${secondaryButtonClassName} !h-12 w-full gap-2`} aria-haspopup="dialog" onClick={() => { closeSheet(); openFinish(); }}>
               <Square aria-hidden="true" size={14} strokeWidth={1.8} />Finish ride
@@ -1780,7 +1700,7 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
     <>
       {lostDevices.length ? (
         <p role="status" className="border-b border-[var(--status-warning-border)] bg-[var(--status-warning-tint)] px-5 py-2 text-[13px] text-[var(--text)] sm:px-7">
-          {lostDevices.map((role) => ROLE_LABEL[role]).join(' and ')} disconnected. Still recording. Reconnecting…
+          {lostDevices.map((role) => RIDE_DEVICE_LABEL[role]).join(' and ')} disconnected. Still recording. Reconnecting…
         </p>
       ) : null}
       {status === 'paused' ? (
@@ -1789,7 +1709,7 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
       {finishedBanner}
     </>
   );
-  const stateLabel = status === 'paused' ? 'Paused' : anyDevice ? 'Riding' : 'Riding, no devices';
+  const stateLabel = status === 'paused' ? 'Paused' : 'Riding';
 
   if (entertainmentOn) {
     const railLabel = 'text-[12px] text-[var(--text-secondary)]';
