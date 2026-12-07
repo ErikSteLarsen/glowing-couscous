@@ -3,14 +3,18 @@ import { Readable } from 'node:stream';
 import { MAX_ACTIVITY_IMPORT_BYTES } from './activity-import-limits.ts';
 
 const MAX_MULTIPART_OVERHEAD = 64 * 1024;
+const GPX_SPORT_ERROR = 'Choose Running, Cycling, or Swimming for this GPX activity.';
+
+type GpxSport = 'RUNNING' | 'BIKING' | 'SWIMMING';
+type ActivityUploadFormat =
+  | { format: 'fit' | 'tcx' }
+  | { format: 'gpx'; sport: GpxSport };
 
 export type ActivityUpload = {
   bytes: Uint8Array;
   confirmed: boolean;
   pairingChoice: 'separate' | number | null;
-  format: 'tcx' | 'fit' | 'gpx';
-  sport: 'RUNNING' | 'BIKING' | 'SWIMMING' | null;
-};
+} & ActivityUploadFormat;
 
 export async function readActivityUpload(request: Request): Promise<{ ok: true; upload: ActivityUpload } | { ok: false; error: string }> {
   const contentLength = Number(request.headers.get('content-length'));
@@ -37,7 +41,7 @@ export async function readActivityUpload(request: Request): Promise<{ ok: true; 
     let format: ActivityUpload['format'] | null = null;
     let confirmed = false;
     let pairingChoice: ActivityUpload['pairingChoice'] = null;
-    let sport: ActivityUpload['sport'] = null;
+    let sport: GpxSport | null = null;
     let sawSport = false;
     let rejected = false;
     const fail = (error: string) => {
@@ -87,7 +91,7 @@ export async function readActivityUpload(request: Request): Promise<{ ok: true; 
         if (sawSport) return fail('Choose one sport for this GPX file.');
         sawSport = true;
         if (value === 'RUNNING' || value === 'BIKING' || value === 'SWIMMING') sport = value;
-        else fail('Choose Running, Cycling, or Swimming for this GPX activity.');
+        else fail(GPX_SPORT_ERROR);
       }
       else fail('Something went wrong with the upload. Reload the page and try again.');
     });
@@ -98,10 +102,16 @@ export async function readActivityUpload(request: Request): Promise<{ ok: true; 
     parser.on('finish', () => {
       if (rejected) return;
       if (!sawFile || !validFile || !format) return fail('Choose a .tcx, .fit, or .gpx activity file.');
-      if (format === 'gpx' && sport === null) return fail('Choose Running, Cycling, or Swimming for this GPX activity.');
-      if (format !== 'gpx' && sawSport) return fail('Only GPX files need a sport.');
+      let fileFormat: ActivityUploadFormat;
+      if (format === 'gpx') {
+        if (sport === null) return fail(GPX_SPORT_ERROR);
+        fileFormat = { format, sport };
+      } else {
+        if (sawSport) return fail('Only GPX files need a sport.');
+        fileFormat = { format };
+      }
       if (!chunks.length) return fail(`The selected ${format.toUpperCase()} file is empty.`);
-      resolve({ ok: true, upload: { bytes: new Uint8Array(Buffer.concat(chunks)), confirmed, pairingChoice, format, sport } });
+      resolve({ ok: true, upload: { bytes: new Uint8Array(Buffer.concat(chunks)), confirmed, pairingChoice, ...fileFormat } });
     });
     body.pipe(parser);
   });

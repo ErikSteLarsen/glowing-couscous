@@ -84,11 +84,8 @@ test('activity upload reader requires one selected sport for GPX only', async ()
   form.set('file', new Blob([gpx]), 'training.gpx');
   form.set('sport', 'BIKING');
   const result = await readActivityUpload(new Request('http://localhost/api/import', { method: 'POST', body: form }));
-  assert.equal(result.ok, true);
-  if (result.ok) {
-    assert.equal(result.upload.format, 'gpx');
-    assert.equal(result.upload.sport, 'BIKING');
-  }
+  assert.ok(result.ok && result.upload.format === 'gpx');
+  assert.equal(result.upload.sport, 'BIKING');
 
   const confirmedForm = new FormData();
   confirmedForm.set('file', new Blob([gpx]), 'training.gpx');
@@ -96,12 +93,10 @@ test('activity upload reader requires one selected sport for GPX only', async ()
   confirmedForm.set('pairingChoice', 'separate');
   confirmedForm.set('sport', 'RUNNING');
   const confirmed = await readActivityUpload(new Request('http://localhost/api/import', { method: 'POST', body: confirmedForm }));
-  assert.equal(confirmed.ok, true);
-  if (confirmed.ok) {
-    assert.equal(confirmed.upload.confirmed, true);
-    assert.equal(confirmed.upload.pairingChoice, 'separate');
-    assert.equal(confirmed.upload.sport, 'RUNNING');
-  }
+  assert.ok(confirmed.ok && confirmed.upload.format === 'gpx');
+  assert.equal(confirmed.upload.confirmed, true);
+  assert.equal(confirmed.upload.pairingChoice, 'separate');
+  assert.equal(confirmed.upload.sport, 'RUNNING');
 
   const missingSport = new FormData();
   missingSport.set('file', new Blob([gpx]), 'training.gpx');

@@ -17,6 +17,16 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
   and `pnpm build` passed. `pnpm test` passed 686 tests and skipped 49 DB-only
   cases. `pnpm test:db` passed all 776 tests on disposable local PostgreSQL.
   The first commit's default suite passed on rerun after a whole-file failure.
+- Workout UI and summary-only uploads (2026-12-07). Home and Calendar share
+  the workout preview, and Session detail uses the same block inspector.
+  Isolated server rendering matched the base commit byte-for-byte in six
+  Workouts states. The signed-in layout passes only name, email and the admin
+  flag to the client shell. The 5 MB summary routes share format dispatch
+  and retain coverage for authorization, GPX sport validation, read-only
+  preview, pairing confirmation, and first-save and duplicate statuses.
+  Lint, typecheck, dead-code check and the migration-free Webpack build passed.
+  `pnpm test` passed 687 tests with 49 database-only skips. `pnpm test:ui`
+  passed the 390 px and 1440 px Chromium fixture checks.
 
 - Scope cleanup went live on 2026-12-03 in
   [PR #18](https://github.com/ErikSteLarsen/glowing-couscous/pull/18) and
