@@ -90,7 +90,7 @@ test('signed-in routes use grouped app shell while auth pages stay centered', as
 
   assert.match(signedInLayoutSource, /redirect\('\/login'\)/);
   assert.doesNotMatch(signedInLayoutSource, /\/setup/);
-  assert.match(signedInLayoutSource, /AppShell/);
+  assert.match(signedInLayoutSource, /<AppShell user=\{\{ name: user\.name, email: user\.email, isAdmin: isAdminEmail\(user\.email\) \}\}>/);
   assert.doesNotMatch(signedInLayoutSource, /athleteService\.findProfileByUserId/);
 
   assert.match(shellSource, /useState\(false\)/);

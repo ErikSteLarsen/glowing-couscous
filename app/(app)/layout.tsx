@@ -10,7 +10,7 @@ export default async function SignedInLayout({ children }: { children: React.Rea
   if (!user) redirect('/login');
 
   return (
-    <AppShell user={{ ...user, isAdmin: isAdminEmail(user.email) }}>
+    <AppShell user={{ name: user.name, email: user.email, isAdmin: isAdminEmail(user.email) }}>
       <TimeZoneSync />
       {children}
     </AppShell>

@@ -13,7 +13,8 @@ its workspace. Services enforce account ownership on private data.
 
 Next.js 16 App Router renders pages under `app/`. Authenticated pages use the
 grouped `(app)` layout, which loads the current user, redirects signed-out
-visitors to `/login`, and mounts `components/AppShell.tsx`. Server pages read
+visitors to `/login`, and mounts `components/AppShell.tsx` with the profile
+menu's name, email and admin flag. Server pages read
 through `lib/` services. Client components own drafts and call API adapters for
 mutations.
 
