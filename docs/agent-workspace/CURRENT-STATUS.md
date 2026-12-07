@@ -407,6 +407,10 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
   partition are unchanged. Linux deep links work from AppImage and .deb;
   desktop ride backups are scoped per origin. Published downloads are pinned to
   `desktop-v<RIDE_DESKTOP_VERSION>`.
+- Source is on Electron 45.6.1; the published 0.5.1 installers are not. On
+  2026-12-07 the Linux .deb and AppImage built from it launched under a virtual
+  display (sandbox off, in a container) and opened the production sign-in page
+  with Web Bluetooth exposed.
 - Desktop apps before 0.5.0 open Google in the system browser with no hand-off,
   so Auth.js finds no state cookie and shows `error=Configuration` (seen in
   production from 0.2.2 on 2026-12-06). These apps have no update check. The site
