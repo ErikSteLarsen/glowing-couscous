@@ -47,7 +47,7 @@ export async function changeWorkoutVisibility(id: number, title: string, makePub
  * The ⋯ menu for a saved workout: the owned counterpart of `LibraryWorkoutMenu`.
  * Edit replaces Customize; share link and delete exist only for workouts you own.
  */
-export function MyWorkoutMenu({ id, name, share, disabled = false, onEdit, onDelete, showEdit = true, showSchedule = false, isPublic = false, onVisibility }: {
+export function MyWorkoutMenu({ id, name, share, disabled = false, onOpen, onEdit, onDelete, showEdit = true, showSchedule = false, isPublic = false, onVisibility }: {
   id: number;
   name: string;
   share: Share;
@@ -55,6 +55,7 @@ export function MyWorkoutMenu({ id, name, share, disabled = false, onEdit, onDel
   /** Make public or private; without it the menu has no visibility item. */
   onVisibility?: (makePublic: boolean) => void;
   disabled?: boolean;
+  onOpen?: () => void;
   /** Opens the editor in place; without it, Edit links to the editor page. */
   onEdit?: () => void;
   onDelete: () => void;
@@ -62,7 +63,7 @@ export function MyWorkoutMenu({ id, name, share, disabled = false, onEdit, onDel
   showSchedule?: boolean;
 }) {
   return (
-    <Menu>
+    <Menu onOpenChange={(open) => { if (open) onOpen?.(); }}>
       <MenuTrigger disabled={share.isPending || disabled} aria-label={`More options for ${name}`} className={`${iconButtonClassName} max-md:size-11`}>
         <Ellipsis aria-hidden="true" size={18} strokeWidth={1.8} />
       </MenuTrigger>

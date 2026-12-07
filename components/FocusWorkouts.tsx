@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { Bike } from 'lucide-react';
 import { LibraryBrowser } from '@/components/library/LibraryBrowser';
-import { CommunityWorkoutsBrowser, describeCommunityWorkout, type CommunityWorkout } from '@/components/library/CommunityWorkoutsBrowser';
+import { CommunityWorkoutsBrowser, describeCommunityWorkout } from '@/components/library/CommunityWorkoutsBrowser';
 import { useCollectionQuery } from '@/components/library/useCollectionQuery';
 import { WorkoutSportChooser } from '@/components/library/WorkoutSportChooser';
 import { SwitchTabs } from '@/components/tempobuilder/SwitchTabs';
@@ -13,6 +13,7 @@ import { WorkoutLibraryClient } from '@/components/WorkoutLibraryClient';
 import { secondaryButtonClassName, TopBar } from '@/components/ui';
 import { FREE_RIDE_PATH } from '@/lib/ride/launch';
 import { athleteWorkoutsHref, myWorkoutHref, resolveWorkoutTab, type WorkoutTab } from '@/lib/athlete-workouts-navigation';
+import type { CommunityWorkoutCard } from '@/lib/workout-card';
 import { countCatalogBySport, countCollectionBySport, emptySportCounts, parseCatalogQuery, switchCatalogSport, toWorkoutSport, type CatalogEntry, type WorkoutSport } from '@/lib/workout-catalog/query';
 
 const labels = {
@@ -24,7 +25,7 @@ const labels = {
 type Props = Omit<ComponentProps<typeof WorkoutLibraryClient>, 'listIntro' | 'collections' | 'bodyClassName' | 'workoutHref'> & {
   catalogEntries: CatalogEntry[];
   /** Workouts other athletes share; shown with the library. */
-  communityWorkouts: CommunityWorkout[];
+  communityWorkouts: CommunityWorkoutCard[];
 };
 
 export function FocusWorkouts({ catalogEntries, communityWorkouts, ...libraryProps }: Props) {
@@ -35,7 +36,7 @@ export function FocusWorkouts({ catalogEntries, communityWorkouts, ...libraryPro
   const sportCounts: Record<WorkoutTab, Record<WorkoutSport, number>> = {
     mine: countOwnedBySport(libraryProps.workouts),
     library: countCatalogBySport(catalogEntries),
-    community: countCollectionBySport(communityWorkouts, (workout) => describeCommunityWorkout(workout, undefined)),
+    community: countCollectionBySport(communityWorkouts, describeCommunityWorkout),
   };
   const tabs = (['mine', 'library', 'community'] satisfies WorkoutTab[]).map((id) => ({
     id,
@@ -111,7 +112,7 @@ export function FocusWorkouts({ catalogEntries, communityWorkouts, ...libraryPro
             content: ({ newWorkout }) => <LibraryBrowser entries={catalogEntries} query={query} onChange={updateQuery} action={newWorkout} />,
           }, {
             id: 'community',
-            content: ({ newWorkout }) => <CommunityWorkoutsBrowser workouts={communityWorkouts} performanceProfile={libraryProps.performanceProfile ?? null} query={query} onChange={updateQuery} action={newWorkout} />,
+            content: ({ newWorkout }) => <CommunityWorkoutsBrowser workouts={communityWorkouts} query={query} onChange={updateQuery} action={newWorkout} />,
           }],
         }}
       />
