@@ -7,33 +7,55 @@ import { build } from 'esbuild';
 import { chromium, expect } from '@playwright/test';
 import { installRideBluetooth } from './fixtures/ride-bluetooth.mjs';
 
+// The workout builder's dynamic import, made to fail as often as a test asks, like a chunk that did
+// not download. Every attempt is counted in `window.builderImports`.
+const flakyBuilderModule = `
+  const builder = require('./components/WorkoutBuilder.tsx');
+  Object.defineProperty(module.exports, 'WorkoutBuilder', { enumerable: true, get() {
+    window.builderImports = (window.builderImports ?? 0) + 1;
+    if (window.builderImports <= (window.failBuilderImports ?? 0)) throw new Error('Workout builder did not load');
+    return builder.WorkoutBuilder;
+  } });
+`;
+
 const origin = 'http://localhost';
 
-async function bundleFixture(directory) {
-  await build({ entryPoints: ['tests/fixtures/ui-sdk.tsx'], bundle: true, outfile: join(directory, 'fixture.js'), jsx: 'automatic', define: { 'process.env.NODE_ENV': '"production"', 'process.env': '{}' }, plugins: [{ name: 'router', setup(builder) {
-    builder.onResolve({ filter: /^next\/navigation$/ }, () => ({ path: 'router', namespace: 'fixture' }));
-    builder.onLoad({ filter: /.*/, namespace: 'fixture' }, () => ({ contents: 'export const useRouter = () => ({ refresh() {}, replace(href) { (window.replaced ??= []).push(href); } });' }));
-  } }] });
-  return readFile(join(directory, 'fixture.js'));
-}
-
-async function serveFixture(context, fixture) {
-  await context.route(`${origin}/**`, async (route) => {
-    const { pathname } = new URL(route.request().url());
-    if (pathname === '/fixture.js') await route.fulfill({ body: fixture, contentType: 'text/javascript' });
-    else await route.fulfill({ body: '<div id="root"></div><script src="/fixture.js"></script>', contentType: 'text/html' });
-  });
+/** Bundles the real components in tests/fixtures/ui-sdk.tsx and serves them to a fresh browser context. */
+async function openFixture(viewport) {
+  const directory = await mkdtemp(join(tmpdir(), 'tempobuilder-ui-'));
+  let browser;
+  const close = async () => {
+    await browser?.close();
+    await rm(directory, { recursive: true, force: true });
+  };
+  try {
+    await build({ entryPoints: ['tests/fixtures/ui-sdk.tsx'], bundle: true, outfile: join(directory, 'fixture.js'), jsx: 'automatic', define: { 'process.env.NODE_ENV': '"production"', 'process.env': '{}' }, plugins: [{ name: 'fixture', setup(builder) {
+      builder.onResolve({ filter: /^next\/navigation$/ }, () => ({ path: 'router', namespace: 'fixture' }));
+      builder.onLoad({ filter: /^router$/, namespace: 'fixture' }, () => ({ contents: 'export const useRouter = () => ({ refresh() {}, replace(href) { (window.replaced ??= []).push(href); } });' }));
+      builder.onResolve({ filter: /^@\/components\/WorkoutBuilder$/ }, ({ kind }) => (kind === 'dynamic-import' ? { path: 'flaky-builder', namespace: 'fixture' } : undefined));
+      builder.onLoad({ filter: /^flaky-builder$/, namespace: 'fixture' }, () => ({ contents: flakyBuilderModule, resolveDir: process.cwd() }));
+    } }] });
+    const fixture = await readFile(join(directory, 'fixture.js'));
+    browser = await chromium.launch({ headless: true });
+    const context = await browser.newContext({ viewport });
+    await context.route(`${origin}/**`, async (route) => {
+      const { pathname } = new URL(route.request().url());
+      if (pathname === '/fixture.js') await route.fulfill({ body: fixture, contentType: 'text/javascript' });
+      else await route.fulfill({ body: '<div id="root"></div><script src="/fixture.js"></script>', contentType: 'text/html' });
+    });
+    context.setDefaultTimeout(7500);
+    const errors = [];
+    context.on('page', (opened) => opened.on('pageerror', (error) => errors.push(error.message)));
+    return { context, errors, close };
+  } catch (error) {
+    await close();
+    throw error;
+  }
 }
 
 test('an Activity search still waiting on its debounce yields to Clear and Back', async (t) => {
-  const directory = await mkdtemp(join(tmpdir(), 'tempobuilder-ui-'));
-  let browser;
+  const { context, close } = await openFixture();
   try {
-    const fixture = await bundleFixture(directory);
-    browser = await chromium.launch({ headless: true });
-    const context = await browser.newContext();
-    context.setDefaultTimeout(7500);
-    await serveFixture(context, fixture);
     const open = async () => {
       const page = await context.newPage();
       await page.clock.install();
@@ -70,25 +92,15 @@ test('an Activity search still waiting on its debounce yields to Clear and Back'
       assert.equal(await search.inputValue(), 'zz');
     });
   } finally {
-    await browser?.close();
-    await rm(directory, { recursive: true, force: true });
+    await close();
   }
 });
 
 // Isolated real components: router navigation is outside this interaction test.
 for (const width of [390, 1440]) test(`TempoBuilder controls preserve keyboard, focus, and workout actions at ${width}px`, async () => {
-  const directory = await mkdtemp(join(tmpdir(), 'tempobuilder-ui-'));
-  let browser;
+  const { context, errors, close } = await openFixture({ width, height: 900 });
   try {
-    const fixture = await bundleFixture(directory);
-    browser = await chromium.launch({ headless: true });
-    const context = await browser.newContext({ viewport: { width, height: 900 } });
-    await serveFixture(context, fixture);
     let page = await context.newPage();
-    context.setDefaultTimeout(7500);
-    const errors = [];
-    context.on('page', (opened) => opened.on('pageerror', (error) => errors.push(error.message)));
-    page.on('pageerror', (error) => errors.push(error.message));
     await page.goto(origin);
     const setting = page.getByRole('switch', { name: 'Weekly summary' });
     await setting.focus();
@@ -376,7 +388,43 @@ for (const width of [390, 1440]) test(`TempoBuilder controls preserve keyboard, 
     await page.getByText('Workout marked as done.').waitFor();
     assert.deepEqual(errors, []);
   } finally {
-    await browser?.close();
-    await rm(directory, { recursive: true, force: true });
+    await close();
+  }
+});
+
+test('a workout editor that fails to download keeps Back and Save, and retries with a fresh import', async () => {
+  const { context, errors, close } = await openFixture({ width: 1440, height: 900 });
+  try {
+    await context.addInitScript(() => { window.failBuilderImports = 1; });
+    const page = await context.newPage();
+    await page.goto(`${origin}/?share`);
+    const edit = page.getByRole('button', { name: 'Edit and save to My workouts' });
+    const builder = page.getByRole('region', { name: 'Workout builder' });
+    const failure = page.getByRole('alert').filter({ hasText: 'Could not load the workout editor.' });
+    const back = page.getByRole('button', { name: 'Back to preview' });
+    const save = page.getByRole('button', { name: 'Save to My workouts', exact: true });
+    const imports = () => page.evaluate(() => window.builderImports ?? 0);
+    await edit.waitFor();
+    assert.equal(await imports(), 0, 'the preview does not load the builder');
+
+    await edit.click();
+    await failure.waitFor();
+    await expect(back).toBeEnabled();
+    await expect(save).toBeEnabled();
+    assert.equal(await builder.count(), 0);
+
+    await failure.getByRole('button', { name: 'Try again' }).click();
+    await builder.waitFor();
+    await failure.waitFor({ state: 'detached' });
+    assert.equal(await imports(), 2);
+
+    // The loaded builder is kept: reopening the editor does not import it again.
+    await back.click();
+    await edit.click();
+    await builder.waitFor();
+    assert.equal(await imports(), 2);
+    assert.deepEqual(errors, []);
+  } finally {
+    await close();
   }
 });
