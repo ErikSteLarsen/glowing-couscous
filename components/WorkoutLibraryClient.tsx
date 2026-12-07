@@ -6,7 +6,6 @@ import { useRouter } from 'next/navigation';
 
 import {
   noticeBoxClassNames,
-  sectionHeadingClassName,
   BackButton,
   Badge,
   compactSecondaryButtonClassName,
@@ -47,7 +46,7 @@ import { athleteWorkoutsHref, type WorkoutTab } from '@/lib/athlete-workouts-nav
 import { formatDraftAge, recoveryKey, type RecoveryDraft } from '@/lib/draft-recovery';
 import { summarizeOwnedWorkout, type OwnedWorkoutSummary } from '@/lib/owned-workout-summary';
 import { getTempoZoneMeta } from '@/lib/tempo-blocks';
-import { catalogSportLabel, countCollectionBySport, EMPTY_CATALOG_QUERY, filterCollection, switchCatalogSport, toWorkoutSport, type CatalogQuery, type CollectionItem } from '@/lib/workout-catalog/query';
+import { catalogSportLabel, countCollectionBySport, filterCollection, switchCatalogSport, toWorkoutSport, type CatalogQuery, type CollectionItem } from '@/lib/workout-catalog/query';
 
 /** Saved workouts have no focus, level or tags; the library's filters for those skip them. */
 const ownedFilters: readonly CollectionFilterKind[] = ['duration', 'tss', 'if'];
@@ -82,18 +81,18 @@ export function WorkoutLibraryClient({
   performanceProfile = null,
   initialWorkoutId = null,
   initialCustomization = null,
-  collections = null,
-  designDirection = null,
+  collections,
+  bodyClassName,
   ownerId = null,
-  listIntro = null,
-  workoutHref = null,
+  listIntro,
+  workoutHref,
 }: {
   workouts: WorkoutRecord[];
   endpoint: string;
   performanceProfile?: PerformanceProfile | null;
   initialWorkoutId?: number | null;
   initialCustomization?: { slug: string; name: string; draft: SessionEditorDraft } | null;
-  collections?: {
+  collections: {
     tab: WorkoutTab;
     onBrowse: () => void;
     onShowMine: () => void;
@@ -102,21 +101,18 @@ export function WorkoutLibraryClient({
     onQueryChange: CollectionQueryUpdate;
     /** Other tabs' panels; `newWorkout` is the same New workout control for their toolbars. */
     otherPanels: { id: Exclude<WorkoutTab, 'mine'>; content: (slots: { newWorkout: ReactNode }) => ReactNode }[];
-  } | null;
-  designDirection?: 'nocturne' | null;
+  };
+  bodyClassName: string;
   ownerId?: number | null;
-  /** Page header shown with the list; the editor replaces it while open. A function places the unsaved-drafts control. */
-  listIntro?: ReactNode | ((slots: { drafts: ReactNode }) => ReactNode);
-  /** Detail page of a saved workout. With it, cards open that page (as public workouts do) and Edit opens the editor. */
-  workoutHref?: ((id: number) => string) | null;
+  /** Page header shown with the list, including the unsaved-drafts control. */
+  listIntro: (slots: { drafts: ReactNode }) => ReactNode;
+  /** Detail link for a saved workout card. */
+  workoutHref: (id: number) => string;
 }) {
   const router = useRouter();
   const initialWorkout = initialWorkoutId === null ? null : workouts.find((workout) => workout.id === initialWorkoutId) ?? null;
   const [isPending, startTransition] = useTransition();
-  // Without collections the list keeps its own query and ignores sport.
-  const [localQuery, setLocalQuery] = useState(EMPTY_CATALOG_QUERY);
-  const query = collections?.query ?? localQuery;
-  const updateQuery: CollectionQueryUpdate = collections?.onQueryChange ?? ((patch) => setLocalQuery((current) => ({ ...current, ...patch })));
+  const { query, onQueryChange: updateQuery } = collections;
   const [selectedWorkoutId, setSelectedWorkoutId] = useState<number | null>(() => initialWorkout?.id ?? null);
   const entry = initialCustomization ? `customize:${initialCustomization.slug}` : initialWorkout ? `edit:${initialWorkout.id}` : null;
   const [editorEntry, setEditorEntry] = useState(entry);
@@ -211,14 +207,14 @@ export function WorkoutLibraryClient({
     const summary = summaries.get(workout.id);
     return {
       key: String(workout.id), name: workout.title, search: [workout.title, workout.summary ?? ''],
-      sport: collections ? toWorkoutSport(workout.sport) : undefined, bucket: summary?.bucket,
+      sport: toWorkoutSport(workout.sport), bucket: summary?.bucket,
       durationSec: summary?.durationSec ?? 0, tss: summary?.tss ?? 0, intensityFactor: summary?.intensityFactor ?? null,
     };
   };
   const sportTotals = countCollectionBySport(workouts, describeOwned);
   const searchCounts = countCollectionBySport(workouts, describeOwned, query.q);
   const visibleWorkouts = filterCollection(workouts, query, describeOwned);
-  const listTotal = collections ? sportTotals[query.sport] : workouts.length;
+  const listTotal = sportTotals[query.sport];
 
   function applyDraftAction(action: PendingDraftAction) {
     recovery.discard();
@@ -241,7 +237,7 @@ export function WorkoutLibraryClient({
       setSelectedWorkoutId(null);
       setDraft(createNewDraft());
       setEditorOpen(false);
-      const returnToDetail = initialWorkout && workoutHref && new URLSearchParams(window.location.search).get('from') === 'detail';
+      const returnToDetail = initialWorkout && new URLSearchParams(window.location.search).get('from') === 'detail';
       if (returnToDetail) {
         router.replace(workoutHref(initialWorkout.id), { scroll: false });
       } else if (entry) {
@@ -372,21 +368,20 @@ export function WorkoutLibraryClient({
   }
 
   // The guided form lives in My workouts; leaving that tab (a tab click or Back) closes it.
-  const [observedTab, setObservedTab] = useState(collections?.tab);
-  if (collections && collections.tab !== observedTab) {
+  const [observedTab, setObservedTab] = useState(collections.tab);
+  if (collections.tab !== observedTab) {
     setObservedTab(collections.tab);
     if (collections.tab !== 'mine') setGuidedFormOpen(false);
   }
 
   /** A new workout lands in My workouts, so show that tab on the workout's sport. */
   function showSavedWorkout(sport: string) {
-    if (!collections) return;
     if (collections.tab !== 'mine') collections.onShowMine();
     if (toWorkoutSport(sport) !== query.sport) updateQuery(switchCatalogSport(query, toWorkoutSport(sport)));
   }
 
   function openGuidedForm() {
-    if (collections && collections.tab !== 'mine') collections.onShowMine();
+    if (collections.tab !== 'mine') collections.onShowMine();
     setGuidedFormOpen(true);
   }
 
@@ -399,9 +394,10 @@ export function WorkoutLibraryClient({
     onDiscard={(key) => { const record = findCandidate(key); if (record) recovery.discard(record); }}
   />;
 
-  const newWorkoutAction = <NewWorkoutMenu onGuided={openGuidedForm} onScratch={() => requestDraftAction({ kind: 'new' })} onBrowse={collections?.tab === 'mine' ? collections.onBrowse : undefined} />;
+  const showMine = collections.tab === 'mine';
+  const newWorkoutAction = <NewWorkoutMenu onGuided={openGuidedForm} onScratch={() => requestDraftAction({ kind: 'new' })} onBrowse={showMine ? collections.onBrowse : undefined} />;
 
-  const showEditor = editorOpen && (!designDirection || clientMounted);
+  const showEditor = editorOpen && clientMounted;
   // The tab names the workout being edited, and returns to the list's title when the editor closes.
   const editorTitle = draft.title.trim();
   useEffect(() => {
@@ -411,29 +407,25 @@ export function WorkoutLibraryClient({
     document.title = `${name} – TempoBuilder`;
     return () => { document.title = previous; };
   }, [showEditor, editorTitle, selectedWorkoutId]);
-  const showMine = !collections || collections.tab === 'mine';
-  const EditorHeading = listIntro ? 'h1' : 'h2';
 
   return (
     <>
-    {editorOpen ? null : typeof listIntro === 'function' ? listIntro({ drafts: draftsControl }) : listIntro}
-    <div className={designDirection ? 'study-workouts__body' : editorOpen ? 'min-w-0' : 'page-content--library workout-library'}>
-      {!editorOpen && collections?.otherPanels.map(({ id, content }) => (
+    {editorOpen ? null : listIntro({ drafts: draftsControl })}
+    <div className={bodyClassName}>
+      {!editorOpen && collections.otherPanels.map(({ id, content }) => (
         <div key={id} role="tabpanel" id={`workout-panel-${id}`} aria-labelledby={`workout-tab-${id}`} hidden={collections.tab !== id}>
           {collections.tab === id ? content({ newWorkout: newWorkoutAction }) : null}
         </div>
       ))}
       {!editorOpen && !showMine ? <div role="tabpanel" id="workout-panel-mine" aria-labelledby="workout-tab-mine" hidden /> : null}
       {!editorOpen && showMine ? <section
-        role={collections ? 'tabpanel' : undefined}
-        id={collections ? 'workout-panel-mine' : undefined}
-        aria-labelledby={collections ? 'workout-tab-mine' : 'workout-library-title'}
+        role="tabpanel"
+        id="workout-panel-mine"
+        aria-labelledby="workout-tab-mine"
         className="@container flex min-w-0 flex-col gap-5"
       >
-        {collections ? null : <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 id="workout-library-title" className={sectionHeadingClassName}>Workout library</h2>
-          {typeof listIntro === 'function' ? null : draftsControl}
-        </div>}
+        {/* Placeholder for a removed child: React useId depends on tree position, so this keeps the toolbar and card IDs unchanged. */}
+        {null}
         <CollectionControls
           id="my-workouts"
           query={query}
@@ -442,7 +434,7 @@ export function WorkoutLibraryClient({
           searchLabel="Search by name or notes"
           resultCount={visibleWorkouts.length}
           total={listTotal}
-          heading={collections ? sportWorkoutsLabel(query.sport) : 'Workouts'}
+          heading={sportWorkoutsLabel(query.sport)}
           action={newWorkoutAction}
         />
         {guidedFormOpen ? <GuidedWorkoutForm onCancel={() => setGuidedFormOpen(false)} onGenerated={(nextDraft, info) => {
@@ -468,12 +460,8 @@ export function WorkoutLibraryClient({
         {visibleWorkouts.length === 0 && guidedFormOpen ? null : visibleWorkouts.length === 0 ? workouts.length === 0 ? (
           <EmptyState
             title="You have no saved workouts yet"
-            description={collections
-              ? 'Workouts you build or customize land here. Use New workout, or start from the public library.'
-              : 'Build one with guidance or from scratch, then add it to your Calendar.'}
-            action={collections
-              ? <button type="button" className={`${compactSecondaryButtonClassName} max-md:min-h-11`} onClick={collections.onBrowse}>Browse public library</button>
-              : newWorkoutAction}
+            description="Workouts you build or customize land here. Use New workout, or start from the public library."
+            action={<button type="button" className={`${compactSecondaryButtonClassName} max-md:min-h-11`} onClick={collections.onBrowse}>Browse public library</button>}
           />
         ) : (
           <CollectionEmpty
@@ -483,7 +471,7 @@ export function WorkoutLibraryClient({
             searchCounts={searchCounts}
             title={`No saved ${catalogSportLabel(query.sport).toLowerCase()} workouts`}
             description="Workouts you build or customize land here."
-            action={collections ? <button type="button" className={`${compactSecondaryButtonClassName} max-md:min-h-11`} onClick={collections.onBrowse}>Browse public library</button> : null}
+            action={<button type="button" className={`${compactSecondaryButtonClassName} max-md:min-h-11`} onClick={collections.onBrowse}>Browse public library</button>}
           />
         ) : (
           <WorkoutCardGrid>
@@ -494,12 +482,12 @@ export function WorkoutLibraryClient({
                   <MyWorkoutCard
                     workout={workout}
                     summary={summary}
-                    href={workoutHref ? workoutHref(workout.id) : null}
+                    href={workoutHref(workout.id)}
                     hasDraft={draftResources.has(String(workout.id))}
                     disabled={isPending}
                     onEdit={() => requestDraftAction({ kind: 'workout', workout })}
                     onDelete={() => deleteWorkout(workout.id, workout.title)}
-                    onVisibility={collections ? (makePublic) => setWorkoutVisibility(workout, makePublic) : undefined}
+                    onVisibility={(makePublic) => setWorkoutVisibility(workout, makePublic)}
                   />
                 </li>
               );
@@ -511,7 +499,7 @@ export function WorkoutLibraryClient({
       {showEditor ? <div className="page-back -mb-4"><BackButton destination="Workouts" onClick={() => requestDraftAction({ kind: 'close' })} disabled={isPending} /></div> : null}
       {showEditor ? <Surface className="study-workouts__editor min-w-0 space-y-4">
         {/* The builder's title row carries the visible name, status and actions. */}
-        <EditorHeading className="sr-only">{selectedWorkoutId ? 'Edit workout' : 'Create workout'}</EditorHeading>
+        <h1 className="sr-only">{selectedWorkoutId ? 'Edit workout' : 'Create workout'}</h1>
 
         {editorRecovery ? (
           <section aria-label="Unsaved changes" className={`flex flex-wrap items-center justify-between gap-3 ${noticeBoxClassNames.warning}`}>
@@ -633,11 +621,6 @@ function NewWorkoutMenu({ onGuided, onScratch, onBrowse }: { onGuided: () => voi
   );
 }
 
-/**
- * My workouts card, built like the public `LibraryCard`: %FTP profile, name and
- * duration, sport and hardest zone, notes, TSS and IF, and one ⋯ menu. With a
- * detail page the name opens it; otherwise it opens the editor.
- */
 const NEW_WORKOUT_SAVED = 'Workout saved to My workouts.';
 
 /** The page's status line; a workout saved for the first time can go straight to the Calendar. */
@@ -657,8 +640,8 @@ function SaveMessage({ message, tone, scheduleId }: { message: string; tone: str
 }
 
 function MyWorkoutCard({ workout, summary, href, hasDraft, disabled, onEdit, onDelete, onVisibility }: {
-  workout: WorkoutRecord; summary: OwnedWorkoutSummary; href: string | null; hasDraft: boolean;
-  disabled: boolean; onEdit: () => void; onDelete: () => void; onVisibility?: (makePublic: boolean) => void;
+  workout: WorkoutRecord; summary: OwnedWorkoutSummary; href: string; hasDraft: boolean;
+  disabled: boolean; onEdit: () => void; onDelete: () => void; onVisibility: (makePublic: boolean) => void;
 }) {
   const share = useShareLink('session', workout.id);
   const peakZone = summary.peakZone ? getTempoZoneMeta(summary.peakZone).name : null;
@@ -671,15 +654,9 @@ function MyWorkoutCard({ workout, summary, href, hasDraft, disabled, onEdit, onD
           ? <CatalogProfile steps={summary.profile.steps} idPrefix={`mine-${workout.id}`} label={profileLabel} className="h-14" />
           : <div aria-hidden="true" className="h-14 border-b border-dashed border-[var(--border)]" />}
       </WorkoutCardProfile>
-      {href ? (
-        <WorkoutCardHeader href={href} data-workout-row={workout.id} aria-describedby={describedBy} aside={formatDuration(summary.durationSec)}>
-          {workout.title}
-        </WorkoutCardHeader>
-      ) : (
-        <WorkoutCardHeader data-workout-row={workout.id} aria-label={`Edit workout: ${workout.title}`} aria-describedby={describedBy} onClick={onEdit} aside={formatDuration(summary.durationSec)}>
-          {workout.title}
-        </WorkoutCardHeader>
-      )}
+      <WorkoutCardHeader href={href} data-workout-row={workout.id} aria-describedby={describedBy} aside={formatDuration(summary.durationSec)}>
+        {workout.title}
+      </WorkoutCardHeader>
       <WorkoutCardMeta id={`workout-meta-${workout.id}`}>
         <SportBadge sport={workout.sport} />{peakZone ? <>{' '}<span>{peakZone}</span></> : null}{workout.publishedAt ? <>{' '}<span className="text-[var(--brand)]">Public</span></> : null}{hasDraft ? <>{' '}<span className="text-[var(--status-warning)]">Unsaved changes</span></> : null}
       </WorkoutCardMeta>

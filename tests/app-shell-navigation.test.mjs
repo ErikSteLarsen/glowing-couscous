@@ -115,7 +115,7 @@ test('the workout editor replaces the list and its header, returning to the list
   const workoutsClientSource = await read('components/WorkoutLibraryClient.tsx');
   const focusSource = await read('components/FocusWorkouts.tsx');
 
-  assert.match(workoutsClientSource, /\{editorOpen \? null : typeof listIntro === 'function' \? listIntro\(\{ drafts: draftsControl \}\) : listIntro\}/);
+  assert.match(workoutsClientSource, /\{editorOpen \? null : listIntro\(\{ drafts: draftsControl \}\)\}/);
   assert.match(workoutsClientSource, /\{!editorOpen && showMine \? <section/);
   assert.match(workoutsClientSource, /<BackButton destination="Workouts" onClick=\{\(\) => requestDraftAction\(\{ kind: 'close' \}\)\}/);
   assert.match(workoutsClientSource, /rememberListPosition/);
@@ -167,7 +167,7 @@ test('saved workouts open a detail page in the same layout as public workouts, w
   for (const page of [ownedPage, publicPage]) assert.match(page, /<WorkoutDetail/);
   assert.match(ownedPage, /workoutLibraryService\.getForOwner\(user\.id, workoutId\)/);
   assert.doesNotMatch(ownedPage, /prisma\./);
-  assert.match(focusSource, /workoutHref=\{catalogEntries \? myWorkoutHref : null\}/);
+  assert.match(focusSource, /workoutHref=\{myWorkoutHref\}/);
   assert.match(actionsSource, /<WorkoutStartChooser/);
   assert.match(actionsSource, /source=\{\{ kind: 'workout', id, from: null \}\}/);
   assert.match(actionsSource, /href=\{editWorkoutHref\(id, 'detail'\)\}/);
