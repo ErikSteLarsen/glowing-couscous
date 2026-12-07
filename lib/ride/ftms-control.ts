@@ -69,3 +69,101 @@ export function parseControlPointResponse(input: DataView | ArrayBuffer | Uint8A
   if (bytes.length < 3 || bytes[0] !== FTMS_OPCODES.responseCode) return null;
   return { requestOpcode: bytes[1], result: RESULT_CODES[bytes[2]] ?? 'unknown' };
 }
+
+/** The trainer mode the rider wants: an ERG target in watts, or free ride on a flat road. */
+export type ErgCommand = { mode: 'erg'; watts: number } | { mode: 'free' };
+
+const CONTROL_RESPONSE_TIMEOUT_MS = 5000;
+const RETRY_DELAY_MS = 2000;
+const WRITE_RETRY_LIMIT = 3;
+
+/**
+ * One connection's FTMS control point: request/response matching, the 5 s response timeout and
+ * up to three attempts 2 s apart. It stops when `signal` aborts. The caller owns the desired
+ * command, so a new session after a reconnect replays the latest one.
+ */
+export class FtmsControlSession {
+  private granted = false;
+  private busy = false;
+  private retryTimer: ReturnType<typeof setTimeout> | null = null;
+  private onResponse?: (response: FtmsControlResponse) => void;
+  private readonly characteristic: BluetoothRemoteGATTCharacteristic;
+  private readonly signal: AbortSignal;
+  private readonly desiredCommand: () => ErgCommand | null;
+
+  constructor(characteristic: BluetoothRemoteGATTCharacteristic, signal: AbortSignal, desiredCommand: () => ErgCommand | null) {
+    this.characteristic = characteristic;
+    this.signal = signal;
+    this.desiredCommand = desiredCommand;
+    signal.addEventListener('abort', () => {
+      if (this.retryTimer) clearTimeout(this.retryTimer);
+      this.retryTimer = null;
+    }, { once: true });
+  }
+
+  handleIndication(value: DataView) {
+    const response = parseControlPointResponse(value);
+    if (response) this.onResponse?.(response);
+  }
+
+  /** Sends the desired command now unless a procedure is already in flight. */
+  push(attempt = 0) {
+    if (this.signal.aborted || this.busy || !this.desiredCommand()) return;
+    if (this.retryTimer) clearTimeout(this.retryTimer);
+    this.retryTimer = null;
+    this.busy = true;
+
+    const send = async () => {
+      let command = this.desiredCommand();
+      try {
+        if (!this.granted) {
+          const request = await this.procedure(encodeRequestControl());
+          if (request !== 'success') throw new Error('The trainer didn’t let TempoBuilder control it.');
+          const start = await this.procedure(encodeStartOrResume());
+          if (start === 'control-not-permitted') throw new Error('The trainer stopped letting TempoBuilder control it.');
+          this.granted = true;
+        }
+        command = this.desiredCommand();
+        if (!command) return;
+        const result = await this.procedure(command.mode === 'erg' ? encodeSetTargetPower(command.watts) : encodeSetIndoorBikeSimulation());
+        if (result !== 'success') throw new Error('The trainer didn’t accept the target power.');
+      } catch {
+        this.granted = false;
+        if (!this.signal.aborted && this.desiredCommand() === command && attempt + 1 < WRITE_RETRY_LIMIT) {
+          this.retryTimer = setTimeout(() => this.push(attempt + 1), RETRY_DELAY_MS);
+        }
+      } finally {
+        this.busy = false;
+        if (!this.signal.aborted && this.desiredCommand() !== command) this.push(0);
+      }
+    };
+    void send();
+  }
+
+  private async procedure(bytes: Uint8Array) {
+    const { characteristic, signal } = this;
+    signal.throwIfAborted();
+    const { promise, resolve, reject } = Promise.withResolvers<FtmsResultCode>();
+    const abort = () => reject(signal.reason);
+    const timer = setTimeout(() => reject(new Error('The trainer didn’t respond, so ERG may not work.')), CONTROL_RESPONSE_TIMEOUT_MS);
+    signal.addEventListener('abort', abort, { once: true });
+    this.onResponse = (response) => {
+      if (response.requestOpcode === bytes[0]) resolve(response.result);
+    };
+
+    try {
+      const write = Promise.resolve().then(() => {
+        signal.throwIfAborted();
+        const buffer = bytes.slice().buffer;
+        return characteristic.writeValueWithResponse ? characteristic.writeValueWithResponse(buffer) : characteristic.writeValue(buffer);
+      });
+      const [, result] = await Promise.all([write, promise]);
+      signal.throwIfAborted();
+      return result;
+    } finally {
+      clearTimeout(timer);
+      signal.removeEventListener('abort', abort);
+      this.onResponse = undefined;
+    }
+  }
+}

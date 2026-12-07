@@ -1,4 +1,4 @@
-import type { ErgCommand } from './bluetooth.ts';
+import type { ErgCommand } from './ftms-control.ts';
 import type { RideRecording } from './recorder.ts';
 import { ergTargetChanged } from './ride-plan.ts';
 

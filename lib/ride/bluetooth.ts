@@ -11,14 +11,7 @@ import {
   type CrankData,
   type WheelData,
 } from './ble-parsers.ts';
-import {
-  encodeRequestControl,
-  encodeSetIndoorBikeSimulation,
-  encodeSetTargetPower,
-  encodeStartOrResume,
-  type FtmsControlResponse,
-  parseControlPointResponse,
-} from './ftms-control.ts';
+import { type ErgCommand, FtmsControlSession } from './ftms-control.ts';
 import { blockedBluetooth, type BluetoothBlocker } from './bluetooth-support.ts';
 import type { RideReading } from './recorder.ts';
 
@@ -38,14 +31,10 @@ export type RideDeviceState = {
 /** `blocker` is set when the browser refuses Bluetooth only once asked, as Brave does with its setting off. */
 export type RideDevicesSnapshot = Record<RideDeviceRole, RideDeviceState> & { ergAvailable: boolean; blocker: BluetoothBlocker | null };
 
-export type ErgCommand = { mode: 'erg'; watts: number } | { mode: 'free' };
-
 const STALE_MS = 3000;
 const CRANK_IDLE_MS = 2500;
-const CONTROL_RESPONSE_TIMEOUT_MS = 5000;
 const WHEEL_CIRCUMFERENCE_M = 2.105;
 const MAX_BACKOFF_MS = 30_000;
-const WRITE_RETRY_LIMIT = 3;
 
 const ROLE_LABELS: Record<RideDeviceRole, string> = { trainer: 'trainer', heartRate: 'heart-rate sensor', cadence: 'cadence sensor' };
 
@@ -122,13 +111,6 @@ type Connection = {
   notifications?: AbortController;
 };
 type NotificationSession = { stopping?: Promise<BluetoothRemoteGATTCharacteristic> };
-type TrainerControl = {
-  characteristic: BluetoothRemoteGATTCharacteristic;
-  signal: AbortSignal;
-  granted: boolean;
-  busy: boolean;
-  onResponse?: (response: FtmsControlResponse) => void;
-};
 
 /**
  * Owns trainer, heart-rate and cadence connections. Disconnects never throw into the
@@ -142,10 +124,9 @@ export class RideDeviceManager {
   private reconnectAttempts: Partial<Record<RideDeviceRole, number>> = {};
   private snapshot: RideDevicesSnapshot = { trainer: emptyDevice, heartRate: emptyDevice, cadence: emptyDevice, ergAvailable: false, blocker: null };
   private listeners = new Set<() => void>();
-  private control: TrainerControl | null = null;
+  private control: FtmsControlSession | null = null;
   private readingListeners = new Set<(now: number) => void>();
   private desiredCommand: ErgCommand | null = null;
-  private retryTimer: ReturnType<typeof setTimeout> | null = null;
   private disposed = false;
 
   private power: Timed | null = null;
@@ -267,8 +248,6 @@ export class RideDeviceManager {
     connection?.notifications?.abort();
     clearTimeout(this.reconnectTimers[role]);
     if (role === 'trainer') {
-      if (this.retryTimer) clearTimeout(this.retryTimer);
-      this.retryTimer = null;
       this.control = null;
       this.power = this.trainerCadence = this.trainerSpeed = this.trainerHeartRate = null;
       delete this.lastCrank.trainer;
@@ -283,7 +262,7 @@ export class RideDeviceManager {
   /** Records the desired trainer mode and pushes it now, or after the next (re)connect. */
   setCommand(command: ErgCommand | null) {
     this.desiredCommand = command;
-    this.pushCommand(0);
+    this.control?.push();
   }
 
   private handleDisconnect(role: RideDeviceRole, connection: Connection) {
@@ -326,7 +305,7 @@ export class RideDeviceManager {
     signal.throwIfAborted();
     this.reconnectAttempts[role] = 0;
     this.update(role, { status: 'connected', protocol, message: null }, this.control !== null);
-    if (role === 'trainer') this.pushCommand(0);
+    if (role === 'trainer') this.control?.push();
   }
 
   private async setup(role: RideDeviceRole, server: BluetoothRemoteGATTServer, signal: AbortSignal, previousSession: NotificationSession | undefined): Promise<RideDeviceState['protocol']> {
@@ -365,13 +344,10 @@ export class RideDeviceManager {
       }, previousSession);
       const control = await ftms.getCharacteristic(BLE_UUIDS.fitnessMachineControlPoint).catch(() => null);
       if (control) {
-        const state: TrainerControl = { characteristic: control, signal, granted: false, busy: false };
-        await this.listen(control, signal, (value) => {
-          const response = parseControlPointResponse(value);
-          if (response) state.onResponse?.(response);
-        }, previousSession, false);
+        const session = new FtmsControlSession(control, signal, () => this.desiredCommand);
+        await this.listen(control, signal, (value) => session.handleIndication(value), previousSession, false);
         signal.throwIfAborted();
-        this.control = state;
+        this.control = session;
       }
       return 'ftms';
     }
@@ -431,66 +407,5 @@ export class RideDeviceManager {
       }
     }, { signal });
     return characteristic.startNotifications();
-  }
-
-  private async procedure(control: TrainerControl, bytes: Uint8Array) {
-    const { characteristic, signal } = control;
-    signal.throwIfAborted();
-    const { promise, resolve, reject } = Promise.withResolvers<FtmsControlResponse['result']>();
-    const abort = () => reject(signal.reason);
-    const timer = setTimeout(() => reject(new Error('The trainer didn’t respond, so ERG may not work.')), CONTROL_RESPONSE_TIMEOUT_MS);
-    signal.addEventListener('abort', abort, { once: true });
-    control.onResponse = (response) => {
-      if (response.requestOpcode === bytes[0]) resolve(response.result);
-    };
-
-    try {
-      const write = Promise.resolve().then(() => {
-        signal.throwIfAborted();
-        const buffer = bytes.slice().buffer;
-        return characteristic.writeValueWithResponse ? characteristic.writeValueWithResponse(buffer) : characteristic.writeValue(buffer);
-      });
-      const [, result] = await Promise.all([write, promise]);
-      signal.throwIfAborted();
-      return result;
-    } finally {
-      clearTimeout(timer);
-      signal.removeEventListener('abort', abort);
-      control.onResponse = undefined;
-    }
-  }
-
-  private pushCommand(attempt: number) {
-    const control = this.control;
-    if (!control || control.busy || !this.desiredCommand) return;
-    if (this.retryTimer) clearTimeout(this.retryTimer);
-    this.retryTimer = null;
-    control.busy = true;
-
-    const send = async () => {
-      let command = this.desiredCommand;
-      try {
-        if (!control.granted) {
-          const request = await this.procedure(control, encodeRequestControl());
-          if (request !== 'success') throw new Error('The trainer didn’t let TempoBuilder control it.');
-          const start = await this.procedure(control, encodeStartOrResume());
-          if (start === 'control-not-permitted') throw new Error('The trainer stopped letting TempoBuilder control it.');
-          control.granted = true;
-        }
-        command = this.desiredCommand;
-        if (!command) return;
-        const result = await this.procedure(control, command.mode === 'erg' ? encodeSetTargetPower(command.watts) : encodeSetIndoorBikeSimulation());
-        if (result !== 'success') throw new Error('The trainer didn’t accept the target power.');
-      } catch {
-        control.granted = false;
-        if (this.control === control && this.desiredCommand === command && attempt + 1 < WRITE_RETRY_LIMIT) {
-          this.retryTimer = setTimeout(() => this.pushCommand(attempt + 1), 2000);
-        }
-      } finally {
-        control.busy = false;
-        if (this.control === control && this.desiredCommand !== command) this.pushCommand(0);
-      }
-    };
-    void send();
   }
 }

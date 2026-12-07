@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import type { ErgCommand } from '../lib/ride/bluetooth.ts';
+import type { ErgCommand } from '../lib/ride/ftms-control.ts';
 import { decideTrainerCommand, trainerCommandStepIndex, type LastTrainerCommand } from '../lib/ride/trainer-command.ts';
 
 type RidePosition = Partial<Omit<Parameters<typeof decideTrainerCommand>[0], 'commandStepIndex'>> & {

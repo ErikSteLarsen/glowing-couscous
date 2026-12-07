@@ -542,6 +542,122 @@ test('FTMS waits for control indications and reapplies the latest target after r
   assert.deepEqual(control.writes.at(-1), [0x05, 103, 0]);
 });
 
+async function connectErgTrainer(t: TestContext, watts = 100) {
+  const { RideDeviceManager } = await import('../lib/ride/bluetooth.ts');
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const control = new MockCharacteristic();
+  const device = mockBluetooth(t, new Map([[0x2ad2, new MockCharacteristic()], [0x2ad9, control]]));
+  const manager = new RideDeviceManager();
+  t.after(() => manager.dispose());
+  manager.setCommand({ mode: 'erg', watts });
+  await manager.connect('trainer');
+  await flushBluetooth();
+  return { manager, control, device };
+}
+
+async function advance(t: TestContext, ms: number) {
+  await flushBluetooth();
+  t.mock.timers.tick(ms);
+  await flushBluetooth();
+}
+
+test('FTMS ignores indications that do not answer the pending request', async (t) => {
+  const { control } = await connectErgTrainer(t);
+  assert.deepEqual(control.writes, [[0x00]]);
+  control.notify(0x80, 0x07, 0x01);
+  control.notify(0x80, 0x05, 0x01);
+  control.notify(0x00, 0x00, 0x01);
+  control.notify(0x80, 0x00);
+  await flushBluetooth();
+  assert.deepEqual(control.writes, [[0x00]]);
+  control.notify(0x80, 0x00, 0x01);
+  await flushBluetooth();
+  assert.deepEqual(control.writes, [[0x00], [0x07]]);
+  control.notify(0x80, 0x00, 0x01);
+  await flushBluetooth();
+  assert.deepEqual(control.writes, [[0x00], [0x07]]);
+  control.notify(0x80, 0x07, 0x01);
+  await flushBluetooth();
+  assert.deepEqual(control.writes, [[0x00], [0x07], [0x05, 100, 0]]);
+  control.notify(0x80, 0x05, 0x01);
+  await flushBluetooth();
+  assert.deepEqual(control.writes, [[0x00], [0x07], [0x05, 100, 0]]);
+});
+
+test('FTMS times out after 5 s, retries 2 s later and stops after three attempts', async (t) => {
+  const { control } = await connectErgTrainer(t);
+  assert.deepEqual(control.writes, [[0x00]]);
+  await advance(t, 4999);
+  assert.deepEqual(control.writes, [[0x00]]);
+  await advance(t, 1);
+  await advance(t, 1999);
+  assert.deepEqual(control.writes, [[0x00]]);
+  await advance(t, 1);
+  assert.deepEqual(control.writes, [[0x00], [0x00]]);
+  await advance(t, 5000);
+  await advance(t, 2000);
+  assert.deepEqual(control.writes, [[0x00], [0x00], [0x00]]);
+  await advance(t, 5000);
+  for (let second = 0; second < 60; second += 1) await advance(t, 1000);
+  assert.deepEqual(control.writes, [[0x00], [0x00], [0x00]]);
+});
+
+test('FTMS retries a refused target from control request and a new command resets the attempts', async (t) => {
+  const { control, manager } = await connectErgTrainer(t);
+  control.notify(0x80, 0x00, 0x01);
+  await flushBluetooth();
+  control.notify(0x80, 0x07, 0x01);
+  await flushBluetooth();
+  control.notify(0x80, 0x05, 0x04);
+  await flushBluetooth();
+  assert.deepEqual(control.writes, [[0x00], [0x07], [0x05, 100, 0]]);
+  await advance(t, 2000);
+  assert.deepEqual(control.writes.at(-1), [0x00]);
+  control.notify(0x80, 0x00, 0x05);
+  await advance(t, 2000);
+  assert.deepEqual(control.writes.slice(3), [[0x00], [0x00]]);
+  control.notify(0x80, 0x00, 0x05);
+  await advance(t, 60_000);
+  assert.equal(control.writes.length, 5);
+  manager.setCommand({ mode: 'free' });
+  await flushBluetooth();
+  assert.deepEqual(control.writes.at(-1), [0x00]);
+  control.notify(0x80, 0x00, 0x01);
+  await flushBluetooth();
+  control.notify(0x80, 0x07, 0x01);
+  await flushBluetooth();
+  assert.deepEqual(control.writes.at(-1), [0x11, 0, 0, 0, 0, 40, 51]);
+});
+
+test('FTMS abandons a pending response on disconnect and replays the latest command after reconnect', async (t) => {
+  const { control, manager, device } = await connectErgTrainer(t);
+  control.notify(0x80, 0x00, 0x01);
+  await flushBluetooth();
+  assert.deepEqual(control.writes, [[0x00], [0x07]]);
+  device.gatt.disconnect();
+  assert.equal(manager.getSnapshot().trainer.status, 'reconnecting');
+  assert.equal(manager.getSnapshot().ergAvailable, false);
+  manager.setCommand({ mode: 'erg', watts: 180 });
+  control.notify(0x80, 0x07, 0x01);
+  await advance(t, 999);
+  assert.deepEqual(control.writes, [[0x00], [0x07]]);
+  await advance(t, 1);
+  assert.equal(manager.getSnapshot().trainer.status, 'connected');
+  assert.equal(manager.getSnapshot().ergAvailable, true);
+  assert.deepEqual(control.writes, [[0x00], [0x07], [0x00]]);
+  // The stale procedure's timeout and retry never fire a write.
+  await advance(t, 4999);
+  assert.deepEqual(control.writes, [[0x00], [0x07], [0x00]]);
+  control.notify(0x80, 0x00, 0x01);
+  await flushBluetooth();
+  control.notify(0x80, 0x07, 0x01);
+  await flushBluetooth();
+  assert.deepEqual(control.writes, [[0x00], [0x07], [0x00], [0x07], [0x05, 180, 0]]);
+  control.notify(0x80, 0x05, 0x01);
+  await advance(t, 60_000);
+  assert.equal(control.writes.length, 5);
+});
+
 test('cadence reads zero at idle, expires when crank notifications go silent and clears on disconnect', async (t) => {
   const { RideDeviceManager } = await import('../lib/ride/bluetooth.ts');
   t.mock.timers.enable({ apis: ['Date'], now: 1000 });
