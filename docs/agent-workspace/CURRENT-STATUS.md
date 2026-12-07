@@ -9,6 +9,21 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
 
 ## Latest change
 
+- Workout lists send card summaries instead of full workouts (2026-12-07,
+  branch `t3/workouts-list-payload`, not deployed). Blocks load for `?edit=`
+  and on a card's Edit; picker intensity shapes are number tuples. RSC bytes
+  (raw / gzip) on a local production build with 100 saved and 150 shared
+  30-block workouts: Workouts 2,369,519 / 110,592 to 442,132 / 40,749,
+  Training plans 490,227 / 36,156 to 222,167 / 27,166, Calendar Add workout
+  480,182 / 34,473 to 212,122 / 25,541. With no workouts: Workouts unchanged
+  (161 KB, the public catalog), Training plans 223,330 / 22,721 to
+  110,750 / 19,719. 83 Chromium DOM snapshots at 1280 px of lists, search,
+  tabs and Back, editing, direct links, Customize, Add to Calendar, draft
+  recovery and Training plans matched the base. Lint, typecheck, dead-code,
+  `pnpm test` (747 passed, 49 skipped), `pnpm test:db` (837/837, run as a
+  standalone user service after host SIGKILLs), `pnpm test:ui` (2/2) and the
+  build passed.
+
 - Architecture pass (2026-12-07), behavior-preserving apart from three
   efficiency changes: the lazy share editor (with a retry boundary), one plan
   lookup per week in multi-date saves, and one fewer account query on Live and

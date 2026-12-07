@@ -45,7 +45,9 @@ rules, and existing service queries retain ownership and authorization checks.
 - `/athlete/workouts` - owner-scoped unscheduled workouts, the read-only
   Public library tab, and the Community tab of workouts other athletes share,
   with URL-synced catalog filters. `?customize=<slug>` opens
-  an unsaved draft. Saving uses the owned-workout API.
+  an unsaved draft. Saving uses the owned-workout API. The saved and Community
+  lists receive card summaries (`lib/workout-card.ts`), never blocks; the page
+  sends blocks only for the `?edit=` workout.
 - `/athlete/workouts/community/[id]` - a shared workout's profile with Save to My workouts
 - `/athlete/library/[slug]` and `/athlete/library/[slug]/schedule` - catalog
   workout profile, start actions, and Calendar placement
@@ -65,7 +67,7 @@ rules, and existing service queries retain ownership and authorization checks.
 
 - `/api/auth/*` - Auth.js, signup, and rate-limited password recovery
 - `/api/account/*` - account profile and preferences, signed-in password and email changes
-- `/api/athlete/workouts/*` - standalone personal workouts
+- `/api/athlete/workouts/*` - standalone personal workouts; GET `[sessionId]` returns one with its blocks when the list's Edit opens it
 - `/api/athlete/templates/*` - training plans built from saved and public workouts; `[templateId]/visibility` makes one public or private
 - `/api/athlete/workouts/[sessionId]/visibility` - make a saved workout public or private
 - `/api/athlete/community/{workouts,plans}/[id]/copy` - save your own copy of a shared workout or plan
@@ -92,7 +94,7 @@ rules, and existing service queries retain ownership and authorization checks.
 | Athlete reads | `lib/athlete-service.ts`, `lib/home-summary.ts` | Home, Calendar, Activity, profile, and session reads; Home reads current-week outcomes separately from the latest four activities and uses pure outcome/load summaries |
 | Athlete planning | `app/(app)/athlete/calendar/AthleteCalendar.tsx`, `lib/athlete-service.ts`, `lib/athlete-planner-service.ts`, `lib/template-service.ts`, `lib/workout-library-service.ts` | Week/month calendar review and rescheduling, in-page placement mode (`CalendarPlacement`), private dated copies and existing planner API mutations |
 | Shared planning metrics | `lib/planner-source-metrics.ts` | Persisted planner block conversion and canonical repeated source durations |
-| Library | `lib/workout-library-service.ts` | Unscheduled owner-scoped workout definitions |
+| Library | `lib/workout-library-service.ts`, `lib/workout-card.ts`, `lib/compact-profile.ts` | Unscheduled owner-scoped workout definitions; the card fields lists send to the browser and the tuple form of intensity shapes (Workouts cards and the workout picker). A card carries a content fingerprint so draft recovery can drop an unchanged draft without blocks |
 | Guided workout creation | `lib/guided-workout.ts`, `lib/guided-workout-service.ts`, `components/GuidedWorkoutForm.tsx` | Owner-scoped recent-training summary, standard patterns chosen with cautious-history limits, and unsaved draft handoff to the shared builder |
 | Athlete training plans | `lib/plan-catalog/*`, `lib/template-service.ts`, `lib/template-routine.ts`, `components/BuiltInTrainingPlans.tsx`, `components/TrainingTemplatesClient.tsx` | Built-in week definitions and choices, owner-scoped personal authoring, workout snapshots and Calendar application |
 | Activity navigation | `lib/activity-navigation.ts` | Validated history filters, page size, and pagination URLs |
