@@ -10,10 +10,13 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
 ## Latest change
 
 - Prisma 6.19.3 to 7.10.1 (2026-12-07), no intended behavior change; not yet
-  deployed. `test:db` passed 834/834 on Node 24 and 26, `pnpm test` 743 with 50
-  database-only skips, `test:ui` 2/2, with lint, typecheck, dead-code check, a
-  fresh migrate and seed, build, and signed-in `next start` and `next dev` smokes
-  on a disposable database. Neon, Vercel and live Google sign-in are unverified.
+  deployed. `test:db` passed 835/835 on Node 26, `pnpm test` 743 with 51
+  database-only skips, with lint, typecheck, dead-code check and build. Before
+  the last review fixes (UTC sessions, `public` default, pool of 5), `test:db`
+  also passed on Node 24, with `test:ui` 2/2, a fresh migrate and seed, and
+  signed-in `next start` and `next dev` smokes on a disposable database. The UTC
+  pin also held through a local transaction-mode PgBouncer 1.26.1. Neon, Vercel
+  and live Google sign-in are unverified.
   Of the explicit acceptance files, `http-deletion` fails on a stale `[deleted]`
   text assertion that predates this change; it passes with the current copy.
 

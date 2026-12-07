@@ -155,14 +155,15 @@ for Prisma migrations and should not use Neon’s `-pooler` hostname.
 
 ## Database connections
 
-The app connects with node-postgres through `lib/prisma-client.ts`: at most 10
+The app connects with node-postgres through `lib/prisma-client.ts`: at most 5
 connections per server instance, 5 seconds to get one, 5 minutes idle. Of
-Prisma's own URL parameters only `schema` still applies; `connection_limit`,
-`pool_timeout`, `connect_timeout` and `pgbouncer` are ignored. Server
-certificates are verified, and `sslmode=require` currently means `verify-full`
-(node-postgres warns that version 9 will change this). The database time zone
-must be UTC, as on Neon: the adapter stores and reads `timestamptz` columns
-wrongly under any other zone.
+Prisma's own URL parameters only `schema` still applies (default `public`);
+`connection_limit`, `pool_timeout`, `connect_timeout` and `pgbouncer` are
+ignored. Server certificates are verified, and `sslmode=require` currently means
+`verify-full` (node-postgres warns that version 9 will change this). Each new
+connection runs `SET TIME ZONE 'UTC'`, because the adapter stores and reads
+`timestamptz` columns wrongly under any other zone. Keep the database default
+UTC too, as on Neon.
 
 ## Neon and Vercel
 
