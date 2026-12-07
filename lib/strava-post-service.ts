@@ -1,6 +1,7 @@
 import { prisma } from './prisma.ts';
 import { parseActivityTelemetry } from './activity-metrics.ts';
 import { describeRideDistance } from './ride/distance-model.ts';
+import { readRideExecution } from './ride/ride-execution.ts';
 import { activityTcxFilename, buildActivityTcx } from './tcx-writer.ts';
 import {
   buildStravaPostDraft,
@@ -63,11 +64,15 @@ function prepare(activity: LoadedActivity) {
   const title = activity.session.title?.trim() || activity.importTitle?.trim() || 'TempoBuilder activity';
   const stats = statsFromPoints(points, activity.durationSec, activity.tss);
   const postBlocks: StravaPostBlock[] = blocks.map((block) => ({ kind: block.kind, zone: block.zone, durationSec: block.durationSec, reps: block.reps, skipped: block.skipped }));
+  const recordedRide = activity.recordedWith === 'ride'
+    ? { execution: readRideExecution(activity.rideExecutionJson, activity.durationSec), points }
+    : undefined;
   const draft = buildStravaPostDraft({
     title,
     stats,
     blocks: postBlocks,
-    efforts: effortsFromRide({ points, durationSec: activity.durationSec, laps: telemetry?.laps, blocks: postBlocks }),
+    recordedRide,
+    efforts: recordedRide ? null : effortsFromRide({ points, durationSec: activity.durationSec, laps: telemetry?.laps, blocks: postBlocks }),
   });
   const startedAt = activity.startedAt ?? new Date(activity.completedAt.getTime() - activity.durationSec * 1000);
   const fromStrava = activity.externalSource === 'STRAVA' || activity.metricsSource === 'strava-import';

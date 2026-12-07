@@ -259,6 +259,7 @@ model Activity {
   notes                String?
   actualSnapshotJson   String?
   telemetryJson        String?
+  rideExecutionJson    String?
   importFingerprint    String?
   importTitle          String?
   importedSessionStatus String?

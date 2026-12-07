@@ -84,7 +84,8 @@ export type CalendarSession = {
   compliance: ComplianceState;
   canReschedule: boolean;
   canDelete: boolean;
-  segments: Array<{ key: string; zone: number; durationSec: number; label: string; color: string }>;
+  segments: Array<{ key: string; zone: number | null; durationSec: number; label: string; color: string }>;
+  rideWork: string | null;
 };
 
 export type CalendarDay = {
@@ -633,7 +634,7 @@ function useSessionDrag(session: CalendarSession, pending: boolean, draggable = 
 }
 
 function sessionLabel(session: CalendarSession, day: string) {
-  return [session.title, formatDay(day), session.timeLabel, getSportLabel(session.sport), formatDuration(session.durationSec), session.distanceMeters === null ? null : formatDistance(session.distanceMeters), formatTss(session.tss), complianceLabels[session.compliance]].filter(Boolean).join(', ');
+  return [session.title, formatDay(day), session.timeLabel, getSportLabel(session.sport), formatDuration(session.durationSec), session.rideWork, session.distanceMeters === null ? null : formatDistance(session.distanceMeters), formatTss(session.tss), complianceLabels[session.compliance]].filter(Boolean).join(', ');
 }
 
 function SessionCard({
@@ -676,6 +677,7 @@ function SessionCard({
           meta={<>
             <span className="block">{[session.timeLabel, getSportLabel(session.sport)].filter(Boolean).join('\u00A0– ')}</span>
             <span className="block">{[formatDuration(session.durationSec), session.distanceMeters === null ? null : formatDistance(session.distanceMeters), formatTss(session.tss)].filter(Boolean).join('\u00A0– ')}</span>
+            {session.rideWork ? <span className="block">{session.rideWork}</span> : null}
           </>}
         />
         <ComplianceMark state={session.compliance} showLabel />
@@ -873,7 +875,7 @@ function MonthChip({ session, day, pending, onPreview }: { session: CalendarSess
         {...dragProps}
       >
         <span className="min-w-0 flex-1 truncate text-[var(--text)]">{session.title}</span>
-        <span className="data hidden shrink-0 text-[var(--text-muted)] lg:inline">{formatDuration(session.durationSec)}{session.distanceMeters === null ? '' : `\u00A0– ${formatDistance(session.distanceMeters)}`}</span>
+        <span className="data hidden max-w-[45%] shrink-0 truncate text-[var(--text-muted)] lg:inline">{session.rideWork ?? [formatDuration(session.durationSec), session.distanceMeters === null ? null : formatDistance(session.distanceMeters)].filter(Boolean).join('\u00A0– ')}</span>
         <ComplianceMark state={session.compliance} />
       </button>
     </div>

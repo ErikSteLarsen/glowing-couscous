@@ -146,7 +146,8 @@ test('recorder writes 1 Hz samples, follows steps as laps and pauses without mov
   rec = tick(rec, ride, 4000, reading(130));
   assert.equal(rec.timerSec, 4);
   assert.equal(rec.stepIndex, 1);
-  assert.deepEqual(rec.laps[0], { stepIndex: 0, startSec: 0, endSec: 4 });
+  assert.deepEqual([rec.laps[0].stepIndex, rec.laps[0].startSec, rec.laps[0].endSec], [0, 0, 4]);
+  assert.equal(rec.laps[0].step?.id, ride.steps[0].id);
   rec = pauseRecording(rec, ride, 4500);
   rec = tick(rec, ride, 9000);
   assert.equal(rec.timerSec, 4);
@@ -166,7 +167,7 @@ test('recorder after the plan keeps recording as a free-ride segment and lap', (
   let rec = startRecording(createRecording(7, 'Threshold', ride), ride, 0);
   rec = tick(rec, ride, 15000, reading(200));
   assert.deepEqual(rec.segments.map((segment) => [segment.kind, segment.startSec, segment.endSec]), [['workout', 0, 12], ['free', 12, null]]);
-  assert.deepEqual(rec.laps.at(-1), { stepIndex: 0, startSec: 12, endSec: null });
+  assert.deepEqual(rec.laps.at(-1), { stepIndex: 0, startSec: 12, endSec: null, step: null });
   assert.equal(rec.samples.at(-1)?.tgt, null);
   // With no notifications during a stalled callback, only the latest second has a reading.
   assert.equal(rec.samples[3].p, null);
@@ -220,7 +221,7 @@ test('import payload passes the activity import validator and downsamples long r
   assert.equal(payload.recorder, 'ride');
   assert.equal(validated.ok && validated.value.recorder, 'ride');
   assert.equal(validateActivityImport({ ...payload, recorder: 'garmin' }).ok, false);
-  const fromFile = validateActivityImport({ ...payload, recorder: undefined, distanceModel: undefined });
+  const fromFile = validateActivityImport({ ...payload, recorder: undefined, distanceModel: undefined, rideExecution: undefined });
   assert.equal(fromFile.ok && fromFile.value.recorder, undefined);
 
   const samples: RideSample[] = Array.from({ length: 45000 }, (_, t) => ({ t, p: t % 2 ? 100 : 200, hr: 150, cad: 90, spd: 9, d: t * 9, tgt: null }));
@@ -598,7 +599,7 @@ test('skipping after a delayed tick counts elapsed seconds in the step they were
   const skipped = advanceStep(rec, ride, 3000, reading(100));
   assert.equal(skipped.stepIndex, 1);
   assert.equal(skipped.stepElapsedSec, 0);
-  assert.deepEqual(skipped.laps[0], { stepIndex: 0, startSec: 0, endSec: 3 });
+  assert.deepEqual([skipped.laps[0].stepIndex, skipped.laps[0].startSec, skipped.laps[0].endSec], [0, 0, 3]);
 
   const crossed = advanceStep(rec, ride, 5000, reading(100));
   assert.equal(crossed.stepIndex, 1);
@@ -612,11 +613,8 @@ test('going back restarts the previous block in a new lap', () => {
   const back = previousStep(skipped, ride, 5000, reading(100));
   assert.equal(back.stepIndex, 0);
   assert.equal(back.stepElapsedSec, 0);
-  assert.deepEqual(back.laps, [
-    { stepIndex: 0, startSec: 0, endSec: 3 },
-    { stepIndex: 1, startSec: 3, endSec: 5 },
-    { stepIndex: 0, startSec: 5, endSec: null },
-  ]);
+  assert.deepEqual(back.laps.map(({ stepIndex, startSec, endSec }) => [stepIndex, startSec, endSec]), [[0, 0, 3], [1, 3, 5], [0, 5, null]]);
+  assert.deepEqual(back.laps.map((lap) => lap.step?.id), [ride.steps[0].id, ride.steps[1].id, ride.steps[0].id]);
   assert.equal(previousStep(back, ride).stepIndex, 0);
   assert.equal(previousStep(back, ride).laps.length, 3);
 

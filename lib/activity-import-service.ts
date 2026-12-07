@@ -24,6 +24,9 @@ import { measuredPowerTssFromPoints } from './measured-power-load.ts';
 import { ACTIVITY_SPORT_OPTIONS } from './sport.ts';
 import { DELETABLE_METRICS_SOURCES, describeActivitySource, isActivityOnlySession } from './activity-source.ts';
 import { parseRideDistanceModel, type RideDistanceModel } from './ride/distance-model.ts';
+import { completedWorkoutCompliance, parseRideExecution, type RideExecution } from './ride/ride-execution.ts';
+import { createRidePlan } from './ride/ride-plan.ts';
+import { createSessionEditorDraftFromPersisted, type PersistedSessionBlock } from './session-editor.ts';
 
 const MAX_TITLE_LENGTH = 140;
 export const RIDE_SAVED_SHORTER = 'A shorter copy of this ride is already saved. Download a backup to keep the full recording.';
@@ -46,6 +49,7 @@ export type ActivityImportInput = {
   recorder?: 'ride';
   /** Ride recorder only: how distance and elevation were worked out. */
   distanceModel?: RideDistanceModel;
+  rideExecution?: RideExecution;
 };
 
 export type ImportedActivityHistory = {
@@ -72,7 +76,7 @@ type ImportDatabase = {
   user: { findUnique(args: unknown): Promise<{ performanceProfileJson: string | null } | null> };
   session: {
     findMany(args: unknown): Promise<Array<{ id: number; title: string; sport: string; date: Date | null }>>;
-    findFirst(args: unknown): Promise<Pick<Session, 'id' | 'status' | 'sport' | 'source' | 'date' | 'planId'> | null>;
+    findFirst(args: unknown): Promise<(Pick<Session, 'id' | 'status' | 'sport' | 'source' | 'date' | 'planId'> & { blocks?: PersistedSessionBlock[] }) | null>;
     create(args: unknown): Promise<{ id: number; activity: { id: number } }>;
     update(args: unknown): Promise<unknown>;
     updateMany(args: unknown): Promise<{ count: number }>;
@@ -179,6 +183,10 @@ export function validateActivityImport(input: unknown): { ok: true; value: Activ
   if (value.recorder !== undefined && value.recorder !== 'ride') return { ok: false, error: 'This activity can’t be read.' };
   const distanceModel = value.distanceModel === undefined ? undefined : parseRideDistanceModel(value.distanceModel);
   if (distanceModel === null || (distanceModel && value.recorder !== 'ride')) return { ok: false, error: 'This activity can’t be read.' };
+  const rideExecution = value.rideExecution === undefined ? undefined : parseRideExecution(value.rideExecution, Number(durationSec));
+  if (rideExecution === null || (rideExecution && (value.recorder !== 'ride' || sport !== 'BIKING'))) {
+    return { ok: false, error: 'This ride’s blocks can’t be read.' };
+  }
   return {
     ok: true,
     value: {
@@ -190,6 +198,7 @@ export function validateActivityImport(input: unknown): { ok: true; value: Activ
       laps,
       ...(value.recorder === 'ride' ? { recorder: 'ride' as const } : {}),
       ...(distanceModel ? { distanceModel } : {}),
+      ...(rideExecution ? { rideExecution } : {}),
       distanceMeters,
       elevationGainMeters,
       points: cleanPoints,
@@ -304,6 +313,8 @@ export function createActivityImportService({ db = prisma as unknown as ImportDa
       const profile = parsePerformanceProfileJson(user.performanceProfileJson);
       const summary = summarizeTelemetry(value.points, value.durationSec, profile.heartRateMaxBpm);
       const powerLoad = value.sport === 'BIKING' ? measuredPowerTssFromPoints(value.points, value.durationSec, profile.cycling.ftpWatts) : null;
+      const isRide = !provenance.sourceProvider && value.recorder === 'ride';
+      const rideExecution = isRide ? value.rideExecution : undefined;
       const startedAt = new Date(value.startedAt);
       // The athlete's day for this activity: what the recorder reported, else its start in their zone.
       const activityDay = value.localDay ?? (provenance.timeZone ? dayKeyInZone(startedAt, provenance.timeZone) : null);
@@ -312,13 +323,13 @@ export function createActivityImportService({ db = prisma as unknown as ImportDa
         startedAt,
         completedAt: value.finishedAt ? new Date(value.finishedAt) : new Date(startedAt.getTime() + value.durationSec * 1000),
         durationSec: value.durationSec,
-        tss: powerLoad ? Math.round(powerLoad.tss) : summary.tss,
-        compliancePct: null,
+        tss: powerLoad ? Math.round(powerLoad.tss) : isRide ? null : summary.tss,
         zoneDistributionJson: JSON.stringify(summary.zoneDistributionSec),
         segmentsJson: JSON.stringify(summary.segments),
         metricsSource: provenance.sourceProvider === 'STRAVA' ? 'strava-import' : 'file-import',
         notes: null,
         actualSnapshotJson: null,
+        rideExecutionJson: rideExecution ? JSON.stringify(rideExecution) : null,
         importTitle: value.title,
         distanceMeters: value.distanceMeters,
         elevationGainMeters: value.elevationGainMeters,
@@ -334,7 +345,7 @@ export function createActivityImportService({ db = prisma as unknown as ImportDa
         externalSource: provenance.sourceProvider ?? null,
         externalActivityId: provenance.sourceProvider === 'STRAVA' ? provenance.externalActivityId ?? null : null,
         sourceMetadataJson: provenance.sourceProvider === 'STRAVA' ? JSON.stringify(sanitizeSourceMetadata(provenance.metadata)) : null,
-        recordedWith: !provenance.sourceProvider && value.recorder === 'ride' ? 'ride' : null,
+        recordedWith: isRide ? 'ride' : null,
       };
 
       const findDuplicate = async (): Promise<ActivityImportResult | null> => {
@@ -385,7 +396,7 @@ export function createActivityImportService({ db = prisma as unknown as ImportDa
           if (value.plannedSessionId) {
             const planned = await transaction.session.findFirst({
               where: { id: value.plannedSessionId, athleteId: userId, sport: value.sport, OR: [{ date: { not: null } }, { source: STARTED_WORKOUT_SOURCE }], status: { not: 'completed' }, activity: { is: null } },
-              select: { id: true, status: true, sport: true, source: true, date: true, planId: true },
+              select: { id: true, status: true, sport: true, source: true, date: true, planId: true, blocks: rideExecution ? { orderBy: { sortOrder: 'asc' } } : false },
             });
             if (!planned) {
               return { ok: false as const, status: 409 as const, error: 'That planned workout is no longer available for this sport.' };
@@ -407,9 +418,15 @@ export function createActivityImportService({ db = prisma as unknown as ImportDa
               data: { status: 'completed', ...placement },
             });
             if (claim.count !== 1) throw new PlannedWorkoutChanged();
+            const ridePlan = rideExecution && planned.blocks
+              ? createRidePlan(createSessionEditorDraftFromPersisted('planned', planned).blocks, profile)
+              : null;
             const activity = await transaction.activity.create({
               data: {
                 ...activityData,
+                compliancePct: rideExecution && ridePlan
+                  ? completedWorkoutCompliance(rideExecution, sessionId, ridePlan)
+                  : null,
                 sessionId,
                 importedSessionStatus: planned.status,
                 importedSessionDate: placementDay ? planned.date : null,

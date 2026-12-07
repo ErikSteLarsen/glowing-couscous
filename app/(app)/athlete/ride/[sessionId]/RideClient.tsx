@@ -14,8 +14,10 @@ import { toDayKey } from '@/lib/training-load';
 import { intensityColor } from '@/lib/intensity-color';
 import { RideDeviceManager } from '@/lib/ride/bluetooth';
 import { currentBluetoothBlocker, currentBluetoothCaution, type BluetoothBlocker } from '@/lib/ride/bluetooth-support';
-import { ergTargetChanged, planHasPowerTargets, targetWattsAt, type RidePlan, type RidePlanStep } from '@/lib/ride/ride-plan';
+import { ergTargetChanged, planHasPowerTargets, planSignature, targetWattsAt, type RidePlan } from '@/lib/ride/ride-plan';
 import { complianceTone, planPositionSec, powerBuckets, rideTimelineBuckets, rideTimelinePlan, shortDuration, stepIntensityZone } from '@/lib/ride/ride-chart';
+import { completedWorkoutCompliance, riddenBlockLabel, summarizeRideStructure, type RiddenStep } from '@/lib/ride/ride-execution';
+import { RiddenWorkoutParts } from '@/components/ride/RiddenBlocksSummary';
 import {
   advanceStep,
   previousStep,
@@ -31,6 +33,7 @@ import {
   FREE_WATTS_STEP,
   freeRidePlan,
   pauseRecording,
+  recordedRideExecution,
   recordReading,
   restoreRecording,
   resumeRecording,
@@ -46,7 +49,6 @@ import {
   summarizeRecording,
   tick,
   toImportPayload,
-  planSignature,
   type RideReading,
   type RideRecording,
 } from '@/lib/ride/recorder';
@@ -80,7 +82,7 @@ import { DEFAULT_COURSE_ID, isCourseId, type CourseId } from '@/lib/ride/virtual
 import { describeRideDistance } from '@/lib/ride/distance-model';
 
 /** A step's zone color, matching the Ride chart; pauses stay neutral. */
-function stepSwatchColor(step: RidePlanStep | undefined, ftpWatts: number | null): string {
+function stepSwatchColor(step: Pick<RiddenStep, 'kind' | 'zone' | 'startWatts' | 'endWatts'> | undefined, ftpWatts: number | null): string {
   if (!step) return 'var(--text-muted)';
   return step.kind === 'pause' ? 'var(--text-muted)' : intensityColor(stepIntensityZone(step, ftpWatts));
 }
@@ -797,8 +799,7 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
   const { samples, laps: recordedLaps, timerSec, stepIndex, stepElapsedSec } = recording;
   const lap = useMemo(() => currentLapStats({ samples, laps: recordedLaps }), [samples, recordedLaps]);
   const workout = useMemo(() => summarizeRecording(recording, ftpWatts), [recording, ftpWatts]);
-  // Free ride, and a finished ride with several segments, chart the whole ride on its own clock; a workout charts its plan.
-  const timeline = freeRiding || (status === 'finished' && recording.segments.length > 1);
+  const timeline = freeRiding || status === 'finished';
   const segmentStartSec = segment.startSec;
   const segmentLaps = useMemo(() => recordedLaps.filter((entry) => entry.startSec >= segmentStartSec), [recordedLaps, segmentStartSec]);
   const positionSec = timeline ? timerSec : planPositionSec({ stepIndex, stepElapsedSec, timerSec, laps: segmentLaps }, plan);
@@ -1036,15 +1037,17 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
 
   if (status === 'finished') {
     const summary = workout;
-    // Each lap is labeled from the segment it was ridden in: a block of that workout, or free ride.
+    const execution = recordedRideExecution(recording);
+    const structure = summarizeRideStructure(execution, saveTarget?.sessionId);
+    const compliance = execution && saveTarget ? completedWorkoutCompliance(execution, saveTarget.sessionId) : null;
+    const blocksByStart = new Map(execution?.segments.flatMap((part) => part.blocks.map((block) => [block.startSec, block] as const)));
     const lapRows = summarizeLaps(recording).flatMap((entry) => {
       if (entry.durationSec <= 0) return [];
+      const block = blocksByStart.get(entry.startSec);
       const lapSegment = segmentOfLap(recording, entry);
-      const lapWorkout = lapSegment?.kind === 'workout' ? workouts.get(lapSegment.sessionId) : undefined;
-      const lapStep = lapWorkout?.plan.steps[entry.stepIndex];
       const label = lapSegment?.kind !== 'workout' ? FREE_RIDE_TITLE
-        : lapWorkout?.steps[entry.stepIndex]?.label ?? (lapWorkout && entry.stepIndex >= lapWorkout.plan.steps.length ? FREE_RIDE_TITLE : `Block ${entry.stepIndex + 1}`);
-      return [{ ...entry, label, step: lapStep, workoutTitle: lapSegment?.kind === 'workout' && recording.segments.length > 1 ? lapSegment.title : null }];
+        : block?.step ? riddenBlockLabel(block) : `Block ${entry.stepIndex + 1}`;
+      return [{ ...entry, label, step: block?.step ?? undefined, workoutTitle: lapSegment?.kind === 'workout' && recording.segments.length > 1 ? lapSegment.title : null }];
     });
     const saveButton = saveState.kind === 'saved' ? (
       <>
@@ -1103,13 +1106,18 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
           </p>
         ) : null}
 
-        <section aria-label={timeline ? 'Ride profile' : 'Workout profile'} className="space-y-3">
+        <section aria-label="Recorded ride profile" className="space-y-3">
           {recording.segments.length > 1 ? <RideSegmentStrip recording={recording} /> : null}
           <WorkoutProfileChart plan={chartPlan} positionSec={null} buckets={buckets} domainSec={domainSec} heartRateMaxBpm={heartRateMaxBpm} className="h-52 sm:h-64" />
         </section>
 
         <section aria-labelledby="ride-blocks" className="pt-4">
-          <h3 id="ride-blocks" className="text-[16px] font-medium text-[var(--text)]">Blocks</h3>
+          <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+            <h3 id="ride-blocks" className="text-[16px] font-medium text-[var(--text)]">Blocks ridden</h3>
+            {structure?.work ? <p className="data text-sm text-[var(--text)]">{structure.work}</p> : null}
+            {compliance !== null ? <p className="data text-xs text-[var(--text-secondary)]">{compliance}% plan compliance</p> : null}
+          </div>
+          {structure ? <RiddenWorkoutParts workouts={structure.workouts} /> : null}
           {lapRows.length ? (
             <div className="mt-3 overflow-x-auto">
               <table className="data w-full min-w-[640px] text-left text-[14px]">

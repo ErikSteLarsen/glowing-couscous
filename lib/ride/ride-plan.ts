@@ -21,6 +21,10 @@ export type RidePlanStep = {
 
 export type RidePlan = { steps: RidePlanStep[]; totalSec: number; ftpWatts: number | null };
 
+export function planSignature(plan: RidePlan): string {
+  return JSON.stringify(plan.steps.map((step) => [step.id, step.durationSec]));
+}
+
 /**
  * Builds ERG targets from the same ordered repetitions as `createExecutionSteps`.
  * Steady steps target the range midpoint. Warm-ups with a range ramp low to high and

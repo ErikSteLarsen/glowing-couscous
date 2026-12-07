@@ -11,16 +11,13 @@ export function planPositionSec(recording: Pick<RideRecording, 'stepIndex' | 'st
   return plan.totalSec + (freeLap && freeLap.stepIndex >= plan.steps.length ? recording.timerSec - freeLap.startSec : 0);
 }
 
-/**
- * Recorded power mapped onto the plan timeline (via laps) and averaged into at most
- * `maxBuckets` columns, so the trace lines up with the workout profile after skips.
- */
+/** Recorded power on the plan timeline while following a workout. */
 export function powerBuckets(recording: RideRecording, plan: RidePlan, domainSec: number, maxBuckets = 300): RideChartBucket[] {
   const width = Math.max(1, Math.ceil(domainSec / maxBuckets));
   const sums = new Map<number, { power: number; powerCount: number; target: number; targetCount: number; hr: number; hrCount: number }>();
   for (const lap of recording.laps) {
     const step = plan.steps[lap.stepIndex];
-    const base = step ? step.startSec : plan.totalSec;
+    const base = step?.startSec ?? plan.totalSec;
     const end = lap.endSec ?? recording.timerSec;
     for (let t = lap.startSec; t < end && t < recording.samples.length; t += 1) {
       const sample = recording.samples[t];
@@ -113,7 +110,7 @@ export function rideTimelinePlan(recording: Pick<RideRecording, 'laps' | 'sample
     const targets = recording.samples.slice(lap.startSec, end).map((sample) => sample.tgt).filter((value): value is number => value !== null);
     const startWatts = targets.length ? targets[0] : null;
     const endWatts = targets.length ? targets[targets.length - 1] : null;
-    steps.push({ id: `lap-${index}`, kind: 'work', zone: 1, startSec: lap.startSec, durationSec: end - lap.startSec, lowWatts: startWatts, highWatts: endWatts, startWatts, endWatts });
+    steps.push({ id: `lap-${index}`, kind: lap.step?.kind ?? 'work', zone: lap.step?.zone ?? 1, startSec: lap.startSec, durationSec: end - lap.startSec, lowWatts: startWatts, highWatts: endWatts, startWatts, endWatts });
   });
   return { steps, totalSec: recording.timerSec, ftpWatts };
 }
@@ -128,7 +125,7 @@ export function rideTimelineBuckets(recording: Pick<RideRecording, 'samples'>, d
       const present = values.filter((value): value is number => value !== null && (!positiveOnly || value > 0));
       return present.length ? Math.round(present.reduce((sum, value) => sum + value, 0) / present.length) : null;
     };
-    buckets.push({ x: start, width, power: mean(slice.map((sample) => sample.p)), target: mean(slice.map((sample) => sample.tgt)), heartRate: mean(slice.map((sample) => sample.hr), true) });
+    buckets.push({ x: start, width: slice.length, power: mean(slice.map((sample) => sample.p)), target: mean(slice.map((sample) => sample.tgt)), heartRate: mean(slice.map((sample) => sample.hr), true) });
   }
   return buckets;
 }

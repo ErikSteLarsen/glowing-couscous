@@ -66,7 +66,8 @@ export default async function AthleteCalendarPage({
       compliance: session.compliance,
       canReschedule: session.canReschedule,
       canDelete: session.canReschedule,
-      segments: session.segments,
+      segments: session.rideStructure?.segments ?? session.segments,
+      rideWork: session.rideStructure?.work ?? null,
     })),
     events: entry.events.map((event) => ({ id: event.id, title: event.title, sport: event.sport, targetFinishSec: event.targetFinishSec, resultFinishSec: event.resultFinishSec })),
   });

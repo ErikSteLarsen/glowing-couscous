@@ -86,12 +86,12 @@ test('free ride → workout → free ride is one recording with contiguous segme
     ['free', 0, 5, 5], ['workout', 5, 14, 9], ['free', 14, 17, 3],
   ]);
   assert.deepEqual(rec.samples.map((sample) => sample.tgt), [150, 150, 150, 150, 150, 200, 200, 200, 200, 290, 290, 290, null, null, null, null, null]);
-  assert.deepEqual(rec.laps, [
-    { stepIndex: 0, startSec: 0, endSec: 5 },
-    { stepIndex: 0, startSec: 5, endSec: 9 },
-    { stepIndex: 1, startSec: 9, endSec: 12 },
-    { stepIndex: 2, startSec: 12, endSec: 14 },
-    { stepIndex: 0, startSec: 14, endSec: 17 },
+  assert.deepEqual(rec.laps.map(({ stepIndex, startSec, endSec, step }) => [stepIndex, startSec, endSec, step?.id ?? null]), [
+    [0, 0, 5, null],
+    [0, 5, 9, threshold.plan.steps[0].id],
+    [1, 9, 12, threshold.plan.steps[1].id],
+    [2, 12, 14, threshold.plan.steps[2].id],
+    [0, 14, 17, null],
   ]);
   assert.deepEqual(rec.laps.map((lap) => segmentOfLap(rec, lap)?.kind), ['free', 'workout', 'workout', 'workout', 'free']);
 });
@@ -139,7 +139,7 @@ test('switching straight from one workout to another drops nothing and resets in
   // Starting at the very first second replaces the empty segment instead of keeping a zero-length one.
   const atStart = startWorkoutSegment(startRecording(createFreeRideRecording(FTP), free, 0), free, threshold, 0);
   assert.deepEqual(atStart.segments.map((segment) => [segment.kind, segment.startSec]), [['workout', 0]]);
-  assert.deepEqual(atStart.laps, [{ stepIndex: 0, startSec: 0, endSec: null }]);
+  assert.deepEqual(atStart.laps.map(({ startSec, endSec, step }) => [startSec, endSec, step?.id]), [[0, null, threshold.plan.steps[0].id]]);
 });
 
 test('the saved activity covers every segment and attaches to the workout ridden longest', () => {
@@ -257,7 +257,7 @@ test('an older checkpoint saved while riding on after the plan resumes in free r
   assert.ok(upgraded);
   const rec = ride(upgraded.recording, threshold.plan, 6, 8);
   assert.deepEqual(rec.segments.map((segment) => [segment.kind, segment.startSec, segment.endSec]), [['workout', 0, 4], ['free', 4, null]]);
-  assert.deepEqual(rec.laps.at(-1), { stepIndex: 0, startSec: 4, endSec: null });
+  assert.deepEqual(rec.laps.at(-1), { stepIndex: 0, startSec: 4, endSec: null, step: null });
   assert.equal(rec.ergEnabled, false);
   assert.deepEqual(rec.samples.slice(6).map((sample) => sample.tgt), [null, null]);
 });
@@ -294,7 +294,8 @@ test('finishing a checkpoint preserves the ridden segments and their save target
   assert.deepEqual(finished.segments.map(({ kind, startSec, endSec }) => [kind, startSec, endSec]), [
     ['workout', 0, 4], ['workout', 4, 10],
   ]);
-  assert.deepEqual(finished.laps.at(-1), { stepIndex: 1, startSec: 8, endSec: 10 });
+  const lastLap = finished.laps.at(-1);
+  assert.deepEqual(lastLap && { stepIndex: lastLap.stepIndex, startSec: lastLap.startSec, endSec: lastLap.endSec }, { stepIndex: 1, startSec: 8, endSec: 10 });
   assert.equal(toImportPayload(finished).plannedSessionId, 42);
   assert.equal(finishRideCheckpoint(finished, second(20)), finished);
 });

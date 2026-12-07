@@ -4,6 +4,7 @@ import { notFound, redirect } from 'next/navigation';
 import { EmptyState, PageShell, Surface, TopBar, sectionHeadingClassName } from '@/components/ui';
 import { MetricText } from '@/components/tempobuilder/MetricText';
 import { StatusBadge } from '@/components/tempobuilder/StatusBadge';
+import { RiddenBlocksSummary } from '@/components/ride/RiddenBlocksSummary';
 import { getCurrentUser } from '@/lib/auth-session';
 import { athleteService } from '@/lib/athlete-service';
 import { formatDuration, formatDurationExact } from '@/lib/format-duration';
@@ -321,6 +322,7 @@ export default async function AthleteSessionPage({
               </div>
 
               <div className="min-w-0 space-y-6 @4xl:[grid-area:rest]">
+                {detail.session.rideStructure ? <RiddenBlocksSummary structure={detail.session.rideStructure} compliancePct={detail.session.compliancePct} /> : null}
                 {hasProfile ? <SessionBlockDetails model={profile} /> : null}
                 {recordedActivity}
                 {detail.session.summary ? (

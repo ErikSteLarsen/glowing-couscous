@@ -8,6 +8,7 @@ import { deriveSessionEditorMetrics, type SessionEditorDraft } from '@/lib/sessi
 import { getSportLabel } from '@/lib/sport';
 import { formatDuration } from '@/lib/format-duration';
 import { MetricText } from '@/components/tempobuilder/MetricText';
+import { RiddenBlocksSummary } from '@/components/ride/RiddenBlocksSummary';
 import { WorkoutProfile } from '@/components/WorkoutProfile';
 import { buildWorkoutProfile } from '@/lib/workout-profile';
 import type { ComparisonTotals } from '@/lib/session-comparison-service';
@@ -174,6 +175,9 @@ export function SessionComparisonDialog({
                   <p className="text-[13px] text-[var(--text-secondary)]">{onlyOneVersionNote}</p>
                 ) : null}
                 {data?.totals?.planned && data.totals.recorded ? <TotalsComparison totals={data.totals} /> : null}
+                {data?.totals?.recorded?.rideStructure ? (
+                  <RiddenBlocksSummary structure={data.totals.recorded.rideStructure} compliancePct={data.totals.recorded.compliancePct} />
+                ) : null}
                 <SnapshotView draft={selectedDraft} ftpWatts={data?.ftpWatts} />
               </div>
             ) : null}

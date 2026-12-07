@@ -7,7 +7,8 @@ import {
 } from '../activity-import-limits.ts';
 import { measuredPowerTss, normalizedPowerFrom } from '../measured-power-load.ts';
 import { toDayKey } from '../training-load.ts';
-import { targetWattsAt, type RidePlan } from './ride-plan.ts';
+import { longestRiddenWorkout, prescribedRideSteps, prescribedStepsSchema, riddenStepSchema, type RideExecution, type RiddenBlock, type RiddenSegment, type RiddenStep } from './ride-execution.ts';
+import { planSignature, targetWattsAt, type RidePlan } from './ride-plan.ts';
 import type { RideDistanceModel } from './distance-model.ts';
 import { BIKE_MASS_KG, COURSES, DEFAULT_COURSE_ID, createRiderState, elevationAt, isCourseId, riderPhysics, step as stepRider, type CourseId } from './virtual-course.ts';
 
@@ -56,7 +57,13 @@ export type RideCourse = {
  * segment that contains its `startSec`. Free-ride laps carry `stepIndex` 0 and no step. In recordings from before
  * segments, `stepIndex === plan.steps.length` is free riding after the plan.
  */
-export type RideLap = { stepIndex: number; startSec: number; endSec: number | null };
+export type RideLap = {
+  stepIndex: number;
+  startSec: number;
+  endSec: number | null;
+  /** Null for free ride, absent in checkpoints recorded before step snapshots. */
+  step?: RiddenStep | null;
+};
 
 /**
  * One stretch of the ride: a workout followed block by block, or free riding. Segments are contiguous on the timer
@@ -64,7 +71,7 @@ export type RideLap = { stepIndex: number; startSec: number; endSec: number | nu
  * carries the target that was in effect (`tgt`).
  */
 export type RideSegment =
-  | { kind: 'workout'; sessionId: number; title: string; planSignature: string; startSec: number; endSec: number | null }
+  | (Omit<Extract<RiddenSegment, { kind: 'workout' }>, 'endSec' | 'blocks'> & { endSec: number | null })
   | { kind: 'free'; startSec: number; endSec: number | null };
 
 /** A workout the rider can start, or is riding, inside a ride. */
@@ -133,16 +140,16 @@ function emptyAccumulator(): Accumulator {
   return { power: [0, 0], hr: [0, 0], cad: [0, 0], spd: [0, 0] };
 }
 
-export function planSignature(plan: RidePlan): string {
-  return JSON.stringify(plan.steps.map((step) => [step.id, step.durationSec]));
-}
-
 type RecordingOptions = { courseId?: CourseId; riderKg?: number | null; freeWatts?: number; ergEnabled?: boolean };
+
+function workoutSegment({ sessionId, title, plan }: RideWorkoutRef, startSec: number): Extract<RideSegment, { kind: 'workout' }> {
+  return { kind: 'workout', sessionId, title, planSignature: planSignature(plan), prescribed: prescribedRideSteps(plan), startSec, endSec: null };
+}
 
 /** A ride opened for a workout: it starts in that workout and can carry on in free ride or another workout. */
 export function createRecording(sessionId: number, sessionTitle: string, plan: RidePlan, options: RecordingOptions = {}): RideRecording {
-  const signature = planSignature(plan);
-  return blankRecording(sessionId, sessionTitle, signature, { kind: 'workout', sessionId, title: sessionTitle, planSignature: signature, startSec: 0, endSec: null }, plan.ftpWatts, options);
+  const first = workoutSegment({ sessionId, title: sessionTitle, plan }, 0);
+  return blankRecording(sessionId, sessionTitle, first.planSignature, first, plan.ftpWatts, options);
 }
 
 /** A ride opened without a workout. `ergEnabled` holds `freeWatts`; off leaves the trainer on its flat-road feel. */
@@ -224,18 +231,18 @@ function beginFreeRide(recording: RideRecording, ergEnabled: boolean): RideRecor
 
 function beginWorkout(recording: RideRecording, workout: RideWorkoutRef): RideRecording {
   const closed = closeSegment(closeLap(dropEmptyOpenLap(recording)));
-  const signature = planSignature(workout.plan);
+  const segment = workoutSegment(workout, closed.timerSec);
   const next = skipZeroLengthSteps({
     ...closed,
-    segments: [...closed.segments, { kind: 'workout', sessionId: workout.sessionId, title: workout.title, planSignature: signature, startSec: closed.timerSec, endSec: null }],
-    planSignature: signature,
+    segments: [...closed.segments, segment],
+    planSignature: segment.planSignature,
     stepIndex: 0,
     stepElapsedSec: 0,
     // A workout starts with its own targets: ERG on, as written.
     ergEnabled: true,
     biasPct: 0,
   }, workout.plan);
-  return closed.status === 'ready' ? next : openLap(next);
+  return closed.status === 'ready' ? next : openLap(next, workout.plan);
 }
 
 /**
@@ -272,17 +279,7 @@ export function summarizeSegments(recording: Pick<RideRecording, 'segments' | 't
  * was all free riding. Saving marks only that workout done.
  */
 export function rideSaveTarget(recording: Pick<RideRecording, 'segments' | 'timerSec'>): { sessionId: number; title: string } | null {
-  const seconds = new Map<number, { title: string; sec: number; first: number }>();
-  summarizeSegments(recording).forEach((segment, index) => {
-    if (segment.kind !== 'workout' || segment.durationSec <= 0) return;
-    const entry = seconds.get(segment.sessionId) ?? { title: segment.title, sec: 0, first: index };
-    seconds.set(segment.sessionId, { ...entry, sec: entry.sec + segment.durationSec });
-  });
-  let best: { sessionId: number; title: string; sec: number; first: number } | null = null;
-  for (const [sessionId, entry] of seconds) {
-    if (!best || entry.sec > best.sec || (entry.sec === best.sec && entry.first < best.first)) best = { sessionId, ...entry };
-  }
-  return best ? { sessionId: best.sessionId, title: best.title } : null;
+  return longestRiddenWorkout(summarizeSegments(recording));
 }
 
 /** The segment a lap belongs to. */
@@ -338,8 +335,18 @@ function skipZeroLengthSteps(recording: RideRecording, plan: RidePlan): RideReco
   return next;
 }
 
-function openLap(recording: RideRecording): RideRecording {
-  return { ...recording, laps: [...recording.laps, { stepIndex: recording.stepIndex, startSec: recording.timerSec, endSec: null }] };
+function openLap(recording: RideRecording, plan?: RidePlan): RideRecording {
+  const { stepIndex, timerSec, laps } = recording;
+  const current = isFreeRiding(recording) ? undefined : plan?.steps[stepIndex];
+  const step = current ? {
+    id: current.id,
+    kind: current.kind,
+    zone: current.zone,
+    plannedDurationSec: current.durationSec,
+    startWatts: current.startWatts,
+    endWatts: current.endWatts,
+  } : null;
+  return { ...recording, laps: [...laps, { stepIndex, startSec: timerSec, endSec: null, step }] };
 }
 
 function closeLap(recording: RideRecording): RideRecording {
@@ -362,7 +369,7 @@ export function advanceStep(recording: RideRecording, plan: RidePlan, nowMs?: nu
   // Past the last step: free ride drops the lap if it is still empty, so a quick skip leaves no zero-length lap.
   if (following.stepIndex >= plan.steps.length) return beginFreeRide(following, false);
   const next = { ...closeLap(recording), stepIndex: following.stepIndex, stepElapsedSec: 0 };
-  return recording.status === 'ready' ? next : openLap(next);
+  return recording.status === 'ready' ? next : openLap(next, plan);
 }
 
 /**
@@ -388,11 +395,11 @@ export function previousStep(recording: RideRecording, plan: RidePlan, nowMs?: n
       ? [...base.segments.slice(0, -1), { ...last, endSec: null }]
       : [...base.segments, { ...workout, startSec: base.timerSec, endSec: null }];
     const ergEnabled = workoutErg(current, workout, plan);
-    return openLap({ ...base, segments, planSignature: workout.planSignature, stepIndex: index, stepElapsedSec: 0, ergEnabled });
+    return openLap({ ...base, segments, planSignature: workout.planSignature, stepIndex: index, stepElapsedSec: 0, ergEnabled }, plan);
   }
   const index = lastIndex(current.stepIndex);
   if (index < 0) return current;
-  return openLap({ ...closeLap(current), stepIndex: index, stepElapsedSec: 0 });
+  return openLap({ ...closeLap(current), stepIndex: index, stepElapsedSec: 0 }, plan);
 }
 
 /**
@@ -414,7 +421,7 @@ function workoutErg(recording: RideRecording, workout: RideSegment, plan: RidePl
 export function startRecording(recording: RideRecording, plan: RidePlan, nowMs: number): RideRecording {
   if (recording.status !== 'ready') return recording;
   const started = skipZeroLengthSteps({ ...recording, status: 'running', startedAtMs: nowMs, lastTickAtMs: nowMs, elapsedTickAtMs: nowMs }, plan);
-  return openLap(started);
+  return openLap(started, plan);
 }
 
 /** The watts ERG holds this second: none with ERG off, the free-ride power in free ride, else the step's target. */
@@ -438,7 +445,7 @@ function settleAfterPlan(recording: RideRecording, plan: RidePlan): RideRecordin
   return {
     ...recording,
     segments: freeFrom > open.startSec ? [...earlier, { ...open, endSec: freeFrom }, free] : [...earlier, free],
-    laps: recording.laps.map((lap) => lap.stepIndex >= plan.steps.length ? { ...lap, stepIndex: 0 } : lap),
+    laps: recording.laps.map((lap) => lap.stepIndex >= plan.steps.length ? { ...lap, stepIndex: 0, step: null } : lap),
     planSignature: '',
     stepIndex: 0,
     stepElapsedSec: 0,
@@ -696,6 +703,7 @@ export type RideImportPayload = {
   localDay: string;
   points: RideImportPoint[];
   laps: Array<{ startSec: number; endSec: number; timerSec: number; origin: 'device' }>;
+  rideExecution?: RideExecution;
   /** Marks the activity as recorded in TempoBuilder, not imported. */
   recorder: 'ride';
 };
@@ -751,6 +759,23 @@ export function downsampleSamples(samples: RideSample[], maxPoints = MAX_ACTIVIT
   return points;
 }
 
+export function recordedRideExecution(recording: RideRecording): RideExecution | null {
+  const blocks = recording.laps.flatMap(({ startSec, endSec, step }): RiddenBlock[] => {
+    const end = endSec ?? recording.timerSec;
+    return end > startSec ? [{ startSec, endSec: end, step }] : [];
+  });
+  if (!blocks.some(({ step }) => step !== undefined)) return null;
+  let index = 0;
+  const segments = recording.segments.flatMap((segment): RiddenSegment[] => {
+    const endSec = segment.endSec ?? recording.timerSec;
+    if (endSec <= segment.startSec) return [];
+    const first = index;
+    while (index < blocks.length && blocks[index].startSec < endSec) index += 1;
+    return [{ ...segment, endSec, blocks: blocks.slice(first, index) }];
+  });
+  return { segments };
+}
+
 /**
  * The `/api/activity-imports` body for a finished ride: every segment in one activity, attached to the workout ridden
  * longest (`rideSaveTarget`). `standalone`, or a ride that was all free riding, files it as its own completed activity.
@@ -765,6 +790,7 @@ export function toImportPayload(recording: RideRecording, { standalone = false }
     .map((lap) => ({ ...lap, timerSec: lap.endSec - lap.startSec, origin: 'device' as const }));
   const startedAtMs = recording.startedAtMs ?? recording.finishedAtMs ?? 0;
   const distanceModel = distanceModelFor(recording);
+  const rideExecution = recordedRideExecution(recording);
   const spanSec = recording.finishedAtMs === null ? null : (recording.finishedAtMs - startedAtMs) / 1000;
   // A finish outside the importer's bounds (e.g. a checkpoint recovered days later) falls back to start + duration.
   const finishedAt = spanSec !== null && spanSec >= durationSec - ACTIVITY_IMPORT_FINISH_TOLERANCE_SEC && spanSec <= MAX_ACTIVITY_IMPORT_SPAN_SEC
@@ -785,6 +811,7 @@ export function toImportPayload(recording: RideRecording, { standalone = false }
     ...(standalone || !target ? {} : { plannedSessionId: target.sessionId }),
     points,
     laps,
+    ...(rideExecution ? { rideExecution } : {}),
     recorder: 'ride',
   };
 }
@@ -849,6 +876,7 @@ export function parseCheckpoint(serialized: string | null): { savedAtMs: number;
   let lapEnd = 0;
   for (const [index, lap] of r.laps.entries()) {
     if (!isRecord(lap) || !nonNegativeInt(lap.stepIndex) || lap.startSec !== lapEnd) return null;
+    if (lap.step !== undefined && lap.step !== null && !riddenStepSchema.safeParse(lap.step).success) return null;
     if (lap.endSec === null) {
       if (index !== r.laps.length - 1 || r.status === 'ready' || r.status === 'finished') return null;
       lapEnd = r.timerSec;
@@ -891,6 +919,7 @@ function validSegments(value: unknown, status: unknown, timerSec: number): boole
     if (!isRecord(segment) || segment.startSec !== end) return false;
     if (segment.kind === 'workout') {
       if (!positiveInt(segment.sessionId) || typeof segment.title !== 'string' || typeof segment.planSignature !== 'string') return false;
+      if (segment.prescribed !== undefined && !prescribedStepsSchema.safeParse(segment.prescribed).success) return false;
     } else if (segment.kind !== 'free') return false;
     const last = index === value.length - 1;
     if (segment.endSec === null) {

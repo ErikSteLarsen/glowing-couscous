@@ -137,6 +137,7 @@ export default async function AthleteActivityPage({ searchParams }: {
                         </WorkoutCardHeader>
                         <WorkoutCardMeta>
                           <span>{when}&nbsp;– {getSportLabel(activity.sport)}</span>
+                          {activity.rideWork ? <span>{activity.rideWork}</span> : null}
                         </WorkoutCardMeta>
                         <p className="mt-2"><SourceBadge source={activity.source} /></p>
                         <WorkoutCardProfile position="inline">

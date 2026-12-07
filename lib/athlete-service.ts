@@ -26,6 +26,7 @@ import { MAX_PLAN_WEEKS } from './template-period.ts';
 import { ACTIVITY_PAGE_SIZE, parseActivityFilters, type ActivityFilters } from './activity-navigation.ts';
 import { describeActivitySource, IMPORTED_METRICS_SOURCES, type ActivitySourceGroup } from './activity-source.ts';
 import { getSessionDisplayStatus, getSessionStatusAction, SKIPPED_SESSION_STATUS } from './athlete-session-status-service.ts';
+import { readRideExecution, summarizeRideStructure } from './ride/ride-execution.ts';
 
 type AthleteServiceDeps = {
   db?: typeof prisma;
@@ -173,6 +174,7 @@ export function createAthleteService({ db = prisma, now = () => new Date() }: At
       metricsSource?: string;
       zoneDistributionJson?: string | null;
       telemetryJson?: string | null;
+      rideExecutionJson?: string | null;
     } | null;
   }, options: { includeIntensityTimeline?: boolean; heartRateMaxBpm?: number | null; ftpWatts?: number | null; today?: Date } = {}) {
     const today = options.today ?? now();
@@ -193,6 +195,7 @@ export function createAthleteService({ db = prisma, now = () => new Date() }: At
       .find((candidate) => candidate !== null);
 
     const status = getSessionDisplayStatus(session);
+    const rideStructure = summarizeRideStructure(readRideExecution(session.activity?.rideExecutionJson, session.activity?.durationSec), session.id);
     const planned = plannedMetrics(
       session,
       { completed: status === 'completed', metricsSource: session.activity?.metricsSource },
@@ -245,6 +248,7 @@ export function createAthleteService({ db = prisma, now = () => new Date() }: At
       activityRpe: session.activity?.rpe ?? null,
       activityTss: session.activity?.tss ?? null,
       activityNotes: session.activity?.notes ?? null,
+      rideStructure,
       segments: session.activity?.segmentsJson
         ? parseActivitySegments(session.activity.segmentsJson)
         : metrics.segments,
@@ -306,6 +310,7 @@ export function createAthleteService({ db = prisma, now = () => new Date() }: At
                   segmentsJson: true,
                   metricsSource: true,
                   zoneDistributionJson: true,
+                  rideExecutionJson: true,
                 },
               },
             },
@@ -322,6 +327,7 @@ export function createAthleteService({ db = prisma, now = () => new Date() }: At
               tss: true,
               metricsSource: true,
               zoneDistributionJson: true,
+              rideExecutionJson: true,
               importTitle: true,
               rpe: true,
               notes: true,
@@ -351,7 +357,7 @@ export function createAthleteService({ db = prisma, now = () => new Date() }: At
             ? { gte: startOfDayInZone(format(currentWeekStart, 'yyyy-MM-dd'), timeZone), lte: endOfDayInZone(format(currentWeekEnd, 'yyyy-MM-dd'), timeZone) }
             : { gte: currentWeekStart, lte: currentWeekEnd },
         },
-        select: { id: true, sessionId: true, completedAt: true, durationSec: true, tss: true, metricsSource: true, zoneDistributionJson: true, session: { select: { title: true } } },
+        select: { id: true, sessionId: true, completedAt: true, durationSec: true, tss: true, metricsSource: true, zoneDistributionJson: true, rideExecutionJson: true, session: { select: { title: true } } },
         orderBy: [{ completedAt: 'desc' }, { id: 'desc' }],
       });
 
@@ -489,6 +495,7 @@ export function createAthleteService({ db = prisma, now = () => new Date() }: At
                   durationSec: true,
                   distanceMeters: true,
                   telemetryJson: resolvedView === 'week',
+                  rideExecutionJson: true,
                 },
               },
             },
@@ -668,6 +675,7 @@ export function createAthleteService({ db = prisma, now = () => new Date() }: At
             externalSource: true,
             notes: true,
             segmentsJson: true,
+            rideExecutionJson: true,
             session: { select: { title: true, sport: true, plannedBaselineJson: true, blocks: { orderBy: { sortOrder: 'asc' } } } },
           },
         });
@@ -681,30 +689,34 @@ export function createAthleteService({ db = prisma, now = () => new Date() }: At
           totalPages,
           totals: { durationSec: Number(summary.durationSec), tss: Number(summary.tss), unknownLoad: Number(summary.unknownLoad) },
           sourceCounts,
-          activities: activities.map((activity) => ({
-            id: activity.id,
-            sessionId: activity.sessionId,
-            title: activity.importTitle || activity.session.title,
-            plannedTitle: activity.importedSessionStatus === null ? null : activity.session.title,
-            sport: activity.session.sport,
-            plannedDurationSec: plannedMetrics(
-              activity.session,
-              { completed: true, metricsSource: activity.metricsSource },
-            ).durationSec,
-            completedAt: activity.completedAt,
-            startedAt: activity.startedAt,
-            sourceTimezoneOffsetMinutes: activity.sourceTimezoneOffsetMinutes,
-            durationSec: activity.durationSec,
-            distanceMeters: activity.distanceMeters,
-            tss: recordedTss(activity),
-            loadAvailable: recordedTss(activity) !== null,
-            compliancePct: activity.compliancePct,
-            metricsSource: activity.metricsSource,
-            canCompare: canCompareActivity({ metricsSource: activity.metricsSource, plannedBaselineJson: activity.session.plannedBaselineJson, plannedBlockCount: activity.session.blocks.length }),
-            source: describeActivitySource(activity),
-            notes: activity.notes,
-            segments: parseActivitySegments(activity.segmentsJson),
-          })),
+          activities: activities.map((activity) => {
+            const rideStructure = summarizeRideStructure(readRideExecution(activity.rideExecutionJson, activity.durationSec), activity.sessionId);
+            return {
+              id: activity.id,
+              sessionId: activity.sessionId,
+              title: activity.importTitle || activity.session.title,
+              plannedTitle: activity.importedSessionStatus === null ? null : activity.session.title,
+              sport: activity.session.sport,
+              plannedDurationSec: plannedMetrics(
+                activity.session,
+                { completed: true, metricsSource: activity.metricsSource },
+              ).durationSec,
+              completedAt: activity.completedAt,
+              startedAt: activity.startedAt,
+              sourceTimezoneOffsetMinutes: activity.sourceTimezoneOffsetMinutes,
+              durationSec: activity.durationSec,
+              distanceMeters: activity.distanceMeters,
+              tss: recordedTss(activity),
+              loadAvailable: recordedTss(activity) !== null,
+              compliancePct: activity.compliancePct,
+              metricsSource: activity.metricsSource,
+              canCompare: canCompareActivity({ metricsSource: activity.metricsSource, plannedBaselineJson: activity.session.plannedBaselineJson, plannedBlockCount: activity.session.blocks.length }),
+              source: describeActivitySource(activity),
+              notes: activity.notes,
+              rideWork: rideStructure?.work ?? null,
+              segments: rideStructure?.segments ?? parseActivitySegments(activity.segmentsJson),
+            };
+          }),
         };
       });
     },
@@ -734,6 +746,8 @@ export function createAthleteService({ db = prisma, now = () => new Date() }: At
               metricsSource: true,
               zoneDistributionJson: true,
               importedSessionStatus: true,
+              compliancePct: true,
+              rideExecutionJson: true,
             },
           },
         },
@@ -743,7 +757,7 @@ export function createAthleteService({ db = prisma, now = () => new Date() }: At
       const profile = parsePerformanceProfileJson(session.athlete.performanceProfileJson);
       const ftpWatts = profile.cycling.ftpWatts;
       const blocks = describeWorkoutBlocks(session.blocks, session.sport, profile);
-      const { plannedDurationSec, plannedTss } = mapSessionSummary({ ...session, date: session.date }, { ftpWatts });
+      const { plannedDurationSec, plannedTss, rideStructure } = mapSessionSummary({ ...session, date: session.date }, { ftpWatts });
       const activityOnly = session.activity !== null && isActivityOnlySession(session, session.activity.importedSessionStatus);
       return {
         summary: session.summary,
@@ -755,6 +769,8 @@ export function createAthleteService({ db = prisma, now = () => new Date() }: At
           tss: recordedTss(session.activity),
           distanceMeters: session.activity.distanceMeters,
           rpe: session.activity.rpe,
+          rideStructure,
+          compliancePct: session.activity.compliancePct,
         } : null,
       };
     },
