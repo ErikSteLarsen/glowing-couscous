@@ -10,6 +10,8 @@ import { LiveSessionClient } from '../../app/(app)/athlete/live/[sessionId]/Live
 import type { ExecutionStep } from '../../lib/athlete-execution';
 import type { RideWorkout } from '../../lib/ride/ride-workout-service';
 import { resolveBackTarget } from '../../lib/app-navigation';
+import { ActivityFilterBar } from '../../app/(app)/athlete/activity/ActivityFilterBar';
+import { parseActivityFilters } from '../../lib/activity-navigation';
 
 const rideWorkout: RideWorkout = {
   sessionId: 1, title: 'Indoor ride', plannedTss: 0, notPlanned: false, plannedDay: null,
@@ -62,11 +64,17 @@ function Fixture() {
 }
 const root = document.getElementById('root');
 const params = new URLSearchParams(location.search);
+// The filters never change after load: a connection too slow to answer before the search debounce.
+const activityFilters = parseActivityFilters(Object.fromEntries(params));
 const liveSteps: ExecutionStep[] = [
   { id: 'warmup', label: 'Warm-up', durationSec: 60, targetLabel: '50% FTP', prescribedTarget: '50% FTP', note: 'Spin smoothly.' },
   { id: 'untimed', label: 'Cool-down', durationSec: 0, targetLabel: null, prescribedTarget: null, note: '' },
 ];
-if (root) createRoot(root).render((params.has('ride') || params.has('free')) ? (
+if (root) createRoot(root).render(location.pathname === '/athlete/activity' ? <>
+  <ActivityFilterBar filters={activityFilters} />
+  {/* Like next/link, the click is handled in the page. */}
+  <a href="/athlete/activity?source=imported" onClick={(event) => event.preventDefault()}>Clear search and sport</a>
+</> : (params.has('ride') || params.has('free')) ? (
   <RideClient
     userId={1}
     workout={params.has('free') ? null : rideWorkout}

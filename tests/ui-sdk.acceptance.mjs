@@ -7,24 +7,83 @@ import { build } from 'esbuild';
 import { chromium, expect } from '@playwright/test';
 import { installRideBluetooth } from './fixtures/ride-bluetooth.mjs';
 
+const origin = 'http://localhost';
+
+async function bundleFixture(directory) {
+  await build({ entryPoints: ['tests/fixtures/ui-sdk.tsx'], bundle: true, outfile: join(directory, 'fixture.js'), jsx: 'automatic', define: { 'process.env.NODE_ENV': '"production"', 'process.env': '{}' }, plugins: [{ name: 'router', setup(builder) {
+    builder.onResolve({ filter: /^next\/navigation$/ }, () => ({ path: 'router', namespace: 'fixture' }));
+    builder.onLoad({ filter: /.*/, namespace: 'fixture' }, () => ({ contents: 'export const useRouter = () => ({ refresh() {}, replace(href) { (window.replaced ??= []).push(href); } });' }));
+  } }] });
+  return readFile(join(directory, 'fixture.js'));
+}
+
+async function serveFixture(context, fixture) {
+  await context.route(`${origin}/**`, async (route) => {
+    const { pathname } = new URL(route.request().url());
+    if (pathname === '/fixture.js') await route.fulfill({ body: fixture, contentType: 'text/javascript' });
+    else await route.fulfill({ body: '<div id="root"></div><script src="/fixture.js"></script>', contentType: 'text/html' });
+  });
+}
+
+test('an Activity search still waiting on its debounce yields to Clear and Back', async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), 'tempobuilder-ui-'));
+  let browser;
+  try {
+    const fixture = await bundleFixture(directory);
+    browser = await chromium.launch({ headless: true });
+    const context = await browser.newContext();
+    context.setDefaultTimeout(7500);
+    await serveFixture(context, fixture);
+    const open = async () => {
+      const page = await context.newPage();
+      await page.clock.install();
+      await page.goto(`${origin}/athlete/activity?q=zz&sport=RUNNING&source=imported`);
+      await page.clock.pauseAt(new Date(Date.now() + 2000));
+      return { page, search: page.getByRole('searchbox', { name: 'Search activities' }) };
+    };
+    const replaced = (page) => page.evaluate(() => window.replaced ?? []);
+
+    await t.test('Clear empties the field and nothing searches for the old text', async () => {
+      const { page, search } = await open();
+      await search.fill('zzz');
+      await page.getByRole('link', { name: 'Clear search and sport' }).click();
+      await page.clock.runFor(1000);
+      assert.deepEqual(await replaced(page), []);
+      assert.equal(await search.inputValue(), '');
+      await search.fill('hills');
+      await page.clock.runFor(300);
+      assert.deepEqual(await replaced(page), ['/athlete/activity?q=hills&source=imported']);
+    });
+
+    await t.test('Back restores its entry without the waiting search', async () => {
+      const { page, search } = await open();
+      // Page 2 sits behind the page on screen, so Back leaves the address its filters came from.
+      await page.evaluate(() => {
+        const shown = location.href;
+        history.replaceState(null, '', `${shown}&page=2`);
+        history.pushState(null, '', shown);
+      });
+      await search.fill('zzz');
+      await page.goBack();
+      await page.clock.runFor(1000);
+      assert.deepEqual(await replaced(page), []);
+      assert.equal(await search.inputValue(), 'zz');
+    });
+  } finally {
+    await browser?.close();
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
 // Isolated real components: router navigation is outside this interaction test.
 for (const width of [390, 1440]) test(`TempoBuilder controls preserve keyboard, focus, and workout actions at ${width}px`, async () => {
   const directory = await mkdtemp(join(tmpdir(), 'tempobuilder-ui-'));
   let browser;
   try {
-    await build({ entryPoints: ['tests/fixtures/ui-sdk.tsx'], bundle: true, outfile: join(directory, 'fixture.js'), jsx: 'automatic', define: { 'process.env.NODE_ENV': '"production"', 'process.env': '{}' }, plugins: [{ name: 'router', setup(builder) {
-      builder.onResolve({ filter: /^next\/navigation$/ }, () => ({ path: 'router', namespace: 'fixture' }));
-      builder.onLoad({ filter: /.*/, namespace: 'fixture' }, () => ({ contents: 'export const useRouter = () => ({ refresh() {} });' }));
-    } }] });
-    const fixture = await readFile(join(directory, 'fixture.js'));
+    const fixture = await bundleFixture(directory);
     browser = await chromium.launch({ headless: true });
     const context = await browser.newContext({ viewport: { width, height: 900 } });
-    const origin = 'http://localhost';
-    await context.route(`${origin}/**`, async (route) => {
-      const { pathname } = new URL(route.request().url());
-      if (pathname === '/fixture.js') await route.fulfill({ body: fixture, contentType: 'text/javascript' });
-      else await route.fulfill({ body: '<div id="root"></div><script src="/fixture.js"></script>', contentType: 'text/html' });
-    });
+    await serveFixture(context, fixture);
     let page = await context.newPage();
     context.setDefaultTimeout(7500);
     const errors = [];
