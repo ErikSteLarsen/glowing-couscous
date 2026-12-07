@@ -2,9 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { createRidePlan } from '../lib/ride/ride-plan.ts';
+import { parseCheckpoint, serializeCheckpoint } from '../lib/ride/checkpoint-codec.ts';
 import {
   advanceStep, createFreeRideRecording, createRecording, currentSegment, defaultFreeWatts, endWorkoutSegment, finishRecording, finishRideCheckpoint,
-  freeRidePlan, parseCheckpoint, pauseRecording, previousStep, rideSaveTarget, resumeRecording, segmentOfLap, serializeCheckpoint, setErg,
+  freeRidePlan, pauseRecording, previousStep, rideSaveTarget, resumeRecording, segmentOfLap, setErg,
   setFreeWatts, startRecording, startWorkoutSegment, summarizeSegments, tick, toImportPayload, type RideRecording,
 } from '../lib/ride/recorder.ts';
 import { powerBuckets, rideTimelinePlan, rideTimelineBuckets } from '../lib/ride/ride-chart.ts';

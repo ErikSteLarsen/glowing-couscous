@@ -5,9 +5,10 @@ import { readFile } from 'node:fs/promises';
 import { cadenceFromCrank, parseCscMeasurement, parseCyclingPowerMeasurement, parseHeartRateMeasurement, parseIndoorBikeData, speedFromWheel } from '../lib/ride/ble-parsers.ts';
 import { encodeRequestControl, encodeSetIndoorBikeSimulation, encodeSetTargetPower, encodeStartOrResume, parseControlPointResponse } from '../lib/ride/ftms-control.ts';
 import { applyBias, createRidePlan, ergTargetChanged, planHasPowerTargets, targetWattsAt } from '../lib/ride/ride-plan.ts';
+import { parseCheckpoint, serializeCheckpoint } from '../lib/ride/checkpoint-codec.ts';
 import {
-  addReading, advanceStep, createRecording, downsampleSamples, finishRecording, parseCheckpoint, pauseRecording, previousStep, recordReading,
-  restoreRecording, resumeRecording, serializeCheckpoint, startRecording, summarizeRecording, tick, toImportPayload, type RideSample,
+  addReading, advanceStep, createRecording, downsampleSamples, finishRecording, pauseRecording, previousStep, recordReading,
+  restoreRecording, resumeRecording, startRecording, summarizeRecording, tick, toImportPayload, type RideSample,
 } from '../lib/ride/recorder.ts';
 import { createSessionEditorBlock } from '../lib/session-editor.ts';
 import { createEmptyPerformanceProfile } from '../lib/performance-profile.ts';

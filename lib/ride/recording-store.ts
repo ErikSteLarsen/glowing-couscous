@@ -1,7 +1,8 @@
 'use client';
 
 import { deleteBrowserCheckpoint, readBrowserCheckpoints, receiptSuffix, writeBrowserCheckpoint } from './checkpoint-db.ts';
-import { finishRideCheckpoint, hasRecordedData, parseCheckpoint, rideSaveTarget, serializeCheckpoint, toImportPayload, type RideRecording } from './recorder.ts';
+import { parseCheckpoint, serializeCheckpoint } from './checkpoint-codec.ts';
+import { finishRideCheckpoint, hasRecordedData, rideSaveTarget, toImportPayload, type RideRecording } from './recorder.ts';
 import { FREE_RIDE_PATH, rideSessionPath } from './launch.ts';
 
 /** Keys written before per-user scoping carry no owner; the server must confirm ownership before use. */
