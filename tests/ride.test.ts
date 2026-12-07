@@ -443,6 +443,26 @@ for (const { label, role, service, measurement, field, packet } of [
   });
 }
 
+test('a reconnect still subscribes when clearing the old notification session fails', async (t) => {
+  const { RideDeviceManager } = await import('../lib/ride/bluetooth.ts');
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+  const reconnected = new MockCharacteristic();
+  const characteristics = new Map([[0x2a37, new MockCharacteristic()]]);
+  const device = mockBluetooth(t, characteristics, 0x180d);
+  t.mock.method(reconnected, 'stopNotifications', async () => { throw new DOMException('GATT operation failed for unknown reason.', 'NetworkError'); });
+  const started = t.mock.method(reconnected, 'startNotifications', async () => reconnected);
+  const manager = new RideDeviceManager();
+  t.after(() => manager.dispose());
+  await manager.connect('heartRate');
+
+  device.gatt.disconnect();
+  characteristics.set(0x2a37, reconnected);
+  t.mock.timers.tick(1000);
+  await flushBluetooth();
+  assert.equal(manager.getSnapshot().heartRate.status, 'connected');
+  assert.equal(started.mock.callCount(), 1);
+});
+
 test('reselecting the same sensor while it reconnects keeps the replacement subscription', async (t) => {
   const { RideDeviceManager } = await import('../lib/ride/bluetooth.ts');
   t.mock.timers.enable({ apis: ['setTimeout'] });

@@ -154,6 +154,14 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
 
 ### Calendar and planning (`PLAN-001`, `CALENDAR-001`)
 
+- Workout profiles (2026-12-06): identical sets of intervals with the same
+  recovery between them nest (`nestSessionStructure` in
+  `lib/session-structure.ts`). Each set gets a "10 × 1m" bracket, and one
+  phase names the block, e.g. "3 × 10 × 1m". Recoveries never name a set, and
+  short bracket labels name the effort. The builder keeps flat set rows. The
+  saved workout's Blocks list counts reps stored on blocks inside a set.
+  `pnpm test` passed 638 tests with the DB-only tests skipped; lint, typecheck
+  and `next build --webpack` passed. No browser check was run.
 - Calendar workout cards and month entries open a preview on the same page.
   The preview uses the workout profile and expandable block prescriptions.
   Open workout preserves the Calendar view and selected day on return.

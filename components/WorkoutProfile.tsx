@@ -152,7 +152,7 @@ export function WorkoutProfile({
       {sets.length ? (
         <div aria-hidden="true" className="relative ml-11 h-6">
           {sets.map((set, index) => (
-            <div key={set.startSec} className="absolute bottom-0 flex flex-col items-stretch px-px" style={{ left: left(set.startSec), width: left(set.durationSec) }} title={set.labels[0]}>
+            <div key={set.startSec} className="absolute bottom-0 flex flex-col items-stretch px-px" style={{ left: left(set.startSec), width: left(set.durationSec) }} title={set.detail ?? set.labels[0]}>
               <span className="truncate px-0.5 text-center text-[11px] font-medium leading-4 text-[var(--text-secondary)]">{setFits[index] >= 0 ? set.labels[setFits[index]] : ' '}</span>
               <span className="h-1.5 rounded-t-[2px] border-x border-t border-[var(--text-muted)]" />
             </div>
