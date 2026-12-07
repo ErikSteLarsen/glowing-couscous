@@ -11,7 +11,8 @@ export function createPrismaClient(
 ) {
   const connectionString = url || UNCONFIGURED_URL;
   // pg ignores Prisma's `?schema=`: the adapter qualifies model queries and
-  // search_path covers raw SQL.
+  // search_path covers raw SQL. `public` is already on that path, and Neon's
+  // pooler rejects the startup option, so only other schemas send it.
   const schema = URL.canParse(connectionString)
     ? new URL(connectionString).searchParams.get('schema') ?? undefined
     : undefined;
@@ -22,7 +23,7 @@ export function createPrismaClient(
     idleTimeoutMillis: 300_000,
     // Idle connections must not hold a script or test process open, as before.
     allowExitOnIdle: true,
-    ...(schema && { options: `-c search_path="${schema}"` }),
+    ...(schema && schema !== 'public' ? { options: `-c search_path="${schema}"` } : {}),
   }, { schema });
   return new PrismaClient({ ...options, adapter });
 }
