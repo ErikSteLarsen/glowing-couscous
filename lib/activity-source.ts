@@ -58,3 +58,30 @@ export function describeActivitySource(activity: { metricsSource: string; record
   if (activity.metricsSource === 'manual-unplanned' || activity.metricsSource === 'manual-paired') return { group: 'manual', kind: 'logged', label: 'Logged by hand' };
   return { group: 'manual', kind: 'done', label: 'Marked done' };
 }
+
+/** Older summary importers (TCX, FIT, GPX) that keep only totals, never samples or blocks. */
+export function isLegacyImportSource(metricsSource: string | null | undefined): boolean {
+  return TOTALS_ONLY_METRICS_SOURCES.some((source) => source === metricsSource);
+}
+
+/** Compare: activities with only totals (logged by hand or a legacy import) have no plan-and-result comparison. */
+export function hasOnlyActivityTotals(metricsSource: string | null | undefined): boolean {
+  return metricsSource === 'manual-unplanned' || metricsSource === 'manual-paired' || isLegacyImportSource(metricsSource);
+}
+
+/**
+ * Planned baseline: without a stored baseline, a completion falls back to the session's blocks
+ * only when they still hold the plan. Totals-only activities and actual blocks recorded over the
+ * plan (`manual-actual`) do not.
+ */
+export function plannedBlocksSurviveCompletion(metricsSource: string | null | undefined): boolean {
+  return metricsSource !== 'manual-actual' && !hasOnlyActivityTotals(metricsSource);
+}
+
+/**
+ * Calendar compliance: a legacy import or a hand log paired with a planned workout is compared by
+ * time logged only. An unplanned hand log is classified from its numbers like any other activity.
+ */
+export function isDurationOnlyCompliance(metricsSource: string | null | undefined): boolean {
+  return metricsSource === 'manual-paired' || isLegacyImportSource(metricsSource);
+}

@@ -1,3 +1,4 @@
+import { isLegacyImportSource, plannedBlocksSurviveCompletion } from './activity-source.ts';
 import { isStartedWorkout } from './started-workout.ts';
 import { prisma } from './prisma.ts';
 import { derivePlannerSessionMetrics, type PlannerSessionMetricBlock } from './planner-source-metrics.ts';
@@ -85,18 +86,10 @@ export function plannedMetrics(
   if (!completion.completed) return derivePlannerSessionMetrics(session.blocks, session.sport, { ftpWatts });
   const baseline = deserializeSessionSnapshot('planned', session.plannedBaselineJson);
   if (baseline) return deriveSessionEditorMetrics(baseline, ftpWatts);
-  return completion.metricsSource === ACTUAL_BLOCKS_SOURCE
-    || completion.metricsSource === 'manual-unplanned'
-    || completion.metricsSource === 'tcx-import'
-    || completion.metricsSource === 'fit-import'
-    || completion.metricsSource === 'gpx-import'
-    || completion.metricsSource === 'manual-paired'
-    ? NO_PLAN
-    : derivePlannerSessionMetrics(session.blocks, session.sport, { ftpWatts });
+  return plannedBlocksSurviveCompletion(completion.metricsSource)
+    ? derivePlannerSessionMetrics(session.blocks, session.sport, { ftpWatts })
+    : NO_PLAN;
 }
-
-/** Activity source written when the athlete records actual blocks over the plan. */
-const ACTUAL_BLOCKS_SOURCE = 'manual-actual';
 
 export function createTrainingLoadService({ db = prisma }: TrainingLoadDeps = {}) {
   return {
@@ -154,7 +147,7 @@ export function createTrainingLoadService({ db = prisma }: TrainingLoadDeps = {}
             sessionId: record.id,
             day,
             actualDay: record.activity
-              ? ['tcx-import', 'fit-import', 'gpx-import'].includes(record.activity.metricsSource) && record.activity.sourceTimezoneOffsetMinutes !== null
+              ? isLegacyImportSource(record.activity.metricsSource) && record.activity.sourceTimezoneOffsetMinutes !== null
                 ? toDayKeyAtOffset(record.activity.completedAt, record.activity.sourceTimezoneOffsetMinutes)
                 : MANUAL_DAY_SOURCES.has(record.activity.metricsSource)
                   // Logged activities store the chosen calendar day at UTC noon.

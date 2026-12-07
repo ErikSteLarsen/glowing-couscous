@@ -252,11 +252,11 @@ test('summary-only activity outcomes do not offer structured comparison or editi
   const activityPage = await read('app/(app)/athlete/activity/page.tsx');
   const athleteSession = await read('app/(app)/athlete/session/[sessionId]/page.tsx');
 
-  assert.match(activityPage, /const IMPORT_SOURCES = \['tcx-import', 'fit-import', 'gpx-import'\];/);
-  assert.match(activityPage, /const comparable = !\['manual-unplanned', 'manual-paired', \.\.\.IMPORT_SOURCES\]\.includes\(activity\.metricsSource\);/);
+  // Which sources are summary-only is pinned in tests/activity-source-rules.test.ts.
+  assert.match(activityPage, /const comparable = !hasOnlyActivityTotals\(activity\.metricsSource\);/);
   // Summary-only sources never compare: canCompareActivity (tests/session-comparison.test.ts) decides per activity.
   assert.match(activityPage, /actions=\{activity\.canCompare \? <SessionComparisonDialog/);
-  assert.match(athleteSession, /const isImportOrLogged = IMPORTED_OR_LOGGED_SOURCES\.includes\(detail\.session\.metricsSource \?\? ''\);/);
+  assert.match(athleteSession, /const isImportOrLogged = hasOnlyActivityTotals\(detail\.session\.metricsSource\);/);
   assert.match(athleteSession, /shareable=\{!isImportOrLogged\}/);
   assert.match(athleteSession, /<Surface id="session-outcome" className="scroll-mt-20 space-y-3 md:scroll-mt-6">/);
   assert.match(athleteSession, /isImportOrLogged \? null : <SessionDetailClient/);

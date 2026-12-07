@@ -290,8 +290,7 @@ test('the actual outcome route keeps its guard while session detail stays read-o
   // are read-only here and are corrected through their own forms.
   assert.match(detailClient, /isDone \? '\/actual' : ''/);
   assert.doesNotMatch(detailClient, /ManualActivityCorrectionForm/);
-  assert.match(detailPage, /IMPORTED_OR_LOGGED_SOURCES = \['manual-unplanned', 'manual-paired', 'tcx-import', 'fit-import', 'gpx-import'\]/);
-  assert.match(detailPage, /IMPORTED_OR_LOGGED_SOURCES\.includes\(detail\.session\.metricsSource/);
+  assert.match(detailPage, /hasOnlyActivityTotals\(detail\.session\.metricsSource\)/);
 });
 
 

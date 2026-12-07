@@ -12,6 +12,8 @@
  * the athlete share one; there is no per-athlete time zone yet.
  */
 
+import { isDurationOnlyCompliance } from './activity-source.ts';
+
 export const FITNESS_DAYS = 42;
 const FATIGUE_DAYS = 7;
 
@@ -211,7 +213,7 @@ export function classifyCompliance({
     return 'planned';
   }
 
-  if (metricsSource === 'tcx-import' || metricsSource === 'fit-import' || metricsSource === 'gpx-import' || metricsSource === 'manual-paired') {
+  if (isDurationOnlyCompliance(metricsSource)) {
     return plannedDurationSec > 0 ? 'duration-only' : 'unplanned';
   }
 

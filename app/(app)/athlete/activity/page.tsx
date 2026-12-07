@@ -20,13 +20,11 @@ import { formatDistance } from '@/lib/format-distance';
 import { formatActivityDateTime } from '@/lib/tcx-time';
 import { getSportLabel } from '@/lib/sport';
 import { ACTIVITY_PAGE_SIZE, getActivityHref, parseActivityFilters } from '@/lib/activity-navigation';
-import { ACTIVITY_SOURCE_GROUPS, type ActivitySource, type ActivitySourceGroup } from '@/lib/activity-source';
+import { ACTIVITY_SOURCE_GROUPS, hasOnlyActivityTotals, isLegacyImportSource, type ActivitySource, type ActivitySourceGroup } from '@/lib/activity-source';
 import { ActivityFilterBar } from './ActivityFilterBar';
 import { AddActivity } from './AddActivity';
 
 export const metadata: Metadata = { title: 'My activities' };
-
-const IMPORT_SOURCES = ['tcx-import', 'fit-import', 'gpx-import'];
 
 /** What each source tab holds, said once under the tabs. */
 const SOURCE_NOTES: Record<ActivitySourceGroup | 'all', string> = {
@@ -120,8 +118,8 @@ export default async function AthleteActivityPage({ searchParams }: {
               </h2>
               <WorkoutCardGrid label={`Activities in ${month.label}`}>
                 {month.activities.map((activity) => {
-                  const imported = IMPORT_SOURCES.includes(activity.metricsSource);
-                  const comparable = !['manual-unplanned', 'manual-paired', ...IMPORT_SOURCES].includes(activity.metricsSource);
+                  const imported = isLegacyImportSource(activity.metricsSource);
+                  const comparable = !hasOnlyActivityTotals(activity.metricsSource);
                   const outcome = imported || activity.metricsSource === 'manual-paired'
                     ? activity.plannedDurationSec > 0 ? `${formatDuration(activity.plannedDurationSec)} planned` : 'No plan'
                     : activity.metricsSource === 'manual-unplanned' ? 'No plan'
