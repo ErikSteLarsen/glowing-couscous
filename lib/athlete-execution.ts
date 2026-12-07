@@ -2,7 +2,7 @@ import type { SessionEditorBlock } from './session-editor.ts';
 import type { PerformanceProfile } from './performance-profile.ts';
 import { getTempoZoneMeta, type TempoZone } from './tempo-blocks.ts';
 import { calculateOlympiatoppenHeartRateZones, OLYMPIATOPPEN_HEART_RATE_PERCENT_BANDS } from './profile-training-zones.ts';
-import { expandRepeatedBlocks } from './workout-blocks.ts';
+import { expandExecutableBlocks, workoutStepsSignature } from './workout-blocks.ts';
 import { formatResolvedWorkoutTarget, formatWorkoutTarget, resolveWorkoutTarget } from './workout-target-resolution.ts';
 
 export type ExecutionStep = {
@@ -37,7 +37,7 @@ export function hasExecutionSteps(blocks: ReadonlyArray<{ skipped?: boolean }>):
  */
 export function createExecutionSteps(blocks: SessionEditorBlock[], sport: string, profile?: PerformanceProfile | null): ExecutionStep[] {
   const heartRateZones = calculateOlympiatoppenHeartRateZones(profile?.heartRateMaxBpm);
-  return expandRepeatedBlocks(blocks.filter((block) => !block.skipped).map((block) => ({ ...block, repetitionCount: block.reps ?? 1 }))).map((block) => {
+  return expandExecutableBlocks(blocks).map((block) => {
     const meta = getTempoZoneMeta(block.zone);
     const genericTarget = block.target ? formatWorkoutTarget(block.target) : null;
     const resolvedTarget = block.target?.mode === 'relative' ? formatResolvedWorkoutTarget(block.target, profile, sport) : null;
@@ -52,7 +52,7 @@ export function createExecutionSteps(blocks: SessionEditorBlock[], sport: string
       ? (Object.entries(OLYMPIATOPPEN_HEART_RATE_PERCENT_BANDS).find(([, band]) => band.low === block.target?.low && band.high === block.target?.high)?.[0] ?? null)
       : null;
     return {
-      id: `${block.clientId}:${block.occurrence}`,
+      id: block.stepId,
       label: `${block.kind === 'warmup' ? 'Warm-up' : block.kind === 'cooldown' ? 'Cool-down' : `${meta.label} ${meta.name}`}${block.repetitionCount > 1 ? `\u00A0– Rep ${block.occurrence + 1} of ${block.repetitionCount}` : ''}`,
       durationSec: block.durationSec,
       targetLabel: resolvedTarget ? `${oltLevel ? `I-${oltLevel}` : genericTarget}\u00A0– ${resolvedTarget}` : genericTarget ?? zoneTarget,
@@ -96,13 +96,9 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-function executionStepsSignature(steps: ExecutionStep[]): string {
-  return JSON.stringify(steps.map(({ id, durationSec }) => [id, durationSec]));
-}
-
 /** Serialize only resumable guidance state; it never represents saved completion. */
 export function serializeExecutionProgress(steps: ExecutionStep[], state: ExecutionState, timer: ExecutionTimer = idleExecutionTimer): string {
-  const progress: SavedExecutionProgress = { version: 2, steps: executionStepsSignature(steps), state, timer };
+  const progress: SavedExecutionProgress = { version: 2, steps: workoutStepsSignature(steps), state, timer };
   return JSON.stringify(progress);
 }
 
@@ -117,7 +113,7 @@ export function parseExecutionProgress(serialized: string | null, steps: Executi
     return null;
   }
 
-  if (!isRecord(value) || (value.version !== 1 && value.version !== 2) || value.steps !== executionStepsSignature(steps) || !isRecord(value.state)) {
+  if (!isRecord(value) || (value.version !== 1 && value.version !== 2) || value.steps !== workoutStepsSignature(steps) || !isRecord(value.state)) {
     return null;
   }
 
@@ -151,7 +147,7 @@ export function parseExecutionTimer(serialized: string | null, steps: ExecutionS
   } catch {
     return idleExecutionTimer;
   }
-  if (!isRecord(value) || value.version !== 2 || value.steps !== executionStepsSignature(steps) || !isRecord(value.timer)) return idleExecutionTimer;
+  if (!isRecord(value) || value.version !== 2 || value.steps !== workoutStepsSignature(steps) || !isRecord(value.timer)) return idleExecutionTimer;
 
   const timer = value.timer;
   const durationSec = steps[state.currentIndex].durationSec;

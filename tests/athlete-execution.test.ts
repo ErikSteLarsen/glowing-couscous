@@ -22,6 +22,7 @@ import {
 } from '../lib/athlete-execution.ts';
 import { createSessionEditorBlock, createEmptySessionEditorDraft, deriveSessionEditorMetrics } from '../lib/session-editor.ts';
 import { createEmptyPerformanceProfile } from '../lib/performance-profile.ts';
+import { createRidePlan, planSignature } from '../lib/ride/ride-plan.ts';
 
 test('execution starts at the first block with no completed blocks', () => {
   assert.deepEqual(createExecutionState(3), { currentIndex: 0, completed: [false, false, false], skipped: [false, false, false] });
@@ -118,6 +119,35 @@ test('live steps follow repeated, non-skipped workout content with unique ordere
   assert.equal(steps.reduce((sum, step) => sum + step.durationSec, 0), deriveSessionEditorMetrics({ ...createEmptySessionEditorDraft(), blocks }).durationSec);
   assert.equal(blocks[1].reps, 4, 'the prescription is unchanged');
   assert.deepEqual(createExecutionSteps(blocks.map((block) => ({ ...block, skipped: true })), 'BIKING'), []);
+});
+
+test('Live and Ride serialize the same ordered IDs and durations for executable blocks', () => {
+  const blocks = [
+    createSessionEditorBlock({ clientId: 'warmup', kind: 'warmup', durationSec: 60 }),
+    createSessionEditorBlock({ clientId: 'interval', durationSec: 30, reps: 2 }),
+    createSessionEditorBlock({ clientId: 'omitted', kind: 'recovery', durationSec: 15, reps: 3, skipped: true }),
+    { ...createSessionEditorBlock({ clientId: 'open' }), durationSec: 0 },
+  ];
+  const live = createExecutionSteps(blocks, 'BIKING');
+  const ride = createRidePlan(blocks);
+  const ids = ['warmup:0', 'interval:0', 'interval:1', 'open:0'];
+  const signature = '[["warmup:0",60],["interval:0",30],["interval:1",30],["open:0",0]]';
+
+  assert.deepEqual(live.map((step) => step.id), ids);
+  assert.deepEqual(ride.steps.map((step) => step.id), ids);
+  assert.equal(JSON.parse(serializeExecutionProgress(live, createExecutionState(live.length))).steps, signature);
+  assert.equal(planSignature(ride), signature);
+});
+
+test('Live signs prescribed durations and Ride signs rounded, nonnegative durations', () => {
+  const blocks = [
+    { ...createSessionEditorBlock({ clientId: 'fractional' }), durationSec: 10.5 },
+    { ...createSessionEditorBlock({ clientId: 'negative' }), durationSec: -1 },
+  ];
+  const live = createExecutionSteps(blocks, 'BIKING');
+
+  assert.equal(JSON.parse(serializeExecutionProgress(live, createExecutionState(live.length))).steps, '[["fractional:0",10.5],["negative:0",-1]]');
+  assert.equal(planSignature(createRidePlan(blocks)), '[["fractional:0",11],["negative:0",0]]');
 });
 
 test('live targets preserve relative decimal prescriptions and optionally resolve a personal reference', () => {
