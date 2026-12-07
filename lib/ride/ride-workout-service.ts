@@ -1,6 +1,5 @@
 import { endOfDay } from 'date-fns';
 
-import { accountService } from '../account-service.ts';
 import { createExecutionSteps, type ExecutionStep } from '../athlete-execution.ts';
 import { athleteService } from '../athlete-service.ts';
 import { prisma } from '../prisma.ts';
@@ -37,20 +36,19 @@ function durationOf(session: Parameters<typeof createSessionEditorDraftFromPersi
 type Deps = {
   db?: typeof prisma;
   athlete?: Pick<typeof athleteService, 'loadSessionDetail'>;
-  account?: Pick<typeof accountService, 'getAccount'>;
   library?: Pick<typeof workoutLibraryService, 'listForOwner'>;
 };
 
-function createRideWorkoutService({ db = prisma, athlete = athleteService, account = accountService, library = workoutLibraryService }: Deps = {}) {
+export function createRideWorkoutService({ db = prisma, athlete = athleteService, library = workoutLibraryService }: Deps = {}) {
   return {
     /** A bike workout the rider owns and can still ride, resolved into ERG targets with their Profile. */
     async load(userId: number, sessionId: number): Promise<RideWorkoutLoad> {
-      const [detail, owner] = await Promise.all([athlete.loadSessionDetail(userId, sessionId, { includeUnsaved: true }), account.getAccount(userId)]);
+      const detail = await athlete.loadSessionDetail(userId, sessionId, { includeUnsaved: true });
       if (!detail) return { ok: false, reason: 'missing' };
       const { session } = detail;
       if (session.status === 'skipped' || session.status === 'completed') return { ok: false, reason: session.status, title: session.title, sessionId: session.id };
       if (session.sport !== 'BIKING') return { ok: false, reason: 'not-biking', title: session.title, sessionId: session.id, canFollowAlong: canStartWorkout(session) };
-      const profile = owner?.performanceProfile;
+      const profile = detail.performanceProfile;
       return {
         ok: true,
         heartRateMaxBpm: profile?.heartRateMaxBpm ?? null,
