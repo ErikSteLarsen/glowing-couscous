@@ -438,6 +438,13 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
 - `pnpm audit` reports no known vulnerabilities. A scoped `pnpm-workspace.yaml`
   override pins `@prisma/config`'s deepmerge-ts to 8.0.2
   (GHSA-ggr8-5vv4-36mx); remove it when upgrading to Prisma 7.
+- `pnpm audit` in `desktop/` reports no known vulnerabilities. Its
+  `pnpm-workspace.yaml` overrides electron-builder 26's packaging tools and
+  drops `node-gyp` and `electron-winstaller`; restore them before adding a
+  native module or a Squirrel target. On 2026-12-07 the Linux and unpacked
+  macOS app files matched the previous build, and the Windows installer built
+  under Wine. Native Windows and macOS packaging is unverified until the next
+  release workflow run.
 - Known flakes: the disposable-schema `athlete-session-adjustment-service`
   test and occasional whole-file runner failures pass on rerun. The Node
   DEP0205 warning remains.
