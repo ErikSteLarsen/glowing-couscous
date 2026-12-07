@@ -102,24 +102,37 @@ export function serializeExecutionProgress(steps: ExecutionStep[], state: Execut
   return JSON.stringify(progress);
 }
 
-/** Restore progress only when it is valid for the exact current executable workout. */
-export function parseExecutionProgress(serialized: string | null, steps: ExecutionStep[]): ExecutionState | null {
-  if (!serialized || steps.length === 0) return null;
+/** Restore progress and timer against the exact current executable workout. */
+export function decodeExecutionProgress(serialized: string | null, steps: ExecutionStep[]): { state: ExecutionState | null; timer: ExecutionTimer } {
+  const empty = { state: null, timer: idleExecutionTimer };
+  if (!serialized || steps.length === 0) return empty;
 
   let value: unknown;
   try {
     value = JSON.parse(serialized);
   } catch {
-    return null;
+    return empty;
   }
 
-  if (!isRecord(value) || (value.version !== 1 && value.version !== 2) || value.steps !== workoutStepsSignature(steps) || !isRecord(value.state)) {
-    return null;
+  if (!isRecord(value) || (value.version !== 1 && value.version !== 2) || value.steps !== workoutStepsSignature(steps)) {
+    return empty;
   }
 
-  const { currentIndex, completed } = value.state;
+  const state = decodeExecutionState(value.state, steps);
+  // Live falls back to the first step when saved state is invalid.
+  const currentIndex = state?.currentIndex ?? 0;
+  const timer = value.version === 2 && isRecord(value.timer) && !state?.completed[currentIndex]
+    ? decodeExecutionTimer(value.timer, steps[currentIndex].durationSec)
+    : idleExecutionTimer;
+  return { state, timer };
+}
+
+function decodeExecutionState(value: unknown, steps: ExecutionStep[]): ExecutionState | null {
+  if (!isRecord(value)) return null;
+
+  const { currentIndex, completed } = value;
   // Version 1 saves predate skipped-step state, so they resume with nothing skipped.
-  const skipped: unknown = value.state.skipped ?? steps.map(() => false);
+  const skipped: unknown = value.skipped ?? steps.map(() => false);
   if (
     typeof currentIndex !== 'number' ||
     !Number.isInteger(currentIndex) ||
@@ -138,19 +151,7 @@ export function parseExecutionProgress(serialized: string | null, steps: Executi
   return { currentIndex, completed, skipped };
 }
 
-/** Restores a timer only when its active step and prescribed duration still match. */
-export function parseExecutionTimer(serialized: string | null, steps: ExecutionStep[], state: ExecutionState): ExecutionTimer {
-  if (!serialized || steps.length === 0 || state.currentIndex >= steps.length || state.completed[state.currentIndex]) return idleExecutionTimer;
-  let value: unknown;
-  try {
-    value = JSON.parse(serialized);
-  } catch {
-    return idleExecutionTimer;
-  }
-  if (!isRecord(value) || value.version !== 2 || value.steps !== workoutStepsSignature(steps) || !isRecord(value.timer)) return idleExecutionTimer;
-
-  const timer = value.timer;
-  const durationSec = steps[state.currentIndex].durationSec;
+function decodeExecutionTimer(timer: Record<string, unknown>, durationSec: number): ExecutionTimer {
   if (timer.kind === 'open') return durationSec > 0 ? idleExecutionTimer : { kind: 'open', durationSec: 0 };
   if (!Number.isInteger(durationSec) || durationSec <= 0 || timer.durationSec !== durationSec) return idleExecutionTimer;
   if (timer.kind === 'idle') return idleExecutionTimer;
