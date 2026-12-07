@@ -79,7 +79,7 @@ const WRITE_RETRY_LIMIT = 3;
 
 /**
  * One connection's FTMS control point: request/response matching, the 5 s response timeout and
- * up to three attempts 2 s apart. It stops when `signal` aborts. The caller owns the desired
+ * up to three attempts, each retried 2 s after the previous one failed or timed out. It stops when `signal` aborts. The caller owns the desired
  * command, so a new session after a reconnect replays the latest one.
  */
 export class FtmsControlSession {

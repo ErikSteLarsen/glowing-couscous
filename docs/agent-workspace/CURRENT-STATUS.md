@@ -9,8 +9,10 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
 
 ## Latest change
 
-- Architecture pass (2026-12-07), behavior-preserving except the lazy share
-  editor. New owners: `lib/ride/checkpoint-codec.ts` (ride checkpoint encoding,
+- Architecture pass (2026-12-07), behavior-preserving apart from three
+  efficiency changes: the lazy share editor (with a retry boundary), one plan
+  lookup per week in multi-date saves, and one fewer account query on Live and
+  Ride (3 to 2). New owners: `lib/ride/checkpoint-codec.ts` (ride checkpoint encoding,
   validation, recording v1 upgrade), `lib/ride/trainer-command.ts` (when to
   change the trainer mode), `FtmsControlSession` in `lib/ride/ftms-control.ts`
   (per-connection control point), `lib/planned-metrics.ts` and
@@ -19,12 +21,12 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
   `lib/athlete-activity-upload-service.ts` (TCX/FIT/GPX dispatch),
   `components/WorkoutPreview.tsx` and `components/SessionStructure.tsx`.
   `lib/workout-blocks.ts` owns the step IDs and signatures Live and Ride share.
-  Multi-date saves reuse one plan lookup per week. The share page loads the
+  Multi-date saves reuse one plan lookup per week, so `Plan.updatedAt` is
+  written once per week and fewer plan sequence values are consumed. The share page loads the
   workout builder only in the editor: client entry 106,561 to 24,386 gzip
   bytes. Lint, typecheck, `pnpm check:deadcode` and `git diff --check` passed;
-  `pnpm test` passed 743 tests with 49 database-only skips. Earlier in the
-  pass, `pnpm build` (disposable PostgreSQL), `pnpm test:db` and `pnpm test:ui`
-  at 390 and 1440 px passed; Workouts server rendering matched the base
+  `pnpm test` passed 743 tests with 49 database-only skips, `pnpm test:db`
+  833/833, `pnpm test:ui` 2/2 and the build passed on the final head; Workouts server rendering matched the base
   byte-for-byte in six states.
 
 - Scope cleanup went live on 2026-12-03 in

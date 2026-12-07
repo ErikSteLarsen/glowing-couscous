@@ -113,7 +113,7 @@ rules, and existing service queries retain ownership and authorization checks.
 
 The ride client uses `lib/ride/trainer-command.ts` to decide when to update its
 desired trainer mode and hands it to the Web Bluetooth manager
-(`lib/ride/bluetooth.ts`). Each trainer connection gets one
+(`lib/ride/bluetooth.ts`). Each FTMS trainer connection gets one
 `FtmsControlSession` (`lib/ride/ftms-control.ts`) for control-point
 request/response matching, timeouts and retries; it replays the latest desired
 command after a reconnect.
