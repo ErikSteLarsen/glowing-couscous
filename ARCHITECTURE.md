@@ -50,7 +50,7 @@ rules, and existing service queries retain ownership and authorization checks.
   workout profile, start actions, and Calendar placement
 - `/athlete/ride` - retired Ride home; `next.config.js` permanently redirects it to `/athlete` for older desktop releases and bookmarks
 - `/athlete/templates` - Built-in, My plans and Community tabs (`?tab=`): built-in one-week training plans, your weekly plans composed from saved and public workouts, and plans other athletes share
-- `/athlete/session/[sessionId]` - read-only workout profile, block inspector and outcome review; `lib/session-structure.ts` groups identical instructions, `lib/workout-profile.ts` unrolls them into the shared `components/WorkoutProfile.tsx`, and the route's `SessionStructure.tsx` owns selection/disclosure
+- `/athlete/session/[sessionId]` - read-only workout profile, block inspector and outcome review; `lib/session-structure.ts` groups identical instructions, `lib/workout-profile.ts` unrolls them into the shared `components/WorkoutProfile.tsx`, and `components/SessionStructure.tsx` owns selection and disclosure
 - `/athlete/live/[sessionId]` - local countdown-based block execution and explicit completion
 - `/athlete/ride/free` - the same ride screen opened without a workout (free ride); a workout can be started from it mid-ride
 - `/athlete/ride/[sessionId]` - indoor bike ride for BIKING sessions: targets-only timer or Web Bluetooth trainer/HR/cadence with ERG targets, 1 Hz recording checkpointed on the device and saved through `POST /api/activity-imports`
@@ -354,7 +354,7 @@ Monday-based plan. Calendar content and summaries refresh from server data.
 Multi-date saves and source placements share one weekly plan lookup per
 athlete and Monday week within their transaction.
 
-Calendar and Home's This week open the workout preview in place. The preview loads one dated
+Calendar and Home's This week open `components/WorkoutPreview.tsx` in place. The preview loads one dated
 workout on demand through `/api/athlete/sessions/[sessionId]/preview`.
 `athleteService.loadCalendarWorkoutPreview` scopes the read to the athlete
 and shares block target and profile calculations with the full workout page.

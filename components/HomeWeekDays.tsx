@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { Plus } from 'lucide-react';
-import { CalendarWorkoutPreview } from '@/app/(app)/athlete/calendar/CalendarWorkoutPreview';
+import { WorkoutPreview } from '@/components/WorkoutPreview';
 import { ghostButtonClassName } from '@/components/ui';
 import { perceivedEffort } from '@/lib/perceived-effort';
 import type { ComplianceState } from '@/lib/training-load';
@@ -211,7 +211,7 @@ export function HomeWeekDays({ days }: { days: HomeWeekDay[] }) {
       </div>
 
       {preview ? (
-        <CalendarWorkoutPreview
+        <WorkoutPreview
           key={preview.workout.id}
           session={preview.workout}
           day={preview.day}

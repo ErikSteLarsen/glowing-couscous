@@ -23,7 +23,7 @@ import { toDayKey } from '@/lib/training-load';
 import { todayInZone } from '@/lib/user-time';
 import { ImportedActivityMeasurements } from '@/components/ImportedActivityMeasurements';
 import { buildWorkoutProfile } from '@/lib/workout-profile';
-import { SessionBlockDetails, SessionStructureProvider, SessionWorkoutProfileCard } from './SessionStructure';
+import { SessionBlockDetails, SessionStructureProvider, SessionWorkoutProfileCard } from '@/components/SessionStructure';
 import { UnsavedRidesNotice } from '@/components/UnsavedRidesNotice';
 import { WorkoutStartChooser } from '@/components/WorkoutStartChooser';
 import { backToLibrarySport } from '@/lib/athlete-workouts-navigation';

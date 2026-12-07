@@ -250,7 +250,7 @@ test('athlete session detail keeps the overview read-only, exposes the shared ad
   assert.match(client, /\/actual/);
   assert.match(client, /SessionComparisonDialog/);
   assert.match(page, /SessionWorkoutProfileCard/);
-  const overview = await readFile(path.join(process.cwd(), 'app/(app)/athlete/session/[sessionId]/SessionStructure.tsx'), 'utf8');
+  const overview = await readFile(path.join(process.cwd(), 'components/SessionStructure.tsx'), 'utf8');
   assert.match(overview, /View only/);
   assert.doesNotMatch(overview, /fetch\(|WorkoutBuilder/);
   assert.match(page, /<WorkoutStartChooser/);

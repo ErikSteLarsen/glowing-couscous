@@ -391,6 +391,17 @@ test('Home adds workouts on a chosen day through the Calendar dialog and comes b
   }
 });
 
+test('workout previews keep the originating page and share selection across the profile and block list', async () => {
+  const [home, calendar, preview] = await Promise.all([
+    read('components/HomeWeekDays.tsx'),
+    read('app/(app)/athlete/calendar/AthleteCalendar.tsx'),
+    read('components/WorkoutPreview.tsx'),
+  ]);
+  assert.match(home, /href=\{`\/athlete\/session\/\$\{preview\.workout\.id\}\?from=home`\}/);
+  assert.match(calendar, /href=\{sessionHref\(preview\.session\.id, preview\.day\)\}/);
+  assert.match(preview, /<SessionStructureProvider>\s*<SessionWorkoutProfileCard\b[\s\S]*?<SessionBlockList\b[\s\S]*?<\/SessionStructureProvider>/);
+});
+
 test('training plan editor picks workouts with the Calendar workout browser', async () => {
   const templatesClient = await read('components/TrainingTemplatesClient.tsx');
   const planDialog = await read('components/PlanWorkoutDialog.tsx');
