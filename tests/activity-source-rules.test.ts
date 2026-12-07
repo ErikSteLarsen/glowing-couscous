@@ -5,7 +5,7 @@ import { addSessionEditorBlock, createEmptySessionEditorDraft } from '../lib/ses
 import { serializeSessionSnapshot } from '../lib/session-snapshot-service.ts';
 import { canCompareActivity, createSessionComparisonService } from '../lib/session-comparison-service.ts';
 import { classifyCompliance } from '../lib/training-load.ts';
-import { plannedMetrics } from '../lib/training-load-service.ts';
+import { plannedMetrics } from '../lib/planned-metrics.ts';
 
 // Pins the three source decisions (Compare availability, planned-baseline fallback, Calendar
 // compliance) for every activity source, with and without a stored plan baseline.

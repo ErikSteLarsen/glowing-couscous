@@ -16,7 +16,7 @@ import { homeActivityReadout, summarizeHomeActivities } from './home-summary.ts'
 import { recordedTss } from './session-load.ts';
 import { createSessionEditorDraftFromPersisted } from './session-editor.ts';
 import { isStartedWorkout, isUnsavedStartedWorkout, STARTED_WORKOUT_SOURCE } from './started-workout.ts';
-import { plannedMetrics } from './training-load-service.ts';
+import { plannedMetrics } from './planned-metrics.ts';
 import { addDayKeys, classifyCompliance, fromDayKey, summarizeWeeks, toDayKey, type WeekSession } from './training-load.ts';
 import { endOfDayInZone, startOfDayInZone, todayInZone } from './user-time.ts';
 import { parseCalendarDay } from './calendar-navigation.ts';

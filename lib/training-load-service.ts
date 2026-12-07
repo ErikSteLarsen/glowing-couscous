@@ -1,11 +1,8 @@
-import { isLegacyImportSource, plannedBlocksSurviveCompletion } from './activity-source.ts';
-import { isStartedWorkout } from './started-workout.ts';
+import { isLegacyImportSource } from './activity-source.ts';
 import { prisma } from './prisma.ts';
-import { derivePlannerSessionMetrics, type PlannerSessionMetricBlock } from './planner-source-metrics.ts';
 import { parsePerformanceProfileJson } from './performance-profile.ts';
-import { deriveSessionEditorMetrics } from './session-editor.ts';
-import { deserializeSessionSnapshot } from './session-snapshot-service.ts';
 import { SKIPPED_SESSION_STATUS } from './athlete-session-status-service.ts';
+import { plannedMetrics } from './planned-metrics.ts';
 import { dayKeyInZone } from './user-time.ts';
 import {
   FITNESS_DAYS,
@@ -68,27 +65,6 @@ function sessionStatus(session: { status: string; adjusted: boolean; activity: u
   if (session.status === SKIPPED_SESSION_STATUS) return 'skipped';
   if (session.status === 'missed') return 'missed';
   return session.adjusted ? 'adjusted' : 'planned';
-}
-
-const NO_PLAN = { durationSec: 0, tss: 0 };
-
-/**
- * What was planned. Completing a session with actuals replaces its blocks
- * with the work done, so the plan is the saved baseline; earlier completions
- * kept the planned blocks. Without either, there is no plan to compare with.
- */
-export function plannedMetrics(
-  session: { sport: string; source?: string | null; plannedBaselineJson?: string | null; blocks: PlannerSessionMetricBlock[] },
-  completion: { completed: boolean; metricsSource?: string | null },
-  ftpWatts?: number | null,
-) {
-  if (isStartedWorkout(session)) return NO_PLAN;
-  if (!completion.completed) return derivePlannerSessionMetrics(session.blocks, session.sport, { ftpWatts });
-  const baseline = deserializeSessionSnapshot('planned', session.plannedBaselineJson);
-  if (baseline) return deriveSessionEditorMetrics(baseline, ftpWatts);
-  return plannedBlocksSurviveCompletion(completion.metricsSource)
-    ? derivePlannerSessionMetrics(session.blocks, session.sport, { ftpWatts })
-    : NO_PLAN;
 }
 
 export function createTrainingLoadService({ db = prisma }: TrainingLoadDeps = {}) {

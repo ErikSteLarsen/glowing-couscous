@@ -1,5 +1,7 @@
 import { format } from 'date-fns';
 
+import { hasRecordedLoad } from './session-load.ts';
+
 export type HomeActivity = {
   id: number;
   sessionId: number;
@@ -21,22 +23,9 @@ export type HomeTotals = {
   loadUnavailableCount: number;
 };
 
-// Legacy imports used 0 for missing load. New recorded rides use null for missing power load.
-export function homeActivityLoadAvailable(activity: Pick<HomeActivity, 'tss' | 'metricsSource' | 'zoneDistributionJson' | 'rideExecutionJson'>) {
-  if (activity.tss === null) return false;
-  if (activity.rideExecutionJson || !['file-import', 'strava-import'].includes(activity.metricsSource) || activity.tss !== 0) return true;
-  try {
-    const zones: unknown = JSON.parse(activity.zoneDistributionJson ?? 'null');
-    return Array.isArray(zones) && zones.length === 5 && zones.every((value) => typeof value === 'number' && Number.isFinite(value) && value >= 0)
-      && zones.some((value) => value > 0);
-  } catch {
-    return false;
-  }
-}
-
 export function summarizeHomeActivities(activities: HomeActivity[]): HomeTotals {
   const uniqueActivities = [...new Map(activities.map((activity) => [activity.id, activity])).values()];
-  const available = uniqueActivities.filter(homeActivityLoadAvailable);
+  const available = uniqueActivities.filter(hasRecordedLoad);
   return {
     count: uniqueActivities.length,
     durationSec: uniqueActivities.reduce((sum, activity) => sum + activity.durationSec, 0),
@@ -55,7 +44,7 @@ export function homeActivityReadout(activity: HomeActivity) {
     dateLabel: format(activity.completedAt, 'd\u00A0MMM\u00A0yyyy'),
     durationSec: activity.durationSec,
     tss: activity.tss,
-    loadAvailable: homeActivityLoadAvailable(activity),
+    loadAvailable: hasRecordedLoad(activity),
     sourceLabel: activity.metricsSource === 'strava-import' ? 'Strava' : activity.metricsSource === 'file-import' ? 'Activity file' : 'Logged by hand',
   };
 }
