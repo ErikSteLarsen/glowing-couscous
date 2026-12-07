@@ -1,6 +1,6 @@
 # Current status
 
-Last verified locally on **2026-12-06** and in production on **2026-12-03**.
+Last verified locally on **2026-12-07** and in production on **2026-12-03**.
 Source code and tests are authoritative.
 This is a snapshot, not a changelog: the latest evidence per capability and the
 gates that are still open. Ownership is in [WORK-INDEX.md](WORK-INDEX.md),
@@ -242,6 +242,16 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
   The revised single-workout publish notice from
   [PR #17](https://github.com/ErikSteLarsen/glowing-couscous/pull/17)
   deployed without a follow-up visual check.
+- Share editor (2026-12-07): the public preview loads the workout builder only
+  when the editor opens. Before and after Webpack production builds put the
+  share page's client entry at 106,561 and 24,386 gzip bytes (77.1% less),
+  summing each entry's distinct JavaScript files in the client reference
+  manifest. Chromium at 390 and 1440 px verified that preview never requests
+  the builder, sign-in returns to the editor, a delayed import keeps the editor
+  heading and Back to preview in place, and edits can be discarded or saved as
+  an owned workout. The desktop check also saved a training plan. Lint,
+  typecheck, dead-code and UI checks passed. `pnpm test` passed on rerun (681
+  passed, 49 skipped). `pnpm build` passed on disposable PostgreSQL.
 - Open: physical phone and built-in plan production acceptance. Shared
   workout-to-plan intake uses two service saves and is not atomic: a failed plan
   save can leave the recipient's library copy. Pending product decision:
