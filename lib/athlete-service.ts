@@ -745,7 +745,27 @@ export function createAthleteService({ db = prisma, now = () => new Date() }: At
           blocks: {
             orderBy: { sortOrder: 'asc' },
           },
-          activity: true,
+          // Only what this result reads; recorded samples stay in the database.
+          activity: {
+            select: {
+              id: true,
+              tss: true,
+              durationSec: true,
+              distanceMeters: true,
+              rpe: true,
+              notes: true,
+              compliancePct: true,
+              segmentsJson: true,
+              metricsSource: true,
+              zoneDistributionJson: true,
+              rideExecutionJson: true,
+              importedSessionStatus: true,
+              updatedAt: true,
+              startedAt: true,
+              completedAt: true,
+              sourceTimezoneOffsetMinutes: true,
+            },
+          },
         },
       });
 
