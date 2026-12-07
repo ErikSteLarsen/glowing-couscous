@@ -6,10 +6,8 @@ import { prisma } from './prisma.ts';
 import { derivePlannerSessionMetrics } from './planner-source-metrics.ts';
 import { getTempoZoneMeta } from './tempo-blocks.ts';
 import { buildWorkoutProfile } from './workout-profile.ts';
-import { parseActivitySegments, parseActivityTelemetry } from './activity-metrics.ts';
-import { bucketActivityMetric, type ActivityIntensityTimeline } from './activity-series.ts';
+import { parseActivitySegments } from './activity-metrics.ts';
 import { parsePerformanceProfileJson, type PerformanceProfile } from './performance-profile.ts';
-import { zoneForHeartRateBpm } from './profile-training-zones.ts';
 import { formatResolvedWorkoutTarget, formatWorkoutTarget } from './workout-target-resolution.ts';
 import { normalizeWorkoutTarget, type WorkoutTarget, type WorkoutTargetReference } from './workout-targets.ts';
 import { homeActivityReadout, summarizeHomeActivities } from './home-summary.ts';
@@ -32,50 +30,6 @@ type AthleteServiceDeps = {
   db?: typeof prisma;
   now?: () => Date;
 };
-
-function buildActivityIntensityTimeline(
-  activity: { metricsSource?: string; durationSec?: number; telemetryJson?: string | null },
-  maxHeartRateBpm: number | null,
-): ActivityIntensityTimeline | null {
-  if (!['file-import', 'strava-import'].includes(activity.metricsSource ?? '') || !activity.telemetryJson) {
-    return null;
-  }
-
-  const telemetry = parseActivityTelemetry(activity.telemetryJson);
-  if (!telemetry) return null;
-
-  const chart = bucketActivityMetric(telemetry.points, 'heartRate', {
-    durationSec: activity.durationSec,
-    maxBars: 48,
-  });
-  if (chart.buckets.length === 0) return null;
-
-  const count = Math.ceil(Math.max(activity.durationSec ?? 0, chart.buckets.at(-1)?.to ?? 0) / chart.interval);
-  const buckets = new Map(chart.buckets.map((bucket) => [bucket.index, bucket] as const));
-  const bins = Array.from({ length: count }, (_, index) => {
-    const bucket = buckets.get(index);
-    return {
-      index,
-      from: index * chart.interval,
-      to: (index + 1) * chart.interval,
-      averageBpm: bucket ? Math.round(bucket.average) : null,
-      minBpm: bucket ? Math.round(bucket.min) : null,
-      maxBpm: bucket ? Math.round(bucket.max) : null,
-      heightPercent: bucket?.heightPercent ?? null,
-      zone: bucket ? zoneForHeartRateBpm(bucket.average, maxHeartRateBpm) : null,
-    };
-  });
-
-  return {
-    intervalSec: chart.interval,
-    averageBpm: Math.round(chart.average),
-    minBpm: Math.round(chart.min),
-    maxBpm: Math.round(chart.max),
-    maxHeartRateBpm,
-    bins,
-  };
-}
-
 
 function isOverdueSession(session: {
   date: Date | null;
@@ -173,10 +127,9 @@ export function createAthleteService({ db = prisma, now = () => new Date() }: At
       segmentsJson?: string | null;
       metricsSource?: string;
       zoneDistributionJson?: string | null;
-      telemetryJson?: string | null;
       rideExecutionJson?: string | null;
     } | null;
-  }, options: { includeIntensityTimeline?: boolean; heartRateMaxBpm?: number | null; ftpWatts?: number | null; today?: Date } = {}) {
+  }, options: { ftpWatts?: number | null; today?: Date } = {}) {
     const today = options.today ?? now();
     const metrics = derivePlannerSessionMetrics(session.blocks, session.sport, {
       ftpWatts: options.ftpWatts,
@@ -205,9 +158,6 @@ export function createAthleteService({ db = prisma, now = () => new Date() }: At
     // Done: the load it recorded, or none. Not done: the plan's load.
     const shownTss = session.activity ? recordedTss(session.activity) : metrics.tss;
 
-    const intensityTimeline = options.includeIntensityTimeline && session.activity
-      ? buildActivityIntensityTimeline(session.activity, options.heartRateMaxBpm ?? null)
-      : null;
     const todayKey = toDayKey(today);
     const isOverdue = isOverdueSession(session, today);
     const compliance = classifyCompliance({
@@ -252,7 +202,7 @@ export function createAthleteService({ db = prisma, now = () => new Date() }: At
       segments: session.activity?.segmentsJson
         ? parseActivitySegments(session.activity.segmentsJson)
         : metrics.segments,
-      intensityTimeline,
+      intensityTimeline: null,
       compliancePct: session.activity?.compliancePct ?? null,
       actualDurationSec: session.activity ? (session.activity.durationSec ?? null) : null,
       actualTss: session.activity ? session.activity.tss : null,
@@ -494,7 +444,6 @@ export function createAthleteService({ db = prisma, now = () => new Date() }: At
                   zoneDistributionJson: true,
                   durationSec: true,
                   distanceMeters: true,
-                  telemetryJson: resolvedView === 'week',
                   rideExecutionJson: true,
                 },
               },
@@ -527,8 +476,6 @@ export function createAthleteService({ db = prisma, now = () => new Date() }: At
         .map((session) => ({
           ...mapSessionSummary(session, {
             today,
-            includeIntensityTimeline: resolvedView === 'week',
-            heartRateMaxBpm: profile.heartRateMaxBpm,
             ftpWatts: profile.cycling.ftpWatts,
           }),
           // Only the athlete's own open sessions can be moved from the calendar.
