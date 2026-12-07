@@ -183,12 +183,9 @@ export function createAthletePlannerService({ db = prisma }: AthletePlannerDeps 
           });
 
           const createdSessionIds: number[] = [];
-          // One plan row per week, looked up once per week rather than per workout.
-          const weekPlans = new Map<string, Promise<Awaited<ReturnType<typeof findOrCreatePlan>>>>();
+          const planForDate = createWeekPlanLookup(tx, athleteId);
           for (const { date, entry, source, lineage } of placements) {
-            const weekKey = format(startOfWeek(parseISO(date), { weekStartsOn: 1 }), 'yyyy-MM-dd');
-            if (!weekPlans.has(weekKey)) weekPlans.set(weekKey, findOrCreatePlan(tx, athleteId, date));
-            const plan = await weekPlans.get(weekKey)!;
+            const plan = await planForDate(date);
             const created = await tx.session.create({
               data: createSourceCopyData({
                 athleteId,
@@ -303,8 +300,9 @@ export function createAthletePlannerService({ db = prisma }: AthletePlannerDeps 
 
       const saveCopies = async (tx: SessionSaveTransaction) => {
         const sessionIds: number[] = [];
+        const planForDate = createWeekPlanLookup(tx, athleteId);
         for (const date of dates) {
-          const plan = await findOrCreatePlan(tx, athleteId, date);
+          const plan = await planForDate(date);
           const created = await tx.session.create({
             data: {
               ...createSessionData(athleteId, plan.id, serialized, blocks, date),
@@ -540,6 +538,19 @@ function isPlacementRaceError(error: unknown) {
 }
 
 export type WeekPlanDatabase = { plan: { upsert(args: Prisma.PlanUpsertArgs): Promise<{ id: number }> } };
+
+function createWeekPlanLookup(db: WeekPlanDatabase, athleteId: number) {
+  const weekPlans = new Map<number, ReturnType<typeof findOrCreatePlan>>();
+  return (date: string) => {
+    const weekKey = startOfWeek(parseISO(date), { weekStartsOn: 1 }).getTime();
+    const cached = weekPlans.get(weekKey);
+    if (cached) return cached;
+
+    const plan = findOrCreatePlan(db, athleteId, date);
+    weekPlans.set(weekKey, plan);
+    return plan;
+  };
+}
 
 export async function findOrCreatePlan(db: WeekPlanDatabase, athleteId: number, dateInput: string) {
   const date = parseISO(dateInput);

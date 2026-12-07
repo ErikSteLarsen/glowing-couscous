@@ -9,6 +9,15 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
 
 ## Latest change
 
+- Live and Ride share executable step IDs and signature serialization. Tests
+  pin the exact signatures and cover Live v1 and v2 checkpoint recovery.
+  Saving four dates across two weeks now uses two plan upserts, down from
+  four. PostgreSQL preserves assignments to existing plans and consumes fewer
+  sequence values when creating new ones. Lint, typecheck, dead-code checks,
+  and `pnpm build` passed. `pnpm test` passed 686 tests and skipped 49 DB-only
+  cases. `pnpm test:db` passed all 776 tests on disposable local PostgreSQL.
+  The first commit's default suite passed on rerun after a whole-file failure.
+
 - Scope cleanup went live on 2026-12-03 in
   [PR #18](https://github.com/ErikSteLarsen/glowing-couscous/pull/18) and
   [PR #19](https://github.com/ErikSteLarsen/glowing-couscous/pull/19).

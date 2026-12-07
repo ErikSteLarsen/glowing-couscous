@@ -186,6 +186,10 @@ Workout/Profile drafts expire after seven days; content-bound Live checkpoints
 expire after 24 hours and restore paused. Sign-out clears the current browser's
 account drafts. Browser recovery never claims server persistence.
 
+`lib/workout-blocks.ts` owns executable repetition order, step IDs, and the
+ordered ID and duration signature used by Live and Ride. Live progress and its
+optional timer are decoded together in `lib/athlete-execution.ts`.
+
 `account-service.updateProfile` validates the complete request before one
 compare-and-swap write of name, performance profile and supplied preferences.
 Home's `HomeTrainingSetup` reads through `account-service.getAccount` and
@@ -341,6 +345,8 @@ moves to `/api/athlete/planner/sessions/[sessionId]/schedule`.
 `athletePlannerService.rescheduleSession` atomically checks athlete ownership,
 and completion. It preserves local time and workout content and updates the
 Monday-based plan. Calendar content and summaries refresh from server data.
+Multi-date saves and source placements share one weekly plan lookup per
+athlete and Monday week within their transaction.
 
 Calendar and Home's This week open the workout preview in place. The preview loads one dated
 workout on demand through `/api/athlete/sessions/[sessionId]/preview`.

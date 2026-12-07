@@ -21,6 +21,7 @@ function createPlacementHarness({ failAtSession, routineJson }: { failAtSession?
   const state = {
     sessions: [] as Array<Record<string, unknown>>,
     plans: [] as Array<{ id: number; athleteId: number; startDate: Date; endDate: Date }>,
+    planUpsertCalls: 0,
     requests: new Map<string, { userId: number; requestKey: string; payloadHash: string; sessionIdsJson: string }>(),
   };
   const keyFor = (userId: number, requestKey: string) => `${userId}:${requestKey}`;
@@ -68,6 +69,7 @@ function createPlacementHarness({ failAtSession, routineJson }: { failAtSession?
     },
     plan: {
       upsert: async ({ where, create }: { where: { athleteId_startDate_endDate: { athleteId: number; startDate: Date; endDate: Date } }; create: { athleteId: number; startDate: Date; endDate: Date } }) => {
+        state.planUpsertCalls += 1;
         const key = where.athleteId_startDate_endDate;
         const existing = state.plans.find((plan) =>
           plan.athleteId === key.athleteId
@@ -141,6 +143,25 @@ test('athlete planner creates independent sessions for each selected date', asyn
   assert.equal(result.ok, true);
   assert.equal(state.sessions.length, 2);
   assert.equal(state.plans.length, 1);
+});
+
+test('multi-date saves upsert each weekly plan once and return copies in date order', async () => {
+  const { service, state } = createPlacementHarness();
+  const result = await service.saveSession(7, {
+    dates: ['2026-08-31', '2026-08-26', '2026-09-02', '2026-08-24'],
+    sport: 'RUNNING',
+    title: 'Easy run',
+    blocks: sourceBlocks,
+  });
+
+  assert.deepEqual(result, { ok: true, sessionIds: [30, 31, 32, 33] });
+  assert.deepEqual(state.sessions.map(({ id, date, planId }) => [id, date, planId]), [
+    [30, new Date('2026-08-24'), 40],
+    [31, new Date('2026-08-26'), 40],
+    [32, new Date('2026-08-31'), 41],
+    [33, new Date('2026-09-02'), 41],
+  ]);
+  assert.equal(state.planUpsertCalls, 2);
 });
 
 test('a failed date leaves no sessions or weekly plans from a multi-date save', { skip: disposableDatabaseSkip }, async () => {
