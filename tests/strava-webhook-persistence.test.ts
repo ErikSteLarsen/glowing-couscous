@@ -1,3 +1,4 @@
+import { sharedClientSchema } from './shared-client-schema.ts';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { stravaService } from '../lib/strava-service.ts';
@@ -86,5 +87,5 @@ test('Strava activity update and receipt commit together and redelivery preserve
       await stravaService.processWebhookEvent(deauthorized);
       assert.equal(await db.stravaConnection.count({ where: { userId: athlete.id } }), 0);
     });
-  });
+  }, sharedClientSchema);
 });

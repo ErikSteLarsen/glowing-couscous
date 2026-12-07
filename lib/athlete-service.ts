@@ -1,5 +1,5 @@
 import { addDays, addMonths, differenceInCalendarDays, endOfDay, endOfMonth, endOfWeek, format, isSameDay, startOfMonth, startOfWeek } from 'date-fns';
-import { Prisma, type Block } from '@prisma/client';
+import { Prisma, type Block } from './generated/prisma/client.ts';
 import { hasExecutionSteps } from './athlete-execution.ts';
 import { readOverviewCardsFromPrefsJson } from './overview-preferences.ts';
 import { prisma } from './prisma.ts';

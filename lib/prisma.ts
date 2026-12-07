@@ -1,4 +1,5 @@
-import { PrismaClient } from '@prisma/client';
+import type { PrismaClient } from './generated/prisma/client.ts';
+import { createPrismaClient } from './prisma-client.ts';
 
 declare global {
   var prisma: PrismaClient | undefined;
@@ -6,7 +7,7 @@ declare global {
 
 export const prisma =
   global.prisma ||
-  new PrismaClient({
+  createPrismaClient(process.env.DATABASE_URL, {
     log: process.env.NODE_ENV === 'development' ? ['error', 'warn'] : ['error'],
   });
 

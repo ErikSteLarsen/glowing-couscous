@@ -1,4 +1,4 @@
-import type { Session } from '@prisma/client';
+import type { Session } from './generated/prisma/client.ts';
 
 export type CatalogLineage = Pick<Session, 'catalogWorkoutSlug' | 'catalogPlanSlug' | 'catalogPlanVersion'>;
 

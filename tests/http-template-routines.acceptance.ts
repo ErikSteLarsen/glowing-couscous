@@ -2,14 +2,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import bcrypt from 'bcryptjs';
-import { PrismaClient } from '@prisma/client';
+import { createPrismaClient } from '../lib/prisma-client.ts';
 import { templateDatesForSelection } from '../lib/template-period.ts';
 
 const database = new URL(process.env.DATABASE_URL ?? '');
 if (!['localhost', '127.0.0.1'].includes(database.hostname) || database.port !== '55432' || database.pathname !== '/tempo_acceptance') throw new Error('HTTP acceptance requires the named disposable local PostgreSQL database.');
 const base = process.env.TEMPLATE_ACCEPTANCE_URL ?? 'http://localhost:3106';
 if (!['localhost', '127.0.0.1'].includes(new URL(base).hostname)) throw new Error('HTTP acceptance requires a local test server.');
-const db = new PrismaClient();
+const db = createPrismaClient();
 
 test('authenticated routes apply personal and built-in training plans and reload Calendar', async () => {
   const password = crypto.randomUUID();

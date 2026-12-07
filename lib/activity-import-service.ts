@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import type { Prisma, Session } from '@prisma/client';
+import type { Prisma, Session } from './generated/prisma/client.ts';
 import { format } from 'date-fns';
 import { parseCalendarDay } from './calendar-navigation.ts';
 import { STARTED_WORKOUT_SOURCE } from './started-workout.ts';

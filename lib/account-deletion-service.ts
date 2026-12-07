@@ -1,5 +1,5 @@
 import bcrypt from 'bcryptjs';
-import type { Prisma } from '@prisma/client';
+import type { Prisma } from './generated/prisma/client.ts';
 import { prisma } from './prisma.ts';
 import { stravaService } from './strava-service.ts';
 import { accountShareScope, anonymizeSharedWorkout } from './account-deletion-privacy.ts';

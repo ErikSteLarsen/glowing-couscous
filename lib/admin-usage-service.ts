@@ -1,4 +1,4 @@
-import type { PrismaClient } from '@prisma/client';
+import type { PrismaClient } from './generated/prisma/client.ts';
 import { prisma } from './prisma.ts';
 import { weekStartOf } from './training-load.ts';
 import { startOfDayInZone, todayInZone } from './user-time.ts';

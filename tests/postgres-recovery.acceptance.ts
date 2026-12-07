@@ -1,13 +1,13 @@
 // Run explicitly with node --experimental-strip-types --test; excluded from the unit-test glob.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { PrismaClient } from '@prisma/client';
+import { createPrismaClient } from '../lib/prisma-client.ts';
 import { createWorkoutLibraryService } from '../lib/workout-library-service.ts';
 import { createAccountService } from '../lib/account-service.ts';
 
 const database = new URL(process.env.DATABASE_URL ?? '');
 if (!['localhost', '127.0.0.1'].includes(database.hostname) || database.port !== '55432' || database.pathname !== '/tempo_acceptance') throw new Error('Acceptance requires the named disposable local PostgreSQL database.');
-const db = new PrismaClient();
+const db = createPrismaClient();
 const draft = { sport: 'RUNNING', title: 'Concurrent save', summary: '', blocks: [{ kind: 'work', zone: 2, durationSec: 1200 }] };
 
 test('PostgreSQL recovery: concurrent retry, revision conflict, rollback, account scope and revocation', async () => {

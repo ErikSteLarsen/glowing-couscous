@@ -1,4 +1,4 @@
-import type { Prisma } from '@prisma/client';
+import type { Prisma } from './generated/prisma/client.ts';
 import type { JWT } from 'next-auth/jwt';
 import { parseApplicationUserId } from './auth-principal.ts';
 import { prisma } from './prisma.ts';

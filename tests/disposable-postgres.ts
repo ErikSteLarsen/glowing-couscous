@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import path from 'node:path';
-import { PrismaClient } from '@prisma/client';
+import type { PrismaClient } from '../lib/generated/prisma/client.ts';
+import { createPrismaClient } from '../lib/prisma-client.ts';
 
 // Persistence checks run against a disposable local PostgreSQL database, the
 // datasource the schema declares. Each run pushes the schema into its own
@@ -11,7 +12,10 @@ export const disposableDatabaseSkip = process.env.TEMPOBUILDER_TEST_DATABASE_URL
   ? undefined
   : 'set TEMPOBUILDER_TEST_DATABASE_URL to the disposable local PostgreSQL database (127.0.0.1:55432/tempo_acceptance)';
 
-export async function withDisposableDatabase<T>(run: (db: PrismaClient) => Promise<T>): Promise<T> {
+export async function withDisposableDatabase<T>(
+  run: (db: PrismaClient) => Promise<T>,
+  schema = `test_${randomUUID().replaceAll('-', '')}`,
+): Promise<T> {
   const base = process.env.TEMPOBUILDER_TEST_DATABASE_URL;
   if (!base) throw new Error('TEMPOBUILDER_TEST_DATABASE_URL is not set.');
   const target = new URL(base);
@@ -21,18 +25,17 @@ export async function withDisposableDatabase<T>(run: (db: PrismaClient) => Promi
     || target.pathname !== '/tempo_acceptance') {
     throw new Error('Persistence tests require the named disposable local PostgreSQL database.');
   }
-  const schema = `test_${randomUUID().replaceAll('-', '')}`;
   target.searchParams.set('schema', schema);
   const url = target.toString();
   const previousDatasource = {
     DATABASE_URL: process.env.DATABASE_URL,
     DIRECT_URL: process.env.DIRECT_URL,
   };
-  const db = new PrismaClient({ datasources: { db: { url } } });
+  const db = createPrismaClient(url);
   try {
     execFileSync(process.execPath, [
       path.join(process.cwd(), 'node_modules/prisma/build/index.js'),
-      'db', 'push', '--skip-generate', '--schema', path.join(process.cwd(), 'prisma/schema.prisma'),
+      'db', 'push',
     ], { env: { ...process.env, DATABASE_URL: url, DIRECT_URL: url }, stdio: 'pipe' });
     process.env.DATABASE_URL = url;
     process.env.DIRECT_URL = url;

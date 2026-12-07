@@ -1,14 +1,14 @@
 // Explicit integration check; requires the named disposable local PostgreSQL database.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { PrismaClient } from '@prisma/client';
+import { createPrismaClient } from '../lib/prisma-client.ts';
 import { createTemplateService } from '../lib/template-service.ts';
 import { createAthletePlannerService } from '../lib/athlete-planner-service.ts';
 import { templateDatesForSelection } from '../lib/template-period.ts';
 
 const database = new URL(process.env.DATABASE_URL ?? '');
 if (!['localhost', '127.0.0.1'].includes(database.hostname) || database.port !== '55432' || database.pathname !== '/tempo_acceptance') throw new Error('Acceptance requires the named disposable local PostgreSQL database.');
-const db = new PrismaClient();
+const db = createPrismaClient();
 
 test('PostgreSQL routine composition, snapshots, ownership, week/month expansion, replay and rollback', async () => {
   const owner = await db.user.create({ data: { email: `routine-${crypto.randomUUID()}@example.test` } });

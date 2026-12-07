@@ -1,3 +1,4 @@
+import { sharedClientSchema } from './shared-client-schema.ts';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { activityImportService, validateActivityImport } from '../lib/activity-import-service.ts';
@@ -198,7 +199,7 @@ test('the saved extra interval reaches Calendar, My activities, Compare and Stra
     const hrOnly = await activityImportService.importForUser(owner.id, { ...payload, plannedSessionId: null, startedAt: new Date(Date.parse(payload.startedAt) - 86_400_000).toISOString(), points: payload.points.map(({ elapsedSec, heartRateBpm }) => ({ elapsedSec, heartRateBpm })), distanceModel: undefined });
     assert.ok(hrOnly.ok);
     assert.equal((await db.activity.findUniqueOrThrow({ where: { id: hrOnly.activityId } })).tss, null);
-  });
+  }, sharedClientSchema);
 });
 
 test('going back into a finished workout after free riding scores the workout once', () => {
