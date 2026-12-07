@@ -41,7 +41,7 @@ type Deps = {
   library?: Pick<typeof workoutLibraryService, 'listForOwner'>;
 };
 
-export function createRideWorkoutService({ db = prisma, athlete = athleteService, account = accountService, library = workoutLibraryService }: Deps = {}) {
+function createRideWorkoutService({ db = prisma, athlete = athleteService, account = accountService, library = workoutLibraryService }: Deps = {}) {
   return {
     /** A bike workout the rider owns and can still ride, resolved into ERG targets with their Profile. */
     async load(userId: number, sessionId: number): Promise<RideWorkoutLoad> {

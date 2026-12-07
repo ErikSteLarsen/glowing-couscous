@@ -170,7 +170,7 @@ export function describeRideWork(blocks: RiddenBlock[]): string | null {
 }
 
 /** Time matched per prescribed effort, with missed and repeated seconds both reducing compliance. */
-export function rideStructureCompliance(blocks: RiddenBlock[], prescribed: PrescribedSteps): number | null {
+function rideStructureCompliance(blocks: RiddenBlock[], prescribed: PrescribedSteps): number | null {
   if (prescribed.length === 0 || blocks.some(({ step }) => step === undefined)) return null;
   const ridden = new Map<string, { total: number; longest: number }>();
   for (const { step, startSec, endSec } of blocks) {

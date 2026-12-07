@@ -117,8 +117,8 @@ export type RideRecording = {
 const RIDE_CHECKPOINT_VERSION = 1;
 
 export const FREE_RIDE_TITLE = 'Free ride';
-export const MIN_FREE_WATTS = 50;
-export const MAX_FREE_WATTS = 1000;
+const MIN_FREE_WATTS = 50;
+const MAX_FREE_WATTS = 1000;
 export const FREE_WATTS_STEP = 5;
 
 /** A plan with no steps: the recorder treats every second as free riding. */
@@ -126,7 +126,7 @@ export function freeRidePlan(ftpWatts: number | null): RidePlan {
   return { steps: [], totalSec: 0, ftpWatts };
 }
 
-export function clampFreeWatts(watts: number): number {
+function clampFreeWatts(watts: number): number {
   if (!Number.isFinite(watts)) return MIN_FREE_WATTS;
   return Math.min(MAX_FREE_WATTS, Math.max(MIN_FREE_WATTS, Math.round(watts)));
 }
@@ -196,7 +196,7 @@ export function currentSegment(recording: Pick<RideRecording, 'segments'>): Ride
   return recording.segments[recording.segments.length - 1];
 }
 
-export function isFreeRiding(recording: Pick<RideRecording, 'segments'>): boolean {
+function isFreeRiding(recording: Pick<RideRecording, 'segments'>): boolean {
   return currentSegment(recording).kind === 'free';
 }
 

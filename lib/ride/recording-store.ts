@@ -91,7 +91,7 @@ export async function clearRideCheckpoint(userId: number, sessionId: number | nu
 }
 
 /** Store the import acknowledgment independently of the data it authorizes us to remove. */
-export async function acknowledgeRideSave(
+async function acknowledgeRideSave(
   userId: number,
   recording: RideRecording,
   savedSessionId: number,

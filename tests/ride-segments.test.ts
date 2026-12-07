@@ -64,6 +64,14 @@ test('free ride with ERG holds its own target, without ERG none, and + and − m
   assert.equal(createFreeRideRecording(FTP).ergEnabled, false);
 });
 
+test('free-ride target changes round to whole watts and clamp invalid or out-of-range values', () => {
+  let rec = startRecording(createFreeRideRecording(FTP, { ergEnabled: true }), free, 0);
+  for (const [sec, watts] of [150.6, 1001, 49, NaN].entries()) {
+    rec = ride(setFreeWatts(rec, watts), free, sec, sec + 1);
+  }
+  assert.deepEqual(rec.samples.map((sample) => sample.tgt), [151, 1000, 50, 50]);
+});
+
 test('free ride → workout → free ride is one recording with contiguous segments, laps and targets', () => {
   let rec = startRecording(createFreeRideRecording(FTP, { ergEnabled: true, freeWatts: 150 }), free, 0);
   rec = ride(rec, free, 0, 5);
