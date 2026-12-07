@@ -136,3 +136,17 @@ test('a power block keeps its %FTP and range when a heart-rate block puts the ch
   const step = summary.profile.steps[1];
   assert.deepEqual(stepTargetPct(summary.profile.blocks[step.blockIndex], step, 250), { start: 98, end: 102, ramp: false });
 });
+
+test('sets stored as reps on one block list every rep', () => {
+  const summary = summarizeOwnedWorkout({
+    id: 3, sport: 'BIKING', title: 'Sets', summary: null,
+    blocks: [1, 2, 3].flatMap((set) => [
+      { kind: 'work', zone: 5, durationSec: 60, reps: 10, target: power(120) },
+      ...(set < 3 ? [{ kind: 'recovery', zone: 1, durationSec: 180, target: power(50) }] : []),
+    ]),
+  }, profile);
+  const items = ownedWorkoutDetailItems(summary.profile);
+  const listed = items.reduce((sum, item) => sum + (item.repeat ?? 1) * item.blocks.reduce((total, block) => total + block.durationSec, 0), 0);
+  assert.equal(listed, summary.durationSec);
+  assert.equal(summary.durationSec, 36 * 60);
+});
