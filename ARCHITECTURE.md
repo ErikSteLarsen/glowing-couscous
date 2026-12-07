@@ -101,7 +101,7 @@ rules, and existing service queries retain ownership and authorization checks.
 | Activity import | `lib/athlete-activity-upload-service.ts`, `lib/athlete-tcx-import-service.ts`, `lib/athlete-fit-import-service.ts`, `lib/athlete-gpx-import-service.ts`, `lib/athlete-import-pairing.ts`, `lib/tcx-activity.ts`, `lib/fit-activity.ts`, `lib/gpx-activity.ts`, `lib/tcx-upload.ts` | Shared bounded upload and format dispatch for preview and confirmation; summary-only TCX/FIT/GPX parsing, athlete-scoped fingerprints, eligible self-planned candidates, and atomic Activity attachment |
 | Workout content | `lib/session-editor.ts`, `lib/workout-blocks.ts`, `lib/workout-builder.ts` | Canonical drafts, editor modes, block normalization, builder rows (repeated sets folded over flat stored blocks), set edits, step presets and persistence shaping |
 | Targets and metrics | `lib/workout-targets.ts`, `lib/workout-target-resolution.ts`, `lib/workout-zone-intensity.ts`, `lib/profile-training-zones.ts`, `lib/performance-profile.ts`, `lib/account-service.ts`, `lib/session-math.ts`, `lib/planned-power-load.ts`, `lib/tempo-blocks.ts` | Relative target catalogs, profile-backed zone calculations and persistence, zone presets and classification, derived metrics, and timeline segments |
-| Session outcomes | `lib/athlete-completion-service.ts`, `lib/session-snapshot-service.ts`, `lib/athlete-session-adjustment-service.ts`, `lib/session-comparison-service.ts` | Completion, baseline/actual snapshots, planned edits, and comparison reads |
+| Session outcomes | `lib/athlete-completion-service.ts`, `lib/session-snapshot-service.ts`, `lib/athlete-session-adjustment-service.ts`, `lib/session-comparison-service.ts`, `lib/planned-metrics.ts`, `lib/session-load.ts`, `lib/activity-source.ts` | Completion, baseline/actual snapshots, planned edits, and comparison reads. `planned-metrics.ts` owns planned duration and TSS (kept apart from `session-load.ts` so client load formatting does not bundle the planner); `session-load.ts` owns recorded load; `activity-source.ts` names which metrics sources allow comparison, planned-block fallback and duration-only Calendar compliance |
 | Activity file imports | `lib/activity-file-parser.ts`, `lib/activity-import-service.ts`, `lib/activity-series.ts` | Local FIT/TCX/GPX parsing, validated user-selected imports, planned-session matching, deduplication, telemetry persistence, and metric-specific bar buckets |
 | Strava posting | `lib/strava-post-service.ts`, `lib/strava-post.ts`, `lib/tcx-writer.ts`, `components/StravaPostAction.tsx` | Preview (editable title and description), TCX from saved recorded data, `POST /uploads` plus polling, duplicate linking, one post per activity (`Activity.stravaPost*`), `activity:write` scope checks |
 | Strava sync | `lib/strava-service.ts`, `lib/strava-inbox-service.ts`, `app/api/strava/*`, `components/StravaImportPanel.tsx`, `prisma/schema.prisma` | User-scoped OAuth, durable inbox review state, leased webhook queue and retry recovery, explicit newest-first Import inbox review, server-side stream normalization, explicit import via the shared importer, and existing disconnect/revocation cleanup |
@@ -112,8 +112,11 @@ rules, and existing service queries retain ownership and authorization checks.
 | Community sharing | `lib/community-service.ts`, `components/library/CommunityWorkoutsBrowser.tsx`, `components/CommunityTrainingPlans.tsx`, `components/PlanVisibilityDialogContent.tsx` | Owner-only publish/unpublish, listing other athletes' public plans and workouts, and independent private copies |
 
 The ride client uses `lib/ride/trainer-command.ts` to decide when to update its
-desired trainer mode. The client sends those updates through the Web Bluetooth
-manager.
+desired trainer mode and hands it to the Web Bluetooth manager
+(`lib/ride/bluetooth.ts`). Each trainer connection gets one
+`FtmsControlSession` (`lib/ride/ftms-control.ts`) for control-point
+request/response matching, timeouts and retries; it replays the latest desired
+command after a reconnect.
 
 Ride checkpoints use `lib/ride/recording-store.ts` and
 `lib/ride/checkpoint-db.ts`. The checkpoint store and backup download share

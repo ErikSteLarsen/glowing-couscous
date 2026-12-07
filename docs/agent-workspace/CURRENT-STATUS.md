@@ -9,24 +9,23 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
 
 ## Latest change
 
-- Live and Ride share executable step IDs and signature serialization. Tests
-  pin the exact signatures and cover Live v1 and v2 checkpoint recovery.
-  Saving four dates across two weeks now uses two plan upserts, down from
-  four. PostgreSQL preserves assignments to existing plans and consumes fewer
-  sequence values when creating new ones. Lint, typecheck, dead-code checks,
-  and `pnpm build` passed. `pnpm test` passed 686 tests and skipped 49 DB-only
-  cases. `pnpm test:db` passed all 776 tests on disposable local PostgreSQL.
-  The first commit's default suite passed on rerun after a whole-file failure.
-- Workout UI and summary-only uploads (2026-12-07). Home and Calendar share
-  the workout preview, and Session detail uses the same block inspector.
-  Isolated server rendering matched the base commit byte-for-byte in six
-  Workouts states. The signed-in layout passes only name, email and the admin
-  flag to the client shell. The 5 MB summary routes share format dispatch
-  and retain coverage for authorization, GPX sport validation, read-only
-  preview, pairing confirmation, and first-save and duplicate statuses.
-  Lint, typecheck, dead-code check and the migration-free Webpack build passed.
-  `pnpm test` passed 687 tests with 49 database-only skips. `pnpm test:ui`
-  passed the 390 px and 1440 px Chromium fixture checks.
+- Architecture pass (2026-12-07), behavior-preserving except the lazy share
+  editor. New owners: `lib/ride/checkpoint-codec.ts` (ride checkpoint encoding,
+  validation, recording v1 upgrade), `lib/ride/trainer-command.ts` (when to
+  change the trainer mode), `FtmsControlSession` in `lib/ride/ftms-control.ts`
+  (per-connection control point), `lib/planned-metrics.ts` and
+  `lib/session-load.ts` (planned and recorded TSS), `lib/activity-source.ts`
+  predicates (Compare, planned fallback, Calendar compliance),
+  `lib/athlete-activity-upload-service.ts` (TCX/FIT/GPX dispatch),
+  `components/WorkoutPreview.tsx` and `components/SessionStructure.tsx`.
+  `lib/workout-blocks.ts` owns the step IDs and signatures Live and Ride share.
+  Multi-date saves reuse one plan lookup per week. The share page loads the
+  workout builder only in the editor: client entry 106,561 to 24,386 gzip
+  bytes. Lint, typecheck, `pnpm check:deadcode` and `git diff --check` passed;
+  `pnpm test` passed 743 tests with 49 database-only skips. Earlier in the
+  pass, `pnpm build` (disposable PostgreSQL), `pnpm test:db` and `pnpm test:ui`
+  at 390 and 1440 px passed; Workouts server rendering matched the base
+  byte-for-byte in six states.
 
 - Scope cleanup went live on 2026-12-03 in
   [PR #18](https://github.com/ErikSteLarsen/glowing-couscous/pull/18) and
@@ -261,16 +260,6 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
   The revised single-workout publish notice from
   [PR #17](https://github.com/ErikSteLarsen/glowing-couscous/pull/17)
   deployed without a follow-up visual check.
-- Share editor (2026-12-07): the public preview loads the workout builder only
-  when the editor opens. Before and after Webpack production builds put the
-  share page's client entry at 106,561 and 24,386 gzip bytes (77.1% less),
-  summing each entry's distinct JavaScript files in the client reference
-  manifest. Chromium at 390 and 1440 px verified that preview never requests
-  the builder, sign-in returns to the editor, a delayed import keeps the editor
-  heading and Back to preview in place, and edits can be discarded or saved as
-  an owned workout. The desktop check also saved a training plan. Lint,
-  typecheck, dead-code and UI checks passed. `pnpm test` passed on rerun (681
-  passed, 49 skipped). `pnpm build` passed on disposable PostgreSQL.
 - Open: physical phone and built-in plan production acceptance. Shared
   workout-to-plan intake uses two service saves and is not atomic: a failed plan
   save can leave the recipient's library copy. Pending product decision:
@@ -332,13 +321,6 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
 - Web Bluetooth FTMS/Cycling Power/HR/CSC with ERG records at 1 Hz from
   notifications and keeps gaps for missing telemetry. Orphaned recordings can
   be saved as activities.
-- Ride internals (2026-12-07): the active chart maps samples to workout time,
-  and the free and finished charts map them to ride time. Characterization
-  tests cover skipped and revisited blocks, recording v1 and v2 fixtures,
-  the downloaded backup envelope, and trainer command sequences. Lint,
-  typecheck, and both Knip checks passed. `pnpm test` passed 688 tests
-  with 49 database-only skips. `pnpm build` passed against disposable
-  PostgreSQL, and `pnpm test:ui` passed at 390 and 1440 px.
 - Crash recovery (candidate, 2026-12-06) keeps the first recorded second and
   then about one checkpoint per minute in IndexedDB, with an additional disk
   copy in the desktop app. It can restore paused, save what was recorded,
