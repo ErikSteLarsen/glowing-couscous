@@ -65,6 +65,15 @@ checks actual credentials sign-in cookies, cross-site rejection, password
 confirmation, public deleted-owner rendering, session revocation and removal
 of the export endpoint. Run using Node's experimental strip-types test mode.
 
+`pnpm test:ui` exercises ride recovery in Chromium at phone and desktop
+widths with stubbed workout and import responses. It advances the ride while
+offline, crashes the renderer, and checks the last IndexedDB snapshot, paused
+restore, a failed save followed by retry, and confirmation before discard.
+The desktop-width fixture starts a workout during a free ride and saves the
+recovered recording to that workout. It also verifies a readable localStorage
+fallback when IndexedDB is blocked, recovery of a save receipt, and backup-only
+access when a browser lacks Web Locks.
+
 ## Accounts and evidence
 
 A dedicated local Athlete account was used on the configured Neon branch.
