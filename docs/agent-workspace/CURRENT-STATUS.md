@@ -50,6 +50,19 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
   trainer, and an HRM-Pro for heart rate. Chromium without the Web Bluetooth flag has no
   `navigator.bluetooth`. `pnpm test` passed 630 tests and skipped 48;
   typecheck, lint and `next build --webpack` passed.
+  Shipped to production on 2026-12-06 as `85a38e2`.
+- Bluetooth discovery fallback (2026-12-06, branch `t3/trainer-discovery-fallback`):
+  more trainer name prefixes (`TACX`, `WAHOO KICKR`, `AVANTI`, `ELITE`, `Volt`,
+  `VANRYSEL-HT-`, ThinkRider `THINK X`/`THINK-`/`THINK_`). Closing the filtered
+  chooser shows "Not in the list? Show all devices", which opens Chrome's chooser
+  without the app's role filters, listing every device Chrome discovers. A failed
+  pairing keeps that link. A picked device without the role's service says what
+  it lacks. Chrome 156 on Linux listed the Tacx Flux in the filtered chooser and
+  71 devices in the full list. Tacx NEO/NEO 2T/Flow/Vortex/Bushido, older KICKR
+  firmware and older Saris/Kinetic units pair for power only: their ERG uses
+  proprietary protocols the app doesn't speak. `pnpm test` passed 633 tests.
+  `pnpm test:ui` reaches the new step and then fails at a stale "Advanced options"
+  step that also fails on `main`.
 
 ## Capabilities
 
