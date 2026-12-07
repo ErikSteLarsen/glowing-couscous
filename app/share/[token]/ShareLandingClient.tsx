@@ -1,6 +1,6 @@
 'use client';
 
-import { Component, lazy, Suspense, useState, useTransition, type ReactNode } from 'react';
+import { useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 
 import { formatWorkoutTarget } from '@/lib/workout-target-resolution';
@@ -17,6 +17,7 @@ import {
   PageShell,
   TopBar,
 } from '@/components/ui';
+import { LazyWorkoutBuilder } from '@/components/LazyWorkoutBuilder';
 import { formatDuration } from '@/lib/format-duration';
 import {
   serializeSessionEditorDraft,
@@ -32,38 +33,6 @@ import {
 import { getSportLabel } from '@/lib/sport';
 import type { PerformanceProfile } from '@/lib/performance-profile';
 import { getCalendarPlacementHref } from '@/lib/calendar-navigation';
-
-// The builder only mounts in the editor, so it loads on demand. React caches a
-// rejected lazy import, so a failed download makes a fresh lazy component on retry.
-function loadWorkoutBuilder() {
-  return lazy(() =>
-    import('@/components/WorkoutBuilder').then(({ WorkoutBuilder }) => ({ default: WorkoutBuilder })),
-  );
-}
-
-class EditorLoadBoundary extends Component<{ onRetry: () => void; children: ReactNode }, { failed: boolean }> {
-  state = { failed: false };
-
-  static getDerivedStateFromError() {
-    return { failed: true };
-  }
-
-  render() {
-    if (!this.state.failed) return this.props.children;
-    return (
-      <div role="alert" className="flex min-h-64 flex-col items-center justify-center gap-3 text-sm text-[var(--text-secondary)]">
-        <p>Could not load the workout editor. Check your connection and try again.</p>
-        <button
-          type="button"
-          className={secondaryButtonClassName}
-          onClick={() => { this.setState({ failed: false }); this.props.onRetry(); }}
-        >
-          Try again
-        </button>
-      </div>
-    );
-  }
-}
 
 // Add a shared workout to the Calendar (a copy in My workouts, placed with the
 // Calendar's Add workout dialog), save it to My workouts after editing, or save
@@ -91,7 +60,6 @@ export function ShareLandingClient({
   const router = useRouter();
   const [action, setAction] = useState<ShareCopyAction | null>(() => (openEditor && isSignedIn ? 'library' : null));
   const [draft, setDraft] = useState<SessionEditorDraft>(() => createSessionEditorDraftFromSharedProjection(projection));
-  const [WorkoutBuilder, setWorkoutBuilder] = useState(loadWorkoutBuilder);
   const [message, setMessage] = useState('');
   const [builderInputError, setBuilderInputError] = useState<string | null>(null);
   const [messageTone, setMessageTone] = useState<'success' | 'danger'>('success');
@@ -290,24 +258,15 @@ export function ShareLandingClient({
                 </div>
               </div>
             ) : null}
-            <EditorLoadBoundary onRetry={() => setWorkoutBuilder(loadWorkoutBuilder)}>
-              <Suspense fallback={
-                <p role="status" className="flex min-h-64 items-center justify-center text-sm text-[var(--text-secondary)]">
-                  Loading workout editor…
-                </p>
-              }>
-                <fieldset disabled={isPending} className="min-w-0">
-                  <WorkoutBuilder
-                    key={action}
-                    draft={draft}
-                    onChange={(next) => { setDraft(next); setIsDirty(true); setMessage(''); }}
-                    summaryPlaceholder="Notes"
-                    onInputErrorChange={setBuilderInputError}
-                    performanceProfile={performanceProfile}
-                  />
-                </fieldset>
-              </Suspense>
-            </EditorLoadBoundary>
+            <LazyWorkoutBuilder
+              key={action}
+              disabled={isPending}
+              draft={draft}
+              onChange={(next) => { setDraft(next); setIsDirty(true); setMessage(''); }}
+              summaryPlaceholder="Notes"
+              onInputErrorChange={setBuilderInputError}
+              performanceProfile={performanceProfile}
+            />
             <div className="sticky bottom-0 z-10 -mx-5 flex flex-wrap items-center gap-3 border-t border-[var(--border)] bg-[var(--surface)] px-5 py-3">
               <button type="button" className={primaryButtonClassName} onClick={save} disabled={isPending || confirmDiscard}>
                 {isPending ? 'Saving…' : saveLabel(action)}
