@@ -3,9 +3,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { signIn, signOut } from 'next-auth/react';
 import { clearClientRecovery, loadSignedOutDocument } from '@/lib/client-recovery-cleanup';
+import { DesktopGoogleUpdateNotice, useDesktopAppCannotFinishGoogle } from '@/components/DesktopGoogleUpdateNotice';
 import { dangerTextClassName, dangerButtonClassName, formFieldClassName, secondaryButtonClassName, sectionHeadingClassName } from '@/components/ui';
 
 export function AccountDeletionControls({ userId, email, hasPassword, hasGoogle }: { userId: number; email: string; hasPassword: boolean; hasGoogle: boolean }) {
+  const desktopNeedsUpdateForGoogle = useDesktopAppCannotFinishGoogle();
   const [open, setOpen] = useState(false);
   const [pending, setPending] = useState(false);
   const [sharedLinks, setSharedLinks] = useState<number | null>(null);
@@ -87,7 +89,7 @@ export function AccountDeletionControls({ userId, email, hasPassword, hasGoogle 
         {sharedLinks !== null && sharedLinks > 0 ? <button type="button" className={secondaryButtonClassName} disabled={pending} onClick={unshare}>Turn off all my share links</button> : null}
         {message ? <p role="status" className="text-sm">{message}</p> : null}
       </div>
-      {hasPassword ? <label className="block space-y-2 text-sm"><span>Current password</span><input autoComplete="current-password" type="password" required disabled={pending} value={password} onChange={(event) => setPassword(event.target.value)} className={formFieldClassName} /></label> : hasGoogle ? <div className="space-y-2"><p className="text-sm text-[var(--text-secondary)]">To confirm it’s you, sign in with Google again. You then have five minutes to delete your account. Choose this account, then come back here and choose Delete account again.</p><button type="button" className={secondaryButtonClassName} disabled={pending} onClick={confirmGoogle}>Sign in with Google</button></div> : <p role="alert">There’s no way to confirm it’s you for this account.</p>}
+      {hasPassword ? <label className="block space-y-2 text-sm"><span>Current password</span><input autoComplete="current-password" type="password" required disabled={pending} value={password} onChange={(event) => setPassword(event.target.value)} className={formFieldClassName} /></label> : hasGoogle ? <div className="space-y-2"><p className="text-sm text-[var(--text-secondary)]">To confirm it’s you, sign in with Google again. You then have five minutes to delete your account. Choose this account, then come back here and choose Delete account again.</p>{desktopNeedsUpdateForGoogle ? <DesktopGoogleUpdateNotice alternative="Or delete your account from TempoBuilder in your web browser." /> : <button type="button" className={secondaryButtonClassName} disabled={pending} onClick={confirmGoogle}>Sign in with Google</button>}</div> : <p role="alert">There’s no way to confirm it’s you for this account.</p>}
       <label className="block space-y-2 text-sm"><span>Type DELETE to confirm</span><input autoComplete="off" spellCheck={false} required disabled={pending} value={confirmation} onChange={(event) => setConfirmation(event.target.value)} className={formFieldClassName} /></label>
       {error ? <p role="alert" className={dangerTextClassName}>{error}</p> : null}
       <div className="flex flex-wrap gap-3"><button type="submit" disabled={pending || sharedLinks === null || confirmation !== 'DELETE' || (!hasPassword && !hasGoogle)} className={dangerButtonClassName}>{pending ? 'Deleting…' : 'Permanently delete my account'}</button><button type="button" disabled={pending} onClick={cancel} className={secondaryButtonClassName}>Cancel</button></div>
