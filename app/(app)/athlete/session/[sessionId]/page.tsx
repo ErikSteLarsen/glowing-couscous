@@ -9,6 +9,7 @@ import { getCurrentUser } from '@/lib/auth-session';
 import { athleteService } from '@/lib/athlete-service';
 import { formatDuration, formatDurationExact } from '@/lib/format-duration';
 import { formatTss } from '@/lib/session-load';
+import { hasOnlyActivityTotals, isDurationOnlyCompliance, isLegacyImportSource } from '@/lib/activity-source';
 import { formatDistance } from '@/lib/format-distance';
 import { formatActivityDateTime } from '@/lib/tcx-time';
 import { parseBackOrigin, resolveBackTarget, resolveStartedBackTarget } from '@/lib/app-navigation';
@@ -23,7 +24,7 @@ import { toDayKey } from '@/lib/training-load';
 import { todayInZone } from '@/lib/user-time';
 import { ImportedActivityMeasurements } from '@/components/ImportedActivityMeasurements';
 import { buildWorkoutProfile } from '@/lib/workout-profile';
-import { SessionBlockDetails, SessionStructureProvider, SessionWorkoutProfileCard } from './SessionStructure';
+import { SessionBlockDetails, SessionStructureProvider, SessionWorkoutProfileCard } from '@/components/SessionStructure';
 import { UnsavedRidesNotice } from '@/components/UnsavedRidesNotice';
 import { WorkoutStartChooser } from '@/components/WorkoutStartChooser';
 import { backToLibrarySport } from '@/lib/athlete-workouts-navigation';
@@ -31,9 +32,6 @@ import { isStartedWorkout } from '@/lib/started-workout';
 import { canStartWorkout } from '@/lib/workout-start';
 import { stravaPostService } from '@/lib/strava-post-service';
 import { StravaPostAction, StravaPostedNote } from '@/components/StravaPostAction';
-
-/** Outcomes owned by a manual log or a file import; their data is not edited through the session completion form. */
-const IMPORTED_OR_LOGGED_SOURCES = ['manual-unplanned', 'manual-paired', 'tcx-import', 'fit-import', 'gpx-import'];
 
 /**
  * The signed-in athlete's own workout, a started one that isn't saved yet, or
@@ -153,7 +151,7 @@ export default async function AthleteSessionPage({
     </div>
   );
 
-  const isImportOrLogged = IMPORTED_OR_LOGGED_SOURCES.includes(detail.session.metricsSource ?? '');
+  const isImportOrLogged = hasOnlyActivityTotals(detail.session.metricsSource);
   const isCompleted = status === 'completed';
   const startable = canStartWorkout({ sport, status, hasSteps });
   const logCompletion = !importedWithoutWorkout && !isImportOrLogged && !isCompleted && !isSkipped;
@@ -185,7 +183,7 @@ export default async function AthleteSessionPage({
         <span>RPE <MetricText>{detail.session.activityRpe === null ? 'Not recorded' : detail.session.activityRpe}</MetricText></span>
         <span>Training load <MetricText>{detail.session.activityTss === null ? 'No data' : `${detail.session.activityTss}\u00A0TSS`}</MetricText></span>
       </div>
-      {['tcx-import', 'fit-import', 'gpx-import'].includes(detail.session.metricsSource ?? '')
+      {isLegacyImportSource(detail.session.metricsSource)
         && detail.session.activityStartedAt
         && detail.session.activityCompletedAt
         && detail.session.activityTimezoneOffsetMinutes !== null ? (
@@ -197,7 +195,7 @@ export default async function AthleteSessionPage({
         ) : null}
       {detail.session.metricsSource === 'gpx-import' && detail.session.activityDistanceMeters !== null ? <p className="text-xs text-[var(--text-muted)]">Distance comes from the GPS track. TempoBuilder doesn’t keep your route.</p> : null}
       {detail.session.activityNotes ? <p className="whitespace-pre-wrap text-sm leading-relaxed text-[var(--text-secondary)]">{detail.session.activityNotes}</p> : <p className="text-sm text-[var(--text-muted)]">No notes.</p>}
-      {['manual-paired', 'tcx-import', 'fit-import', 'gpx-import'].includes(detail.session.metricsSource ?? '') && detail.session.plannedDurationSec > 0 ? (
+      {isDurationOnlyCompliance(detail.session.metricsSource) && detail.session.plannedDurationSec > 0 ? (
         <div className="border-t border-[var(--border)] pt-3 text-sm text-[var(--text-secondary)]">
           <h3 className="font-medium text-[var(--text)]">Time: plan and result</h3>
           <p className="mt-1">Done {formatDuration(detail.session.activityDurationSec ?? 0)}, planned {formatDuration(detail.session.plannedDurationSec)}</p>

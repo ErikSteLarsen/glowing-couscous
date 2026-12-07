@@ -27,8 +27,7 @@ import {
   idleExecutionTimer,
   isExecutionActive,
   isExecutionComplete,
-  parseExecutionProgress,
-  parseExecutionTimer,
+  decodeExecutionProgress,
   pauseExecutionTimer,
   previousExecution,
   remainingExecutionSeconds,
@@ -116,8 +115,9 @@ export function LiveSessionClient({ sessionId, blocks, isDone, unsaved = false, 
     () => getExecutionProgress(progressKey),
     () => null,
   );
-  const storedState: ExecutionState = isDone ? createExecutionState(blocks.length) : parseExecutionProgress(savedProgress, blocks) ?? createExecutionState(blocks.length);
-  const storedTimer = isDone ? idleExecutionTimer : parseExecutionTimer(savedProgress, blocks, storedState);
+  const decodedProgress = isDone ? null : decodeExecutionProgress(savedProgress, blocks);
+  const storedState = decodedProgress?.state ?? createExecutionState(blocks.length);
+  const storedTimer = decodedProgress?.timer ?? idleExecutionTimer;
   const settled = now === null ? { state: storedState, timer: storedTimer } : settleExecution(blocks, storedState, storedTimer, now);
   const { state, timer } = settled;
   const complete = hasBlocks && isExecutionComplete(state);

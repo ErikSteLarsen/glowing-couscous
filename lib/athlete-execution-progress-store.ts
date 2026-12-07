@@ -1,4 +1,4 @@
-import { parseExecutionProgress, parseExecutionTimer, pauseExecutionTimer, serializeExecutionProgress, type ExecutionStep } from './athlete-execution.ts';
+import { decodeExecutionProgress, pauseExecutionTimer, serializeExecutionProgress, type ExecutionStep } from './athlete-execution.ts';
 
 const STORAGE_EVENT = 'tempo:live-progress-change';
 const fallbackProgress = new Map<string, string>();
@@ -73,12 +73,8 @@ export function subscribeToExecutionProgress(key: string, callback: () => void):
 }
 
 export function pauseSavedExecutionProgress(key: string, steps: ExecutionStep[]) {
-  const progress = getExecutionProgress(key);
-  const state = parseExecutionProgress(progress, steps);
-  if (!state) return;
-
-  const timer = parseExecutionTimer(progress, steps, state);
-  if (timer.kind === 'running') {
+  const { state, timer } = decodeExecutionProgress(getExecutionProgress(key), steps);
+  if (state && timer.kind === 'running') {
     saveExecutionProgress(key, serializeExecutionProgress(steps, state, pauseExecutionTimer(timer, Date.now())));
   }
 }

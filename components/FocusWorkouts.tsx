@@ -21,8 +21,8 @@ const labels = {
   community: { title: 'Community', hint: 'Workouts other athletes share. Save a copy to My workouts to start, schedule or change it.' },
 } satisfies Record<WorkoutTab, { title: string; hint: string }>;
 
-type Props = Omit<ComponentProps<typeof WorkoutLibraryClient>, 'listIntro' | 'collections' | 'designDirection' | 'workoutHref'> & {
-  catalogEntries: CatalogEntry[] | null;
+type Props = Omit<ComponentProps<typeof WorkoutLibraryClient>, 'listIntro' | 'collections' | 'bodyClassName' | 'workoutHref'> & {
+  catalogEntries: CatalogEntry[];
   /** Workouts other athletes share; shown with the library. */
   communityWorkouts: CommunityWorkout[];
 };
@@ -34,7 +34,7 @@ export function FocusWorkouts({ catalogEntries, communityWorkouts, ...libraryPro
   // Tab counts and workout lists use the sport selected for the page.
   const sportCounts: Record<WorkoutTab, Record<WorkoutSport, number>> = {
     mine: countOwnedBySport(libraryProps.workouts),
-    library: catalogEntries ? countCatalogBySport(catalogEntries) : emptySportCounts(),
+    library: countCatalogBySport(catalogEntries),
     community: countCollectionBySport(communityWorkouts, (workout) => describeCommunityWorkout(workout, undefined)),
   };
   const tabs = (['mine', 'library', 'community'] satisfies WorkoutTab[]).map((id) => ({
@@ -63,21 +63,20 @@ export function FocusWorkouts({ catalogEntries, communityWorkouts, ...libraryPro
               Free ride
             </Link>
           )}
-          titleAside={catalogEntries ? (
+          titleAside={(
             <WorkoutSportChooser
               sport={query.sport}
               counts={sportCounts[tab]}
               showOther={sportCounts.mine.OTHER > 0}
               onChange={(sport) => updateQuery(switchCatalogSport(query, sport))}
             />
-          ) : null}
-          description={catalogEntries
-            ? 'Your saved workouts, ready-made ones, and workouts other athletes share.'
-            : 'Workouts you can reuse. Adding one to your Calendar puts a copy there, so this version stays as it is.'}
+          )}
+          description="Your saved workouts, ready-made ones, and workouts other athletes share."
         />
       </div>
-      {catalogEntries ? null : <div className="flex justify-end empty:hidden">{drafts}</div>}
-      {catalogEntries ? <div className="mb-5 space-y-2">
+      {/* Placeholder for a removed child: React useId depends on tree position, so this keeps the tab and panel IDs unchanged. */}
+      {null}
+      <div className="mb-5 space-y-2">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <SwitchTabs
             idPrefix="workout"
@@ -90,7 +89,7 @@ export function FocusWorkouts({ catalogEntries, communityWorkouts, ...libraryPro
           {drafts}
         </div>
         <p id="workout-tab-hint" className="text-sm text-[var(--text-secondary)]">{labels[tab].hint}</p>
-      </div> : null}
+      </div>
     </>
   );
 
@@ -98,10 +97,10 @@ export function FocusWorkouts({ catalogEntries, communityWorkouts, ...libraryPro
     <main className="study-workouts study-workouts--nocturne">
       <WorkoutLibraryClient
         {...libraryProps}
-        designDirection="nocturne"
+        bodyClassName="study-workouts__body"
         listIntro={listIntro}
-        workoutHref={catalogEntries ? myWorkoutHref : null}
-        collections={catalogEntries ? {
+        workoutHref={myWorkoutHref}
+        collections={{
           tab,
           onBrowse: () => selectTab('library', true),
           onShowMine: () => selectTab('mine'),
@@ -114,7 +113,7 @@ export function FocusWorkouts({ catalogEntries, communityWorkouts, ...libraryPro
             id: 'community',
             content: ({ newWorkout }) => <CommunityWorkoutsBrowser workouts={communityWorkouts} performanceProfile={libraryProps.performanceProfile ?? null} query={query} onChange={updateQuery} action={newWorkout} />,
           }],
-        } : null}
+        }}
       />
     </main>
   );

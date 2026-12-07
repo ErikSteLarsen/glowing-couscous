@@ -2,12 +2,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { createRidePlan } from '../lib/ride/ride-plan.ts';
+import { parseCheckpoint, serializeCheckpoint } from '../lib/ride/checkpoint-codec.ts';
 import {
   advanceStep, createFreeRideRecording, createRecording, currentSegment, defaultFreeWatts, endWorkoutSegment, finishRecording, finishRideCheckpoint,
-  freeRidePlan, parseCheckpoint, pauseRecording, previousStep, rideSaveTarget, resumeRecording, segmentOfLap, serializeCheckpoint, setErg,
+  freeRidePlan, pauseRecording, previousStep, rideSaveTarget, resumeRecording, segmentOfLap, setErg,
   setFreeWatts, startRecording, startWorkoutSegment, summarizeSegments, tick, toImportPayload, type RideRecording,
 } from '../lib/ride/recorder.ts';
-import { rideTimelinePlan, rideTimelineBuckets } from '../lib/ride/ride-chart.ts';
+import { powerBuckets, rideTimelinePlan, rideTimelineBuckets } from '../lib/ride/ride-chart.ts';
 import { classifyStoredRides, rideStorageKey, storedRideCheckIds, storedRidePath, storedRideSessionId } from '../lib/ride/recording-store.ts';
 import { createSessionEditorBlock } from '../lib/session-editor.ts';
 import { createEmptyPerformanceProfile } from '../lib/performance-profile.ts';
@@ -64,6 +65,14 @@ test('free ride with ERG holds its own target, without ERG none, and + and − m
   assert.equal(createFreeRideRecording(FTP).ergEnabled, false);
 });
 
+test('free-ride target changes round to whole watts and clamp invalid or out-of-range values', () => {
+  let rec = startRecording(createFreeRideRecording(FTP, { ergEnabled: true }), free, 0);
+  for (const [sec, watts] of [150.6, 1001, 49, NaN].entries()) {
+    rec = ride(setFreeWatts(rec, watts), free, sec, sec + 1);
+  }
+  assert.deepEqual(rec.samples.map((sample) => sample.tgt), [151, 1000, 50, 50]);
+});
+
 test('free ride → workout → free ride is one recording with contiguous segments, laps and targets', () => {
   let rec = startRecording(createFreeRideRecording(FTP, { ergEnabled: true, freeWatts: 150 }), free, 0);
   rec = ride(rec, free, 0, 5);
@@ -94,6 +103,30 @@ test('free ride → workout → free ride is one recording with contiguous segme
     [0, 14, 17, null],
   ]);
   assert.deepEqual(rec.laps.map((lap) => segmentOfLap(rec, lap)?.kind), ['free', 'workout', 'workout', 'workout', 'free']);
+});
+
+test('the active workout chart excludes earlier free samples, leaves skipped blocks empty, and averages revisits', () => {
+  const { plan } = threshold;
+  let rec = startRecording(createFreeRideRecording(FTP), free, 0);
+  rec = ride(rec, free, 0, 2, 90);
+  rec = startWorkoutSegment(rec, free, threshold, second(2));
+  rec = ride(rec, plan, 2, 4, 200);
+  rec = advanceStep(advanceStep(rec, plan), plan);
+  rec = ride(rec, plan, 4, 5, 100);
+  rec = previousStep(previousStep(rec, plan), plan);
+  rec = ride(rec, plan, 5, 6, 260);
+
+  const segmentStartSec = currentSegment(rec).startSec;
+  const laps = rec.laps.filter((lap) => lap.startSec >= segmentStartSec);
+  assert.deepEqual(powerBuckets({ samples: rec.samples, laps, timerSec: rec.timerSec }, plan, plan.totalSec), [
+    { x: 0, width: 1, power: 230, target: 200, heartRate: 140 },
+    { x: 1, width: 1, power: 200, target: 200, heartRate: 140 },
+    { x: 7, width: 1, power: 100, target: null, heartRate: 140 },
+  ]);
+  const finished = finishRecording(rec, plan, second(6));
+  assert.deepEqual(rideTimelineBuckets(finished, finished.timerSec).map(({ x, power }) => [x, power]), [
+    [0, 90], [1, 90], [2, 200], [3, 200], [4, 100], [5, 260],
+  ]);
 });
 
 test('ending a workout early keeps riding free and pausing in between keeps both clocks right', () => {

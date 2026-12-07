@@ -4,7 +4,6 @@ import { ActionLink, EmptyState, PageShell, secondaryButtonClassName, TopBar } f
 import { getCurrentUser } from '@/lib/auth-session';
 import { athleteService } from '@/lib/athlete-service';
 import { parseBackOrigin, resolveBackTarget, resolveStartedBackTarget, withBackOrigin } from '@/lib/app-navigation';
-import { accountService } from '@/lib/account-service';
 import { createExecutionSteps } from '@/lib/athlete-execution';
 import { LiveSessionClient } from './LiveSessionClient';
 import { canStartWorkout } from '@/lib/workout-start';
@@ -29,7 +28,7 @@ export default async function AthleteLivePage({
     notFound();
   }
 
-  const [detail, account] = await Promise.all([athleteService.loadSessionDetail(user.id, parsedSessionId, { includeUnsaved: true }), accountService.getAccount(user.id)]);
+  const detail = await athleteService.loadSessionDetail(user.id, parsedSessionId, { includeUnsaved: true });
   if (!detail) {
     return (
       <PageShell size="wide">
@@ -68,7 +67,7 @@ export default async function AthleteLivePage({
       </PageShell>
     );
   }
-  const steps = createExecutionSteps(detail.session.editor.blocks, sport, account?.performanceProfile);
+  const steps = createExecutionSteps(detail.session.editor.blocks, sport, detail.performanceProfile);
   const workout = { title, sport, status, durationSec, hasSteps: steps.length > 0 };
   if (status !== 'completed' && !canStartWorkout(workout)) {
     return (

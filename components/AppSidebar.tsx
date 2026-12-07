@@ -20,7 +20,7 @@ import {
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { getPrimaryNavigation, isNavigationItemActive } from '@/lib/app-navigation';
-import { AppProfileMenu } from '@/components/AppProfileMenu';
+import { AppProfileMenu, type AppProfileUser } from '@/components/AppProfileMenu';
 import { BrandMark, BrandName } from '@/components/BrandMark';
 import { buttonFocusClassName } from '@/components/ui';
 
@@ -42,7 +42,7 @@ function navIconFor(label: string) {
 }
 
 export function AppSidebar(props: {
-  user: { name: string; email: string; isAdmin?: boolean };
+  user: AppProfileUser;
   pathname: string;
   mobileOpen: boolean;
   isMobileViewport: boolean;

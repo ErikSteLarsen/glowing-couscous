@@ -22,19 +22,23 @@ import { formatSessionWhen } from '@/lib/session-display';
 import { perceivedEffort } from '@/lib/perceived-effort';
 import { formatTss } from '@/lib/session-load';
 import { getSportLabel } from '@/lib/sport';
-import { fromDayKey } from '@/lib/training-load';
-import { SessionBlockList, SessionStructureProvider, SessionWorkoutProfileCard } from '../session/[sessionId]/SessionStructure';
-import type { CalendarSession } from './AthleteCalendar';
+import { fromDayKey, type ComplianceState } from '@/lib/training-load';
+import { SessionBlockList, SessionStructureProvider, SessionWorkoutProfileCard } from './SessionStructure';
 
-type WorkoutPreview = NonNullable<Awaited<ReturnType<typeof athleteService.loadCalendarWorkoutPreview>>>;
+type WorkoutPreviewData = NonNullable<Awaited<ReturnType<typeof athleteService.loadCalendarWorkoutPreview>>>;
 type PreviewState =
   | { kind: 'loading' | 'unavailable' | 'error' }
-  | { kind: 'ready'; workout: WorkoutPreview };
+  | { kind: 'ready'; workout: WorkoutPreviewData };
 
-/** Home's week opens the same preview, so it needs only what the header shows. */
-type PreviewSession = Pick<CalendarSession, 'id' | 'title' | 'sport' | 'timeLabel' | 'compliance'>;
+type PreviewSession = {
+  id: number;
+  title: string;
+  sport: string;
+  timeLabel: string | null;
+  compliance: ComplianceState;
+};
 
-export function CalendarWorkoutPreview({ session, day, href, trigger, onClose }: {
+export function WorkoutPreview({ session, day, href, trigger, onClose }: {
   session: PreviewSession;
   day: string;
   href: string;
@@ -55,7 +59,7 @@ export function CalendarWorkoutPreview({ session, day, href, trigger, onClose }:
           return;
         }
         if (!response.ok) throw new Error('Workout preview request failed.');
-        const workout: WorkoutPreview = await response.json();
+        const workout: WorkoutPreviewData = await response.json();
         if (!request.signal.aborted) setState({ kind: 'ready', workout });
       } catch {
         if (!request.signal.aborted) setState({ kind: 'error' });

@@ -67,6 +67,13 @@ test('auth continuation uses the shared share-and-ride callback guard', async ()
   assert.match(middleware, /loginPathFor\(pathname \+ req\.nextUrl\.search\)/);
 });
 
+test('the public share preview defers loading the workout builder', async () => {
+  const client = await read('app/share/[token]/ShareLandingClient.tsx');
+
+  assert.doesNotMatch(client, /from ['"]@\/components\/WorkoutBuilder['"]/);
+  assert.match(client, /lazy\(\(\) =>\s+import\(['"]@\/components\/WorkoutBuilder['"]\)/);
+});
+
 test('supported source surfaces expose share controls with copy and failure states', async () => {
   const button = await read('components/ShareLinkButton.tsx');
   const templateClient = await read('components/TrainingTemplatesClient.tsx');

@@ -1,6 +1,6 @@
 # Current status
 
-Last verified locally on **2026-12-06** and in production on **2026-12-03**.
+Last verified locally on **2026-12-07** and in production on **2026-12-03**.
 Source code and tests are authoritative.
 This is a snapshot, not a changelog: the latest evidence per capability and the
 gates that are still open. Ownership is in [WORK-INDEX.md](WORK-INDEX.md),
@@ -8,6 +8,26 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
 [VERIFICATION.md](../VERIFICATION.md).
 
 ## Latest change
+
+- Architecture pass (2026-12-07), behavior-preserving apart from three
+  efficiency changes: the lazy share editor (with a retry boundary), one plan
+  lookup per week in multi-date saves, and one fewer account query on Live and
+  Ride (3 to 2). New owners: `lib/ride/checkpoint-codec.ts` (ride checkpoint encoding,
+  validation, recording v1 upgrade), `lib/ride/trainer-command.ts` (when to
+  change the trainer mode), `FtmsControlSession` in `lib/ride/ftms-control.ts`
+  (per-connection control point), `lib/planned-metrics.ts` and
+  `lib/session-load.ts` (planned and recorded TSS), `lib/activity-source.ts`
+  predicates (Compare, planned fallback, Calendar compliance),
+  `lib/athlete-activity-upload-service.ts` (TCX/FIT/GPX dispatch),
+  `components/WorkoutPreview.tsx` and `components/SessionStructure.tsx`.
+  `lib/workout-blocks.ts` owns the step IDs and signatures Live and Ride share.
+  Multi-date saves reuse one plan lookup per week, so `Plan.updatedAt` is
+  written once per week and fewer plan sequence values are consumed. The share page loads the
+  workout builder only in the editor: client entry 106,561 to 24,386 gzip
+  bytes. Lint, typecheck, `pnpm check:deadcode` and `git diff --check` passed;
+  `pnpm test` passed 743 tests with 49 database-only skips, `pnpm test:db`
+  833/833, `pnpm test:ui` 2/2 and the build passed on the final head; Workouts server rendering matched the base
+  byte-for-byte in six states.
 
 - Scope cleanup went live on 2026-12-03 in
   [PR #18](https://github.com/ErikSteLarsen/glowing-couscous/pull/18) and

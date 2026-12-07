@@ -3,6 +3,8 @@ import type { RideRecording } from './recorder.ts';
 
 export type RideChartBucket = { x: number; width: number; power: number | null; target: number | null; heartRate: number | null };
 
+type RideChartData = Pick<RideRecording, 'samples' | 'laps' | 'timerSec'>;
+
 /** Current position on the plan timeline; skipped steps jump ahead, free riding extends past the end. */
 export function planPositionSec(recording: Pick<RideRecording, 'stepIndex' | 'stepElapsedSec' | 'timerSec' | 'laps'>, plan: RidePlan): number {
   const step = plan.steps[recording.stepIndex];
@@ -12,7 +14,7 @@ export function planPositionSec(recording: Pick<RideRecording, 'stepIndex' | 'st
 }
 
 /** Recorded power on the plan timeline while following a workout. */
-export function powerBuckets(recording: RideRecording, plan: RidePlan, domainSec: number, maxBuckets = 300): RideChartBucket[] {
+export function powerBuckets(recording: RideChartData, plan: RidePlan, domainSec: number, maxBuckets = 300): RideChartBucket[] {
   const width = Math.max(1, Math.ceil(domainSec / maxBuckets));
   const sums = new Map<number, { power: number; powerCount: number; target: number; targetCount: number; hr: number; hrCount: number }>();
   for (const lap of recording.laps) {
@@ -102,7 +104,7 @@ export function blockLabelLines(
  * target); laps without a target draw low and faint. Used for free ride and rides with several segments, where no
  * single workout plan describes the timeline.
  */
-export function rideTimelinePlan(recording: Pick<RideRecording, 'laps' | 'samples' | 'timerSec'>, ftpWatts: number | null): RidePlan {
+export function rideTimelinePlan(recording: RideChartData, ftpWatts: number | null): RidePlan {
   const steps: RidePlanStep[] = [];
   recording.laps.forEach((lap, index) => {
     const end = Math.min(lap.endSec ?? recording.timerSec, recording.samples.length);

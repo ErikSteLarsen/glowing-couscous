@@ -1,7 +1,7 @@
 import { powerTargetEndpoints } from '../planned-power-load.ts';
 import type { SessionEditorBlock } from '../session-editor.ts';
 import type { PerformanceProfile } from '../performance-profile.ts';
-import { expandRepeatedBlocks } from '../workout-blocks.ts';
+import { expandExecutableBlocks, workoutStepsSignature } from '../workout-blocks.ts';
 import { resolveWorkoutTarget } from '../workout-target-resolution.ts';
 
 export type RidePlanStep = {
@@ -22,7 +22,7 @@ export type RidePlanStep = {
 export type RidePlan = { steps: RidePlanStep[]; totalSec: number; ftpWatts: number | null };
 
 export function planSignature(plan: RidePlan): string {
-  return JSON.stringify(plan.steps.map((step) => [step.id, step.durationSec]));
+  return workoutStepsSignature(plan.steps);
 }
 
 /**
@@ -32,14 +32,14 @@ export function planSignature(plan: RidePlan): string {
  */
 export function createRidePlan(blocks: SessionEditorBlock[], profile?: PerformanceProfile | null): RidePlan {
   let startSec = 0;
-  const steps = expandRepeatedBlocks(blocks.filter((block) => !block.skipped)).map((block) => {
+  const steps = expandExecutableBlocks(blocks).map((block) => {
     const resolved = block.target?.metric === 'power' ? resolveWorkoutTarget(block.target, profile, 'BIKING') : null;
     const low = resolved?.unit === 'W' ? resolved.low : null;
     const high = resolved?.unit === 'W' ? resolved.high : null;
     const endpoints = low !== null && high !== null ? powerTargetEndpoints(block.kind, low, high) : null;
     const steadyWatts = endpoints && endpoints.start === endpoints.end ? Math.round(endpoints.start) : null;
     const step: RidePlanStep = {
-      id: `${block.clientId}:${block.occurrence}`,
+      id: block.stepId,
       kind: block.kind,
       zone: block.zone,
       startSec,

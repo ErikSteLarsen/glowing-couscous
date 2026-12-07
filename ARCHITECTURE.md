@@ -13,7 +13,8 @@ its workspace. Services enforce account ownership on private data.
 
 Next.js 16 App Router renders pages under `app/`. Authenticated pages use the
 grouped `(app)` layout, which loads the current user, redirects signed-out
-visitors to `/login`, and mounts `components/AppShell.tsx`. Server pages read
+visitors to `/login`, and mounts `components/AppShell.tsx` with the profile
+menu's name, email and admin flag. Server pages read
 through `lib/` services. Client components own drafts and call API adapters for
 mutations.
 
@@ -50,7 +51,7 @@ rules, and existing service queries retain ownership and authorization checks.
   workout profile, start actions, and Calendar placement
 - `/athlete/ride` - retired Ride home; `next.config.js` permanently redirects it to `/athlete` for older desktop releases and bookmarks
 - `/athlete/templates` - Built-in, My plans and Community tabs (`?tab=`): built-in one-week training plans, your weekly plans composed from saved and public workouts, and plans other athletes share
-- `/athlete/session/[sessionId]` - read-only workout profile, block inspector and outcome review; `lib/session-structure.ts` groups identical instructions, `lib/workout-profile.ts` unrolls them into the shared `components/WorkoutProfile.tsx`, and the route's `SessionStructure.tsx` owns selection/disclosure
+- `/athlete/session/[sessionId]` - read-only workout profile, block inspector and outcome review; `lib/session-structure.ts` groups identical instructions, `lib/workout-profile.ts` unrolls them into the shared `components/WorkoutProfile.tsx`, and `components/SessionStructure.tsx` owns selection and disclosure
 - `/athlete/live/[sessionId]` - local countdown-based block execution and explicit completion
 - `/athlete/ride/free` - the same ride screen opened without a workout (free ride); a workout can be started from it mid-ride
 - `/athlete/ride/[sessionId]` - indoor bike ride for BIKING sessions: targets-only timer or Web Bluetooth trainer/HR/cadence with ERG targets, 1 Hz recording checkpointed on the device and saved through `POST /api/activity-imports`
@@ -97,10 +98,10 @@ rules, and existing service queries retain ownership and authorization checks.
 | Activity navigation | `lib/activity-navigation.ts` | Validated history filters, page size, and pagination URLs |
 | Athlete events | `lib/athlete-event-service.ts`, `lib/athlete-service.ts` | Athlete-owned event validation, results, explicit completed-activity search/link/unlink, and Home and Calendar read models |
 | Manual activity | `lib/athlete-manual-activity-service.ts`, `lib/athlete-import-pairing.ts` | Athlete-owned manual summaries, eligible self-planned candidates, explicit pairing or standalone logging, atomic completion, and version-checked manual corrections |
-| Activity import | `lib/athlete-tcx-import-service.ts`, `lib/athlete-fit-import-service.ts`, `lib/athlete-gpx-import-service.ts`, `lib/athlete-import-pairing.ts`, `lib/tcx-activity.ts`, `lib/fit-activity.ts`, `lib/gpx-activity.ts`, `lib/tcx-upload.ts` | Shared bounded upload and explicit preview/confirmation routes; summary-only TCX/FIT/GPX parsing, athlete-scoped fingerprints, eligible self-planned candidates, and atomic Activity attachment |
+| Activity import | `lib/athlete-activity-upload-service.ts`, `lib/athlete-tcx-import-service.ts`, `lib/athlete-fit-import-service.ts`, `lib/athlete-gpx-import-service.ts`, `lib/athlete-import-pairing.ts`, `lib/tcx-activity.ts`, `lib/fit-activity.ts`, `lib/gpx-activity.ts`, `lib/tcx-upload.ts` | Shared bounded upload and format dispatch for preview and confirmation; summary-only TCX/FIT/GPX parsing, athlete-scoped fingerprints, eligible self-planned candidates, and atomic Activity attachment |
 | Workout content | `lib/session-editor.ts`, `lib/workout-blocks.ts`, `lib/workout-builder.ts` | Canonical drafts, editor modes, block normalization, builder rows (repeated sets folded over flat stored blocks), set edits, step presets and persistence shaping |
 | Targets and metrics | `lib/workout-targets.ts`, `lib/workout-target-resolution.ts`, `lib/workout-zone-intensity.ts`, `lib/profile-training-zones.ts`, `lib/performance-profile.ts`, `lib/account-service.ts`, `lib/session-math.ts`, `lib/planned-power-load.ts`, `lib/tempo-blocks.ts` | Relative target catalogs, profile-backed zone calculations and persistence, zone presets and classification, derived metrics, and timeline segments |
-| Session outcomes | `lib/athlete-completion-service.ts`, `lib/session-snapshot-service.ts`, `lib/athlete-session-adjustment-service.ts`, `lib/session-comparison-service.ts` | Completion, baseline/actual snapshots, planned edits, and comparison reads |
+| Session outcomes | `lib/athlete-completion-service.ts`, `lib/session-snapshot-service.ts`, `lib/athlete-session-adjustment-service.ts`, `lib/session-comparison-service.ts`, `lib/planned-metrics.ts`, `lib/session-load.ts`, `lib/activity-source.ts` | Completion, baseline/actual snapshots, planned edits, and comparison reads. `planned-metrics.ts` owns planned duration and TSS (kept apart from `session-load.ts` so client load formatting does not bundle the planner); `session-load.ts` owns recorded load; `activity-source.ts` names which metrics sources allow comparison, planned-block fallback and duration-only Calendar compliance |
 | Activity file imports | `lib/activity-file-parser.ts`, `lib/activity-import-service.ts`, `lib/activity-series.ts` | Local FIT/TCX/GPX parsing, validated user-selected imports, planned-session matching, deduplication, telemetry persistence, and metric-specific bar buckets |
 | Strava posting | `lib/strava-post-service.ts`, `lib/strava-post.ts`, `lib/tcx-writer.ts`, `components/StravaPostAction.tsx` | Preview (editable title and description), TCX from saved recorded data, `POST /uploads` plus polling, duplicate linking, one post per activity (`Activity.stravaPost*`), `activity:write` scope checks |
 | Strava sync | `lib/strava-service.ts`, `lib/strava-inbox-service.ts`, `app/api/strava/*`, `components/StravaImportPanel.tsx`, `prisma/schema.prisma` | User-scoped OAuth, durable inbox review state, leased webhook queue and retry recovery, explicit newest-first Import inbox review, server-side stream normalization, explicit import via the shared importer, and existing disconnect/revocation cleanup |
@@ -110,8 +111,17 @@ rules, and existing service queries retain ownership and authorization checks.
 | Sharing | `lib/share-link.ts`, `lib/share-link-service.ts` | Sanitized snapshots, opaque tokens, public lookup, and explicit recipient copies |
 | Community sharing | `lib/community-service.ts`, `components/library/CommunityWorkoutsBrowser.tsx`, `components/CommunityTrainingPlans.tsx`, `components/PlanVisibilityDialogContent.tsx` | Owner-only publish/unpublish, listing other athletes' public plans and workouts, and independent private copies |
 
+The ride client uses `lib/ride/trainer-command.ts` to decide when to update its
+desired trainer mode and hands it to the Web Bluetooth manager
+(`lib/ride/bluetooth.ts`). Each FTMS trainer connection gets one
+`FtmsControlSession` (`lib/ride/ftms-control.ts`) for control-point
+request/response matching, timeouts and retries; it replays the latest desired
+command after a reconnect.
+
 Ride checkpoints use `lib/ride/recording-store.ts` and
-`lib/ride/checkpoint-db.ts`. A snapshot holds the full recorder metadata and raw
+`lib/ride/checkpoint-db.ts`. The checkpoint store and backup download share
+`lib/ride/checkpoint-codec.ts` for encoding, validation and recording v1 upgrades.
+A snapshot holds the full recorder metadata and raw
 samples, with the same per-account key for a workout ride or the free-ride entry.
 The writer stores the first recorded second and commits again about once a
 minute. Pause, finish and control changes request an immediate checkpoint, and
@@ -185,6 +195,10 @@ adopting a draft must not erase a newer snapshot written by the original tab.
 Workout/Profile drafts expire after seven days; content-bound Live checkpoints
 expire after 24 hours and restore paused. Sign-out clears the current browser's
 account drafts. Browser recovery never claims server persistence.
+
+`lib/workout-blocks.ts` owns executable repetition order, step IDs, and the
+ordered ID and duration signature used by Live and Ride. Live progress and its
+optional timer are decoded together in `lib/athlete-execution.ts`.
 
 `account-service.updateProfile` validates the complete request before one
 compare-and-swap write of name, performance profile and supplied preferences.
@@ -341,8 +355,10 @@ moves to `/api/athlete/planner/sessions/[sessionId]/schedule`.
 `athletePlannerService.rescheduleSession` atomically checks athlete ownership,
 and completion. It preserves local time and workout content and updates the
 Monday-based plan. Calendar content and summaries refresh from server data.
+Multi-date saves and source placements share one weekly plan lookup per
+athlete and Monday week within their transaction.
 
-Calendar and Home's This week open the workout preview in place. The preview loads one dated
+Calendar and Home's This week open `components/WorkoutPreview.tsx` in place. The preview loads one dated
 workout on demand through `/api/athlete/sessions/[sessionId]/preview`.
 `athleteService.loadCalendarWorkoutPreview` scopes the read to the athlete
 and shares block target and profile calculations with the full workout page.

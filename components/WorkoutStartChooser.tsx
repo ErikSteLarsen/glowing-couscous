@@ -14,7 +14,7 @@ import {
   primaryButtonClassName, secondaryButtonClassName, sectionHeadingClassName,
 } from '@/components/ui';
 import { withBackOrigin, type BackOrigin } from '@/lib/app-navigation';
-import { parseExecutionProgress, type ExecutionStep } from '@/lib/athlete-execution';
+import { decodeExecutionProgress, type ExecutionStep } from '@/lib/athlete-execution';
 import { executionProgressKey, getExecutionProgress, pauseSavedExecutionProgress, subscribeToExecutionProgress } from '@/lib/athlete-execution-progress-store';
 import { formatDuration } from '@/lib/format-duration';
 import { currentBluetoothBlocker, currentBluetoothCaution, type BluetoothBlocker } from '@/lib/ride/bluetooth-support';
@@ -65,7 +65,7 @@ function StartControl({ workout, source, triggerClassName, triggerAriaLabel }: P
     () => progressKey ? getExecutionProgress(progressKey) : null,
     () => null,
   );
-  const hasProgress = liveSteps ? parseExecutionProgress(savedProgress, liveSteps) !== null : false;
+  const hasProgress = liveSteps ? decodeExecutionProgress(savedProgress, liveSteps).state !== null : false;
 
   const label = liveSteps ? 'Change workout mode' : 'Start workout';
   const choices = runtime ? getWorkoutStartChoices(workout, runtime) : { recommended: null, others: [] };

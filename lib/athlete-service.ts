@@ -16,7 +16,7 @@ import { homeActivityReadout, summarizeHomeActivities } from './home-summary.ts'
 import { recordedTss } from './session-load.ts';
 import { createSessionEditorDraftFromPersisted } from './session-editor.ts';
 import { isStartedWorkout, isUnsavedStartedWorkout, STARTED_WORKOUT_SOURCE } from './started-workout.ts';
-import { plannedMetrics } from './training-load-service.ts';
+import { plannedMetrics } from './planned-metrics.ts';
 import { addDayKeys, classifyCompliance, fromDayKey, summarizeWeeks, toDayKey, type WeekSession } from './training-load.ts';
 import { endOfDayInZone, startOfDayInZone, todayInZone } from './user-time.ts';
 import { parseCalendarDay } from './calendar-navigation.ts';
@@ -824,6 +824,8 @@ export function createAthleteService({ db = prisma, now = () => new Date() }: At
           id: session.athlete.id,
           name: session.athlete.name ?? '',
         },
+        /** The signed-in athlete's parsed Profile, for server callers that resolve targets. Server only: pass derived values, never this object, to client components. */
+        performanceProfile: profile,
         session: {
           ...summary,
           source: session.source,

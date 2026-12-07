@@ -11,3 +11,16 @@ export function expandRepeatedBlocks<T extends TempoBlock>(blocks: T[]): Array<T
     key: block.reps && block.reps > 1 ? `${block.kind}-${sourceIndex}-${occurrence}` : `${block.kind}-${sourceIndex}`,
   })));
 }
+
+export function expandExecutableBlocks<T extends TempoBlock & { clientId: string; skipped?: boolean }>(blocks: T[]) {
+  const executable = blocks.filter((block) => !block.skipped);
+  return expandRepeatedBlocks(executable).map((block) => ({
+    ...block,
+    stepId: `${block.clientId}:${block.occurrence}`,
+    repetitionCount: executable[block.sourceIndex].reps ?? 1,
+  }));
+}
+
+export function workoutStepsSignature(steps: ReadonlyArray<{ id: string; durationSec: number }>): string {
+  return JSON.stringify(steps.map(({ id, durationSec }) => [id, durationSec]));
+}

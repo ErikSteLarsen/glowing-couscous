@@ -14,7 +14,8 @@ import { toDayKey } from '@/lib/training-load';
 import { intensityColor } from '@/lib/intensity-color';
 import { RideDeviceManager } from '@/lib/ride/bluetooth';
 import { currentBluetoothBlocker, currentBluetoothCaution, type BluetoothBlocker } from '@/lib/ride/bluetooth-support';
-import { ergTargetChanged, planHasPowerTargets, planSignature, targetWattsAt, type RidePlan } from '@/lib/ride/ride-plan';
+import { planHasPowerTargets, planSignature, targetWattsAt, type RidePlan } from '@/lib/ride/ride-plan';
+import { decideTrainerCommand, trainerCommandStepIndex, type LastTrainerCommand } from '@/lib/ride/trainer-command';
 import { complianceTone, planPositionSec, powerBuckets, rideTimelineBuckets, rideTimelinePlan, shortDuration, stepIntensityZone } from '@/lib/ride/ride-chart';
 import { completedWorkoutCompliance, riddenBlockLabel, summarizeRideStructure, type RiddenStep } from '@/lib/ride/ride-execution';
 import { RiddenWorkoutParts } from '@/components/ride/RiddenBlocksSummary';
@@ -329,7 +330,7 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
   const [saveState, setSaveState] = useState<SaveState>({ kind: 'idle' });
   const recordingRef = useRef(recording);
   const checkpointWriter = useMemo(() => createRideCheckpointWriter(userId), [userId]);
-  const lastCommandRef = useRef<{ stepIndex: number; watts: number | null; erg: boolean; biasPct: number } | null>(null);
+  const lastCommandRef = useRef<LastTrainerCommand | null>(null);
   const pendingSaveRef = useRef<AbortController | null>(null);
   const savedRef = useRef(false);
   const connectionsRef = useRef<HTMLDialogElement>(null);
@@ -587,7 +588,7 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
   const segment = currentSegment(recording);
   const freeRiding = segment.kind === 'free';
   const activeWorkout = segment.kind === 'workout' ? workouts.get(segment.sessionId) : undefined;
-  const plan = activeWorkout?.plan ?? freePlan;
+  const plan = useMemo(() => activeWorkout?.plan ?? freePlan, [activeWorkout, freePlan]);
   const steps = activeWorkout?.steps ?? [];
   const sessionTitle = segment.kind === 'workout' ? segment.title : FREE_RIDE_TITLE;
   const saveTarget = rideSaveTarget(recording);
@@ -598,20 +599,13 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
   // Push ERG targets on step and segment changes, ramps (5 W steps), bias, free-ride watts and ERG toggles.
   const { biasPct, ergEnabled } = recording;
   const currentStep = freeRiding ? undefined : plan.steps[recording.stepIndex];
-  const commandStepIndex = recording.segments.length * 10_000 + recording.stepIndex;
+  const commandStepIndex = trainerCommandStepIndex(recording.segments.length, recording.stepIndex);
   const targetWatts = freeRiding ? (ergEnabled ? recording.freeWatts : null) : targetWattsAt(currentStep, recording.stepElapsedSec, recording.biasPct);
   useEffect(() => {
-    if (status === 'ready') {
-      lastCommandRef.current = null;
-      manager.setCommand(null);
-      return;
-    }
-    const erg = status === 'running' && ergEnabled && targetWatts !== null;
-    const previous = lastCommandRef.current;
-    const threshold = previous?.biasPct === biasPct ? 5 : 1;
-    if (previous && previous.stepIndex === commandStepIndex && previous.erg === erg && (!erg || !ergTargetChanged(previous.watts, targetWatts, threshold))) return;
-    lastCommandRef.current = { stepIndex: commandStepIndex, watts: targetWatts, erg, biasPct };
-    manager.setCommand(erg ? { mode: 'erg', watts: targetWatts } : { mode: 'free' });
+    const decision = decideTrainerCommand({ status, biasPct, ergEnabled, commandStepIndex, targetWatts }, lastCommandRef.current);
+    if (!decision) return;
+    lastCommandRef.current = decision.last;
+    manager.setCommand(decision.command);
   }, [biasPct, commandStepIndex, ergEnabled, manager, status, targetWatts]);
 
   const start = useCallback(() => {
@@ -811,8 +805,8 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
   );
   const chartPlan = timelinePlan ?? plan;
   const buckets = useMemo(
-    () => timeline ? rideTimelineBuckets({ samples }, domainSec) : powerBuckets({ ...recording, samples, laps: segmentLaps, timerSec }, plan, domainSec),
-    [timeline, samples, segmentLaps, timerSec, plan, domainSec], // eslint-disable-line react-hooks/exhaustive-deps
+    () => timeline ? rideTimelineBuckets({ samples }, domainSec) : powerBuckets({ samples, laps: segmentLaps, timerSec }, plan, domainSec),
+    [timeline, samples, segmentLaps, timerSec, plan, domainSec],
   );
   const totalLabel = freeRiding || recording.segments.length > 1 ? 'Ride' : 'Workout';
   const showStrip = recording.segments.length > 1;

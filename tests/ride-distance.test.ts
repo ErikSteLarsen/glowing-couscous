@@ -2,8 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { createRidePlan } from '../lib/ride/ride-plan.ts';
+import { parseCheckpoint, serializeCheckpoint } from '../lib/ride/checkpoint-codec.ts';
 import {
-  createRecording, finishRecording, parseCheckpoint, restoreRecording, serializeCheckpoint, setCourse, startRecording, summarizeRecording,
+  createRecording, finishRecording, restoreRecording, setCourse, startRecording, summarizeRecording,
   tick, toImportPayload, type RideReading, type RideRecording,
 } from '../lib/ride/recorder.ts';
 import { COURSES, lapClimbM, type CourseId } from '../lib/ride/virtual-course.ts';

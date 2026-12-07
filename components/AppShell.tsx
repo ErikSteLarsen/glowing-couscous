@@ -4,10 +4,10 @@ import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import Link from 'next/link';
 import { Menu, PanelLeftOpen } from 'lucide-react';
 import { usePathname } from 'next/navigation';
+import type { AppProfileUser } from '@/components/AppProfileMenu';
 import { AppSidebar } from '@/components/AppSidebar';
 import { BrandMark, BrandName } from '@/components/BrandMark';
 import { buttonFocusClassName, iconButtonClassName } from '@/components/ui';
-import type { AuthenticatedUser } from '@/lib/auth-session';
 
 type ColorTheme = 'dark' | 'light';
 let sessionTheme: ColorTheme = 'dark';
@@ -49,7 +49,7 @@ export function AppShell({
   user,
   children,
 }: {
-  user: AuthenticatedUser & { isAdmin?: boolean };
+  user: AppProfileUser;
   children: React.ReactNode;
 }) {
   const pathname = usePathname();

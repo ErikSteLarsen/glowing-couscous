@@ -115,7 +115,7 @@ test('the workout editor replaces the list and its header, returning to the list
   const workoutsClientSource = await read('components/WorkoutLibraryClient.tsx');
   const focusSource = await read('components/FocusWorkouts.tsx');
 
-  assert.match(workoutsClientSource, /\{editorOpen \? null : typeof listIntro === 'function' \? listIntro\(\{ drafts: draftsControl \}\) : listIntro\}/);
+  assert.match(workoutsClientSource, /\{editorOpen \? null : listIntro\(\{ drafts: draftsControl \}\)\}/);
   assert.match(workoutsClientSource, /\{!editorOpen && showMine \? <section/);
   assert.match(workoutsClientSource, /<BackButton destination="Workouts" onClick=\{\(\) => requestDraftAction\(\{ kind: 'close' \}\)\}/);
   assert.match(workoutsClientSource, /rememberListPosition/);
@@ -167,7 +167,7 @@ test('saved workouts open a detail page in the same layout as public workouts, w
   for (const page of [ownedPage, publicPage]) assert.match(page, /<WorkoutDetail/);
   assert.match(ownedPage, /workoutLibraryService\.getForOwner\(user\.id, workoutId\)/);
   assert.doesNotMatch(ownedPage, /prisma\./);
-  assert.match(focusSource, /workoutHref=\{catalogEntries \? myWorkoutHref : null\}/);
+  assert.match(focusSource, /workoutHref=\{myWorkoutHref\}/);
   assert.match(actionsSource, /<WorkoutStartChooser/);
   assert.match(actionsSource, /source=\{\{ kind: 'workout', id, from: null \}\}/);
   assert.match(actionsSource, /href=\{editWorkoutHref\(id, 'detail'\)\}/);
@@ -252,11 +252,11 @@ test('summary-only activity outcomes do not offer structured comparison or editi
   const activityPage = await read('app/(app)/athlete/activity/page.tsx');
   const athleteSession = await read('app/(app)/athlete/session/[sessionId]/page.tsx');
 
-  assert.match(activityPage, /const IMPORT_SOURCES = \['tcx-import', 'fit-import', 'gpx-import'\];/);
-  assert.match(activityPage, /const comparable = !\['manual-unplanned', 'manual-paired', \.\.\.IMPORT_SOURCES\]\.includes\(activity\.metricsSource\);/);
+  // Which sources are summary-only is pinned in tests/activity-source-rules.test.ts.
+  assert.match(activityPage, /const comparable = !hasOnlyActivityTotals\(activity\.metricsSource\);/);
   // Summary-only sources never compare: canCompareActivity (tests/session-comparison.test.ts) decides per activity.
   assert.match(activityPage, /actions=\{activity\.canCompare \? <SessionComparisonDialog/);
-  assert.match(athleteSession, /const isImportOrLogged = IMPORTED_OR_LOGGED_SOURCES\.includes\(detail\.session\.metricsSource \?\? ''\);/);
+  assert.match(athleteSession, /const isImportOrLogged = hasOnlyActivityTotals\(detail\.session\.metricsSource\);/);
   assert.match(athleteSession, /shareable=\{!isImportOrLogged\}/);
   assert.match(athleteSession, /<Surface id="session-outcome" className="scroll-mt-20 space-y-3 md:scroll-mt-6">/);
   assert.match(athleteSession, /isImportOrLogged \? null : <SessionDetailClient/);
@@ -389,6 +389,17 @@ test('Home adds workouts on a chosen day through the Calendar dialog and comes b
   for (const dialog of ['AddWorkoutDialog', 'AddPlanDialog']) {
     assert.match(await read(`app/(app)/athlete/calendar/${dialog}.tsx`), /router\.replace\(returnHref \?\? getCalendarHref\(view, day\), \{ scroll: false \}\)/);
   }
+});
+
+test('workout previews keep the originating page and share selection across the profile and block list', async () => {
+  const [home, calendar, preview] = await Promise.all([
+    read('components/HomeWeekDays.tsx'),
+    read('app/(app)/athlete/calendar/AthleteCalendar.tsx'),
+    read('components/WorkoutPreview.tsx'),
+  ]);
+  assert.match(home, /href=\{`\/athlete\/session\/\$\{preview\.workout\.id\}\?from=home`\}/);
+  assert.match(calendar, /href=\{sessionHref\(preview\.session\.id, preview\.day\)\}/);
+  assert.match(preview, /<SessionStructureProvider>\s*<SessionWorkoutProfileCard\b[\s\S]*?<SessionBlockList\b[\s\S]*?<\/SessionStructureProvider>/);
 });
 
 test('training plan editor picks workouts with the Calendar workout browser', async () => {

@@ -1,3 +1,4 @@
+import { hasOnlyActivityTotals } from './activity-source.ts';
 import { parsePerformanceProfileJson } from './performance-profile.ts';
 import { prisma } from './prisma.ts';
 import { createSessionEditorDraftFromPersisted, deriveSessionEditorMetrics, type PersistedSessionBlock } from './session-editor.ts';
@@ -32,15 +33,12 @@ type ComparisonDatabase = {
   };
 };
 
-/** Activities that keep only totals, logged by hand or from the older summary importers; they have no comparison. */
-const TOTALS_ONLY_SOURCES = ['manual-paired', 'manual-unplanned', 'tcx-import', 'fit-import', 'gpx-import'];
-
 /**
  * Whether "Compare plan and result" has something to show for a finished session: a stored plan baseline,
  * or the planned blocks a recorded activity was matched to.
  */
 export function canCompareActivity({ metricsSource, plannedBaselineJson, plannedBlockCount }: { metricsSource: string; plannedBaselineJson: string | null; plannedBlockCount: number }) {
-  return !TOTALS_ONLY_SOURCES.includes(metricsSource) && (plannedBaselineJson !== null || plannedBlockCount > 0);
+  return !hasOnlyActivityTotals(metricsSource) && (plannedBaselineJson !== null || plannedBlockCount > 0);
 }
 
 export type ComparisonTotals = {
@@ -86,7 +84,7 @@ export function createSessionComparisonService({
         },
       });
       if (!session || session.athleteId !== athleteId) return { ok: false, status: 404, error: 'Workout not found.' };
-      if (session.activity && TOTALS_ONLY_SOURCES.includes(session.activity.metricsSource)) return { ok: false, status: 404, error: 'There’s nothing to compare for an activity that only has totals.' };
+      if (session.activity && hasOnlyActivityTotals(session.activity.metricsSource)) return { ok: false, status: 404, error: 'There’s nothing to compare for an activity that only has totals.' };
 
       const ftpWatts = parsePerformanceProfileJson(session.athlete?.performanceProfileJson).cycling.ftpWatts;
       const snapshots = projectSessionSnapshotJson(session.plannedBaselineJson, session.activity?.actualSnapshotJson);

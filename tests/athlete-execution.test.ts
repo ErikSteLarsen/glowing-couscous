@@ -5,12 +5,11 @@ import {
   advanceExecution,
   createExecutionState,
   createExecutionSteps,
+  decodeExecutionProgress,
   executionElapsedSeconds,
   getExecutionTimerRemainingMs,
   idleExecutionTimer,
   isExecutionComplete,
-  parseExecutionProgress,
-  parseExecutionTimer,
   pauseExecutionTimer,
   previousExecution,
   remainingExecutionSeconds,
@@ -19,9 +18,11 @@ import {
   settleExecution,
   startExecutionBlock,
   startExecutionTimer,
+  type ExecutionTimer,
 } from '../lib/athlete-execution.ts';
 import { createSessionEditorBlock, createEmptySessionEditorDraft, deriveSessionEditorMetrics } from '../lib/session-editor.ts';
 import { createEmptyPerformanceProfile } from '../lib/performance-profile.ts';
+import { createRidePlan, planSignature } from '../lib/ride/ride-plan.ts';
 
 test('execution starts at the first block with no completed blocks', () => {
   assert.deepEqual(createExecutionState(3), { currentIndex: 0, completed: [false, false, false], skipped: [false, false, false] });
@@ -63,13 +64,12 @@ test('saved live progress resumes only for the same ordered workout steps', () =
   const halfway = advanceExecution(createExecutionState(steps.length));
   const saved = serializeExecutionProgress(steps, halfway);
 
-  assert.deepEqual(parseExecutionProgress(saved, steps), halfway, 'returning to the workout resumes completed markers and current step');
-  assert.equal(parseExecutionProgress(saved, createExecutionSteps(blocks.slice(0, 1), 'BIKING')), null, 'removed or reordered executable steps invalidate old progress');
-  assert.equal(parseExecutionProgress(saved, createExecutionSteps([...blocks].reverse(), 'BIKING')), null, 'reordered executable steps invalidate old progress');
+  assert.deepEqual(decodeExecutionProgress(saved, steps).state, halfway, 'returning to the workout resumes completed markers and current step');
+  assert.equal(decodeExecutionProgress(saved, createExecutionSteps(blocks.slice(0, 1), 'BIKING')).state, null, 'removed executable steps invalidate old progress');
+  assert.equal(decodeExecutionProgress(saved, createExecutionSteps([...blocks].reverse(), 'BIKING')).state, null, 'reordered executable steps invalidate old progress');
   const changedWorkout = createExecutionSteps(blocks.map((block) => block.clientId === 'warmup' ? { ...block, durationSec: 660 } : block), 'BIKING');
-  assert.equal(parseExecutionProgress(saved, changedWorkout), null, 'changed prescriptions invalidate old progress');
-  assert.equal(parseExecutionProgress('{not json', steps), null, 'corrupt browser data starts a fresh stepper');
-  assert.equal(parseExecutionProgress(JSON.stringify({ version: 1, steps: 'current', state: { currentIndex: 99, completed: [false, false, false] } }), steps), null, 'out-of-range browser state is rejected');
+  assert.equal(decodeExecutionProgress(saved, changedWorkout).state, null, 'changed prescriptions invalidate old progress');
+  assert.deepEqual(decodeExecutionProgress('{not json', steps), { state: null, timer: idleExecutionTimer }, 'corrupt browser data starts a fresh stepper');
   assert.deepEqual(restartExecution(halfway), createExecutionState(steps.length), 'explicit restart clears all guidance progress');
 });
 
@@ -93,12 +93,13 @@ test('timed steps use timestamps for start, pause, resume, and expiration', () =
   assert.deepEqual(startExecutionTimer(idleExecutionTimer, 0, 10_000), idleExecutionTimer, 'untimed steps cannot start a countdown');
 
   const persisted = serializeExecutionProgress(steps, state, resumed);
-  const restored = parseExecutionTimer(persisted, steps, state);
+  const restored = decodeExecutionProgress(persisted, steps).timer;
   assert.deepEqual(restored, resumed, 'reload resumes from the stored deadline instead of an accumulated tick count');
   assert.deepEqual(pauseExecutionTimer(restored, 53_000), { kind: 'elapsed', durationSec: 5 }, 'time away still counts for an active countdown');
   const afterManualAdvance = advanceExecution(state);
-  assert.deepEqual(parseExecutionTimer(serializeExecutionProgress(steps, afterManualAdvance), steps, afterManualAdvance), idleExecutionTimer, 'manual step changes reset the timer');
-  assert.deepEqual(parseExecutionTimer(persisted, steps, { ...state, completed: [true, false] }), idleExecutionTimer, 'completed steps do not restore an active timer');
+  assert.deepEqual(decodeExecutionProgress(serializeExecutionProgress(steps, afterManualAdvance), steps).timer, idleExecutionTimer, 'manual step changes reset the timer');
+  const completedStep = serializeExecutionProgress(steps, { ...state, completed: [true, false] }, resumed);
+  assert.deepEqual(decodeExecutionProgress(completedStep, steps).timer, idleExecutionTimer, 'completed steps do not restore an active timer');
 });
 
 
@@ -118,6 +119,35 @@ test('live steps follow repeated, non-skipped workout content with unique ordere
   assert.equal(steps.reduce((sum, step) => sum + step.durationSec, 0), deriveSessionEditorMetrics({ ...createEmptySessionEditorDraft(), blocks }).durationSec);
   assert.equal(blocks[1].reps, 4, 'the prescription is unchanged');
   assert.deepEqual(createExecutionSteps(blocks.map((block) => ({ ...block, skipped: true })), 'BIKING'), []);
+});
+
+test('Live and Ride serialize the same ordered IDs and durations for executable blocks', () => {
+  const blocks = [
+    createSessionEditorBlock({ clientId: 'warmup', kind: 'warmup', durationSec: 60 }),
+    createSessionEditorBlock({ clientId: 'interval', durationSec: 30, reps: 2 }),
+    createSessionEditorBlock({ clientId: 'omitted', kind: 'recovery', durationSec: 15, reps: 3, skipped: true }),
+    { ...createSessionEditorBlock({ clientId: 'open' }), durationSec: 0 },
+  ];
+  const live = createExecutionSteps(blocks, 'BIKING');
+  const ride = createRidePlan(blocks);
+  const ids = ['warmup:0', 'interval:0', 'interval:1', 'open:0'];
+  const signature = '[["warmup:0",60],["interval:0",30],["interval:1",30],["open:0",0]]';
+
+  assert.deepEqual(live.map((step) => step.id), ids);
+  assert.deepEqual(ride.steps.map((step) => step.id), ids);
+  assert.equal(JSON.parse(serializeExecutionProgress(live, createExecutionState(live.length))).steps, signature);
+  assert.equal(planSignature(ride), signature);
+});
+
+test('Live signs prescribed durations and Ride signs rounded, nonnegative durations', () => {
+  const blocks = [
+    { ...createSessionEditorBlock({ clientId: 'fractional' }), durationSec: 10.5 },
+    { ...createSessionEditorBlock({ clientId: 'negative' }), durationSec: -1 },
+  ];
+  const live = createExecutionSteps(blocks, 'BIKING');
+
+  assert.equal(JSON.parse(serializeExecutionProgress(live, createExecutionState(live.length))).steps, '[["fractional:0",10.5],["negative:0",-1]]');
+  assert.equal(planSignature(createRidePlan(blocks)), '[["fractional:0",11],["negative:0",0]]');
 });
 
 test('live targets preserve relative decimal prescriptions and optionally resolve a personal reference', () => {
@@ -169,6 +199,31 @@ const timedSteps = [
   { id: 'cooldown:0', label: 'Cool-down', durationSec: 60, targetLabel: null, prescribedTarget: null, note: '' },
 ];
 
+test('a v1 checkpoint without skipped markers restores progress with an idle timer', () => {
+  const saved = JSON.stringify({
+    version: 1,
+    steps: '[["effort:0",180],["recovery:0",120],["open:0",0],["cooldown:0",60]]',
+    state: { currentIndex: 1, completed: [true, false, false, false] },
+  });
+  assert.deepEqual(decodeExecutionProgress(saved, timedSteps), {
+    state: { currentIndex: 1, completed: [true, false, false, false], skipped: [false, false, false, false] },
+    timer: idleExecutionTimer,
+  });
+});
+
+test('a v2 checkpoint with an invalid timer still restores its progress', () => {
+  const state = { currentIndex: 2, completed: [true, false, false, false], skipped: [false, true, false, false] };
+  const saved = serializeExecutionProgress(timedSteps, state, { kind: 'running', endsAt: 99_000, durationSec: 180 });
+  assert.deepEqual(decodeExecutionProgress(saved, timedSteps), { state, timer: idleExecutionTimer });
+});
+
+test('Live can restore a v2 timer for the first step when saved progress is invalid', () => {
+  const timer: ExecutionTimer = { kind: 'paused', remainingMs: 57_000, durationSec: 180 };
+  const state = { ...createExecutionState(timedSteps.length), currentIndex: 99 };
+  const saved = serializeExecutionProgress(timedSteps, state, timer);
+  assert.deepEqual(decodeExecutionProgress(saved, timedSteps), { state: null, timer });
+});
+
 test('a running block timer moves straight into the next block when time runs out', () => {
   const start = 1_000_000;
   const state = createExecutionState(timedSteps.length);
@@ -199,9 +254,10 @@ test('time away from the page is caught up, an untimed block waits, and the last
 test('a paused or open block timer survives a reload', () => {
   const state = { ...createExecutionState(timedSteps.length), currentIndex: 2 };
   const open = serializeExecutionProgress(timedSteps, state, { kind: 'open', durationSec: 0 });
-  assert.deepEqual(parseExecutionTimer(open, timedSteps, state), { kind: 'open', durationSec: 0 });
+  assert.deepEqual(decodeExecutionProgress(open, timedSteps).timer, { kind: 'open', durationSec: 0 });
   const timedState = { ...state, currentIndex: 0 };
-  assert.deepEqual(parseExecutionTimer(serializeExecutionProgress(timedSteps, timedState, { kind: 'open', durationSec: 0 }), timedSteps, timedState), idleExecutionTimer);
+  const timed = serializeExecutionProgress(timedSteps, timedState, { kind: 'open', durationSec: 0 });
+  assert.deepEqual(decodeExecutionProgress(timed, timedSteps).timer, idleExecutionTimer);
 });
 
 test('blocks show Olympiatoppen heart-rate ranges from the maximum heart rate', () => {

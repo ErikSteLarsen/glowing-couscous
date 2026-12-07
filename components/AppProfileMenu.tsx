@@ -5,6 +5,12 @@ import { SignOutButton } from '@/components/SignOutButton';
 import { buttonFocusClassName } from '@/components/ui';
 import { isProfileActionActive, profileActions } from '@/lib/app-navigation';
 
+export type AppProfileUser = {
+  name: string;
+  email: string;
+  isAdmin: boolean;
+};
+
 const actionIcons = { Profile: UserRound, Settings } as const;
 const menuRowClassName = `flex min-h-11 items-center gap-3 rounded-lg px-2.5 text-sm transition-colors md:min-h-9 ${buttonFocusClassName}`;
 const activeRowClassName = 'bg-[var(--nav-active)] text-[var(--text)] hover:bg-[var(--selection)]';
@@ -21,7 +27,7 @@ export function AppProfileMenu({
   pathname,
   onNavigate,
 }: {
-  user: { name: string; email: string; isAdmin?: boolean };
+  user: AppProfileUser;
   pathname: string;
   onNavigate?: () => void;
 }) {

@@ -1,0 +1,29 @@
+{
+  "kind": "tempo-ride",
+  "version": 1,
+  "savedAtMs": 1730000003000,
+  "recording": {
+    "version": 1,
+    "sessionId": 17,
+    "sessionTitle": "Evening intervals",
+    "planSignature": "[[\"interval:1\",60]]",
+    "status": "finished",
+    "startedAtMs": 1730000000000,
+    "finishedAtMs": 1730000002000,
+    "lastTickAtMs": 1730000002000,
+    "elapsedSec": 2,
+    "timerSec": 2,
+    "movingSec": 2,
+    "stepIndex": 0,
+    "stepElapsedSec": 2,
+    "biasPct": 0,
+    "ergEnabled": true,
+    "distanceMeters": 15,
+    "samples": [
+      { "t": 0, "p": 204, "hr": null, "cad": 85, "spd": 7, "d": 7, "tgt": 210 },
+      { "t": 1, "p": 212, "hr": 140, "cad": 90, "spd": 8, "d": 15, "tgt": 210 }
+    ],
+    "laps": [{ "stepIndex": 0, "startSec": 0, "endSec": 2 }],
+    "pending": { "power": [90, 1], "hr": [0, 0], "cad": [0, 0], "spd": [0, 0] }
+  }
+}

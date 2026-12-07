@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { homeActivityLoadAvailable, homeActivityReadout, summarizeHomeActivities, type HomeActivity } from '../lib/home-summary.ts';
+import { homeActivityReadout, summarizeHomeActivities, type HomeActivity } from '../lib/home-summary.ts';
+import { hasRecordedLoad } from '../lib/session-load.ts';
 import { createAthleteService } from '../lib/athlete-service.ts';
 
 function outcome(overrides: Partial<HomeActivity> = {}): HomeActivity {
@@ -15,13 +16,13 @@ test('completed totals use saved durations, count a matched outcome once and inc
 
 test('unknown import load is not a measured zero; rounded calibrated and manual zero remain valid', () => {
   for (const metricsSource of ['file-import', 'strava-import']) {
-    assert.equal(homeActivityLoadAvailable(outcome({ tss: 0, metricsSource })), false);
-    assert.equal(homeActivityLoadAvailable(outcome({ tss: 0, metricsSource, zoneDistributionJson: '[1,0,0,0,0]' })), true);
+    assert.equal(hasRecordedLoad(outcome({ tss: 0, metricsSource })), false);
+    assert.equal(hasRecordedLoad(outcome({ tss: 0, metricsSource, zoneDistributionJson: '[1,0,0,0,0]' })), true);
     for (const zoneDistributionJson of ['[]', '[0,0,0,0,0]', 'bad JSON', '["1",0,0,0,0]', '[-1,0,0,0,0]']) {
-      assert.equal(homeActivityLoadAvailable(outcome({ tss: 0, metricsSource, zoneDistributionJson })), false);
+      assert.equal(hasRecordedLoad(outcome({ tss: 0, metricsSource, zoneDistributionJson })), false);
     }
   }
-  assert.equal(homeActivityLoadAvailable(outcome({ tss: 0 })), true);
+  assert.equal(hasRecordedLoad(outcome({ tss: 0 })), true);
   assert.equal(summarizeHomeActivities([outcome({ tss: 0 })]).tss, 0);
   const missing = summarizeHomeActivities([outcome({ tss: 0, metricsSource: 'file-import' })]);
   assert.equal(missing.tss, null);

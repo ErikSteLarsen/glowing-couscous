@@ -71,7 +71,7 @@ import { formatTss } from '@/lib/session-load';
 import { formatDistance } from '@/lib/format-distance';
 import { getSportLabel } from '@/lib/sport';
 import { complianceLabels, fromDayKey, type ComplianceState, type WeekSummary } from '@/lib/training-load';
-import { CalendarWorkoutPreview } from './CalendarWorkoutPreview';
+import { WorkoutPreview } from '@/components/WorkoutPreview';
 
 export type CalendarSession = {
   id: number;
@@ -448,7 +448,7 @@ export function AthleteCalendar({
         {view === 'month' && selected ? <DayDetail day={selected} onClose={() => setSelectedDay(null)} {...shared} /> : null}
       </DndContext>
       {preview && shortcutsEnabled ? (
-        <CalendarWorkoutPreview
+        <WorkoutPreview
           key={preview.session.id}
           session={preview.session}
           day={preview.day.isoDate}

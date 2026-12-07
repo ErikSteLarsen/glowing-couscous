@@ -1,0 +1,53 @@
+{
+  "kind": "tempo-ride",
+  "version": 1,
+  "savedAtMs": 1796500002500,
+  "recording": {
+    "version": 2,
+    "sessionId": null,
+    "sessionTitle": "Free ride",
+    "planSignature": "[[\"interval:1\",60]]",
+    "status": "paused",
+    "startedAtMs": 1796500000000,
+    "finishedAtMs": null,
+    "lastTickAtMs": 1796500002000,
+    "elapsedTickAtMs": 1796500002000,
+    "activeRemainderMs": 500,
+    "elapsedSec": 2,
+    "timerSec": 2,
+    "movingSec": 2,
+    "stepIndex": 0,
+    "stepElapsedSec": 1,
+    "biasPct": 1,
+    "ergEnabled": true,
+    "freeWatts": 125,
+    "distanceMeters": 3,
+    "course": { "id": "riverside", "riderKg": 75, "speedMps": 2, "powerSec": 2 },
+    "samples": [
+      { "t": 0, "p": 140, "hr": null, "cad": 85, "spd": 1, "d": 1, "tgt": null, "e": 20 },
+      { "t": 1, "p": 210, "hr": 140, "cad": 90, "spd": 2, "d": 3, "tgt": 212, "e": 20 }
+    ],
+    "laps": [
+      { "stepIndex": 0, "startSec": 0, "endSec": 1, "step": null },
+      {
+        "stepIndex": 0,
+        "startSec": 1,
+        "endSec": null,
+        "step": { "id": "interval:1", "kind": "work", "zone": 3, "plannedDurationSec": 60, "startWatts": 210, "endWatts": 210 }
+      }
+    ],
+    "segments": [
+      { "kind": "free", "startSec": 0, "endSec": 1 },
+      {
+        "kind": "workout",
+        "sessionId": 17,
+        "title": "Evening intervals",
+        "planSignature": "[[\"interval:1\",60]]",
+        "prescribed": [{ "id": "interval:1", "durationSec": 60 }],
+        "startSec": 1,
+        "endSec": null
+      }
+    ],
+    "pending": { "power": [0, 0], "hr": [0, 0], "cad": [0, 0], "spd": [0, 0] }
+  }
+}
