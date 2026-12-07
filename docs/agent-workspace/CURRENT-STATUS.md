@@ -322,6 +322,13 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
 - Web Bluetooth FTMS/Cycling Power/HR/CSC with ERG records at 1 Hz from
   notifications and keeps gaps for missing telemetry. Orphaned recordings can
   be saved as activities.
+- Ride internals (2026-12-07): the active chart maps samples to workout time,
+  and the free and finished charts map them to ride time. Characterization
+  tests cover skipped and revisited blocks, recording v1 and v2 fixtures,
+  the downloaded backup envelope, and trainer command sequences. Lint,
+  typecheck, and both Knip checks passed. `pnpm test` passed 688 tests
+  with 49 database-only skips. `pnpm build` passed against disposable
+  PostgreSQL, and `pnpm test:ui` passed at 390 and 1440 px.
 - Crash recovery (candidate, 2026-12-06) keeps the first recorded second and
   then about one checkpoint per minute in IndexedDB, with an additional disk
   copy in the desktop app. It can restore paused, save what was recorded,

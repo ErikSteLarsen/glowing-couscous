@@ -110,8 +110,14 @@ rules, and existing service queries retain ownership and authorization checks.
 | Sharing | `lib/share-link.ts`, `lib/share-link-service.ts` | Sanitized snapshots, opaque tokens, public lookup, and explicit recipient copies |
 | Community sharing | `lib/community-service.ts`, `components/library/CommunityWorkoutsBrowser.tsx`, `components/CommunityTrainingPlans.tsx`, `components/PlanVisibilityDialogContent.tsx` | Owner-only publish/unpublish, listing other athletes' public plans and workouts, and independent private copies |
 
+The ride client uses `lib/ride/trainer-command.ts` to decide when to update its
+desired trainer mode. The client sends those updates through the Web Bluetooth
+manager.
+
 Ride checkpoints use `lib/ride/recording-store.ts` and
-`lib/ride/checkpoint-db.ts`. A snapshot holds the full recorder metadata and raw
+`lib/ride/checkpoint-db.ts`. The checkpoint store and backup download share
+`lib/ride/checkpoint-codec.ts` for encoding, validation and recording v1 upgrades.
+A snapshot holds the full recorder metadata and raw
 samples, with the same per-account key for a workout ride or the free-ride entry.
 The writer stores the first recorded second and commits again about once a
 minute. Pause, finish and control changes request an immediate checkpoint, and
