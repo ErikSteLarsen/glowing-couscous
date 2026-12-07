@@ -240,8 +240,7 @@ test('calendar shortcuts step, jump to today, and switch view outside fields onl
 test('calendar UI reschedules through the narrow schedule route with drag, keyboard, and a non-drag path', async () => {
   const source = await readFile(path.join(process.cwd(), 'app/(app)/athlete/calendar/AthleteCalendar.tsx'), 'utf8');
 
-  assert.match(source, /\/api\/athlete\/planner\/sessions\/\$\{sessionId\}\/schedule/);
-  assert.match(source, /JSON\.stringify\(\{ date: toDay \}\)/);
+  assert.match(source, /requestSessionMove\(sessionId, toDay\)/);
   assert.match(source, /useSensor\(KeyboardSensor/);
   assert.match(source, /announcements/);
   assert.match(source, /Move to…/);

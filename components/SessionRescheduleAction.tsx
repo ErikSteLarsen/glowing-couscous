@@ -13,6 +13,7 @@ import {
   successTextClassName,
 } from '@/components/ui';
 import { parseCalendarDay } from '@/lib/calendar-navigation';
+import { requestSessionMove } from '@/lib/session-move-request';
 import { addDayKeys, fromDayKey } from '@/lib/training-load';
 
 type ActionProps = {
@@ -26,27 +27,6 @@ type ActionProps = {
   /** Takes over after a successful move (the Calendar shows the result itself); refreshes in place otherwise. */
   onMoved?: (day: string) => void;
 };
-
-type MoveResult = { ok: true } | { ok: false; error: string };
-
-async function moveSession(sessionId: number, date: string): Promise<MoveResult> {
-  try {
-    const response = await fetch(`/api/athlete/planner/sessions/${sessionId}/schedule`, {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ date }),
-    });
-    const payload: unknown = await response.json().catch(() => null);
-    if (response.ok) return { ok: true };
-
-    const error = payload && typeof payload === 'object' && 'error' in payload && typeof payload.error === 'string'
-      ? payload.error
-      : 'Could not move this workout.';
-    return { ok: false, error };
-  } catch {
-    return { ok: false, error: 'Could not reach TempoBuilder. Check your connection and try again.' };
-  }
-}
 
 function formatDay(day: string) {
   return format(fromDayKey(day), 'EEE\u00A0d\u00A0MMM');
@@ -81,7 +61,8 @@ export function SessionRescheduleAction({ sessionId, title, currentDay, today, o
 
     setIsPending(true);
     setError('');
-    const result = await moveSession(sessionId, day);
+    const result = await requestSessionMove(sessionId, day)
+      .catch(() => ({ ok: false as const, error: 'Could not reach TempoBuilder. Check your connection and try again.' }));
     setIsPending(false);
     if (!result.ok) {
       setError(result.error);
