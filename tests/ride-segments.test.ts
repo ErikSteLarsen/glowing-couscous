@@ -7,7 +7,7 @@ import {
   freeRidePlan, parseCheckpoint, pauseRecording, previousStep, rideSaveTarget, resumeRecording, segmentOfLap, serializeCheckpoint, setErg,
   setFreeWatts, startRecording, startWorkoutSegment, summarizeSegments, tick, toImportPayload, type RideRecording,
 } from '../lib/ride/recorder.ts';
-import { rideTimelinePlan, rideTimelineBuckets } from '../lib/ride/ride-chart.ts';
+import { powerBuckets, rideTimelinePlan, rideTimelineBuckets } from '../lib/ride/ride-chart.ts';
 import { classifyStoredRides, rideStorageKey, storedRideCheckIds, storedRidePath, storedRideSessionId } from '../lib/ride/recording-store.ts';
 import { createSessionEditorBlock } from '../lib/session-editor.ts';
 import { createEmptyPerformanceProfile } from '../lib/performance-profile.ts';
@@ -102,6 +102,30 @@ test('free ride → workout → free ride is one recording with contiguous segme
     [0, 14, 17, null],
   ]);
   assert.deepEqual(rec.laps.map((lap) => segmentOfLap(rec, lap)?.kind), ['free', 'workout', 'workout', 'workout', 'free']);
+});
+
+test('the active workout chart excludes earlier free samples, leaves skipped blocks empty, and averages revisits', () => {
+  const { plan } = threshold;
+  let rec = startRecording(createFreeRideRecording(FTP), free, 0);
+  rec = ride(rec, free, 0, 2, 90);
+  rec = startWorkoutSegment(rec, free, threshold, second(2));
+  rec = ride(rec, plan, 2, 4, 200);
+  rec = advanceStep(advanceStep(rec, plan), plan);
+  rec = ride(rec, plan, 4, 5, 100);
+  rec = previousStep(previousStep(rec, plan), plan);
+  rec = ride(rec, plan, 5, 6, 260);
+
+  const segmentStartSec = currentSegment(rec).startSec;
+  const laps = rec.laps.filter((lap) => lap.startSec >= segmentStartSec);
+  assert.deepEqual(powerBuckets({ samples: rec.samples, laps, timerSec: rec.timerSec }, plan, plan.totalSec), [
+    { x: 0, width: 1, power: 230, target: 200, heartRate: 140 },
+    { x: 1, width: 1, power: 200, target: 200, heartRate: 140 },
+    { x: 7, width: 1, power: 100, target: null, heartRate: 140 },
+  ]);
+  const finished = finishRecording(rec, plan, second(6));
+  assert.deepEqual(rideTimelineBuckets(finished, finished.timerSec).map(({ x, power }) => [x, power]), [
+    [0, 90], [1, 90], [2, 200], [3, 200], [4, 100], [5, 260],
+  ]);
 });
 
 test('ending a workout early keeps riding free and pausing in between keeps both clocks right', () => {

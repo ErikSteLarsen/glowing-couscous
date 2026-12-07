@@ -587,7 +587,7 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
   const segment = currentSegment(recording);
   const freeRiding = segment.kind === 'free';
   const activeWorkout = segment.kind === 'workout' ? workouts.get(segment.sessionId) : undefined;
-  const plan = activeWorkout?.plan ?? freePlan;
+  const plan = useMemo(() => activeWorkout?.plan ?? freePlan, [activeWorkout, freePlan]);
   const steps = activeWorkout?.steps ?? [];
   const sessionTitle = segment.kind === 'workout' ? segment.title : FREE_RIDE_TITLE;
   const saveTarget = rideSaveTarget(recording);
@@ -811,8 +811,8 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
   );
   const chartPlan = timelinePlan ?? plan;
   const buckets = useMemo(
-    () => timeline ? rideTimelineBuckets({ samples }, domainSec) : powerBuckets({ ...recording, samples, laps: segmentLaps, timerSec }, plan, domainSec),
-    [timeline, samples, segmentLaps, timerSec, plan, domainSec], // eslint-disable-line react-hooks/exhaustive-deps
+    () => timeline ? rideTimelineBuckets({ samples }, domainSec) : powerBuckets({ samples, laps: segmentLaps, timerSec }, plan, domainSec),
+    [timeline, samples, segmentLaps, timerSec, plan, domainSec],
   );
   const totalLabel = freeRiding || recording.segments.length > 1 ? 'Ride' : 'Workout';
   const showStrip = recording.segments.length > 1;
