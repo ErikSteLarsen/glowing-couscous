@@ -1,7 +1,7 @@
 import { parseTemplateRoutine, expandTemplateRoutine, validateRoutineDates, routineSlots, choicesForWeek, validateWeeklyChoices, type WeeklyChoices } from './template-routine.ts';
 import { createHash, randomBytes } from 'node:crypto';
 
-import { Prisma } from '@prisma/client';
+import { Prisma } from './generated/prisma/client.ts';
 import { z } from 'zod';
 import { catalogLineageOf, type CatalogLineage } from './catalog-lineage.ts';
 import { catalogWorkoutToSourceEntry } from './workout-catalog/session.ts';

@@ -24,7 +24,7 @@ without a database, with persistence cases explicitly skipped. Before finishing 
 run `pnpm test`, `pnpm lint` and `pnpm build` when allowed by the environment.
 The build **deploys migrations**: confirm the target database first.
 `pnpm exec next build` is a bundle-only check and must be labeled that
-way. See [operations](OPERATIONS.md) for dependency preflight and DLL locks.
+way. See [operations](OPERATIONS.md) for dependency preflight, client generation and DLL locks.
 Prose-only edits need reference/source checks and `git diff --check`, not a
 migration-bearing build or application tests.
 

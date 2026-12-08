@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import bcrypt from 'bcryptjs';
-import type { PrismaClient } from '@prisma/client';
+import type { PrismaClient } from '../lib/generated/prisma/client.ts';
 import { createAccountCredentialsService } from '../lib/account-credentials-service.ts';
 import { createPasswordResetService } from '../lib/password-reset-service.ts';
 import { disposableDatabaseSkip, withDisposableDatabase } from './disposable-postgres.ts';

@@ -9,6 +9,17 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
 
 ## Latest change
 
+- Prisma 6.19.3 to 7.10.1 (2026-12-07), no intended behavior change; not yet
+  deployed. `test:db` passed 835/835 on Node 26, `pnpm test` 743 with 51
+  database-only skips, with lint, typecheck, dead-code check and build. Before
+  the last review fixes (UTC sessions, `public` default, pool of 5), `test:db`
+  also passed on Node 24, with `test:ui` 2/2, a fresh migrate and seed, and
+  signed-in `next start` and `next dev` smokes on a disposable database. The UTC
+  pin also held through a local transaction-mode PgBouncer 1.26.1. Neon, Vercel
+  and live Google sign-in are unverified.
+  Of the explicit acceptance files, `http-deletion` fails on a stale `[deleted]`
+  text assertion that predates this change; it passes with the current copy.
+
 - Workout lists send card summaries instead of full workouts (2026-12-07,
   branch `t3/workouts-list-payload`, not deployed). Blocks load for `?edit=`
   and on a card's Edit; picker intensity shapes are number tuples. RSC bytes
@@ -463,6 +474,8 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
 
 ## Platform and tooling
 
+- Next.js 16.4.6, Auth.js 5.0.0-beta.32, Prisma 7.10.1, React 19.3.1,
+
 - Next.js 16.4.6, Auth.js 5.0.0-beta.32, Prisma 6.19.3, React 19.3.1,
   Tailwind 4.3.5; Node >=24 and the pinned pnpm version. Production builds
   use Turbopack, the Next.js 16 default (2026-12-07). The earlier webpack pin
@@ -476,6 +489,13 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
   disposable target and pins every child datasource variable to it.
 - Knip has explicit entrypoints; the dead-code gate covers files, dependencies
   and import resolution. Full Knip lists unused exports for case-by-case review.
+- `pnpm audit` reports four findings in lint tooling (`cross-spawn`,
+  `minimatch`), none through Prisma. A scoped `pnpm-workspace.yaml` override pins
+  `@prisma/config`'s effect to 3.22.1 (GHSA-7589-6fvf-x4pw); Prisma 7.10.1 still
+  ships 3.20.0.
+- Prisma 7.10.1 makes node-postgres print a `client.query()` deprecation warning
+  for some relation reads inside transactions. Results are unaffected.
+
 - `pnpm audit` reports no known vulnerabilities. A scoped `pnpm-workspace.yaml`
   override pins `@prisma/config`'s deepmerge-ts to 8.0.2
   (GHSA-ggr8-5vv4-36mx); remove it when upgrading to Prisma 7.

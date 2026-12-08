@@ -1,3 +1,5 @@
+// Must stay the first import: it sets DATABASE_URL before the shared client is built.
+import { sharedClientSchema } from './shared-client-schema.ts';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { stravaService } from '../lib/strava-service.ts';
@@ -55,5 +57,5 @@ test('concurrent refresh callers reuse the token from a reconnect during refresh
     assert.deepEqual(await Promise.all([first, second]), ['reconnected-access', 'reconnected-access']);
     assert.equal(await stravaService.writeTokenForUser(user.id), 'reconnected-access');
     assert.equal(refreshes, 1);
-  });
+  }, sharedClientSchema);
 });

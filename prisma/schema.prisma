@@ -1,11 +1,13 @@
 generator client {
-  provider = "prisma-client-js"
+  provider            = "prisma-client"
+  // Inside lib/ so lib/package.json marks the generated TypeScript as ES modules.
+  output              = "../lib/generated/prisma"
+  importFileExtension = "ts"
 }
 
+// Connection URLs live in prisma.config.ts (CLI) and lib/prisma-client.ts (app).
 datasource db {
-  provider  = "postgresql"
-  url      = env("DATABASE_URL")
-  directUrl = env("DIRECT_URL")
+  provider = "postgresql"
 }
 
 model User {

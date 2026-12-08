@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { Prisma } from '@prisma/client';
+import { Prisma } from './generated/prisma/client.ts';
 
 import { prisma } from './prisma.ts';
 import { athletePlannerService } from './athlete-planner-service.ts';

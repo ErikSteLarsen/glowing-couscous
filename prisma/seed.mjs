@@ -1,8 +1,8 @@
-const { PrismaClient } = require('@prisma/client');
-const { addDays, addHours, addMinutes, endOfWeek, startOfWeek, subWeeks } = require('date-fns');
-const bcrypt = require('bcryptjs');
+import bcrypt from 'bcryptjs';
+import { addDays, addHours, addMinutes, endOfWeek, startOfWeek, subWeeks } from 'date-fns';
+import { createPrismaClient } from '../lib/prisma-client.ts';
 
-const prisma = new PrismaClient();
+const prisma = createPrismaClient();
 
 const weekStart = startOfWeek(new Date(), { weekStartsOn: 1 });
 

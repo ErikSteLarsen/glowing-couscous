@@ -1,4 +1,4 @@
-import type { FeedbackStatus, PrismaClient } from '@prisma/client';
+import type { FeedbackStatus, PrismaClient } from './generated/prisma/client.ts';
 import { prisma } from './prisma.ts';
 
 export const feedbackStatuses = ['NEW', 'TRIAGED', 'RESOLVED'] as const satisfies readonly FeedbackStatus[];

@@ -1,5 +1,5 @@
 import { format, isValid } from 'date-fns';
-import { Prisma, type AthleteEvent } from '@prisma/client';
+import { Prisma, type AthleteEvent } from './generated/prisma/client.ts';
 import { prisma } from './prisma.ts';
 import { getTcxCalendarDay } from './tcx-time.ts';
 import { DEFAULT_TIME_ZONE, todayInZone } from './user-time.ts';

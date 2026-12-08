@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { getAdminUsageStats, recordUsageSignIn } from '../lib/admin-usage-service.ts';
+import { createPrismaClient } from '../lib/prisma-client.ts';
 import { disposableDatabaseSkip, withDisposableDatabase } from './disposable-postgres.ts';
 
 test('admin usage counts distinct sign-ins and saved completions in local calendar windows', { skip: disposableDatabaseSkip }, async () => {
@@ -57,5 +58,27 @@ test('admin usage counts distinct sign-ins and saved completions in local calend
     const updated = await db.user.findUniqueOrThrow({ where: { id: first.id } });
     assert.equal(updated.lastSignInAt?.getTime(), now.getTime());
     assert.equal(updated.updatedAt.getTime(), priorWeek.getTime());
+  });
+});
+
+test('timestamps survive a database whose default time zone is not UTC', { skip: disposableDatabaseSkip }, async () => {
+  await withDisposableDatabase(async (db) => {
+    const { id } = await db.user.create({ data: { email: 'zone@example.test' } });
+    const url = new URL(process.env.DATABASE_URL!);
+    // A startup option stands in for a role or database default, without changing either.
+    url.searchParams.set('options', `-c search_path=${url.searchParams.get('schema')} -c TimeZone=Pacific/Chatham`);
+    const zoned = createPrismaClient(url.toString());
+    try {
+      const signedInAt = new Date('2026-04-01T12:00:00.123Z');
+      await recordUsageSignIn({ userId: id, sessionVersion: 0, signedInAt }, zoned);
+      const [stored] = await db.$queryRaw<{ epoch: number }[]>`
+        SELECT extract(epoch from "lastSignInAt")::float8 AS epoch FROM "User" WHERE id = ${id}
+      `;
+      assert.equal(stored.epoch, signedInAt.getTime() / 1000);
+      const read = await zoned.user.findUniqueOrThrow({ where: { id } });
+      assert.equal(read.lastSignInAt?.getTime(), signedInAt.getTime());
+    } finally {
+      await zoned.$disconnect();
+    }
   });
 });
