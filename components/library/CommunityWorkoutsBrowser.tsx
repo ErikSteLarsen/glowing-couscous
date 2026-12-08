@@ -1,6 +1,6 @@
 'use client';
 
-import { useDeferredValue, useMemo, useRef, useState, useTransition, type ReactNode } from 'react';
+import { useDeferredValue, useRef, useState, useTransition, type ReactNode } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { CollectionControls, CollectionEmpty, sportWorkoutsLabel, type CollectionFilterKind, type CollectionQueryUpdate } from '@/components/library/CollectionToolbar';
@@ -9,28 +9,19 @@ import { WorkoutCard, WorkoutCardFooter, WorkoutCardGrid, WorkoutCardHeader, Wor
 import { SportBadge } from '@/components/tempobuilder/SportBadge';
 import { compactSecondaryButtonClassName, dangerTextClassName, EmptyState, successTextClassName } from '@/components/ui';
 import { communityWorkoutHref, myWorkoutHref } from '@/lib/athlete-workouts-navigation';
+import { expandProfile } from '@/lib/compact-profile';
 import { createCopyRequestKeys } from '@/lib/community-copy-keys';
 import { formatDuration } from '@/lib/format-duration';
-import { summarizeOwnedWorkout, type OwnedWorkoutRecord, type OwnedWorkoutSummary } from '@/lib/owned-workout-summary';
-import type { PerformanceProfile } from '@/lib/performance-profile';
+import { splitWorkoutNotes } from '@/lib/owned-workout-summary';
 import { getTempoZoneMeta } from '@/lib/tempo-blocks';
-import { countCollectionBySport, filterCollection, toWorkoutSport, type CatalogQuery, type CollectionItem } from '@/lib/workout-catalog/query';
-
-/** A workout another athlete shares; content only, never their notes or history. */
-export type CommunityWorkout = OwnedWorkoutRecord & { author: string };
+import { describeWorkoutCard, type CommunityWorkoutCard } from '@/lib/workout-card';
+import { countCollectionBySport, filterCollection, type CatalogQuery, type CollectionItem } from '@/lib/workout-catalog/query';
 
 const communityFilters: readonly CollectionFilterKind[] = ['duration', 'tss', 'if'];
 
-function summarizeCommunityWorkouts(workouts: readonly CommunityWorkout[], performanceProfile: PerformanceProfile | null) {
-  return new Map(workouts.map((workout) => [workout.id, summarizeOwnedWorkout(workout, performanceProfile)]));
-}
-
-export function describeCommunityWorkout(workout: CommunityWorkout, summary: OwnedWorkoutSummary | undefined): CollectionItem {
-  return {
-    key: String(workout.id), name: workout.title, search: [workout.title, workout.summary ?? '', workout.author],
-    sport: toWorkoutSport(workout.sport), bucket: summary?.bucket,
-    durationSec: summary?.durationSec ?? 0, tss: summary?.tss ?? 0, intensityFactor: summary?.intensityFactor ?? null,
-  };
+export function describeCommunityWorkout(workout: CommunityWorkoutCard): CollectionItem {
+  const item = describeWorkoutCard(workout);
+  return { ...item, search: [...item.search, workout.author] };
 }
 
 /** POSTs a copy into My workouts; the result links to the new workout. */
@@ -76,19 +67,16 @@ export function useSaveCommunityWorkout() {
 }
 
 /** Community tab: workouts other athletes share, filtered by the page's shared sport, search and filters. */
-export function CommunityWorkoutsBrowser({ workouts, performanceProfile, query, onChange, action }: {
-  workouts: CommunityWorkout[];
-  performanceProfile: PerformanceProfile | null;
+export function CommunityWorkoutsBrowser({ workouts, query, onChange, action }: {
+  workouts: CommunityWorkoutCard[];
   query: CatalogQuery;
   onChange: CollectionQueryUpdate;
   action?: ReactNode;
 }) {
   const deferredQuery = useDeferredValue(query);
-  const summaries = useMemo(() => summarizeCommunityWorkouts(workouts, performanceProfile), [workouts, performanceProfile]);
-  const describe = (workout: CommunityWorkout) => describeCommunityWorkout(workout, summaries.get(workout.id));
-  const results = filterCollection(workouts, deferredQuery, describe);
-  const sportTotals = countCollectionBySport(workouts, describe);
-  const searchCounts = countCollectionBySport(workouts, describe, deferredQuery.q);
+  const results = filterCollection(workouts, deferredQuery, describeCommunityWorkout);
+  const sportTotals = countCollectionBySport(workouts, describeCommunityWorkout);
+  const searchCounts = countCollectionBySport(workouts, describeCommunityWorkout, deferredQuery.q);
   const saver = useSaveCommunityWorkout();
 
   if (workouts.length === 0) {
@@ -121,23 +109,23 @@ export function CommunityWorkoutsBrowser({ workouts, performanceProfile, query, 
       ) : (
         <WorkoutCardGrid>
           {results.map((workout) => {
-            const summary = summaries.get(workout.id)!;
-            const peakZone = summary.peakZone ? getTempoZoneMeta(summary.peakZone).name : null;
+            const peakZone = workout.peakZone ? getTempoZoneMeta(workout.peakZone).name : null;
+            const { lead } = splitWorkoutNotes(workout.summary);
             return (
               <li key={workout.id} className="min-w-0">
                 <WorkoutCard>
                   <WorkoutCardProfile>
-                    {summary.profile.steps.length
-                      ? <CatalogProfile steps={summary.profile.steps} idPrefix={`community-${workout.id}`} label={`${workout.title} intensity profile, ${formatDuration(summary.durationSec)}`} className="h-14" />
+                    {workout.profile.length
+                      ? <CatalogProfile steps={expandProfile(workout.profile)} idPrefix={`community-${workout.id}`} label={`${workout.title} intensity profile, ${formatDuration(workout.durationSec)}`} className="h-14" />
                       : <div aria-hidden="true" className="h-14 border-b border-dashed border-[var(--border)]" />}
                   </WorkoutCardProfile>
-                  <WorkoutCardHeader href={communityWorkoutHref(workout.id)} aside={formatDuration(summary.durationSec)}>{workout.title}</WorkoutCardHeader>
+                  <WorkoutCardHeader href={communityWorkoutHref(workout.id)} aside={formatDuration(workout.durationSec)}>{workout.title}</WorkoutCardHeader>
                   <WorkoutCardMeta><SportBadge sport={workout.sport} />{' '}<span>by {workout.author}</span>{peakZone ? <>{' '}<span>{peakZone}</span></> : null}</WorkoutCardMeta>
-                  {summary.lead ? <WorkoutCardSummary>{summary.lead}</WorkoutCardSummary> : null}
+                  {lead ? <WorkoutCardSummary>{lead}</WorkoutCardSummary> : null}
                   <WorkoutCardFooter
                     metrics={[
-                      { label: 'TSS', value: summary.tss },
-                      ...(summary.intensityFactor === null ? [] : [{ label: 'IF', value: summary.intensityFactor.toFixed(2) }]),
+                      { label: 'TSS', value: workout.tss },
+                      ...(workout.intensityFactor === null ? [] : [{ label: 'IF', value: workout.intensityFactor.toFixed(2) }]),
                     ]}
                     actions={
                       <button type="button" disabled={saver.isPending || saver.isSaved(workout.id)} className={`${compactSecondaryButtonClassName} max-md:min-h-11`} onClick={() => saver.save(workout)}>

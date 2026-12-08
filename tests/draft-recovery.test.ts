@@ -4,6 +4,7 @@ import { DRAFT_TTL_MS, clearUserRecovery, formatDraftAge, listRecoveryDrafts, pa
 import { parseProfileRecovery } from '../lib/profile-recovery.ts';
 import { createEmptyPerformanceProfile } from '../lib/performance-profile.ts';
 import { describeWorkoutDraft, isWorkoutDraftRedundant, parseWorkoutRecovery } from '../lib/workout-recovery.ts';
+import { toOwnedWorkoutCard } from '../lib/workout-card.ts';
 import { createSessionEditorDraftFromPersisted } from '../lib/session-editor.ts';
 
 function storage(): DraftStorage {
@@ -90,14 +91,16 @@ test('draft age reads as recent minutes or hours before falling back to a date',
 });
 
 test('workout drafts are named by their title and drop out when they match the saved workout', () => {
-  const saved = { id: 5, title: 'Gentle Spin', sport: 'BIKING', summary: null, sportMetricsJson: null, templateId: null, updatedAt: '2026-11-20T10:00:00.000Z', blocks: [] };
-  const payload = (title: string) => JSON.stringify({ draft: createSessionEditorDraftFromPersisted('create', { ...saved, title, date: null, scheduledDate: null }), requestKey: '' });
+  const record = { id: 5, title: 'Gentle Spin', sport: 'BIKING', summary: null, sportMetricsJson: null, templateId: null, updatedAt: new Date('2026-11-20T10:00:00.000Z'), publishedAt: null, catalogWorkoutSlug: null, blocks: [{ id: 41, kind: 'work', zone: 3, durationSec: 600, sortOrder: 0 }] };
+  const saved = toOwnedWorkoutCard(record, null);
+  const payload = (title: string, durationSec = 600) => JSON.stringify({ draft: createSessionEditorDraftFromPersisted('create', { ...record, title, blocks: [{ ...record.blocks[0], durationSec }], date: null, scheduledDate: null }), requestKey: '' });
   const baseline = '2026-11-20T10:00:00.000Z';
   assert.deepEqual(describeWorkoutDraft({ resource: '5', payload: payload('Gentle Spin v2') }, [saved]), { name: 'Gentle Spin v2', kind: 'Unsaved changes' });
   assert.deepEqual(describeWorkoutDraft({ resource: 'new', payload: payload('  ') }, [saved]), { name: 'Untitled workout', kind: 'New workout' });
   assert.deepEqual(describeWorkoutDraft({ resource: '9', payload: 'broken' }, [saved]), { name: 'Untitled workout', kind: 'Changes to a deleted workout' });
   assert.equal(isWorkoutDraftRedundant({ resource: '5', baseline, payload: payload('Gentle Spin') }, [saved]), true);
   assert.equal(isWorkoutDraftRedundant({ resource: '5', baseline, payload: payload('Gentle Spin v2') }, [saved]), false);
+  assert.equal(isWorkoutDraftRedundant({ resource: '5', baseline, payload: payload('Gentle Spin', 660) }, [saved]), false, 'a changed block keeps the draft');
   assert.equal(isWorkoutDraftRedundant({ resource: '5', baseline: 'older', payload: payload('Gentle Spin') }, [saved]), false);
   assert.equal(isWorkoutDraftRedundant({ resource: 'new', baseline: '', payload: payload('Gentle Spin') }, [saved]), false);
 });

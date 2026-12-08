@@ -1,4 +1,5 @@
 import { accountService } from './account-service.ts';
+import { compactProfile, type CompactProfileStep } from './compact-profile.ts';
 import { summarizeOwnedWorkout } from './owned-workout-summary.ts';
 import { builtInPlanPreviews } from './plan-catalog/index.ts';
 import type { PlanSlot } from './plan-catalog/selection.ts';
@@ -12,9 +13,6 @@ import { workoutCatalog } from './workout-catalog/index.ts';
 import { expandCatalogItems } from './workout-catalog/metrics.ts';
 import { categoryLabel, createCatalogListEntries, levelLabel } from './workout-catalog/query.ts';
 import { workoutLibraryService } from './workout-library-service.ts';
-
-/** One step of a workout's intensity shape, in %FTP or zone-equivalent height. */
-export type AddableProfileStep = { startSec: number; durationSec: number; startPct: number; endPct: number; kind: string };
 
 /** A workout the Add workout dialog can place: a saved one, or one from the public library. */
 export type AddableWorkout = {
@@ -33,7 +31,8 @@ export type AddableWorkout = {
   durationSec: number;
   tss: number | null;
   intensityFactor: number | null;
-  profile: AddableProfileStep[];
+  /** Intensity shape, in %FTP or zone-equivalent height. */
+  profile: CompactProfileStep[];
 };
 
 /** A weekly plan the Add training plan dialog can place: one of yours, or a built-in week. */
@@ -63,7 +62,7 @@ const catalogOptions: AddableWorkout[] = createCatalogListEntries(workoutCatalog
   durationSec: metrics.durationSec,
   tss: metrics.tss,
   intensityFactor: workout.sport === 'BIKING' ? metrics.intensityFactor : null,
-  profile: expandCatalogItems(workout.items).map(({ startSec, durationSec, startPct, endPct, kind }) => ({ startSec, durationSec, startPct, endPct, kind })),
+  profile: compactProfile(expandCatalogItems(workout.items)),
 }));
 
 /** Everything Add workout offers: saved workouts (most recently changed first), then the whole public library. */
@@ -90,7 +89,7 @@ export async function loadAddableWorkouts(userId: number) {
         durationSec: summary.durationSec,
         tss: summary.tss,
         intensityFactor: summary.intensityFactor,
-        profile: summary.profile.steps.map(({ startSec, durationSec, startPct, endPct, kind }) => ({ startSec, durationSec, startPct, endPct, kind })),
+        profile: compactProfile(summary.profile.steps),
       };
     });
   return [...mine, ...catalogOptions];
