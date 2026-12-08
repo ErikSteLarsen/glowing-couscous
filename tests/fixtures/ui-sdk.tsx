@@ -7,9 +7,13 @@ import { SessionDeleteAction } from '../../components/SessionDeleteAction';
 import { UnsavedRidesNotice } from '../../components/UnsavedRidesNotice';
 import { RideClient } from '../../app/(app)/athlete/ride/[sessionId]/RideClient';
 import { LiveSessionClient } from '../../app/(app)/athlete/live/[sessionId]/LiveSessionClient';
+import { ShareLandingClient } from '../../app/share/[token]/ShareLandingClient';
 import type { ExecutionStep } from '../../lib/athlete-execution';
 import type { RideWorkout } from '../../lib/ride/ride-workout-service';
 import { resolveBackTarget } from '../../lib/app-navigation';
+import { ActivityFilterBar } from '../../app/(app)/athlete/activity/ActivityFilterBar';
+import { parseActivityFilters } from '../../lib/activity-navigation';
+import type { SharedWorkoutProjection } from '../../lib/share-link';
 
 const rideWorkout: RideWorkout = {
   sessionId: 1, title: 'Indoor ride', plannedTss: 0, notPlanned: false, plannedDay: null,
@@ -48,6 +52,12 @@ window.fetch = async (input) => {
   });
 };
 
+const sharedWorkout: SharedWorkoutProjection = {
+  snapshotVersion: 1, sourceKind: 'session', sport: 'BIKING', title: 'Shared ride', summary: '',
+  blocks: [{ kind: 'work', zone: 2, durationSec: 600, reps: null, target: null, note: '', skipped: false }],
+  metrics: { durationSec: 600, tss: 8, segments: [] },
+};
+
 function Fixture() {
   const [checked, setChecked] = useState(false);
   const [deleted, setDeleted] = useState('');
@@ -62,11 +72,17 @@ function Fixture() {
 }
 const root = document.getElementById('root');
 const params = new URLSearchParams(location.search);
+// The filters never change after load: a connection too slow to answer before the search debounce.
+const activityFilters = parseActivityFilters(Object.fromEntries(params));
 const liveSteps: ExecutionStep[] = [
   { id: 'warmup', label: 'Warm-up', durationSec: 60, targetLabel: '50% FTP', prescribedTarget: '50% FTP', note: 'Spin smoothly.' },
   { id: 'untimed', label: 'Cool-down', durationSec: 0, targetLabel: null, prescribedTarget: null, note: '' },
 ];
-if (root) createRoot(root).render((params.has('ride') || params.has('free')) ? (
+if (root) createRoot(root).render(location.pathname === '/athlete/activity' ? <>
+  <ActivityFilterBar filters={activityFilters} />
+  {/* Like next/link, the click is handled in the page. */}
+  <a href="/athlete/activity?source=imported" onClick={(event) => event.preventDefault()}>Clear search and sport</a>
+</> : (params.has('ride') || params.has('free')) ? (
   <RideClient
     userId={1}
     workout={params.has('free') ? null : rideWorkout}
@@ -75,4 +91,5 @@ if (root) createRoot(root).render((params.has('ride') || params.has('free')) ? (
     linkOrigin={{ from: null, calendar: null }} heartRateMaxBpm={null}
   />
 ) : params.has('notice') ? <UnsavedRidesNotice userId={1} />
+  : params.has('share') ? <ShareLandingClient token="shared" projection={sharedWorkout} isSignedIn />
   : params.has('live') ? <LiveSessionClient sessionId={2} blocks={liveSteps} isDone={false} title="Live ride" back={resolveBackTarget({ route: 'session-live', sessionId: 2 })} workoutHref="/athlete/session/2" /> : <Fixture />);

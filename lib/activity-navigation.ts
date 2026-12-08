@@ -2,6 +2,8 @@ import { parseActivitySourceGroup, type ActivitySourceGroup } from './activity-s
 import { SPORT_OPTIONS, type SportType } from './sport.ts';
 
 export const ACTIVITY_PAGE_SIZE = 12;
+const ACTIVITY_PATH = '/athlete/activity';
+const SEARCH_DEBOUNCE_MS = 300;
 
 export type ActivityFilters = {
   page: number;
@@ -26,22 +28,56 @@ export function getActivityHref(filters: ActivityFilters, page = filters.page) {
   if (filters.source) params.set('source', filters.source);
   if (page > 1) params.set('page', String(page));
   const query = params.toString();
-  return `/athlete/activity${query ? `?${query}` : ''}`;
+  return `${ACTIVITY_PATH}${query ? `?${query}` : ''}`;
 }
 
 /**
- * The filters the athlete most recently asked for. A debounced search reads them when it
- * fires, so a sport picked while the search was waiting is kept instead of reverted.
+ * Owns the search field, the filters in the URL, the filters last asked for and the
+ * search still waiting on its debounce. Any navigation made elsewhere cancels that search.
  */
-export function createActivityFilterState(initial: ActivityFilters) {
-  let current = initial;
+export function createActivitySearch(
+  initial: ActivityFilters,
+  navigate: (href: string) => void,
+  showDraft: (draft: string) => void,
+) {
+  let shown = initial;
+  // Ahead of `shown` while a navigation loads, so a waiting search keeps a sport picked meanwhile.
+  let requested = initial;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+
+  function cancel() {
+    clearTimeout(timer);
+  }
+  function apply(next: Partial<ActivityFilters>) {
+    requested = { ...requested, ...next };
+    navigate(getActivityHref(requested, 1));
+  }
+  function adopt(filters: ActivityFilters) {
+    cancel();
+    requested = filters;
+    showDraft(filters.query);
+  }
+
   return {
-    /** Adopt the filters the URL now shows, such as after Clear filters or back navigation. */
-    sync(filters: ActivityFilters) { current = filters; },
-    /** Merges `next` into the latest filters and returns the page-1 feed URL for them. */
-    apply(next: Partial<ActivityFilters>) {
-      current = { ...current, ...next };
-      return getActivityHref(current, 1);
+    apply,
+    cancel,
+    type(draft: string) {
+      cancel();
+      showDraft(draft);
+      if (draft.trim() === requested.query) return;
+      timer = setTimeout(() => apply({ query: draft.trim().slice(0, 100) }), SEARCH_DEBOUNCE_MS);
+    },
+    /** A link or Back/forward is heading to `url`; it may take a while to load. */
+    leave(url: URL) {
+      if (url.pathname === ACTIVITY_PATH) adopt(parseActivityFilters(Object.fromEntries(url.searchParams)));
+      else cancel();
+    },
+    /** The page now shows `filters`. */
+    sync(filters: ActivityFilters) {
+      const href = getActivityHref(filters, 1);
+      const changed = href !== getActivityHref(shown, 1);
+      shown = filters;
+      if (changed && href !== getActivityHref(requested, 1)) adopt(filters);
     },
   };
 }

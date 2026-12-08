@@ -38,7 +38,9 @@ global SDK stylesheet, or agent access to private account actions is needed.
   checkbox/radio items, indicator, label, separator). Calendar uses it for the
   header More menu and each session's overflow actions. `WorkoutBuilder` uses
   it for Add step and each step or set ⋯ menu; actions that add, duplicate or
-  remove a step pass `finalFocus` so focus lands on the resulting step.
+  remove a step pass `finalFocus` so focus lands on the resulting step. Pages
+  render the builder through `components/LazyWorkoutBuilder.tsx`, not a direct
+  import.
 - `components/StravaImportPanel.tsx`: SDK segmented radios for the Needs
   review/All activities filter. Existing inbox focus-return ref is preserved.
 

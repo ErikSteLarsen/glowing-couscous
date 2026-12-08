@@ -67,11 +67,20 @@ test('auth continuation uses the shared share-and-ride callback guard', async ()
   assert.match(middleware, /loginPathFor\(pathname \+ req\.nextUrl\.search\)/);
 });
 
-test('the public share preview defers loading the workout builder', async () => {
-  const client = await read('app/share/[token]/ShareLandingClient.tsx');
-
-  assert.doesNotMatch(client, /from ['"]@\/components\/WorkoutBuilder['"]/);
-  assert.match(client, /lazy\(\(\) =>\s+import\(['"]@\/components\/WorkoutBuilder['"]\)/);
+test('the share preview, workout library and session detail defer loading the workout builder', async () => {
+  const hosts = [
+    'app/share/[token]/ShareLandingClient.tsx',
+    'components/WorkoutLibraryClient.tsx',
+    'app/(app)/athlete/session/[sessionId]/SessionDetailClient.tsx',
+  ];
+  for (const host of hosts) {
+    const client = await read(host);
+    assert.doesNotMatch(client, /from ['"]@\/components\/WorkoutBuilder['"]/, host);
+    assert.match(client, /<LazyWorkoutBuilder/, host);
+  }
+  const lazyBuilder = await read('components/LazyWorkoutBuilder.tsx');
+  assert.match(lazyBuilder, /lazy\(\(\) =>\s+import\(['"]@\/components\/WorkoutBuilder['"]\)/);
+  assert.match(lazyBuilder, /import type \{ WorkoutBuilder \} from ['"]@\/components\/WorkoutBuilder['"]/);
 });
 
 test('supported source surfaces expose share controls with copy and failure states', async () => {
