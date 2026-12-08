@@ -73,6 +73,9 @@ The desktop-width fixture starts a workout during a free ride and saves the
 recovered recording to that workout. It also verifies a readable localStorage
 fallback when IndexedDB is blocked, recovery of a save receipt, and backup-only
 access when a browser lacks Web Locks.
+A separate case fails the share editor's first workout builder import and checks
+that Back and Save stay usable and Try again loads the builder. It simulates the
+rejected import; it does not exercise the production chunk loader.
 
 ## Accounts and evidence
 

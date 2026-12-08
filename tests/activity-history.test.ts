@@ -1,9 +1,9 @@
-import test from 'node:test';
+import test, { type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { createAthleteService } from '../lib/athlete-service.ts';
 import { createAthleteManualActivityService } from '../lib/athlete-manual-activity-service.ts';
 import { createTrainingLoadService } from '../lib/training-load-service.ts';
-import { createActivityFilterState, getActivityHref, parseActivityFilters } from '../lib/activity-navigation.ts';
+import { createActivitySearch, getActivityHref, parseActivityFilters } from '../lib/activity-navigation.ts';
 import { describeActivitySource } from '../lib/activity-source.ts';
 import { disposableDatabaseSkip, withDisposableDatabase } from './disposable-postgres.ts';
 
@@ -23,13 +23,85 @@ test('activity navigation validates query values and preserves filters between p
   assert.equal(getActivityHref(parseActivityFilters({ source: 'imported', sport: 'RUNNING' })), '/athlete/activity?sport=RUNNING&source=imported');
 });
 
-test('a pending search debounce keeps a sport chosen while it waited', () => {
-  const state = createActivityFilterState(parseActivityFilters({ page: '2', sport: 'RUNNING', source: 'imported' }));
-  // The sport changes while the URL (and the filters a render closed over) still say RUNNING.
-  assert.equal(state.apply({ sport: 'BIKING' }), '/athlete/activity?sport=BIKING&source=imported');
-  assert.equal(state.apply({ query: 'hills' }), '/athlete/activity?q=hills&sport=BIKING&source=imported');
-  state.sync(parseActivityFilters({}));
-  assert.equal(state.apply({ query: 'tempo' }), '/athlete/activity?q=tempo');
+function startSearch(t: TestContext, params: Parameters<typeof parseActivityFilters>[0]) {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const field = { draft: parseActivityFilters(params).query, sent: [] as string[] };
+  const search = createActivitySearch(parseActivityFilters(params), (href) => field.sent.push(href), (draft) => { field.draft = draft; });
+  const visit = (href: string) => search.leave(new URL(href, 'http://localhost'));
+  return { search, field, visit, wait: (ms = 300) => t.mock.timers.tick(ms) };
+}
+
+test('a search is sent once typing settles for 300 ms', (t) => {
+  const { search, field, wait } = startSearch(t, { page: '2', source: 'imported' });
+  search.type('hil');
+  wait(299);
+  search.type('  hills ');
+  wait(299);
+  assert.deepEqual(field.sent, []);
+  wait(1);
+  assert.deepEqual(field.sent, ['/athlete/activity?q=hills&source=imported']);
+  assert.equal(field.draft, '  hills ');
+  // Its own URL arriving leaves the field and whatever is typed next alone.
+  search.type('  hills a');
+  search.sync(parseActivityFilters({ q: 'hills', source: 'imported' }));
+  assert.equal(field.draft, '  hills a');
+  wait();
+  assert.equal(field.sent.at(-1), '/athlete/activity?q=hills+a&source=imported');
+});
+
+test('a pending search debounce keeps a sport chosen while it waited', (t) => {
+  const { search, field, wait } = startSearch(t, { page: '2', sport: 'RUNNING', source: 'imported' });
+  search.type('hills');
+  // The sport changes while the URL still says RUNNING.
+  search.apply({ sport: 'BIKING' });
+  wait();
+  assert.deepEqual(field.sent, ['/athlete/activity?sport=BIKING&source=imported', '/athlete/activity?q=hills&sport=BIKING&source=imported']);
+});
+
+test('Clear cancels a waiting search before the cleared URL has arrived', (t) => {
+  const { search, field, visit, wait } = startSearch(t, { q: 'zz', sport: 'RUNNING', source: 'imported' });
+  search.type('zzz');
+  visit('/athlete/activity?source=imported');
+  wait(1000);
+  assert.deepEqual(field.sent, []);
+  assert.equal(field.draft, '');
+  // Typing after Clear builds on the cleared filters, and the late arrival does not erase it.
+  search.type('hills');
+  search.sync(parseActivityFilters({ source: 'imported' }));
+  assert.equal(field.draft, 'hills');
+  wait();
+  assert.deepEqual(field.sent, ['/athlete/activity?q=hills&source=imported']);
+});
+
+test('Back cancels a waiting search, also when only the page differs', (t) => {
+  const { search, field, visit, wait } = startSearch(t, { q: 'zz', page: '2' });
+  search.type('zzz');
+  visit('/athlete/activity?q=zz');
+  wait(1000);
+  assert.deepEqual(field.sent, []);
+  assert.equal(field.draft, 'zz');
+});
+
+test('leaving Activity, or a URL the bar did not ask for, cancels a waiting search', (t) => {
+  const { search, field, visit, wait } = startSearch(t, {});
+  search.type('hills');
+  visit('/athlete/calendar');
+  wait();
+  assert.deepEqual(field.sent, []);
+
+  search.type('tempo');
+  search.sync(parseActivityFilters({ q: 'long', sport: 'BIKING' }));
+  wait();
+  assert.deepEqual(field.sent, []);
+  assert.equal(field.draft, 'long');
+  search.apply({ sport: null });
+  assert.deepEqual(field.sent, ['/athlete/activity?q=long']);
+
+  // A refresh of the same URL is not a navigation.
+  search.type('longer');
+  search.sync(parseActivityFilters({ q: 'long', sport: 'BIKING' }));
+  wait();
+  assert.equal(field.sent.at(-1), '/athlete/activity?q=longer');
 });
 
 test('activities say where they came from: recorded here, imported or by hand', () => {
