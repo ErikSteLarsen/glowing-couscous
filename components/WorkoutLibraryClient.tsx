@@ -18,7 +18,7 @@ import {
   dangerTextClassName,
   Surface,
 } from '@/components/ui';
-import { WorkoutBuilder } from '@/components/WorkoutBuilder';
+import { LazyWorkoutBuilder } from '@/components/LazyWorkoutBuilder';
 import { GuidedWorkoutForm, type GuidedWorkoutInfo } from '@/components/GuidedWorkoutForm';
 import { ShareLinkResult, useShareLink } from '@/components/ShareLinkButton';
 import { Menu, MenuContent, MenuItem, MenuTrigger, OverflowMenuTrigger } from '@/components/tempobuilder/Menu';
@@ -553,7 +553,7 @@ export function WorkoutLibraryClient({
           <p className="text-xs text-[var(--text-secondary)]">Check each block and target below. This workout isn’t saved yet.</p>
         </div> : null}
 
-        <WorkoutBuilder
+        <LazyWorkoutBuilder
           key={draft.id ?? initialCustomization?.slug ?? 'new'}
           draft={draft}
           onChange={(next) => {
