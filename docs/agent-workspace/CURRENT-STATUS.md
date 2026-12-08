@@ -438,6 +438,10 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
   partition are unchanged. Linux deep links work from AppImage and .deb;
   desktop ride backups are scoped per origin. Published downloads are pinned to
   `desktop-v<RIDE_DESKTOP_VERSION>`.
+- Source is on Electron 45.6.1; the published 0.5.1 installers are not. On
+  2026-12-07 the Linux .deb and AppImage built from it launched under a virtual
+  display (sandbox off, in a container) and opened the production sign-in page
+  with Web Bluetooth exposed.
 - Desktop apps before 0.5.0 open Google in the system browser with no hand-off,
   so Auth.js finds no state cookie and shows `error=Configuration` (seen in
   production from 0.2.2 on 2026-12-06). These apps have no update check. The site
@@ -472,6 +476,17 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
   disposable target and pins every child datasource variable to it.
 - Knip has explicit entrypoints; the dead-code gate covers files, dependencies
   and import resolution. Full Knip lists unused exports for case-by-case review.
+- `pnpm audit` reports no known vulnerabilities. A scoped `pnpm-workspace.yaml`
+  override pins `@prisma/config`'s deepmerge-ts to 8.0.2
+  (GHSA-ggr8-5vv4-36mx); remove it when upgrading to Prisma 7.
+- `pnpm audit` in `desktop/` reports no known vulnerabilities. Its
+  `pnpm-workspace.yaml` overrides electron-builder 26's packaging tools and
+  drops `node-gyp` and `electron-winstaller`; restore them before adding a
+  native module or a Squirrel target. On 2026-12-07 the Linux and unpacked
+  macOS app files matched the previous build, and the Windows installer built
+  under Wine. Native Windows and macOS packaging is unverified until the next
+  release workflow run.
+
 - `pnpm audit` reports no known vulnerabilities. Scoped overrides in
   `pnpm-workspace.yaml` name their advisories; remove the `@prisma/config` ones
   when upgrading to Prisma 7.
