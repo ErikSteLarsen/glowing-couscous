@@ -459,6 +459,12 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
 
 ## Platform and tooling
 
+- Next.js 16.4.6, Auth.js 5.0.0-beta.32, Prisma 6.19.3, React 19.3.1,
+  Tailwind 4.3.5; Node >=24 and the pinned pnpm version. Production builds
+  use Turbopack, the Next.js 16 default (2026-12-07). The earlier webpack pin
+  dated from an interrupted Turbopack build and a Google Fonts fetch failure
+  that self-hosting the font fixed.
+
 - Next.js 16.5.0, Auth.js 5.0.0-beta.32, Prisma 6.19.3, React 19.3.1,
   Tailwind 4.3.5; Node >=24 and the pinned pnpm version. Webpack is the
   verified production bundler; earlier Turbopack stalls were not investigated.
