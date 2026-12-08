@@ -447,3 +447,13 @@ test('My activities marks what was recorded in TempoBuilder', async () => {
   assert.match(importService, /const isRide = !provenance\.sourceProvider && value\.recorder === 'ride'/);
   assert.match(importService, /recordedWith: isRide \? 'ride' : null/);
 });
+
+test('Workouts lists send card summaries and the editor loads one owner-scoped workout', async () => {
+  const page = await read('app/(app)/athlete/workouts/page.tsx');
+  const route = await read('app/api/athlete/workouts/[sessionId]/route.ts');
+
+  assert.match(page, /workouts=\{workouts\.map\(\(workout\) => toOwnedWorkoutCard\(workout, performanceProfile\)\)\}/);
+  assert.match(page, /communityWorkouts=\{communityWorkouts\.map\(\(workout\) => toCommunityWorkoutCard\(workout, performanceProfile\)\)\}/);
+  assert.match(route, /export async function GET[\s\S]*?requireSignedInUser[\s\S]*?workoutLibraryService\.getForOwner\(user\.id, parsedSessionId\)[\s\S]*?export async function PATCH/);
+  assert.match(await read('components/WorkoutLibraryClient.tsx'), /onEdit=\{\(\) => void editWorkout\(workout\.id\)\}/);
+});

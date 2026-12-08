@@ -1,4 +1,4 @@
-import { createSessionEditorDraftFromPersisted, normalizeSessionEditorDraft, serializeSessionEditorDraft, type SessionEditorDraft } from './session-editor.ts';
+import { normalizeSessionEditorDraft, serializeSessionEditorDraft, type SessionEditorDraft } from './session-editor.ts';
 import type { RecoveryDraft } from './draft-recovery.ts';
 
 export function parseWorkoutRecovery(payload: string) {
@@ -11,14 +11,30 @@ export function parseWorkoutRecovery(payload: string) {
   } catch { return null; }
 }
 
-type SavedWorkout = Parameters<typeof createSessionEditorDraftFromPersisted>[1] & { id: number; title: string; updatedAt?: string | Date };
+type SavedWorkout = { id: number; title: string; updatedAt?: string | Date; contentKey: string };
 
 function savedRevision(workout: SavedWorkout) {
   return workout.updatedAt ? new Date(workout.updatedAt).toISOString() : '';
 }
 
-function comparable(draft: SessionEditorDraft) {
-  return JSON.stringify({ ...serializeSessionEditorDraft(draft), id: null, scheduledDate: null });
+/** cyrb53: a 53-bit string hash, synchronous and the same on the server and in the browser. */
+function hashText(text: string) {
+  let first = 0xdeadbeef;
+  let second = 0x41c6ce57;
+  for (let index = 0; index < text.length; index += 1) {
+    const code = text.charCodeAt(index);
+    first = Math.imul(first ^ code, 2654435761);
+    second = Math.imul(second ^ code, 1597334677);
+  }
+  first = Math.imul(first ^ (first >>> 16), 2246822507) ^ Math.imul(second ^ (second >>> 13), 3266489909);
+  second = Math.imul(second ^ (second >>> 16), 2246822507) ^ Math.imul(first ^ (first >>> 13), 3266489909);
+  return (4294967296 * (2097151 & second) + (first >>> 0)).toString(36);
+}
+
+/** Compact identity of what saving this draft would store, apart from its id. */
+export function workoutContentKey(draft: SessionEditorDraft) {
+  const content = JSON.stringify({ ...serializeSessionEditorDraft(draft), id: null, scheduledDate: null });
+  return `${content.length}:${hashText(content)}`;
 }
 
 /** The name a person recognises a workout draft by: its own title, else the saved workout's. */
@@ -36,5 +52,5 @@ export function isWorkoutDraftRedundant(record: Pick<RecoveryDraft, 'resource' |
   const original = workouts.find((workout) => String(workout.id) === record.resource);
   const recovered = parseWorkoutRecovery(record.payload);
   if (!original || !recovered || record.baseline !== savedRevision(original)) return false;
-  return comparable(recovered.draft) === comparable(createSessionEditorDraftFromPersisted('create', { ...original, date: null, scheduledDate: null }));
+  return workoutContentKey(recovered.draft) === original.contentKey;
 }

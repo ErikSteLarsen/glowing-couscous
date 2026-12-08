@@ -9,6 +9,37 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
 
 ## Latest change
 
+- Workout lists send card summaries instead of full workouts (2026-12-07,
+  branch `t3/workouts-list-payload`, not deployed). Blocks load for `?edit=`
+  and on a card's Edit; picker intensity shapes are number tuples. RSC bytes
+  (raw / gzip) on a local production build with 100 saved and 150 shared
+  30-block workouts: Workouts 2,369,519 / 110,592 to 442,132 / 40,749,
+  Training plans 490,227 / 36,156 to 222,167 / 27,166, Calendar Add workout
+  480,182 / 34,473 to 212,122 / 25,541. With no workouts: Workouts unchanged
+  (161 KB, the public catalog), Training plans 223,330 / 22,721 to
+  110,750 / 19,719. 83 Chromium DOM snapshots at 1280 px of lists, search,
+  tabs and Back, editing, direct links, Customize, Add to Calendar, draft
+  recovery and Training plans matched the base. Lint, typecheck, dead-code,
+  `pnpm test` (747 passed, 49 skipped), `pnpm test:db` (837/837, run as a
+  standalone user service after host SIGKILLs), `pnpm test:ui` (2/2) and the
+  build passed.
+
+- Second architecture pass (2026-12-07, local only). Dependencies: Next.js
+  16.5.0, patch and minor bumps, audit overrides (0 findings) and Node's native
+  type stripping. Calendar no longer reads telemetry (4.8 MB in the measured
+  week), identity reads per page render fell from 3 or 2 to 1, and session
+  detail's activity row for an imported file fell from 2.9 MB to 1.6 KB (17.5
+  to 3.1 ms). Client JS as downloaded, gzip: Workouts -86 KB, Events -75 KB,
+  Send to Ride -75 KB, Session detail -27 KB, Free ride -25 KB. Activity filter
+  fix: Clear and Back cancel a pending search; typing and then clicking a link
+  within 300 ms drops the unsent text. `pnpm lint`, `pnpm typecheck` and
+  `git diff --check` passed; `pnpm test` passed 758 tests with 51 skips in
+  three consecutive runs (two other runs each had one whole-file runner
+  failure). `pnpm test:db` passed 846/848 before the two lazy-editor markup
+  tests were added; both failures were host flakes that passed on rerun.
+  `pnpm test:ui` has an intermittent controls dialog timeout that also occurs
+  on the base (about 3 in 18 runs).
+
 - Architecture pass (2026-12-07), behavior-preserving apart from three
   efficiency changes: the lazy share editor (with a retry boundary), one plan
   lookup per week in multi-date saves, and one fewer account query on Live and
@@ -432,7 +463,7 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
 
 ## Platform and tooling
 
-- Next.js 16.4.6, Auth.js 5.0.0-beta.32, Prisma 6.19.3, React 19.3.1,
+- Next.js 16.5.0, Auth.js 5.0.0-beta.32, Prisma 6.19.3, React 19.3.1,
   Tailwind 4.3.5; Node >=24 and the pinned pnpm version. Webpack is the
   verified production bundler; earlier Turbopack stalls were not investigated.
 - `pnpm build` deploys migrations before building. `test:db` validates the
@@ -449,6 +480,10 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
   macOS app files matched the previous build, and the Windows installer built
   under Wine. Native Windows and macOS packaging is unverified until the next
   release workflow run.
+
+- `pnpm audit` reports no known vulnerabilities. Scoped overrides in
+  `pnpm-workspace.yaml` name their advisories; remove the `@prisma/config` ones
+  when upgrading to Prisma 7.
 - Known flakes: the disposable-schema `athlete-session-adjustment-service`
   test and occasional whole-file runner failures pass on rerun. The Node
   DEP0205 warning remains.

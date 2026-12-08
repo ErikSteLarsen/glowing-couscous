@@ -8,6 +8,7 @@ import { workoutCatalog } from '@/lib/workout-catalog';
 import { createCatalogListEntries, findCatalogWorkout } from '@/lib/workout-catalog/query';
 import { createCatalogWorkoutDraft } from '@/lib/workout-catalog/session';
 import { FocusWorkouts } from '@/components/FocusWorkouts';
+import { toCommunityWorkoutCard, toOwnedWorkoutCard } from '@/lib/workout-card';
 
 const catalogEntries = createCatalogListEntries(workoutCatalog);
 
@@ -42,15 +43,18 @@ export default async function AthleteWorkoutsPage({
   ]);
 
   const catalogWorkout = typeof customize === 'string' ? findCatalogWorkout(workoutCatalog, customize) : null;
+  const performanceProfile = account?.performanceProfile ?? null;
 
+  // The lists get card summaries; only a workout opened by the URL is sent with its blocks.
   return <FocusWorkouts
     ownerId={user.id}
-    workouts={workouts}
+    workouts={workouts.map((workout) => toOwnedWorkoutCard(workout, performanceProfile))}
     endpoint="/api/athlete/workouts"
-    performanceProfile={account?.performanceProfile}
+    performanceProfile={performanceProfile}
     initialWorkoutId={catalogWorkout ? null : initialWorkoutId}
+    initialWorkout={catalogWorkout ? null : workouts.find((workout) => workout.id === initialWorkoutId) ?? null}
     initialCustomization={catalogWorkout ? { slug: catalogWorkout.slug, name: catalogWorkout.name, draft: createCatalogWorkoutDraft(catalogWorkout) } : null}
     catalogEntries={catalogEntries}
-    communityWorkouts={communityWorkouts}
+    communityWorkouts={communityWorkouts.map((workout) => toCommunityWorkoutCard(workout, performanceProfile))}
   />;
 }

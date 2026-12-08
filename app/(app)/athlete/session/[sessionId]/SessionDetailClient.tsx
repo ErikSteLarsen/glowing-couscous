@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
-import { WorkoutBuilder } from '@/components/WorkoutBuilder';
+import { LazyWorkoutBuilder } from '@/components/LazyWorkoutBuilder';
 import { SessionComparisonDialog } from '@/components/SessionComparisonDialog';
 import {
   compactSecondaryButtonClassName,
@@ -202,7 +202,7 @@ export function SessionDetailClient({
                 : 'Only this planned workout changes. Your saved workout stays as it is.'}
             </p>
           </div>
-          <WorkoutBuilder
+          <LazyWorkoutBuilder
             draft={draft}
             onChange={setDraft}
             showSchedule
