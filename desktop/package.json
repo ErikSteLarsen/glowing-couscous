@@ -17,7 +17,7 @@
     "dist:linux": "bash scripts/dist-linux.sh"
   },
   "devDependencies": {
-    "electron": "45.4.1",
+    "electron": "45.6.1",
     "electron-builder": "26.18.1"
   },
   "build": {

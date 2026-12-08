@@ -242,7 +242,7 @@ No environment variables or external services are involved.
 - Prior checks with intact dependencies used
   `pnpm_config_verify_deps_before_run=false` to bypass pnpm's reinstall preflight.
   Install/restore dependencies if the tree is actually incomplete.
-- `pnpm exec next build --webpack` checks the bundle separately from migrations.
+- `pnpm exec next build` checks the bundle separately from migrations.
   Using an existing Prisma Client does not verify generation or deployment.
 - The root layout bundles Schibsted Grotesk from `app/fonts/`; production builds
   use that local asset without a Google Fonts request.

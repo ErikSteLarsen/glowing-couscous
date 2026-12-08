@@ -23,8 +23,8 @@ schemas and require local PostgreSQL on port 55432. `pnpm test` remains availabl
 without a database, with persistence cases explicitly skipped. Before finishing behavior changes
 run `pnpm test`, `pnpm lint` and `pnpm build` when allowed by the environment.
 The build **deploys migrations**: confirm the target database first.
-`pnpm exec next build --webpack` is a bundle-only check and must be labeled that
-way. See [operations](OPERATIONS.md) for dependency preflight and client generation.
+`pnpm exec next build` is a bundle-only check and must be labeled that
+way. See [operations](OPERATIONS.md) for dependency preflight, client generation and DLL locks.
 Prose-only edits need reference/source checks and `git diff --check`, not a
 migration-bearing build or application tests.
 
@@ -73,6 +73,9 @@ The desktop-width fixture starts a workout during a free ride and saves the
 recovered recording to that workout. It also verifies a readable localStorage
 fallback when IndexedDB is blocked, recovery of a save receipt, and backup-only
 access when a browser lacks Web Locks.
+A separate case fails the share editor's first workout builder import and checks
+that Back and Save stay usable and Try again loads the builder. It simulates the
+rejected import; it does not exercise the production chunk loader.
 
 ## Accounts and evidence
 

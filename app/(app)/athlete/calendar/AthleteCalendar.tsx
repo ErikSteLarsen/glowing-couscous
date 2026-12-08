@@ -69,6 +69,7 @@ import {
 import { formatDuration } from '@/lib/format-duration';
 import { formatTss } from '@/lib/session-load';
 import { formatDistance } from '@/lib/format-distance';
+import { requestSessionMove } from '@/lib/session-move-request';
 import { getSportLabel } from '@/lib/sport';
 import { complianceLabels, fromDayKey, type ComplianceState, type WeekSummary } from '@/lib/training-load';
 import { WorkoutPreview } from '@/components/WorkoutPreview';
@@ -272,18 +273,8 @@ export function AthleteCalendar({
     setFeedback({ tone: 'status', text: `Moving ${session.title} to ${formatDay(toDay)}…` });
 
     try {
-      const response = await fetch(`/api/athlete/planner/sessions/${sessionId}/schedule`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ date: toDay }),
-      });
-      if (!response.ok) {
-        const payload: unknown = await response.json().catch(() => null);
-        const reason = payload && typeof payload === 'object' && 'error' in payload && typeof payload.error === 'string'
-          ? payload.error
-          : 'Could not move this workout.';
-        throw new Error(reason);
-      }
+      const result = await requestSessionMove(sessionId, toDay);
+      if (!result.ok) throw new Error(result.error);
       setFeedback({ tone: 'status', text: `Moved ${session.title} to ${formatDay(toDay)}.` });
       if (allDays.some((entry) => entry.isoDate === toDay)) setSelectedDay(toDay);
     } catch (error) {

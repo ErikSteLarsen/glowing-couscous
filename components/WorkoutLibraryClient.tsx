@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, useTransition, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, useTransition, type ReactNode } from 'react';
 import { CalendarPlus, ChevronDown, Plus, Trash2, X } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 
@@ -18,7 +18,7 @@ import {
   dangerTextClassName,
   Surface,
 } from '@/components/ui';
-import { WorkoutBuilder } from '@/components/WorkoutBuilder';
+import { LazyWorkoutBuilder } from '@/components/LazyWorkoutBuilder';
 import { GuidedWorkoutForm, type GuidedWorkoutInfo } from '@/components/GuidedWorkoutForm';
 import { ShareLinkResult, useShareLink } from '@/components/ShareLinkButton';
 import { Menu, MenuContent, MenuItem, MenuTrigger, OverflowMenuTrigger } from '@/components/tempobuilder/Menu';
@@ -44,13 +44,16 @@ import { WorkoutCard, WorkoutCardFooter, WorkoutCardGrid, WorkoutCardHeader, Wor
 import { describeWorkoutDraft, isWorkoutDraftRedundant, parseWorkoutRecovery } from '@/lib/workout-recovery';
 import { athleteWorkoutsHref, type WorkoutTab } from '@/lib/athlete-workouts-navigation';
 import { formatDraftAge, recoveryKey, type RecoveryDraft } from '@/lib/draft-recovery';
-import { summarizeOwnedWorkout, type OwnedWorkoutSummary } from '@/lib/owned-workout-summary';
+import { expandProfile } from '@/lib/compact-profile';
+import { splitWorkoutNotes } from '@/lib/owned-workout-summary';
 import { getTempoZoneMeta } from '@/lib/tempo-blocks';
-import { catalogSportLabel, countCollectionBySport, filterCollection, switchCatalogSport, toWorkoutSport, type CatalogQuery, type CollectionItem } from '@/lib/workout-catalog/query';
+import { describeWorkoutCard, type OwnedWorkoutCard } from '@/lib/workout-card';
+import { catalogSportLabel, countCollectionBySport, filterCollection, switchCatalogSport, toWorkoutSport, type CatalogQuery } from '@/lib/workout-catalog/query';
 
 /** Saved workouts have no focus, level or tags; the library's filters for those skip them. */
 const ownedFilters: readonly CollectionFilterKind[] = ['duration', 'tss', 'if'];
 
+/** A saved workout with its blocks, as the editor needs it. */
 type WorkoutRecord = {
   id: number;
   templateId: number | null;
@@ -60,11 +63,21 @@ type WorkoutRecord = {
   sportMetricsJson: string | null;
   date?: string | Date | null;
   updatedAt?: string | Date;
-  catalogWorkoutSlug?: string | null;
-  /** Set while the workout is shared in Community. */
-  publishedAt?: string | Date | null;
   blocks: PersistedSessionBlock[];
 };
+
+type LoadedWorkout = { workout: WorkoutRecord } | { error: string; missing: boolean };
+
+async function loadWorkout(url: string): Promise<LoadedWorkout> {
+  try {
+    const response = await fetch(url);
+    const payload = await response.json().catch(() => ({})) as { error?: string; workout?: WorkoutRecord };
+    if (response.ok && payload.workout) return { workout: payload.workout };
+    return { error: payload.error ?? 'Could not open this workout. Try again.', missing: response.status === 404 };
+  } catch {
+    return { error: 'Could not reach TempoBuilder. Check your connection and try again.', missing: false };
+  }
+}
 
 type PendingDraftAction =
   | { kind: 'new' }
@@ -80,6 +93,7 @@ export function WorkoutLibraryClient({
   endpoint,
   performanceProfile = null,
   initialWorkoutId = null,
+  initialWorkout = null,
   initialCustomization = null,
   collections,
   bodyClassName,
@@ -87,10 +101,12 @@ export function WorkoutLibraryClient({
   listIntro,
   workoutHref,
 }: {
-  workouts: WorkoutRecord[];
+  workouts: OwnedWorkoutCard[];
   endpoint: string;
   performanceProfile?: PerformanceProfile | null;
   initialWorkoutId?: number | null;
+  /** The workout `initialWorkoutId` names, when it is one of yours. */
+  initialWorkout?: WorkoutRecord | null;
   initialCustomization?: { slug: string; name: string; draft: SessionEditorDraft } | null;
   collections: {
     tab: WorkoutTab;
@@ -110,7 +126,6 @@ export function WorkoutLibraryClient({
   workoutHref: (id: number) => string;
 }) {
   const router = useRouter();
-  const initialWorkout = initialWorkoutId === null ? null : workouts.find((workout) => workout.id === initialWorkoutId) ?? null;
   const [isPending, startTransition] = useTransition();
   const { query, onQueryChange: updateQuery } = collections;
   const [selectedWorkoutId, setSelectedWorkoutId] = useState<number | null>(() => initialWorkout?.id ?? null);
@@ -202,18 +217,9 @@ export function WorkoutLibraryClient({
     setMessage(asCopy ? 'This workout was changed or deleted since then, so your changes open as a new workout. The saved version stays as it is.' : 'Changes restored. Check them, then save.');
   }
 
-  const summaries = useMemo(() => new Map(workouts.map((workout) => [workout.id, summarizeOwnedWorkout(workout, performanceProfile)])), [workouts, performanceProfile]);
-  const describeOwned = (workout: WorkoutRecord): CollectionItem => {
-    const summary = summaries.get(workout.id);
-    return {
-      key: String(workout.id), name: workout.title, search: [workout.title, workout.summary ?? ''],
-      sport: toWorkoutSport(workout.sport), bucket: summary?.bucket,
-      durationSec: summary?.durationSec ?? 0, tss: summary?.tss ?? 0, intensityFactor: summary?.intensityFactor ?? null,
-    };
-  };
-  const sportTotals = countCollectionBySport(workouts, describeOwned);
-  const searchCounts = countCollectionBySport(workouts, describeOwned, query.q);
-  const visibleWorkouts = filterCollection(workouts, query, describeOwned);
+  const sportTotals = countCollectionBySport(workouts, describeWorkoutCard);
+  const searchCounts = countCollectionBySport(workouts, describeWorkoutCard, query.q);
+  const visibleWorkouts = filterCollection(workouts, query, describeWorkoutCard);
   const listTotal = sportTotals[query.sport];
 
   function applyDraftAction(action: PendingDraftAction) {
@@ -261,6 +267,42 @@ export function WorkoutLibraryClient({
       return;
     }
     applyDraftAction(action);
+  }
+
+  // Cards carry no blocks, so Edit loads the workout. Opening a card's menu starts that early.
+  const preload = useRef<{ id: number; pending: Promise<LoadedWorkout> } | null>(null);
+  const editRequest = useRef(0);
+  function preloadWorkout(id: number) {
+    preload.current = { id, pending: loadWorkout(`${endpoint}/${id}`) };
+  }
+
+  async function editWorkout(id: number) {
+    if (isPending) return;
+    const request = ++editRequest.current;
+    const from = window.location.href;
+    // A later Edit, the guided form or an editor opened meanwhile wins over this load.
+    const superseded = () => request !== editRequest.current || wasEditorOpen.current;
+    const early = preload.current?.id === id ? preload.current.pending : null;
+    preload.current = null;
+    const slow = window.setTimeout(() => {
+      if (superseded()) return;
+      setMessageTone('success');
+      setMessage(OPENING_WORKOUT);
+    }, 500);
+    let result = early ? await early : null;
+    if (!result || 'error' in result) result = await loadWorkout(`${endpoint}/${id}`);
+    window.clearTimeout(slow);
+    if (superseded()) return;
+    setMessage((current) => (current === OPENING_WORKOUT ? '' : current));
+    // So does moving to another tab or page.
+    if (window.location.href !== from) return;
+    if ('error' in result) {
+      setMessageTone('danger');
+      setMessage(result.error);
+      if (result.missing) router.refresh();
+      return;
+    }
+    applyDraftAction({ kind: 'workout', workout: result.workout });
   }
 
   function saveWorkout() {
@@ -357,7 +399,7 @@ export function WorkoutLibraryClient({
     });
   }
 
-  function setWorkoutVisibility(workout: WorkoutRecord, makePublic: boolean) {
+  function setWorkoutVisibility(workout: OwnedWorkoutCard, makePublic: boolean) {
     startTransition(async () => {
       const result = await changeWorkoutVisibility(workout.id, workout.title, makePublic);
       if (result === 'cancelled') return;
@@ -381,6 +423,7 @@ export function WorkoutLibraryClient({
   }
 
   function openGuidedForm() {
+    editRequest.current += 1;
     if (collections.tab !== 'mine') collections.onShowMine();
     setGuidedFormOpen(true);
   }
@@ -475,23 +518,20 @@ export function WorkoutLibraryClient({
           />
         ) : (
           <WorkoutCardGrid>
-            {visibleWorkouts.map((workout) => {
-              const summary = summaries.get(workout.id) ?? summarizeOwnedWorkout(workout, performanceProfile);
-              return (
-                <li key={workout.id} className="min-w-0">
-                  <MyWorkoutCard
-                    workout={workout}
-                    summary={summary}
-                    href={workoutHref(workout.id)}
-                    hasDraft={draftResources.has(String(workout.id))}
-                    disabled={isPending}
-                    onEdit={() => requestDraftAction({ kind: 'workout', workout })}
-                    onDelete={() => deleteWorkout(workout.id, workout.title)}
-                    onVisibility={(makePublic) => setWorkoutVisibility(workout, makePublic)}
-                  />
-                </li>
-              );
-            })}
+            {visibleWorkouts.map((workout) => (
+              <li key={workout.id} className="min-w-0">
+                <MyWorkoutCard
+                  workout={workout}
+                  href={workoutHref(workout.id)}
+                  hasDraft={draftResources.has(String(workout.id))}
+                  disabled={isPending}
+                  onMenuOpen={() => preloadWorkout(workout.id)}
+                  onEdit={() => void editWorkout(workout.id)}
+                  onDelete={() => deleteWorkout(workout.id, workout.title)}
+                  onVisibility={(makePublic) => setWorkoutVisibility(workout, makePublic)}
+                />
+              </li>
+            ))}
           </WorkoutCardGrid>
         )}
       </section> : null}
@@ -553,7 +593,7 @@ export function WorkoutLibraryClient({
           <p className="text-xs text-[var(--text-secondary)]">Check each block and target below. This workout isn’t saved yet.</p>
         </div> : null}
 
-        <WorkoutBuilder
+        <LazyWorkoutBuilder
           key={draft.id ?? initialCustomization?.slug ?? 'new'}
           draft={draft}
           onChange={(next) => {
@@ -622,6 +662,7 @@ function NewWorkoutMenu({ onGuided, onScratch, onBrowse }: { onGuided: () => voi
 }
 
 const NEW_WORKOUT_SAVED = 'Workout saved to My workouts.';
+const OPENING_WORKOUT = 'Opening workout…';
 
 /** The page's status line; a workout saved for the first time can go straight to the Calendar. */
 function SaveMessage({ message, tone, scheduleId }: { message: string; tone: string; scheduleId: number | null }) {
@@ -639,35 +680,36 @@ function SaveMessage({ message, tone, scheduleId }: { message: string; tone: str
   );
 }
 
-function MyWorkoutCard({ workout, summary, href, hasDraft, disabled, onEdit, onDelete, onVisibility }: {
-  workout: WorkoutRecord; summary: OwnedWorkoutSummary; href: string; hasDraft: boolean;
-  disabled: boolean; onEdit: () => void; onDelete: () => void; onVisibility: (makePublic: boolean) => void;
+function MyWorkoutCard({ workout, href, hasDraft, disabled, onMenuOpen, onEdit, onDelete, onVisibility }: {
+  workout: OwnedWorkoutCard; href: string; hasDraft: boolean;
+  disabled: boolean; onMenuOpen: () => void; onEdit: () => void; onDelete: () => void; onVisibility: (makePublic: boolean) => void;
 }) {
   const share = useShareLink('session', workout.id);
-  const peakZone = summary.peakZone ? getTempoZoneMeta(summary.peakZone).name : null;
+  const peakZone = workout.peakZone ? getTempoZoneMeta(workout.peakZone).name : null;
+  const { lead } = splitWorkoutNotes(workout.summary);
   const describedBy = `workout-meta-${workout.id} workout-metrics-${workout.id}`;
-  const profileLabel = `${workout.title} intensity profile, ${formatDuration(summary.durationSec)}${summary.axis === 'power' ? `, peak ${Math.round(summary.maxPct)}% FTP` : ''}`;
+  const profileLabel = `${workout.title} intensity profile, ${formatDuration(workout.durationSec)}${workout.peakPct === null ? '' : `, peak ${workout.peakPct}% FTP`}`;
   return (
     <WorkoutCard>
       <WorkoutCardProfile>
-        {summary.profile.steps.length
-          ? <CatalogProfile steps={summary.profile.steps} idPrefix={`mine-${workout.id}`} label={profileLabel} className="h-14" />
+        {workout.profile.length
+          ? <CatalogProfile steps={expandProfile(workout.profile)} idPrefix={`mine-${workout.id}`} label={profileLabel} className="h-14" />
           : <div aria-hidden="true" className="h-14 border-b border-dashed border-[var(--border)]" />}
       </WorkoutCardProfile>
-      <WorkoutCardHeader href={href} data-workout-row={workout.id} aria-describedby={describedBy} aside={formatDuration(summary.durationSec)}>
+      <WorkoutCardHeader href={href} data-workout-row={workout.id} aria-describedby={describedBy} aside={formatDuration(workout.durationSec)}>
         {workout.title}
       </WorkoutCardHeader>
       <WorkoutCardMeta id={`workout-meta-${workout.id}`}>
         <SportBadge sport={workout.sport} />{peakZone ? <>{' '}<span>{peakZone}</span></> : null}{workout.publishedAt ? <>{' '}<span className="text-[var(--brand)]">Public</span></> : null}{hasDraft ? <>{' '}<span className="text-[var(--status-warning)]">Unsaved changes</span></> : null}
       </WorkoutCardMeta>
-      {summary.lead ? <WorkoutCardSummary>{summary.lead}</WorkoutCardSummary> : null}
+      {lead ? <WorkoutCardSummary>{lead}</WorkoutCardSummary> : null}
       <WorkoutCardFooter
         id={`workout-metrics-${workout.id}`}
         metrics={[
-          { label: 'TSS', value: summary.tss },
-          ...(summary.intensityFactor === null ? [] : [{ label: 'IF', value: summary.intensityFactor.toFixed(2) }]),
+          { label: 'TSS', value: workout.tss },
+          ...(workout.intensityFactor === null ? [] : [{ label: 'IF', value: workout.intensityFactor.toFixed(2) }]),
         ]}
-        actions={<MyWorkoutMenu id={workout.id} name={workout.title} share={share} disabled={disabled} onEdit={onEdit} onDelete={onDelete} showSchedule isPublic={Boolean(workout.publishedAt)} onVisibility={onVisibility} />}
+        actions={<MyWorkoutMenu id={workout.id} name={workout.title} share={share} disabled={disabled} onOpen={onMenuOpen} onEdit={onEdit} onDelete={onDelete} showSchedule isPublic={Boolean(workout.publishedAt)} onVisibility={onVisibility} />}
       />
       {share.message || share.shareUrl ? <div className="relative z-10 mt-3 space-y-2"><ShareLinkResult share={share} showAudience /></div> : null}
     </WorkoutCard>

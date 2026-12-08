@@ -16,6 +16,7 @@ import {
   secondaryButtonClassName,
   switchTrackClassName,
 } from '@/components/ui';
+import { expandProfile } from '@/lib/compact-profile';
 import { formatDuration } from '@/lib/format-duration';
 import type { AddableWorkout } from '@/lib/placement-options';
 import { CATALOG_CATEGORIES, matchesSearch, toWorkoutSport, WORKOUT_SPORTS, type WorkoutSport } from '@/lib/workout-catalog/query';
@@ -201,7 +202,7 @@ function WorkoutOption({ workout, idPrefix, onChoose }: { workout: AddableWorkou
       className={`group grid w-full grid-cols-[5.5rem_minmax(0,1fr)_auto] items-center gap-3 px-3 py-2.5 text-left transition-colors hover:bg-[var(--raised)] sm:grid-cols-[7rem_minmax(0,1fr)_auto] ${buttonFocusClassName} focus-visible:ring-inset focus-visible:ring-offset-0`}
     >
       {workout.profile.length ? (
-        <span aria-hidden="true" className="block"><CatalogProfile steps={workout.profile} idPrefix={`${idPrefix}-${workout.key}`} label="" className="h-9 rounded-sm" /></span>
+        <span aria-hidden="true" className="block"><CatalogProfile steps={expandProfile(workout.profile)} idPrefix={`${idPrefix}-${workout.key}`} label="" className="h-9 rounded-sm" /></span>
       ) : <span aria-hidden="true" className="h-9 rounded-sm border-b border-dashed border-[var(--border)]" />}
       <span className="min-w-0">
         <span className="flex items-baseline justify-between gap-2">
@@ -233,7 +234,7 @@ export function WorkoutSummary({ workout, idPrefix }: { workout: AddableWorkout;
         <h3 className="text-base font-medium text-[var(--text)] [overflow-wrap:anywhere]">{workout.title}</h3>
       </div>
       {workout.profile.length ? (
-        <CatalogProfile steps={workout.profile} idPrefix={idPrefix} label={`${workout.title} intensity profile, ${formatDuration(workout.durationSec)}`} className="h-20 rounded-md" />
+        <CatalogProfile steps={expandProfile(workout.profile)} idPrefix={idPrefix} label={`${workout.title} intensity profile, ${formatDuration(workout.durationSec)}`} className="h-20 rounded-md" />
       ) : null}
       <dl className="data flex flex-wrap gap-x-5 gap-y-1 text-[13px] text-[var(--text-muted)]">
         <div className="flex gap-1.5"><dt>Duration</dt><dd className="text-[var(--text)]">{formatDuration(workout.durationSec)}</dd></div>

@@ -18,6 +18,21 @@ menu's name, email and admin flag. Server pages read
 through `lib/` services. Client components own drafts and call API adapters for
 mutations.
 
+`getCurrentUser` (`lib/auth-session.ts`) is wrapped in React `cache()`, so a
+page, its layout and its metadata share one identity read per Server Component
+render. Nothing is cached between requests, and route handlers check every call.
+
+Next sends `app/not-found.tsx` with every route. It renders links only through
+client components such as `components/NotFoundHomeLink.tsx`; a `next/link`
+rendered there from a Server Component makes athlete pages download Home's
+chunks.
+
+Share, Workouts and session detail open the workout builder through
+`components/LazyWorkoutBuilder.tsx`, which owns its download, loading state and
+retry. Do not import `WorkoutBuilder` directly in a host (a type import is
+fine), and keep Back and Save outside it. It assumes one editor is mounted at a
+time.
+
 Most API routes guard the session with `lib/api-auth.ts`, parse transport input
 with `lib/route-params.ts`, and delegate business behavior to a domain service.
 The signup route is the intentional authentication exception and owns its
@@ -45,7 +60,9 @@ rules, and existing service queries retain ownership and authorization checks.
 - `/athlete/workouts` - owner-scoped unscheduled workouts, the read-only
   Public library tab, and the Community tab of workouts other athletes share,
   with URL-synced catalog filters. `?customize=<slug>` opens
-  an unsaved draft. Saving uses the owned-workout API.
+  an unsaved draft. Saving uses the owned-workout API. The saved and Community
+  lists receive card summaries (`lib/workout-card.ts`), never blocks; the page
+  sends blocks only for the `?edit=` workout.
 - `/athlete/workouts/community/[id]` - a shared workout's profile with Save to My workouts
 - `/athlete/library/[slug]` and `/athlete/library/[slug]/schedule` - catalog
   workout profile, start actions, and Calendar placement
@@ -65,7 +82,7 @@ rules, and existing service queries retain ownership and authorization checks.
 
 - `/api/auth/*` - Auth.js, signup, and rate-limited password recovery
 - `/api/account/*` - account profile and preferences, signed-in password and email changes
-- `/api/athlete/workouts/*` - standalone personal workouts
+- `/api/athlete/workouts/*` - standalone personal workouts; GET `[sessionId]` returns one with its blocks when the list's Edit opens it
 - `/api/athlete/templates/*` - training plans built from saved and public workouts; `[templateId]/visibility` makes one public or private
 - `/api/athlete/workouts/[sessionId]/visibility` - make a saved workout public or private
 - `/api/athlete/community/{workouts,plans}/[id]/copy` - save your own copy of a shared workout or plan
@@ -89,13 +106,13 @@ rules, and existing service queries retain ownership and authorization checks.
 | Authentication | `auth.ts`, `proxy.ts`, `lib/auth-session.ts`, `lib/auth-session-identity.ts`, `lib/api-auth.ts`, `lib/password-reset-service.ts` | Session shaping, redirects, current-user access, signed-in API guards, and one-time password recovery |
 | Admin usage | `lib/admin-usage-service.ts`, `app/(app)/admin/UsageStats.tsx` | Counts accounts, recent sign-ins, and saved completed sessions of at least five minutes. Aggregates run in the database after the existing admin access check. Day and Monday-start week boundaries use the admin's request time zone |
 | Account | `lib/account-service.ts`, `lib/account-credentials-service.ts` | Profile, performance profile, and overview preference reads/writes; signed-in password and email changes checked against the current password |
-| Athlete reads | `lib/athlete-service.ts`, `lib/home-summary.ts` | Home, Calendar, Activity, profile, and session reads; Home reads current-week outcomes separately from the latest four activities and uses pure outcome/load summaries |
+| Athlete reads | `lib/athlete-service.ts`, `lib/home-summary.ts` | Home, Calendar, Activity, profile, and session reads; Home reads current-week outcomes separately from the latest four activities and uses pure outcome/load summaries. Calendar and session-detail reads select the Activity columns they use, so recorded samples stay in the database |
 | Athlete planning | `app/(app)/athlete/calendar/AthleteCalendar.tsx`, `lib/athlete-service.ts`, `lib/athlete-planner-service.ts`, `lib/template-service.ts`, `lib/workout-library-service.ts` | Week/month calendar review and rescheduling, in-page placement mode (`CalendarPlacement`), private dated copies and existing planner API mutations |
 | Shared planning metrics | `lib/planner-source-metrics.ts` | Persisted planner block conversion and canonical repeated source durations |
-| Library | `lib/workout-library-service.ts` | Unscheduled owner-scoped workout definitions |
+| Library | `lib/workout-library-service.ts`, `lib/workout-card.ts`, `lib/compact-profile.ts` | Unscheduled owner-scoped workout definitions; the card fields lists send to the browser and the tuple form of intensity shapes (Workouts cards and the workout picker). A card carries a content fingerprint so draft recovery can drop an unchanged draft without blocks |
 | Guided workout creation | `lib/guided-workout.ts`, `lib/guided-workout-service.ts`, `components/GuidedWorkoutForm.tsx` | Owner-scoped recent-training summary, standard patterns chosen with cautious-history limits, and unsaved draft handoff to the shared builder |
 | Athlete training plans | `lib/plan-catalog/*`, `lib/template-service.ts`, `lib/template-routine.ts`, `components/BuiltInTrainingPlans.tsx`, `components/TrainingTemplatesClient.tsx` | Built-in week definitions and choices, owner-scoped personal authoring, workout snapshots and Calendar application |
-| Activity navigation | `lib/activity-navigation.ts` | Validated history filters, page size, and pagination URLs |
+| Activity navigation | `lib/activity-navigation.ts` | Validated history filters, page size, and pagination URLs. `createActivitySearch` owns the search draft, the requested filters and the debounced search; a link or Back/forward cancels a pending one |
 | Athlete events | `lib/athlete-event-service.ts`, `lib/athlete-service.ts` | Athlete-owned event validation, results, explicit completed-activity search/link/unlink, and Home and Calendar read models |
 | Manual activity | `lib/athlete-manual-activity-service.ts`, `lib/athlete-import-pairing.ts` | Athlete-owned manual summaries, eligible self-planned candidates, explicit pairing or standalone logging, atomic completion, and version-checked manual corrections |
 | Activity import | `lib/athlete-activity-upload-service.ts`, `lib/athlete-tcx-import-service.ts`, `lib/athlete-fit-import-service.ts`, `lib/athlete-gpx-import-service.ts`, `lib/athlete-import-pairing.ts`, `lib/tcx-activity.ts`, `lib/fit-activity.ts`, `lib/gpx-activity.ts`, `lib/tcx-upload.ts` | Shared bounded upload and format dispatch for preview and confirmation; summary-only TCX/FIT/GPX parsing, athlete-scoped fingerprints, eligible self-planned candidates, and atomic Activity attachment |
@@ -357,6 +374,8 @@ TCX/FIT laps. FIT elapsed chronology and timer duration are distinct.
 `lib/calendar-navigation.ts` owns validated local calendar-day URL navigation.
 `AthleteCalendar` renders week/month views and submits drag or explicit-date
 moves to `/api/athlete/planner/sessions/[sessionId]/schedule`.
+Drag and the Move workout dialog (`components/SessionRescheduleAction.tsx`) send
+that PATCH and decode its error through `lib/session-move-request.ts`.
 `athletePlannerService.rescheduleSession` atomically checks athlete ownership,
 and completion. It preserves local time and workout content and updates the
 Monday-based plan. Calendar content and summaries refresh from server data.
