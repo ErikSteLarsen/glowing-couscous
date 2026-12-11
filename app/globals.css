@@ -1067,10 +1067,11 @@ body[data-workspace-theme="dark"] .profile-savebar {
 .tempobuilder-alert-dialog::backdrop { background: rgb(0 0 0 / 60%); }
 
 /*
- * Ride mode: the full-bleed trainer screen is always the night instrument,
- * whatever the workspace theme, and its numerals are read from 2-3 m away.
+ * Ride mode and its desktop menu restore control use the night instrument
+ * palette in either workspace theme. Ride numerals are read from 2-3 m away.
  */
-.ride-mode {
+.ride-mode,
+.with-sidebar:has(> #main .ride-mode) > .tempobuilder-menu-bar {
   color-scheme: dark;
   --background: #0B0F15;
   --raised: #151B24;
@@ -1106,6 +1107,31 @@ body[data-workspace-theme="dark"] .profile-savebar {
   --ride-over: #F0A84A;
   background: var(--background);
   color: var(--text-secondary);
+}
+
+@media (min-width: 768px) {
+  .tempobuilder-shell[data-menu-hidden="true"] .with-sidebar:has(> #main .ride-mode) {
+    --ride-menu-slot: 4rem;
+
+    > .tempobuilder-menu-bar {
+      display: grid;
+      place-items: start center;
+      inline-size: var(--ride-menu-slot);
+      block-size: 0;
+      padding: 0;
+      background: transparent;
+
+      > button { margin-block-start: 0.75rem; }
+    }
+
+    .ride-mode > header {
+      position: sticky;
+      inset-block-start: 0;
+      z-index: 10;
+      padding-inline-start: var(--ride-menu-slot);
+      background: var(--background);
+    }
+  }
 }
 
 .ride-numeral {

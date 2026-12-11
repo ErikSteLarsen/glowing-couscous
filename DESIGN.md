@@ -649,6 +649,9 @@ padding includes the device safe area (`env(safe-area-inset-bottom)`).
   its heading, with the segmented control, the relevant stepper, and one
   muted line about how the trainer responds. The header has room for ride
   actions on one row at 1440 px with the sidebar open.
+- With the desktop sidebar hidden, **Show menu** sits beside Back in the ride
+  header and uses the same dark palette as the ride. The ride starts at the
+  top of the viewport.
 - Below 768 px, the mode choices sit in the ride header and the adjustment
   sits by **Pause** in the bottom bar. Mode choices and stepper buttons have
   44 px touch targets. **No ERG** has no stepper.

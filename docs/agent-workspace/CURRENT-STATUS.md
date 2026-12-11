@@ -9,6 +9,14 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
 
 ## Latest change
 
+- Free ride desktop menu (2026-12-11). Hiding the sidebar keeps **Show menu**
+  beside Back in the dark ride header and removes the separate restore row.
+  Signed-in Chromium on the production build verified setup, riding without
+  devices, keyboard focus, saved menu state and narrow desktop scrolling in
+  light and dark themes from 768 to 1488 px. The mobile drawer and ride at
+  390 px also passed. `pnpm test` passed (786 passed, 57 skipped), `pnpm test:ui`
+  passed all 8 checks, and lint and the build passed on disposable PostgreSQL.
+
 - Workout detail charts (2026-12-11). Library, community and saved workout
   profiles end with block labels that show duration and zone where space permits.
   A component render check verified the labels and selectable blocks.
