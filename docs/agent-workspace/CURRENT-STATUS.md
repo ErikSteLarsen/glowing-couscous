@@ -9,6 +9,12 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
 
 ## Latest change
 
+- Workout detail charts (2026-12-11). Library, community and saved workout
+  profiles end with block labels that show duration and zone where space permits.
+  A component render check verified the labels and selectable blocks.
+  `pnpm test` passed (786 passed, 57 skipped), `pnpm lint` passed, and
+  `pnpm build` passed on disposable local PostgreSQL.
+
 - Welcome, onboarding and Home refresh (2026-12-11). Signed-out visits to
   `/` show the animated ridge and account entry points. New accounts can
   confirm the 200 W FTP starting value and plan one library workout, or skip.
