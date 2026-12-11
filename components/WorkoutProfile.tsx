@@ -68,6 +68,7 @@ export function WorkoutProfile({
   stepActionLabel = 'Show details',
   controlsId,
   effortLabels = false,
+  showTimeLabels = true,
 }: {
   model: WorkoutProfileModel;
   /** Names the chart; the step-by-step description is added automatically. */
@@ -83,6 +84,8 @@ export function WorkoutProfile({
   controlsId?: string;
   /** Write each key effort's watts, %FTP and duration above its bar (power charts only). */
   effortLabels?: boolean;
+  /** Show elapsed-time labels below the phase row. */
+  showTimeLabels?: boolean;
 }) {
   const gradientPrefix = `profile${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`;
   const descriptionId = `${gradientPrefix}-description`;
@@ -267,11 +270,13 @@ export function WorkoutProfile({
             ))}
           </div>
         ) : null}
-        <div aria-hidden="true" className="data relative mt-1 h-4 text-[11px] leading-none text-[var(--text-muted)]">
-          <span className="absolute left-0">0</span>
-          {ticks.map((tick) => <span key={tick} className="absolute -translate-x-1/2 max-sm:[&:nth-child(odd)]:hidden" style={{ left: left(tick) }}>{clockLabel(tick)}</span>)}
-          <span className="absolute right-0">{clockLabel(totalSec)}</span>
-        </div>
+        {showTimeLabels ? (
+          <div aria-hidden="true" className="data relative mt-1 h-4 text-[11px] leading-none text-[var(--text-muted)]">
+            <span className="absolute left-0">0</span>
+            {ticks.map((tick) => <span key={tick} className="absolute -translate-x-1/2 max-sm:[&:nth-child(odd)]:hidden" style={{ left: left(tick) }}>{clockLabel(tick)}</span>)}
+            <span className="absolute right-0">{clockLabel(totalSec)}</span>
+          </div>
+        ) : null}
       </div>
 
       {showStepper ? (
@@ -322,7 +327,7 @@ export function WorkoutProfileExplorer({ model, label, ftpWatts = null, hint = '
   const bigNumber = 'data text-[1.625rem] font-medium leading-none tracking-[-0.02em] text-[var(--text)]';
   return (
     <div className="space-y-3">
-      <WorkoutProfile model={model} label={label} ftpWatts={ftpWatts} selectedStep={selected} onSelectStep={setSelected} controlsId={panelId} effortLabels />
+      <WorkoutProfile model={model} label={label} ftpWatts={ftpWatts} selectedStep={selected} onSelectStep={setSelected} controlsId={panelId} effortLabels showTimeLabels={false} />
       <div id={panelId} aria-live="polite" className="min-h-11 border-t border-[var(--border)] pt-3">
         {step && block && color ? (
           <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
