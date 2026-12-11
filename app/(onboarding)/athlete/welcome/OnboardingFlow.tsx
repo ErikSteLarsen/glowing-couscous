@@ -73,19 +73,42 @@ function stepLabel(kind: string) {
   return kind === 'warmup' ? 'Warm-up' : kind === 'cooldown' ? 'Cool-down' : kind === 'recovery' || kind === 'pause' ? 'Recovery' : 'Effort';
 }
 
-/** A looping clock over a workout's steps for the step 4 previews. It stays still under reduced motion. */
-function usePreviewClock(workout: OnboardingWorkout, active: boolean, speed: number) {
-  const firstEffort = workout.steps.find((step) => step.kind === 'work') ?? workout.steps[0];
-  const start = firstEffort ? firstEffort.startSec + 15 : 0;
-  const [elapsed, setElapsed] = useState(start);
+const PREVIEW_SECONDS = 4;
+
+function usePreviewClock(workout: OnboardingWorkout) {
+  const firstEffort = workout.steps.find((step) => step.kind === 'work');
+  const start = Math.max(0, (firstEffort?.startSec ?? 0) - 2);
+  const [secondsPlayed, setSecondsPlayed] = useState(0);
 
   useEffect(() => {
-    if (!active || prefersReducedMotion()) return;
-    const total = Math.max(1, workout.durationSec);
-    const timer = window.setInterval(() => setElapsed((value) => (value + speed / 4) % total), 250);
-    return () => window.clearInterval(timer);
-  }, [active, speed, workout.durationSec]);
+    const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
+    let timer: number | undefined;
+    let played = 0;
 
+    function syncClock() {
+      window.clearTimeout(timer);
+      if (document.hidden || motion.matches || played >= PREVIEW_SECONDS) return;
+
+      // Schedule one tick at a time so a suspended tab never replays missed seconds.
+      timer = window.setTimeout(() => {
+        if (document.hidden || motion.matches) return;
+        played += 1;
+        setSecondsPlayed(played);
+        syncClock();
+      }, 1000);
+    }
+
+    document.addEventListener('visibilitychange', syncClock);
+    motion.addEventListener('change', syncClock);
+    syncClock();
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener('visibilitychange', syncClock);
+      motion.removeEventListener('change', syncClock);
+    };
+  }, []);
+
+  const elapsed = Math.min(start + secondsPlayed, Math.max(0, workout.durationSec - 1));
   const index = Math.max(0, workout.steps.findIndex((step) => elapsed < step.startSec + step.durationSec));
   const step = workout.steps[index];
   return { elapsed, index, step, next: workout.steps[index + 1] ?? null, left: step ? step.startSec + step.durationSec - elapsed : 0 };
@@ -409,13 +432,16 @@ function targetText(pct: number, ftp: number | null) {
 }
 
 function TrainerPreview({ workout, ftp }: { workout: OnboardingWorkout; ftp: number | null }) {
-  const { elapsed, index, step, left } = usePreviewClock(workout, true, 8);
+  const { elapsed, index, step, left } = usePreviewClock(workout);
   const pct = step ? (step.startPct + step.endPct) / 2 : 0;
+  const power = Math.round(ftp === null ? pct : (pct / 100) * ftp);
   return (
     <>
-      <h2 className={styles.cardTitle}><span>Block {index + 1} of {workout.steps.length}</span><b>Smart trainer</b></h2>
+      <h2 className={styles.cardTitle}><span>Block {index + 1} of {workout.steps.length}</span><b>Smart trainer preview</b></h2>
       <div className={styles.big}>
-        <p className={styles.bigNumber}>{ftp !== null ? Math.round((pct / 100) * ftp) : Math.round(pct)}<small>{ftp !== null ? 'W' : '% FTP'}</small></p>
+        <p className={styles.bigNumber}>
+          <span className="sr-only">Target power </span><span key={power} className={styles.previewPower}>{power}</span><small>{ftp !== null ? ' W' : '% FTP'}</small>
+        </p>
         <p className={styles.bigTarget}>{step ? stepLabel(step.kind) : ''}<br />{clock(left)} left in block</p>
       </div>
       <div className={`${styles.profile} ${styles.riding}`}>
@@ -430,8 +456,9 @@ function TrainerPreview({ workout, ftp }: { workout: OnboardingWorkout; ftp: num
 }
 
 function TimerPreview({ workout, ftp }: { workout: OnboardingWorkout; ftp: number | null }) {
-  const { index, step, next, left } = usePreviewClock(workout, true, 1);
+  const { index, step, next, left } = usePreviewClock(workout);
   const pct = step ? (step.startPct + step.endPct) / 2 : 0;
+  const progress = step ? 1 - left / Math.max(1, step.durationSec) : 0;
   return (
     <div className={`${styles.card} ${styles.timer}`}>
       <div className={styles.phone} aria-hidden="true">
@@ -439,7 +466,7 @@ function TimerPreview({ workout, ftp }: { workout: OnboardingWorkout; ftp: numbe
         <div className={styles.phoneBlock}>Block {index + 1} of {workout.steps.length} · {step ? stepLabel(step.kind) : ''}</div>
         <div className={styles.phoneClock}>{clock(left)}</div>
         <div className={styles.phoneTarget}>Target <b>{targetText(pct, ftp)}</b></div>
-        <div className={styles.phoneBar}><i style={{ width: `${step ? 100 - (left / Math.max(1, step.durationSec)) * 100 : 0}%` }} /></div>
+        <div className={styles.phoneBar}><i key={index} style={{ transform: `scaleX(${progress})` }} /></div>
         <div className={styles.phoneNext}>{next ? `Next: ${stepLabel(next.kind)} · ${clock(next.durationSec)}` : 'Last block'}</div>
         <div className={styles.phoneButtons}><span>Pause</span><span>Next block</span></div>
       </div>

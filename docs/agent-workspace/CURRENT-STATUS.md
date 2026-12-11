@@ -21,7 +21,12 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
   rerun. `pnpm test:ui` passed 7 of 7. Lint and the build passed on disposable
   local PostgreSQL. Turbopack estimates put Home client JS at 354 KiB, down
   from 358 KiB, and the ridge component at 1.34 KiB. Credential signup was
-  exercised locally. Google provider acceptance remains open.
+  exercised locally. The trainer and timer previews now play one four-second
+  sample at one tick per second, pause in hidden tabs and hold a still frame
+  under reduced motion. Chromium on the production build at 320, 390 and
+  1440 px verified the readouts after 45 simulated idle minutes. The follow-up
+  passed lint, build, all 884 database-backed tests and all 8 UI checks on rerun.
+  Google provider acceptance remains open.
 
 - Ride friction fixes (2026-12-11, branch `ride-review-multiworkout`, not
   deployed). The false "open in another tab" came from React StrictMode's

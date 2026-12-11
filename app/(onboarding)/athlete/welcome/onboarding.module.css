@@ -428,7 +428,7 @@
   width: 2px;
   background: var(--text);
   box-shadow: 0 0 8px color-mix(in srgb, var(--brand) 90%, transparent);
-  transition: left 0.25s linear;
+  transition: left 0.65s linear;
 }
 
 .meta {
@@ -553,6 +553,17 @@
   line-height: 0.9;
   letter-spacing: -0.05em;
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.previewPower {
+  display: inline-block;
+  min-inline-size: 3ch;
+  animation: preview-power-in 0.2s ease-out;
+}
+
+@keyframes preview-power-in {
+  from { opacity: 0.78; }
 }
 
 .bigNumber small {
@@ -638,6 +649,8 @@
   display: block;
   height: 100%;
   background: var(--brand);
+  transform-origin: left;
+  transition: transform 0.65s linear;
 }
 
 .phoneNext {
@@ -708,6 +721,7 @@
   .dayName { flex-direction: column; gap: 2px; }
   .pill { padding: 4px; font-size: 10px; }
   .pillTitle { display: none; }
+  .big { gap: 16px; }
   .bigNumber { font-size: 60px; }
   .dim { display: none; }
   .timer { grid-template-columns: minmax(0, 1fr); gap: 16px; }
@@ -716,11 +730,13 @@
 
 @media (prefers-reduced-motion: reduce) {
   .step,
-  .profile > svg { animation: none; }
+  .profile > svg,
+  .previewPower { animation: none; }
   .rail li::after,
   .stage::before,
   .card,
   .choice,
-  .playhead { transition: none; }
+  .playhead,
+  .phoneBar i { transition: none; }
   .choice:hover { transform: none; }
 }
