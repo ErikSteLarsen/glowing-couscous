@@ -969,6 +969,8 @@ available on first paint. Reduced motion shows a still frame.
 New accounts can set cycling FTP, choose a bike workout, and schedule it this
 week before going to Home. The starting FTP value is 200 W. Skip leaves FTP
 unset. The last step explains the smart trainer and block timer in plain terms.
+Each example shows a short block change at one tick per second, then holds the
+last frame. Hidden tabs pause playback, and reduced motion shows a still frame.
 
 ### Home overview
 

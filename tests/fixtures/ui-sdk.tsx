@@ -14,6 +14,7 @@ import { resolveBackTarget } from '../../lib/app-navigation';
 import { ActivityFilterBar } from '../../app/(app)/athlete/activity/ActivityFilterBar';
 import { parseActivityFilters } from '../../lib/activity-navigation';
 import type { SharedWorkoutProjection } from '../../lib/share-link';
+import { OnboardingFlow } from '../../app/(onboarding)/athlete/welcome/OnboardingFlow';
 
 const rideWorkout: RideWorkout = {
   sessionId: 1, title: 'Indoor ride', plannedTss: 0, notPlanned: false, plannedDay: null,
@@ -95,6 +96,21 @@ const liveSteps: ExecutionStep[] = [
   { id: 'warmup', label: 'Warm-up', durationSec: 60, targetLabel: '50% FTP', prescribedTarget: '50% FTP', note: 'Spin smoothly.' },
   { id: 'untimed', label: 'Cool-down', durationSec: 0, targetLabel: null, prescribedTarget: null, note: '' },
 ];
+const onboarding = (
+  <OnboardingFlow
+    initialFtp={200}
+    workouts={[{
+      slug: 'first-ride', name: 'First ride', summary: 'A steady ride', durationSec: 660, averagePct: 65, tss: 8,
+      steps: [
+        { startSec: 0, durationSec: 60, startPct: 50, endPct: 50, kind: 'warmup' },
+        { startSec: 60, durationSec: 600, startPct: 75, endPct: 75, kind: 'work' },
+      ],
+    }]}
+    days={[{ key: '2026-12-11', weekday: 'Fri', label: 'Friday 11 December', dayOfMonth: 11, past: false, today: true }]}
+    weekLabel="7–13 December"
+    destination="/athlete"
+  />
+);
 if (root) createRoot(root).render(location.pathname === '/athlete/activity' ? <>
   <ActivityFilterBar filters={activityFilters} />
   {/* Like next/link, the click is handled in the page. */}
@@ -103,4 +119,5 @@ if (root) createRoot(root).render(location.pathname === '/athlete/activity' ? <>
   params.has('remount') ? <RemountingRide /> : rideClient
 ) : params.has('notice') ? <UnsavedRidesNotice userId={1} />
   : params.has('share') ? <ShareLandingClient token="shared" projection={sharedWorkout} isSignedIn />
+  : params.has('onboarding') ? onboarding
   : params.has('live') ? <LiveSessionClient sessionId={2} blocks={liveSteps} isDone={false} title="Live ride" back={resolveBackTarget({ route: 'session-live', sessionId: 2 })} workoutHref="/athlete/session/2" /> : <Fixture />);

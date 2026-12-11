@@ -115,6 +115,10 @@ workout.
    onboarding with one workout dated this week, then verify Profile and Home.
    With another account, skip FTP and confirm Profile stays blank. Skip setup
    after advancing a step and confirm it saves neither FTP nor a workout.
+   In the last step, check both previews. The countdown ticks once per second,
+   target power holds through each block, and the sample stops after the block
+   changes. Background the tab mid-sample and verify it resumes from the same
+   point. With reduced motion, verify both readouts stay still.
    Refresh or sign in again and verify completed setup goes straight to Home.
    Check the five latest saved activities and follow a row into its review.
 2. Create/save/reopen a workout. A 300-second block repeated four times shows

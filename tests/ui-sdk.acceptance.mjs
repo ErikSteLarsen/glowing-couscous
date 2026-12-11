@@ -53,6 +53,64 @@ async function openFixture(viewport) {
   }
 }
 
+test('onboarding previews advance in whole seconds and settle after a short sample', async () => {
+  const { context, errors, close } = await openFixture({ width: 390, height: 844 });
+  try {
+    const page = await context.newPage();
+    await page.clock.install();
+    await page.goto(`${origin}/?onboarding`);
+    await page.clock.pauseAt(new Date(Date.now() + 1000));
+    const next = page.getByRole('button', { name: 'Continue', exact: true });
+    await next.click();
+    await next.click();
+    await page.getByRole('button', { name: /Friday 11 December, today/ }).click();
+    await next.click();
+
+    await page.getByRole('button', { name: /Smart trainer/ }).click();
+    const countdown = page.getByText(/left in block/);
+    const power = page.getByText('Target power', { exact: true }).locator('..');
+    await expect(countdown).toContainText('0:02');
+    await expect(power).toContainText('100 W');
+    await page.clock.runFor(500);
+    await expect(countdown).toContainText('0:02');
+    await page.clock.runFor(500);
+    await expect(countdown).toContainText('0:01');
+    await expect(power).toContainText('100 W');
+
+    const setHidden = (hidden) => page.evaluate((value) => {
+      Object.defineProperty(document, 'hidden', { configurable: true, value });
+      document.dispatchEvent(new Event('visibilitychange'));
+    }, hidden);
+    await setHidden(true);
+    await page.clock.fastForward('30:00');
+    await expect(countdown).toContainText('0:01');
+    await setHidden(false);
+    await page.clock.runFor(1000);
+    await expect(countdown).toContainText('10:00');
+    await expect(power).toContainText('150 W');
+    await page.clock.runFor(2000);
+    await expect(countdown).toContainText('9:58');
+    await page.clock.fastForward('30:00');
+    await expect(countdown).toContainText('9:58');
+    await expect(power).toContainText('150 W');
+
+    await page.getByRole('button', { name: /Block timer/ }).click();
+    await expect(page.getByText('0:02', { exact: true })).toBeVisible();
+    await page.clock.runFor(1000);
+    await expect(page.getByText('0:01', { exact: true })).toBeVisible();
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.clock.runFor(5000);
+    await expect(page.getByText('0:01', { exact: true })).toBeVisible();
+    await page.getByRole('button', { name: /Smart trainer/ }).click();
+    await page.clock.fastForward('30:00');
+    await expect(countdown).toContainText('0:02');
+    await expect(power).toContainText('100 W');
+    assert.deepEqual(errors, []);
+  } finally {
+    await close();
+  }
+});
+
 test('a ride screen that remounts in the same tab keeps its own lock instead of reporting another tab', async () => {
   const { context, errors, close } = await openFixture();
   try {
