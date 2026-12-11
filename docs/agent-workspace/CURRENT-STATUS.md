@@ -9,6 +9,20 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
 
 ## Latest change
 
+- Welcome, onboarding and Home refresh (2026-12-11). Signed-out visits to
+  `/` show the animated ridge and account entry points. New accounts can
+  confirm the 200 W FTP starting value and plan one library workout, or skip.
+  Finishing writes the profile, Calendar entry and completion marker in one
+  transaction. Home shows the five latest saved activities and links to their
+  reviews. Chromium against the production build at 390 and 1440 px covered
+  keyboard entry, reduced motion, first signup, both skip paths, persistence,
+  a pre-migration account and navigation into an activity. `pnpm test` passed
+  (883 passed, 1 skipped). `pnpm test:db` passed all 884 after a standalone
+  rerun. `pnpm test:ui` passed 7 of 7. Lint and the build passed on disposable
+  local PostgreSQL. Turbopack estimates put Home client JS at 354 KiB, down
+  from 358 KiB, and the ridge component at 1.34 KiB. Credential signup was
+  exercised locally. Google provider acceptance remains open.
+
 - Ride friction fixes (2026-12-11, branch `ride-review-multiworkout`, not
   deployed). The false "open in another tab" came from React StrictMode's
   remount: `withRideLock` asked with `ifAvailable` before the first mount let

@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, type CSSProperties } from 'react';
 import Link from 'next/link';
 import {
   Activity,
@@ -54,6 +54,7 @@ export function AppSidebar(props: {
   onToggleTheme?: () => void;
 }) {
   const navItems = getPrimaryNavigation();
+  const activeIndex = navItems.findIndex((item) => isNavigationItemActive(props.pathname, item, navItems));
   const sidebarRef = useRef<HTMLElement>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   const onNavigate = props.onNavigate ?? props.onClose;
@@ -146,9 +147,10 @@ export function AppSidebar(props: {
             ) : null}
           </div>
 
-          <nav aria-label="Primary" className="space-y-0.5">
-            {navItems.map((item) => {
-              const isActive = isNavigationItemActive(props.pathname, item, navItems);
+          <nav aria-label="Primary" className="primary-nav relative grid gap-0.5" style={{ '--primary-nav-index': activeIndex } as CSSProperties}>
+            <span aria-hidden="true" hidden={activeIndex < 0} className="primary-nav-indicator" />
+            {navItems.map((item, index) => {
+              const isActive = activeIndex === index;
               const Icon = navIconFor(item.label);
 
               return (

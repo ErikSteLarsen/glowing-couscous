@@ -3,7 +3,8 @@ import { parseApplicationUserId } from '@/lib/auth-principal';
 
 export const authConfig = {
   session: { strategy: 'jwt' },
-  pages: { signIn: '/login' },
+  // A first Google sign-in creates the account; Auth.js then opens onboarding with the original callbackUrl.
+  pages: { signIn: '/login', newUser: '/athlete/welcome' },
   providers: [],
   callbacks: {
     async session({ session, token }) {

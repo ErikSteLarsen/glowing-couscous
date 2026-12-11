@@ -65,7 +65,8 @@ export default function SignupPage() {
           setError('Your account was created, but automatic sign-in did not finish. Use the Sign in link to continue.');
           return;
         }
-        router.push(callbackUrl ?? '/');
+        // A new account starts with first-week onboarding, which then continues to callbackUrl or Home.
+        router.push(callbackUrl ? `/athlete/welcome?callbackUrl=${encodeURIComponent(callbackUrl)}` : '/athlete/welcome');
       } catch {
         setError('Your account was created, but automatic sign-in did not finish. Use the Sign in link to continue.');
       }

@@ -12,11 +12,13 @@ const exists = async (relativePath) =>
     .catch(() => false);
 
 test('root route and app navigation define one signed-in personal workspace', async () => {
-  const homeSource = await read('app/page.tsx');
+  const homeSource = await read('app/(auth)/page.tsx');
   const navSource = await read('lib/app-navigation.ts');
 
   assert.match(homeSource, /getCurrentUser/);
-  assert.match(homeSource, /redirect\('\/login'\)/);
+  assert.match(homeSource, /Plan your training week/);
+  assert.match(homeSource, /href="\/login"/);
+  assert.match(homeSource, /href="\/signup"/);
   assert.doesNotMatch(homeSource, /\/setup|role/);
   assert.match(homeSource, /redirect\('\/athlete'\)/);
 

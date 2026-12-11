@@ -959,16 +959,25 @@ every ridden workout's name. Each empty tab says how to fill it (start a workout
 activity). Activities saved before `recordedWith` existed stay Imported or
 Marked done.
 
+### Welcome and first-week setup
+
+The signed-out welcome uses the existing Night Instrument colors and the
+TempoBuilder ridge as a canvas field. The same canvas folds into a single
+trace across authentication screens. Create account and Sign in are links
+available on first paint. Reduced motion shows a still frame.
+
+New accounts can set cycling FTP, choose a bike workout, and schedule it this
+week before going to Home. The starting FTP value is 200 W. Skip leaves FTP
+unset. The last step explains the smart trainer and block timer in plain terms.
+
 ### Home overview
 
-Home is a compact overview that fits one desktop screen: Today (sport, title,
-duration, TSS and target, a compact block bar, Start workout and Details) beside
-the next three Coming up sessions, then This week, then a row of summary tiles.
-The long description lives on the session page. Training trends, Weekly volume
-and Last activity are tiles with one value line and a word-sized sparkline;
-each opens its full chart and explanation in `HomeSummaryDialog`. Settings
-switches hide their tiles and the row reflows. Missed sessions appear only in
-the week strip and on Calendar. Phones stack in the same order.
+Today shows the next action beside the next three Coming up sessions. This
+week comes next, followed by the latest five saved activities. Each activity
+links to its outcome and shows its source, duration and known load. A compact
+power or heart-rate trace uses saved measurements. Phones keep the same order.
+The title can transition into the review heading during navigation. Home
+plays a short entrance once per session and honors reduced motion.
 
 This week shows only what reads at a glance. The header says time done of time
 planned, where done is all training done this week as in Weekly volume, then

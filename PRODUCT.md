@@ -29,7 +29,7 @@ Workout Planner joins reusable structured workout authoring, Monday-first person
 
 The first MVP is used as a recurring personal training workspace:
 
-1. Sign up and enter the personal Athlete workspace directly.
+1. Sign up, optionally set cycling FTP and plan a first workout, then enter the personal Athlete workspace.
 2. Create, edit, save, and reuse a structured workout, then group workouts from My workouts or the Public library into a reusable training plan.
 3. Schedule personal content on selected dates and review or remove planned sessions.
 4. Open and follow a session, then record completion, notes, and actual outcomes.
@@ -144,18 +144,17 @@ claim that all browser checks have passed.
   outcomes are counted once. Completed duration comes from the saved Activity,
   while scheduled duration comes from current workout blocks. These summaries
   do not claim comparison against the original baseline.
-- Home's Recent session load shows the latest four activity estimates, not fitness
-  change. Unknown imported load is distinct from a valid rounded zero, and partial
-  totals identify unavailable load. Empty calendar dates mean nothing scheduled,
-  not an explicitly planned rest day.
+- Home's Recent activity lists the latest five saved outcomes with their
+  source, duration and known load. Unknown imported load is distinct from a valid
+  rounded zero. Empty calendar dates mean nothing is scheduled.
 - Starting a workout never plans it. A library or saved workout that isn't in today's plan is kept outside the Calendar, plan and My workouts (`Session.source` `athlete-started`, no date) until its result is saved; it then gets the athlete's local day, shows as **Unplanned** and adds nothing to planned totals. If the same workout is planned for today, that copy is opened instead. Deleting its result removes it from the Calendar. Work started but not saved is listed on Home, Ride and Activity for this device, with **Continue**, **Save what I have** and **Discard**; unsaved started sessions without a result are cleaned up after 30 days.
 - Manually logged completed work is an athlete-owned, already-completed Session plus Activity. `Session.source` is `athlete-manual`; `Activity.metricsSource` is `manual-unplanned`. It has no workout blocks or planned baseline, and TSS is unknown unless load can be calculated from recorded facts.
 - A device-file import is athlete-owned, previewed before save, and deduplicated per athlete by a stable file fingerprint. Keep normalized recorded measurements, optional laps, summary metrics and provenance needed for review; do not retain raw uploads or route coordinates.
 
 ## Current Capabilities
 
-- Personal sign-up supports credentials and Google OAuth. Home is the default
-  destination after sign-up.
+- Personal sign-up supports credentials and Google OAuth. New accounts can
+  follow a first-week setup or skip directly to Home.
 - A personal workout library with a visual editor, reusable training plans, and Calendar scheduling.
 - Athlete Home, Calendar, Workouts, Session, Live, Activity, Profile, and Settings surfaces.
 - Personal maximum-heart-rate and race-based pace zones that resolve in workout creation.

@@ -427,6 +427,7 @@ async function main() {
       name: 'Mara Holt',
       performanceProfileJson: JSON.stringify({ heartRateMaxBpm: 190 }),
       passwordHash,
+      onboardedAt: new Date(),
       prefsJson: overviewCards('lastActivity', 'weekLoad', 'trend'),
     },
   });
@@ -436,6 +437,7 @@ async function main() {
       email: 'jonas@demo.local',
       name: 'Jonas Berg',
       passwordHash,
+      onboardedAt: new Date(),
       prefsJson: overviewCards('weekLoad'),
     },
   });
@@ -445,6 +447,7 @@ async function main() {
       email: 'sofie@demo.local',
       name: 'Sofie Lind',
       passwordHash,
+      onboardedAt: new Date(),
       prefsJson: overviewCards('lastActivity', 'weekLoad', 'trend'),
     },
   });

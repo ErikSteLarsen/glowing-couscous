@@ -54,7 +54,7 @@ test('Home independently queries week outcomes and keeps scheduled structure sep
     session: { async findMany() { return []; } },
     user: { async findUnique(args: { where: { id: number }; select: { activities: { take: number } } }) {
       assert.equal(args.where.id, 7);
-      assert.equal(args.select.activities.take, 4);
+      assert.equal(args.select.activities.take, 5);
       return { id: 7, name: 'Runner', prefsJson: null, sessions, activities: [crossWeek, standalone, matched] };
     } },
     activity: { async findMany(args: { where: { athleteId: number; completedAt: { gte: Date; lte: Date } } }) {
@@ -72,8 +72,9 @@ test('Home independently queries week outcomes and keeps scheduled structure sep
   assert.deepEqual(home.completedTotals, { count: 3, durationSec: 5700, tss: 55, loadUnavailableCount: 1 });
   assert.equal(home.todaySessions.find((session) => session.id === 11)?.durationSec, 2700);
   assert.equal(home.todaySessions.find((session) => session.id === 12)?.loadAvailable, false);
-  assert.equal(home.lastActivity?.sessionId, 13);
-  assert.deepEqual(home.trend.map((point) => point.id), [1, 2, 3]);
+  assert.deepEqual(home.recentActivities.map(({ id }) => id), [3, 2, 1]);
+  assert.equal(home.recentActivities[1].source, 'Imported activity');
+  assert.equal(home.recentActivities[1].trace, null);
   assert.equal(home.dateLabels.shortToday, '30\u00A0Sep');
 });
 

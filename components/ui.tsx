@@ -1,3 +1,4 @@
+import { ViewTransition } from 'react';
 import Link from 'next/link';
 import { ArrowLeft } from 'lucide-react';
 import type { BackTarget } from '@/lib/app-navigation';
@@ -164,6 +165,7 @@ export function TopBar({
   eyebrow,
   actions,
   titleAside,
+  titleTransitionName,
   back,
   align = 'left',
 }: {
@@ -173,19 +175,24 @@ export function TopBar({
   actions?: ReactNode;
   /** A control that belongs with the title, such as the page's sport, set right after it. */
   titleAside?: ReactNode;
+  titleTransitionName?: string;
   back?: BackTarget;
   align?: 'left' | 'center';
 }) {
   const isCentered = align === 'center';
+  const heading = <h1 className={pageHeadingClassName}>{title}</h1>;
+  const headingContent = titleTransitionName
+    ? <ViewTransition name={titleTransitionName} default="none" share="activity-title" enter="activity-title-enter">{heading}</ViewTransition>
+    : heading;
   const titleBlock = (
     <div className={isCentered ? 'space-y-1.5 text-center' : 'min-w-0 space-y-1.5'}>
       {eyebrow ? <p className={`data ${eyebrowClassName}`}>{eyebrow}</p> : null}
       {titleAside ? (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-          <h1 className={pageHeadingClassName}>{title}</h1>
+          {headingContent}
           {titleAside}
         </div>
-      ) : <h1 className={pageHeadingClassName}>{title}</h1>}
+      ) : headingContent}
       {description ? (
         <p className={`text-sm leading-relaxed text-[var(--text-muted)] ${isCentered ? 'mx-auto max-w-2xl' : 'max-w-3xl'}`}>
           {description}

@@ -3,10 +3,9 @@ import { redirect } from 'next/navigation';
 import { PageShell, TopBar } from '@/components/ui';
 import { getCurrentUser } from '@/lib/auth-session';
 import { accountService } from '@/lib/account-service';
-import { readOverviewCardsFromPrefsJson } from '@/lib/overview-preferences';
 import { stravaService } from '@/lib/strava-service';
 import { StravaConnectionSettings } from './StravaConnectionSettings';
-import { AboutSettings, DesktopAppSettings, SettingsClient } from './SettingsClient';
+import { AboutSettings, DesktopAppSettings } from './SettingsClient';
 
 export const metadata: Metadata = { title: 'Settings' };
 
@@ -23,13 +22,10 @@ export default async function SettingsPage({ searchParams }: {
   ]);
   if (!account) redirect('/login');
 
-  const initialOverviewCards = readOverviewCardsFromPrefsJson(account.prefsJson);
-
   return (
     <PageShell>
       <TopBar title="Settings" />
       <div className="page-content--compact settings-preferences space-y-5">
-        <SettingsClient initialOverviewCards={initialOverviewCards} />
         <StravaConnectionSettings
           connected={strava.connected}
           canConnect={strava.canConnect}

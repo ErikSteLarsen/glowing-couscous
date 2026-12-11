@@ -276,6 +276,7 @@ export default async function AthleteSessionPage({
     <TopBar
       back={returnTarget}
       title={detail.session.title}
+      titleTransitionName={from === 'home' && detail.session.status === 'completed' ? `activity-title-${id}` : undefined}
       actions={
         <SessionHeaderActions
           sessionId={id}

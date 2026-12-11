@@ -19,6 +19,8 @@ model User {
   performanceProfileJson          String?
   passwordHash                    String?
   lastSignInAt                    DateTime?                @db.Timestamptz(3)
+  /// Set when the first-week onboarding is finished or skipped. Accounts that existed before it were backfilled.
+  onboardedAt                     DateTime?                @db.Timestamptz(3)
   createdAt                       DateTime                 @default(now())
   updatedAt                       DateTime                 @updatedAt
   plans                           Plan[]                   @relation("AthletePlans")

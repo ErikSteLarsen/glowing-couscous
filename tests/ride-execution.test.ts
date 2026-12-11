@@ -391,7 +391,7 @@ test('one ride counts qualified workouts, appears once in Calendar and load, and
     assert.equal(preview?.result?.ride?.workouts.find(({ sessionId }) => sessionId === foreign.session.id)?.stillPlanned, false);
     assert.equal((await athletes.loadCalendarWorkoutPreview(owner.id, linked.session.id))?.result?.activityId, activity.id);
     const home = await athletes.loadHomeDashboard(owner.id);
-    assert.equal(home?.lastActivity?.title, activity.importTitle);
+    assert.equal(home?.recentActivities[0]?.title, activity.importTitle);
     assert.equal(home?.completedTotals.durationSec, clockSec + 60);
     const load = await createTrainingLoadService({ db }).loadOverview(owner.id, { now: rideDay, historyDays: 7 });
     assert.equal(load.sessions.find((session) => session.sessionId === linked.session.id)?.actualDurationSec, 90);
@@ -636,7 +636,7 @@ test('a longer unfinished workout stays planned, and a ride with zero qualifying
     const calendar = await athletes.loadCalendarView(id, '2026-12-07');
     const entry = calendar?.days.flatMap((day) => day.sessions).find(({ id }) => id === free.sessionId);
     assert.equal(entry?.rideWork, null);
-    assert.equal((await athletes.loadHomeDashboard(id))?.lastActivity?.ride?.workouts[0].stillPlanned, true);
+    assert.equal((await athletes.loadHomeDashboard(id))?.recentActivities[0]?.sessionId, free.sessionId);
     assert.equal(preview?.result?.trace?.averagePowerWatts, 220);
     assert.equal((await athletes.loadActivityFeed(id, parseActivityFilters({ q: 'long tempo' })))?.count, 2);
   });
