@@ -49,13 +49,17 @@ rules, and existing service queries retain ownership and authorization checks.
 
 ### Public and authentication
 
-- `/` - entry redirect
+- `/` - signed-out welcome and signed-in Home redirect
 - `/login`, `/signup`, `/forgot-password`, `/reset-password` - credentials authentication and one-time credential recovery
 - `/share/[token]` - public sanitized workout snapshot
 
 ### Athlete
 
-- `/athlete` - Home week overview
+- `/athlete` - Home week overview and latest five saved activities
+- `/athlete/welcome` - one-time, skippable setup for a new athlete.
+  `lib/onboarding-service.ts` completes setup once per account. The FTP
+  update and Calendar placement share the same transaction as the completion
+  marker.
 - `/athlete/calendar` - unified week/month calendar; `place=workout|template` (with optional `source`) opens placement through the shared planner desk; view settings live in the URL and the `tempo-calendar-totals` cookie
 - `/athlete/workouts` - owner-scoped unscheduled workouts, the read-only
   Public library tab, and the Community tab of workouts other athletes share,

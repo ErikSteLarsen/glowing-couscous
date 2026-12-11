@@ -1,7 +1,6 @@
 import { addDays, addMonths, differenceInCalendarDays, endOfDay, endOfMonth, endOfWeek, format, isSameDay, startOfMonth, startOfWeek } from 'date-fns';
 import { Prisma, type Block } from '@prisma/client';
 import { hasExecutionSteps } from './athlete-execution.ts';
-import { readOverviewCardsFromPrefsJson } from './overview-preferences.ts';
 import { prisma } from './prisma.ts';
 import { derivePlannerSessionMetrics } from './planner-source-metrics.ts';
 import { getTempoZoneMeta } from './tempo-blocks.ts';
@@ -15,10 +14,10 @@ import { recordedTss } from './session-load.ts';
 import { createSessionEditorDraftFromPersisted } from './session-editor.ts';
 import { isStartedWorkout, isUnsavedStartedWorkout, STARTED_WORKOUT_SOURCE } from './started-workout.ts';
 import { plannedMetrics } from './planned-metrics.ts';
-import { addDayKeys, classifyCompliance, fromDayKey, summarizeWeeks, toDayKey, type WeekSession } from './training-load.ts';
-import { endOfDayInZone, startOfDayInZone, todayInZone } from './user-time.ts';
+import { addDayKeys, classifyCompliance, fromDayKey, summarizeWeeks, toDayKey, toDayKeyAtOffset, type WeekSession } from './training-load.ts';
+import { dayKeyInZone, endOfDayInZone, startOfDayInZone, todayInZone } from './user-time.ts';
 import { parseCalendarDay } from './calendar-navigation.ts';
-import { DELETABLE_METRICS_SOURCES, isActivityOnlySession } from './activity-source.ts';
+import { DELETABLE_METRICS_SOURCES, isActivityOnlySession, isLegacyImportSource } from './activity-source.ts';
 import { canCompareActivity } from './session-comparison-service.ts';
 import { MAX_PLAN_WEEKS } from './template-period.ts';
 import { ACTIVITY_PAGE_SIZE, parseActivityFilters, type ActivityFilters } from './activity-navigation.ts';
@@ -363,8 +362,8 @@ export function createAthleteService({ db = prisma, now = () => new Date() }: At
         select: {
           id: true,
           name: true,
+          onboardedAt: true,
           performanceProfileJson: true,
-          prefsJson: true,
           sessions: {
             where: {
               rideWorkoutLink: { is: null },
@@ -382,19 +381,14 @@ export function createAthleteService({ db = prisma, now = () => new Date() }: At
             orderBy: { date: 'asc' },
           },
           activities: {
+            where: { session: { athleteId: userId } },
             orderBy: [{ completedAt: 'desc' }, { id: 'desc' }],
-            take: 4,
+            take: 5,
             select: {
-              ...rideReviewActivity,
-              id: true,
-              completedAt: true,
-              durationSec: true,
-              tss: true,
-              metricsSource: true,
-              zoneDistributionJson: true,
-              rpe: true,
-              notes: true,
-              session: { select: { title: true, sport: true } },
+              id: true, sessionId: true, importTitle: true, completedAt: true, durationSec: true,
+              tss: true, metricsSource: true, zoneDistributionJson: true, recordedWith: true,
+              externalSource: true, traceJson: true, compliancePct: true, sourceTimezoneOffsetMinutes: true,
+              session: { select: { title: true, sport: true, plannedBaselineJson: true } },
             },
           },
           events: {
@@ -410,7 +404,6 @@ export function createAthleteService({ db = prisma, now = () => new Date() }: At
       }
 
       const ftpWatts = parsePerformanceProfileJson(athlete.performanceProfileJson).cycling.ftpWatts;
-      const overviewCards = readOverviewCardsFromPrefsJson(athlete.prefsJson);
 
       const completedActivities = await db.activity.findMany({
         where: {
@@ -476,17 +469,12 @@ export function createAthleteService({ db = prisma, now = () => new Date() }: At
         { durationSec: 0, tss: 0, unknownLoad: 0 },
       );
       const upcomingEvents = athlete.events ?? [];
-      const lastActivity = athlete.activities[0];
-      const lastRide = lastActivity
-        ? await loadRideOverview(userId, lastActivity, readRideExecution(lastActivity.rideExecutionJson, lastActivity.durationSec))
-        : null;
-
       return {
         athlete: {
           id: athlete.id,
           name: athlete.name ?? '',
         },
-        overviewCards,
+        needsOnboarding: athlete.onboardedAt === null,
         todayKey,
         nextEvent: upcomingEvents[0] ? {
           id: upcomingEvents[0].id,
@@ -500,19 +488,23 @@ export function createAthleteService({ db = prisma, now = () => new Date() }: At
         weekDays,
         nextDays,
         dateLabels: { today: format(today, 'EEEE, d MMMM'), shortToday: format(today, 'd\u00A0MMM'), weekNumber: format(today, 'II'), weekRange: `${format(currentWeekStart, 'd\u00A0MMM')} – ${format(currentWeekEnd, 'd\u00A0MMM')}` },
-        lastActivity: athlete.activities[0]
-          ? {
-              ...homeActivityReadout(athlete.activities[0]),
-              sport: athlete.activities[0].session.sport,
-              rpe: athlete.activities[0].rpe,
-              notes: athlete.activities[0].notes,
-              ride: lastRide,
-            }
-          : null,
-        trend: athlete.activities
-          .slice()
-          .reverse()
-          .map(homeActivityReadout),
+        recentActivities: athlete.activities.map((activity) => {
+          const source = describeActivitySource(activity);
+          const trace = parseActivityTrace(activity.traceJson);
+          const hasPower = trace?.power?.some((value) => value !== null);
+          const hasHeartRate = trace?.heartRate?.some((value) => value !== null);
+          const day = isLegacyImportSource(activity.metricsSource) && activity.sourceTimezoneOffsetMinutes != null
+            ? toDayKeyAtOffset(activity.completedAt, activity.sourceTimezoneOffsetMinutes)
+            : source.group === 'manual' || !timeZone ? utcDayKey(activity.completedAt) : dayKeyInZone(activity.completedAt, timeZone);
+          return {
+            ...homeActivityReadout(activity),
+            day,
+            sport: activity.session.sport,
+            source: source.kind === 'strava' ? 'Imported activity' : source.kind === 'file' ? 'Imported file' : source.label,
+            trace: trace && (hasPower || hasHeartRate) ? { ...trace, power: hasPower ? trace.power : null } : null,
+            compliancePct: activity.session.plannedBaselineJson ? activity.compliancePct : null,
+          };
+        }),
         scheduledTotals,
         completedTotals: summarizeHomeActivities(completedActivities),
         weekTotals,

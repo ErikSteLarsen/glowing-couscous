@@ -109,8 +109,14 @@ workout.
 
 ## Personal MVP journey
 
-1. Sign up without seed data. Verify login/logout, refresh, validation,
-   and network recovery. A new account lands on Home with no setup step.
+1. Start signed out at `/`. Verify keyboard navigation to Create account and
+   Sign in at 390 and 1440 px. With reduced motion, verify a still ridge.
+   Sign up without seed data. Confirm the FTP slider starts at 200 W. Finish
+   onboarding with one workout dated this week, then verify Profile and Home.
+   With another account, skip FTP and confirm Profile stays blank. Skip setup
+   after advancing a step and confirm it saves neither FTP nor a workout.
+   Refresh or sign in again and verify completed setup goes straight to Home.
+   Check the five latest saved activities and follow a row into its review.
 2. Create/save/reopen a workout. A 300-second block repeated four times shows
    1,200 seconds. Exercise add, reorder, duplicate, remove, targets, pauses,
    undo/redo, failure draft retention and explicit save feedback.

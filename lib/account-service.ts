@@ -1,3 +1,4 @@
+import type { Prisma } from '@prisma/client';
 import { prisma } from './prisma.ts';
 import { normalizeOverviewCards, parsePrefsJson } from './overview-preferences.ts';
 import { normalizePerformanceProfile, parsePerformanceProfileJson, serializePerformanceProfile, validatePerformanceProfile } from './performance-profile.ts';
@@ -6,6 +7,8 @@ import { parseTrainingSports } from './training-setup.ts';
 type AccountServiceDeps = {
   db?: typeof prisma;
 };
+
+type ProfileTransaction = Pick<Prisma.TransactionClient, 'user'>;
 
 export function createAccountService({ db = prisma }: AccountServiceDeps = {}) {
   return {
@@ -30,7 +33,8 @@ export function createAccountService({ db = prisma }: AccountServiceDeps = {}) {
       return account ? { ...account, name: account.name ?? '', performanceProfile: parsePerformanceProfileJson(account.performanceProfileJson) } : null;
     },
 
-    async updateProfile(userId: number, input: Record<string, unknown>) {
+    /** Pass `transaction` to make the save part of a caller's transaction; otherwise it runs in its own. */
+    async updateProfile(userId: number, input: Record<string, unknown>, transaction?: ProfileTransaction) {
       const { name, overviewCards, performanceProfile, expectedUpdatedAt, trainingSports } = input;
       if (name === undefined && overviewCards === undefined && performanceProfile === undefined && trainingSports === undefined) return { ok: false as const, status: 400, error: 'There are no changes to save.' };
       if (trainingSports !== undefined && !parseTrainingSports(trainingSports)) return { ok: false as const, status: 400, error: 'Choose at least one sport.' };
@@ -41,7 +45,7 @@ export function createAccountService({ db = prisma }: AccountServiceDeps = {}) {
         if (error) return { ok: false as const, status: 400, error };
       }
       if (expectedUpdatedAt !== undefined && (typeof expectedUpdatedAt !== 'string' || !Number.isFinite(Date.parse(expectedUpdatedAt)))) return { ok: false as const, status: 400, error: 'Something went wrong. Reload the page and try again.' };
-      return db.$transaction(async (tx) => {
+      const save = async (tx: ProfileTransaction) => {
         const existing = await tx.user.findUnique({ where: { id: userId }, select: { prefsJson: true, updatedAt: true } });
         if (!existing) return { ok: false as const, status: 404, error: 'Account not found.' };
         if (typeof expectedUpdatedAt === 'string' && existing.updatedAt.getTime() !== Date.parse(expectedUpdatedAt)) return { ok: false as const, status: 409, error: 'Your Profile was changed in another tab or window. Reload the page before saving these changes.' };
@@ -57,7 +61,8 @@ export function createAccountService({ db = prisma }: AccountServiceDeps = {}) {
         });
         if (result.count !== 1) return { ok: false as const, status: 409, error: 'Your Profile changed while saving. Reload the page and try again.' };
         return { ok: true as const, updatedAt: updatedAt.toISOString() };
-      });
+      };
+      return transaction ? save(transaction) : db.$transaction(save);
     },
   };
 }

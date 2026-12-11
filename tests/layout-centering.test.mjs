@@ -42,7 +42,7 @@ test('athlete Home uses the selected Monolith header and section scale', async (
 
   assert.match(uiSource, /<h1 className=\{pageHeadingClassName\}>\{title\}<\/h1>/);
   assert.match(athletePageSource, /<TopBar/);
-  assert.match(athletePageSource, /<PageShell size="wall">/);
+  assert.match(athletePageSource, /<PageShell size="wall"(\s|>)/);
   assert.doesNotMatch(uiSource, /ink-topbar__title/);
 });
 
