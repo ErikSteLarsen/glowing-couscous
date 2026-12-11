@@ -6,7 +6,9 @@ import { ArrowRight, X } from 'lucide-react';
 import { Dialog, DialogBackdrop, DialogClose, DialogContent, DialogDescription, DialogTitle } from '@ui-sdk/react/dialog';
 import { ComplianceMark } from '@/components/tempobuilder/ComplianceMark';
 import { MetricPair } from '@/components/tempobuilder/MetricPair';
-import { RiddenBlocksSummary } from '@/components/ride/RiddenBlocksSummary';
+import { ActivityCardTrace } from '@/components/ActivityCardTrace';
+import { RideParts, RideStillPlanned } from '@/components/RideParts';
+import { countedNoWorkout, describeRideTime } from '@/lib/activity-review';
 import {
   iconButtonClassName,
   noticeBoxClassNames,
@@ -36,6 +38,7 @@ type PreviewSession = {
   sport: string;
   timeLabel: string | null;
   compliance: ComplianceState;
+  recordedZone?: number | null;
 };
 
 export function WorkoutPreview({ session, day, href, trigger, onClose }: {
@@ -71,6 +74,9 @@ export function WorkoutPreview({ session, day, href, trigger, onClose }: {
 
   const workout = state.kind === 'ready' ? state.workout : null;
   const activityOnly = workout && !workout.plan && !workout.structure.blocks.length;
+  const ride = workout?.result?.ride;
+  const multipart = ride && (ride.workouts.length > 1 || ride.freeRideSec > 0);
+  const rideTime = ride ? describeRideTime(ride) : null;
 
   return (
     <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
@@ -88,7 +94,7 @@ export function WorkoutPreview({ session, day, href, trigger, onClose }: {
             <DialogDescription className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] text-[var(--text-secondary)]">
               <span>{getSportLabel(session.sport)}</span>
               <span>{formatSessionWhen(fromDayKey(day), session.timeLabel)}</span>
-              <ComplianceMark state={session.compliance} showLabel />
+              <ComplianceMark state={session.compliance} recordedZone={session.recordedZone} showLabel />
             </DialogDescription>
           </div>
           <DialogClose type="button" className={iconButtonClassName} aria-label="Close workout preview">
@@ -100,10 +106,22 @@ export function WorkoutPreview({ session, day, href, trigger, onClose }: {
           {workout ? (
             <div className="space-y-5">
               {workout.summary ? <p className="whitespace-pre-wrap break-words text-sm leading-relaxed text-[var(--text-secondary)]">{workout.summary}</p> : null}
-              {workout.plan ? (
+              {workout.result ? (
+                <section className="space-y-2">
+                  <h3 className={sectionHeadingClassName}>{workout.result.rideTitle ?? 'Your result'}</h3>
+                  <PreviewMetrics durationLabel="Duration" loadLabel="Training load" {...workout.result} />
+                  {rideTime ? <p className="text-[13px] text-[var(--text-secondary)]">{rideTime}</p> : null}
+                  {workout.result.trace ? (
+                    <ActivityCardTrace trace={workout.result.trace} bands={workout.result.rideBands} ftpWatts={workout.ftpWatts} label={workout.result.rideTitle ?? session.title} />
+                  ) : null}
+                  {ride ? <RideParts ride={ride} /> : null}
+                  {ride && countedNoWorkout(ride) ? <RideStillPlanned ride={ride} /> : null}
+                </section>
+              ) : null}
+              {!multipart && workout.plan ? (
                 <PreviewMetrics durationLabel="Planned time" loadLabel="Planned load" {...workout.plan} />
               ) : null}
-              {workout.structure.blocks.length > 0 || workout.plan ? (
+              {!multipart && (workout.structure.blocks.length > 0 || workout.plan) ? (
                 <SessionStructureProvider>
                   <SessionWorkoutProfileCard
                     compact
@@ -114,13 +132,6 @@ export function WorkoutPreview({ session, day, href, trigger, onClose }: {
                   />
                   <SessionBlockList model={workout.structure} />
                 </SessionStructureProvider>
-              ) : null}
-              {workout.result ? (
-                <section className="space-y-2">
-                  <h3 className={sectionHeadingClassName}>Your result</h3>
-                  <PreviewMetrics durationLabel="Duration" loadLabel="Training load" {...workout.result} />
-                  {workout.result.rideStructure ? <RiddenBlocksSummary structure={workout.result.rideStructure} compliancePct={workout.result.compliancePct} /> : null}
-                </section>
               ) : null}
             </div>
           ) : state.kind === 'loading' ? (
@@ -144,7 +155,8 @@ export function WorkoutPreview({ session, day, href, trigger, onClose }: {
         {state.kind !== 'unavailable' ? (
           <footer className="border-t border-[var(--border)] px-5 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))] md:px-6">
             <Link href={href} prefetch={false} className={`w-full min-h-11 ${primaryButtonClassName}`}>
-              {activityOnly ? 'View activity' : 'Open workout'}
+              {/* One label for anything done, a Free ride or a ridden workout alike. */}
+              {workout?.result || activityOnly ? 'Open activity' : 'Open workout'}
               <ArrowRight aria-hidden="true" size={17} />
             </Link>
           </footer>

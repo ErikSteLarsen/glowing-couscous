@@ -1,5 +1,5 @@
 import { MAX_ACTIVITY_IMPORT_DISTANCE_METERS } from '../activity-import-limits.ts';
-import { clampFreeWatts, defaultFreeWatts, emptyAccumulator, segmentOfLap, type RideRecording } from './recorder.ts';
+import { clampFreeGrade, clampFreeWatts, defaultFreeWatts, emptyAccumulator, isFreeTrainerMode, segmentOfLap, type FreeTrainerMode, type RideRecording } from './recorder.ts';
 import { prescribedStepsSchema, riddenStepSchema } from './ride-execution.ts';
 import { isCourseId } from './virtual-course.ts';
 
@@ -54,6 +54,13 @@ export function parseCheckpoint(serialized: string | null): { savedAtMs: number;
     typeof r.ergEnabled !== 'boolean' || !distance(r.distanceMeters) || !Array.isArray(r.samples) || !Array.isArray(r.laps) ||
     r.samples.length !== r.timerSec || !isRecord(r.pending) || (r.course !== undefined && (!validCourse(r.course) || (r.distanceMeters as number) > MAX_ACTIVITY_IMPORT_DISTANCE_METERS))
   ) return null;
+  let freeTrainerMode: FreeTrainerMode = r.ergEnabled ? 'erg' : 'free';
+  let freeGradePct = 0;
+  if (r.freeTrainerMode !== undefined || r.freeGradePct !== undefined) {
+    if (!isFreeTrainerMode(r.freeTrainerMode) || typeof r.freeGradePct !== 'number' || clampFreeGrade(r.freeGradePct) !== r.freeGradePct) return null;
+    freeTrainerMode = r.freeTrainerMode;
+    freeGradePct = r.freeGradePct;
+  }
   if (!r.samples.every((sample: unknown, index) => isRecord(sample) && sample.t === index && nullableNumber(sample.p) &&
     nullableNumber(sample.hr) && nullableNumber(sample.cad) && nullableNumber(sample.spd) && distance(sample.d) && nullableNumber(sample.tgt) &&
     (sample.e === undefined || (typeof sample.e === 'number' && Number.isFinite(sample.e))))) return null;
@@ -80,13 +87,16 @@ export function parseCheckpoint(serialized: string | null): { savedAtMs: number;
         ...upgraded,
         version: 2,
         freeWatts: defaultFreeWatts(null),
+        freeTrainerMode,
+        freeGradePct,
         segments: [{ kind: 'workout', sessionId: upgraded.sessionId, title: upgraded.sessionTitle, planSignature: upgraded.planSignature, startSec: 0, endSec: r.status === 'finished' ? r.timerSec as number : null }],
         pending: emptyAccumulator(),
       },
     };
   }
   if (typeof r.freeWatts !== 'number' || clampFreeWatts(r.freeWatts) !== r.freeWatts || !validSegments(r.segments, r.status, r.timerSec as number)) return null;
-  const parsed = r as unknown as RideRecording;
+  const parsed = { ...(r as unknown as RideRecording), freeTrainerMode, freeGradePct, pending: emptyAccumulator() };
+  if (parsed.segments.at(-1)?.kind === 'free' && parsed.ergEnabled !== (freeTrainerMode === 'erg')) return null;
   // A segment change closes the lap, so no lap crosses a segment boundary.
   const crosses = parsed.laps.some((lap) => {
     const end = lap.endSec ?? parsed.timerSec;
@@ -94,7 +104,7 @@ export function parseCheckpoint(serialized: string | null): { savedAtMs: number;
     return end > lap.startSec && segment !== undefined && (segment.endSec ?? parsed.timerSec) < end;
   });
   if (crosses) return null;
-  return { savedAtMs: value.savedAtMs, recording: { ...(r as unknown as RideRecording), pending: emptyAccumulator() } };
+  return { savedAtMs: value.savedAtMs, recording: parsed };
 }
 
 function validSegments(value: unknown, status: unknown, timerSec: number): boolean {

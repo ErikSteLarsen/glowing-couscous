@@ -1,10 +1,9 @@
 import type { ActivitySeriesPoint } from './activity-series.ts';
 import { normalizedPowerFrom } from './measured-power-load.ts';
-import { summarizeRideStructure, type RideExecution } from './ride/ride-execution.ts';
-import { formatDurationExact } from './format-duration.ts';
+import { MAX_RECORDED_RIDE_TITLE, rideWorkoutResults, type RideExecution } from './ride/ride-execution.ts';
 
 /** Strava limits are generous; keep posts short and inside what TempoBuilder can show in the preview. */
-export const STRAVA_POST_TITLE_MAX = 120;
+export const STRAVA_POST_TITLE_MAX = MAX_RECORDED_RIDE_TITLE;
 export const STRAVA_POST_DESCRIPTION_MAX = 1000;
 
 export type StravaPostBlock = { kind: string; zone: number; durationSec: number; reps: number | null; skipped?: boolean };
@@ -134,30 +133,28 @@ function plannedEffortLine(blocks: StravaPostBlock[]) {
   return listEfforts(hard);
 }
 
-/** One line per workout ridden (all its visits together), then the free riding, when the ride had more than one part. */
-function recordedWorkDescription(execution: RideExecution) {
-  const structure = summarizeRideStructure(execution);
-  if (!structure) return null;
-  const freeSec = execution.segments.reduce((total, segment) => total + (segment.kind === 'free' ? segment.endSec - segment.startSec : 0), 0);
-  if (structure.workouts.length === 1 && freeSec === 0) return structure.work;
-  const shown = structure.workouts.slice(0, 5).map((workout) => {
-    const title = workout.title.trim().slice(0, 100) || 'Workout';
-    return `${title} · ${workout.work ?? formatDurationExact(workout.durationSec)}`;
-  });
-  if (structure.workouts.length > shown.length) shown.push('…');
-  if (freeSec > 0) shown.push(`Free ride · ${formatDurationExact(freeSec)}`);
-  return shown.join('\n');
+/** Keep visits in ride order. A restarted workout shares its end-of-ride completion. */
+function recordedWorkDescription(execution: RideExecution, countedDone?: ReadonlySet<number>) {
+  const completion = new Map(rideWorkoutResults(execution).map((result) => [result.sessionId, result]));
+  const clock = (seconds: number) => seconds % 60 === 0
+    ? String(seconds / 60)
+    : `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+  return execution.segments.map((segment) => {
+    const title = segment.kind === 'free' ? 'Free ride' : segment.title.trim() || 'Workout';
+    const result = segment.kind === 'workout' ? completion.get(segment.sessionId) : null;
+    return `${title} ${clock(segment.startSec)}–${clock(segment.endSec)} min${result?.completionPct == null ? '' : `, ${result.completionPct}%${countedDone?.has(result.sessionId) ? ' (counted as done)' : ''}`}`;
+  }).join(' · ');
 }
 
 /**
  * The description, in decreasing importance: the hard efforts as ridden, then average power,
  * NP and TSS, then heart rate. Lines without data are left out.
  */
-function formatPostDescription(input: { stats: StravaPostStats; efforts: StravaPostEffort[] | null; blocks: StravaPostBlock[]; recordedRide?: { execution: RideExecution | null; points: ActivitySeriesPoint[] } }) {
+function formatPostDescription(input: { stats: StravaPostStats; efforts: StravaPostEffort[] | null; blocks: StravaPostBlock[]; recordedRide?: { execution: RideExecution | null; points: ActivitySeriesPoint[]; countedDone?: ReadonlySet<number> } }) {
   const { stats } = input;
   const { recordedRide } = input;
   const execution = recordedRide?.execution;
-  const work = execution ? recordedWorkDescription(execution) : recordedRide ? null
+  const work = execution ? recordedWorkDescription(execution, recordedRide?.countedDone) : recordedRide ? null
     : (input.efforts && formatEffortLine(input.efforts)) ?? plannedEffortLine(input.blocks);
   const efforts = execution?.segments.flatMap((segment) => segment.blocks.filter(({ step }) => step?.kind === 'work')) ?? [];
   const watts = recordedRide ? efforts.slice(0, 10).map(({ startSec, endSec }) => averagePowerBetween(recordedRide.points, startSec, endSec)) : [];
@@ -173,7 +170,10 @@ function formatPostDescription(input: { stats: StravaPostStats; efforts: StravaP
     stats.averageHeartRateBpm !== null ? `${stats.averageHeartRateBpm} avg` : null,
     stats.maxHeartRateBpm !== null ? `${stats.maxHeartRateBpm} max` : null,
   ].filter(Boolean).join(', ');
-  return [work, effortPower, load, heart ? `HR ${heart}` : null].filter(Boolean).join('\n');
+  const statsLines = [effortPower, load, heart ? `HR ${heart}` : null].filter(Boolean).join('\n');
+  const workLimit = STRAVA_POST_DESCRIPTION_MAX - statsLines.length - Number(Boolean(statsLines));
+  const workLine = work && work.length > workLimit ? `${work.slice(0, workLimit - 1)}…` : work;
+  return [workLine, statsLines].filter(Boolean).join('\n');
 }
 
 export function buildStravaPostDraft(input: {
@@ -181,7 +181,7 @@ export function buildStravaPostDraft(input: {
   stats: StravaPostStats;
   blocks: StravaPostBlock[];
   efforts?: StravaPostEffort[] | null;
-  recordedRide?: { execution: RideExecution | null; points: ActivitySeriesPoint[] };
+  recordedRide?: { execution: RideExecution | null; points: ActivitySeriesPoint[]; countedDone?: ReadonlySet<number> };
 }): StravaPostDraft {
   return {
     name: input.title.trim().slice(0, STRAVA_POST_TITLE_MAX) || 'TempoBuilder ride',

@@ -24,9 +24,10 @@ export const riddenStepSchema = z.object({
 const blockSchema = z.object({ startSec: second, endSec: second, step: riddenStepSchema.nullable().optional() });
 const segmentShape = { startSec: second, endSec: second, blocks: z.array(blockSchema).min(1).max(MAX_BLOCKS) };
 export const prescribedStepsSchema = z.array(z.object({ id: z.string().min(1).max(MAX_ID_LENGTH), durationSec: z.int().positive() })).max(MAX_BLOCKS);
+const signatureStepsSchema = z.array(z.tuple([z.string().min(1).max(MAX_ID_LENGTH), z.int().nonnegative()])).max(MAX_BLOCKS);
 const executionSchema = z.object({ segments: z.array(z.discriminatedUnion('kind', [
   z.object({ ...segmentShape, kind: z.literal('free') }),
-  z.object({ ...segmentShape, kind: z.literal('workout'), sessionId: z.int().positive(), title: z.string().max(200), planSignature: z.string().max(64_000), prescribed: prescribedStepsSchema.optional() }),
+  z.object({ ...segmentShape, kind: z.literal('workout'), sessionId: z.int().positive(), title: z.string().max(200), planSignature: z.string().max(64_000), prescribed: prescribedStepsSchema.optional(), plannedSteps: z.array(riddenStepSchema).max(MAX_BLOCKS).optional(), counted: z.boolean().optional() }),
 ])).min(1).max(1_000) });
 
 export type RiddenStep = z.infer<typeof riddenStepSchema>;
@@ -63,6 +64,7 @@ export function parseRideExecution(input: unknown, durationSec: number): RideExe
   const parsed = executionSchema.safeParse(input);
   if (!parsed.success) return null;
   if (parsed.data.segments.reduce((count, segment) => count + segment.blocks.length, 0) > MAX_BLOCKS) return null;
+  if (parsed.data.segments.reduce((count, segment) => count + segment.blocks.length + (segment.kind === 'workout' ? segment.plannedSteps?.length ?? 0 : 0), 0) > MAX_BLOCKS * 2) return null;
   let end = 0;
   for (const segment of parsed.data.segments) {
     if (segment.startSec !== end || segment.endSec <= end || segment.endSec > durationSec) return null;
@@ -94,26 +96,15 @@ export function riddenBlockLabel({ step, startSec, endSec }: RiddenBlock) {
 /**
  * The ridden structure for display, or null when nothing was ridden from a workout: a pure free ride
  * keeps its measured intensity bar. Visits to one workout are summarized together even when the rider
- * left it for free riding and came back, so each workout has one label and one compliance score.
+ * left it for free riding and came back, with the same facts the saved review shows.
  */
-export function summarizeRideStructure(execution: RideExecution | null, sessionId?: number | null) {
+export function summarizeRideStructure(execution: RideExecution | null) {
   if (!execution) return null;
-  const workouts = execution.segments.filter((segment): segment is RiddenWorkoutSegment => segment.kind === 'workout');
+  const workouts = rideWorkoutResults(execution);
   if (workouts.length === 0) return null;
-  const bySession = new Map<number, RiddenWorkoutSegment[]>();
-  for (const segment of workouts) bySession.set(segment.sessionId, [...(bySession.get(segment.sessionId) ?? []), segment]);
-  const primaryId = bySession.has(sessionId ?? -1) ? sessionId
-    : longestRiddenWorkout(workouts.map((segment) => ({ ...segment, durationSec: segment.endSec - segment.startSec })))?.sessionId;
-  const parts = [...bySession.values()].map((visits) => ({
-    startSec: visits[0].startSec,
-    title: visits[0].title,
-    durationSec: visits.reduce((total, segment) => total + segment.endSec - segment.startSec, 0),
-    work: describeRideWork(visits.flatMap((segment) => segment.blocks)),
-    compliancePct: workoutVisitsCompliance(visits),
-  }));
   return {
-    work: describeRideWork(bySession.get(primaryId ?? -1)?.flatMap((segment) => segment.blocks) ?? []),
-    workouts: parts,
+    workouts,
+    freeRideSec: freeRideSeconds(execution),
     segments: execution.segments.flatMap((segment) => segment.blocks).map((block) => ({
       key: `ridden-${block.startSec}`,
       zone: block.step?.zone ?? null,
@@ -169,37 +160,85 @@ export function describeRideWork(blocks: RiddenBlock[]): string | null {
   return shown.join(' · ');
 }
 
-/** Time matched per prescribed effort, with missed and repeated seconds both reducing compliance. */
-function rideStructureCompliance(blocks: RiddenBlock[], prescribed: PrescribedSteps): number | null {
-  if (prescribed.length === 0 || blocks.some(({ step }) => step === undefined)) return null;
-  const ridden = new Map<string, { total: number; longest: number }>();
-  for (const { step, startSec, endSec } of blocks) {
-    if (!step) continue;
-    const duration = endSec - startSec;
-    const visits = ridden.get(step.id) ?? { total: 0, longest: 0 };
-    ridden.set(step.id, { total: visits.total + duration, longest: Math.max(visits.longest, duration) });
+/** A workout may be visited more than once. The map retains the order it was first ridden. */
+export function rideWorkoutVisits(execution: RideExecution) {
+  const workouts = new Map<number, RiddenWorkoutSegment[]>();
+  for (const segment of execution.segments) {
+    if (segment.kind !== 'workout') continue;
+    const visits = workouts.get(segment.sessionId);
+    if (visits) visits.push(segment);
+    else workouts.set(segment.sessionId, [segment]);
   }
-  let matchedSec = 0;
-  let totalSec = 0;
-  for (const step of prescribed) {
-    const visits = ridden.get(step.id);
-    const matched = Math.min(step.durationSec, visits?.longest ?? 0);
-    matchedSec += matched;
-    totalSec += step.durationSec + (visits?.total ?? 0) - matched;
-  }
-  return Math.round(100 * matchedSec / totalSec);
+  return workouts;
 }
 
-/** Score every visit to one workout against its prescription, or null when the plan changed between visits. */
-function workoutVisitsCompliance(visits: RiddenWorkoutSegment[], plan?: RidePlan) {
-  const signature = plan ? planSignature(plan) : visits[0]?.planSignature;
-  const prescribed = plan ? prescribedRideSteps(plan) : visits[0]?.prescribed;
-  if (!prescribed || visits.some((segment) => segment.planSignature !== signature)) return null;
-  return rideStructureCompliance(visits.flatMap((segment) => segment.blocks), prescribed);
+export function ridePlanSnapshot(plan: RidePlan): RiddenStep[] {
+  return plan.steps.filter(({ durationSec }) => durationSec > 0).map((step) => ({
+    id: step.id, kind: step.kind, zone: step.zone, plannedDurationSec: step.durationSec,
+    startWatts: step.startWatts, endWatts: step.endWatts,
+  }));
 }
 
-/** Score the workout this activity completes. Time in other workouts and free ride belongs only to the ride totals. */
-export function completedWorkoutCompliance(execution: RideExecution, sessionId: number, plan?: RidePlan) {
-  const visits = execution.segments.filter((segment): segment is RiddenWorkoutSegment => segment.kind === 'workout' && segment.sessionId === sessionId);
-  return workoutVisitsCompliance(visits, plan);
+function timedStepsInSignature(signature: string | undefined): PrescribedSteps | null {
+  if (!signature) return null;
+  try {
+    const parsed = signatureStepsSchema.safeParse(JSON.parse(signature));
+    return parsed.success ? parsed.data.filter(([, durationSec]) => durationSec > 0).map(([id, durationSec]) => ({ id, durationSec })) : null;
+  } catch {
+    return null;
+  }
+}
+
+export function workoutCompletion(visits: RiddenWorkoutSegment[], plan?: RidePlan) {
+  const signature = plan ? planSignature(plan) : visits.find((visit) => visit.plannedSteps)?.planSignature ?? visits[0]?.planSignature;
+  const matching = visits.filter((visit) => visit.planSignature === signature);
+  const steps = plan ? ridePlanSnapshot(plan) : matching.find((visit) => visit.plannedSteps)?.plannedSteps;
+  const prescription = steps?.map((step) => ({ id: step.id, durationSec: step.plannedDurationSec }))
+    ?? timedStepsInSignature(signature) ?? matching[0]?.prescribed;
+  const ridden = new Map<string, number>();
+  let riddenSec = 0;
+  for (const visit of visits) riddenSec += visit.endSec - visit.startSec;
+  for (const { blocks } of matching) {
+    for (const { step, startSec, endSec } of blocks) {
+      if (step) ridden.set(step.id, (ridden.get(step.id) ?? 0) + endSec - startSec);
+    }
+  }
+  let plannedSec = 0;
+  let creditedSec = 0;
+  for (const step of prescription ?? []) {
+    plannedSec += step.durationSec;
+    creditedSec += Math.min(ridden.get(step.id) ?? 0, step.durationSec);
+  }
+  return {
+    riddenSec, plannedSec, creditedSec,
+    completionPct: plannedSec > 0 ? Math.floor(100 * creditedSec / plannedSec) : null,
+    qualifies: plannedSec > 0 && creditedSec * 2 >= plannedSec,
+  };
+}
+
+export function freeRideSeconds(execution: RideExecution) {
+  return execution.segments.reduce((sum, segment) => sum + (segment.kind === 'free' ? segment.endSec - segment.startSec : 0), 0);
+}
+
+export function rideWorkoutResults(execution: RideExecution) {
+  return [...rideWorkoutVisits(execution).values()].map((visits) => {
+    const { qualifies, ...result } = workoutCompletion(visits);
+    const { sessionId, title, counted } = visits[0];
+    return { ...result, sessionId, title, counted: counted ?? qualifies };
+  });
+}
+
+export const MAX_RECORDED_RIDE_TITLE = 120;
+
+export function recordedRideTitle(titles: string[]) {
+  const shortened = (title: string, limit: number) => title.length > limit ? `${title.slice(0, limit - 1).trimEnd()}…` : title;
+  if (titles.length === 0) return 'Free ride';
+  if (titles.length === 1) return shortened(titles[0], MAX_RECORDED_RIDE_TITLE);
+  const suffix = titles.length === 2 ? '' : ` + ${titles.length - 1} more workouts`;
+  if (suffix) return shortened(titles[0], MAX_RECORDED_RIDE_TITLE - suffix.length) + suffix;
+  const [first, second] = titles;
+  const room = MAX_RECORDED_RIDE_TITLE - 3;
+  const firstLimit = Math.max(Math.floor(room / 2), room - second.length);
+  const firstTitle = shortened(first, firstLimit);
+  return `${firstTitle} + ${shortened(second, room - firstTitle.length)}`;
 }

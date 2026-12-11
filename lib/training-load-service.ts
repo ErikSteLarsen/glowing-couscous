@@ -28,7 +28,10 @@ type TrainingLoadDeps = { db?: typeof prisma };
 /** Sources whose completedAt is a calendar day stored at UTC noon, not an instant. */
 const MANUAL_DAY_SOURCES = new Set(['manual-unplanned', 'manual-paired']);
 
+const loadActivity = { completedAt: true, durationSec: true, tss: true, compliancePct: true, metricsSource: true, sourceTimezoneOffsetMinutes: true } as const;
+
 export type SessionLoad = {
+  sharedRide?: boolean;
   sessionId: number;
   /** Planned calendar day. */
   day: DayKey;
@@ -106,47 +109,51 @@ export function createTrainingLoadService({ db = prisma }: TrainingLoadDeps = {}
             orderBy: { sortOrder: 'asc' },
           },
           athlete: { select: { performanceProfileJson: true } },
-          activity: { select: { completedAt: true, durationSec: true, tss: true, compliancePct: true, metricsSource: true, sourceTimezoneOffsetMinutes: true } },
+          activity: { select: loadActivity },
+          rideWorkoutLink: { select: { riddenSec: true, compliancePct: true, activity: { select: loadActivity } } },
         },
         orderBy: [{ date: 'asc' }, { id: 'asc' }],
       });
 
       const sessions: SessionLoad[] = records.flatMap((record) => {
         if (!record.date) return [];
-        const status = sessionStatus(record);
+        const link = record.rideWorkoutLink;
+        const activity = record.activity ?? (link ? { ...link.activity, durationSec: link.riddenSec, compliancePct: link.compliancePct, tss: null } : null);
+        const status = sessionStatus({ ...record, activity });
         const ftpWatts = parsePerformanceProfileJson(record.athlete?.performanceProfileJson).cycling.ftpWatts;
-        const planned = plannedMetrics(record, { completed: status === 'completed', metricsSource: record.activity?.metricsSource }, ftpWatts);
+        const planned = plannedMetrics(record, { completed: status === 'completed', metricsSource: activity?.metricsSource }, ftpWatts);
         const day = toDayKey(record.date);
 
         return [
           {
             sessionId: record.id,
+            sharedRide: Boolean(link),
             day,
-            actualDay: record.activity
-              ? isLegacyImportSource(record.activity.metricsSource) && record.activity.sourceTimezoneOffsetMinutes !== null
-                ? toDayKeyAtOffset(record.activity.completedAt, record.activity.sourceTimezoneOffsetMinutes)
-                : MANUAL_DAY_SOURCES.has(record.activity.metricsSource)
+            actualDay: activity
+              ? isLegacyImportSource(activity.metricsSource) && activity.sourceTimezoneOffsetMinutes !== null
+                ? toDayKeyAtOffset(activity.completedAt, activity.sourceTimezoneOffsetMinutes)
+                : MANUAL_DAY_SOURCES.has(activity.metricsSource)
                   // Logged activities store the chosen calendar day at UTC noon.
-                  ? record.activity.completedAt.toISOString().slice(0, 10)
-                  : timeZone ? dayKeyInZone(record.activity.completedAt, timeZone) : toDayKey(record.activity.completedAt)
+                  ? activity.completedAt.toISOString().slice(0, 10)
+                  : timeZone ? dayKeyInZone(activity.completedAt, timeZone) : toDayKey(activity.completedAt)
               : null,
             sport: record.sport,
             title: record.title,
             status,
             plannedDurationSec: planned.durationSec,
             plannedTss: planned.tss,
-            actualDurationSec: record.activity?.durationSec ?? null,
-            actualTss: record.activity?.tss ?? null,
+            actualDurationSec: activity?.durationSec ?? null,
+            actualTss: activity?.tss ?? null,
             compliance: classifyCompliance({
               status,
               day,
               today,
               plannedDurationSec: planned.durationSec,
               plannedTss: planned.tss,
-              actualDurationSec: record.activity?.durationSec,
-              actualTss: record.activity?.tss,
-              compliancePct: record.activity?.compliancePct,
-              metricsSource: record.activity?.metricsSource,
+              actualDurationSec: activity?.durationSec,
+              actualTss: activity?.tss,
+              compliancePct: activity?.compliancePct,
+              metricsSource: activity?.metricsSource,
             }),
           },
         ];
@@ -166,7 +173,7 @@ export function createTrainingLoadService({ db = prisma }: TrainingLoadDeps = {}
         today,
         warmupStart,
         unknownActualDays: sessions.flatMap((session) =>
-          session.actualDurationSec !== null && session.actualTss === null ? [session.actualDay ?? session.day] : [],
+          !session.sharedRide && session.actualDurationSec !== null && session.actualTss === null ? [session.actualDay ?? session.day] : [],
         ),
       });
 

@@ -58,6 +58,7 @@ type OutcomeSession = {
     skipped: boolean;
     sortOrder: number;
   }>;
+  rideWorkoutLink?: { activityId: number; activity: { completedAt: Date; notes: string | null; metricsSource: string } } | null;
   activity: {
     completedAt: Date;
     notes: string | null;
@@ -100,6 +101,7 @@ function claimValidatedSession(tx: CompletionTransaction, session: OutcomeSessio
       athleteId: session.athleteId,
       status: session.status,
       updatedAt: session.updatedAt,
+      rideWorkoutLink: { is: null },
       activity: session.activity ? { is: { metricsSource: session.activity.metricsSource } } : { is: null },
     },
     data,
@@ -134,6 +136,7 @@ export function createAthleteCompletionService({
       include: {
         blocks: { orderBy: { sortOrder: 'asc' } },
         activity: true,
+        rideWorkoutLink: { select: { activityId: true, activity: { select: { completedAt: true, notes: true, metricsSource: true } } } },
       },
     });
     return session && session.athleteId === athleteId ? session : null;
@@ -156,7 +159,7 @@ export function createAthleteCompletionService({
     if (session.status === SKIPPED_SESSION_STATUS) {
       return { ok: false, status: 409, error: SKIPPED_OUTCOME_ERROR };
     }
-    if (isRecordedOutcome(session.activity)) {
+    if (session.rideWorkoutLink || isRecordedOutcome(session.activity)) {
       return { ok: false, status: 409, error: RECORDED_OUTCOME_ERROR };
     }
     if (draft.athleteId !== null && draft.athleteId !== session.athleteId) {
@@ -254,13 +257,15 @@ export function createAthleteCompletionService({
       const localDay = unsaved ? parseCalendarDay(input.localDay) : null;
       if (unsaved && !localDay) return { ok: false, status: 400, error: 'Something went wrong. Reload the page and try again.' };
 
-      const retainedNotes = notes ?? session.activity?.notes ?? session.athleteNotes ?? null;
-      if (session.activity && isRecordedOutcome(session.activity)) {
+      const recording = session.activity ?? session.rideWorkoutLink?.activity;
+      // An emptied note box clears the note; no note sent keeps the one saved.
+      const retainedNotes = input.notes !== undefined ? notes : notes ?? recording?.notes ?? session.athleteNotes ?? null;
+      if (recording && isRecordedOutcome(recording)) {
         // Only notes change, so a stale read cannot clobber measured data; the
         // conditional update just turns a concurrently deleted activity into a 409.
         const updated = await db.$transaction(async (tx) => {
           const activity = await tx.activity.updateMany({
-            where: { sessionId: session.id, metricsSource: session.activity!.metricsSource },
+            where: { ...(session.rideWorkoutLink ? { id: session.rideWorkoutLink.activityId, workoutLinks: { some: { sessionId } } } : { sessionId }), metricsSource: recording.metricsSource },
             data: { notes: retainedNotes },
           });
           if (activity.count !== 1) return false;
@@ -268,7 +273,7 @@ export function createAthleteCompletionService({
           return true;
         });
         if (!updated) return SESSION_CHANGED;
-        return { ok: true, sessionId: session.id, isDone: true, notes: retainedNotes ?? '', completedAt: session.activity.completedAt };
+        return { ok: true, sessionId: session.id, isDone: true, notes: retainedNotes ?? '', completedAt: recording.completedAt };
       }
       const draft = createSessionEditorDraftFromPersisted('actual', {
         ...session,
@@ -289,7 +294,7 @@ export function createAthleteCompletionService({
       const session = await loadSessionForAthlete(athleteId, sessionId);
       if (!session) return { ok: false, status: 404, error: 'Workout not found.' };
       if (session.status === SKIPPED_SESSION_STATUS) return { ok: false, status: 409, error: SKIPPED_OUTCOME_ERROR };
-      if (isRecordedOutcome(session.activity)) return { ok: false, status: 409, error: RECORDED_OUTCOME_ERROR };
+      if (session.rideWorkoutLink || isRecordedOutcome(session.activity)) return { ok: false, status: 409, error: RECORDED_OUTCOME_ERROR };
 
       const retainedNotes = notes ?? session.activity?.notes ?? session.athleteNotes ?? null;
       const claimed = await db.$transaction(async (tx) => {

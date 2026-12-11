@@ -283,7 +283,7 @@ export function createAthletePlannerService({ db = prisma }: AthletePlannerDeps 
         // Claim the revision read above so a ride or completion that commits in between wins.
         const claimed = await db.$transaction(async (tx) => {
           const claim = await tx.session.updateMany({
-            where: { id: sessionId, athleteId, status: existing.status, updatedAt: existing.updatedAt, activity: { is: null } },
+            where: { id: sessionId, athleteId, status: existing.status, updatedAt: existing.updatedAt, activity: { is: null }, rideWorkoutLink: { is: null } },
             data: sessionData,
           });
           if (claim.count !== 1) return false;
@@ -352,7 +352,7 @@ export function createAthletePlannerService({ db = prisma }: AthletePlannerDeps 
               athleteId,
               date: existing.date,
               status: existing.status,
-              activity: { is: null },
+              activity: { is: null }, rideWorkoutLink: { is: null },
             },
             data: {
               date: nextDate,

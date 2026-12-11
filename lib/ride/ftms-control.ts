@@ -71,7 +71,7 @@ export function parseControlPointResponse(input: DataView | ArrayBuffer | Uint8A
 }
 
 /** The trainer mode the rider wants: an ERG target in watts, or free ride on a flat road. */
-export type ErgCommand = { mode: 'erg'; watts: number } | { mode: 'free' };
+export type ErgCommand = { mode: 'erg'; watts: number } | { mode: 'free' } | { mode: 'slope'; gradePercent: number };
 
 const CONTROL_RESPONSE_TIMEOUT_MS = 5000;
 const RETRY_DELAY_MS = 2000;
@@ -125,8 +125,11 @@ export class FtmsControlSession {
         }
         command = this.desiredCommand();
         if (!command) return;
-        const result = await this.procedure(command.mode === 'erg' ? encodeSetTargetPower(command.watts) : encodeSetIndoorBikeSimulation());
-        if (result !== 'success') throw new Error('The trainer didn’t accept the target power.');
+        const bytes = command.mode === 'erg'
+          ? encodeSetTargetPower(command.watts)
+          : encodeSetIndoorBikeSimulation({ gradePercent: command.mode === 'slope' ? command.gradePercent : 0 });
+        const result = await this.procedure(bytes);
+        if (result !== 'success') throw new Error('The trainer didn’t accept the target.');
       } catch {
         this.granted = false;
         if (!this.signal.aborted && this.desiredCommand() === command && attempt + 1 < WRITE_RETRY_LIMIT) {

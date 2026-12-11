@@ -6,7 +6,7 @@ import { prisma } from './prisma.ts';
 import { derivePlannerSessionMetrics } from './planner-source-metrics.ts';
 import { getTempoZoneMeta } from './tempo-blocks.ts';
 import { buildWorkoutProfile } from './workout-profile.ts';
-import { parseActivitySegments } from './activity-metrics.ts';
+import { parseActivitySegments, parseActivityTelemetry } from './activity-metrics.ts';
 import { parsePerformanceProfileJson, type PerformanceProfile } from './performance-profile.ts';
 import { formatResolvedWorkoutTarget, formatWorkoutTarget } from './workout-target-resolution.ts';
 import { normalizeWorkoutTarget, type WorkoutTarget, type WorkoutTargetReference } from './workout-targets.ts';
@@ -24,7 +24,47 @@ import { MAX_PLAN_WEEKS } from './template-period.ts';
 import { ACTIVITY_PAGE_SIZE, parseActivityFilters, type ActivityFilters } from './activity-navigation.ts';
 import { describeActivitySource, IMPORTED_METRICS_SOURCES, type ActivitySourceGroup } from './activity-source.ts';
 import { getSessionDisplayStatus, getSessionStatusAction, SKIPPED_SESSION_STATUS } from './athlete-session-status-service.ts';
-import { readRideExecution, summarizeRideStructure } from './ride/ride-execution.ts';
+import { describeRideWork, freeRideSeconds, readRideExecution, rideWorkoutResults, summarizeRideStructure, type RideExecution } from './ride/ride-execution.ts';
+
+import { buildActivityTrace, describeRideCard, isFreeRideRecording, describeRidePlan, describeRideTime, dominantRecordedZone, parseActivityTrace, rideReviewBands, type RideOverview } from './activity-review.ts';
+import { createRidePlan } from './ride/ride-plan.ts';
+import { plannedWindow } from './planned-copy.ts';
+
+/** Extra workouts counted in a ride, with the day each was planned before it moved to the ride day. */
+const rideWorkoutLinks = {
+  select: { sessionId: true, previousDate: true, session: { select: { title: true, date: true } } },
+} satisfies Prisma.Activity$workoutLinksArgs;
+
+const calendarActivity = {
+  id: true, sessionId: true, importTitle: true, recordedWith: true, startedAt: true, tss: true, durationSec: true,
+  distanceMeters: true, rpe: true, notes: true, compliancePct: true, segmentsJson: true,
+  metricsSource: true, zoneDistributionJson: true, rideExecutionJson: true, workoutLinks: rideWorkoutLinks,
+} satisfies Prisma.ActivitySelect;
+
+const rideReviewActivity = {
+  sessionId: true, recordedWith: true, importTitle: true, importedSessionStatus: true, durationSec: true, rideExecutionJson: true,
+  workoutLinks: rideWorkoutLinks,
+} satisfies Prisma.ActivitySelect;
+
+type RideWorkoutLinkDays = Array<{ sessionId: number; previousDate: Date | null; session: { title: string; date: Date | null } }>;
+
+/** Linked workouts that were planned on another day than the ride: session id to that day. */
+function movedRideWorkouts(links: RideWorkoutLinkDays | undefined) {
+  const moved = new Map<number, { title: string; plannedOn: string }>();
+  for (const { sessionId, previousDate, session } of links ?? []) {
+    if (!previousDate || !session.date) continue;
+    const plannedOn = utcDayKey(previousDate);
+    if (plannedOn !== utcDayKey(session.date)) moved.set(sessionId, { title: session.title, plannedOn });
+  }
+  return moved;
+}
+
+const previewActivity = {
+  ...calendarActivity, ...rideReviewActivity, importedSessionStatus: true, traceJson: true,
+} satisfies Prisma.ActivitySelect;
+const detailActivity = {
+  ...previewActivity, _count: { select: { workoutLinks: true } }, updatedAt: true, startedAt: true, completedAt: true, sourceTimezoneOffsetMinutes: true,
+} satisfies Prisma.ActivitySelect;
 
 type AthleteServiceDeps = {
   db?: typeof prisma;
@@ -53,8 +93,8 @@ function calendarDayDistance(from: string, to: string) {
   return Math.round((Date.UTC(ty, tm - 1, td) - Date.UTC(fy, fm - 1, fd)) / 86_400_000);
 }
 
-function rideSessionState(session: { status: string; activity: { id: number } | null }): 'planned' | 'skipped' | 'completed' {
-  if (session.activity || session.status === 'completed') return 'completed';
+function rideSessionState(session: { status: string; activity: { id: number } | null; rideWorkoutLink?: unknown }): 'planned' | 'skipped' | 'completed' {
+  if (session.activity || session.rideWorkoutLink || session.status === 'completed') return 'completed';
   if (session.status === SKIPPED_SESSION_STATUS) return 'skipped';
   return 'planned';
 }
@@ -89,6 +129,63 @@ export function createAthleteService({ db = prisma, now = () => new Date() }: At
   /** The user's calendar day; without a zone, the server clock's local day. */
   const currentDayKey = (timeZone?: string) => (timeZone ? todayInZone(timeZone, now()) : toDayKey(now()));
 
+  async function loadRideOverview(userId: number, activity: Prisma.ActivityGetPayload<{ select: typeof rideReviewActivity }>, execution: RideExecution | null): Promise<RideOverview | null> {
+    if (!execution) {
+      return isFreeRideRecording(activity, null, activity.importedSessionStatus === null)
+        ? { workouts: [], freeRideSec: activity.durationSec, freeRideParts: 1 } : null;
+    }
+    const results = rideWorkoutResults(execution);
+    const underHalfIds = results.filter(({ completionPct }) => completionPct !== null && completionPct < 50).map(({ sessionId }) => sessionId);
+    const planned = underHalfIds.length ? await db.session.findMany({
+      where: { id: { in: underHalfIds }, athleteId: userId, date: { not: null }, status: { in: ['planned', 'adjusted'] } },
+      select: { id: true },
+    }) : [];
+    const stillPlanned = new Set(planned.map(({ id }) => id));
+    const countedDone = new Set([activity.sessionId, ...(activity.workoutLinks ?? []).map(({ sessionId }) => sessionId)]);
+    const moved = movedRideWorkouts(activity.workoutLinks);
+    return {
+      workouts: results.map((workout) => ({
+        ...workout,
+        countedDone: countedDone.has(workout.sessionId),
+        stillPlanned: stillPlanned.has(workout.sessionId),
+        plannedOn: moved.get(workout.sessionId)?.plannedOn ?? null,
+      })),
+      freeRideSec: freeRideSeconds(execution),
+      freeRideParts: execution.segments.filter((segment) => segment.kind === 'free').length,
+    };
+  }
+
+  /**
+   * The latest ride in which a still planned workout was started but not counted (under half done). Rides keep no
+   * link to such a workout, so the recorded steps of nearby rides are read.
+   */
+  async function findRideAttempt(userId: number, sessionId: number, plannedDate: Date) {
+    const window = plannedWindow(utcDayKey(plannedDate));
+    const rides = await db.activity.findMany({
+      where: {
+        athleteId: userId, recordedWith: 'ride', completedAt: window,
+        // Segments store `"sessionId":<id>,` ahead of their title; the parse below confirms the match.
+        rideExecutionJson: { contains: `"sessionId":${sessionId},` },
+      },
+      orderBy: [{ completedAt: 'desc' }, { id: 'desc' }],
+      take: 5,
+      select: { sessionId: true, importTitle: true, recordedWith: true, durationSec: true, rideExecutionJson: true, session: { select: { date: true } } },
+    });
+    for (const ride of rides) {
+      const execution = readRideExecution(ride.rideExecutionJson, ride.durationSec);
+      const attempt = execution ? rideWorkoutResults(execution).find((workout) => workout.sessionId === sessionId && !workout.counted) : undefined;
+      if (!execution || !attempt || !ride.session.date) continue;
+      return {
+        rideSessionId: ride.sessionId,
+        rideTitle: ride.importTitle,
+        freeRide: isFreeRideRecording(ride, execution, true),
+        day: utcDayKey(ride.session.date),
+        completionPct: attempt.completionPct,
+      };
+    }
+    return null;
+  }
+
   function mapSessionSummary(session: {
     id: number;
     title: string;
@@ -117,7 +214,13 @@ export function createAthleteService({ db = prisma, now = () => new Date() }: At
       skipped?: boolean;
       sortOrder: number;
     }>;
+    rideWorkoutLink?: { riddenSec: number; compliancePct: number; activity: Prisma.ActivityGetPayload<{ select: typeof calendarActivity }> } | null;
     activity?: {
+      id?: number;
+      sessionId?: number;
+      importTitle?: string | null;
+      recordedWith?: string | null;
+      startedAt?: Date | null;
       tss: number | null;
       durationSec?: number;
       distanceMeters?: number | null;
@@ -128,12 +231,18 @@ export function createAthleteService({ db = prisma, now = () => new Date() }: At
       metricsSource?: string;
       zoneDistributionJson?: string | null;
       rideExecutionJson?: string | null;
+      workoutLinks?: RideWorkoutLinkDays;
     } | null;
-  }, options: { ftpWatts?: number | null; today?: Date } = {}) {
+  }, options: { ftpWatts?: number | null; today?: Date; timeZone?: string } = {}) {
+    const link = session.rideWorkoutLink;
+    const ride = session.activity ?? link?.activity ?? null;
+    const activity = link && !session.activity
+      ? { ...link.activity, durationSec: link.riddenSec, compliancePct: link.compliancePct, tss: null, distanceMeters: null }
+      : session.activity;
     const today = options.today ?? now();
     const metrics = derivePlannerSessionMetrics(session.blocks, session.sport, {
       ftpWatts: options.ftpWatts,
-      loadBasis: session.activity ? 'zones' : 'planned',
+      loadBasis: activity ? 'zones' : 'planned',
     });
 
     const target = session.blocks
@@ -147,38 +256,51 @@ export function createAthleteService({ db = prisma, now = () => new Date() }: At
       }))
       .find((candidate) => candidate !== null);
 
-    const status = getSessionDisplayStatus(session);
-    const rideStructure = summarizeRideStructure(readRideExecution(session.activity?.rideExecutionJson, session.activity?.durationSec), session.id);
+    const status = getSessionDisplayStatus({ ...session, activity });
+    const execution = readRideExecution(ride?.rideExecutionJson, ride?.durationSec);
+    const rideStructure = summarizeRideStructure(execution);
+    const rideResults = execution ? rideWorkoutResults(execution) : [];
+    const counted = new Set(rideResults.filter((workout) => workout.counted).map(({ sessionId }) => sessionId));
+    const rideWork = execution && counted.size ? describeRideWork(execution.segments.flatMap((segment) =>
+      segment.kind === 'workout' && counted.has(segment.sessionId) ? segment.blocks : [],
+    )) : null;
+    const segments = activity?.segmentsJson ? parseActivitySegments(activity.segmentsJson) : metrics.segments;
+    const isFreeRide = Boolean(ride) && session.source === 'activity-import' && isFreeRideRecording(ride!, execution, true);
+    const startTime = !link && ride?.recordedWith === 'ride' && ride.startedAt
+      ? new Intl.DateTimeFormat('en-GB', { timeZone: options.timeZone ?? 'UTC', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(ride.startedAt)
+      : session.timeLabel;
     const planned = plannedMetrics(
       session,
-      { completed: status === 'completed', metricsSource: session.activity?.metricsSource },
+      { completed: status === 'completed', metricsSource: activity?.metricsSource },
       options.ftpWatts,
     );
-    const isImportedActivity = ['file-import', 'strava-import'].includes(session.activity?.metricsSource ?? '');
+    const isImportedActivity = ['file-import', 'strava-import'].includes(activity?.metricsSource ?? '');
     // Done: the load it recorded, or none. Not done: the plan's load.
-    const shownTss = session.activity ? recordedTss(session.activity) : metrics.tss;
+    const shownTss = activity ? link ? null : recordedTss(activity) : metrics.tss;
 
     const todayKey = toDayKey(today);
-    const isOverdue = isOverdueSession(session, today);
+    const isOverdue = isOverdueSession({ ...session, activity }, today);
     const compliance = classifyCompliance({
       status,
       day: toDayKey(session.date),
       today: todayKey,
       plannedDurationSec: planned.durationSec,
       plannedTss: planned.tss,
-      actualDurationSec: session.activity?.durationSec ?? null,
-      actualTss: session.activity?.tss ?? null,
-      compliancePct: session.activity?.compliancePct ?? null,
-      metricsSource: session.activity?.metricsSource ?? null,
+      actualDurationSec: activity?.durationSec ?? null,
+      actualTss: activity?.tss ?? null,
+      compliancePct: activity?.compliancePct ?? null,
+      metricsSource: activity?.metricsSource ?? null,
     });
 
     return {
       id: session.id,
-      title: session.title,
+      title: !link && ride?.recordedWith === 'ride' ? ride.importTitle || session.title : session.title,
       summary: session.summary,
       sport: session.sport,
       date: session.date,
-      timeLabel: session.timeLabel,
+      timeLabel: startTime,
+      recordedZone: isFreeRide ? dominantRecordedZone(segments) : null,
+      isFreeRide,
       status,
       hasSteps: hasExecutionSteps(session.blocks),
       isOverdue,
@@ -190,23 +312,28 @@ export function createAthleteService({ db = prisma, now = () => new Date() }: At
       tss: shownTss,
       loadAvailable: shownTss !== null,
       recordedDurationSec: isImportedActivity
-        ? session.activity?.durationSec ?? null
+        ? activity?.durationSec ?? null
         : null,
-      activityDurationSec: session.activity?.durationSec ?? null,
-      distanceMeters: session.activity?.distanceMeters ?? null,
-      activityDistanceMeters: session.activity?.distanceMeters ?? null,
-      activityRpe: session.activity?.rpe ?? null,
-      activityTss: session.activity?.tss ?? null,
-      activityNotes: session.activity?.notes ?? null,
+      activityDurationSec: activity?.durationSec ?? null,
+      distanceMeters: activity?.distanceMeters ?? null,
+      activityDistanceMeters: activity?.distanceMeters ?? null,
+      activityRpe: activity?.rpe ?? null,
+      activityTss: activity?.tss ?? null,
+      activityNotes: activity?.notes ?? null,
       rideStructure,
-      segments: session.activity?.segmentsJson
-        ? parseActivitySegments(session.activity.segmentsJson)
-        : metrics.segments,
+      rideWork,
+      rideTimeDetail: execution ? describeRideTime({ workouts: rideResults, freeRideSec: freeRideSeconds(execution) }) : null,
+      // The ride's own card names workouts moved in from another day and any free riding around them.
+      rideCardDetail: execution && !link && counted.size ? describeRideCard({
+        moved: [...movedRideWorkouts(session.activity?.workoutLinks)].filter(([id]) => counted.has(id)).map(([, workout]) => workout),
+        freeRideSec: freeRideSeconds(execution),
+      }) : null,
+      segments,
       intensityTimeline: null,
-      compliancePct: session.activity?.compliancePct ?? null,
-      actualDurationSec: session.activity ? (session.activity.durationSec ?? null) : null,
-      actualTss: session.activity ? session.activity.tss : null,
-      metricsSource: session.activity?.metricsSource ?? null,
+      compliancePct: activity?.compliancePct ?? null,
+      actualDurationSec: activity ? (activity.durationSec ?? null) : null,
+      actualTss: activity ? activity.tss : null,
+      metricsSource: activity?.metricsSource ?? null,
       blockCount: session.blocks.length,
     };
   }
@@ -240,6 +367,7 @@ export function createAthleteService({ db = prisma, now = () => new Date() }: At
           prefsJson: true,
           sessions: {
             where: {
+              rideWorkoutLink: { is: null },
               date: {
                 gte: currentWeekStart,
                 lte: lookaheadEnd > currentWeekEnd ? lookaheadEnd : currentWeekEnd,
@@ -249,20 +377,7 @@ export function createAthleteService({ db = prisma, now = () => new Date() }: At
               blocks: {
                 orderBy: { sortOrder: 'asc' },
               },
-              activity: {
-                select: {
-                  tss: true,
-                  durationSec: true,
-                  distanceMeters: true,
-                  rpe: true,
-                  notes: true,
-                  compliancePct: true,
-                  segmentsJson: true,
-                  metricsSource: true,
-                  zoneDistributionJson: true,
-                  rideExecutionJson: true,
-                },
-              },
+              activity: { select: calendarActivity },
             },
             orderBy: { date: 'asc' },
           },
@@ -270,15 +385,13 @@ export function createAthleteService({ db = prisma, now = () => new Date() }: At
             orderBy: [{ completedAt: 'desc' }, { id: 'desc' }],
             take: 4,
             select: {
+              ...rideReviewActivity,
               id: true,
-              sessionId: true,
               completedAt: true,
               durationSec: true,
               tss: true,
               metricsSource: true,
               zoneDistributionJson: true,
-              rideExecutionJson: true,
-              importTitle: true,
               rpe: true,
               notes: true,
               session: { select: { title: true, sport: true } },
@@ -312,10 +425,10 @@ export function createAthleteService({ db = prisma, now = () => new Date() }: At
       });
 
       const datedSessions = athlete.sessions.filter((s): s is typeof s & { date: Date } => s.date !== null);
-      const sessions = datedSessions.map((session) => ({
-        ...mapSessionSummary(session, { today, ftpWatts }),
-        ...(session.activity ? { durationSec: session.activity.durationSec } : {}),
-      }));
+      const sessions = datedSessions.map((session) => {
+        const summary = mapSessionSummary(session, { today, ftpWatts, timeZone });
+        return { ...summary, durationSec: summary.activityDurationSec ?? summary.durationSec };
+      });
       const todaySessions = sessions.filter((session) => isSameDay(session.date, today));
       const nextSession = todaySessions.find((session) => session.status !== 'completed' && session.status !== SKIPPED_SESSION_STATUS);
       const weekDays = Array.from({ length: 7 }, (_, index) => {
@@ -363,6 +476,10 @@ export function createAthleteService({ db = prisma, now = () => new Date() }: At
         { durationSec: 0, tss: 0, unknownLoad: 0 },
       );
       const upcomingEvents = athlete.events ?? [];
+      const lastActivity = athlete.activities[0];
+      const lastRide = lastActivity
+        ? await loadRideOverview(userId, lastActivity, readRideExecution(lastActivity.rideExecutionJson, lastActivity.durationSec))
+        : null;
 
       return {
         athlete: {
@@ -389,6 +506,7 @@ export function createAthleteService({ db = prisma, now = () => new Date() }: At
               sport: athlete.activities[0].session.sport,
               rpe: athlete.activities[0].rpe,
               notes: athlete.activities[0].notes,
+              ride: lastRide,
             }
           : null,
         trend: athlete.activities
@@ -426,6 +544,7 @@ export function createAthleteService({ db = prisma, now = () => new Date() }: At
         include: {
           sessions: {
             where: {
+              rideWorkoutLink: { is: null },
               date: {
                 gte: queryStart,
                 lte: queryEnd,
@@ -435,18 +554,7 @@ export function createAthleteService({ db = prisma, now = () => new Date() }: At
               blocks: {
                 orderBy: { sortOrder: 'asc' },
               },
-              activity: {
-                select: {
-                  tss: true,
-                  compliancePct: true,
-                  segmentsJson: true,
-                  metricsSource: true,
-                  zoneDistributionJson: true,
-                  durationSec: true,
-                  distanceMeters: true,
-                  rideExecutionJson: true,
-                },
-              },
+              activity: { select: calendarActivity },
             },
             orderBy: [{ date: 'asc' }, { id: 'asc' }],
           },
@@ -477,6 +585,7 @@ export function createAthleteService({ db = prisma, now = () => new Date() }: At
           ...mapSessionSummary(session, {
             today,
             ftpWatts: profile.cycling.ftpWatts,
+            timeZone,
           }),
           // Only the athlete's own open sessions can be moved from the calendar.
           canReschedule: !session.activity && session.status !== 'completed',
@@ -548,10 +657,10 @@ export function createAthleteService({ db = prisma, now = () => new Date() }: At
       const last = parseCalendarDay(end);
       if (!first || !last || last < first || differenceInCalendarDays(fromDayKey(last), fromDayKey(first)) > MAX_PLAN_WEEKS * 7) return null;
       const sessions = await db.session.findMany({
-        where: { athleteId: userId, date: { gte: fromDayKey(first), lte: endOfDay(fromDayKey(last)) } },
+        where: { athleteId: userId, rideWorkoutLink: { is: null }, date: { gte: fromDayKey(first), lte: endOfDay(fromDayKey(last)) } },
         include: {
           blocks: { orderBy: { sortOrder: 'asc' } },
-          activity: { select: { tss: true, durationSec: true, metricsSource: true, compliancePct: true } },
+          activity: { select: calendarActivity },
         },
         orderBy: [{ date: 'asc' }, { id: 'asc' }],
       });
@@ -559,7 +668,7 @@ export function createAthleteService({ db = prisma, now = () => new Date() }: At
         .filter((session): session is typeof session & { date: Date } => session.date !== null)
         .map((session) => {
           const summary = mapSessionSummary(session);
-          return { id: session.id, day: toDayKey(session.date), title: session.title, sport: session.sport, durationSec: summary.activityDurationSec ?? summary.durationSec };
+          return { id: session.id, day: toDayKey(session.date), title: summary.title, sport: session.sport, durationSec: summary.activityDurationSec ?? summary.durationSec };
         });
     },
 
@@ -579,8 +688,25 @@ export function createAthleteService({ db = prisma, now = () => new Date() }: At
         FROM "Activity" a JOIN "Session" s ON s."id" = a."sessionId"
         WHERE a."athleteId" = ${userId} AND s."athleteId" = ${userId}
           AND (${filters.sport}::text IS NULL OR s."sport" = ${filters.sport}::text)
-          AND (strpos(lower(s."title"), lower(${filters.query}::text)) > 0
-            OR strpos(lower(COALESCE(a."importTitle", '')), lower(${filters.query}::text)) > 0)
+          AND (CASE WHEN ${filters.query}::text = '' THEN TRUE ELSE (
+            strpos(lower(s."title"), lower(${filters.query}::text)) > 0
+            OR strpos(lower(COALESCE(a."importTitle", '')), lower(${filters.query}::text)) > 0
+            OR EXISTS (
+              SELECT 1 FROM "ActivityWorkoutLink" awl JOIN "Session" ws ON ws."id" = awl."sessionId"
+              WHERE awl."activityId" = a."id" AND ws."athleteId" = ${userId}
+                AND strpos(lower(ws."title"), lower(${filters.query}::text)) > 0
+            )
+            -- Only rides whose stored text contains the words are parsed, so a search never casts every recording.
+            OR CASE WHEN a."recordedWith" = 'ride' AND strpos(lower(COALESCE(a."rideExecutionJson", '')), lower(${filters.query}::text)) > 0
+              THEN EXISTS (
+                SELECT 1 FROM jsonb_array_elements(
+                  CASE WHEN jsonb_typeof(a."rideExecutionJson"::jsonb -> 'segments') = 'array'
+                    THEN a."rideExecutionJson"::jsonb -> 'segments' ELSE '[]'::jsonb END
+                ) part
+                WHERE part ->> 'kind' = 'workout' AND strpos(lower(part ->> 'title'), lower(${filters.query}::text)) > 0
+              )
+              ELSE FALSE END
+          ) END)
       `;
       const scope = Prisma.sql`${unsourcedScope} AND (${filters.source}::text IS NULL OR ${sourceGroup} = ${filters.source}::text)`;
       return db.$transaction(async (tx) => {
@@ -620,6 +746,7 @@ export function createAthleteService({ db = prisma, now = () => new Date() }: At
             zoneDistributionJson: true,
             recordedWith: true,
             externalSource: true,
+            traceJson: true,
             notes: true,
             segmentsJson: true,
             rideExecutionJson: true,
@@ -627,6 +754,7 @@ export function createAthleteService({ db = prisma, now = () => new Date() }: At
           },
         });
         return {
+          ftpWatts: parsePerformanceProfileJson(athlete.performanceProfileJson).cycling.ftpWatts,
           athlete: {
             id: athlete.id,
             name: athlete.name ?? '',
@@ -637,7 +765,8 @@ export function createAthleteService({ db = prisma, now = () => new Date() }: At
           totals: { durationSec: Number(summary.durationSec), tss: Number(summary.tss), unknownLoad: Number(summary.unknownLoad) },
           sourceCounts,
           activities: activities.map((activity) => {
-            const rideStructure = summarizeRideStructure(readRideExecution(activity.rideExecutionJson, activity.durationSec), activity.sessionId);
+            const execution = readRideExecution(activity.rideExecutionJson, activity.durationSec);
+            const rideStructure = summarizeRideStructure(execution);
             return {
               id: activity.id,
               sessionId: activity.sessionId,
@@ -660,12 +789,29 @@ export function createAthleteService({ db = prisma, now = () => new Date() }: At
               canCompare: canCompareActivity({ metricsSource: activity.metricsSource, plannedBaselineJson: activity.session.plannedBaselineJson, plannedBlockCount: activity.session.blocks.length }),
               source: describeActivitySource(activity),
               notes: activity.notes,
-              rideWork: rideStructure?.work ?? null,
+              trace: parseActivityTrace(activity.traceJson),
+              needsTrace: activity.traceJson == null && (activity.metricsSource === 'file-import' || activity.metricsSource === 'strava-import'),
+              ridePlanLine: execution ? describeRidePlan(execution) : null,
+              recordedZone: activity.importedSessionStatus === null && isFreeRideRecording(activity, execution, true)
+                ? dominantRecordedZone(parseActivitySegments(activity.segmentsJson)) : null,
+              rideBands: execution ? rideReviewBands(execution).map((band, index) => {
+                const segment = execution.segments[index];
+                return segment.kind === 'workout' && segment.counted === false ? { ...band, title: 'Workout segment' } : band;
+              }) : [],
               segments: rideStructure?.segments ?? parseActivitySegments(activity.segmentsJson),
             };
           }),
         };
-      });
+      }).then((feed) => ({
+        ...feed,
+        // Cards without a trace show their block bar; the caller fills these after the response with `fillActivityTraces`.
+        missingTraceIds: feed.activities.filter((activity) => activity.needsTrace).map((activity) => activity.id).slice(0, MAX_TRACE_FILLS),
+      }));
+    },
+
+    /** Saves card traces for imported activities that have none, off the render path. */
+    fillActivityTraces(userId: number, activityIds: number[]) {
+      return backfillActivityTraces(db, userId, activityIds.slice(0, MAX_TRACE_FILLS));
     },
 
     /** The given sessions that are the athlete's own scheduled or started sessions; others are omitted. */
@@ -673,7 +819,7 @@ export function createAthleteService({ db = prisma, now = () => new Date() }: At
       if (sessionIds.length === 0) return [];
       const sessions = await db.session.findMany({
         where: { id: { in: sessionIds }, athleteId: userId, OR: [{ date: { not: null } }, { source: STARTED_WORKOUT_SOURCE }] },
-        select: { id: true, title: true, status: true, activity: { select: { id: true } } },
+        select: { id: true, title: true, status: true, activity: { select: { id: true } }, rideWorkoutLink: { select: { activityId: true } } },
       });
       return sessions.map((session) => ({ id: session.id, title: session.title, status: rideSessionState(session) }));
     },
@@ -684,19 +830,8 @@ export function createAthleteService({ db = prisma, now = () => new Date() }: At
         include: {
           athlete: { select: { performanceProfileJson: true } },
           blocks: { orderBy: { sortOrder: 'asc' } },
-          activity: {
-            select: {
-              durationSec: true,
-              tss: true,
-              distanceMeters: true,
-              rpe: true,
-              metricsSource: true,
-              zoneDistributionJson: true,
-              importedSessionStatus: true,
-              compliancePct: true,
-              rideExecutionJson: true,
-            },
-          },
+          activity: { select: previewActivity },
+          rideWorkoutLink: { select: { riddenSec: true, compliancePct: true, activity: { select: previewActivity } } },
         },
       });
       if (!session?.athlete || !session.date) return null;
@@ -704,26 +839,35 @@ export function createAthleteService({ db = prisma, now = () => new Date() }: At
       const profile = parsePerformanceProfileJson(session.athlete.performanceProfileJson);
       const ftpWatts = profile.cycling.ftpWatts;
       const blocks = describeWorkoutBlocks(session.blocks, session.sport, profile);
-      const { plannedDurationSec, plannedTss, rideStructure } = mapSessionSummary({ ...session, date: session.date }, { ftpWatts });
-      const activityOnly = session.activity !== null && isActivityOnlySession(session, session.activity.importedSessionStatus);
+      const { plannedDurationSec, plannedTss } = mapSessionSummary({ ...session, date: session.date }, { ftpWatts });
+      const activity = session.activity ?? session.rideWorkoutLink?.activity ?? null;
+      const activityOnly = activity !== null && isActivityOnlySession(session, activity.importedSessionStatus);
+      const execution = readRideExecution(activity?.rideExecutionJson, activity?.durationSec);
+      const ride = activity ? await loadRideOverview(userId, activity, execution) : null;
       return {
         summary: session.summary,
         structure: buildWorkoutProfile(blocks, { sport: session.sport, profile, ftpWatts }),
         ftpWatts,
-        plan: activityOnly || (session.activity && !plannedDurationSec) ? null : { durationSec: plannedDurationSec, tss: plannedTss },
-        result: session.activity ? {
-          durationSec: session.activity.durationSec,
-          tss: recordedTss(session.activity),
-          distanceMeters: session.activity.distanceMeters,
-          rpe: session.activity.rpe,
-          rideStructure,
-          compliancePct: session.activity.compliancePct,
+        plan: activityOnly || (activity && !plannedDurationSec) ? null : { durationSec: plannedDurationSec, tss: plannedTss },
+        result: activity ? {
+          activityId: activity.id,
+          rideTitle: activity.recordedWith === 'ride' ? activity.importTitle : null,
+          ride,
+          rideBands: execution ? rideReviewBands(execution) : [],
+          trace: parseActivityTrace(activity.traceJson),
+          durationSec: activity.durationSec,
+          tss: recordedTss(activity),
+          distanceMeters: activity.distanceMeters,
+          rpe: activity.rpe,
         } : null,
       };
     },
 
-    /** `includeUnsaved` also opens a started workout that has no result yet, shown as today's. */
-    async loadSessionDetail(userId: number, sessionId: number, { timeZone, includeUnsaved = false }: { timeZone?: string; includeUnsaved?: boolean } = {}) {
+    /**
+     * `includeUnsaved` also opens a started workout that has no result yet, shown as today's. `includeRideAttempt`
+     * looks for a ride in which a still planned bike workout was started but not counted.
+     */
+    async loadSessionDetail(userId: number, sessionId: number, { timeZone, includeUnsaved = false, includeRideAttempt = false }: { timeZone?: string; includeUnsaved?: boolean; includeRideAttempt?: boolean } = {}) {
       if (!Number.isInteger(sessionId) || sessionId <= 0) {
         return null;
       }
@@ -746,26 +890,8 @@ export function createAthleteService({ db = prisma, now = () => new Date() }: At
             orderBy: { sortOrder: 'asc' },
           },
           // Only what this result reads; recorded samples stay in the database.
-          activity: {
-            select: {
-              id: true,
-              tss: true,
-              durationSec: true,
-              distanceMeters: true,
-              rpe: true,
-              notes: true,
-              compliancePct: true,
-              segmentsJson: true,
-              metricsSource: true,
-              zoneDistributionJson: true,
-              rideExecutionJson: true,
-              importedSessionStatus: true,
-              updatedAt: true,
-              startedAt: true,
-              completedAt: true,
-              sourceTimezoneOffsetMinutes: true,
-            },
-          },
+          activity: { select: detailActivity },
+          rideWorkoutLink: { select: { riddenSec: true, compliancePct: true, previousDate: true, activity: { select: detailActivity } } },
         },
       });
 
@@ -778,9 +904,12 @@ export function createAthleteService({ db = prisma, now = () => new Date() }: At
       const date = session.date ?? (unsaved && includeUnsaved ? today : null);
       if (!date) return null;
 
+      const activity = session.activity ?? session.rideWorkoutLink?.activity ?? null;
       const profile = parsePerformanceProfileJson(athlete.performanceProfileJson);
-      const summary = mapSessionSummary({ ...session, date }, { ftpWatts: profile.cycling.ftpWatts, today });
-      const editor = createSessionEditorDraftFromPersisted(session.activity ? 'actual' : 'planned', {
+      const summary = mapSessionSummary({ ...session, date }, { ftpWatts: profile.cycling.ftpWatts, today, timeZone });
+      const previousDate = session.rideWorkoutLink?.previousDate ?? null;
+      const execution = readRideExecution(activity?.rideExecutionJson, activity?.durationSec);
+      const editor = createSessionEditorDraftFromPersisted(activity ? 'actual' : 'planned', {
         ...session,
         scheduledDate: date,
         blocks: session.blocks,
@@ -795,28 +924,48 @@ export function createAthleteService({ db = prisma, now = () => new Date() }: At
         performanceProfile: profile,
         session: {
           ...summary,
+          workoutTitle: session.title,
+          activityTitle: activity?.importTitle || session.title,
+          activitySessionId: activity?.sessionId ?? null,
+          wholeRideDurationSec: activity?.durationSec ?? null,
+          wholeRideTss: activity ? recordedTss(activity) : null,
+          rideExecution: execution,
+          rideOverview: activity ? await loadRideOverview(userId, activity, execution) : null,
+          /** An imported activity whose card trace is not saved yet; the page fills it after the response. */
+          missingTraceId: activity && activity.traceJson == null && ['file-import', 'strava-import'].includes(activity.metricsSource) ? activity.id : null,
+          /** A workout counted in a ride on another day: the day it was planned. */
+          plannedOn: previousDate && utcDayKey(previousDate) !== utcDayKey(date) ? utcDayKey(previousDate) : null,
+          rideAttempt: includeRideAttempt && !activity && session.date && session.sport === 'BIKING' && ['planned', 'adjusted'].includes(session.status) ? await findRideAttempt(userId, session.id, session.date) : null,
+          legacyRidePlan: execution && execution.segments.some((segment) => segment.kind === 'workout' && segment.sessionId === session.id)
+            && !execution.segments.some((segment) => segment.kind === 'workout' && segment.sessionId === session.id && segment.plannedSteps)
+            ? createRidePlan(createSessionEditorDraftFromPersisted('planned', session).blocks, profile) : null,
           source: session.source,
           /** Started without planning it, and nothing is saved yet. */
           unsaved,
-          canDelete: !session.activity && session.status !== 'completed',
-          canReschedule: !session.activity && session.status !== 'completed',
+          canDelete: !activity && session.status !== 'completed',
+          canReschedule: !activity && session.status !== 'completed',
           statusAction: getSessionStatusAction(session, userId),
           /** The activity the athlete can delete from this page; `restoresPlan` when it was matched to a planned workout. */
-          canCompare: session.activity
-            ? canCompareActivity({ metricsSource: session.activity.metricsSource, plannedBaselineJson: session.plannedBaselineJson, plannedBlockCount: session.blocks.length })
+          canCompare: activity
+            ? canCompareActivity({ metricsSource: activity.metricsSource, plannedBaselineJson: session.plannedBaselineJson, plannedBlockCount: session.blocks.length })
             : session.plannedBaselineJson !== null || session.blocks.length > 0,
-          deletableActivity: session.activity && (DELETABLE_METRICS_SOURCES as readonly string[]).includes(session.activity.metricsSource)
-            ? { id: session.activity.id, restoresPlan: !isActivityOnlySession(session, session.activity.importedSessionStatus) }
+          deletableActivity: activity && (DELETABLE_METRICS_SOURCES as readonly string[]).includes(activity.metricsSource)
+            ? {
+                id: activity.id,
+                restoresPlan: !isActivityOnlySession(session, activity.importedSessionStatus),
+                ...(activity._count?.workoutLinks > 0 ? { rideTitle: activity.importTitle || session.title } : {}),
+                ...(session.rideWorkoutLink && session.rideWorkoutLink.previousDate === null ? { leavesCalendar: true } : {}),
+              }
             : null,
-          importedActivityId: session.activity && ['file-import', 'strava-import'].includes(session.activity.metricsSource)
-            ? session.activity.id
+          importedActivityId: activity && ['file-import', 'strava-import'].includes(activity.metricsSource)
+            ? activity.id
             : null,
-          notes: session.activity?.notes ?? session.athleteNotes ?? '',
-          activityId: session.activity?.id ?? null,
-          activityUpdatedAt: session.activity?.updatedAt ?? null,
-          activityStartedAt: session.activity?.startedAt ?? null,
-          activityCompletedAt: session.activity?.completedAt ?? null,
-          activityTimezoneOffsetMinutes: session.activity?.sourceTimezoneOffsetMinutes ?? null,
+          notes: activity?.notes ?? session.athleteNotes ?? '',
+          activityId: activity?.id ?? null,
+          activityUpdatedAt: activity?.updatedAt ?? null,
+          activityStartedAt: activity?.startedAt ?? null,
+          activityCompletedAt: activity?.completedAt ?? null,
+          activityTimezoneOffsetMinutes: activity?.sourceTimezoneOffsetMinutes ?? null,
           editor,
           blocks: describeWorkoutBlocks(session.blocks, session.sport, profile),
         },
@@ -826,3 +975,32 @@ export function createAthleteService({ db = prisma, now = () => new Date() }: At
 }
 
 export const athleteService = createAthleteService();
+
+/** Most card traces built per request: each reads the activity's full telemetry. */
+const MAX_TRACE_FILLS = 12;
+
+async function backfillActivityTraces(db: typeof prisma, userId: number, activityIds: number[]) {
+  const traces = new Map<number, ReturnType<typeof buildActivityTrace>>();
+  if (!activityIds.length) return traces;
+  try {
+    const rows = await db.activity.findMany({
+      where: { id: { in: activityIds.slice(0, MAX_TRACE_FILLS) }, athleteId: userId, traceJson: null },
+      select: { id: true, durationSec: true, telemetryJson: true },
+    });
+    if (!rows.length) return traces;
+    for (const row of rows) {
+      const telemetry = parseActivityTelemetry(row.telemetryJson);
+      traces.set(row.id, telemetry ? buildActivityTrace(telemetry.points, row.durationSec) : null);
+    }
+    // One write for the batch. A JSON null marks an activity with no chartable power or HR, or no telemetry at all,
+    // so it is never read again. This cached projection does not change the activity's edit version.
+    const ids = [...traces.keys()];
+    const values = ids.map((id) => JSON.stringify(traces.get(id) ?? null));
+    await db.$executeRaw`UPDATE "Activity" AS a SET "traceJson" = v.trace
+      FROM unnest(${ids}::int[], ${values}::text[]) AS v(id, trace)
+      WHERE a."id" = v.id AND a."athleteId" = ${userId} AND a."traceJson" IS NULL`;
+  } catch (error) {
+    console.error('Could not fill activity card traces', error);
+  }
+  return traces;
+}

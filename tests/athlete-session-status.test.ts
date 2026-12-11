@@ -72,7 +72,7 @@ test('skip then plan again moves a personal planned session between planned and 
   const skipped = await service.skipSession(7, 40);
   assert.deepEqual(skipped, { ok: true, sessionId: 40, status: 'skipped' });
   assert.equal(state.session?.status, 'skipped');
-  assert.deepEqual(calls.updateMany[0]?.where, { id: 40, athleteId: 7, status: 'planned', activity: { is: null } });
+  assert.deepEqual(calls.updateMany[0]?.where, { id: 40, athleteId: 7, status: 'planned', activity: { is: null }, rideWorkoutLink: { is: null } });
 
   const restored = await service.planAgainSession(7, 40);
   assert.deepEqual(restored, { ok: true, sessionId: 40, status: 'planned' });

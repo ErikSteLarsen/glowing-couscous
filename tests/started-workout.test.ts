@@ -67,7 +67,7 @@ test('starting a workout planned for today opens that copy', { skip: disposableD
     const scheduled = await createWorkoutCatalogService({ db }).schedule(athlete.id, SLUG, { dates: [DAY], requestKey: 'catalog-schedule-key-0001' });
     assert.ok(scheduled.ok);
     const started = createStartedWorkoutService({ db, now });
-    assert.deepEqual(await started.start(athlete.id, { kind: 'catalog', slug: SLUG }, { date: DAY }), { ok: true, sessionId: scheduled.sessionIds[0], planned: true });
+    assert.deepEqual(await started.start(athlete.id, { kind: 'catalog', slug: SLUG }, { date: DAY }), { ok: true, sessionId: scheduled.sessionIds[0], planned: true, plannedDay: DAY });
     const other = await started.start(athlete.id, { kind: 'catalog', slug: SLUG }, { date: '2026-11-20' });
     assert.ok(other.ok && !other.planned);
   });

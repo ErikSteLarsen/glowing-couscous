@@ -131,7 +131,7 @@ export function createAthleteSessionAdjustmentService({
             athleteId,
             status: session.status,
             updatedAt: session.updatedAt,
-            activity: { is: null },
+            activity: { is: null }, rideWorkoutLink: { is: null },
           },
           data: {
             templateId: session.templateId,

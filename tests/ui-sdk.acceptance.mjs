@@ -53,6 +53,28 @@ async function openFixture(viewport) {
   }
 }
 
+test('a ride screen that remounts in the same tab keeps its own lock instead of reporting another tab', async () => {
+  const { context, errors, close } = await openFixture();
+  try {
+    const page = await context.newPage();
+    await page.goto(`${origin}/?free&remount`);
+    const start = page.getByRole('button', { name: 'Start without devices' });
+    await start.waitFor();
+    for (let round = 0; round < 3; round += 1) {
+      await page.getByRole('button', { name: 'Remount ride' }).click();
+      await start.waitFor();
+      assert.equal(await page.getByText('This ride is open in another tab.', { exact: false }).count(), 0);
+    }
+    // A real second tab is still turned away.
+    const secondTab = await context.newPage();
+    await secondTab.goto(`${origin}/?free`);
+    await secondTab.getByText('This ride is open in another tab.', { exact: false }).waitFor();
+    assert.deepEqual(errors, []);
+  } finally {
+    await close();
+  }
+});
+
 test('an Activity search still waiting on its debounce yields to Clear and Back', async (t) => {
   const { context, close } = await openFixture();
   try {
@@ -262,11 +284,12 @@ for (const width of [390, 1440]) test(`TempoBuilder controls preserve keyboard, 
       window.fetch = async (_url, options) => {
         const body = JSON.parse(options.body);
         if (body.plannedSessionId !== 1 || body.durationSec !== 61) return Response.json({ error: 'Wrong recovered ride' }, { status: 400 });
-        return Response.json({ sessionId: 1 });
+        return Response.json({ sessionId: 42 });
       };
     });
     await page.getByRole('button', { name: 'Try again', exact: true }).click();
-    await page.getByText('Saved. The workout is marked as done.').waitFor();
+    await page.getByText('Saved and added to your Calendar.').waitFor();
+    await expect(page.getByRole('link', { name: 'Open saved ride' })).toHaveAttribute('href', '/athlete/session/42');
     await readCheckpoint(page, null);
 
     await page.reload();
@@ -353,8 +376,23 @@ for (const width of [390, 1440]) test(`TempoBuilder controls preserve keyboard, 
       await page.goto(`${origin}/?ride&free`);
       await setup.getByRole('button', { name: 'Connect cadence' }).click();
       await setup.getByText('Garmin Cadence').waitFor();
+      await page.getByRole('button', { name: 'Incline', exact: true }).click();
+      await page.getByRole('button', { name: 'Increase Incline 0.5%' }).click();
       await setup.getByRole('button', { name: 'Start free ride', exact: true }).click();
       await page.getByRole('button', { name: 'Devices: Cadence: Garmin Cadence', exact: true }).first().waitFor();
+      const mode = page.getByRole('group', { name: 'Trainer mode' });
+      await expect(mode.getByRole('button', { name: 'Incline' })).toHaveAttribute('aria-pressed', 'true');
+      // Without a trainer the mode and value stay changeable, and the screen says why nothing happens yet.
+      await expect(mode.getByRole('button', { name: 'ERG', exact: true })).toBeEnabled();
+      await expect(page.getByText('Connect a smart trainer to control resistance. Your choice is kept.').first()).toBeVisible();
+      await expect(page.getByRole('group', { name: 'Incline', exact: true })).toContainText('0.5 %');
+      await page.getByRole('button', { name: 'Increase Incline 0.5%' }).click();
+      await expect(page.getByRole('group', { name: 'Incline', exact: true })).toContainText('1.0 %');
+      await page.getByRole('button', { name: 'Decrease Incline 0.5%' }).click();
+      await page.keyboard.press('e');
+      await expect(mode.getByRole('button', { name: 'No ERG' })).toHaveAttribute('aria-pressed', 'true');
+      await expect(page.getByRole('group', { name: 'Incline', exact: true })).toHaveCount(0);
+      assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem('tempo.ride.free'))), { mode: 'free', gradePct: 0.5, watts: 150 });
     }
 
     await page.goto(`${origin}/?live`);

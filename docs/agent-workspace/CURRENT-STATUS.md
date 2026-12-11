@@ -1,6 +1,6 @@
 # Current status
 
-Last verified locally on **2026-12-07** and in production on **2026-12-03**.
+Last verified locally on **2026-12-11** and in production on **2026-12-03**.
 Source code and tests are authoritative.
 This is a snapshot, not a changelog: the latest evidence per capability and the
 gates that are still open. Ownership is in [WORK-INDEX.md](WORK-INDEX.md),
@@ -8,6 +8,37 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
 [VERIFICATION.md](../VERIFICATION.md).
 
 ## Latest change
+
+- Ride friction fixes (2026-12-11, branch `ride-review-multiworkout`, not
+  deployed). The false "open in another tab" came from React StrictMode's
+  remount: `withRideLock` asked with `ifAvailable` before the first mount let
+  go. Requests for one ride now wait for the same tab's previous request (dev
+  only; a pre-fix production build did not show it). The mid-ride picker lists
+  planned bike workouts from a week either side ("Planned tomorrow", "Missed
+  yesterday"). A saved workout with a planned copy in that window starts that
+  copy (`start` with `nearby`). At save time a started copy claims that planned
+  copy and is deleted. Saves credit only workouts they can claim. The longest
+  credited workout owns the entry and the title, and the response returns
+  `title`. A recovery save (`standalone`) still credits planned workouts.
+  Rides without an execution claim `plannedSessionId`. The finish summary
+  and Compare show the ridden time, % done and Counted as done / Under half
+  done per workout, plus free-ride time. On phones Start/End workout and
+  Finish sit in the bottom bar. Trainer mode and values can be changed without
+  a trainer, with a note saying so. Verified with `pnpm test` (873/874 with the
+  DB; the remaining `auth-rate-limit` case passes alone), `pnpm test:ui` 7/7,
+  lint, typecheck, `pnpm build`, and agent-browser at 1440, 390 and 320.
+
+- Multi-workout ride review fixes (2026-12-11, branch `ride-review-multiworkout`,
+  not deployed). Counted workouts read **Counted as done**; a workout moved in
+  from another day names it (“planned Sat 12 Dec”, “+ VO2 4×4 from Sat” on the
+  ride's Calendar card); an under-half attempt is named on the planned session.
+  Free ride is derived from the execution, not the title, and keeps its note.
+  Compare lists every counted workout against its own ridden time and load and
+  the whole ride against the summed plans. Home's done time uses Weekly
+  volume's definition. Card traces fill after the response (`after()`), in one
+  batched write, with a JSON null marker. Verified with `pnpm test` (777 pass,
+  56 DB skips; 874/874 with `TEMPOBUILDER_TEST_DATABASE_URL`), `pnpm lint`,
+  `tsc`, and agent-browser at 1440 and 390 on seeded `tempo_main`.
 
 - Workout lists send card summaries instead of full workouts (2026-12-07,
   branch `t3/workouts-list-payload`, not deployed). Blocks load for `?edit=`
@@ -379,24 +410,49 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
   cover steady power, ERG low speed, dropouts and both routes.
 - Free ride and workout switching (candidate, 2026-12-06): one recording is a
   list of contiguous segments (workout or free). `/athlete/ride/free` starts
-  with ERG at a set power or no ERG; Start workout picks a planned-today or
+  with No ERG, ERG at a set power, or Incline. Start workout picks a planned-today or
   saved bike workout mid-ride, and Switch replaces the workout in progress; End
-  workout (or the last block ending) keeps riding free. The whole ride saves as one activity on the workout ridden
-  longest, or standalone as "Free ride". Checkpoints are recording v2; v1
+  workout (or the last block ending) keeps riding free. The recording spans the
+  whole ride from start to finish. Checkpoints are recording v2; v1
   checkpoints upgrade on load, and free rides use `tempo-ride-v2-<userId>-free`.
   `tests/ride-segments.test.ts` covers the transitions. Chromium against the
   disposable database rode free → workout → free → save and workout → End
   workout → back → reload/resume → save, and Switch (cancel keeps the workout).
   `pnpm test` passed 645 and skipped 48; typecheck, lint, the dead-code check
   and `pnpm build` passed. No trainer: ERG commands unverified.
-- Actual ride structure (candidate, 2026-12-06): saved laps carry the block
-  visited inside each workout segment. The ride summary, Calendar, My
-  activities, Compare and Strava use that sequence. A replay of 3 × 15m with
-  an extra interval and a checkpoint restore saves as 4 × 15m with 75%
-  compliance. Ride TSS uses the recorded power and the whole ride timer.
-  `pnpm test` passed 661 and skipped 49 database-only tests. `pnpm test:db`
-  passed all 751. Lint, typecheck, the dead-code check and `pnpm build`
-  against disposable PostgreSQL passed. Browser and hardware checks remain open.
+- Free ride trainer modes (2026-12-11, local). Setup and the active ride offer
+  No ERG, ERG and Incline. The grade starts at 0% and steps by 0.5% from −5% to
+  20%. Checkpoints and browser preferences retain mode and grade. Historical
+  checkpoints upgrade from the ERG flag. Workout ERG overrides incline;
+  turning ERG off reapplies a remembered incline. FTMS simulations cover
+  signed grade encoding, deduplication and reconnect replay. Authenticated
+  Chromium checked setup and an active Free ride without devices at 390 and
+  1440 px. The Ride UI fixture also checked the unavailable trainer controls
+  and accepted a save whose returned session differed from the client target.
+  `pnpm test` passed 767 with 54 skipped. `pnpm test:ui`, lint, typecheck
+  and `pnpm exec next build` passed. The Next build ran directly to avoid
+  applying the pending activity migration. Physical incline testing remains open.
+- Multi-workout Ride credit and review (2026-12-11, local). Saving a ride
+  creates one Calendar and Activity entry. The workout ridden most among
+  those at least 50% complete supplies the primary when it can be claimed.
+  Linked workouts are completed and omitted from Calendar lists. Their URLs
+  open the shared recording with their spans highlighted, and deletion
+  restores their prior status and scheduling. Rides without a qualifying
+  workout are titled Free ride and use measured intensity. Activity search
+  matches every workout ridden. Preview and review show the whole
+  recording, its workout visits and completion, and free-ride spans. Strava
+  uses the saved title and uploads one TCX with timed laps.
+  Migration `20261211120000_activity_workout_links` applied on `tempo_main`.
+  The chart hatches missed blocks only when the rider stops inside their
+  workout. The review follows the recording in order, with clock ranges on
+  individual free spans. Calendar and Home show the same ride summary and
+  link to workouts that stay planned. Authenticated Chromium at 1440px and
+  390px verified the seeded reviews (162, 163, 164 and 166), Calendar
+  previews, Home week preview and Last activity.
+  `pnpm test` passed 863/863 using isolated schemas in `tempo_main` with a
+  process-local test target override. Lint, `tsc --noEmit`, `pnpm build`
+  against `tempo_main`, and `git diff --check` passed. Live Strava
+  acceptance remains open.
 - Bluetooth notice: the Start workout chooser, ride setup and Devices dialog explain
   why Bluetooth can't work per browser/OS. Electron 45 on Linux scanned nearby
   BLE devices; no trainer was in range. Chrome on Linux lists a Tacx Flux in

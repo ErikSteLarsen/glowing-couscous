@@ -89,7 +89,7 @@ export function createAthleteSessionStatusService({
 
     // Compare-and-set so a concurrent completion or status change cannot be overwritten.
     const result = await db.session.updateMany({
-      where: { id: sessionId, athleteId, status: from, activity: { is: null } },
+      where: { id: sessionId, athleteId, status: from, activity: { is: null }, rideWorkoutLink: { is: null } },
       data: { status: to },
     });
     if (result.count !== 1) {

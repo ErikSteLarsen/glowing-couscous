@@ -187,7 +187,7 @@ test('athlete planned edits claim the validated revision and refuse to overwrite
     athleteId: 7,
     status: 'planned',
     updatedAt: new Date('2026-08-20T10:00:00.000Z'),
-    activity: { is: null },
+    activity: { is: null }, rideWorkoutLink: { is: null },
   });
 
   const raced = createDb({ claimCount: 0 });

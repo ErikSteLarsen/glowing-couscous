@@ -49,10 +49,27 @@ export function rideLocksAvailable(): boolean {
   return typeof navigator !== 'undefined' && typeof navigator.locks?.request === 'function';
 }
 
-/** The browser releases the lock if its tab crashes. */
+/** This tab's latest request per lock name, settled once its work has returned and the lock is free again. */
+const tabRequests = new Map<string, Promise<unknown>>();
+
+/**
+ * Runs `work` while holding the ride's lock, or returns null when another tab holds it. The browser releases the
+ * lock if its tab crashes. A request waits for this tab's previous request on the same ride to finish first: a ride
+ * screen that remounts (React StrictMode, a back navigation, a retry) asks again before its earlier mount has let go,
+ * and `ifAvailable` would otherwise report its own lock as another tab's.
+ */
 export async function withRideLock<T>(userId: number, sessionId: number | null, work: () => Promise<T>): Promise<T | null> {
   if (!rideLocksAvailable()) throw new Error(RIDE_LOCK_UNAVAILABLE);
-  return navigator.locks.request(rideStorageKey(userId, sessionId), { ifAvailable: true }, (lock) => lock ? work() : null);
+  const name = rideStorageKey(userId, sessionId);
+  const previous = tabRequests.get(name);
+  const request = (previous ? previous.then(() => undefined, () => undefined) : Promise.resolve())
+    .then(() => navigator.locks.request(name, { ifAvailable: true }, (lock) => lock ? work() : null));
+  tabRequests.set(name, request);
+  const forget = () => {
+    if (tabRequests.get(name) === request) tabRequests.delete(name);
+  };
+  request.then(forget, forget);
+  return request;
 }
 
 function retireLegacy(remove: () => void | Promise<void>) {

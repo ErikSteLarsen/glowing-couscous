@@ -217,7 +217,7 @@ test('catalog starts and schedules persist workout lineage, and swims can only b
     const [plannedId] = planned.sessionIds;
     await db.session.update({ where: { id: plannedId }, data: { title: 'Renamed ride' } });
     assert.deepEqual(await starts.start(owner.id, { kind: 'catalog', slug: 'long-ride' }, { date: week[0] }), {
-      ok: true, sessionId: plannedId, planned: true,
+      ok: true, sessionId: plannedId, planned: true, plannedDay: week[0],
     });
 
     const bike = await starts.start(owner.id, { kind: 'catalog', slug: 'easy-ride' }, { date: week[0] });

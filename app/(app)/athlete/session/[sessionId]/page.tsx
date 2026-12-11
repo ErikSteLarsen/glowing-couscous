@@ -1,10 +1,12 @@
 import { cache } from 'react';
 import type { Metadata } from 'next';
+import Link from 'next/link';
 import { notFound, redirect } from 'next/navigation';
+import { after } from 'next/server';
 import { EmptyState, PageShell, Surface, TopBar, sectionHeadingClassName } from '@/components/ui';
+import { SessionBlockBar } from '@/components/tempobuilder/SessionBlockBar';
 import { MetricText } from '@/components/tempobuilder/MetricText';
 import { StatusBadge } from '@/components/tempobuilder/StatusBadge';
-import { RiddenBlocksSummary } from '@/components/ride/RiddenBlocksSummary';
 import { getCurrentUser } from '@/lib/auth-session';
 import { athleteService } from '@/lib/athlete-service';
 import { formatDuration, formatDurationExact } from '@/lib/format-duration';
@@ -22,7 +24,9 @@ import { formatSessionWhen } from '@/lib/session-display';
 import { getRequestTimeZone } from '@/lib/request-time-zone';
 import { toDayKey } from '@/lib/training-load';
 import { todayInZone } from '@/lib/user-time';
-import { ImportedActivityMeasurements } from '@/components/ImportedActivityMeasurements';
+import { RideParts, RideStillPlanned } from '@/components/RideParts';
+import { formatPlannedDay } from '@/lib/activity-review';
+import { RecordedActivityReview } from '@/components/RecordedActivityReview';
 import { buildWorkoutProfile } from '@/lib/workout-profile';
 import { SessionBlockDetails, SessionStructureProvider, SessionWorkoutProfileCard } from '@/components/SessionStructure';
 import { UnsavedRidesNotice } from '@/components/UnsavedRidesNotice';
@@ -41,7 +45,7 @@ const loadOwnSession = cache(async (userId: number, sessionId: string) => {
   const parsedSessionId = Number(sessionId);
   if (!Number.isInteger(parsedSessionId) || parsedSessionId <= 0) return null;
   const timeZone = await getRequestTimeZone();
-  const detail = await athleteService.loadSessionDetail(userId, parsedSessionId, { timeZone });
+  const detail = await athleteService.loadSessionDetail(userId, parsedSessionId, { timeZone, includeRideAttempt: true });
   if (detail) return { detail, started: null };
   const started = await athleteService.loadSessionDetail(userId, parsedSessionId, { timeZone, includeUnsaved: true });
   return started ? { detail: null, started } : null;
@@ -85,12 +89,14 @@ export default async function AthleteSessionPage({
     );
   }
   const { detail } = loaded;
+  const { missingTraceId } = detail.session;
+  if (missingTraceId !== null) after(() => athleteService.fillActivityTraces(user.id, [missingTraceId]));
 
   const stravaPost = detail.session.activityId === null ? null : await stravaPostService.loadForUser(user.id, detail.session.activityId);
   const sessionOrigin = parseBackOrigin('session', from);
   const returnTarget = backToLibrarySport(resolveBackTarget({ route: 'session', from, calendar }), detail.session.sport);
   const displayStatus = detail.session.isOverdue ? 'missed' : detail.session.status;
-  const { id, title, sport, status, durationSec, hasSteps } = detail.session;
+  const { id, workoutTitle: title, sport, status, durationSec, hasSteps } = detail.session;
   const isSkipped = status === 'skipped';
   // Imported activities with no matched workout show their recorded data instead of a plan.
   const importedWithoutWorkout = detail.session.importedActivityId !== null && detail.session.blocks.length === 0;
@@ -212,26 +218,23 @@ export default async function AthleteSessionPage({
     </Surface>
   ) : null;
 
-  const recordedActivity = detail.session.importedActivityId ? (
-    <Surface id="recorded-activity" className="space-y-4">
-      <div>
-        <h2 className={sectionHeadingClassName}>{importedWithoutWorkout ? 'Activity data' : 'Recorded data'}</h2>
-        <p className="mt-1 text-[13px] text-[var(--text-secondary)]">
-          {importedWithoutWorkout
-            ? 'Charts of the data recorded in this activity.'
-            : unplanned ? 'What you recorded.' : 'Compare what you recorded with the planned workout.'}
-        </p>
-      </div>
-      <ImportedActivityMeasurements
-        key={detail.session.importedActivityId}
-        activityId={detail.session.importedActivityId}
-        durationSec={detail.session.recordedDurationSec ?? detail.session.durationSec}
-        sport={detail.session.sport}
-      />
-    </Surface>
-  ) : null;
-
-  const completion = importedWithoutWorkout ? (
+  const completion = detail.session.isFreeRide ? (
+    // A Free ride keeps its note; nothing was planned, so there is nothing to compare.
+    <SessionDetailClient
+      id="session-outcome"
+      sessionId={detail.session.id}
+      initialDone
+      initialNotes={detail.session.notes}
+      initialDraft={detail.session.editor}
+      performanceProfile={account?.performanceProfile}
+      canCompare={false}
+      noCompareReason={detail.session.rideOverview?.workouts.length
+        ? 'No workout was counted in this ride, so there’s no plan to compare it with.'
+        : 'Nothing was planned for this ride, so there is no plan to compare.'}
+      canDeleteActivity={detail.session.deletableActivity !== null}
+      isRecorded
+    />
+  ) : importedWithoutWorkout ? (
     detail.session.notes.trim() ? (
       <Surface id="session-outcome" className="scroll-mt-20 space-y-3 md:scroll-mt-6">
         <h2 className={sectionHeadingClassName}>Activity notes</h2>
@@ -247,7 +250,7 @@ export default async function AthleteSessionPage({
     initialNotes={detail.session.notes}
     initialDraft={detail.session.editor}
     performanceProfile={account?.performanceProfile}
-    compliancePct={detail.session.compliancePct}
+    compliancePct={detail.session.importedActivityId === null ? detail.session.compliancePct : null}
     canCompare={detail.session.canCompare}
     canDeleteActivity={detail.session.deletableActivity !== null}
     isRecorded={detail.session.status === 'completed' && isRecordedOutcome(detail.session.metricsSource ? { metricsSource: detail.session.metricsSource } : null)}
@@ -269,28 +272,129 @@ export default async function AthleteSessionPage({
   // Recorded outcomes can hold a correction form; keep those in normal flow instead of pinning them.
   const pinSide = !isImportOrLogged && !importedWithoutWorkout;
 
+  const headerBar = (
+    <TopBar
+      back={returnTarget}
+      title={detail.session.title}
+      actions={
+        <SessionHeaderActions
+          sessionId={id}
+          title={title}
+          primary={primary}
+          shareable={!isImportOrLogged}
+          canAdjust={logCompletion}
+          move={detail.session.canReschedule ? { currentDay: toDayKey(detail.session.date), today: todayInZone(timeZone) } : null}
+          statusAction={detail.session.statusAction}
+          canDelete={detail.session.canDelete}
+          returnHref={returnTarget.href}
+          deleteActivity={detail.session.deletableActivity}
+          downloadTcxHref={stravaPost?.hasSamples ? `/api/athlete/activities/${stravaPost.activityId}/tcx` : null}
+        />
+      }
+    />
+  );
+  const description = detail.session.summary ? (
+    <section aria-labelledby="session-description" className="space-y-2">
+      <h2 id="session-description" className={sectionHeadingClassName}>Description</h2>
+      <p className="max-w-[68ch] whitespace-pre-wrap break-words text-sm leading-relaxed text-[var(--text-secondary)]">{detail.session.summary}</p>
+    </section>
+  ) : null;
+
+  if (detail.session.importedActivityId !== null && isCompleted) {
+    const recordedSec = detail.session.wholeRideDurationSec ?? detail.session.recordedDurationSec ?? durationSec;
+    const primaryId = detail.session.activitySessionId;
+    const focusId = primaryId !== null && primaryId !== id ? id : null;
+    const legacyPlan = detail.session.legacyRidePlan;
+    const hasPlan = hasProfile && profile.steps.length > 0;
+    const ride = detail.session.rideOverview;
+    const hasRideParts = ride && (ride.workouts.length > 1 || ride.freeRideSec > 0);
+    const plannedCard = hasRideParts ? (
+      <Surface aria-labelledby="recorded-ride-heading" className="space-y-1">
+        <h2 id="recorded-ride-heading" className={sectionHeadingClassName}>In this ride</h2>
+        <RideParts ride={ride} />
+      </Surface>
+    ) : hasPlan ? (
+      <Surface aria-labelledby="recorded-plan-heading" className="space-y-3">
+        <div className="flex items-baseline justify-between gap-3">
+          <h2 id="recorded-plan-heading" className={sectionHeadingClassName}>{unplanned ? 'The workout' : 'The plan'}</h2>
+          <a href="#planned-workout" className="text-[13px] font-medium text-[var(--brand)] underline-offset-4 hover:underline">See every block</a>
+        </div>
+        <SessionBlockBar
+          size="card"
+          segments={profile.steps.map((step) => ({
+            key: step.key, zone: step.kind === 'pause' ? null : step.zone, durationSec: step.durationSec,
+            label: step.label, color: `var(--color-zone-${step.zone})`, kind: step.kind,
+          }))}
+        />
+        <dl className="text-[13px]">
+          <div className="flex justify-between gap-3 border-b border-[var(--border)] py-1.5">
+            <dt className="text-[var(--text-secondary)]">{unplanned ? 'Workout length' : 'Planned time'}</dt>
+            <dd className="metric-text text-[var(--text)]">{formatDuration(profile.totalSec)}</dd>
+          </div>
+          <div className="flex justify-between gap-3 border-b border-[var(--border)] py-1.5">
+            <dt className="text-[var(--text-secondary)]">Ridden</dt>
+            <dd className="metric-text text-[var(--text)]">{formatDuration(detail.session.activityDurationSec ?? recordedSec)}</dd>
+          </div>
+          {!unplanned ? (
+            <div className="flex justify-between gap-3 py-1.5">
+              <dt className="text-[var(--text-secondary)]">Planned load</dt>
+              <dd className="metric-text text-[var(--text)]">{formatTss(detail.session.plannedTss)}</dd>
+            </div>
+          ) : null}
+        </dl>
+      </Surface>
+    ) : null;
+    return (
+      <PageShell size="wide" className="[overflow-wrap:anywhere]">
+        <SessionAdjustProvider>
+          {headerBar}
+          <div className="-mt-2 flex flex-wrap items-center gap-x-3 gap-y-2 text-[13px] text-[var(--text-secondary)]">
+            <span>{formatSessionWhen(detail.session.date, detail.session.timeLabel)}</span>
+            <StatusBadge status={displayStatus} />
+            {focusId !== null && primaryId !== null ? (
+              <p>
+                Part of the ride <Link prefetch={false} href={`/athlete/session/${primaryId}?from=activity`} className="font-medium text-[var(--brand)] underline-offset-4 hover:underline">“{detail.session.activityTitle}”</Link>
+                {detail.session.plannedOn ? <> · planned {formatPlannedDay(detail.session.plannedOn)}, moved to the ride day when it counted</> : null}
+              </p>
+            ) : null}
+          </div>
+
+          {detail.session.isFreeRide && ride ? <RideStillPlanned ride={ride} /> : null}
+
+          <RecordedActivityReview
+            key={detail.session.importedActivityId}
+            activityId={detail.session.importedActivityId}
+            sport={sport}
+            durationSec={recordedSec}
+            ftpWatts={ftpWatts}
+            execution={detail.session.rideExecution}
+            overview={ride}
+            focusId={focusId}
+            legacyPlan={legacyPlan ? { sessionId: id, plan: legacyPlan } : undefined}
+            tss={formatTss(detail.session.wholeRideTss)}
+            plannedSec={hasPlan && detail.session.rideExecution?.segments.every((segment) => segment.kind === 'workout' && segment.sessionId === id) ? profile.totalSec : null}
+            side={completion || plannedCard ? <>{completion}{plannedCard}</> : null}
+          />
+
+          {hasPlan ? (
+            <SessionStructureProvider>
+              <section id="planned-workout" aria-labelledby="planned-workout-heading" className="scroll-mt-20 space-y-4 md:scroll-mt-6">
+                <h2 id="planned-workout-heading" className={sectionHeadingClassName}>{unplanned ? 'The workout you chose' : 'The planned workout'}</h2>
+                <SessionWorkoutProfileCard model={profile} header={null} ftpWatts={ftpWatts} title={title} />
+                <SessionBlockDetails model={profile} />
+              </section>
+            </SessionStructureProvider>
+          ) : null}
+          {description}
+        </SessionAdjustProvider>
+      </PageShell>
+    );
+  }
+
   return (
     <PageShell size="wide" className="[overflow-wrap:anywhere]">
       <SessionAdjustProvider>
-        <TopBar
-          back={returnTarget}
-          title={detail.session.title}
-          actions={
-            <SessionHeaderActions
-              sessionId={id}
-              title={title}
-              primary={primary}
-              shareable={!isImportOrLogged}
-              canAdjust={logCompletion}
-              move={detail.session.canReschedule ? { currentDay: toDayKey(detail.session.date), today: todayInZone(timeZone) } : null}
-              statusAction={detail.session.statusAction}
-              canDelete={detail.session.canDelete}
-              returnHref={returnTarget.href}
-              deleteActivity={detail.session.deletableActivity}
-              downloadTcxHref={stravaPost?.hasSamples ? `/api/athlete/activities/${stravaPost.activityId}/tcx` : null}
-            />
-          }
-        />
+        {headerBar}
 
         <div className="-mt-2 flex flex-wrap items-center gap-x-3 gap-y-2 border-y border-[var(--border)] py-3 text-[13px] text-[var(--text-secondary)]">
           <span>{formatSessionWhen(detail.session.date, detail.session.timeLabel)}</span>
@@ -301,6 +405,16 @@ export default async function AthleteSessionPage({
           {detail.session.metricsSource === 'manual-planned' ? <span className="text-[12px]">Estimated</span> : null}
           {detail.session.targetLabel ? <span>{detail.session.targetLabel}</span> : null}
         </div>
+
+        {detail.session.rideAttempt ? (
+          <p className="-mt-2 text-[13px] text-[var(--text-secondary)]">
+            Started on {formatPlannedDay(detail.session.rideAttempt.day)} during {detail.session.rideAttempt.freeRide ? 'a ' : ''}
+            <Link prefetch={false} href={`/athlete/session/${detail.session.rideAttempt.rideSessionId}`} className="font-medium text-[var(--brand)] underline underline-offset-2">
+              {detail.session.rideAttempt.freeRide ? 'Free ride' : `“${detail.session.rideAttempt.rideTitle ?? 'a ride'}”`}
+            </Link>
+            {detail.session.rideAttempt.completionPct === null ? '' : `: ${detail.session.rideAttempt.completionPct}% done`}. It still counts as planned.
+          </p>
+        ) : null}
 
         {/*
           DOM order is the narrow-screen order: overview, logging or outcome, details,
@@ -320,15 +434,8 @@ export default async function AthleteSessionPage({
               </div>
 
               <div className="min-w-0 space-y-6 @4xl:[grid-area:rest]">
-                {detail.session.rideStructure ? <RiddenBlocksSummary structure={detail.session.rideStructure} compliancePct={detail.session.compliancePct} /> : null}
                 {hasProfile ? <SessionBlockDetails model={profile} /> : null}
-                {recordedActivity}
-                {detail.session.summary ? (
-                  <section aria-labelledby="session-description" className="space-y-2">
-                    <h2 id="session-description" className={sectionHeadingClassName}>Description</h2>
-                    <p className="max-w-[68ch] whitespace-pre-wrap break-words text-sm leading-relaxed text-[var(--text-secondary)]">{detail.session.summary}</p>
-                  </section>
-                ) : null}
+                {description}
               </div>
             </div>
           </div>

@@ -90,7 +90,7 @@ test('session detail is the same as with the whole activity row, only for its ow
         restoresPlan: session.deletableActivity?.restoresPlan ?? null,
         imported: session.importedActivityId !== null,
         segment: session.segments[0]?.key ?? null,
-        work: session.rideStructure?.work ?? null,
+        work: session.rideWork,
       };
     }
     assert.equal(await service.loadSessionDetail(athlete.id, ids['unsaved-started'], { timeZone: 'UTC' }), null);

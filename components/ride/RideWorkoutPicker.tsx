@@ -5,6 +5,7 @@ import { primaryButtonClassName, secondaryButtonClassName } from '@/components/u
 import { formatDuration } from '@/lib/format-duration';
 import { fetchRideWorkoutChoices, openRideWorkoutChoice } from '@/lib/ride/ride-workout-client';
 import type { RideWorkout, RideWorkoutChoice } from '@/lib/ride/ride-workout-service';
+import { plannedDayLabel, plannedDayPhrase } from '@/lib/planned-copy';
 import { toDayKey } from '@/lib/training-load';
 
 export type PickedWorkout = RideWorkout;
@@ -12,8 +13,9 @@ export type PickedWorkout = RideWorkout;
 type Choices = { ok: true; choices: RideWorkoutChoice[] } | { ok: false; error: string };
 
 /**
- * Picks a bike workout to start in the middle of a ride: today's planned ones first, then saved workouts. The ride
- * keeps recording while it is open.
+ * Picks a bike workout to start in the middle of a ride: planned ones first (today, the coming week, then missed
+ * ones), then saved workouts. A saved workout that is also planned that week starts its planned session, and says so.
+ * The ride keeps recording while it is open.
  */
 export function RideWorkoutPicker({ ref, open, switching, onClose, onPick }: {
   ref: (node: HTMLDialogElement | null) => void;
@@ -23,7 +25,7 @@ export function RideWorkoutPicker({ ref, open, switching, onClose, onPick }: {
   onClose: () => void;
   onPick: (workout: PickedWorkout) => void;
 }) {
-  const [loaded, setLoaded] = useState<Choices | null>(null);
+  const [loaded, setLoaded] = useState<(Choices & { day: string }) | null>(null);
   const [opening, setOpening] = useState<{ key: string; error: string | null } | null>(null);
   // Bumped on close and unmount, so a workout that loads after the dialog was dismissed never starts.
   const generation = useRef(0);
@@ -32,7 +34,8 @@ export function RideWorkoutPicker({ ref, open, switching, onClose, onPick }: {
   useEffect(() => {
     if (!open) return;
     let active = true;
-    void fetchRideWorkoutChoices(toDayKey(new Date())).then((result) => { if (active) setLoaded(result); });
+    const day = toDayKey(new Date());
+    void fetchRideWorkoutChoices(day).then((result) => { if (active) setLoaded({ ...result, day }); });
     return () => { active = false; };
   }, [open]);
 
@@ -70,7 +73,13 @@ export function RideWorkoutPicker({ ref, open, switching, onClose, onPick }: {
             <li key={key} className="flex items-center gap-3 py-2.5">
               <div className="min-w-0 flex-1">
                 <p className="truncate text-[14px] font-medium text-[var(--text)]">{choice.title}</p>
-                <p className="data text-[12px] text-[var(--text-secondary)]">{formatDuration(choice.durationSec)}</p>
+                <p className="text-[12px] text-[var(--text-secondary)]">
+                  {choice.source === 'planned' && choice.plannedDay && loaded ? <>{plannedDayLabel(loaded.day, choice.plannedDay)} · </> : null}
+                  <span className="data">{formatDuration(choice.durationSec)}</span>
+                </p>
+                {choice.source === 'saved' && choice.plannedDay && loaded ? (
+                  <p className="text-[12px] text-[var(--text-secondary)]">Starts the one {plannedDayPhrase(loaded.day, choice.plannedDay)}, so it counts there.</p>
+                ) : null}
                 {opening?.key === key && opening.error ? <p role="alert" className="mt-1 text-[12px] text-[var(--status-danger)]">{opening.error}</p> : null}
               </div>
               <button type="button" className={`${choice.source === 'planned' ? primaryButtonClassName : secondaryButtonClassName} shrink-0`} disabled={opening !== null && opening.error === null} onClick={() => void pick(choice)}>
@@ -99,9 +108,9 @@ export function RideWorkoutPicker({ ref, open, switching, onClose, onPick }: {
       <div role="status">
         {open && loaded === null ? <p className="mt-4 text-sm text-[var(--text-secondary)]">Loading your workouts…</p> : null}
         {loaded && !loaded.ok ? <p className="mt-4 text-sm text-[var(--status-danger)]">{loaded.error}</p> : null}
-        {loaded?.ok && loaded.choices.length === 0 ? <p className="mt-4 text-sm text-[var(--text-secondary)]">No bike workouts planned today or saved in My workouts.</p> : null}
+        {loaded?.ok && loaded.choices.length === 0 ? <p className="mt-4 text-sm text-[var(--text-secondary)]">No bike workouts planned this week or saved in My workouts.</p> : null}
       </div>
-      {group('Planned today', planned)}
+      {group('Planned', planned)}
       {group('My workouts', saved)}
     </dialog>
   );

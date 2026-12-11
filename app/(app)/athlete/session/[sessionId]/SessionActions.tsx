@@ -85,7 +85,7 @@ export function SessionHeaderActions({
   /** The recorded data as a .tcx file, for uploading to Strava or another app by hand. */
   downloadTcxHref?: string | null;
   /** A recorded, imported or hand-logged activity the athlete can delete. */
-  deleteActivity?: { id: number; restoresPlan: boolean } | null;
+  deleteActivity?: { id: number; restoresPlan: boolean; rideTitle?: string; leavesCalendar?: boolean } | null;
 }) {
   const { requestAdjust } = useContext(AdjustRequestContext);
   const share = useShareLink('session', sessionId);
@@ -169,7 +169,7 @@ export function SessionHeaderActions({
         ) : null}
       </div>
       {deleteActivity ? (
-        <ActivityDeleteAction activityId={deleteActivity.id} title={title} restoresPlan={deleteActivity.restoresPlan} returnHref={returnHref} open={deleteActivityOpen} onOpenChange={setDeleteActivityOpen} />
+        <ActivityDeleteAction activityId={deleteActivity.id} title={title} restoresPlan={deleteActivity.restoresPlan} rideTitle={deleteActivity.rideTitle} leavesCalendar={deleteActivity.leavesCalendar} returnHref={returnHref} open={deleteActivityOpen} onOpenChange={setDeleteActivityOpen} />
       ) : null}
       {canDelete ? <SessionDeleteAction sessionId={sessionId} title={title} returnHref={returnHref} open={deleteOpen} onOpenChange={setDeleteOpen} /> : null}
     </div>

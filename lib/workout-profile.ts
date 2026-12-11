@@ -3,7 +3,7 @@ import { intensityColor } from './intensity-color.ts';
 import { powerTargetEndpoints } from './planned-power-load.ts';
 import type { PerformanceProfile } from './performance-profile.ts';
 import { describeStructureSets, effortSetLabel, groupSessionStructure, nestSessionStructure, singleBlockGroup, structureBlockLabel, type SessionStructureGroup, type StructureBlock } from './session-structure.ts';
-import type { TempoBlockKind, TempoZone } from './tempo-blocks.ts';
+import { getTempoZoneMeta, type TempoBlockKind, type TempoZone } from './tempo-blocks.ts';
 import { zoneForPct } from './workout-catalog/metrics.ts';
 import { chartIntensityFraction, ZONE_BANDS } from './workout-zone-intensity.ts';
 import type { WorkoutTarget } from './workout-targets.ts';
@@ -79,7 +79,6 @@ export type WorkoutProfileModel<B extends WorkoutProfileBlock = WorkoutProfileBl
   skippedCount: number;
 };
 
-const ZONE_NAMES: Record<TempoZone, string> = { 1: 'Easy', 2: 'Endurance', 3: 'Tempo', 4: 'Threshold', 5: 'VO2 max' };
 const PAUSE_PCT = 22;
 /** Pauses sit below Z1 on the zone scale. */
 const PAUSE_LEVEL = -0.4;
@@ -182,8 +181,8 @@ function setLabels(pattern: StructureBlock[], repeats: number, recoveryBetweenOn
 }
 
 /** "Warm-up", "Recovery", "Cool-down" or "Pause", and the zone's name for an effort ("Threshold"). */
-export function stepTitle(step: { kind: TempoBlockKind; zone: TempoZone }): string {
-  return step.kind === 'warmup' ? 'Warm-up' : step.kind === 'cooldown' ? 'Cool-down' : step.kind === 'pause' ? 'Pause' : step.kind === 'recovery' ? 'Recovery' : ZONE_NAMES[step.zone];
+export function stepTitle(step: { kind: TempoBlockKind; zone: number }): string {
+  return step.kind === 'warmup' ? 'Warm-up' : step.kind === 'cooldown' ? 'Cool-down' : step.kind === 'pause' ? 'Pause' : step.kind === 'recovery' ? 'Recovery' : getTempoZoneMeta(step.zone).name;
 }
 
 /** The efforts a detail page puts forward: work in zone 3 or harder that lasts at least a minute. */
