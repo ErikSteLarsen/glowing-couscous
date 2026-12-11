@@ -13,6 +13,8 @@ export function ActivityDeleteAction({
   activityId,
   title,
   restoresPlan,
+  rideTitle,
+  leavesCalendar,
   returnHref,
   open,
   onOpenChange,
@@ -20,6 +22,8 @@ export function ActivityDeleteAction({
   activityId: number;
   title: string;
   restoresPlan: boolean;
+  rideTitle?: string;
+  leavesCalendar?: boolean;
   /** Where to go once an activity-only entry is gone. A restored plan stays on this page. */
   returnHref: string;
   open: boolean;
@@ -40,7 +44,7 @@ export function ActivityDeleteAction({
         return;
       }
       onOpenChange(false);
-      if (payload?.deletedSession) router.replace(returnHref);
+      if (payload?.deletedSession || leavesCalendar) router.replace(returnHref);
       router.refresh();
     } catch {
       setError('Could not reach TempoBuilder. Check your connection and try again.');
@@ -57,7 +61,9 @@ export function ActivityDeleteAction({
     }}>
       <ConfirmationDialogContent
         title="Delete this activity?"
-        description={restoresPlan
+        description={rideTitle
+          ? `The entire ride “${rideTitle}” and its workout results are deleted. Scheduled workouts return to their previous dates and statuses. This can’t be undone.`
+          : restoresPlan
           ? `What you recorded for “${title}” is deleted, and the planned workout goes back to not done. This can’t be undone.`
           : `“${title}” is removed from your activities and Calendar. This can’t be undone.`}
         cancelLabel="Keep activity"

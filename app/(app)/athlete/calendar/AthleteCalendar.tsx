@@ -87,6 +87,9 @@ export type CalendarSession = {
   canDelete: boolean;
   segments: Array<{ key: string; zone: number | null; durationSec: number; label: string; color: string }>;
   rideWork: string | null;
+  /** Workouts moved in from another day and free riding around them: "+ VO2 4×4 from Sat". */
+  rideCardDetail?: string | null;
+  recordedZone?: number | null;
 };
 
 export type CalendarDay = {
@@ -111,11 +114,11 @@ const dayDropId = (day: string) => `day:${day}`;
 const sessionDragId = (sessionId: number) => `session:${sessionId}`;
 
 /** The accent edge and, for finished work, a faint wash in the compliance color. */
-function complianceStyle(state: ComplianceState): CSSProperties {
-  const color = complianceColors[state];
+function complianceStyle(state: ComplianceState, recordedZone?: number | null): CSSProperties {
+  const color = recordedZone == null ? complianceColors[state] : `var(--color-zone-${recordedZone})`;
   return {
     boxShadow: `inset 3px 0 0 ${color}`,
-    background: DONE_STATES.has(state) ? `color-mix(in srgb, ${color} 9%, var(--surface))` : undefined,
+    background: recordedZone != null || DONE_STATES.has(state) ? `color-mix(in srgb, ${color} 9%, var(--surface))` : undefined,
   };
 }
 
@@ -625,7 +628,7 @@ function useSessionDrag(session: CalendarSession, pending: boolean, draggable = 
 }
 
 function sessionLabel(session: CalendarSession, day: string) {
-  return [session.title, formatDay(day), session.timeLabel, getSportLabel(session.sport), formatDuration(session.durationSec), session.rideWork, session.distanceMeters === null ? null : formatDistance(session.distanceMeters), formatTss(session.tss), complianceLabels[session.compliance]].filter(Boolean).join(', ');
+  return [session.title, formatDay(day), session.timeLabel, getSportLabel(session.sport), formatDuration(session.durationSec), session.rideWork, session.rideCardDetail, session.distanceMeters === null ? null : formatDistance(session.distanceMeters), formatTss(session.tss), session.recordedZone == null ? complianceLabels[session.compliance] : 'Recorded'].filter(Boolean).join(', ');
 }
 
 function SessionCard({
@@ -659,7 +662,7 @@ function SessionCard({
         className={`block w-full space-y-2 text-left rounded-lg border border-[var(--border)] bg-[var(--surface)] py-2.5 pl-3.5 pr-3 transition-colors hover:border-[var(--border-strong)] ${
           draggable && session.canReschedule ? 'active:cursor-grabbing' : ''
         } ${pending ? 'opacity-70' : ''} ${buttonFocusClassName}`}
-        style={complianceStyle(session.compliance)}
+        style={complianceStyle(session.compliance, session.recordedZone)}
         {...dragProps}
       >
         <SessionRowText
@@ -669,9 +672,10 @@ function SessionCard({
             <span className="block">{[session.timeLabel, getSportLabel(session.sport)].filter(Boolean).join('\u00A0– ')}</span>
             <span className="block">{[formatDuration(session.durationSec), session.distanceMeters === null ? null : formatDistance(session.distanceMeters), formatTss(session.tss)].filter(Boolean).join('\u00A0– ')}</span>
             {session.rideWork ? <span className="block">{session.rideWork}</span> : null}
+            {session.rideCardDetail?.split(' · ').map((part) => <span key={part} className="block">{part}</span>)}
           </>}
         />
-        <ComplianceMark state={session.compliance} showLabel />
+        <ComplianceMark state={session.compliance} recordedZone={session.recordedZone} showLabel />
         <SessionBlockBar segments={session.segments} size="compact" />
       </button>
       {hasActions ? (
@@ -862,12 +866,12 @@ function MonthChip({ session, day, pending, onPreview }: { session: CalendarSess
         className={`flex min-h-8 w-full min-w-0 items-center gap-1.5 text-left rounded-md border border-[var(--border)] bg-[var(--surface)] py-1 pl-2 pr-1.5 text-xs transition-colors hover:border-[var(--border-strong)] ${
           session.canReschedule ? 'active:cursor-grabbing' : ''
         } ${buttonFocusClassName}`}
-        style={complianceStyle(session.compliance)}
+        style={complianceStyle(session.compliance, session.recordedZone)}
         {...dragProps}
       >
         <span className="min-w-0 flex-1 truncate text-[var(--text)]">{session.title}</span>
         <span className="data hidden max-w-[45%] shrink-0 truncate text-[var(--text-muted)] lg:inline">{session.rideWork ?? [formatDuration(session.durationSec), session.distanceMeters === null ? null : formatDistance(session.distanceMeters)].filter(Boolean).join('\u00A0– ')}</span>
-        <ComplianceMark state={session.compliance} />
+        <ComplianceMark state={session.compliance} recordedZone={session.recordedZone} />
       </button>
     </div>
   );

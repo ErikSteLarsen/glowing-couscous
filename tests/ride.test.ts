@@ -94,6 +94,7 @@ test('FTMS control point encoders and responses', () => {
   assert.deepEqual([...encodeSetTargetPower(300)], [0x05, 0x2c, 0x01]);
   assert.deepEqual([...encodeSetTargetPower(-5)], [0x05, 0xfb, 0xff]);
   assert.deepEqual([...encodeSetTargetPower(40000)], [0x05, 0xff, 0x7f]);
+  assert.deepEqual([...encodeSetIndoorBikeSimulation({ gradePercent: 20 })], [0x11, 0x00, 0x00, 0xd0, 0x07, 40, 51]);
   assert.deepEqual([...encodeSetIndoorBikeSimulation({ gradePercent: -1.5 })], [0x11, 0x00, 0x00, 0x6a, 0xff, 40, 51]);
   assert.deepEqual(parseControlPointResponse(bytes(0x80, 0x05, 0x01)), { requestOpcode: 0x05, result: 'success' });
   assert.deepEqual(parseControlPointResponse(bytes(0x80, 0x00, 0x05)), { requestOpcode: 0x00, result: 'control-not-permitted' });
@@ -637,7 +638,7 @@ test('FTMS abandons a pending response on disconnect and replays the latest comm
   device.gatt.disconnect();
   assert.equal(manager.getSnapshot().trainer.status, 'reconnecting');
   assert.equal(manager.getSnapshot().ergAvailable, false);
-  manager.setCommand({ mode: 'erg', watts: 180 });
+  manager.setCommand({ mode: 'slope', gradePercent: -5 });
   control.notify(0x80, 0x07, 0x01);
   await advance(t, 999);
   assert.deepEqual(control.writes, [[0x00], [0x07]]);
@@ -652,8 +653,8 @@ test('FTMS abandons a pending response on disconnect and replays the latest comm
   await flushBluetooth();
   control.notify(0x80, 0x07, 0x01);
   await flushBluetooth();
-  assert.deepEqual(control.writes, [[0x00], [0x07], [0x00], [0x07], [0x05, 180, 0]]);
-  control.notify(0x80, 0x05, 0x01);
+  assert.deepEqual(control.writes, [[0x00], [0x07], [0x00], [0x07], [0x11, 0, 0, 0x0c, 0xfe, 40, 51]]);
+  control.notify(0x80, 0x11, 0x01);
   await advance(t, 60_000);
   assert.equal(control.writes.length, 5);
 });
@@ -987,11 +988,18 @@ test('the finish screen and the saved ride agree on power load: 250 W for an hou
   const payload = toImportPayload(recording);
   assert.equal(summarizeRecording(recording, 250).tss, 100);
   let saved: Record<string, unknown> | null = null;
+  // No lap has a block step, so there is no ridden timeline: the ride claims the workout it names.
   const session = {
-    findFirst: async () => ({ id: 7, status: 'planned', sport: 'BIKING', source: 'athlete', date: new Date(`${payload.localDay}T00:00:00.000Z`), planId: 4 }),
+    findFirst: async () => ({ id: 7, title: 'Threshold', status: 'planned', sport: 'BIKING', source: 'athlete', date: new Date(`${payload.localDay}T00:00:00.000Z`), planId: 3 }),
     updateMany: async () => ({ count: 1 }),
   };
-  const activity = { findFirst: async () => null, create: async (args: { data: Record<string, unknown> }) => { saved = args.data; return { id: 1 }; } };
+  const activity = {
+    findFirst: async () => null,
+    create: async ({ data }: { data: Record<string, unknown> }) => {
+      saved = data;
+      return { id: 1 };
+    },
+  };
   const db = {
     user: { findUnique: async () => ({ performanceProfileJson: JSON.stringify({ cycling: { ftpWatts: 250 } }) }) },
     session, activity,
@@ -999,6 +1007,7 @@ test('the finish screen and the saved ride agree on power load: 250 W for an hou
   };
   const result = await createActivityImportService({ db: db as never }).importForUser(1, payload);
   assert.equal(result.ok, true, result.ok ? '' : result.error);
+  assert.equal(result.ok && result.sessionId, 7);
   assert.equal((saved as unknown as Record<string, unknown>).tss, 100);
 });
 
@@ -1024,7 +1033,7 @@ test('a standalone payload is the same upload without a planned session, so it k
   assert.equal(plannedSessionId, 7);
   const standalone = toImportPayload(rec, { standalone: true });
   assert.equal('plannedSessionId' in standalone, false);
-  assert.deepEqual(standalone, planned);
+  assert.deepEqual(standalone, { ...planned, standalone: true });
   const validated = validateActivityImport(standalone);
   assert.equal(validated.ok && validated.value.plannedSessionId, null);
 });

@@ -1,12 +1,14 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
+import { after } from 'next/server';
 import { format } from 'date-fns';
 import { Bike, CircleCheck, Cloud, FileUp, PencilLine, PlayCircle, Radio, type LucideIcon } from 'lucide-react';
 
 import { UnsavedRidesNotice } from '@/components/UnsavedRidesNotice';
 import { ActionLink, EmptyState, getSwitchOptionClassName, PageShell, secondaryButtonClassName, switchTrackClassName, TopBar } from '@/components/ui';
 import { WorkoutCard, WorkoutCardFooter, WorkoutCardGrid, WorkoutCardHeader, WorkoutCardMeta, WorkoutCardProfile, WorkoutCardSummary } from '@/components/library/WorkoutCard';
+import { ActivityCardTrace } from '@/components/ActivityCardTrace';
 import { MetricPair } from '@/components/tempobuilder/MetricPair';
 import { SessionBlockBar } from '@/components/tempobuilder/SessionBlockBar';
 import { SessionComparisonDialog } from '@/components/SessionComparisonDialog';
@@ -20,7 +22,7 @@ import { formatDistance } from '@/lib/format-distance';
 import { formatActivityDateTime } from '@/lib/tcx-time';
 import { getSportLabel } from '@/lib/sport';
 import { ACTIVITY_PAGE_SIZE, getActivityHref, parseActivityFilters } from '@/lib/activity-navigation';
-import { ACTIVITY_SOURCE_GROUPS, hasOnlyActivityTotals, isLegacyImportSource, type ActivitySource, type ActivitySourceGroup } from '@/lib/activity-source';
+import { ACTIVITY_SOURCE_GROUPS, isLegacyImportSource, type ActivitySource, type ActivitySourceGroup } from '@/lib/activity-source';
 import { ActivityFilterBar } from './ActivityFilterBar';
 import { AddActivity } from './AddActivity';
 
@@ -46,6 +48,8 @@ export default async function AthleteActivityPage({ searchParams }: {
   const filters = parseActivityFilters(await searchParams);
   const activityFeed = await athleteService.loadActivityFeed(user.id, filters);
   if (!activityFeed) redirect('/login');
+  const { missingTraceIds } = activityFeed;
+  if (missingTraceIds.length) after(() => athleteService.fillActivityTraces(user.id, missingTraceIds));
   const isFiltered = Boolean(filters.query || filters.sport);
   const allCount = Object.values(activityFeed.sourceCounts).reduce((sum, count) => sum + count, 0);
   const firstResult = (activityFeed.page - 1) * ACTIVITY_PAGE_SIZE + 1;
@@ -119,11 +123,11 @@ export default async function AthleteActivityPage({ searchParams }: {
               <WorkoutCardGrid label={`Activities in ${month.label}`}>
                 {month.activities.map((activity) => {
                   const imported = isLegacyImportSource(activity.metricsSource);
-                  const comparable = !hasOnlyActivityTotals(activity.metricsSource);
-                  const outcome = imported || activity.metricsSource === 'manual-paired'
-                    ? activity.plannedDurationSec > 0 ? `${formatDuration(activity.plannedDurationSec)} planned` : 'No plan'
-                    : activity.metricsSource === 'manual-unplanned' ? 'No plan'
-                      : activity.compliancePct === null ? 'No data' : `${activity.compliancePct}%`;
+                  const planLine = activity.ridePlanLine ?? (activity.plannedDurationSec > 0
+                    ? `Done ${formatDuration(activity.durationSec)} of ${formatDuration(activity.plannedDurationSec)} planned`
+                    : null);
+                  const power = activity.trace?.averagePowerWatts;
+                  const heartRate = activity.trace?.averageHeartRateBpm;
                   const when = imported && activity.sourceTimezoneOffsetMinutes !== null
                     ? formatActivityDateTime(activity.completedAt, activity.sourceTimezoneOffsetMinutes)
                     : format(activity.completedAt, 'EEE d MMM');
@@ -135,20 +139,24 @@ export default async function AthleteActivityPage({ searchParams }: {
                         </WorkoutCardHeader>
                         <WorkoutCardMeta>
                           <span>{when}&nbsp;– {getSportLabel(activity.sport)}</span>
-                          {activity.rideWork ? <span>{activity.rideWork}</span> : null}
                         </WorkoutCardMeta>
                         <p className="mt-2"><SourceBadge source={activity.source} /></p>
                         <WorkoutCardProfile position="inline">
-                          {activity.segments.length
-                            ? <SessionBlockBar segments={activity.segments} size="card" />
-                            : <div aria-hidden="true" className="h-[32px] border-b border-dashed border-[var(--border)]" />}
+                          {activity.trace
+                            ? <ActivityCardTrace trace={activity.trace} bands={activity.rideBands} ftpWatts={activityFeed.ftpWatts} label={activity.title} recordedZone={activity.recordedZone} />
+                            : activity.segments.length
+                              ? <SessionBlockBar segments={activity.segments} size="card" />
+                              : <div aria-hidden="true" className="h-[32px] border-b border-dashed border-[var(--border)]" />}
                         </WorkoutCardProfile>
+                        {planLine ? <p className="data mt-2 text-[12px] text-[var(--text-secondary)]">{planLine}</p> : null}
                         {activity.notes ? <WorkoutCardSummary lines={1}>{activity.notes}</WorkoutCardSummary> : null}
                         <WorkoutCardFooter
                           metrics={[
                             { label: 'Training load', value: formatTss(activity.tss), hideLabel: true },
                             ...(activity.distanceMeters === null ? [] : [{ label: 'Distance', value: formatDistance(activity.distanceMeters), hideLabel: true }]),
-                            { label: comparable ? 'Compliance' : 'Plan', value: outcome },
+                            ...(power == null
+                              ? heartRate == null ? [] : [{ label: 'Average heart rate', value: `${heartRate}\u00A0bpm`, hideLabel: true }]
+                              : [{ label: 'Average power', value: `${power}\u00A0W`, hideLabel: true }]),
                           ]}
                           actions={activity.canCompare ? <SessionComparisonDialog sessionId={activity.sessionId} label="Compare" /> : null}
                         />

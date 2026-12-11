@@ -32,6 +32,7 @@ export function SessionDetailClient({
   compliancePct = null,
   isRecorded = false,
   canCompare = true,
+  noCompareReason = null,
   canDeleteActivity = false,
 }: {
   sessionId: number;
@@ -48,6 +49,8 @@ export function SessionDetailClient({
   isRecorded?: boolean;
   /** There is a plan to hold the result against. */
   canCompare?: boolean;
+  /** Said in place of Compare when a done result has no plan to compare with. */
+  noCompareReason?: string | null;
   /** The ⋯ menu offers Delete activity. */
   canDeleteActivity?: boolean;
 }) {
@@ -170,6 +173,7 @@ export function SessionDetailClient({
           ) : isDone ? 'Check your result, or fix what was logged.' : 'Add a note if you like, then mark the workout as done.'}
           {isDone && compliancePct !== null ? ` Plan compliance: ${Math.round(compliancePct)}%.` : ''}
         </p>
+        {isDone && !canCompare && noCompareReason ? <p className="mt-2 text-[13px] text-[var(--text-muted)]">{noCompareReason}</p> : null}
       </div>}
 
       {!isEditing && isDone ? (

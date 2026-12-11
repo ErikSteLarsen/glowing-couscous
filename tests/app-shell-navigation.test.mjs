@@ -253,7 +253,7 @@ test('summary-only activity outcomes do not offer structured comparison or editi
   const athleteSession = await read('app/(app)/athlete/session/[sessionId]/page.tsx');
 
   // Which sources are summary-only is pinned in tests/activity-source-rules.test.ts.
-  assert.match(activityPage, /const comparable = !hasOnlyActivityTotals\(activity\.metricsSource\);/);
+  assert.doesNotMatch(activityPage, /label: .Compliance./);
   // Summary-only sources never compare: canCompareActivity (tests/session-comparison.test.ts) decides per activity.
   assert.match(activityPage, /actions=\{activity\.canCompare \? <SessionComparisonDialog/);
   assert.match(athleteSession, /const isImportOrLogged = hasOnlyActivityTotals\(detail\.session\.metricsSource\);/);
@@ -348,11 +348,14 @@ test('session detail leads with the work or the outcome and keeps secondary acti
   const page = await read('app/(app)/athlete/session/[sessionId]/page.tsx');
   const actions = await read('app/(app)/athlete/session/[sessionId]/SessionActions.tsx');
 
-  // DOM order is the phone order for every state: overview, logging or outcome, block
-  // details, recorded data, and description. Wide screens only move the outcome beside it.
-  const order = ['{structure}', '{recordedOutcome}', '{completion}', '<SessionBlockDetails', '{recordedActivity}', 'id="session-description"'];
-  const positions = order.map((marker) => page.indexOf(marker));
-  assert.ok(positions.every((position) => position > 0), order.filter((_, index) => positions[index] < 0).join(', '));
+  const recorded = page.slice(page.indexOf('if (detail.session.importedActivityId !== null && isCompleted)'));
+  assert.ok(recorded.indexOf('<RecordedActivityReview') > 0);
+  assert.ok(recorded.indexOf('<RecordedActivityReview') < recorded.indexOf('id="planned-workout"'));
+  assert.match(recorded, /Part of the ride/);
+  const planned = page.slice(page.indexOf('{structure}'));
+  const order = ['{structure}', '{recordedOutcome}', '{completion}', '<SessionBlockDetails', '{description}'];
+  const positions = order.map((marker) => planned.indexOf(marker));
+  assert.ok(positions.every((position) => position >= 0));
   assert.deepEqual([...positions].sort((left, right) => left - right), positions);
   assert.match(page, /\[grid-template-areas:'overview_side'_'rest_side'\]/);
   assert.match(page, /has-\[\[data-session-editing\]\]/);

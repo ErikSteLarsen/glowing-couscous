@@ -575,6 +575,11 @@ button.tile:where(:not(:disabled, [aria-disabled="true"], [data-disabled])):hove
   animation: chart-reveal 500ms var(--ease-out-expo) both;
 }
 
+/* Recorded activity chart key */
+.review-hatch {
+  background: repeating-linear-gradient(135deg, transparent 0 3px, var(--border-strong) 3px 4px);
+}
+
 /* Session language */
 
 .ink-session-row {

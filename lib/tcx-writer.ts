@@ -64,9 +64,13 @@ export function buildActivityTcx(input: TcxWriterInput): string {
   const points = [...input.points].sort((left, right) => left.elapsedSec - right.elapsedSec);
   const spans = lapSpans(input);
   let distanceSoFar = 0;
+  let pointIndex = 0;
   const laps = spans.map((span, index) => {
     const last = index === spans.length - 1;
-    const lapPoints = points.filter((point) => point.elapsedSec >= span.startSec && (last ? point.elapsedSec <= span.endSec : point.elapsedSec < span.endSec));
+    while (pointIndex < points.length && points[pointIndex].elapsedSec < span.startSec) pointIndex += 1;
+    const firstPoint = pointIndex;
+    while (pointIndex < points.length && (points[pointIndex].elapsedSec < span.endSec || (last && points[pointIndex].elapsedSec === span.endSec))) pointIndex += 1;
+    const lapPoints = points.slice(firstPoint, pointIndex);
     const heartRates = lapPoints.flatMap((point) => num(point.heartRateBpm) ? [point.heartRateBpm] : []);
     const distances = lapPoints.flatMap((point) => num(point.distanceMeters) ? [point.distanceMeters] : []);
     // Each lap covers the distance since the end of the previous lap.

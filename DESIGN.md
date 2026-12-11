@@ -638,6 +638,28 @@ padding includes the device safe area (`env(safe-area-inset-bottom)`).
   Bluetooth icon with the number connected where the phone header is narrow.
   **Devices** shows the full names and pairing, disconnect and retry controls.
 
+### Ride controls
+
+- The **Trainer** group in Free ride setup offers **No ERG**, **ERG at a set
+  power**, and **Incline**. ERG has a 5 W stepper. Incline starts at 0.0% and
+  adjusts from −5% to 20% in 0.5% steps. The browser remembers mode, grade and
+  power.
+- During free riding, the desktop **Free ride** panel shows the mode beside
+  its heading, with the segmented control, the relevant stepper, and one
+  muted line about how the trainer responds. The header has room for ride
+  actions on one row at 1440 px with the sidebar open.
+- Below 768 px, the mode choices sit in the ride header and the adjustment
+  sits by **Pause** in the bottom bar. Mode choices and stepper buttons have
+  44 px touch targets. **No ERG** has no stepper.
+- **E** cycles available modes in Free ride and toggles ERG during a workout.
+  **+** and **−** change free-ride watts or grade. With workout ERG on, they
+  change intensity. With workout ERG off, they change grade if Incline is
+  selected. During a ride, choosing ERG or Incline requires a controllable
+  trainer.
+- Keep mode and grade changes within the current lap and segment. Pausing
+  releases the trainer to a flat-road command. Resuming reapplies the mode
+  and target.
+
 ### Ride entertainment
 
 - One header menu, **Entertainment** (popcorn icon), on the active ride only: **Data only**, **YouTube**, **Ride a course**. While a view is on, the button names it and a × beside it goes straight back to the data screen. V toggles the last view, and opens the menu when there is none. The stage has no header of its own. The open menu must end above the YouTube player. The choice is remembered per browser.
@@ -863,7 +885,7 @@ Profile save actions; sync errors do not overlap notices.
 
 The DOM order is the phone order: header, Workout overview, the logging or
 result card (How did it go?, Result, Skipped, Your result
-or Activity notes), Steps, recorded data, and Description. When the
+or Activity notes), Steps and Description. Recorded activities open with the review below. When the
 content area is at least 56rem wide (a container query, so the sidebar counts),
 the logging card moves to a 320px side column beside the overview; it is
 sticky on tall viewports unless it holds a recorded outcome. Opening the
@@ -873,6 +895,50 @@ A saved activity with recorded data puts **Post to Strava** (secondary) in the
 header; once posted it reads **Posted to Strava** with a **View on Strava** link. The post sheet
 shows editable Title and Description, with **Not now** and **Post to Strava**;
 the .tcx fallback stays in the sheet.
+
+### Recorded activity review
+
+The completed session leads with the recording. Show measured time, distance,
+power, load, heart rate and cadence in the stats row as available. The time
+subtitle names the workouts and free-ride time for multipart rides. Put the
+result note and **In this ride** summary beside the charts when space permits.
+A single workout without free time keeps its compact plan card. The full
+planned profile and block list appear below the review.
+
+- **What you rode** uses one timer across power and the heart rate, cadence,
+  speed and elevation strips. Running recordings can show pace. Power uses
+  30-second smoothed %FTP for the zone colours. Charts share a 44px value
+  gutter, and hover, touch and arrow keys move the readout across every chart.
+- A Ride recording shows one labelled band per workout or free-ride span.
+  Draw each visited block's plan shape at the recorded time. Extend the axis
+  with a hatch for untouched blocks when the ride ends inside that workout.
+  Earlier workouts keep their untouched blocks in the table. A matched device
+  file shows recorded measurements on its own timer, with the plan below.
+- **Block by block** follows the ride clock. Give every free span its own
+  time range, mark restarts with “again”, and put untouched blocks at the
+  end of a workout's last visit. On a linked session URL, lead with that
+  workout and highlight its spans across the ride. Link to the primary entry.
+- Label credited workouts **Counted as done** (a workout counts at half its
+  planned timed steps; the athlete did not mark it). An unfinished workout that
+  remains scheduled reads **Under half done, still planned** and links to its
+  session, whose header line says when and in which ride it was started. A
+  **Free ride** with a still-planned workout explains this under the title.
+- A counted workout moved in from another day names that day wherever the
+  ride lists it (“VO2 4×4 · planned Sat 12 Dec”); the ride's Calendar card adds
+  “+ VO2 4×4 from Sat” and any free time (“+ 25m free ride”). The original day
+  shows nothing.
+- A **Free ride** keeps the Result card with its note. With nothing planned
+  there is no Compare; the card says why. Compare for a ride with several
+  counted workouts lists each one, planned against what was ridden for it,
+  then the whole ride against their summed plans, and draws each plan.
+- Hover readouts name the time, the ride part and block (“1:12:30 · Tempo Trio
+  · Tempo”) and power as “78% FTP”. A segment band too narrow for its name
+  shows no text; its name stays in the tooltip and for screen readers. Ramp
+  targets read low to high.
+- Calendar and Home show one entry for the recording. Preview and Last
+  activity share the workout outcomes and free time. Calendar effort labels
+  come from qualifying workouts. A **Free ride** entry uses the dominant
+  measured power zone, with measured heart rate as the fallback.
 
 ### My activities
 
@@ -884,9 +950,12 @@ Strava) and **Logged by hand** (logged activities and planned workouts marked
 done); one line under the tabs explains the chosen one. Search and sport apply
 as they change and stay in the URL; tab counts ignore the chosen tab. Totals
 add "Recorded here N of M" on All. Cards are grouped by month: title, date and
-sport, a source pill (brand-tinted for recorded here), a slim block bar,
-one-line notes, TSS and compliance, and Compare where a planned baseline
-exists. Each empty tab says how to fill it (start a workout, import, Add
+sport, a source pill (brand-tinted for recorded here), and a compact recorded
+power trace by zone or heart-rate trace. Ride traces include segment bands and
+a plan line for qualifying workouts and free-ride time. Activities without
+measurements use the block bar where available. The footer shows distance,
+average power or heart rate, TSS and Compare when available. Search includes
+every ridden workout's name. Each empty tab says how to fill it (start a workout, import, Add
 activity). Activities saved before `recordedWith` existed stay Imported or
 Marked done.
 
@@ -902,7 +971,11 @@ switches hide their tiles and the row reflows. Missed sessions appear only in
 the week strip and on Calendar. Phones stack in the same order.
 
 This week shows only what reads at a glance. The header says time done of time
-planned, then unplanned time and the missed count when there are any; no TSS.
+planned, where done is all training done this week as in Weekly volume, then
+the unplanned part of it (“incl. 1h 03m 30s unplanned”) and the missed count
+when there are any; no TSS. When something is done today but another workout is
+still planned, Today says both (“Free ride done · Threshold 2×10 still
+planned”). Durations use one format: “1h 03m 30s”.
 Each workout is a card with its title and one word: how hard it felt once done
 (Easy, Moderate, Hard or Very hard from the athlete's RPE, with a four-step
 meter), Done when no RPE was recorded, or Planned (dashed), Missed (missed tint)

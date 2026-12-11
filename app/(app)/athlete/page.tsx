@@ -8,10 +8,12 @@ import { WeeklyVolumeChart, type VolumeWeek } from '@/components/charts/WeeklyVo
 import { SessionBlockBar } from '@/components/tempobuilder/SessionBlockBar';
 import { MetricPair } from '@/components/tempobuilder/MetricPair';
 import { SessionRow } from '@/components/tempobuilder/SessionRow';
+import { countedNoWorkout, describeRideTime } from '@/lib/activity-review';
 import { canStartWorkout } from '@/lib/workout-start';
 import { FREE_RIDE_PATH } from '@/lib/ride/launch';
 import { WorkoutStartChooser } from '@/components/WorkoutStartChooser';
 import { HomeSummaryDialog } from '@/components/HomeSummaryDialog';
+import { RideParts, RideStillPlanned } from '@/components/RideParts';
 import { HomeWeekDays } from '@/components/HomeWeekDays';
 import { MiniBars, Sparkline, type MiniBar } from '@/components/charts/Sparklines';
 import {
@@ -96,19 +98,22 @@ export default async function AthletePage() {
   const doneToday = dashboard.todaySessions.filter((session) => session.status === 'completed');
   const skippedToday = dashboard.todaySessions.filter((session) => session.status === 'skipped');
   const restState = restStateFor(doneToday, skippedToday);
+  // "Free ride done · Threshold 2×10 still planned": what is done is not the workout shown below it.
+  const todayStatus = doneToday.length > 0
+    ? [doneToday.length === 1 ? `${doneToday[0].title} done` : `${doneToday.length} done today`, nextAction ? `${nextAction.title} still planned` : null].filter(Boolean).join(' · ')
+    : null;
   // Add workout dialogs opened from Home come back here on Cancel.
   const addWorkoutHref = (day: string) => getCalendarHref('week', day, { place: 'workout', back: '/athlete' });
   // Done for today, so the next workout most likely goes on tomorrow.
   const planDay = doneToday.length > 0 ? addDayKeys(dashboard.todayKey, 1) : dashboard.todayKey;
   const upcoming = dashboard.nextDays.flatMap((day) => day.sessions.map((session) => ({ day, session }))).slice(0, 3);
   const thisWeek = load.weeks.find((week) => week.weekStart === dashboard.weekDays[0]?.isoDate);
-  // Done time counts planned work only; unplanned time is named on its own.
+  // Done time is all training done this week, as in Weekly volume; the unplanned part of it is named on its own.
   const weekSummary: Array<{ key: 'done' | 'extra' | 'missed'; text: string }> = [];
   if (thisWeek && thisWeek.planned.durationSec > 0) {
-    const doneSec = thisWeek.completed.durationSec - thisWeek.extra.durationSec;
-    weekSummary.push({ key: 'done', text: `${formatDuration(doneSec)} of ${formatDuration(thisWeek.planned.durationSec)} done` });
+    weekSummary.push({ key: 'done', text: `${formatDuration(thisWeek.completed.durationSec)} of ${formatDuration(thisWeek.planned.durationSec)} done` });
   }
-  if (thisWeek && thisWeek.extra.sessions > 0) weekSummary.push({ key: 'extra', text: `${formatDuration(thisWeek.extra.durationSec)} unplanned` });
+  if (thisWeek && thisWeek.extra.sessions > 0) weekSummary.push({ key: 'extra', text: `incl. ${formatDuration(thisWeek.extra.durationSec)} unplanned` });
   if (thisWeek && thisWeek.missed > 0) weekSummary.push({ key: 'missed', text: `${thisWeek.missed} missed` });
   const fitnessChange = load.current.fitness28DaysAgo === null ? null : load.current.fitness - load.current.fitness28DaysAgo;
   const unknownLoadSessions = load.sessions.filter((session) => session.actualDurationSec !== null && session.actualTss === null).length;
@@ -135,6 +140,7 @@ export default async function AthletePage() {
     done: week.completedSec,
     current: week.isCurrent,
   }));
+  const lastRideTime = dashboard.lastActivity?.ride ? describeRideTime(dashboard.lastActivity.ride) : null;
   const showInsights = cards.has('trend') || cards.has('weekLoad') || cards.has('lastActivity');
 
   return (
@@ -159,9 +165,9 @@ export default async function AthletePage() {
         <Surface aria-labelledby="today-heading" className="flex min-w-0 flex-col gap-3">
           <div className="flex items-center justify-between gap-3">
             <h2 id="today-heading" className={sectionHeadingClassName}>Today</h2>
-            {doneToday.length > 0 ? (
-              <span className="text-xs text-[var(--text-muted)]">
-                {doneToday.length} done today
+            {todayStatus ? (
+              <span className="min-w-0 text-right text-xs text-[var(--text-muted)] [overflow-wrap:anywhere]">
+                {todayStatus}
               </span>
             ) : null}
           </div>
@@ -295,6 +301,8 @@ export default async function AthletePage() {
                 sport: session.sport,
                 timeLabel: session.timeLabel,
                 compliance: session.compliance ?? 'planned',
+                recordedZone: session.recordedZone,
+                rideTimeDetail: session.rideTimeDetail,
                 rpe: session.activityRpe,
               })),
             };
@@ -340,6 +348,7 @@ export default async function AthletePage() {
                       <span className="data mt-1 block text-xs text-[var(--text-muted)]">
                         {format(dashboard.lastActivity.completedAt, 'EEE\u00A0d\u00A0MMM')}&nbsp;– {formatDuration(dashboard.lastActivity.durationSec)}&nbsp;– {formatTss(dashboard.lastActivity.loadAvailable ? dashboard.lastActivity.tss : null)}
                       </span>
+                      {lastRideTime ? <span className="mt-1 block text-xs text-[var(--text-muted)]">{lastRideTime}</span> : null}
                     </span>
                   }
                 >
@@ -354,6 +363,13 @@ export default async function AthletePage() {
                         <MetricPair key={label} label={label} value={value} />
                       ))}
                     </dl>
+                    {dashboard.lastActivity.ride ? (
+                      <div>
+                        <h3 className={sectionHeadingClassName}>In this ride</h3>
+                        <RideParts ride={dashboard.lastActivity.ride} />
+                        {countedNoWorkout(dashboard.lastActivity.ride) ? <RideStillPlanned ride={dashboard.lastActivity.ride} /> : null}
+                      </div>
+                    ) : null}
                     {dashboard.lastActivity.notes ? (
                       <p className="text-sm text-[var(--text-secondary)]">&ldquo;{dashboard.lastActivity.notes}&rdquo;</p>
                     ) : null}

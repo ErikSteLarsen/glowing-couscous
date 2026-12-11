@@ -244,6 +244,8 @@ export const complianceLabels: Record<ComplianceState, string> = {
 };
 
 export type WeekSession = {
+  /** An additional workout already counted in the primary ride’s totals. */
+  sharedRide?: boolean;
   /** The planned day, so moved or late completions stay in the week they were planned for. */
   day: DayKey;
   sport: string;
@@ -297,7 +299,7 @@ export function summarizeWeeks(sessions: WeekSession[], weekStarts: DayKey[]): W
         summary.planned.sessions += 1;
       }
       if (session.compliance === 'missed') summary.missed += 1;
-      if (session.actualDurationSec !== null || session.actualTss !== null) {
+      if (!session.sharedRide && (session.actualDurationSec !== null || session.actualTss !== null)) {
         const durationSec = session.actualDurationSec ?? 0;
         const tss = session.actualTss ?? 0;
         if (session.compliance === 'unplanned') {

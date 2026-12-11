@@ -1,9 +1,7 @@
-import { endOfDay } from 'date-fns';
-
 import { createExecutionSteps, type ExecutionStep } from '../athlete-execution.ts';
 import { athleteService } from '../athlete-service.ts';
 import { prisma } from '../prisma.ts';
-import { fromDayKey } from '../training-load.ts';
+import { isPlannedCopyOf, plannedWindow, sortByPlannedDay } from '../planned-copy.ts';
 import { createSessionEditorDraftFromPersisted } from '../session-editor.ts';
 import { workoutLibraryService } from '../workout-library-service.ts';
 import { canStartWorkout } from '../workout-start.ts';
@@ -26,8 +24,11 @@ export type RideWorkoutLoad =
   | { ok: true; workout: RideWorkout; heartRateMaxBpm: number | null }
   | { ok: false; reason: 'missing' | 'skipped' | 'completed' | 'not-biking'; title?: string; sessionId?: number; canFollowAlong?: boolean };
 
-/** A workout the rider can start in the middle of a ride. */
-export type RideWorkoutChoice = { source: 'planned' | 'saved'; id: number; title: string; durationSec: number };
+/**
+ * A workout the rider can start in the middle of a ride. `plannedDay` (yyyy-MM-dd) is the day a planned choice is on,
+ * or for a saved workout the day of its planned copy that starting it opens instead of a new one.
+ */
+export type RideWorkoutChoice = { source: 'planned' | 'saved'; id: number; title: string; durationSec: number; plannedDay?: string };
 
 function durationOf(session: Parameters<typeof createSessionEditorDraftFromPersisted>[1]): number {
   return createRidePlan(createSessionEditorDraftFromPersisted('create', { ...session, date: null, scheduledDate: null }).blocks).totalSec;
@@ -64,21 +65,26 @@ export function createRideWorkoutService({ db = prisma, athlete = athleteService
       };
     },
 
-    /** Bike workouts planned for `day` and not done yet, then the rider's saved bike workouts. */
+    /**
+     * Bike workouts planned around `day` and not done yet (that day, the coming week, then missed ones from the week
+     * before), then the rider's saved bike workouts.
+     */
     async listChoices(userId: number, day: string): Promise<RideWorkoutChoice[]> {
-      // Same day bounds as the Calendar's day reads.
-      const start = fromDayKey(day);
-      const [planned, saved] = await Promise.all([
+      const [plannedSessions, saved] = await Promise.all([
         db.session.findMany({
-          where: { athleteId: userId, sport: 'BIKING', status: 'planned', date: { gte: start, lte: endOfDay(start) }, activity: { is: null } },
+          where: { athleteId: userId, sport: 'BIKING', status: 'planned', date: plannedWindow(day), activity: { is: null }, rideWorkoutLink: { is: null } },
           include: { blocks: { orderBy: { sortOrder: 'asc' } } },
           orderBy: [{ date: 'asc' }, { id: 'asc' }],
         }),
         library.listForOwner(userId),
       ]);
-      const choice = (source: RideWorkoutChoice['source']) => (session: (typeof planned)[number]): RideWorkoutChoice[] => {
+      const dayOf = (session: { date: Date | null }) => session.date?.toISOString().slice(0, 10) ?? day;
+      const planned = sortByPlannedDay(day, plannedSessions, dayOf);
+      const choice = (source: RideWorkoutChoice['source']) => (session: (typeof plannedSessions)[number]): RideWorkoutChoice[] => {
         const durationSec = durationOf(session);
-        return durationSec > 0 ? [{ source, id: session.id, title: session.title, durationSec }] : [];
+        if (durationSec <= 0) return [];
+        const copy = source === 'planned' ? session : planned.find((candidate) => isPlannedCopyOf(session, candidate));
+        return [{ source, id: session.id, title: session.title, durationSec, ...(copy ? { plannedDay: dayOf(copy) } : {}) }];
       };
       return [
         ...planned.flatMap(choice('planned')),

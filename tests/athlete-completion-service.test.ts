@@ -378,6 +378,11 @@ test('recorded outcomes accept note-only updates and reject rebuilds, removal an
     assert.equal(notesOnly.calls.activityUpsert, undefined);
     assert.equal(notesOnly.calls.blockDeleteMany, undefined);
 
+    // Emptying the note box clears the saved note instead of keeping it.
+    const cleared = createService(plannedSession({ completedAt, notes: 'Old note', metricsSource }, { status: 'completed' }));
+    assert.deepEqual(await cleared.service.completeSession(7, 11, { notes: '  ' }), { ok: true, sessionId: 11, isDone: true, notes: '', completedAt }, metricsSource);
+    assert.deepEqual(cleared.calls.activityUpdate, { where: { sessionId: 11, metricsSource }, data: { notes: null } });
+
     const reopen = createService(recorded());
     assert.equal((await reopen.service.reopenSession(7, 11, {}) as { status?: number }).status, 409);
     assert.equal(reopen.calls.activityDelete, undefined);

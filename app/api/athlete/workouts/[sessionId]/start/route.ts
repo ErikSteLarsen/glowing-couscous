@@ -4,7 +4,7 @@ import { requireSignedInUser } from '@/lib/api-auth';
 import { parsePositiveInteger, readJsonObject } from '@/lib/route-params';
 import { startedWorkoutService } from '@/lib/started-workout-service';
 
-/** Opens a saved workout to follow or ride, without planning it; body: `{ date: 'yyyy-MM-dd' }`, the rider's local day. */
+/** Opens a saved workout to follow or ride, without planning it; body: `{ date: 'yyyy-MM-dd', nearby?: true }`, the rider's local day. `nearby` uses a copy planned within a week of it. */
 export async function POST(request: NextRequest, { params }: { params: Promise<{ sessionId: string }> }) {
   try {
     const { user, error } = await requireSignedInUser();

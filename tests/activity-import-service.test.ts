@@ -64,9 +64,9 @@ test('imports into a selected unfinished session without replacing its planned w
   });
   const result = await service.importForUser(7, { ...validInput, plannedSessionId: 27 });
 
-  assert.deepEqual(result, { ok: true, activityId: 71, sessionId: 27, duplicate: false });
+  assert.deepEqual(result, { ok: true, activityId: 71, sessionId: 27, duplicate: false, title: 'Morning run' });
   assert.deepEqual(calls.find((call) => call.owner === 'session.updateMany')?.args, {
-    where: { ...plannedRun, athleteId: 7, activity: { is: null } },
+    where: { ...plannedRun, athleteId: 7, activity: { is: null }, rideWorkoutLink: { is: null } },
     data: { status: 'completed' },
   });
   const activity = calls.find((call) => call.owner === 'activity.create')?.args as { data: Record<string, unknown> };
@@ -82,7 +82,7 @@ test('imports into a selected unfinished session without replacing its planned w
     sport: 'RUNNING',
     OR: [{ date: { not: null } }, { source: 'athlete-started' }],
     status: { not: 'completed' },
-    activity: { is: null },
+    activity: { is: null }, rideWorkoutLink: { is: null },
   });
 });
 
@@ -91,7 +91,7 @@ test('creates a new completed session with its activity in one transaction', asy
   const service = createActivityImportService({ db: fakeDatabase(calls) as never });
   const result = await service.importForUser(7, validInput);
 
-  assert.deepEqual(result, { ok: true, activityId: 71, sessionId: 27, duplicate: false });
+  assert.deepEqual(result, { ok: true, activityId: 71, sessionId: 27, duplicate: false, title: 'Morning run' });
   const created = calls.find((call) => call.owner === 'session.create')?.args as { data: Record<string, unknown> };
   assert.equal(created.data.athleteId, 7);
   assert.equal(created.data.source, 'activity-import');
@@ -180,7 +180,7 @@ test('imports Strava provenance with a locked connection and only approved summa
     },
   });
 
-  assert.deepEqual(result, { ok: true, activityId: 71, sessionId: 27, duplicate: false });
+  assert.deepEqual(result, { ok: true, activityId: 71, sessionId: 27, duplicate: false, title: 'Morning run' });
   const created = calls.find((call) => call.owner === 'session.create')?.args as { data: { activity: { create: Record<string, unknown> } } };
   const importedActivity = created.data.activity.create;
   assert.equal(importedActivity.externalSource, 'STRAVA');
@@ -216,7 +216,7 @@ test('a ride saved on a different day than planned moves the workout to the day 
 
   assert.equal(result.ok, true);
   assert.deepEqual(calls.find((call) => call.owner === 'session.updateMany')?.args, {
-    where: { ...plannedRun, athleteId: 7, sport: 'BIKING', date: plannedDate, planId: 30, activity: { is: null } },
+    where: { ...plannedRun, athleteId: 7, sport: 'BIKING', date: plannedDate, planId: 30, activity: { is: null }, rideWorkoutLink: { is: null } },
     data: { status: 'completed', date: new Date('2026-11-16T00:00:00.000Z'), planId: 404 },
   });
   const plan = calls.find((call) => call.owner === 'plan.upsert')?.args as { where: { athleteId_startDate_endDate: { athleteId: number } } };
@@ -298,7 +298,7 @@ test('lists imported history and match candidates only for the signed-in owner a
     athleteId: 7,
     date: { not: null },
     status: { not: 'completed' },
-    activity: { is: null },
+    activity: { is: null }, rideWorkoutLink: { is: null },
   });
 });
 
@@ -337,6 +337,10 @@ test('removes imported measurements and restores a matched session to its prior 
     select: {
       id: true, sessionId: true, importedSessionStatus: true, importedSessionDate: true,
       importedSessionPlanId: true, session: { select: { athleteId: true, source: true } },
+      workoutLinks: {
+        where: { session: { athleteId: 7 } },
+        select: { sessionId: true, previousStatus: true, previousDate: true, previousPlanId: true },
+      },
     },
   });
   assert.deepEqual(calls.find((call) => call.owner === 'activity.delete')?.args, { where: { id: 71 } });
@@ -563,14 +567,14 @@ test('every checkpoint of one Ride recording saves as one activity, and a longer
   const service = createActivityImportService({ db: db as never });
   const ride = { ...steadyHour, recorder: 'ride' as const };
   const firstMinutes = { ...ride, finishedAt: undefined, durationSec: 1800, points: ride.points.slice(0, 180) };
-  assert.deepEqual(await service.importForUser(7, ride), { ok: true, activityId: 71, sessionId: 27, duplicate: false });
+  assert.deepEqual(await service.importForUser(7, ride), { ok: true, activityId: 71, sessionId: 27, duplicate: false, title: 'Indoor ride' });
   assert.deepEqual(await service.importForUser(7, firstMinutes), { ok: true, activityId: 71, sessionId: 27, duplicate: true });
   assert.equal(calls.filter((call) => call.owner === 'session.create').length, 1);
 
   saved.clear();
   assert.equal((await service.importForUser(7, firstMinutes)).ok, true);
   assert.deepEqual(await service.importForUser(7, ride), { ok: false, status: 409, error: RIDE_SAVED_SHORTER });
-  assert.deepEqual(await service.importForUser(7, steadyHour), { ok: true, activityId: 71, sessionId: 27, duplicate: false });
+  assert.deepEqual(await service.importForUser(7, steadyHour), { ok: true, activityId: 71, sessionId: 27, duplicate: false, title: 'Indoor ride' });
 });
 
 test('a Ride copy of an activity saved under the older sample fingerprint returns that activity instead of a second one', async () => {

@@ -14,6 +14,8 @@ export type HomeWeekWorkout = {
   sport: string;
   timeLabel: string | null;
   compliance: ComplianceState;
+  recordedZone?: number | null;
+  rideTimeDetail?: string | null;
   /** The athlete's own 1–10 rating, once done. */
   rpe: number | null;
 };
@@ -43,6 +45,7 @@ const stateLabels: Record<Exclude<WorkoutState, 'done'>, string> = { planned: 'P
 function describe(workout: HomeWeekWorkout) {
   const state = workoutState(workout);
   if (state !== 'done') return { state, effort: null, text: stateLabels[state], spoken: stateLabels[state].toLowerCase() };
+  if (workout.recordedZone != null) return { state, effort: null, text: 'Recorded', spoken: 'recorded' };
   const effort = perceivedEffort(workout.rpe);
   return effort
     ? { state, effort, text: effort.label, spoken: `felt ${effort.label.toLowerCase()}, RPE ${workout.rpe}` }
@@ -86,7 +89,8 @@ function WorkoutCard({ workout, day, showTime, onOpen }: {
     <button
       type="button"
       aria-haspopup="dialog"
-      aria-label={`Preview ${workout.title}, ${when}, ${spoken}`}
+      aria-label={[`Preview ${workout.title}`, when, spoken, workout.rideTimeDetail].filter(Boolean).join(', ')}
+      style={workout.recordedZone == null ? undefined : { boxShadow: `inset 3px 0 0 var(--color-zone-${workout.recordedZone})` }}
       onClick={(event) => onOpen(event.currentTarget)}
       className={`block w-full min-w-0 rounded-[10px] border px-2.5 py-2 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand)] max-md:min-h-11 max-md:px-3 max-md:py-2.5 ${cardStateClassNames[state]}`}
     >
@@ -96,6 +100,7 @@ function WorkoutCard({ workout, day, showTime, onOpen }: {
         {text}
         {showTime && workout.timeLabel ? <span className="data text-[var(--text-muted)]">{'\u00A0– '}{workout.timeLabel}</span> : null}
       </span>
+      {workout.rideTimeDetail ? <span className="mt-1 block text-xs text-[var(--text-muted)]">{workout.rideTimeDetail}</span> : null}
     </button>
   );
 }

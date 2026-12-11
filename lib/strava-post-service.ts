@@ -44,6 +44,7 @@ async function loadActivity(userId: number, activityId: number) {
   return prisma.activity.findFirst({
     where: { id: activityId, athleteId: userId },
     include: {
+      workoutLinks: { select: { sessionId: true } },
       session: { include: { blocks: { orderBy: { sortOrder: 'asc' } } } },
     },
   });
@@ -61,11 +62,16 @@ function prepare(activity: LoadedActivity) {
   const telemetry = parseActivityTelemetry(activity.telemetryJson);
   const points = telemetry?.points ?? [];
   const blocks = activity.session.blocks;
-  const title = activity.session.title?.trim() || activity.importTitle?.trim() || 'TempoBuilder activity';
+  // A ride is named by what it held; a matched file import posts as the planned workout, not "Morning Ride".
+  const title = (activity.recordedWith === 'ride' ? activity.importTitle?.trim() : '') || activity.session.title?.trim() || 'TempoBuilder activity';
   const stats = statsFromPoints(points, activity.durationSec, activity.tss);
   const postBlocks: StravaPostBlock[] = blocks.map((block) => ({ kind: block.kind, zone: block.zone, durationSec: block.durationSec, reps: block.reps, skipped: block.skipped }));
   const recordedRide = activity.recordedWith === 'ride'
-    ? { execution: readRideExecution(activity.rideExecutionJson, activity.durationSec), points }
+    ? {
+        execution: readRideExecution(activity.rideExecutionJson, activity.durationSec),
+        points,
+        countedDone: new Set([activity.sessionId, ...activity.workoutLinks.map(({ sessionId }) => sessionId)]),
+      }
     : undefined;
   const draft = buildStravaPostDraft({
     title,
@@ -78,7 +84,11 @@ function prepare(activity: LoadedActivity) {
   const fromStrava = activity.externalSource === 'STRAVA' || activity.metricsSource === 'strava-import';
   const hasSamples = points.length >= 2;
   const availability = postAvailability({ fromStrava, posted: Boolean(activity.stravaPostActivityId), hasSamples });
-  return { telemetry, points, title, draft, startedAt, availability, hasSamples };
+  const laps = recordedRide?.execution?.segments.flatMap((segment) => {
+    const spans = segment.kind === 'free' ? [segment] : segment.blocks;
+    return spans.map(({ startSec, endSec }) => ({ startSec, endSec, timerSec: endSec - startSec, origin: 'device' as const }));
+  }) ?? telemetry?.laps;
+  return { telemetry, points, title, draft, startedAt, availability, hasSamples, laps };
 }
 
 function tcxFor(activity: LoadedActivity, prepared: ReturnType<typeof prepare>) {
@@ -91,7 +101,7 @@ function tcxFor(activity: LoadedActivity, prepared: ReturnType<typeof prepare>) 
       durationSec: activity.durationSec,
       distanceMeters: activity.distanceMeters ?? prepared.telemetry?.distanceMeters ?? null,
       points: prepared.points,
-      laps: prepared.telemetry?.laps,
+      laps: prepared.laps,
     }),
   };
 }

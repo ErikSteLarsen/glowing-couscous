@@ -70,6 +70,23 @@ function Fixture() {
     <button>Outside control</button>
   </>;
 }
+const rideClient = (
+  <RideClient
+    userId={1}
+    workout={new URLSearchParams(location.search).has('free') ? null : rideWorkout}
+    ftpWatts={null}
+    back={resolveBackTarget({ route: 'session-ride', sessionId: 1 })}
+    linkOrigin={{ from: null, calendar: null }} heartRateMaxBpm={null}
+  />
+);
+/** Unmounts the ride and mounts a new one in the same commit, as StrictMode and route remounts do. */
+function RemountingRide() {
+  const [mount, setMount] = useState(0);
+  return <>
+    <button type="button" onClick={() => setMount((count) => count + 1)}>Remount ride</button>
+    <div key={mount}>{rideClient}</div>
+  </>;
+}
 const root = document.getElementById('root');
 const params = new URLSearchParams(location.search);
 // The filters never change after load: a connection too slow to answer before the search debounce.
@@ -83,13 +100,7 @@ if (root) createRoot(root).render(location.pathname === '/athlete/activity' ? <>
   {/* Like next/link, the click is handled in the page. */}
   <a href="/athlete/activity?source=imported" onClick={(event) => event.preventDefault()}>Clear search and sport</a>
 </> : (params.has('ride') || params.has('free')) ? (
-  <RideClient
-    userId={1}
-    workout={params.has('free') ? null : rideWorkout}
-    ftpWatts={null}
-    back={resolveBackTarget({ route: 'session-ride', sessionId: 1 })}
-    linkOrigin={{ from: null, calendar: null }} heartRateMaxBpm={null}
-  />
+  params.has('remount') ? <RemountingRide /> : rideClient
 ) : params.has('notice') ? <UnsavedRidesNotice userId={1} />
   : params.has('share') ? <ShareLandingClient token="shared" projection={sharedWorkout} isSignedIn />
   : params.has('live') ? <LiveSessionClient sessionId={2} blocks={liveSteps} isDone={false} title="Live ride" back={resolveBackTarget({ route: 'session-live', sessionId: 2 })} workoutHref="/athlete/session/2" /> : <Fixture />);

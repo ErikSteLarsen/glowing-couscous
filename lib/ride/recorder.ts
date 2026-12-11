@@ -79,6 +79,13 @@ export type RideWorkoutRef = { sessionId: number; title: string; plan: RidePlan 
 
 type Accumulator = { power: [number, number]; hr: [number, number]; cad: [number, number]; spd: [number, number] };
 
+export const FREE_TRAINER_MODES = ['free', 'erg', 'incline'] as const;
+export type FreeTrainerMode = typeof FREE_TRAINER_MODES[number];
+
+export function isFreeTrainerMode(value: unknown): value is FreeTrainerMode {
+  return FREE_TRAINER_MODES.some((mode) => mode === value);
+}
+
 export type RideRecording = {
   version: 2;
   /** The workout the ride was opened for; null for a ride started as a free ride. Names the checkpoint, nothing else. */
@@ -104,6 +111,8 @@ export type RideRecording = {
   stepElapsedSec: number;
   biasPct: number;
   ergEnabled: boolean;
+  freeTrainerMode: FreeTrainerMode;
+  freeGradePct: number;
   /** ERG target during free ride, before any bias. */
   freeWatts: number;
   distanceMeters: number;
@@ -118,6 +127,13 @@ export const FREE_RIDE_TITLE = 'Free ride';
 const MIN_FREE_WATTS = 50;
 const MAX_FREE_WATTS = 1000;
 export const FREE_WATTS_STEP = 5;
+export const FREE_GRADE_STEP = 0.5;
+
+export function clampFreeGrade(gradePct: number): number {
+  if (!Number.isFinite(gradePct)) return 0;
+  const rounded = Math.round(gradePct / FREE_GRADE_STEP) * FREE_GRADE_STEP;
+  return Math.min(20, Math.max(-5, rounded || 0));
+}
 
 /** A plan with no steps: the recorder treats every second as free riding. */
 export function freeRidePlan(ftpWatts: number | null): RidePlan {
@@ -138,7 +154,14 @@ export function emptyAccumulator(): Accumulator {
   return { power: [0, 0], hr: [0, 0], cad: [0, 0], spd: [0, 0] };
 }
 
-type RecordingOptions = { courseId?: CourseId; riderKg?: number | null; freeWatts?: number; ergEnabled?: boolean };
+type RecordingOptions = {
+  courseId?: CourseId;
+  riderKg?: number | null;
+  freeWatts?: number;
+  ergEnabled?: boolean;
+  freeTrainerMode?: FreeTrainerMode;
+  freeGradePct?: number;
+};
 
 function workoutSegment({ sessionId, title, plan }: RideWorkoutRef, startSec: number): Extract<RideSegment, { kind: 'workout' }> {
   return { kind: 'workout', sessionId, title, planSignature: planSignature(plan), prescribed: prescribedRideSteps(plan), startSec, endSec: null };
@@ -150,7 +173,7 @@ export function createRecording(sessionId: number, sessionTitle: string, plan: R
   return blankRecording(sessionId, sessionTitle, first.planSignature, first, plan.ftpWatts, options);
 }
 
-/** A ride opened without a workout. `ergEnabled` holds `freeWatts`; off leaves the trainer on its flat-road feel. */
+/** A ride opened without a workout, using the selected free-ride trainer mode. */
 export function createFreeRideRecording(ftpWatts: number | null, options: RecordingOptions = {}): RideRecording {
   return blankRecording(null, FREE_RIDE_TITLE, '', { kind: 'free', startSec: 0, endSec: null }, ftpWatts, { ergEnabled: false, ...options });
 }
@@ -161,7 +184,7 @@ function blankRecording(
   signature: string,
   first: RideSegment,
   ftpWatts: number | null,
-  { courseId = DEFAULT_COURSE_ID, riderKg = null, freeWatts, ergEnabled = true }: RecordingOptions,
+  { courseId = DEFAULT_COURSE_ID, riderKg = null, freeWatts, ergEnabled = true, freeTrainerMode = first.kind === 'free' && ergEnabled ? 'erg' : 'free', freeGradePct = 0 }: RecordingOptions,
 ): RideRecording {
   return {
     version: 2,
@@ -178,7 +201,9 @@ function blankRecording(
     stepIndex: 0,
     stepElapsedSec: 0,
     biasPct: 0,
-    ergEnabled,
+    ergEnabled: first.kind === 'free' ? freeTrainerMode === 'erg' : ergEnabled,
+    freeTrainerMode,
+    freeGradePct: clampFreeGrade(freeGradePct),
     freeWatts: clampFreeWatts(freeWatts ?? defaultFreeWatts(ftpWatts)),
     distanceMeters: 0,
     course: { id: courseId, riderKg: riderPhysics(riderKg).massKg - BIKE_MASS_KG, speedMps: 0, powerSec: 0 },
@@ -214,7 +239,7 @@ function dropEmptyOpenLap(recording: RideRecording): RideRecording {
 }
 
 /** Ends whatever is open and continues in free ride from this second. */
-function beginFreeRide(recording: RideRecording, ergEnabled: boolean): RideRecording {
+function beginFreeRide(recording: RideRecording): RideRecording {
   const closed = closeSegment(closeLap(dropEmptyOpenLap(recording)));
   const next: RideRecording = {
     ...closed,
@@ -222,7 +247,8 @@ function beginFreeRide(recording: RideRecording, ergEnabled: boolean): RideRecor
     planSignature: '',
     stepIndex: 0,
     stepElapsedSec: 0,
-    ergEnabled,
+    ergEnabled: false,
+    freeTrainerMode: closed.freeTrainerMode === 'incline' ? 'incline' : 'free',
   };
   return closed.status === 'ready' ? next : openLap(next);
 }
@@ -257,12 +283,20 @@ export function startWorkoutSegment(recording: RideRecording, plan: RidePlan, wo
 export function endWorkoutSegment(recording: RideRecording, plan: RidePlan, nowMs: number, latest?: RideReading): RideRecording {
   const current = tick(recording, plan, nowMs, latest);
   if ((current.status !== 'running' && current.status !== 'paused') || isFreeRiding(current)) return current;
-  return beginFreeRide(current, false);
+  return beginFreeRide(current);
 }
 
 /** The free-ride ERG target, clamped to a range a trainer can hold. */
 export function setFreeWatts(recording: RideRecording, watts: number): RideRecording {
   return { ...recording, freeWatts: clampFreeWatts(watts) };
+}
+
+export function setFreeGrade(recording: RideRecording, gradePct: number): RideRecording {
+  return { ...recording, freeGradePct: clampFreeGrade(gradePct) };
+}
+
+export function setFreeTrainerMode(recording: RideRecording, freeTrainerMode: FreeTrainerMode): RideRecording {
+  return { ...recording, freeTrainerMode, ergEnabled: isFreeRiding(recording) ? freeTrainerMode === 'erg' : recording.ergEnabled };
 }
 
 export type RideSegmentSummary = RideSegment & { durationSec: number };
@@ -365,7 +399,7 @@ export function advanceStep(recording: RideRecording, plan: RidePlan, nowMs?: nu
   if (isFreeRiding(recording) || recording.stepIndex >= plan.steps.length || recording.status === 'finished') return recording;
   const following = skipZeroLengthSteps({ ...recording, stepIndex: recording.stepIndex + 1, stepElapsedSec: 0 }, plan);
   // Past the last step: free ride drops the lap if it is still empty, so a quick skip leaves no zero-length lap.
-  if (following.stepIndex >= plan.steps.length) return beginFreeRide(following, false);
+  if (following.stepIndex >= plan.steps.length) return beginFreeRide(following);
   const next = { ...closeLap(recording), stepIndex: following.stepIndex, stepElapsedSec: 0 };
   return recording.status === 'ready' ? next : openLap(next, plan);
 }
@@ -448,6 +482,7 @@ function settleAfterPlan(recording: RideRecording, plan: RidePlan): RideRecordin
     stepIndex: 0,
     stepElapsedSec: 0,
     ergEnabled: false,
+    freeTrainerMode: recording.freeTrainerMode === 'incline' ? 'incline' : 'free',
   };
 }
 
@@ -593,6 +628,7 @@ export function setBias(recording: RideRecording, biasPct: number): RideRecordin
 }
 
 export function setErg(recording: RideRecording, ergEnabled: boolean): RideRecording {
+  if (isFreeRiding(recording)) return setFreeTrainerMode(recording, ergEnabled ? 'erg' : 'free');
   return { ...recording, ergEnabled };
 }
 
@@ -698,6 +734,7 @@ export type RideImportPayload = {
   /** Present for rides on a course: how distance and elevation were worked out. */
   distanceModel?: RideDistanceModel;
   plannedSessionId?: number;
+  standalone?: true;
   localDay: string;
   points: RideImportPoint[];
   laps: Array<{ startSec: number; endSec: number; timerSec: number; origin: 'device' }>;
@@ -775,8 +812,8 @@ export function recordedRideExecution(recording: RideRecording): RideExecution |
 }
 
 /**
- * The `/api/activity-imports` body for a finished ride: every segment in one activity, attached to the workout ridden
- * longest (`rideSaveTarget`). `standalone`, or a ride that was all free riding, files it as its own completed activity.
+ * Sends every segment of a finished ride. The server determines which workouts count
+ * from their saved prescriptions. A recovery save can be filed outside the plan.
  */
 export function toImportPayload(recording: RideRecording, { standalone = false }: { standalone?: boolean } = {}): RideImportPayload {
   const durationSec = Math.max(1, recording.timerSec);
@@ -806,7 +843,7 @@ export function toImportPayload(recording: RideRecording, { standalone = false }
     distanceMeters: inRange(Math.round(recording.distanceMeters), 1, MAX_ACTIVITY_IMPORT_DISTANCE_METERS) ?? null,
     elevationGainMeters: recording.course ? elevationGain(recording.samples) : null,
     ...(distanceModel ? { distanceModel } : {}),
-    ...(standalone || !target ? {} : { plannedSessionId: target.sessionId }),
+    ...(standalone ? { standalone: true as const } : target ? { plannedSessionId: target.sessionId } : {}),
     points,
     laps,
     ...(rideExecution ? { rideExecution } : {}),

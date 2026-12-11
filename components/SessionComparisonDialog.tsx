@@ -10,8 +10,9 @@ import { formatDuration } from '@/lib/format-duration';
 import { MetricText } from '@/components/tempobuilder/MetricText';
 import { RiddenBlocksSummary } from '@/components/ride/RiddenBlocksSummary';
 import { WorkoutProfile } from '@/components/WorkoutProfile';
-import { buildWorkoutProfile } from '@/lib/workout-profile';
+import { buildWorkoutProfile, stepTitle } from '@/lib/workout-profile';
 import type { ComparisonTotals } from '@/lib/session-comparison-service';
+import { formatPlannedDay } from '@/lib/activity-review';
 import {
   compactSecondaryButtonClassName,
   getSegmentedChoiceClassName,
@@ -174,11 +175,18 @@ export function SessionComparisonDialog({
                 ) : onlyOneVersionNote ? (
                   <p className="text-[13px] text-[var(--text-secondary)]">{onlyOneVersionNote}</p>
                 ) : null}
-                {data?.totals?.planned && data.totals.recorded ? <TotalsComparison totals={data.totals} /> : null}
+                {data?.totals?.ride ? <RideTotals ride={data.totals.ride} />
+                  : data?.totals?.planned && data.totals.recorded ? <TotalsComparison totals={data.totals} /> : null}
                 {data?.totals?.recorded?.rideStructure ? (
-                  <RiddenBlocksSummary structure={data.totals.recorded.rideStructure} compliancePct={data.totals.recorded.compliancePct} />
+                  <RiddenBlocksSummary structure={data.totals.recorded.rideStructure} />
                 ) : null}
-                <SnapshotView draft={selectedDraft} ftpWatts={data?.ftpWatts} />
+                {data?.totals?.ride && data.totals.ride.workouts.length > 1 ? (
+                  data.totals.ride.workouts.map((workout) => workout.baseline ? (
+                    <section key={workout.sessionId} aria-label={`${workout.title} plan`} className="border-t border-[var(--border)] pt-5">
+                      <SnapshotView draft={workout.baseline} ftpWatts={data.ftpWatts} plannedOn={workout.plannedOn} />
+                    </section>
+                  ) : null)
+                ) : <SnapshotView draft={selectedDraft} ftpWatts={data?.ftpWatts} />}
               </div>
             ) : null}
           </div>
@@ -213,14 +221,68 @@ function TotalsComparison({ totals }: { totals: ComparisonTotals }) {
   );
 }
 
-function SnapshotView({ draft, ftpWatts }: { draft: SessionEditorDraft; ftpWatts?: number | null }) {
+/** Each counted workout of the ride against what was ridden for it, then the whole ride against their summed plans. */
+function RideTotals({ ride }: { ride: NonNullable<ComparisonTotals['ride']> }) {
+  const cell = 'data py-2 pl-3 text-right text-[var(--text-secondary)]';
+  return (
+    <table className="w-full text-left text-[13px]">
+      <caption className="sr-only">Planned and ridden time and load for each workout in this ride</caption>
+      <thead className="text-[11px] font-medium text-[var(--text-muted)]">
+        <tr>
+          <th scope="col" className="py-1 font-medium">Workout</th>
+          <th scope="col" className="py-1 pl-3 text-right font-medium">Planned</th>
+          <th scope="col" className="py-1 pl-3 text-right font-medium">Ridden</th>
+        </tr>
+      </thead>
+      <tbody>
+        {ride.workouts.map((workout) => (
+          <tr key={workout.sessionId} className="border-t border-[var(--border)]">
+            <th scope="row" className="py-2 font-medium text-[var(--text)]">
+              {workout.title}
+              <span className="block text-xs font-normal text-[var(--text-muted)]">
+                {[workout.compliancePct === null ? null : `${workout.compliancePct}% done`, workout.plannedOn ? `planned ${formatPlannedDay(workout.plannedOn)}` : null].filter(Boolean).join(' · ')}
+              </span>
+            </th>
+            <td className={cell}>{workout.planned ? totalsText(workout.planned.durationSec, workout.planned.tss) : '—'}</td>
+            <td className={cell}>{totalsText(workout.recorded.durationSec, workout.recorded.tss)}</td>
+          </tr>
+        ))}
+        {ride.freeRideSec > 0 ? (
+          <tr className="border-t border-[var(--border)]">
+            <th scope="row" className="py-2 font-medium text-[var(--text)]">Free ride</th>
+            <td className={cell}>—</td>
+            <td className={cell}>{formatDuration(ride.freeRideSec)}</td>
+          </tr>
+        ) : null}
+        <tr className="border-t-2 border-[var(--border-strong)]">
+          <th scope="row" className="py-2 font-semibold text-[var(--text)]">Whole ride</th>
+          <td className={`${cell} text-[var(--text)]`}>{totalsText(ride.planned.durationSec, ride.planned.tss)}</td>
+          <td className={`${cell} text-[var(--text)]`}>{totalsText(ride.recorded.durationSec, ride.recorded.tss)}</td>
+        </tr>
+      </tbody>
+    </table>
+  );
+}
+
+function totalsText(durationSec: number, tss: number | null) {
+  return `${formatDuration(durationSec)}\u00A0· ${tss === null ? 'No TSS' : `${tss}\u00A0TSS`}`;
+}
+
+/** "Warm-up", "Tempo", "3 × Threshold": the block names the rest of the app uses. */
+function blockName(block: SessionEditorDraft['blocks'][number]) {
+  const name = stepTitle(block);
+  return block.reps && block.reps > 1 ? `${block.reps}\u00A0× ${name}` : name;
+}
+
+function SnapshotView({ draft, ftpWatts, plannedOn = null }: { draft: SessionEditorDraft; ftpWatts?: number | null; plannedOn?: string | null }) {
   const metrics = deriveSessionEditorMetrics(draft, ftpWatts);
+  const day = plannedOn ?? draft.scheduledDate;
   return (
     <div className="space-y-5">
       <div>
         <p className="text-sm font-semibold text-[var(--text)]">{draft.title}</p>
         <p className="mt-1 text-xs text-[var(--text-secondary)]">
-          {getSportLabel(draft.sport)}{draft.scheduledDate ? `\u00A0– ${draft.scheduledDate}` : ''}
+          {getSportLabel(draft.sport)}{day ? `\u00A0– ${plannedOn ? 'planned ' : ''}${formatPlannedDay(day.slice(0, 10))}` : ''}
         </p>
         {draft.summary ? <p className="mt-3 text-sm leading-[1.5] text-[var(--text-secondary)]">{draft.summary}</p> : null}
       </div>
@@ -240,10 +302,10 @@ function SnapshotView({ draft, ftpWatts }: { draft: SessionEditorDraft; ftpWatts
         </div>
       ) : null}
       <div className="space-y-2">
-        {draft.blocks.map((block, index) => (
+        {draft.blocks.map((block) => (
           <div key={block.clientId} className={`rounded-[3px] border border-[var(--border)] bg-[var(--field-surface)] p-3 ${block.skipped ? 'opacity-60' : ''}`}>
             <div className="flex items-center justify-between gap-3 text-sm text-[var(--text)]">
-              <span className="font-semibold">{index + 1}. {block.kind}{block.skipped ? ' – skipped' : ''}</span>
+              <span className="font-semibold">{blockName(block)}{block.skipped ? ' – skipped' : ''}</span>
               <span>{formatDuration(block.durationSec)}</span>
             </div>
             {block.note ? <p className="mt-1 text-xs text-[var(--text-secondary)]">{block.note}</p> : null}

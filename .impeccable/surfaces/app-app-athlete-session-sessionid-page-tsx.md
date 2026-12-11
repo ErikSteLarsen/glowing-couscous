@@ -15,7 +15,7 @@ OWN-WORLD: Follow DESIGN.md's Monolith light/dark layers, contrasting actions, r
 
 STORY: Read the plan at a glance, scan every block and its target, then start live execution. Completed sessions expose their saved outcome note and comparison without inline correction controls. An athlete-owned reusable source may be opened in Workouts; that action must explain that the scheduled copy stays independent.
 
-FIRST VIEWPORT: Keep the shared page heading and contextual date/status row aligned with the shell. The session score dominates the content: full-width interval canvas, planned duration and load, then a numbered block list. Matched sessions retain plan/outcome context; unmatched imports use a single-column recorded outcome without an empty plan canvas or share action. On phones preserve the primary live action near the heading.
+FIRST VIEWPORT: Keep the shared page heading and contextual date and status aligned with the shell. Open unfinished workouts on their planned profile and start action. Open completed recordings on measured stats and the shared chart timeline. A Ride review places blocks at their visited times, labels workout and free-ride spans, and highlights the linked workout when opened from its URL. The plan and block list follow the recording. Device files keep their own timeline.
 
 FORM: Extend the existing authenticated session surface and WorkoutCanvasEditor language. The route remains an Operate surface inside Monolith; chart segments retain zone-height and duration-width semantics, while explicit labels keep pauses and skipped blocks legible. No new visual tokens or authoring surface.
 

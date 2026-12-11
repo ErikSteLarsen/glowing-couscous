@@ -33,7 +33,7 @@ export async function listImportPairingCandidates(db: typeof import('./prisma.ts
       date: dateRangeForDay(activity.completedOn),
       sport: activity.sport,
       status: { in: ['planned', 'adjusted'] },
-      activity: { is: null },
+      activity: { is: null }, rideWorkoutLink: { is: null },
     },
     select: {
       id: true,
@@ -136,7 +136,7 @@ export async function attachImportedActivity({
         status: session.status,
         planId: session.planId,
         updatedAt: session.updatedAt,
-        activity: { is: null },
+        activity: { is: null }, rideWorkoutLink: { is: null },
       },
       data: {
         status: 'completed',
