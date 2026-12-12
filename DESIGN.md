@@ -165,7 +165,8 @@ implementation.
 
 **Key Characteristics:**
 
-- Dark only. `color-scheme: dark` everywhere; there is no light theme or toggle.
+- The workspace offers Light, Auto and Dark. Dark uses one palette across the
+  navigation and all workspace pages. The full-screen Ride uses the night palette.
 - Hairline rules and tonal layers over heavy cards, borders, and shadows.
 - One cyan trace owns primary action, active state, focus, and "now".
 - Numbers are the content: large, tabular, with quiet units.

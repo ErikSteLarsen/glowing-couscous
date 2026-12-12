@@ -50,7 +50,9 @@ test('the shell shares one set of links across the rail and fixed safe-area bott
   assert.match(shell, /<nav aria-label="Primary" className="app-navigation">/);
   assert.match(shell, /aria-current=\{isNavigationItemActive\(pathname, item, navigation\)/);
   assert.match(css, /\.app-navigation \{\s*position: fixed;\s*z-index: \d+;\s*inset: auto 0 0;/);
-  assert.match(css, /min-height: calc\(var\(--app-bottom-bar\) \+ env\(safe-area-inset-bottom\)\)/);
+  assert.match(css, /--app-bottom-clearance: calc\(var\(--app-bottom-bar\) \+ env\(safe-area-inset-bottom\)\)/);
+  assert.match(css, /\.app-navigation \{[^}]*min-height: var\(--app-bottom-clearance\)/);
+  assert.match(css, /html:has\(\.tempobuilder-shell\) \{ scroll-padding-bottom: var\(--app-bottom-clearance\)/);
   assert.doesNotMatch(shell, /Open menu|Show menu/);
 });
 

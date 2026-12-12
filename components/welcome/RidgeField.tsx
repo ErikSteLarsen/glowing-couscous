@@ -27,6 +27,8 @@ export function RidgeField({ placement = 'welcome' }: { placement?: 'welcome' | 
     let changedAt = 0;
     let frame = 0;
     let lastDraw = 0;
+    const introStartedAt = performance.now();
+    let inView = !hero;
     let pointerX = -1000;
     let pointerY = -1000;
     let points: Array<{ x: number; u: number; edge: number }> = [];
@@ -34,10 +36,10 @@ export function RidgeField({ placement = 'welcome' }: { placement?: 'welcome' | 
     function draw(ctx: CanvasRenderingContext2D, now: number) {
       const progress = motion.matches ? 1 : Math.min(1, (now - changedAt) / foldDuration);
       fold = from + (target - from) * (1 - (1 - progress) ** 3);
-      const time = motion.matches ? 0 : now / 1000;
+      const time = motion.matches ? 0 : (hero ? Math.min(now - introStartedAt, foldDuration) : now) / 1000;
       const narrow = width < 640;
       const count = hero ? 17 : narrow ? 27 : 48;
-      const gap = height * 0.77 / count;
+      const gap = height * (hero ? 0.6 : 0.77) / count;
       const terrain = 1 - fold;
       ctx.clearRect(0, 0, width, height);
       ctx.strokeStyle = trace;
@@ -46,7 +48,7 @@ export function RidgeField({ placement = 'welcome' }: { placement?: 'welcome' | 
       if (terrain > 0.01) {
         for (let line = 0; line < count; line++) {
           const depth = line / (count - 1);
-          const base = (height * (hero ? 0.29 : 0.18) + gap * line) * terrain + height * 0.53 * fold;
+          const base = (height * (hero ? 0.38 : 0.18) + gap * line) * terrain + height * 0.53 * fold;
           const peak = 0.5 + Math.sin(line * 0.41) * 0.13;
           const drift = time * (hero ? 0.12 : 0.28 + depth * 0.13);
           const pointerDistance = (base - pointerY) / 120;
@@ -59,7 +61,7 @@ export function RidgeField({ placement = 'welcome' }: { placement?: 'welcome' | 
               + Math.sin(u * 43 + drift + line * 0.86) * 0.24
               + Math.sin(u * 87 - drift + line * 1.95) * 0.11;
             const localLift = lift * Math.exp(-(((x - pointerX) / 100) ** 2));
-            ctx.lineTo(x, base - terrain * (Math.max(0, wave) * envelope * gap * (hero ? 10 : narrow ? 5 : 8) + localLift));
+            ctx.lineTo(x, base - terrain * (Math.max(0, wave) * envelope * gap * (hero ? 9 : narrow ? 5 : 8) + localLift));
           }
           ctx.globalAlpha = 1;
           ctx.fillStyle = ground;
@@ -90,8 +92,10 @@ export function RidgeField({ placement = 'welcome' }: { placement?: 'welcome' | 
 
     function tick(now: number) {
       frame = 0;
-      if (document.hidden) return;
-      const moving = !motion.matches && (target === 0 || now - changedAt < foldDuration);
+      if (document.hidden || !inView) return;
+      const moving = !motion.matches && (hero
+        ? now - introStartedAt < foldDuration
+        : target === 0 || now - changedAt < foldDuration);
       if (now - lastDraw >= 30 || !moving) {
         draw(context!, now);
         lastDraw = now;
@@ -100,7 +104,7 @@ export function RidgeField({ placement = 'welcome' }: { placement?: 'welcome' | 
     }
 
     function schedule() {
-      if (!frame && !document.hidden) frame = requestAnimationFrame(tick);
+      if (!frame && !document.hidden && inView) frame = requestAnimationFrame(tick);
     }
 
     function applyTheme() {
@@ -146,6 +150,17 @@ export function RidgeField({ placement = 'welcome' }: { placement?: 'welcome' | 
       schedule();
     };
 
+    const visibilityObserver = hero ? new IntersectionObserver(([entry]) => {
+      inView = entry.isIntersecting;
+      if (inView) {
+        schedule();
+      } else {
+        cancelAnimationFrame(frame);
+        frame = 0;
+      }
+    }) : null;
+    visibilityObserver?.observe(canvas);
+
     const observer = new ResizeObserver(resize);
     observer.observe(canvas);
     const themeObserver = new MutationObserver(applyTheme);
@@ -163,6 +178,7 @@ export function RidgeField({ placement = 'welcome' }: { placement?: 'welcome' | 
       setFold.current = null;
       cancelAnimationFrame(frame);
       observer.disconnect();
+      visibilityObserver?.disconnect();
       themeObserver.disconnect();
       motion.removeEventListener('change', schedule);
       document.removeEventListener('visibilitychange', schedule);

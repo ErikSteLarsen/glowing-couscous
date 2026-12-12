@@ -8,114 +8,6 @@
   }
 }
 
-@theme {
-  --color-paper: #FFFFFF;
-  --color-surface: #FFFFFF;
-  --color-sunken: #FAFBF9;
-  --color-border: #E1E5E0;
-  --color-ink-3: #59635C;
-  --color-ink-2: #3B443E;
-  --color-ink: #111412;
-  --color-signal: #111412;
-  --color-signal-tint: #F7F9F7;
-  --color-signal-hover: #2A2D2B;
-  --color-signal-ink: #FFFFFF;
-  --color-liquid: #68776B;
-  --color-liquid-tint: #EDF1ED;
-}
-
-:root {
-  --radius-chart-bar: 4px;
-  --background: #F5F6F5;
-  --paper: var(--color-paper);
-  --surface: var(--color-surface);
-  --sunken: var(--color-sunken);
-  --border: var(--color-border);
-  --field-surface: #F8F9F8;
-  --field-border: #BCC6BC;
-  --field-focus: #3D64B0;
-  --field-selected-border: #68786B;
-  --field-selected-text: #111412;
-  --text: var(--color-ink);
-  --text-secondary: var(--color-ink-2);
-  --text-muted: var(--color-ink-3);
-  --brand: var(--color-signal);
-  --brand-tint: var(--color-signal-tint);
-  --signal-hover: var(--color-signal-hover);
-  --signal-ink: var(--color-signal-ink);
-  --selection: #DCE8FF;
-  --scrollbar-thumb: #A7B0A9;
-  --scrollbar-thumb-hover: #7D8B80;
-  --status-success: #2E6D53;
-  --status-success-tint: #E6EFEA;
-  --status-success-border: #B9D1C4;
-  --status-danger: #99443D;
-  --danger-tint: #F2E5E0;
-  --danger-tint-strong: #EBD3CC;
-  --danger-border: #D7AAA0;
-  --status-warning: #8B681F;
-  --status-warning-tint: #F1EBDD;
-  --status-warning-border: #DCCBA6;
-  --status-planned: #111412;
-  --status-planned-tint: #F7F9F7;
-  --status-planned-border: #C7D0C8;
-  --status-adjusted: #8B681F;
-  --status-adjusted-tint: #F1EBDD;
-  --status-adjusted-border: #DCCBA6;
-  --status-missed: #725C76;
-  --status-missed-tint: #EEE7EE;
-  --status-missed-border: #CDBFD0;
-  --overlay: rgba(0, 0, 0, 0.52);
-  --nav-surface: #FFFFFF;
-  --nav-text: #111412;
-  --nav-muted: #505C52;
-  --nav-border: #E1E7E2;
-  --nav-active: #E3ECFF;
-  --nav-signal: #3D64B0;
-  --shadow-raised: 0 8px 20px -15px rgba(11, 17, 13, 0.24);
-  --shadow-overlay: 0 20px 42px -20px rgba(11, 17, 13, 0.34);
-  --shadow-inset: 0 1px 0 rgba(255, 255, 255, 0.75) inset;
-  --ink-line: #819486;
-  --focus-stage: #FFFFFF;
-  --focus-stage-ink: #111412;
-  --focus-highlight: #111412;
-  --focus-highlight-ink: #fff;
-  --focus-rule: #cfd8d0;
-}
-
-/* Rounded caps preserve the flat baseline and proportional chart geometry. */
-.training-chart-bar {
-  border-radius: var(--radius-chart-bar) var(--radius-chart-bar) 0 0;
-}
-
-:root[data-workspace-theme="dark"] {
-  color-scheme: dark;
-  --background: #0E1010;
-  --color-paper: #080909; --color-surface: #171919; --color-sunken: #222424; --color-border: #414444;
-  --color-ink: #f8f9f7; --color-ink-2: #d9ddda; --color-ink-3: #b5bdb7;
-  --color-signal: #f7f8f5; --color-signal-ink: #121413; --color-signal-tint: #292c2a;
-  --field-surface: #222424; --field-border: #7d847e; --field-focus: #a9c5ff;
-  --field-selected-border: #aeb8b0; --field-selected-text: #f8f9f7; --selection: #354969;
-  --nav-surface: #070808; --nav-text: #f8f9f7; --nav-muted: #c6ccc7; --nav-border: #393d3a;
-  --nav-active: #1a2c50; --nav-signal: #a9c5ff;
-  --status-planned: #f7f8f5; --status-planned-tint: #292c2a; --status-planned-border: #919993;
-  --color-liquid: #aeb8b0; --color-liquid-tint: #282d29;
-  --scrollbar-thumb: #7d8780; --scrollbar-thumb-hover: #a9b4ac;
-  --status-success: #9ad6ae; --status-success-tint: #1c3225; --status-success-border: #587a62;
-  --status-danger: #f4ada6; --danger-tint: #382321; --danger-tint-strong: #4b2d29; --danger-border: #92554e;
-  --status-warning: #e8cd92; --status-warning-tint: #362f20; --status-warning-border: #8b7547;
-  --status-adjusted: #e8cd92; --status-adjusted-tint: #362f20; --status-adjusted-border: #8b7547;
-  --status-missed: #d2b7d1; --status-missed-tint: #302831; --status-missed-border: #796378;
-  --overlay: rgba(0, 0, 0, .72); --shadow-inset: 0 1px 0 rgba(255,255,255,.07) inset;
-  --shadow-raised: 0 8px 20px -15px rgba(0,0,0,.65);
-  --shadow-overlay: 0 20px 42px -20px rgba(0,0,0,.8);
-  --focus-stage: #202323; --focus-stage-ink: #f8f9f7;
-  --focus-highlight: #fafbf8; --focus-highlight-ink: #121413; --focus-rule: #969e98;
-}
-
-:root[data-workspace-theme="dark"] body { --signal-hover: #e5e8e5; }
-
-/* The selected Focus composition is production UI, not a preview tone. */
 /*
  * Night instrument. A dark, quiet training instrument: one deep ground, hairline
  * rules instead of heavy cards, one cyan trace for action and focus, and
@@ -145,6 +37,8 @@
 }
 
 :root {
+  color-scheme: dark;
+  --radius-chart-bar: 4px;
   --background: var(--color-ground);
   --raised: var(--color-raised);
   --surface: color-mix(in srgb, var(--color-raised) 55%, var(--color-ground));
@@ -215,13 +109,14 @@
   --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
   --app-rail-width: 72px;
   --app-bottom-bar: 74px;
-  --app-top-bar: 44px;
+  --app-bottom-clearance: calc(var(--app-bottom-bar) + env(safe-area-inset-bottom));
+  --app-top-bar-padding: 14px;
+  --app-top-bar: calc(44px + var(--app-top-bar-padding));
 }
 
 /*
  * Day instrument: the light workspace theme. It mirrors every token the night
- * ground above sets, so light mode never inherits dark surfaces. Dark mode is
- * untouched; Ride mode stays on the night instrument in both themes.
+ * ground above sets. The full-screen ride uses its own night palette.
  */
 :root[data-workspace-theme="light"] {
   color-scheme: light;
@@ -292,7 +187,7 @@
   --nav-muted: #3B4655;
   --nav-border: #DCE2E8;
   --nav-active: #E3F0F6;
-  --nav-signal: #1C7BA2;
+  --nav-signal: var(--brand);
 
   --shadow-raised: 0 10px 28px -12px rgb(17 24 33 / 0.18);
   --shadow-overlay: 0 18px 44px -16px rgb(17 24 33 / 0.28);
@@ -303,8 +198,12 @@
   box-sizing: border-box;
 }
 
+/* Rounded caps preserve the flat baseline and proportional chart geometry. */
+.training-chart-bar {
+  border-radius: var(--radius-chart-bar) var(--radius-chart-bar) 0 0;
+}
+
 html {
-  color-scheme: dark;
   background: var(--background);
 }
 
@@ -415,7 +314,7 @@ body {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: env(safe-area-inset-top) max(12px, env(safe-area-inset-right)) 0 max(12px, env(safe-area-inset-left));
+  padding: calc(var(--app-top-bar-padding) + env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) 0 max(12px, env(safe-area-inset-left));
 }
 .app-navigation {
   position: fixed;
@@ -424,7 +323,7 @@ body {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 3px;
-  min-height: calc(var(--app-bottom-bar) + env(safe-area-inset-bottom));
+  min-height: var(--app-bottom-clearance);
   padding: 6px max(8px, env(safe-area-inset-right)) calc(14px + env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
   border-top: 1px solid var(--nav-border);
   background: var(--nav-surface);
@@ -446,14 +345,15 @@ body {
   color: var(--nav-signal);
   font-weight: 600;
 }
-.app-content { padding-bottom: calc(var(--app-bottom-bar) + env(safe-area-inset-bottom)); }
+.app-content { padding-bottom: var(--app-bottom-clearance); }
 
 /* Free ride retains the workspace navigation. Its course fits the space between the bars. */
 .ride-workspace-frame { min-height: 100dvh; }
 .ride-workspace-frame--fill { height: 100dvh; }
 @media (max-width: 767px) {
+  html:has(.tempobuilder-shell) { scroll-padding-bottom: var(--app-bottom-clearance); }
   .ride-workspace-frame {
-    --ride-viewport: calc(100dvh - var(--app-top-bar) - var(--app-bottom-bar) - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+    --ride-viewport: calc(100dvh - var(--app-top-bar) - env(safe-area-inset-top) - var(--app-bottom-clearance));
     min-height: var(--ride-viewport);
   }
   .ride-workspace-frame--fill { height: var(--ride-viewport); }
@@ -614,23 +514,10 @@ button.tile:where(:not(:disabled, [aria-disabled="true"], [data-disabled])):hove
   position: fixed;
   z-index: 20;
   right: 0;
-  bottom: calc(var(--app-bottom-bar) + env(safe-area-inset-bottom));
+  bottom: var(--app-bottom-clearance);
   left: 0;
   border-top: 1px solid var(--border);
   background: var(--surface);
-}
-body[data-workspace-theme="dark"] .profile-savebar {
-  --surface: #171919;
-  --border: #414444;
-  --text: #f8f9f7;
-  --text-secondary: #d9ddda;
-  --brand: #f7f8f5;
-  --signal-ink: #121413;
-  --signal-hover: #e8f3ec;
-  --status-success: #9ad6ae;
-  --status-warning: #e8cd92;
-  --status-danger: #f4ada6;
-  --shadow-raised: 0 8px 20px -15px rgba(0, 0, 0, .65);
 }
 .profile-savebar__inner {
   display: flex;

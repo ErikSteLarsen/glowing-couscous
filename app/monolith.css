@@ -27,21 +27,6 @@
 .ink-studio-app .study-workouts__editor { border-radius: 22px; }
 
 /* Ride home */
-:root[data-workspace-theme="dark"]:has(.ride-home) {
-  --background: var(--color-ground);
-  --border: var(--color-rule);
-  --nav-surface: var(--color-ground);
-  --nav-border: var(--color-rule);
-  --nav-text: var(--text);
-  --nav-muted: var(--text-secondary);
-  --nav-active: var(--raised);
-  --nav-signal: var(--brand);
-}
-
-:root[data-workspace-theme="dark"]:has(.ride-home) body {
-  --signal-hover: color-mix(in srgb, var(--brand) 78%, var(--text));
-}
-
 .ride-home {
   display: grid;
   gap: 20px;
@@ -82,6 +67,8 @@
 .ride-home__hero-profile { height: 65px; margin-block: 1px 4px; }
 .ride-home__hero-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 3px; }
 
+.ride-home__recovery { border-radius: var(--radius-2xl); }
+
 .ride-home:has([data-home-recovery-primary]) .ride-home__primary {
   border: 1px solid var(--border-strong);
   background: transparent;
@@ -115,8 +102,11 @@
 
 .ride-home__workouts {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px;
+}
+@media (min-width: 960px) {
+  .ride-home__workouts { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
 .ride-home__workout {
   display: grid;

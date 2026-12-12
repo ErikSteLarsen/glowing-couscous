@@ -98,7 +98,7 @@ function SectionHeader({ id, title, href, link }: { id: string; title: string; h
   return (
     <div className="ride-home__section-heading">
       <h2 className={sectionHeadingClassName} id={id}>{title}</h2>
-      {href ? <Link href={href} className={quiet} aria-label={`${link}: ${title}`}>{link} <ArrowRight size={13} aria-hidden="true" /></Link> : null}
+      {href ? <Link href={href} className={`${quiet} max-md:min-h-11`} aria-label={`${link}: ${title}`}>{link} <ArrowRight size={13} aria-hidden="true" /></Link> : null}
     </div>
   );
 }
@@ -203,7 +203,7 @@ export function RideHome({ dashboard, userId }: { dashboard: HomeDashboard; user
                     <p className="break-words text-sm font-medium text-[var(--text)]">{workout.title}</p>
                     <p className="data text-xs text-[var(--text-muted)]">
                       {formatDuration(workout.durationSec)} · {workout.edited ? 'Edited' : 'Saved'}{' '}
-                      <time dateTime={workout.day}>{shortDate(workout.day)}</time>
+                      <time className="whitespace-nowrap" dateTime={workout.day}>{shortDate(workout.day)}</time>
                     </p>
                   </div>
                   <WorkoutProfile workout={workout} />

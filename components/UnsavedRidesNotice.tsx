@@ -27,8 +27,10 @@ import {
 import { formatDuration } from '@/lib/format-duration';
 
 const MAX_SHOWN = 5;
-const actionClassName = 'underline underline-offset-2 control-hover:text-[var(--text)] disabled:opacity-50';
-const mainActionClassName = 'font-medium text-[var(--text)] underline underline-offset-2 control-hover:text-[var(--brand)] disabled:no-underline disabled:opacity-70';
+const textActionClassName = 'inline-flex items-center underline underline-offset-2 max-md:min-h-11 max-md:min-w-11';
+const actionClassName = `${textActionClassName} control-hover:text-[var(--text)] disabled:opacity-50`;
+const mainActionClassName = `${textActionClassName} font-medium text-[var(--text)] control-hover:text-[var(--brand)] disabled:no-underline disabled:opacity-70`;
+const homePrimaryClassName = `${primaryButtonClassName} max-md:min-h-11 max-md:grow`;
 
 type OwnedSession = { id: number; title: string; status: RideSessionStatus };
 type RideNotice = ClassifiedRide & { reason: string | null; complete: boolean };
@@ -170,19 +172,24 @@ export function UnsavedRidesNotice({ userId, excludeSessionId, home = false }: {
   const unsavedCount = rides.filter(({ ride }) => ride.savedSessionId === undefined).length + followed.length;
   const priorityRide = home ? rides.slice(0, MAX_SHOWN).find(({ ride }) => ride.savedSessionId === undefined) : undefined;
   const priorityFollowed = home && !priorityRide ? followed[0] : undefined;
+  const singleHomeRecovery = home && unsavedCount === 1;
+  const row = home ? 'flex flex-wrap items-center justify-between gap-x-4 gap-y-1' : undefined;
+  const actions = home
+    ? 'flex flex-wrap items-center gap-x-4 gap-y-1 max-md:w-full'
+    : 'mt-0.5 flex flex-wrap items-center gap-x-4 gap-y-1';
   if (rides.length === 0 && followed.length === 0 && saved.length === 0 && !discardTarget) return null;
   return (
     <aside
       aria-label={unsavedCount ? 'Unsaved rides and workouts' : 'Saved rides'}
       data-home-recovery-primary={priorityRide || priorityFollowed ? '' : undefined}
-      className={unsavedCount ? noticeBoxClassNames.warning : noticeBoxClassNames.info}
+      className={`${unsavedCount ? noticeBoxClassNames.warning : noticeBoxClassNames.info}${home ? ' ride-home__recovery' : ''}`}
     >
-      {unsavedCount ? <p className="font-medium">{unsavedCount === 1 ? 'One ride or workout is not saved yet' : `${unsavedCount} rides or workouts are not saved yet`}</p> : null}
-      <ul className={`space-y-2 text-[var(--text-secondary)] ${unsavedCount ? 'mt-1.5' : ''}`}>
+      {unsavedCount > 0 && !singleHomeRecovery ? <p className="font-medium">{unsavedCount === 1 ? 'One ride or workout is not saved yet' : `${unsavedCount} rides or workouts are not saved yet`}</p> : null}
+      <ul className={`space-y-2 text-[var(--text-secondary)] ${unsavedCount && !singleHomeRecovery ? 'mt-1.5' : ''}`}>
         {saved.map(({ sessionId, title, cleanupPending }) => (
           <li key={`saved-${sessionId}`} role="status">
             <span className="text-[var(--text)]">{title}</span> saved.{' '}
-            <Link href={`/athlete/session/${sessionId}`} className="underline underline-offset-2 hover:text-[var(--text)]">View activity</Link>
+            <Link href={`/athlete/session/${sessionId}`} className={actionClassName}>View activity</Link>
             {cleanupPending ? <span> A device copy may still appear below.</span> : null}
           </li>
         ))}
@@ -193,10 +200,16 @@ export function UnsavedRidesNotice({ userId, excludeSessionId, home = false }: {
           const saving = save?.kind === 'saving';
           const primary = notice === priorityRide ? (resumable ? 'open' : canUseLock ? 'save' : 'backup') : null;
           return (
-            <li key={key}>
-              <span className="text-[var(--text)]">{recording.sessionTitle || 'Indoor ride'}</span>{' '}
-              <span className="data">– {formatDuration(recording.timerSec)} recorded · Last checkpoint {new Date(savedAtMs).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}</span>
-              <div className="mt-0.5 flex flex-wrap items-baseline gap-x-4 gap-y-1">
+            <li key={key} className={row}>
+              <div className={home ? 'min-w-0' : undefined}>
+                <span className={home ? 'block font-medium text-[var(--text)]' : 'text-[var(--text)]'}>
+                  {recording.sessionTitle || 'Indoor ride'}{singleHomeRecovery && notice === priorityRide ? ' isn’t saved yet' : ''}
+                </span>
+                <span className={home ? 'data block text-xs' : 'data'}>{home ? '' : ' – '}{formatDuration(recording.timerSec)} recorded · Last checkpoint {new Date(savedAtMs).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}</span>
+                {reason ? <p>{reason}.</p> : null}
+                {!complete && canUseLock ? <p>{RIDE_STORAGE_UNAVAILABLE}</p> : null}
+              </div>
+              <div className={actions}>
                 {savedSessionId !== undefined ? (
                   <>
                     <Link href={`/athlete/session/${savedSessionId}`} className={mainActionClassName}>Already saved · Open activity</Link>
@@ -208,16 +221,14 @@ export function UnsavedRidesNotice({ userId, excludeSessionId, home = false }: {
                   </>
                 ) : (
                   <>
-                    {reason ? <span>{reason}.</span> : null}
-                    {!complete && canUseLock ? <span>{RIDE_STORAGE_UNAVAILABLE}</span> : null}
-                    {resumable ? <Link href={rideHref} className={primary === 'open' ? primaryButtonClassName : mainActionClassName}>{complete && canUseLock ? 'Continue' : 'Open recording'}</Link> : null}
+                    {resumable ? <Link href={rideHref} className={primary === 'open' ? homePrimaryClassName : mainActionClassName}>{complete && canUseLock ? 'Continue' : 'Open recording'}</Link> : null}
                     {canUseLock ? (
-                      <button type="button" className={primary === 'save' ? primaryButtonClassName : resumable ? actionClassName : mainActionClassName} disabled={saving} aria-busy={saving} onClick={() => void saveRide(notice)}>
+                      <button type="button" className={primary === 'save' ? homePrimaryClassName : resumable ? actionClassName : mainActionClassName} disabled={saving} aria-busy={saving} onClick={() => void saveRide(notice)}>
                         {saving ? 'Saving…' : state === 'open' ? 'Save what I have' : 'Save as activity'}
                       </button>
                     ) : null}
                     {state === 'closed' || !complete || !canUseLock || save?.kind === 'failed' ? (
-                      <button type="button" className={primary === 'backup' ? primaryButtonClassName : actionClassName} onClick={() => downloadRideBackup(recording)}>Download backup</button>
+                      <button type="button" className={primary === 'backup' ? homePrimaryClassName : actionClassName} onClick={() => downloadRideBackup(recording)}>Download backup</button>
                     ) : null}
                     {canUseLock && complete ? <button type="button" className={actionClassName} disabled={saving} onClick={() => setDiscardTarget(notice)}>Discard…</button> : null}
                   </>
@@ -228,10 +239,15 @@ export function UnsavedRidesNotice({ userId, excludeSessionId, home = false }: {
           );
         })}
         {followed.slice(0, MAX_SHOWN).map(({ sessionId, title }) => (
-          <li key={`follow-${sessionId}`}>
-            <span className="text-[var(--text)]">{title}</span> – followed along, not marked as done
-            <div className="mt-0.5 flex flex-wrap items-baseline gap-x-4 gap-y-1">
-              <Link href={`/athlete/live/${sessionId}`} className={sessionId === priorityFollowed?.sessionId ? primaryButtonClassName : mainActionClassName}>Continue</Link>
+          <li key={`follow-${sessionId}`} className={row}>
+            <div className={home ? 'min-w-0' : undefined}>
+              <span className={home ? 'block font-medium text-[var(--text)]' : 'text-[var(--text)]'}>
+                {title}{singleHomeRecovery && sessionId === priorityFollowed?.sessionId ? ' isn’t saved yet' : ''}
+              </span>
+              <span className={home ? 'block text-xs' : undefined}>{home ? 'Follow-along progress' : ' – followed along, not marked as done'}</span>
+            </div>
+            <div className={actions}>
+              <Link href={`/athlete/live/${sessionId}`} className={sessionId === priorityFollowed?.sessionId ? homePrimaryClassName : mainActionClassName}>Continue</Link>
               <button type="button" className={actionClassName} onClick={() => discardFollowed(sessionId)}>Discard</button>
             </div>
           </li>

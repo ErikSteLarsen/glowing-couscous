@@ -12,6 +12,8 @@ import { isWorkoutRide, workoutRideActivitySelect, workoutRideSessionWhere } fro
 import { createCommunityService } from './community-service.ts';
 import { ownedWorkoutWhere } from './workout-library-service.ts';
 import { toCommunityWorkoutCard, toOwnedWorkoutCard } from './workout-card.ts';
+import type { OwnedWorkoutRecord } from './owned-workout-summary.ts';
+import { workoutContentKey } from './workout-recovery.ts';
 import { stravaActivityUrl } from './strava-post.ts';
 import { recordedTss } from './session-load.ts';
 import { createSessionEditorDraftFromPersisted } from './session-editor.ts';
@@ -248,8 +250,8 @@ export function createAthleteService({ db = prisma, now = () => new Date() }: At
         take: 4,
       });
 
-      const firstRide = athlete.activities.length === 0 && library.length === 0;
-      const community = !rideAgain && library.length === 0 ? await createCommunityService({ db }).listWorkouts(userId, 4) : [];
+      const firstRide = athlete.activities.length === 0;
+      const community = firstRide || (!rideAgain && library.length === 0) ? await createCommunityService({ db }).listWorkouts(userId, 4) : [];
       const stravaConnected = Boolean(athlete.stravaConnection);
       return {
         needsOnboarding: athlete.onboardedAt === null,
@@ -497,6 +499,14 @@ export function createAthleteService({ db = prisma, now = () => new Date() }: At
   };
 }
 
+/** A started copy keeps the prescription; its IDs and completion fields can differ. */
+function ridePrescriptionKey({ sport, title, summary, sportMetricsJson, blocks }: OwnedWorkoutRecord) {
+  return workoutContentKey(createSessionEditorDraftFromPersisted('create', {
+    sport, title, summary, sportMetricsJson,
+    blocks: blocks.map((block) => ({ ...block, id: null })),
+  }));
+}
+
 /**
  * Find the latest repeatable workout independently of the three recent cards.
  * Scan candidate records in batches because older recordings store their workout
@@ -523,17 +533,15 @@ async function findLastWorkoutRide(db: typeof prisma, userId: number, profile: P
       const excludedIds = [card.id];
       if (ride.session.source === STARTED_WORKOUT_SOURCE) {
         const originId = await findStartedWorkoutOrigin(db, userId, card.id);
-        if (originId !== null) {
-          excludedIds.push(originId);
-        } else {
-          // Older copies and repeat starts can outlive the start request's pointer.
-          const matches = await db.session.findMany({
-            where: { ...ownedWorkoutWhere(userId), title: card.title },
-            include: { blocks: { orderBy: { sortOrder: 'asc' } } },
-          });
-          const equivalent = matches.filter((workout) => toOwnedWorkoutCard(workout, profile).contentKey === card.contentKey);
-          if (equivalent.length === 1) excludedIds.push(equivalent[0].id);
-        }
+        // Older copies can outlive their start pointer. Without one, only hide
+        // a unique content match so distinct saved copies stay in the library.
+        const matches = await db.session.findMany({
+          where: { ...ownedWorkoutWhere(userId), ...(originId === null ? { title: card.title } : { id: originId }) },
+          include: { blocks: { orderBy: { sortOrder: 'asc' } } },
+        });
+        const contentKey = ridePrescriptionKey(ride.session);
+        const equivalent = matches.filter((workout) => ridePrescriptionKey(workout) === contentKey);
+        if (equivalent.length === 1) excludedIds.push(equivalent[0].id);
       }
       return { card, excludedIds, completedAt: ride.completedAt };
     }
@@ -542,24 +550,33 @@ async function findLastWorkoutRide(db: typeof prisma, userId: number, profile: P
   }
 }
 
+const MAX_START_POINTERS = 2048;
+const MAX_REPLAY_DEPTH = 256;
+const WORKOUT_START_PREFIX = 'start:workout:';
+const REPLAY_START_PREFIX = 'start:replay:';
+
 /** A repeat points to the saved session it copied, which may in turn be a repeat. */
 async function findStartedWorkoutOrigin(db: typeof prisma, userId: number, startedId: number) {
+  const rows = await db.placementRequest.findMany({
+    where: {
+      userId,
+      OR: [{ requestKey: { startsWith: WORKOUT_START_PREFIX } }, { requestKey: { startsWith: REPLAY_START_PREFIX } }],
+    },
+    select: { requestKey: true, sessionIdsJson: true },
+    orderBy: { id: 'desc' },
+    take: MAX_START_POINTERS,
+  });
+  const pointers = new Map(rows.map(({ requestKey, sessionIdsJson }) => [sessionIdsJson, requestKey]));
   const visited = new Set<number>();
   let id = startedId;
-  while (!visited.has(id)) {
+  for (let depth = 0; depth < MAX_REPLAY_DEPTH && !visited.has(id); depth++) {
     visited.add(id);
-    const pointer = await db.placementRequest.findFirst({
-      where: {
-        userId,
-        sessionIdsJson: JSON.stringify([id]),
-        OR: [{ requestKey: { startsWith: 'start:workout:' } }, { requestKey: { startsWith: 'start:replay:' } }],
-      },
-      select: { requestKey: true },
-    });
+    const pointer = pointers.get(JSON.stringify([id]));
     if (!pointer) break;
-    const sourceId = Number(pointer.requestKey.split(':').at(-1));
+    const replay = pointer.startsWith(REPLAY_START_PREFIX);
+    const sourceId = Number(pointer.slice(replay ? REPLAY_START_PREFIX.length : WORKOUT_START_PREFIX.length));
     if (!Number.isSafeInteger(sourceId) || sourceId <= 0) break;
-    if (pointer.requestKey.startsWith('start:workout:')) return sourceId;
+    if (!replay) return sourceId;
     id = sourceId;
   }
   return null;

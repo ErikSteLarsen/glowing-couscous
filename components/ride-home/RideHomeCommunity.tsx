@@ -9,7 +9,7 @@ import { expandProfile } from '@/lib/compact-profile';
 import { formatDuration } from '@/lib/format-duration';
 import type { CommunityWorkoutCard } from '@/lib/workout-card';
 
-export function RideHomeCommunity({ workouts }: { workouts: Array<CommunityWorkoutCard & { dateLabel: string | null }> }) {
+export function RideHomeCommunity({ workouts }: { workouts: Array<CommunityWorkoutCard & { day: string | null; dateLabel: string | null }> }) {
   const saver = useSaveCommunityWorkout();
   const action = ghostButtonClassName('compact');
 
@@ -17,14 +17,14 @@ export function RideHomeCommunity({ workouts }: { workouts: Array<CommunityWorko
 
   return (
     <>
-      {saver.message}
+      {saver.message ? <div className="mb-3">{saver.message}</div> : null}
       <ul className="ride-home__workouts">
         {workouts.map((workout) => (
           <li key={workout.id} className="ride-home__workout">
             <div className="min-w-0">
               <p className="break-words text-sm font-medium text-[var(--text)]">{workout.title}</p>
               <p className="data text-xs text-[var(--text-muted)]">
-                {formatDuration(workout.durationSec)}{workout.dateLabel ? ` · ${workout.dateLabel}` : ''}
+                {formatDuration(workout.durationSec)}{workout.dateLabel ? <> · <time className="whitespace-nowrap" dateTime={workout.day ?? undefined}>{workout.dateLabel}</time></> : null}
               </p>
             </div>
             {workout.profile.length > 0 ? <CatalogProfile

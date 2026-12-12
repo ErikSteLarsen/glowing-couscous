@@ -11,8 +11,8 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
 
 - Ride home and navigation (2026-12-12). Typecheck, lint, dead-code checks
   and the bundle-only `pnpm exec next build` passed. `pnpm test` passed 530
-  with 29 database skips. `pnpm test:db` passed 568 with zero failures and
-  zero skips on disposable local PostgreSQL.
+  with 30 database skips and zero failures. `pnpm test:db` passed 569 with
+  zero failures and zero skips on disposable local PostgreSQL.
 
 - Indoor cycling refocus (2026-12-12). Home and Workouts start rides directly.
   The Calendar, training plans, events and plan comparisons have been removed.
@@ -88,12 +88,14 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
 - Authenticated Chromium at 390, 768 and 1280 px checked both themes for first
   and returning rides. It also checked both avatar layouts, Escape and focus
   return, Admin visibility, theme persistence, and the phone Profile save bar
-  clearing navigation.
+  clearing navigation. The review rechecked both Ride states at all three widths,
+  dark Workouts and Activities at 390 and 1280 px, and the 390 px workout
+  editor save bar. The light active navigation label measured 5.57:1.
 - UI SDK owns switches, alert dialogs, menus and filters
-  ([integration guidance](../UI-SDK.md)). The light theme overrides every
-  night-palette token; Ride stays dark by design. User-facing copy follows the
-  **Voice and terms** glossary in [DESIGN.md](../../DESIGN.md). Values never
-  split across lines (non-breaking spaces in shared formatters).
+  ([integration guidance](../UI-SDK.md)). The workspace uses one dark palette
+  across routes. The full-screen Ride uses the night palette. User-facing copy
+  follows the **Voice and terms** glossary in [DESIGN.md](../../DESIGN.md). Values
+  never split across lines (non-breaking spaces in shared formatters).
 - Back navigation: every detail page has one `BackLink` resolved by
   `resolveBackTarget` in `lib/app-navigation.ts` (allowlisted `from=` origin,
   else the page's parent; never `router.back()`).
@@ -109,7 +111,10 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
 - Ride home repeats the latest app-recorded workout, even after newer Free
   rides. It shows recently saved workouts and up to three recent rides, with
   recorded traces and connected Strava status. First-time riders get Free
-  ride, workout browsing, optional Strava and FTP, and recent Community workouts.
+  ride, workout browsing, optional Strava and FTP, and recent Community workouts
+  until they have an app-recorded ride. A Community save keeps the confirmation
+  visible and also lists the copy under Your workouts. Replay uses one bounded
+  pointer query and suppresses the origin while its workout content matches.
 - Authenticated Chromium against a separate local database opened both workout
   modes, exercised the FTP link and Community View and Save, verified recovery
   above the hero with a single filled action, and restored and saved a ride
@@ -122,6 +127,7 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
 
 - Owners can make saved workouts public or private. Others can browse and
   save an independent copy. Requests are idempotent per viewer and request key.
+  Changing visibility preserves the workout’s content revision and edited date.
 - Open: production acceptance for the updated path.
 
 ### Sessions, builder and outcomes (`SESSION-001`)
