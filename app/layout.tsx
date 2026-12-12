@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from 'next';
 import localFont from 'next/font/local';
 import './globals.css';
+import { workspaceThemeScript } from '@/lib/workspace-theme';
 import './monolith.css';
 import { SessionProviderWrapper } from '@/components/SessionProviderWrapper';
 
@@ -22,7 +23,8 @@ export const metadata: Metadata = {
 
 export const viewport: Viewport = {
   themeColor: '#0B0F15',
-  colorScheme: 'dark',
+  colorScheme: 'light dark',
+  viewportFit: 'cover',
 };
 
 
@@ -30,7 +32,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="en" suppressHydrationWarning>
       <head>
-        <script dangerouslySetInnerHTML={{ __html: "try{document.documentElement.dataset.workspaceTheme=localStorage.getItem('tempo-theme')==='light'?'light':'dark'}catch(e){document.documentElement.dataset.workspaceTheme='dark'}" }} />
+        <script dangerouslySetInnerHTML={{ __html: workspaceThemeScript }} />
       </head>
       <body className={instrumentSans.variable}>
         <SessionProviderWrapper>{children}</SessionProviderWrapper>

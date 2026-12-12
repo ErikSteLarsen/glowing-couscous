@@ -9,6 +9,11 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
 
 ## Latest change
 
+- Ride home and navigation (2026-12-12). Typecheck, lint, dead-code checks
+  and the bundle-only `pnpm exec next build` passed. `pnpm test` passed 530
+  with 30 database skips and zero failures. `pnpm test:db` passed 569 with
+  zero failures and zero skips on disposable local PostgreSQL.
+
 - Indoor cycling refocus (2026-12-12). Home and Workouts start rides directly.
   The Calendar, training plans, events and plan comparisons have been removed.
   Onboarding keeps optional FTP. My activities retains recorded ride review,
@@ -76,14 +81,21 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
 
 ### Shell, UI foundation and design (`SHELL-001`, `UI-001`, `DESIGN-001`)
 
-- The hamburger drawer is the only mobile navigation; sticky actions and toasts
-  sit at the viewport bottom with safe-area padding. The desktop sidebar has a
-  single Hide menu control.
+- The desktop rail and safe-area phone bar link to Ride, Workouts and
+  Activities. The avatar opens Profile, Settings, feedback, admin when allowed,
+  Light/Auto/Dark and sign-out. Numbered workout rides, the send window and
+  Block timer stay full-screen. Free ride keeps workspace navigation.
+- Authenticated Chromium at 390, 768 and 1280 px checked both themes for first
+  and returning rides. It also checked both avatar layouts, Escape and focus
+  return, Admin visibility, theme persistence, and the phone Profile save bar
+  clearing navigation. The review rechecked both Ride states at all three widths,
+  dark Workouts and Activities at 390 and 1280 px, and the 390 px workout
+  editor save bar. The light active navigation label measured 5.57:1.
 - UI SDK owns switches, alert dialogs, menus and filters
-  ([integration guidance](../UI-SDK.md)). The light theme overrides every
-  night-palette token; Ride stays dark by design. User-facing copy follows the
-  **Voice and terms** glossary in [DESIGN.md](../../DESIGN.md). Values never
-  split across lines (non-breaking spaces in shared formatters).
+  ([integration guidance](../UI-SDK.md)). The workspace uses one dark palette
+  across routes. The full-screen Ride uses the night palette. User-facing copy
+  follows the **Voice and terms** glossary in [DESIGN.md](../../DESIGN.md). Values
+  never split across lines (non-breaking spaces in shared formatters).
 - Back navigation: every detail page has one `BackLink` resolved by
   `resolveBackTarget` in `lib/app-navigation.ts` (allowlisted `from=` origin,
   else the page's parent; never `router.back()`).
@@ -96,8 +108,18 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
 
 ### Home (`HOME-001`)
 
-- Home keeps Free ride, Start workout, training setup, unsaved ride recovery
-  and the five latest saved activities.
+- Ride home repeats the latest app-recorded workout, even after newer Free
+  rides. It shows recently saved workouts and up to three recent rides, with
+  recorded traces and connected Strava status. First-time riders get Free
+  ride, workout browsing, optional Strava and FTP, and recent Community workouts
+  until they have an app-recorded ride. A Community save keeps the confirmation
+  visible and also lists the copy under Your workouts. Replay uses one bounded
+  pointer query and suppresses the origin while its workout content matches.
+- Authenticated Chromium against a separate local database opened both workout
+  modes, exercised the FTP link and Community View and Save, verified recovery
+  above the hero with a single filled action, and restored and saved a ride
+  before returning to Ride. Strava row states used locally seeded records.
+  Live OAuth, upload and hardware remain open.
 
 ### Workouts, public library and guided creator (`LIB-001`, `LIB-CATALOG-001`, `GUIDED-WORKOUT-001`)
 
@@ -105,6 +127,7 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
 
 - Owners can make saved workouts public or private. Others can browse and
   save an independent copy. Requests are idempotent per viewer and request key.
+  Changing visibility preserves the workout’s content revision and edited date.
 - Open: production acceptance for the updated path.
 
 ### Sessions, builder and outcomes (`SESSION-001`)

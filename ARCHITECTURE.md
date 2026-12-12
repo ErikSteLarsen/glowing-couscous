@@ -54,7 +54,7 @@ rules, and existing service queries retain ownership and authorization checks.
 
 ### Athlete
 
-- `/athlete` - Home with ride entry points and the five latest saved activities
+- `/athlete` - Ride home with the latest repeatable workout, the saved library, three recent rides, and first-ride setup
 - `/athlete/welcome` - skippable setup. `lib/onboarding-service.ts` saves optional
   cycling FTP and the once-per-account completion marker in one transaction.
 - `/athlete/workouts` - owner-scoped unscheduled workouts, the read-only
@@ -204,9 +204,10 @@ optional timer are decoded together in `lib/athlete-execution.ts`.
 
 `account-service.updateProfile` validates the complete request before one
 compare-and-swap write of name, performance profile and supplied preferences.
-Home's `HomeTrainingSetup` reads through `account-service.getAccount` and
-links to the missing target in Profile: maximum heart rate first, then FTP.
-Profile owns target editing and revision-aware saves.
+Ride home uses `athlete-service.loadHomeDashboard` to read cycling workouts,
+recorded rides and optional setup. Ride again repeats the owned workout
+prescription through `started-workout-service` and creates a fresh workout
+session for either mode. Profile owns target editing and revision-aware saves.
 
 TempoBuilder is cycling-only. `lib/sport.ts` defines `RIDE_SPORT` (`BIKING`);
 `Session.sport` stays in the schema, every new workout and ride copy writes

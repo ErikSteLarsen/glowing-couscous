@@ -1,8 +1,10 @@
 import type { Metadata } from 'next';
+import Link from 'next/link';
 import { redirect } from 'next/navigation';
-import { PageShell, TopBar } from '@/components/ui';
+import { PageShell, Surface, TopBar, secondaryButtonClassName, sectionHeadingClassName } from '@/components/ui';
 import { getCurrentUser } from '@/lib/auth-session';
 import { accountService } from '@/lib/account-service';
+import { FREE_RIDE_PATH } from '@/lib/ride/launch';
 import { stravaService } from '@/lib/strava-service';
 import { StravaConnectionSettings } from './StravaConnectionSettings';
 import { AboutSettings, DesktopAppSettings } from './SettingsClient';
@@ -32,6 +34,13 @@ export default async function SettingsPage({ searchParams }: {
           athleteName={strava.athleteName}
           oauthResult={typeof query.strava === 'string' ? query.strava : undefined}
         />
+        <Surface className="space-y-3">
+          <h2 className={sectionHeadingClassName}>Training</h2>
+          <div className="flex flex-wrap gap-2">
+            <Link href={`${FREE_RIDE_PATH}?from=home`} className={`${secondaryButtonClassName} max-md:min-h-11`}>Trainer setup</Link>
+            <Link href="/profile#cycling" className={`${secondaryButtonClassName} max-md:min-h-11`}>FTP and zones</Link>
+          </div>
+        </Surface>
         <DesktopAppSettings />
         <AboutSettings />
       </div>

@@ -83,12 +83,12 @@ export function createCommunityService({ db = prisma, now = () => new Date() }: 
 
   return {
     /** Workouts other athletes share, newest first. */
-    async listWorkouts(viewerId: number) {
+    async listWorkouts(viewerId: number, limit = COMMUNITY_LIST_LIMIT) {
       const rows = await db.session.findMany({
         where: { ...standalone, publishedAt: { not: null }, athleteId: { not: viewerId } },
         select: publicWorkoutSelect,
         orderBy: [{ publishedAt: 'desc' }, { id: 'desc' }],
-        take: COMMUNITY_LIST_LIMIT,
+        take: limit,
       });
       return rows.map(row => toPublicWorkout(row, viewerId));
     },
@@ -103,16 +103,19 @@ export function createCommunityService({ db = prisma, now = () => new Date() }: 
     },
 
     async setWorkoutPublic(ownerId: number, workoutId: number, makePublic: boolean) {
-      return db.$transaction(async tx => {
-        const workout = await tx.session.findFirst({ where: { id: workoutId, athleteId: ownerId, ...standalone }, select: { id: true, publishedAt: true } });
+      const where = { id: workoutId, athleteId: ownerId, ...standalone };
+      while (true) {
+        const workout = await db.session.findFirst({ where, select: { publishedAt: true, updatedAt: true } });
         if (!workout) return fail('Workout not found.', 404);
-        if (makePublic) {
-          if (!workout.publishedAt) await tx.session.update({ where: { id: workout.id }, data: { publishedAt: now() } });
-          return { ok: true as const };
-        }
-        if (workout.publishedAt) await tx.session.update({ where: { id: workout.id }, data: { publishedAt: null } });
-        return { ok: true as const };
-      });
+        if (makePublic === Boolean(workout.publishedAt)) return { ok: true as const };
+
+        // Retry if another write changed the content revision or visibility after the read.
+        const { count } = await db.session.updateMany({
+          where: { ...where, publishedAt: workout.publishedAt, updatedAt: workout.updatedAt },
+          data: { publishedAt: makePublic ? now() : null, updatedAt: workout.updatedAt },
+        });
+        if (count) return { ok: true as const };
+      }
     },
 
     /** An independent copy in the viewer's My workouts. A retry with the same `requestKey` returns the first copy. */

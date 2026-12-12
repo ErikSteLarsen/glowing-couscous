@@ -35,34 +35,29 @@ test('root route and app navigation define one signed-in personal workspace', as
   assert.doesNotMatch(primaryNavigationSource, /Settings/);
 });
 
-test('navigation matching prefers the most specific active destination', async () => {
-  const navSource = await read('lib/app-navigation.ts');
-  const sidebarSource = await read('components/AppSidebar.tsx');
-
-  assert.match(navSource, /export function isNavigationItemActive/);
-  assert.match(navSource, /getMatchSpecificity\(candidate\) > getMatchSpecificity\(item\)/);
-  assert.match(sidebarSource, /isNavigationItemActive\(props\.pathname, item, navItems\)/);
+test('navigation matching prefers the most specific active destination', () => {
+  const items = [
+    { label: 'Parent', href: '/parent', matchPrefix: '/parent' },
+    { label: 'Child', href: '/parent/child', matchPrefix: '/parent/child' },
+  ];
+  assert.deepEqual(items.filter(item => isNavigationItemActive('/parent/child/details', item, items)), [items[1]]);
 });
 
-test('mobile uses the hamburger drawer as its only navigation, without a bottom bar', async () => {
-  const shellSource = await read('components/AppShell.tsx');
-  const navSource = await read('lib/app-navigation.ts');
-  const cssSource = await read('app/globals.css');
+test('the shell shares one set of links across the rail and fixed safe-area bottom bar', async () => {
+  const shell = await read('components/AppShell.tsx');
+  const css = await read('app/globals.css');
 
-  assert.doesNotMatch(shellSource, /aria-label="Primary navigation"|fixed inset-x-0 bottom-0/);
-  assert.doesNotMatch(navSource, /getMobileNavigation/);
-  assert.doesNotMatch(cssSource, /--mobile-nav-(clearance|height)/);
-  assert.match(shellSource, /aria-label="Open menu"/);
-  assert.match(shellSource, /import Link from 'next\/link'/);
-  assert.doesNotMatch(shellSource, /<a\s/);
+  assert.match(shell, /<nav aria-label="Primary" className="app-navigation">/);
+  assert.match(shell, /aria-current=\{isNavigationItemActive\(pathname, item, navigation\)/);
+  assert.match(css, /\.app-navigation \{\s*position: fixed;\s*z-index: \d+;\s*inset: auto 0 0;/);
+  assert.match(css, /--app-bottom-clearance: calc\(var\(--app-bottom-bar\) \+ env\(safe-area-inset-bottom\)\)/);
+  assert.match(css, /\.app-navigation \{[^}]*min-height: var\(--app-bottom-clearance\)/);
+  assert.match(css, /html:has\(\.tempobuilder-shell\) \{ scroll-padding-bottom: var\(--app-bottom-clearance\)/);
+  assert.doesNotMatch(shell, /Open menu|Show menu/);
 });
 
-test('the drawer reaches every personal training destination the bottom bar had', () => {
-  const items = getPrimaryNavigation();
-  for (const href of ['/athlete', '/athlete/workouts', '/athlete/activity']) {
-    assert.ok(items.some((item) => item.href === href), href);
-  }
-  const activity = items.find((item) => item.label === 'My activities');
+test('the primary links reach each personal training destination', () => {
+  assert.deepEqual(getPrimaryNavigation().map(({ href }) => href), ['/athlete', '/athlete/workouts', '/athlete/activity']);
 });
 
 test('the workout editor replaces the list and its header, returning to the list position on Back', async () => {
@@ -96,12 +91,10 @@ test('saved workouts open a detail page in the same layout as public workouts, w
   assert.match(actionsSource, /href=\{editWorkoutHref\(id, 'detail'\)\}/);
 });
 
-test('desktop sidebar stays within the viewport and owns its overflow', async () => {
-  const sidebarSource = await read('components/AppSidebar.tsx');
-
-  // The merged rail keeps the sidebar fixed to the viewport height and lets it scroll internally.
-  assert.match(sidebarSource, /fixed inset-y-0 .*overflow-y-auto/);
-  assert.match(sidebarSource, /flex min-h-full flex-col/);
+test('the desktop rail and content inset share one width', async () => {
+  const css = await read('app/globals.css');
+  assert.match(css, /\.app-chrome \{\s*position: fixed;[\s\S]*?inset: 0 auto 0 0;[\s\S]*?width: var\(--app-rail-width\)/);
+  assert.match(css, /\.app-content \{ padding: 0 0 0 var\(--app-rail-width\); \}/);
 });
 
 test('workspace pages keep shared navigation without adding secondary entry points to Activity', async () => {

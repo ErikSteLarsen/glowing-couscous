@@ -8,15 +8,20 @@ import { parseActivitySegments, parseActivityTelemetry } from './activity-metric
 import { parsePerformanceProfileJson, type PerformanceProfile } from './performance-profile.ts';
 import { formatResolvedWorkoutTarget, formatWorkoutTarget } from './workout-target-resolution.ts';
 import { normalizeWorkoutTarget, type WorkoutTarget, type WorkoutTargetReference } from './workout-targets.ts';
-import { homeActivityReadout } from './home-summary.ts';
+import { isWorkoutRide, workoutRideActivitySelect, workoutRideSessionWhere } from './home-summary.ts';
+import { createCommunityService } from './community-service.ts';
+import { ownedWorkoutWhere } from './workout-library-service.ts';
+import { toCommunityWorkoutCard, toOwnedWorkoutCard } from './workout-card.ts';
+import type { OwnedWorkoutRecord } from './owned-workout-summary.ts';
+import { workoutContentKey } from './workout-recovery.ts';
+import { stravaActivityUrl } from './strava-post.ts';
 import { recordedTss } from './session-load.ts';
 import { createSessionEditorDraftFromPersisted } from './session-editor.ts';
 import { isUnsavedStartedWorkout, STARTED_WORKOUT_SOURCE } from './started-workout.ts';
-import { fromDayKey, toDayKey, toDayKeyAtOffset } from './day-key.ts';
+import { fromDayKey, toDayKey } from './day-key.ts';
 import { dayKeyInZone, todayInZone } from './user-time.ts';
-import { APP_RECORDED_ACTIVITY_WHERE, appRecordedActivitySql, isActivityOnlySession, isAppRecordedActivity, isLegacyImportSource } from './activity-source.ts';
+import { APP_RECORDED_ACTIVITY_WHERE, appRecordedActivitySql, isActivityOnlySession, isAppRecordedActivity } from './activity-source.ts';
 import { ACTIVITY_PAGE_SIZE, parseActivityFilters, type ActivityFilters } from './activity-navigation.ts';
-import { describeActivitySource } from './activity-source.ts';
 import { getSessionDisplayStatus, SKIPPED_SESSION_STATUS } from './athlete-session-status-service.ts';
 import { freeRideSeconds, readRideExecution, rideWorkoutResults, summarizeRideStructure, type RideExecution } from './ride/ride-execution.ts';
 
@@ -34,8 +39,6 @@ type AthleteServiceDeps = {
   db?: typeof prisma;
   now?: () => Date;
 };
-
-function utcDayKey(date: Date) { return date.toISOString().slice(0, 10); }
 
 function rideSessionState(session: { status: string; activity: { id: number } | null; rideWorkoutLink?: unknown }): 'planned' | 'skipped' | 'completed' {
   if (session.activity || session.rideWorkoutLink || session.status === 'completed') return 'completed';
@@ -207,49 +210,79 @@ export function createAthleteService({ db = prisma, now = () => new Date() }: At
   }
 
   return {
-    async loadHomeDashboard(userId: number, { timeZone }: { timeZone?: string } = {}) {
-      const todayKey = currentDayKey(timeZone);
+    async loadHomeDashboard(userId: number, { timeZone = 'UTC' }: { timeZone?: string } = {}) {
       const athlete = await db.user.findUnique({
         where: { id: userId },
         select: {
-          id: true,
-          name: true,
           onboardedAt: true,
+          performanceProfileJson: true,
+          stravaConnection: { select: { id: true } },
           activities: {
             where: { ...APP_RECORDED_ACTIVITY_WHERE, session: { athleteId: userId, sport: RIDE_SPORT } },
             orderBy: [{ completedAt: 'desc' }, { id: 'desc' }],
-            take: 5,
+            take: 3,
             select: {
               id: true, sessionId: true, importTitle: true, completedAt: true, durationSec: true,
-              tss: true, metricsSource: true, zoneDistributionJson: true, recordedWith: true,
-              externalSource: true, traceJson: true, sourceTimezoneOffsetMinutes: true,
-              session: { select: { title: true, sport: true } },
+              traceJson: true, rideExecutionJson: true, recordedWith: true, stravaPostActivityId: true, stravaPostUploadId: true,
+              session: { select: { title: true } },
             },
           },
         },
       });
+      if (!athlete) return null;
 
-      if (!athlete) {
-        return null;
-      }
+      const profile = parsePerformanceProfileJson(athlete.performanceProfileJson);
+      const [lastWorkoutRide, backfilled] = await Promise.all([
+        athlete.activities.length ? findLastWorkoutRide(db, userId, profile) : null,
+        backfillActivityTraces(db, userId, athlete.activities.filter(({ traceJson }) => traceJson === null).map(({ id }) => id)),
+      ]);
+      const rideAgain = lastWorkoutRide && {
+        ...lastWorkoutRide.card,
+        day: dayKeyInZone(lastWorkoutRide.completedAt, timeZone),
+      };
+      const library = await db.session.findMany({
+        where: {
+          ...ownedWorkoutWhere(userId),
+          ...(lastWorkoutRide ? { id: { notIn: lastWorkoutRide.excludedIds } } : {}),
+        },
+        include: { blocks: { orderBy: { sortOrder: 'asc' } } },
+        orderBy: [{ updatedAt: 'desc' }, { id: 'desc' }],
+        take: 4,
+      });
 
+      const firstRide = athlete.activities.length === 0;
+      const community = firstRide || (!rideAgain && library.length === 0) ? await createCommunityService({ db }).listWorkouts(userId, 4) : [];
+      const stravaConnected = Boolean(athlete.stravaConnection);
       return {
-        athlete: { id: athlete.id, name: athlete.name ?? '' },
         needsOnboarding: athlete.onboardedAt === null,
-        todayKey,
+        firstRide,
+        rideAgain,
+        ftpWatts: profile.cycling.ftpWatts,
+        stravaConnected,
+        workouts: library.map((workout) => ({
+          ...toOwnedWorkoutCard(workout, profile),
+          day: dayKeyInZone(workout.updatedAt, timeZone),
+          edited: workout.updatedAt.getTime() > workout.createdAt.getTime(),
+        })),
+        community: community.map((workout) => ({
+          ...toCommunityWorkoutCard(workout, profile),
+          day: workout.publishedAt ? dayKeyInZone(workout.publishedAt, timeZone) : null,
+        })),
         recentActivities: athlete.activities.map((activity) => {
-          const source = describeActivitySource(activity);
-          const trace = parseActivityTrace(activity.traceJson);
-          const hasPower = trace?.power?.some((value) => value !== null);
-          const hasHeartRate = trace?.heartRate?.some((value) => value !== null);
-          const day = isLegacyImportSource(activity.metricsSource) && activity.sourceTimezoneOffsetMinutes != null
-            ? toDayKeyAtOffset(activity.completedAt, activity.sourceTimezoneOffsetMinutes)
-            : source.group === 'manual' || !timeZone ? utcDayKey(activity.completedAt) : dayKeyInZone(activity.completedAt, timeZone);
+          const execution = readRideExecution(activity.rideExecutionJson, activity.durationSec);
+          const strava = !stravaConnected ? null
+            : activity.stravaPostActivityId ? { kind: 'posted' as const, url: stravaActivityUrl(activity.stravaPostActivityId) }
+            : activity.stravaPostUploadId ? { kind: 'processing' as const }
+            : activity.recordedWith === 'live' ? null : { kind: 'ready' as const };
           return {
-            ...homeActivityReadout(activity),
-            day,
-            source: source.kind === 'strava' ? 'Imported activity' : source.kind === 'file' ? 'Imported file' : source.label,
-            trace: trace && (hasPower || hasHeartRate) ? { ...trace, power: hasPower ? trace.power : null } : null,
+            id: activity.id,
+            sessionId: activity.sessionId,
+            title: activity.importTitle || activity.session.title,
+            day: dayKeyInZone(activity.completedAt, timeZone),
+            durationSec: activity.durationSec,
+            trace: parseActivityTrace(activity.traceJson) ?? backfilled.get(activity.id) ?? null,
+            bands: execution ? rideReviewBands(execution) : [],
+            strava,
           };
         }),
       };
@@ -464,6 +497,89 @@ export function createAthleteService({ db = prisma, now = () => new Date() }: At
       };
     },
   };
+}
+
+/** A started copy keeps the prescription; its IDs and completion fields can differ. */
+function ridePrescriptionKey({ sport, title, summary, sportMetricsJson, blocks }: OwnedWorkoutRecord) {
+  return workoutContentKey(createSessionEditorDraftFromPersisted('create', {
+    sport, title, summary, sportMetricsJson,
+    blocks: blocks.map((block) => ({ ...block, id: null })),
+  }));
+}
+
+/**
+ * Find the latest repeatable workout independently of the three recent cards.
+ * Scan candidate records in batches because older recordings store their workout
+ * qualification in the execution JSON.
+ */
+async function findLastWorkoutRide(db: typeof prisma, userId: number, profile: PerformanceProfile) {
+  const take = 20;
+  let cursor: { id: number } | undefined;
+  while (true) {
+    const rides = await db.activity.findMany({
+      where: { athleteId: userId, session: workoutRideSessionWhere(userId) },
+      orderBy: [{ completedAt: 'desc' }, { id: 'desc' }],
+      ...(cursor ? { cursor, skip: 1 } : {}),
+      take,
+      select: {
+        ...workoutRideActivitySelect,
+        id: true,
+        session: { include: { blocks: { orderBy: { sortOrder: 'asc' } } } },
+      },
+    });
+    const ride = rides.find((activity) => isWorkoutRide(activity, activity.session.source));
+    if (ride) {
+      const card = toOwnedWorkoutCard(ride.session, profile);
+      const excludedIds = [card.id];
+      if (ride.session.source === STARTED_WORKOUT_SOURCE) {
+        const originId = await findStartedWorkoutOrigin(db, userId, card.id);
+        // Older copies can outlive their start pointer. Without one, only hide
+        // a unique content match so distinct saved copies stay in the library.
+        const matches = await db.session.findMany({
+          where: { ...ownedWorkoutWhere(userId), ...(originId === null ? { title: card.title } : { id: originId }) },
+          include: { blocks: { orderBy: { sortOrder: 'asc' } } },
+        });
+        const contentKey = ridePrescriptionKey(ride.session);
+        const equivalent = matches.filter((workout) => ridePrescriptionKey(workout) === contentKey);
+        if (equivalent.length === 1) excludedIds.push(equivalent[0].id);
+      }
+      return { card, excludedIds, completedAt: ride.completedAt };
+    }
+    if (rides.length < take) return null;
+    cursor = { id: rides[rides.length - 1].id };
+  }
+}
+
+const MAX_START_POINTERS = 2048;
+const MAX_REPLAY_DEPTH = 256;
+const WORKOUT_START_PREFIX = 'start:workout:';
+const REPLAY_START_PREFIX = 'start:replay:';
+
+/** A repeat points to the saved session it copied, which may in turn be a repeat. */
+async function findStartedWorkoutOrigin(db: typeof prisma, userId: number, startedId: number) {
+  const rows = await db.placementRequest.findMany({
+    where: {
+      userId,
+      OR: [{ requestKey: { startsWith: WORKOUT_START_PREFIX } }, { requestKey: { startsWith: REPLAY_START_PREFIX } }],
+    },
+    select: { requestKey: true, sessionIdsJson: true },
+    orderBy: { id: 'desc' },
+    take: MAX_START_POINTERS,
+  });
+  const pointers = new Map(rows.map(({ requestKey, sessionIdsJson }) => [sessionIdsJson, requestKey]));
+  const visited = new Set<number>();
+  let id = startedId;
+  for (let depth = 0; depth < MAX_REPLAY_DEPTH && !visited.has(id); depth++) {
+    visited.add(id);
+    const pointer = pointers.get(JSON.stringify([id]));
+    if (!pointer) break;
+    const replay = pointer.startsWith(REPLAY_START_PREFIX);
+    const sourceId = Number(pointer.slice(replay ? REPLAY_START_PREFIX.length : WORKOUT_START_PREFIX.length));
+    if (!Number.isSafeInteger(sourceId) || sourceId <= 0) break;
+    if (!replay) return sourceId;
+    id = sourceId;
+  }
+  return null;
 }
 
 export const athleteService = createAthleteService();

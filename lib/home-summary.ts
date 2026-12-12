@@ -1,32 +1,35 @@
-import { format } from 'date-fns';
+import { type Prisma } from '@prisma/client';
+import { isFreeRideRecording } from './activity-review.ts';
+import { APP_RECORDED_ACTIVITY_WHERE, isAppRecordedActivity } from './activity-source.ts';
+import { readRideExecution } from './ride/ride-execution.ts';
+import { RIDE_SPORT } from './sport.ts';
+import { STARTED_WORKOUT_SOURCE } from './started-workout.ts';
 
-import { hasRecordedLoad } from './session-load.ts';
+export const workoutRideActivitySelect = {
+  completedAt: true,
+  durationSec: true,
+  recordedWith: true,
+  externalSource: true,
+  importedSessionStatus: true,
+  rideExecutionJson: true,
+} satisfies Prisma.ActivitySelect;
 
-export type HomeActivity = {
-  id: number;
-  sessionId: number;
-  completedAt: Date;
-  durationSec: number;
-  /** Null when no defensible TSS was recorded; never a measured zero. */
-  tss: number | null;
-  metricsSource: string;
-  zoneDistributionJson?: string | null;
-  rideExecutionJson?: string | null;
-  importTitle?: string | null;
-  session: { title: string };
-};
+type WorkoutRideActivity = Prisma.ActivityGetPayload<{ select: typeof workoutRideActivitySelect }>;
 
-export function homeActivityReadout(activity: HomeActivity) {
+export function isWorkoutRide(activity: WorkoutRideActivity, sessionSource: string) {
+  if (!isAppRecordedActivity(activity)) return false;
+  const execution = readRideExecution(activity.rideExecutionJson, activity.durationSec);
+  // Before recordedWith, the recorder could be identified by its execution data.
+  const recordedWith = activity.recordedWith ?? 'ride';
+  const unmatched = activity.importedSessionStatus === null && sessionSource !== STARTED_WORKOUT_SOURCE;
+  return !isFreeRideRecording({ recordedWith }, execution, unmatched);
+}
+
+export function workoutRideSessionWhere(userId: number) {
   return {
-    id: activity.id,
-    sessionId: activity.sessionId,
-    title: activity.importTitle || activity.session.title,
-    completedAt: activity.completedAt,
-    label: format(activity.completedAt, 'd\u00A0MMM'),
-    dateLabel: format(activity.completedAt, 'd\u00A0MMM\u00A0yyyy'),
-    durationSec: activity.durationSec,
-    tss: activity.tss,
-    loadAvailable: hasRecordedLoad(activity),
-    sourceLabel: activity.metricsSource === 'strava-import' ? 'Strava' : activity.metricsSource === 'file-import' ? 'Activity file' : 'Logged by hand',
-  };
+    athleteId: userId,
+    sport: RIDE_SPORT,
+    blocks: { some: { skipped: false, durationSec: { gt: 0 } } },
+    activity: { athleteId: userId, ...APP_RECORDED_ACTIVITY_WHERE },
+  } satisfies Prisma.SessionWhereInput;
 }

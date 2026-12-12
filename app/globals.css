@@ -8,134 +8,6 @@
   }
 }
 
-/* Shared navigation: collapsed desktop gives its entire column to the page. */
-.tempobuilder-menu-bar {
-  position: sticky;
-  top: 0;
-  z-index: 20;
-  padding: max(16px, env(safe-area-inset-top)) var(--page-gutter) 0;
-  background: var(--background);
-}
-
-.tempobuilder-sidebar > div {
-  padding-top: max(16px, env(safe-area-inset-top));
-  padding-bottom: max(16px, env(safe-area-inset-bottom));
-}
-
-@media (min-width: 768px) {
-  .tempobuilder-shell[data-menu-hidden="true"] .with-sidebar { padding-left: 0; }
-  .tempobuilder-shell[data-menu-hidden="true"] .tempobuilder-sidebar { display: none; }
-  .tempobuilder-shell[data-menu-hidden="false"] .tempobuilder-menu-bar { display: none; }
-}
-
-@theme {
-  --color-paper: #FFFFFF;
-  --color-surface: #FFFFFF;
-  --color-sunken: #FAFBF9;
-  --color-border: #E1E5E0;
-  --color-ink-3: #59635C;
-  --color-ink-2: #3B443E;
-  --color-ink: #111412;
-  --color-signal: #111412;
-  --color-signal-tint: #F7F9F7;
-  --color-signal-hover: #2A2D2B;
-  --color-signal-ink: #FFFFFF;
-  --color-liquid: #68776B;
-  --color-liquid-tint: #EDF1ED;
-}
-
-:root {
-  --radius-chart-bar: 4px;
-  --background: #F5F6F5;
-  --paper: var(--color-paper);
-  --surface: var(--color-surface);
-  --sunken: var(--color-sunken);
-  --border: var(--color-border);
-  --field-surface: #F8F9F8;
-  --field-border: #BCC6BC;
-  --field-focus: #3D64B0;
-  --field-selected-border: #68786B;
-  --field-selected-text: #111412;
-  --text: var(--color-ink);
-  --text-secondary: var(--color-ink-2);
-  --text-muted: var(--color-ink-3);
-  --brand: var(--color-signal);
-  --brand-tint: var(--color-signal-tint);
-  --signal-hover: var(--color-signal-hover);
-  --signal-ink: var(--color-signal-ink);
-  --selection: #DCE8FF;
-  --scrollbar-thumb: #A7B0A9;
-  --scrollbar-thumb-hover: #7D8B80;
-  --status-success: #2E6D53;
-  --status-success-tint: #E6EFEA;
-  --status-success-border: #B9D1C4;
-  --status-danger: #99443D;
-  --danger-tint: #F2E5E0;
-  --danger-tint-strong: #EBD3CC;
-  --danger-border: #D7AAA0;
-  --status-warning: #8B681F;
-  --status-warning-tint: #F1EBDD;
-  --status-warning-border: #DCCBA6;
-  --status-planned: #111412;
-  --status-planned-tint: #F7F9F7;
-  --status-planned-border: #C7D0C8;
-  --status-adjusted: #8B681F;
-  --status-adjusted-tint: #F1EBDD;
-  --status-adjusted-border: #DCCBA6;
-  --status-missed: #725C76;
-  --status-missed-tint: #EEE7EE;
-  --status-missed-border: #CDBFD0;
-  --overlay: rgba(0, 0, 0, 0.52);
-  --nav-surface: #FFFFFF;
-  --nav-text: #111412;
-  --nav-muted: #505C52;
-  --nav-border: #E1E7E2;
-  --nav-active: #E3ECFF;
-  --nav-signal: #3D64B0;
-  --shadow-raised: 0 8px 20px -15px rgba(11, 17, 13, 0.24);
-  --shadow-overlay: 0 20px 42px -20px rgba(11, 17, 13, 0.34);
-  --shadow-inset: 0 1px 0 rgba(255, 255, 255, 0.75) inset;
-  --ink-line: #819486;
-  --focus-stage: #FFFFFF;
-  --focus-stage-ink: #111412;
-  --focus-highlight: #111412;
-  --focus-highlight-ink: #fff;
-  --focus-rule: #cfd8d0;
-}
-
-/* Rounded caps preserve the flat baseline and proportional chart geometry. */
-.training-chart-bar {
-  border-radius: var(--radius-chart-bar) var(--radius-chart-bar) 0 0;
-}
-
-:root[data-workspace-theme="dark"] {
-  color-scheme: dark;
-  --background: #0E1010;
-  --color-paper: #080909; --color-surface: #171919; --color-sunken: #222424; --color-border: #414444;
-  --color-ink: #f8f9f7; --color-ink-2: #d9ddda; --color-ink-3: #b5bdb7;
-  --color-signal: #f7f8f5; --color-signal-ink: #121413; --color-signal-tint: #292c2a;
-  --field-surface: #222424; --field-border: #7d847e; --field-focus: #a9c5ff;
-  --field-selected-border: #aeb8b0; --field-selected-text: #f8f9f7; --selection: #354969;
-  --nav-surface: #070808; --nav-text: #f8f9f7; --nav-muted: #c6ccc7; --nav-border: #393d3a;
-  --nav-active: #1a2c50; --nav-signal: #a9c5ff;
-  --status-planned: #f7f8f5; --status-planned-tint: #292c2a; --status-planned-border: #919993;
-  --color-liquid: #aeb8b0; --color-liquid-tint: #282d29;
-  --scrollbar-thumb: #7d8780; --scrollbar-thumb-hover: #a9b4ac;
-  --status-success: #9ad6ae; --status-success-tint: #1c3225; --status-success-border: #587a62;
-  --status-danger: #f4ada6; --danger-tint: #382321; --danger-tint-strong: #4b2d29; --danger-border: #92554e;
-  --status-warning: #e8cd92; --status-warning-tint: #362f20; --status-warning-border: #8b7547;
-  --status-adjusted: #e8cd92; --status-adjusted-tint: #362f20; --status-adjusted-border: #8b7547;
-  --status-missed: #d2b7d1; --status-missed-tint: #302831; --status-missed-border: #796378;
-  --overlay: rgba(0, 0, 0, .72); --shadow-inset: 0 1px 0 rgba(255,255,255,.07) inset;
-  --shadow-raised: 0 8px 20px -15px rgba(0,0,0,.65);
-  --shadow-overlay: 0 20px 42px -20px rgba(0,0,0,.8);
-  --focus-stage: #202323; --focus-stage-ink: #f8f9f7;
-  --focus-highlight: #fafbf8; --focus-highlight-ink: #121413; --focus-rule: #969e98;
-}
-
-:root[data-workspace-theme="dark"] body { --signal-hover: #e5e8e5; }
-
-/* The selected Focus composition is production UI, not a preview tone. */
 /*
  * Night instrument. A dark, quiet training instrument: one deep ground, hairline
  * rules instead of heavy cards, one cyan trace for action and focus, and
@@ -165,6 +37,8 @@
 }
 
 :root {
+  color-scheme: dark;
+  --radius-chart-bar: 4px;
   --background: var(--color-ground);
   --raised: var(--color-raised);
   --surface: color-mix(in srgb, var(--color-raised) 55%, var(--color-ground));
@@ -233,13 +107,16 @@
   --shadow-inset: inset 0 1px 0 rgb(255 255 255 / 0.025);
 
   --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
-  --sidebar: 14rem;
+  --app-rail-width: 72px;
+  --app-bottom-bar: 74px;
+  --app-bottom-clearance: calc(var(--app-bottom-bar) + env(safe-area-inset-bottom));
+  --app-top-bar-padding: 14px;
+  --app-top-bar: calc(44px + var(--app-top-bar-padding));
 }
 
 /*
  * Day instrument: the light workspace theme. It mirrors every token the night
- * ground above sets, so light mode never inherits dark surfaces. Dark mode is
- * untouched; Ride mode stays on the night instrument in both themes.
+ * ground above sets. The full-screen ride uses its own night palette.
  */
 :root[data-workspace-theme="light"] {
   color-scheme: light;
@@ -310,24 +187,23 @@
   --nav-muted: #3B4655;
   --nav-border: #DCE2E8;
   --nav-active: #E3F0F6;
-  --nav-signal: #1C7BA2;
+  --nav-signal: var(--brand);
 
   --shadow-raised: 0 10px 28px -12px rgb(17 24 33 / 0.18);
   --shadow-overlay: 0 18px 44px -16px rgb(17 24 33 / 0.28);
   --shadow-inset: inset 0 1px 0 rgb(255 255 255 / 0.7);
 }
 .ink-studio-app .study-workouts__editor { border-radius: 22px; }
-:root[data-workspace-theme="dark"] #tempobuilder-sidebar nav a:hover,
-:root[data-workspace-theme="dark"] #tempobuilder-sidebar button:where(:not(:disabled, [aria-disabled="true"], [data-disabled])):hover { background: var(--nav-active); }
-:root[data-workspace-theme="light"] #tempobuilder-sidebar nav a:hover,
-:root[data-workspace-theme="light"] #tempobuilder-sidebar button:where(:not(:disabled, [aria-disabled="true"], [data-disabled])):hover { background: var(--nav-active); }
-
 * {
   box-sizing: border-box;
 }
 
+/* Rounded caps preserve the flat baseline and proportional chart geometry. */
+.training-chart-bar {
+  border-radius: var(--radius-chart-bar) var(--radius-chart-bar) 0 0;
+}
+
 html {
-  color-scheme: dark;
   background: var(--background);
 }
 
@@ -433,37 +309,86 @@ body {
   }
 }
 
-/* Shell */
-
-.with-sidebar {
-  transition: padding-left 200ms var(--ease-out-expo);
+/* Authenticated navigation */
+.app-chrome {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: calc(var(--app-top-bar-padding) + env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) 0 max(12px, env(safe-area-inset-left));
 }
+.app-navigation {
+  position: fixed;
+  z-index: 30;
+  inset: auto 0 0;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 3px;
+  min-height: var(--app-bottom-clearance);
+  padding: 6px max(8px, env(safe-area-inset-right)) calc(14px + env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
+  border-top: 1px solid var(--nav-border);
+  background: var(--nav-surface);
+}
+.app-navigation__link {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  min-height: 50px;
+  border-radius: 12px;
+  color: var(--nav-muted);
+  font-size: 11px;
+}
+.app-navigation__link:hover { background: var(--surface); color: var(--nav-text); }
+.app-navigation__link[aria-current="page"] {
+  background: var(--nav-active);
+  color: var(--nav-signal);
+  font-weight: 600;
+}
+.app-content { padding-bottom: var(--app-bottom-clearance); }
 
-@media (min-width: 768px) {
-  .with-sidebar {
-    padding-left: var(--sidebar);
+/* Free ride retains the workspace navigation. Its course fits the space between the bars. */
+.ride-workspace-frame { min-height: 100dvh; }
+.ride-workspace-frame--fill { height: 100dvh; }
+@media (max-width: 767px) {
+  html:has(.tempobuilder-shell) { scroll-padding-bottom: var(--app-bottom-clearance); }
+  .ride-workspace-frame {
+    --ride-viewport: calc(100dvh - var(--app-top-bar) - env(safe-area-inset-top) - var(--app-bottom-clearance));
+    min-height: var(--ride-viewport);
   }
+  .ride-workspace-frame--fill { height: var(--ride-viewport); }
 }
 
-/* Back control: one fixed spot at the content area's left edge, next to the sidebar.
-   The wrapper keeps its row in flow; the control keeps its vertical position.
-   Full-bleed pages (the ride and block timer) have no sidebar, so the control stays in flow there. */
+/* Keep the back control aligned with the left edge of other pages. */
 .page-back { display: flex; min-height: 2.5rem; min-width: max-content; }
-/* The control's negative margin would otherwise make max-content 0.5rem short and truncate it. */
 .page-back > * { max-width: none; }
-@media (min-width: 768px) {
-  .tempobuilder-shell .page-back > * { position: absolute; left: calc(var(--sidebar) + var(--page-gutter)); }
-  .tempobuilder-shell[data-menu-hidden="true"] .page-back > * { left: var(--page-gutter); }
-}
-
-.app-sidebar {
-  transition: width 200ms var(--ease-out-expo), transform 200ms ease-out;
-}
 
 @media (min-width: 768px) {
-  .app-sidebar {
-    width: var(--sidebar);
+  .app-chrome {
+    position: fixed;
+    z-index: 30;
+    inset: 0 auto 0 0;
+    flex-direction: column;
+    justify-content: start;
+    gap: 12px;
+    width: var(--app-rail-width);
+    padding: max(8px, env(safe-area-inset-top)) 7px max(12px, env(safe-area-inset-bottom));
+    border-right: 1px solid var(--nav-border);
+    background: var(--nav-surface);
   }
+  .app-navigation {
+    position: static;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 5px;
+    width: 100%;
+    min-height: 0;
+    padding: 0;
+    border: 0;
+  }
+  .app-navigation__link { min-height: 52px; }
+  .app-avatar { margin-top: auto; }
+  .app-content { padding: 0 0 0 var(--app-rail-width); }
+  .tempobuilder-shell .page-back > * { position: absolute; left: calc(var(--app-rail-width) + var(--page-gutter)); }
 }
 
 .brand-mark {
@@ -589,24 +514,10 @@ button.tile:where(:not(:disabled, [aria-disabled="true"], [data-disabled])):hove
   position: fixed;
   z-index: 20;
   right: 0;
-  bottom: 0;
+  bottom: var(--app-bottom-clearance);
   left: 0;
-  padding-bottom: env(safe-area-inset-bottom, 0px);
   border-top: 1px solid var(--border);
   background: var(--surface);
-}
-body[data-workspace-theme="dark"] .profile-savebar {
-  --surface: #171919;
-  --border: #414444;
-  --text: #f8f9f7;
-  --text-secondary: #d9ddda;
-  --brand: #f7f8f5;
-  --signal-ink: #121413;
-  --signal-hover: #e8f3ec;
-  --status-success: #9ad6ae;
-  --status-warning: #e8cd92;
-  --status-danger: #f4ada6;
-  --shadow-raised: 0 8px 20px -15px rgba(0, 0, 0, .65);
 }
 .profile-savebar__inner {
   display: flex;
@@ -679,21 +590,11 @@ body[data-workspace-theme="dark"] .profile-savebar {
 @media (min-width: 768px) {
   :root { --page-gutter: 24px; }
   .profile-page__content { padding-bottom: 112px; }
-  .profile-savebar { right: 0; bottom: 0; left: 228px; }
+  .profile-savebar { right: 0; bottom: 0; left: var(--app-rail-width); }
 }
 @media (min-width: 1600px) {
   :root { --page-gutter: 32px; }
 }
-
-/* Compact navigation recovery and shared feedback geometry. */
-@media (max-width: 767px) {
-  .tempobuilder-menu-bar { display: none; }
-}
-@media (min-width: 768px) {
-  .tempobuilder-shell[data-menu-hidden="true"] .profile-savebar { left: 0; }
-}
-
-/* Feedback clears Profile save actions as well as primary navigation. */
 
 /* SDK alert dialogs use the native top layer; retain TempoBuilder's visual tokens. */
 .tempobuilder-alert-dialog {
@@ -706,11 +607,9 @@ body[data-workspace-theme="dark"] .profile-savebar {
 .tempobuilder-alert-dialog::backdrop { background: rgb(0 0 0 / 60%); }
 
 /*
- * Ride mode and its desktop menu restore control use the night instrument
- * palette in either workspace theme. Ride numerals are read from 2-3 m away.
+ * Ride mode uses the night instrument palette in either workspace theme. Ride numerals are read from 2-3 m away.
  */
-.ride-mode,
-.with-sidebar:has(> #main .ride-mode) > .tempobuilder-menu-bar {
+.ride-mode {
   color-scheme: dark;
   --background: #0B0F15;
   --raised: #151B24;
@@ -748,31 +647,6 @@ body[data-workspace-theme="dark"] .profile-savebar {
   color: var(--text-secondary);
 }
 
-@media (min-width: 768px) {
-  .tempobuilder-shell[data-menu-hidden="true"] .with-sidebar:has(> #main .ride-mode) {
-    --ride-menu-slot: 4rem;
-
-    > .tempobuilder-menu-bar {
-      display: grid;
-      place-items: start center;
-      inline-size: var(--ride-menu-slot);
-      block-size: 0;
-      padding: 0;
-      background: transparent;
-
-      > button { margin-block-start: 0.75rem; }
-    }
-
-    .ride-mode > header {
-      position: sticky;
-      inset-block-start: 0;
-      z-index: 10;
-      padding-inline-start: var(--ride-menu-slot);
-      background: var(--background);
-    }
-  }
-}
-
 .ride-numeral {
   font-feature-settings: "tnum", "ss01";
   font-variant-numeric: tabular-nums;
@@ -786,44 +660,7 @@ body[data-workspace-theme="dark"] .profile-savebar {
   transition: background-color 200ms ease-out, width 400ms var(--ease-out-expo);
 }
 
-.primary-nav { --primary-nav-row: 2.75rem; }
-@media (min-width: 768px) {
-  .primary-nav { --primary-nav-row: 2.25rem; }
-}
-.primary-nav-indicator {
-  position: absolute;
-  inset: 0 auto auto 0;
-  width: 2px;
-  height: var(--primary-nav-row);
-  border-radius: 2px;
-  pointer-events: none;
-  background: var(--nav-signal);
-  transform: translateY(calc(var(--primary-nav-index) * (var(--primary-nav-row) + 0.125rem))) scaleY(0.58);
-}
-
-.home-overview {
-  background: radial-gradient(ellipse at 50% 0, color-mix(in srgb, var(--brand) 4%, transparent), transparent 36rem);
-}
-.home-spotlight { position: relative; }
-.home-spotlight::after {
-  position: absolute;
-  inset: 0;
-  padding: 1px;
-  border-radius: inherit;
-  pointer-events: none;
-  background: radial-gradient(19rem circle at var(--spot-x, 50%) var(--spot-y, 50%), color-mix(in srgb, var(--brand) 52%, transparent), transparent);
-  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
-  mask-composite: exclude;
-}
 @media (prefers-reduced-motion: no-preference) {
-  .primary-nav-indicator { transition: transform 220ms var(--ease-out-expo); }
-  .home-spotlight[data-home-spotlight]::after { content: ""; }
-  .home-overview[data-home-intro] [data-home-enter] { animation: home-arrive 360ms var(--ease-out-expo) both; }
-  .home-overview[data-home-intro] [data-home-enter]:last-child { animation-delay: 90ms; }
-  .home-overview[data-home-intro] .home-profile-preview { animation: home-profile-arrive 500ms var(--ease-out-expo) both; }
-  .home-primary { transition: box-shadow 180ms ease, background-color 180ms ease; }
-  .home-primary:hover { box-shadow: 0 0 22px color-mix(in srgb, var(--brand) 28%, transparent); }
-
   ::view-transition-group(.activity-title) { animation-duration: 260ms; }
   ::view-transition-new(.activity-title-enter) { animation: home-arrive 180ms var(--ease-out-expo) both; }
   ::view-transition-old(root) { animation-duration: 140ms; }
@@ -837,8 +674,4 @@ body[data-workspace-theme="dark"] .profile-savebar {
 }
 @keyframes home-arrive {
   from { opacity: 0.7; transform: translateY(5px); }
-}
-@keyframes home-profile-arrive {
-  from { clip-path: inset(0 100% 0 0); }
-  to { clip-path: inset(0); }
 }

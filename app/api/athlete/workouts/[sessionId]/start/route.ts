@@ -5,7 +5,7 @@ import { parsePositiveInteger } from '@/lib/route-params';
 import { startedWorkoutService } from '@/lib/started-workout-service';
 
 /** Opens an independent workout copy to ride or follow. */
-export async function POST(_request: Request, { params }: { params: Promise<{ sessionId: string }> }) {
+export async function POST(request: Request, { params }: { params: Promise<{ sessionId: string }> }) {
   try {
     const { user, error } = await requireSignedInUser();
     if (error) return error;
@@ -13,7 +13,8 @@ export async function POST(_request: Request, { params }: { params: Promise<{ se
     const id = parsePositiveInteger((await params).sessionId);
     if (id === null) return NextResponse.json({ error: 'Something went wrong. Reload the page and try again.' }, { status: 400 });
 
-    const result = await startedWorkoutService.start(user.id, { kind: 'workout', id });
+    const kind = new URL(request.url).searchParams.get('replay') === '1' ? 'replay' : 'workout';
+    const result = await startedWorkoutService.start(user.id, { kind, id });
     if (!result.ok) return NextResponse.json({ error: result.error }, { status: result.status });
     return NextResponse.json(result, { status: 201 });
   } catch (error) {

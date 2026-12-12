@@ -165,7 +165,8 @@ implementation.
 
 **Key Characteristics:**
 
-- Dark only. `color-scheme: dark` everywhere; there is no light theme or toggle.
+- The workspace offers Light, Auto and Dark. Dark uses one palette across the
+  navigation and all workspace pages. The full-screen Ride uses the night palette.
 - Hairline rules and tonal layers over heavy cards, borders, and shadows.
 - One cyan trace owns primary action, active state, focus, and "now".
 - Numbers are the content: large, tabular, with quiet units.
@@ -264,25 +265,16 @@ columns keep `min-width: 0`. Weeks always start on Monday.
 
 ### Shell
 
-- **Desktop (from `md`, 768px):** fixed sidebar, `14rem` wide, collapsible to a
-  `3.75rem` icon rail. Width is the `--sidebar` variable; `.with-sidebar` pads the
-  content to match, animating 200ms with `--ease-out-expo`.
-- **Rail state:** persisted in `localStorage` under `tempo:sidebar`
-  (`lib/sidebar-state.ts`) and applied before paint as
-  `html[data-sidebar='rail']` so there is no layout jump. Style rail-dependent
-  parts with the `rail:` Tailwind variant (`@custom-variant` in `globals.css`,
-  desktop only), for example `rail:hidden` on labels and `rail:justify-center`
-  on items. In rail mode icons keep accessible names and titles.
-- **Mobile (below `md`):** sticky top bar with brand mark and a menu button
-  (44px), opening a drawer with overlay, Escape-to-close, focus return to the
-  menu button, and body scroll lock. The drawer is the only mobile
-  navigation; there is no bottom nav bar.
-- **Landmarks:** a "Skip to content" link first in tab order, and
-  `<main id="main">`.
-- `BrandMark` is the TempoBuilder mark: a 28px planet whose ridge forms a W
-  and rises to the right, in its own two blues per theme. `BrandName` beside it is
-  the lowercase logo lettering ("watt" 600, "onaut" 500); running text says
-  TempoBuilder. Both come from `brand/kit`. Do not add route-local primary navigation or a second shell.
+- **Desktop (from 768px)** uses a fixed 72px rail with the TempoBuilder mark at
+  the top, Ride, Workouts and Activities in order, and the account avatar at
+  the bottom. Keep the content inset aligned to `--app-rail-width`.
+- **Phone (below 768px)** uses three equal-width tabs in a fixed bottom bar,
+  with room for the device safe area. The mark and account avatar sit above the
+  page. Leave space below page content and fixed page actions for the bar.
+- The Skip to content link moves focus to the page content. Numbered workout
+  rides, Send to TempoBuilder and the Block timer use the full viewport.
+  Free ride retains the workspace navigation.
+- Use the existing TempoBuilder mark from `brand/kit`.
 
 ## Elevation & Depth
 
@@ -365,11 +357,11 @@ actions reachable.
 
 ### Navigation
 
-`AppShell`, `AppSidebar`, and `AppProfileMenu` own authenticated navigation.
-Items are `rounded-lg`, 36px on desktop and 44px on mobile, ink 2 at rest, raised
-fill and ink 1 when active, with a trace icon or marker for the current page. The
-profile menu sits at the sidebar foot and collapses to an avatar in the rail.
-Page headers do not repeat sibling destinations.
+`AppShell` and `AppProfileMenu` own authenticated navigation. Every destination
+has an icon and a visible label. The current destination uses `aria-current`,
+a tinted surface and the trace color. The account popover groups Profile,
+Settings, feedback, Admin for admins, theme and sign-out. Auto follows the
+system theme. Light and Dark are saved for the current browser.
 
 ### Back navigation
 
@@ -377,9 +369,9 @@ Page headers do not repeat sibling destinations.
   Profile and Settings.
 - **Every page below them has exactly one**, the shared `BackLink`
   (`components/ui.tsx`), passed as `TopBar`'s `back`. It sits on its own row
-  above the title, pinned to the content area's left edge next to the sidebar
+  above the title, pinned to the content area's left edge next to the rail
   (the `.page-back` wrapper in `app/globals.css`), not to the centered column, so
-  it is in the same place on every page (on full-bleed pages without a sidebar,
+  it is in the same place on every page (on full-bleed pages without a rail,
   such as a ride that can't open, it stays in flow above the title): a 16px arrow and the destination name ("Workouts"),
   with "Back to Workouts" as its accessible name. It is 40px tall, 44px on
   mobile, and uses the shared focus ring.
@@ -496,7 +488,7 @@ shape. Empty is `.tile-empty` (above).
 ## Motion
 
 - Hover, focus, and state changes: 150 to 200ms, `ease-out`.
-- Reveals and layout moves (sidebar width, chart sweep): `--ease-out-expo`,
+- Reveals and layout moves (chart sweep): `--ease-out-expo`,
   200 to 500ms.
 - Buttons press to `scale(0.98)`. Nothing loops except the skeleton.
 - Everything honors `prefers-reduced-motion`: durations collapse to near zero
@@ -535,7 +527,7 @@ never the name of a part of a workout.
 | One part of a workout; a repeated group of blocks | **block**; **repeat** ("Repeat 4×", "Add repeat") | step, set, segment, interval (block kinds stay **effort**, **recovery**, **warm-up**, **cool-down**) |
 | A ride TempoBuilder recorded | **activity** (or **ride**) | completed session, outcome, record |
 | Finishing a workout | **done** | complete, log completion |
-| Pages | **Home, Workouts, My activities, Profile, Settings** (capitalized when naming the page) | |
+| Pages | **Ride, Workouts, Activities, Profile, Settings** (capitalized when naming the page) | |
 | Training targets on Profile | **training targets** | training metrics |
 | Changes not yet saved | **unsaved changes**, "only on this device" | draft, kept on this browser, local recovery, persist |
 | Activity data from a device | **recorded data** | measurements, samples, streams, telemetry |
@@ -558,16 +550,15 @@ Put a non-breaking space before the separator dash when it must not start a line
 
 - Focus: `:focus-visible` is a 2px trace outline with 2px offset; buttons use a
   2px trace ring with ground offset. Never remove it.
-- Targets: 40px for ordinary controls, 44px for touch on mobile (menu button,
-  drawer nav rows). 32px compact controls only where the surrounding context
+- Targets: 40px for ordinary controls, 44px for touch on mobile (avatar and bottom-bar items). 32px compact controls only where the surrounding context
   gives room.
 - Labels: every control has a visible or accessible name; icon-only controls
   need `aria-label`.
 - State is text, shape, or position plus color, never color alone.
 - Contrast: ink 1, 2, and 3 on ground all pass AA; signal colors are tuned for
   the dark ground and pass for text.
-- Keyboard: drawer traps focus and returns it; drag and drop is never the only
-  path.
+- Keyboard: the account popover supports Escape and focus return. Provide a
+  keyboard path for reordering.
 
 ## Do's and Don'ts
 
@@ -605,8 +596,9 @@ persistence before claiming a save.
 
 ### Mobile action clearance
 
-Sticky editor actions sit at the viewport bottom. On mobile their bottom
-padding includes the device safe area (`env(safe-area-inset-bottom)`).
+On workspace pages, place fixed mobile editor actions above the bottom bar.
+The bar owns the bottom safe-area inset. Full-screen ride controls use the
+device inset directly.
 
 ### Ride device setup
 
@@ -629,10 +621,7 @@ padding includes the device safe area (`env(safe-area-inset-bottom)`).
 - During free riding, the desktop **Free ride** panel shows the mode beside
   its heading, with the segmented control, the relevant stepper, and one
   muted line about how the trainer responds. The header has room for ride
-  actions on one row at 1440 px with the sidebar open.
-- With the desktop sidebar hidden, **Show menu** sits beside Back in the ride
-  header and uses the same dark palette as the ride. The ride starts at the
-  top of the viewport.
+  actions on one row at 1440 px with the workspace rail visible.
 - Below 768 px, the mode choices sit in the ride header and the adjustment
   sits by **Pause** in the bottom bar. Mode choices and stepper buttons have
   44 px touch targets. **No ERG** has no stepper.
@@ -669,7 +658,7 @@ Keep **My workouts** and **Public library** visible together as a keyboard
 operable tablist with counts and 44px minimum touch targets. Describe the
 active collection in one line. Default to **My workouts** when the athlete
 has saved workouts and **Public library** otherwise. The URL carries the
-explicit tab and any catalog filters. The mobile navigation drawer links to
+explicit tab and any catalog filters. The mobile bottom bar links to
 
 Every workout is a ride, so Workouts has no sport control and cards and detail
 pages carry no sport badge. Older links with a `sport` parameter open the same
@@ -808,7 +797,7 @@ Profile save actions; sync errors do not overlap notices.
 
 The DOM order is the phone order: header, Workout overview, the logging or
 result card (How did it go?, Result or Skipped), Steps and Description. Recorded activities open with the review below. When the
-content area is at least 56rem wide (a container query, so the sidebar counts),
+content area is at least 56rem wide (a container query, so the rail counts),
 the logging card moves to a 320px side column beside the overview; it is
 sticky on tall viewports unless it holds a recorded outcome. Opening the
 planned adjustment or outcome correction editor returns the page to one column.
@@ -850,17 +839,16 @@ Reduced motion shows a still frame.
 New riders can set cycling FTP or skip it. The slider starts at 200 W.
 The setup previews show a short block change and pause in hidden tabs.
 
-### Home overview
+### Ride home
 
-Home offers **Start workout** and **Free ride** in the header. Keep recovery
-and training setup prompts above the five latest saved activities. Each
-activity links to its review and shows its source, duration and available load.
-Use a compact power or heart rate trace when measurements are available.
+Show **Ride again** for the last repeatable recorded workout. Keep the layered
+ridge clear of the title and show the planned workout profile above **Start
+workout**. **Free ride** goes underneath, or becomes the main action when
+there is no repeatable workout. For a rider without any workouts or recordings,
+show **Get on the bike.**, optional setup links, and public Community workouts.
 
-### Home training setup
-
-Show incomplete training targets in a compact link below the page header. Name
-the missing target and open its Profile row. Profile keeps units explicit and
-shows calculated previews and advanced targets with the fields they affect.
-The link disappears when maximum heart rate and FTP
-are saved. Unknown values may remain blank.
+Show the most recently saved or edited library workouts with profiles, four on
+desktop and three on phones. The three latest rides use recorded traces and
+measurements when available. Connected riders see the Strava upload action or
+status on each eligible row. Keep recovery above the hero and give its leading
+action the filled treatment while there is an unfinished ride or workout.
