@@ -39,9 +39,11 @@ export type StravaPostResult =
   | { ok: true; activityId: string; url: string; duplicate: boolean }
   | { ok: false; status: 202 | 400 | 404 | 409 | 422 | 502; error: string; reason?: 'needs-scope' | 'not-connected' | 'processing' };
 
-async function loadActivity(userId: number, activityId: number) {
+type StravaPostDatabase = typeof prisma;
+
+async function loadActivity(db: StravaPostDatabase, userId: number, activityId: number) {
   if (!Number.isSafeInteger(activityId) || activityId <= 0) return null;
-  return prisma.activity.findFirst({
+  return db.activity.findFirst({
     where: { id: activityId, athleteId: userId },
     include: {
       workoutLinks: { select: { sessionId: true } },
@@ -114,102 +116,109 @@ function routeFor(activity: LoadedActivity, prepared: ReturnType<typeof prepare>
   return { distanceMeters, elevationGainMeters: elevation === null ? null : Math.round(Number(elevation)), label: describeRideDistance(model) };
 }
 
-async function releaseClaim(activityId: number, data: { stravaPostUploadId?: string | null } = {}) {
-  await prisma.activity.update({ where: { id: activityId }, data: { stravaPostStartedAt: null, ...data } });
+async function releaseClaim(db: StravaPostDatabase, activityId: number, data: { stravaPostUploadId?: string | null } = {}) {
+  await db.activity.update({ where: { id: activityId }, data: { stravaPostStartedAt: null, ...data } });
 }
 
-export const stravaPostService = {
-  async loadForUser(userId: number, activityId: number): Promise<StravaPostView | null> {
-    const activity = await loadActivity(userId, activityId);
-    if (!activity) return null;
-    const prepared = prepare(activity);
-    const access = prepared.availability === 'ready' ? await stravaService.writeAccessForUser(userId) : { state: 'ready' as const };
-    return {
-      activityId: activity.id,
-      availability: prepared.availability,
-      posted: activity.stravaPostActivityId ? { activityId: activity.stravaPostActivityId, url: stravaActivityUrl(activity.stravaPostActivityId) } : null,
-      processing: Boolean(activity.stravaPostUploadId) && !activity.stravaPostActivityId,
-      hasSamples: prepared.hasSamples,
-      access,
-      draft: prepared.draft,
-      route: routeFor(activity, prepared),
-    };
-  },
+export function createStravaPostService({
+  db = prisma,
+  strava = stravaService,
+}: { db?: StravaPostDatabase; strava?: Pick<typeof stravaService, 'writeAccessForUser' | 'writeTokenForUser'> } = {}) {
+  return {
+    async loadForUser(userId: number, activityId: number): Promise<StravaPostView | null> {
+      const activity = await loadActivity(db, userId, activityId);
+      if (!activity) return null;
+      const prepared = prepare(activity);
+      const access = prepared.availability === 'ready' ? await strava.writeAccessForUser(userId) : { state: 'ready' as const };
+      return {
+        activityId: activity.id,
+        availability: prepared.availability,
+        posted: activity.stravaPostActivityId ? { activityId: activity.stravaPostActivityId, url: stravaActivityUrl(activity.stravaPostActivityId) } : null,
+        processing: Boolean(activity.stravaPostUploadId) && !activity.stravaPostActivityId,
+        hasSamples: prepared.hasSamples,
+        access,
+        draft: prepared.draft,
+        route: routeFor(activity, prepared),
+      };
+    },
 
-  /** The recorded data as a TCX file, for any saved activity with samples. */
-  async tcxForUser(userId: number, activityId: number) {
-    const activity = await loadActivity(userId, activityId);
-    if (!activity) return null;
-    const prepared = prepare(activity);
-    return prepared.hasSamples ? tcxFor(activity, prepared) : null;
-  },
+    /** The recorded data as a TCX file, for any saved activity with samples. */
+    async tcxForUser(userId: number, activityId: number) {
+      const activity = await loadActivity(db, userId, activityId);
+      if (!activity) return null;
+      const prepared = prepare(activity);
+      return prepared.hasSamples ? tcxFor(activity, prepared) : null;
+    },
 
-  async postForUser(userId: number, activityId: number, input: unknown): Promise<StravaPostResult> {
-    const text = validateStravaPostText(input);
-    if (!text.ok) return { ok: false, status: 400, error: text.error };
-    const activity = await loadActivity(userId, activityId);
-    if (!activity) return { ok: false, status: 404, error: 'Activity not found.' };
-    if (activity.stravaPostActivityId) {
-      return { ok: true, activityId: activity.stravaPostActivityId, url: stravaActivityUrl(activity.stravaPostActivityId), duplicate: false };
-    }
-    const prepared = prepare(activity);
-    if (prepared.availability === 'from-strava') return { ok: false, status: 409, error: 'This activity came from Strava, so it’s already there.' };
-    if (prepared.availability === 'no-data') return { ok: false, status: 422, error: 'This activity has no recorded data to post.' };
-    const access = await stravaService.writeAccessForUser(userId);
-    if (access.state === 'not-connected') return { ok: false, status: 409, reason: 'not-connected', error: 'Connect Strava to post this activity.' };
-    if (access.state === 'needs-scope') return { ok: false, status: 409, reason: 'needs-scope', error: 'Reconnect Strava to allow posting.' };
+    async postForUser(userId: number, activityId: number, input: unknown): Promise<StravaPostResult> {
+      const text = validateStravaPostText(input);
+      if (!text.ok) return { ok: false, status: 400, error: text.error };
+      const activity = await loadActivity(db, userId, activityId);
+      if (!activity) return { ok: false, status: 404, error: 'Activity not found.' };
+      if (activity.stravaPostActivityId) {
+        return { ok: true, activityId: activity.stravaPostActivityId, url: stravaActivityUrl(activity.stravaPostActivityId), duplicate: false };
+      }
+      const prepared = prepare(activity);
+      if (prepared.availability === 'from-strava') return { ok: false, status: 409, error: 'This activity came from Strava, so it’s already there.' };
+      if (prepared.availability === 'no-data') return { ok: false, status: 422, error: 'This activity has no recorded data to post.' };
+      const access = await strava.writeAccessForUser(userId);
+      if (access.state === 'not-connected') return { ok: false, status: 409, reason: 'not-connected', error: 'Connect Strava to post this activity.' };
+      if (access.state === 'needs-scope') return { ok: false, status: 409, reason: 'needs-scope', error: 'Reconnect Strava to allow posting.' };
 
-    const now = new Date();
-    const claim = await prisma.activity.updateMany({
-      where: {
-        id: activity.id,
-        athleteId: userId,
-        stravaPostActivityId: null,
-        stravaPostUploadId: activity.stravaPostUploadId,
-        OR: [{ stravaPostStartedAt: null }, { stravaPostStartedAt: { lt: new Date(now.getTime() - POST_CLAIM_MS) } }],
-      },
-      data: { stravaPostStartedAt: now },
-    });
-    if (claim.count === 0) return { ok: false, status: 409, error: 'TempoBuilder is already posting this activity. Wait a moment, then reload the page.' };
+      const now = new Date();
+      const claim = await db.activity.updateMany({
+        where: {
+          id: activity.id,
+          athleteId: userId,
+          stravaPostActivityId: null,
+          stravaPostUploadId: activity.stravaPostUploadId,
+          OR: [{ stravaPostStartedAt: null }, { stravaPostStartedAt: { lt: new Date(now.getTime() - POST_CLAIM_MS) } }],
+        },
+        data: { stravaPostStartedAt: now },
+      });
+      if (claim.count === 0) return { ok: false, status: 409, error: 'TempoBuilder is already posting this activity. Wait a moment, then reload the page.' };
 
-    try {
-      const token = await stravaService.writeTokenForUser(userId);
-      const client = createStravaUploadClient({ baseUrl: stravaApiBase() });
-      let outcome = activity.stravaPostUploadId
-        ? await client.waitForActivity(token, activity.stravaPostUploadId)
-        : null;
-      if (!outcome) {
-        const tcx = tcxFor(activity, prepared);
-        outcome = await client.submit(token, {
-          file: tcx.xml,
-          filename: tcx.filename,
-          name: text.name,
-          description: text.description,
-          externalId: `tempo-activity-${activity.id}`,
-        });
-        if (outcome.status === 'processing') {
-          await prisma.activity.update({ where: { id: activity.id }, data: { stravaPostUploadId: outcome.uploadId } });
-          outcome = await client.waitForActivity(token, outcome.uploadId);
+      try {
+        const token = await strava.writeTokenForUser(userId);
+        const client = createStravaUploadClient({ baseUrl: stravaApiBase() });
+        let outcome = activity.stravaPostUploadId
+          ? await client.waitForActivity(token, activity.stravaPostUploadId)
+          : null;
+        if (!outcome) {
+          const tcx = tcxFor(activity, prepared);
+          outcome = await client.submit(token, {
+            file: tcx.xml,
+            filename: tcx.filename,
+            name: text.name,
+            description: text.description,
+            externalId: `tempo-activity-${activity.id}`,
+          });
+          if (outcome.status === 'processing') {
+            await db.activity.update({ where: { id: activity.id }, data: { stravaPostUploadId: outcome.uploadId } });
+            outcome = await client.waitForActivity(token, outcome.uploadId);
+          }
         }
+        if (outcome.status === 'posted' || outcome.status === 'duplicate') {
+          await db.activity.update({
+            where: { id: activity.id },
+            data: { stravaPostActivityId: outcome.activityId, stravaPostedAt: new Date(), stravaPostStartedAt: null, stravaPostUploadId: null },
+          });
+          return { ok: true, activityId: outcome.activityId, url: stravaActivityUrl(outcome.activityId), duplicate: outcome.status === 'duplicate' };
+        }
+        if (outcome.status === 'processing') {
+          await releaseClaim(db, activity.id);
+          return { ok: false, status: 202, reason: 'processing', error: 'Strava is still processing the upload. Check again in a minute.' };
+        }
+        await releaseClaim(db, activity.id, { stravaPostUploadId: null });
+        return { ok: false, status: 422, error: outcome.error };
+      } catch (error) {
+        await releaseClaim(db, activity.id);
+        if (error instanceof StravaUploadError && error.reconnect) return { ok: false, status: 409, reason: 'needs-scope', error: error.message };
+        if (error instanceof StravaUploadError || error instanceof StravaProviderError) return { ok: false, status: 502, error: error.message };
+        return { ok: false, status: 502, error: 'Could not post to Strava. Try again.' };
       }
-      if (outcome.status === 'posted' || outcome.status === 'duplicate') {
-        await prisma.activity.update({
-          where: { id: activity.id },
-          data: { stravaPostActivityId: outcome.activityId, stravaPostedAt: new Date(), stravaPostStartedAt: null, stravaPostUploadId: null },
-        });
-        return { ok: true, activityId: outcome.activityId, url: stravaActivityUrl(outcome.activityId), duplicate: outcome.status === 'duplicate' };
-      }
-      if (outcome.status === 'processing') {
-        await releaseClaim(activity.id);
-        return { ok: false, status: 202, reason: 'processing', error: 'Strava is still processing the upload. Check again in a minute.' };
-      }
-      await releaseClaim(activity.id, { stravaPostUploadId: null });
-      return { ok: false, status: 422, error: outcome.error };
-    } catch (error) {
-      await releaseClaim(activity.id);
-      if (error instanceof StravaUploadError && error.reconnect) return { ok: false, status: 409, reason: 'needs-scope', error: error.message };
-      if (error instanceof StravaUploadError || error instanceof StravaProviderError) return { ok: false, status: 502, error: error.message };
-      return { ok: false, status: 502, error: 'Could not post to Strava. Try again.' };
-    }
-  },
-};
+    },
+  };
+}
+
+export const stravaPostService = createStravaPostService();

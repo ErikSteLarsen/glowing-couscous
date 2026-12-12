@@ -14,7 +14,7 @@ import { advanceStep, createFreeRideRecording, createRecording, finishRecording,
 import { createSessionComparisonService, sessionComparisonService } from '../lib/session-comparison-service.ts';
 import { createSessionEditorDraftFromPersisted } from '../lib/session-editor.ts';
 import { buildStravaPostDraft, statsFromPoints } from '../lib/strava-post.ts';
-import { stravaPostService } from '../lib/strava-post-service.ts';
+import { createStravaPostService } from '../lib/strava-post-service.ts';
 import { createStartedWorkoutService } from '../lib/started-workout-service.ts';
 import { createRideWorkoutService } from '../lib/ride/ride-workout-service.ts';
 import { createWorkoutLibraryService } from '../lib/workout-library-service.ts';
@@ -171,15 +171,22 @@ test('workout segments keep their own steps and compliance inside one power reco
 
 test('the saved extra interval reaches Calendar, My activities, Compare and Strava with measured TSS', { skip: disposableDatabaseSkip }, async () => {
   await withDisposableDatabase(async (db) => {
+    // Inject the disposable database: the shared client binds to whatever DATABASE_URL held
+    // when its engine started, which may be before this test switched schemas.
+    const imports = createActivityImportService({ db: db as never });
+    const posts = createStravaPostService({
+      db: db as never,
+      strava: { writeAccessForUser: async () => ({ state: 'not-connected', canConnect: false }), writeTokenForUser: async () => { throw new Error('not connected'); } },
+    });
     const owner = await db.user.create({ data: { email: 'ride-execution@example.test', performanceProfileJson: JSON.stringify(profile) } });
     const workout = await db.session.create({
       data: { athleteId: owner.id, title: 'Threshold ride', sport: 'BIKING', source: 'athlete', date, blocks: { create: plannedBlocks } },
       include: { blocks: { orderBy: { sortOrder: 'asc' } } },
     });
     const { payload, execution } = rideExtraInterval(workout.id, workout.blocks);
-    const saved = await activityImportService.importForUser(owner.id, payload);
+    const saved = await imports.importForUser(owner.id, payload);
     assert.ok(saved.ok);
-    assert.deepEqual(await activityImportService.importForUser(owner.id, payload), { ...saved, duplicate: true });
+    assert.deepEqual(await imports.importForUser(owner.id, payload), { ...saved, duplicate: true });
     const row = await db.activity.findUniqueOrThrow({ where: { id: saved.activityId } });
     const savedExecution = readRideExecution(row.rideExecutionJson, row.durationSec);
     assert.ok(savedExecution);
@@ -215,13 +222,13 @@ test('the saved extra interval reaches Calendar, My activities, Compare and Stra
     assert.match(history?.activities[0].ridePlanLine ?? '', /repeated/);
     assert.equal(history?.activities[0].trace?.averagePowerWatts, 200);
     assert.equal(history?.activities[0].compliancePct, 91);
-    const comparison = await sessionComparisonService.loadComparison(owner.id, workout.id);
+    const comparison = await createSessionComparisonService({ db: db as never }).loadComparison(owner.id, workout.id);
     assert.ok(comparison.ok);
     assert.equal(comparison.totals.recorded?.rideStructure?.workouts[0].completionPct, 91);
     assert.equal(comparison.totals.recorded?.tss, 69);
-    const post = await stravaPostService.loadForUser(owner.id, saved.activityId);
+    const post = await posts.loadForUser(owner.id, saved.activityId);
     assert.equal(post?.draft.name, row.importTitle);
-    assert.equal((await stravaPostService.tcxForUser(owner.id, row.id))?.xml.match(/<Lap /g)?.length, savedExecution.segments[0].blocks.length);
+    assert.equal((await posts.tcxForUser(owner.id, row.id))?.xml.match(/<Lap /g)?.length, savedExecution.segments[0].blocks.length);
     assert.match(post?.draft.description ?? '', /^Threshold ride 0–64:40 min, 91% \(counted as done\)\nEffort power 200, 200, 200, 200 W\nAvg 200 W, NP 200 W, TSS 69/m);
 
     // An imported file with no telemetry gets a JSON null trace once, so the feed stops asking for it.
@@ -235,9 +242,9 @@ test('the saved extra interval reaches Calendar, My activities, Compare and Stra
     await athletes.fillActivityTraces(owner.id, [bareActivity.id]);
     assert.equal((await db.activity.findUniqueOrThrow({ where: { id: bareActivity.id } })).traceJson, 'null');
     assert.equal((await athletes.loadActivityFeed(owner.id))?.missingTraceIds.includes(bareActivity.id), false);
-    assert.equal((await stravaPostService.loadForUser(owner.id, bareActivity.id))?.draft.name, 'Totals only');
+    assert.equal((await posts.loadForUser(owner.id, bareActivity.id))?.draft.name, 'Totals only');
 
-    const hrOnly = await activityImportService.importForUser(owner.id, { ...payload, plannedSessionId: null, standalone: true, startedAt: new Date(Date.parse(payload.startedAt) - 86_400_000).toISOString(), points: payload.points.map(({ elapsedSec, heartRateBpm }) => ({ elapsedSec, heartRateBpm })), distanceModel: undefined });
+    const hrOnly = await imports.importForUser(owner.id, { ...payload, plannedSessionId: null, standalone: true, startedAt: new Date(Date.parse(payload.startedAt) - 86_400_000).toISOString(), points: payload.points.map(({ elapsedSec, heartRateBpm }) => ({ elapsedSec, heartRateBpm })), distanceModel: undefined });
     assert.ok(hrOnly.ok);
     assert.equal((await db.activity.findUniqueOrThrow({ where: { id: hrOnly.activityId } })).tss, null);
   });
