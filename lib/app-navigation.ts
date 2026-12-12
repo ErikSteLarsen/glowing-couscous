@@ -1,6 +1,6 @@
 export type NavItem = {
   label: string;
-  description?: string;
+
   href: string;
   matchPrefix: string;
   /** A trailing slash matches descendants only. */
@@ -25,12 +25,16 @@ function getMatchSpecificity(item: NavItem) {
   return Math.max(...getMatchPrefixes(item).map((prefix) => prefix.length));
 }
 
-export function getPrimaryNavigation(): NavItem[] {
+export function getPrimaryNavigation() {
   return [
-    { label: 'Home', description: "Today's overview", href: '/athlete', matchPrefix: '/athlete', exact: true },
-    { label: 'Workouts', description: 'Yours & public library', href: '/athlete/workouts', matchPrefix: '/athlete/workouts', activeMatchPrefixes: ['/athlete/library/'] },
-    { label: 'My activities', description: 'Your recorded rides', href: '/athlete/activity', matchPrefix: '/athlete/activity' },
-  ];
+    { label: 'Ride', href: '/athlete', matchPrefix: '/athlete', exact: true },
+    { label: 'Workouts', href: '/athlete/workouts', matchPrefix: '/athlete/workouts', activeMatchPrefixes: ['/athlete/library/'] },
+    { label: 'Activities', href: '/athlete/activity', matchPrefix: '/athlete/activity' },
+  ] as const satisfies readonly NavItem[];
+}
+
+export function isFullScreenAthleteRoute(pathname: string) {
+  return /^\/athlete\/(?:ride\/(?:\d+|send)|live\/\d+)\/?$/.test(pathname);
 }
 
 export const profileActions = [
@@ -38,7 +42,7 @@ export const profileActions = [
   { label: 'Settings', href: '/settings', matchPrefix: '/settings' },
 ] as const;
 
-export function isNavigationItemActive(pathname: string, item: NavItem, items: NavItem[]) {
+export function isNavigationItemActive(pathname: string, item: NavItem, items: readonly NavItem[]) {
   if (!matchesPath(pathname, item)) {
     return false;
   }
@@ -65,7 +69,7 @@ export function isProfileActionActive(
  * never URLs, so `from=` cannot redirect off the app.
  */
 const backDestinations = {
-  home: { href: '/athlete', destination: 'Home' },
+  home: { href: '/athlete', destination: 'Ride' },
   activity: { href: '/athlete/activity', destination: 'My activities' },
   library: { href: '/athlete/workouts?tab=library', destination: 'Workouts' },
 } as const;

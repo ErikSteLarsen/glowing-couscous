@@ -8,26 +8,6 @@
   }
 }
 
-/* Shared navigation: collapsed desktop gives its entire column to the page. */
-.tempobuilder-menu-bar {
-  position: sticky;
-  top: 0;
-  z-index: 20;
-  padding: max(16px, env(safe-area-inset-top)) var(--page-gutter) 0;
-  background: var(--background);
-}
-
-.tempobuilder-sidebar > div {
-  padding-top: max(16px, env(safe-area-inset-top));
-  padding-bottom: max(16px, env(safe-area-inset-bottom));
-}
-
-@media (min-width: 768px) {
-  .tempobuilder-shell[data-menu-hidden="true"] .with-sidebar { padding-left: 0; }
-  .tempobuilder-shell[data-menu-hidden="true"] .tempobuilder-sidebar { display: none; }
-  .tempobuilder-shell[data-menu-hidden="false"] .tempobuilder-menu-bar { display: none; }
-}
-
 @theme {
   --color-paper: #FFFFFF;
   --color-surface: #FFFFFF;
@@ -233,7 +213,9 @@
   --shadow-inset: inset 0 1px 0 rgb(255 255 255 / 0.025);
 
   --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
-  --sidebar: 14rem;
+  --app-rail-width: 72px;
+  --app-bottom-bar: 74px;
+  --app-top-bar: 44px;
 }
 
 /*
@@ -317,11 +299,6 @@
   --shadow-inset: inset 0 1px 0 rgb(255 255 255 / 0.7);
 }
 .ink-studio-app .study-workouts__editor { border-radius: 22px; }
-:root[data-workspace-theme="dark"] #tempobuilder-sidebar nav a:hover,
-:root[data-workspace-theme="dark"] #tempobuilder-sidebar button:where(:not(:disabled, [aria-disabled="true"], [data-disabled])):hover { background: var(--nav-active); }
-:root[data-workspace-theme="light"] #tempobuilder-sidebar nav a:hover,
-:root[data-workspace-theme="light"] #tempobuilder-sidebar button:where(:not(:disabled, [aria-disabled="true"], [data-disabled])):hover { background: var(--nav-active); }
-
 * {
   box-sizing: border-box;
 }
@@ -433,37 +410,85 @@ body {
   }
 }
 
-/* Shell */
-
-.with-sidebar {
-  transition: padding-left 200ms var(--ease-out-expo);
+/* Authenticated navigation */
+.app-chrome {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: env(safe-area-inset-top) max(12px, env(safe-area-inset-right)) 0 max(12px, env(safe-area-inset-left));
 }
+.app-navigation {
+  position: fixed;
+  z-index: 30;
+  inset: auto 0 0;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 3px;
+  min-height: calc(var(--app-bottom-bar) + env(safe-area-inset-bottom));
+  padding: 6px max(8px, env(safe-area-inset-right)) calc(14px + env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
+  border-top: 1px solid var(--nav-border);
+  background: var(--nav-surface);
+}
+.app-navigation__link {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  min-height: 50px;
+  border-radius: 12px;
+  color: var(--nav-muted);
+  font-size: 11px;
+}
+.app-navigation__link:hover { background: var(--surface); color: var(--nav-text); }
+.app-navigation__link[aria-current="page"] {
+  background: var(--nav-active);
+  color: var(--nav-signal);
+  font-weight: 600;
+}
+.app-content { padding-bottom: calc(var(--app-bottom-bar) + env(safe-area-inset-bottom)); }
 
-@media (min-width: 768px) {
-  .with-sidebar {
-    padding-left: var(--sidebar);
+/* Free ride retains the workspace navigation. Its course fits the space between the bars. */
+.ride-workspace-frame { min-height: 100dvh; }
+.ride-workspace-frame--fill { height: 100dvh; }
+@media (max-width: 767px) {
+  .ride-workspace-frame {
+    --ride-viewport: calc(100dvh - var(--app-top-bar) - var(--app-bottom-bar) - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+    min-height: var(--ride-viewport);
   }
+  .ride-workspace-frame--fill { height: var(--ride-viewport); }
 }
 
-/* Back control: one fixed spot at the content area's left edge, next to the sidebar.
-   The wrapper keeps its row in flow; the control keeps its vertical position.
-   Full-bleed pages (the ride and block timer) have no sidebar, so the control stays in flow there. */
+/* Keep the back control aligned with the left edge of other pages. */
 .page-back { display: flex; min-height: 2.5rem; min-width: max-content; }
-/* The control's negative margin would otherwise make max-content 0.5rem short and truncate it. */
 .page-back > * { max-width: none; }
-@media (min-width: 768px) {
-  .tempobuilder-shell .page-back > * { position: absolute; left: calc(var(--sidebar) + var(--page-gutter)); }
-  .tempobuilder-shell[data-menu-hidden="true"] .page-back > * { left: var(--page-gutter); }
-}
-
-.app-sidebar {
-  transition: width 200ms var(--ease-out-expo), transform 200ms ease-out;
-}
 
 @media (min-width: 768px) {
-  .app-sidebar {
-    width: var(--sidebar);
+  .app-chrome {
+    position: fixed;
+    z-index: 30;
+    inset: 0 auto 0 0;
+    flex-direction: column;
+    justify-content: start;
+    gap: 12px;
+    width: var(--app-rail-width);
+    padding: max(8px, env(safe-area-inset-top)) 7px max(12px, env(safe-area-inset-bottom));
+    border-right: 1px solid var(--nav-border);
+    background: var(--nav-surface);
   }
+  .app-navigation {
+    position: static;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 5px;
+    width: 100%;
+    min-height: 0;
+    padding: 0;
+    border: 0;
+  }
+  .app-navigation__link { min-height: 52px; }
+  .app-avatar { margin-top: auto; }
+  .app-content { padding: 0 0 0 var(--app-rail-width); }
+  .tempobuilder-shell .page-back > * { position: absolute; left: calc(var(--app-rail-width) + var(--page-gutter)); }
 }
 
 .brand-mark {
@@ -589,9 +614,8 @@ button.tile:where(:not(:disabled, [aria-disabled="true"], [data-disabled])):hove
   position: fixed;
   z-index: 20;
   right: 0;
-  bottom: 0;
+  bottom: calc(var(--app-bottom-bar) + env(safe-area-inset-bottom));
   left: 0;
-  padding-bottom: env(safe-area-inset-bottom, 0px);
   border-top: 1px solid var(--border);
   background: var(--surface);
 }
@@ -679,21 +703,11 @@ body[data-workspace-theme="dark"] .profile-savebar {
 @media (min-width: 768px) {
   :root { --page-gutter: 24px; }
   .profile-page__content { padding-bottom: 112px; }
-  .profile-savebar { right: 0; bottom: 0; left: 228px; }
+  .profile-savebar { right: 0; bottom: 0; left: var(--app-rail-width); }
 }
 @media (min-width: 1600px) {
   :root { --page-gutter: 32px; }
 }
-
-/* Compact navigation recovery and shared feedback geometry. */
-@media (max-width: 767px) {
-  .tempobuilder-menu-bar { display: none; }
-}
-@media (min-width: 768px) {
-  .tempobuilder-shell[data-menu-hidden="true"] .profile-savebar { left: 0; }
-}
-
-/* Feedback clears Profile save actions as well as primary navigation. */
 
 /* SDK alert dialogs use the native top layer; retain TempoBuilder's visual tokens. */
 .tempobuilder-alert-dialog {
@@ -706,11 +720,9 @@ body[data-workspace-theme="dark"] .profile-savebar {
 .tempobuilder-alert-dialog::backdrop { background: rgb(0 0 0 / 60%); }
 
 /*
- * Ride mode and its desktop menu restore control use the night instrument
- * palette in either workspace theme. Ride numerals are read from 2-3 m away.
+ * Ride mode uses the night instrument palette in either workspace theme. Ride numerals are read from 2-3 m away.
  */
-.ride-mode,
-.with-sidebar:has(> #main .ride-mode) > .tempobuilder-menu-bar {
+.ride-mode {
   color-scheme: dark;
   --background: #0B0F15;
   --raised: #151B24;
@@ -748,31 +760,6 @@ body[data-workspace-theme="dark"] .profile-savebar {
   color: var(--text-secondary);
 }
 
-@media (min-width: 768px) {
-  .tempobuilder-shell[data-menu-hidden="true"] .with-sidebar:has(> #main .ride-mode) {
-    --ride-menu-slot: 4rem;
-
-    > .tempobuilder-menu-bar {
-      display: grid;
-      place-items: start center;
-      inline-size: var(--ride-menu-slot);
-      block-size: 0;
-      padding: 0;
-      background: transparent;
-
-      > button { margin-block-start: 0.75rem; }
-    }
-
-    .ride-mode > header {
-      position: sticky;
-      inset-block-start: 0;
-      z-index: 10;
-      padding-inline-start: var(--ride-menu-slot);
-      background: var(--background);
-    }
-  }
-}
-
 .ride-numeral {
   font-feature-settings: "tnum", "ss01";
   font-variant-numeric: tabular-nums;
@@ -786,44 +773,7 @@ body[data-workspace-theme="dark"] .profile-savebar {
   transition: background-color 200ms ease-out, width 400ms var(--ease-out-expo);
 }
 
-.primary-nav { --primary-nav-row: 2.75rem; }
-@media (min-width: 768px) {
-  .primary-nav { --primary-nav-row: 2.25rem; }
-}
-.primary-nav-indicator {
-  position: absolute;
-  inset: 0 auto auto 0;
-  width: 2px;
-  height: var(--primary-nav-row);
-  border-radius: 2px;
-  pointer-events: none;
-  background: var(--nav-signal);
-  transform: translateY(calc(var(--primary-nav-index) * (var(--primary-nav-row) + 0.125rem))) scaleY(0.58);
-}
-
-.home-overview {
-  background: radial-gradient(ellipse at 50% 0, color-mix(in srgb, var(--brand) 4%, transparent), transparent 36rem);
-}
-.home-spotlight { position: relative; }
-.home-spotlight::after {
-  position: absolute;
-  inset: 0;
-  padding: 1px;
-  border-radius: inherit;
-  pointer-events: none;
-  background: radial-gradient(19rem circle at var(--spot-x, 50%) var(--spot-y, 50%), color-mix(in srgb, var(--brand) 52%, transparent), transparent);
-  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
-  mask-composite: exclude;
-}
 @media (prefers-reduced-motion: no-preference) {
-  .primary-nav-indicator { transition: transform 220ms var(--ease-out-expo); }
-  .home-spotlight[data-home-spotlight]::after { content: ""; }
-  .home-overview[data-home-intro] [data-home-enter] { animation: home-arrive 360ms var(--ease-out-expo) both; }
-  .home-overview[data-home-intro] [data-home-enter]:last-child { animation-delay: 90ms; }
-  .home-overview[data-home-intro] .home-profile-preview { animation: home-profile-arrive 500ms var(--ease-out-expo) both; }
-  .home-primary { transition: box-shadow 180ms ease, background-color 180ms ease; }
-  .home-primary:hover { box-shadow: 0 0 22px color-mix(in srgb, var(--brand) 28%, transparent); }
-
   ::view-transition-group(.activity-title) { animation-duration: 260ms; }
   ::view-transition-new(.activity-title-enter) { animation: home-arrive 180ms var(--ease-out-expo) both; }
   ::view-transition-old(root) { animation-duration: 140ms; }
@@ -837,8 +787,4 @@ body[data-workspace-theme="dark"] .profile-savebar {
 }
 @keyframes home-arrive {
   from { opacity: 0.7; transform: translateY(5px); }
-}
-@keyframes home-profile-arrive {
-  from { clip-path: inset(0 100% 0 0); }
-  to { clip-path: inset(0); }
 }

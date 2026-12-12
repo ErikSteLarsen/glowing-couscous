@@ -8,12 +8,12 @@ type Preparation =
   | { kind: 'error'; message: string };
 
 /** A public workout by slug or a saved workout by ID. */
-export type StartableSource = { kind: 'catalog'; slug: string } | { kind: 'workout'; id: number };
+export type StartableSource = { kind: 'catalog'; slug: string } | { kind: 'workout' | 'replay'; id: number };
 
 function startUrl(source: StartableSource) {
   return source.kind === 'catalog'
     ? `/api/athlete/library/${encodeURIComponent(source.slug)}/ride`
-    : `/api/athlete/workouts/${source.id}/start`;
+    : `/api/athlete/workouts/${source.id}/start${source.kind === 'replay' ? '?replay=1' : ''}`;
 }
 
 /** Opens the workout copy to ride or follow. */

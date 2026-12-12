@@ -35,14 +35,16 @@ test('production routes do not override page width and auth uses its own frame',
   }
 });
 
-test('athlete Home uses the selected Monolith header and section scale', async () => {
-  const uiSource = await read('components/ui.tsx');
-  const athletePageSource = await read('app/(app)/athlete/page.tsx');
+test('Ride home uses the shared treatments within its centered layout', async () => {
+  const athletePage = await read('app/(app)/athlete/page.tsx');
+  const home = await read('components/ride-home/RideHome.tsx');
+  const css = await read('app/monolith.css');
 
-  assert.match(uiSource, /<h1 className=\{pageHeadingClassName\}>\{title\}<\/h1>/);
-  assert.match(athletePageSource, /<TopBar/);
-  assert.match(athletePageSource, /<PageShell size="wall"(\s|>)/);
-  assert.doesNotMatch(uiSource, /ink-topbar__title/);
+  assert.match(athletePage, /<RideHome dashboard=\{dashboard\}/);
+  assert.match(home, /<main className="ride-home">/);
+  assert.match(home, /<h1 className="sr-only">Ride<\/h1>/);
+  assert.match(home, /<Surface/);
+  assert.match(css, /\.ride-home \{[\s\S]*?width: min\(100%, 1068px\);\s*margin-inline: auto;/);
 });
 
 test('session block bars show colored zones without a gray track', async () => {
@@ -81,7 +83,6 @@ test('signed-in routes use grouped app shell while auth pages stay centered', as
   const rootLayoutSource = await read('app/layout.tsx');
   const signedInLayoutSource = await read('app/(app)/layout.tsx');
   const shellSource = await read('components/AppShell.tsx');
-  const sidebarSource = await read('components/AppSidebar.tsx');
   const profileMenuSource = await read('components/AppProfileMenu.tsx');
 
   assert.match(rootLayoutSource, /SessionProviderWrapper/);
@@ -92,17 +93,9 @@ test('signed-in routes use grouped app shell while auth pages stay centered', as
   assert.match(signedInLayoutSource, /<AppShell user=\{\{ name: user\.name, email: user\.email, isAdmin: isAdminEmail\(user\.email\) \}\}>/);
   assert.doesNotMatch(signedInLayoutSource, /athleteService\.findProfileByUserId/);
 
-  assert.match(shellSource, /useState\(false\)/);
-  assert.match(shellSource, /AppSidebar/);
-  const shellCss = await read('app/globals.css');
-  assert.match(shellSource, /tempobuilder-shell/);
-  // The merged rail sizes the fixed sidebar and the content offset with one variable.
-  assert.match(shellCss, /--sidebar: 14rem;/);
-  assert.match(shellCss, /\.with-sidebar \{/);
-  assert.match(shellCss, /data-menu-hidden="true"\] \.with-sidebar \{ padding-left: 0; \}/);
-  assert.match(sidebarSource, /getPrimaryNavigation/);
-  assert.match(sidebarSource, /props\.mobileOpen/);
-  assert.match(sidebarSource, /onClick=\{props\.onClose\}|onClick=\{onNavigate\}/);
+  assert.match(shellSource, /isFullScreenAthleteRoute\(pathname\)/);
+  assert.match(shellSource, /<AppProfileMenu/);
+  assert.match(profileMenuSource, /<PopoverTrigger aria-label="Account menu"/);
   assert.match(profileMenuSource, /profileActions/);
   assert.match(profileMenuSource, /SignOutButton/);
 });

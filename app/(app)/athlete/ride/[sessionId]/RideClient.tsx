@@ -1003,10 +1003,10 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
     </p>
   ) : null;
 
-  // Free ride keeps the workspace shell, including its 56 px top bar on small screens.
-  const rideHeight = initialSessionId === null ? 'h-dvh max-md:h-[calc(100dvh-3.5rem)]' : 'h-dvh';
+  const rideHeight = initialSessionId === null ? 'ride-workspace-frame--fill' : 'h-dvh';
+  const minRideHeight = initialSessionId === null ? 'ride-workspace-frame' : 'min-h-dvh';
   const frame = (stateLabel: string, controls: ReactNode, body: ReactNode, label: string, fill = false) => (
-    <div className={`ride-mode flex flex-col ${fill ? `${rideHeight} overflow-hidden` : 'min-h-dvh'}`}>
+    <div className={`ride-mode flex flex-col ${fill ? `${rideHeight} ${minRideHeight} overflow-hidden` : minRideHeight}`}>
       <header className="flex min-h-16 flex-wrap items-center gap-x-4 gap-y-2 border-b border-[var(--border)] px-3 py-2 sm:px-5">
         <div className="flex min-w-0 flex-1 basis-40 items-center gap-2">
           {backLink}
@@ -1073,7 +1073,8 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
         {!canChangeRecording ? <p>Device copies can be removed when storage and tab coordination are available.</p> : null}
         {savedCleanupError ? <p role="alert" className="text-[var(--status-danger)]">{savedCleanupError}</p> : null}
         <div className="flex flex-wrap gap-3">
-          <Link href={sessionHrefFor(savedSessionId)} className={primaryButtonClassName}>Open activity</Link>
+          <Link href="/athlete" className={primaryButtonClassName}>Back to Ride</Link>
+          <Link href={sessionHrefFor(savedSessionId)} className={secondaryButtonClassName}>Open activity</Link>
           {canChangeRecording ? <button type="button" className={secondaryButtonClassName} disabled={cleaningSavedCopy} onClick={() => void cleanup()}>{cleaningSavedCopy ? 'Removing…' : 'Remove device copy'}</button> : null}
           <button type="button" className={secondaryButtonClassName} onClick={() => downloadRideBackup(recovered.recording)}>Download backup</button>
         </div>
@@ -1132,10 +1133,10 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
     });
     const saveButton = saveState.kind === 'saved' ? (
       <>
-        <Link href={sessionHrefFor(saveState.sessionId)} className={primaryButtonClassName}>Open saved ride</Link>
-        {/* Optional: the workout page keeps the same Post to Strava action for later. */}
+        <Link href="/athlete" className={primaryButtonClassName}>Back to Ride</Link>
+        <Link href={sessionHrefFor(saveState.sessionId)} className={secondaryButtonClassName}>Open saved ride</Link>
         {saveState.activityId !== null ? (
-          <StravaPostAction activityId={saveState.activityId} returnPath={`/athlete/session/${saveState.sessionId}?post=strava`} />
+          <StravaPostAction activityId={saveState.activityId} returnPath={`/athlete/session/${saveState.sessionId}?from=home&post=strava`} triggerLabel="Upload to Strava" />
         ) : null}
       </>
     ) : (
@@ -1150,7 +1151,7 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
             <h2 className="text-[clamp(1.75rem,1.4rem+1.2vw,2.5rem)] font-medium tracking-[-0.02em] text-[var(--text)]">Ride complete</h2>
             <div className="mt-2 min-h-5 text-[14px]">
               {saveState.kind === 'saved' ? <p role="status" className="text-[var(--status-success)]">{saveState.title ? `Saved as “${saveState.title}” in My activities.` : 'Saved and added to My activities.'}{saveState.note ? ` ${saveState.note}` : ''}</p> : null}
-              {saveState.kind === 'saved' && saveState.activityId !== null ? <p className="mt-1 text-[var(--text-secondary)]">Post it to Strava now, or later from the workout page.</p> : null}
+              {saveState.kind === 'saved' && saveState.activityId !== null ? <p className="mt-1 text-[var(--text-secondary)]">Upload it to Strava now or later from Activities.</p> : null}
               {saveState.kind === 'failed' ? <p role="alert" className="text-[var(--status-danger)]">{saveState.error}</p> : null}
               {saveState.kind === 'saving' ? <p role="status" className="text-[var(--text-secondary)]">Saving to TempoBuilder…</p> : null}
               {timerSec >= MAX_ACTIVITY_IMPORT_DURATION_SEC ? <p className="text-[var(--text-secondary)]">This ride reached the 36-hour recording limit.</p> : null}

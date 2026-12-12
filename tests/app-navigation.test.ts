@@ -2,33 +2,36 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   getPrimaryNavigation,
+  isFullScreenAthleteRoute,
   isNavigationItemActive,
   parseBackOrigin,
   resolveBackTarget,
   withBackOrigin,
 } from '../lib/app-navigation.ts';
 
-test('activity navigation leads to recorded rides', () => {
-  const history = getPrimaryNavigation().find((item) => item.href === '/athlete/activity');
-  assert.deepEqual(history, {
-    label: 'My activities',
-    description: 'Your recorded rides',
-    href: '/athlete/activity',
-    matchPrefix: '/athlete/activity',
-  });
+test('primary navigation has exactly Ride, Workouts and Activities', () => {
+  const items = getPrimaryNavigation();
+  assert.deepEqual(items.map(({ label, href }) => [label, href]), [
+    ['Ride', '/athlete'],
+    ['Workouts', '/athlete/workouts'],
+    ['Activities', '/athlete/activity'],
+  ]);
+  for (const [path, active] of [
+    ['/athlete', 'Ride'], ['/athlete/workouts/community/2', 'Workouts'],
+    ['/athlete/library/gentle-spin-30', 'Workouts'], ['/athlete/activity', 'Activities'],
+    ['/athlete/library', null], ['/athlete/library/', null], ['/athlete/activity-old', null],
+    ['/athlete/session/2', null], ['/settings', null], ['/profile', null],
+  ] as const) {
+    assert.deepEqual(items.filter((item) => isNavigationItemActive(path, item, items)).map(({ label }) => label), active ? [active] : [], path);
+  }
 });
 
-test('catalog detail belong to Workouts in the navigation', () => {
-  const items = getPrimaryNavigation();
-  assert.equal(items.some((item) => item.href === '/athlete/library'), false);
-  const workouts = items.find((item) => item.label === 'Workouts');
-  assert.ok(workouts);
-  assert.equal(workouts.description, 'Yours & public library');
-  for (const path of ['/athlete/library', '/athlete/library/']) {
-    assert.equal(items.some((item) => isNavigationItemActive(path, item, items)), false);
+test('existing full-screen routes keep the shell hidden', () => {
+  for (const path of ['/athlete/ride/42', '/athlete/ride/send', '/athlete/live/42/']) {
+    assert.equal(isFullScreenAthleteRoute(path), true, path);
   }
-  for (const path of ['/athlete/workouts', '/athlete/library/gentle-spin-30']) {
-    assert.deepEqual(items.filter((item) => isNavigationItemActive(path, item, items)), [workouts]);
+  for (const path of ['/athlete', '/athlete/ride/free', '/athlete/ride/42/edit', '/athlete/live/42/edit']) {
+    assert.equal(isFullScreenAthleteRoute(path), false, path);
   }
 });
 
@@ -36,7 +39,7 @@ const back = (href: string, destination: string) => ({ href, destination, label:
 
 test('session detail returns to every allowed origin', () => {
   const expected = {
-    home: back('/athlete', 'Home'),
+    home: back('/athlete', 'Ride'),
     activity: back('/athlete/activity', 'My activities'),
     library: back('/athlete/workouts?tab=library', 'Workouts'),
   };

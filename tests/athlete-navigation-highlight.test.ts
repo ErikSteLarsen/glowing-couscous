@@ -7,12 +7,12 @@ function activeLabels(pathname: string) {
   return items.filter((item) => isNavigationItemActive(pathname, item, items)).map((item) => item.label);
 }
 
-test('Home is highlighted only on its own route, not on session detail or Live', () => {
-  assert.deepEqual(activeLabels('/athlete'), ['Home']);
+test('Ride is highlighted only on its own route', () => {
+  assert.deepEqual(activeLabels('/athlete'), ['Ride']);
   assert.deepEqual(activeLabels('/athlete/session/42'), []);
   assert.deepEqual(activeLabels('/athlete/live/42'), []);
 });
 
 test('section pages keep their own highlight', () => {
-  assert.deepEqual(activeLabels('/athlete/activity'), ['My activities']);
+  assert.deepEqual(activeLabels('/athlete/activity'), ['Activities']);
 });

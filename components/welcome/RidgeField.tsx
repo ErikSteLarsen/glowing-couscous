@@ -5,7 +5,8 @@ import { useEffect, useRef } from 'react';
 
 const foldDuration = 620;
 
-export function RidgeField() {
+export function RidgeField({ placement = 'welcome' }: { placement?: 'welcome' | 'hero' }) {
+  const hero = placement === 'hero';
   const pathname = usePathname();
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const setFold = useRef<((folded: boolean) => void) | null>(null);
@@ -16,12 +17,11 @@ export function RidgeField() {
     if (!canvas || !context) return;
 
     const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
-    const style = getComputedStyle(canvas);
-    const trace = style.getPropertyValue('--brand').trim();
-    const ground = style.getPropertyValue('--background').trim();
+    let trace: string;
+    let ground: string;
     let width = 0;
     let height = 0;
-    let fold = location.pathname === '/' ? 0 : 1;
+    let fold = hero || location.pathname === '/' ? 0 : 1;
     let target = fold;
     let from = fold;
     let changedAt = 0;
@@ -36,7 +36,7 @@ export function RidgeField() {
       fold = from + (target - from) * (1 - (1 - progress) ** 3);
       const time = motion.matches ? 0 : now / 1000;
       const narrow = width < 640;
-      const count = narrow ? 27 : 48;
+      const count = hero ? 17 : narrow ? 27 : 48;
       const gap = height * 0.77 / count;
       const terrain = 1 - fold;
       ctx.clearRect(0, 0, width, height);
@@ -46,9 +46,9 @@ export function RidgeField() {
       if (terrain > 0.01) {
         for (let line = 0; line < count; line++) {
           const depth = line / (count - 1);
-          const base = (height * 0.18 + gap * line) * terrain + height * 0.53 * fold;
+          const base = (height * (hero ? 0.29 : 0.18) + gap * line) * terrain + height * 0.53 * fold;
           const peak = 0.5 + Math.sin(line * 0.41) * 0.13;
-          const drift = time * (0.28 + depth * 0.13);
+          const drift = time * (hero ? 0.12 : 0.28 + depth * 0.13);
           const pointerDistance = (base - pointerY) / 120;
           const lift = motion.matches ? 0 : Math.exp(-(pointerDistance ** 2)) * (26 + depth * 44);
           ctx.beginPath();
@@ -59,7 +59,7 @@ export function RidgeField() {
               + Math.sin(u * 43 + drift + line * 0.86) * 0.24
               + Math.sin(u * 87 - drift + line * 1.95) * 0.11;
             const localLift = lift * Math.exp(-(((x - pointerX) / 100) ** 2));
-            ctx.lineTo(x, base - terrain * (Math.max(0, wave) * envelope * gap * (narrow ? 5 : 8) + localLift));
+            ctx.lineTo(x, base - terrain * (Math.max(0, wave) * envelope * gap * (hero ? 10 : narrow ? 5 : 8) + localLift));
           }
           ctx.globalAlpha = 1;
           ctx.fillStyle = ground;
@@ -103,6 +103,13 @@ export function RidgeField() {
       if (!frame && !document.hidden) frame = requestAnimationFrame(tick);
     }
 
+    function applyTheme() {
+      const style = getComputedStyle(canvas!);
+      trace = style.getPropertyValue('--brand').trim();
+      ground = style.getPropertyValue(hero ? '--surface' : '--background').trim();
+      schedule();
+    }
+
     function resize() {
       width = canvas!.clientWidth;
       height = canvas!.clientHeight;
@@ -110,7 +117,7 @@ export function RidgeField() {
       canvas!.width = Math.round(width * ratio);
       canvas!.height = Math.round(height * ratio);
       context!.setTransform(ratio, 0, 0, ratio, 0, 0);
-      const steps = width < 640 ? 54 : 112;
+      const steps = hero ? 140 : width < 640 ? 54 : 112;
       points = Array.from({ length: steps }, (_, index) => {
         const u = (index + 1) / steps;
         return { x: u * width, u, edge: Math.sin(Math.PI * u) ** 2 };
@@ -141,26 +148,32 @@ export function RidgeField() {
 
     const observer = new ResizeObserver(resize);
     observer.observe(canvas);
+    const themeObserver = new MutationObserver(applyTheme);
+    themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['data-workspace-theme'] });
+    applyTheme();
     resize();
     motion.addEventListener('change', schedule);
     document.addEventListener('visibilitychange', schedule);
-    window.addEventListener('pointermove', move, { passive: true });
-    document.documentElement.addEventListener('pointerleave', leave);
+    if (!hero) {
+      window.addEventListener('pointermove', move, { passive: true });
+      document.documentElement.addEventListener('pointerleave', leave);
+    }
 
     return () => {
       setFold.current = null;
       cancelAnimationFrame(frame);
       observer.disconnect();
+      themeObserver.disconnect();
       motion.removeEventListener('change', schedule);
       document.removeEventListener('visibilitychange', schedule);
       window.removeEventListener('pointermove', move);
       document.documentElement.removeEventListener('pointerleave', leave);
     };
-  }, []);
+  }, [hero]);
 
   useEffect(() => {
-    setFold.current?.(pathname !== '/');
-  }, [pathname]);
+    setFold.current?.(!hero && pathname !== '/');
+  }, [hero, pathname]);
 
-  return <canvas ref={canvasRef} aria-hidden="true" className="welcome-ridges" />;
+  return <canvas ref={canvasRef} aria-hidden="true" className={hero ? "ride-home__ridge" : "welcome-ridges"} />;
 }

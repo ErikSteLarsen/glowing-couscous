@@ -33,7 +33,7 @@ type WorkoutSource =
   | { kind: 'session'; id: number; from: BackOrigin | null; liveSteps?: ExecutionStep[] }
   | { kind: 'catalog'; slug: string; from: 'library' }
   /** A saved workout from My workouts. Like a catalog workout, it is started from the library. */
-  | { kind: 'workout'; id: number; from: BackOrigin | null };
+  | { kind: 'workout' | 'replay'; id: number; from: BackOrigin | null };
 
 type Props = {
   workout: WorkoutStartEligibility & { title: string; durationSec: number };
@@ -66,7 +66,7 @@ function StartControl({ workout, source, triggerClassName, triggerAriaLabel }: P
   );
   const hasProgress = liveSteps ? decodeExecutionProgress(savedProgress, liveSteps).state !== null : false;
 
-  const label = liveSteps ? 'Change workout mode' : workout.sport === 'BIKING' && source.kind !== 'session' ? 'Ride now' : 'Start workout';
+  const label = liveSteps ? 'Change workout mode' : workout.sport === 'BIKING' && (source.kind === 'workout' || source.kind === 'catalog') ? 'Ride now' : 'Start workout';
   const choices = runtime ? getWorkoutStartChoices(workout, runtime) : { recommended: null, others: [] };
   const options = choices.recommended ? [choices.recommended, ...choices.others] : choices.others;
   const busy = catalog.preparation.kind === 'pending';

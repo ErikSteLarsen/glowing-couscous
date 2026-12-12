@@ -2,7 +2,6 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { createAthleteService } from '../lib/athlete-service.ts';
-import { homeActivityReadout } from '../lib/home-summary.ts';
 
 // One recorded TSS rule read through every surface that shows load: a legacy import's 0 means
 // "unknown", a 0 backed by measured zones is a real zero, and null is no load.
@@ -28,13 +27,6 @@ function session(name: FixtureName) {
 const EXPECTED_RECORDED: Record<FixtureName, number | null> = { legacyZero: null, measuredZero: 0, null: null };
 
 for (const name of NAMES) {
-  test(`Home reads ${name} as ${EXPECTED_RECORDED[name]}`, () => {
-    const activity = { id: 1, sessionId: 1, completedAt, durationSec: 3600, ...FIXTURES[name], session: { title: 'Endurance' } };
-    const readout = homeActivityReadout(activity);
-    assert.equal(readout.loadAvailable, EXPECTED_RECORDED[name] !== null);
-    assert.equal(readout.tss, FIXTURES[name].tss);
-  });
-
   test(`Session detail reads ${name} as ${EXPECTED_RECORDED[name]}`, async () => {
     const db = {
       user: { findUnique: async () => ({ id: 7, performanceProfileJson: null }) },

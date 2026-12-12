@@ -83,12 +83,12 @@ export function createCommunityService({ db = prisma, now = () => new Date() }: 
 
   return {
     /** Workouts other athletes share, newest first. */
-    async listWorkouts(viewerId: number) {
+    async listWorkouts(viewerId: number, limit = COMMUNITY_LIST_LIMIT) {
       const rows = await db.session.findMany({
         where: { ...standalone, publishedAt: { not: null }, athleteId: { not: viewerId } },
         select: publicWorkoutSelect,
         orderBy: [{ publishedAt: 'desc' }, { id: 'desc' }],
-        take: COMMUNITY_LIST_LIMIT,
+        take: limit,
       });
       return rows.map(row => toPublicWorkout(row, viewerId));
     },

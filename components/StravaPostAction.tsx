@@ -5,6 +5,8 @@ import { useRouter } from 'next/navigation';
 import { Check, ExternalLink, X } from 'lucide-react';
 import { Dialog, DialogBackdrop, DialogClose, DialogContent, DialogDescription, DialogTitle } from '@ui-sdk/react/dialog';
 import {
+  compactSecondaryButtonClassName,
+  ghostButtonClassName,
   dangerTextClassName,
   formFieldClassName,
   formLabelClassName,
@@ -45,13 +47,17 @@ export function StravaPostAction({
   returnPath,
   autoOpen = false,
   tone = 'secondary',
+  triggerLabel = 'Post to Strava',
+  triggerAriaLabel,
 }: {
   activityId: number;
   initial?: StravaPostView | null;
   /** Where the Strava connect flow brings the athlete back to. */
   returnPath: string;
   autoOpen?: boolean;
-  tone?: 'primary' | 'secondary';
+  tone?: 'primary' | 'secondary' | 'compact' | 'quiet';
+  triggerLabel?: string;
+  triggerAriaLabel?: string;
 }) {
   const router = useRouter();
   const id = useId();
@@ -63,6 +69,12 @@ export function StravaPostAction({
   const [description, setDescription] = useState(initial?.draft.description ?? '');
   const [state, setState] = useState<PostState>({ kind: 'editing' });
   const busy = state.kind === 'posting';
+  const triggerClass = {
+    primary: primaryButtonClassName,
+    secondary: secondaryButtonClassName,
+    compact: `${compactSecondaryButtonClassName} max-md:min-h-11`,
+    quiet: `${ghostButtonClassName('compact')} text-[var(--text-muted)] max-md:min-h-11`,
+  }[tone];
 
   // Opening from the ride summary loads the preview the first time.
   useEffect(() => {
@@ -85,7 +97,7 @@ export function StravaPostAction({
   }, [open, view, activityId]);
 
   if (view?.posted) return <StravaUploadStatus url={view.posted.url} />;
-  if (view && view.availability !== 'ready') return null;
+  if (initial?.availability === 'no-data') return null;
   if (state.kind === 'posted' && !open) return <StravaUploadStatus url={state.url} />;
 
   async function post() {
@@ -134,6 +146,9 @@ export function StravaPostAction({
     body = loadError
       ? <p role="alert" className={dangerTextClassName}>{loadError}</p>
       : <div className="space-y-3" aria-hidden="true"><div className="skeleton h-10 rounded-lg" /><div className="skeleton h-24 rounded-lg" /></div>;
+    actions = <DialogClose type="button" className={secondaryButtonClassName}>Close</DialogClose>;
+  } else if (view.availability === 'no-data') {
+    body = <p className="text-sm text-[var(--text-secondary)]">This ride has no samples to upload.</p>;
     actions = <DialogClose type="button" className={secondaryButtonClassName}>Close</DialogClose>;
   } else if (state.kind === 'posted') {
     body = (
@@ -254,13 +269,13 @@ export function StravaPostAction({
 
   return (
     <>
-      <button ref={triggerRef} type="button" className={tone === 'primary' ? primaryButtonClassName : secondaryButtonClassName} onClick={() => setOpen(true)}>
-        Post to Strava
+      <button ref={triggerRef} type="button" className={triggerClass} aria-label={triggerAriaLabel} onClick={() => setOpen(true)}>
+        {triggerLabel}
       </button>
       <Dialog open={open} onOpenChange={(next, details) => {
         if (!next && busy) details.cancel();
         else setOpen(next);
-        if (!next && state.kind === 'posted') router.refresh();
+        if (!next && (state.kind === 'posted' || tone === 'compact' || tone === 'quiet')) router.refresh();
       }}>
         <DialogBackdrop className="fixed inset-0 bg-black/60" />
         <DialogContent
