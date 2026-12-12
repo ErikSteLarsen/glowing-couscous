@@ -3,7 +3,7 @@ import test from 'node:test';
 import { createActivityImportService, RIDE_SAVED_SHORTER, validateActivityImport } from '../lib/activity-import-service.ts';
 import { DELETABLE_METRICS_SOURCES, TOTALS_ONLY_METRICS_SOURCES } from '../lib/activity-source.ts';
 import { createAthleteService } from '../lib/athlete-service.ts';
-import { findOrCreatePlan } from '../lib/athlete-planner-service.ts';
+import { findOrCreatePlan } from '../lib/activity-session-date.ts';
 import { disposableDatabaseSkip, withDisposableDatabase } from './disposable-postgres.ts';
 
 const sameDay = new Date('2026-09-25T00:00:00.000Z');
@@ -430,7 +430,7 @@ test('does not delete an import if its linked session belongs to a different use
   assert.equal(calls.some((call) => call.owner === 'session.delete'), false);
 });
 
-test('deletes a hand-logged activity on its own with its calendar entry', async () => {
+test('deletes a hand-logged activity on its own with its session', async () => {
   const calls: Array<{ owner: string; args: Record<string, unknown> }> = [];
   const db = fakeDatabase(calls, {
     findActivityFirst: async () => ({ id: 71, sessionId: 27, importedSessionStatus: null, session: { id: 27, athleteId: 7, source: 'athlete-manual' } }),
@@ -668,7 +668,7 @@ test('old standalone totals-only imports can be deleted from session detail', { 
   });
 });
 
-test('a file import refuses a Calendar match changed after the availability check', { skip: disposableDatabaseSkip }, async () => {
+test('a file import refuses a match changed after the availability check', { skip: disposableDatabaseSkip }, async () => {
   await withDisposableDatabase(async (db) => {
     const { id: athleteId } = await db.user.create({ data: { email: 'file-match-race@example.test' } });
     const other = await db.user.create({ data: { email: 'file-match-other@example.test' } });

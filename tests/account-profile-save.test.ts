@@ -10,11 +10,11 @@ test('profile validates all fields before persistence and writes name, metrics a
   const service = createAccountService({ db: { async $transaction(fn: (client: typeof tx) => unknown) { return fn(tx); } } as never });
   const invalid = await service.updateProfile(7, { name: 'New name', performanceProfile: { heartRateMaxBpm: -1 } });
   assert.equal(invalid.ok, false); assert.equal(writes.length, 0);
-  const result = await service.updateProfile(7, { name: '  New name ', performanceProfile: createEmptyPerformanceProfile(), overviewCards: ['trend'], expectedUpdatedAt: revision.toISOString() });
+  const result = await service.updateProfile(7, { name: '  New name ', performanceProfile: createEmptyPerformanceProfile(), trainingSports: ['cycling'], expectedUpdatedAt: revision.toISOString() });
   assert.equal(result.ok, true); assert.equal(writes.length, 1);
   assert.equal(writes[0].name, 'New name');
   assert.ok(writes[0].performanceProfileJson);
-  assert.deepEqual(JSON.parse(writes[0].prefsJson as string), { keep: 'existing', overviewCards: ['trend'] });
+  assert.deepEqual(JSON.parse(writes[0].prefsJson as string), { keep: 'existing', trainingSports: ['cycling'] });
 });
 
 test('profile refuses stale and concurrently replaced revisions without partial changes', async () => {

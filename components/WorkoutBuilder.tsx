@@ -12,7 +12,6 @@ import {
   deriveSessionEditorMetrics,
   updateSessionEditorBlock,
   updateSessionEditorFields,
-  updateSessionEditorSchedule,
   type SessionEditorBlock,
   type SessionEditorBlockPatch,
   type SessionEditorDraft,
@@ -117,7 +116,6 @@ function stepDuration(block: SessionEditorBlock) {
 export function WorkoutBuilder({
   draft,
   onChange,
-  showSchedule = false,
   summaryPlaceholder = 'Purpose, cues or notes',
   performanceProfile = null,
   titleLabel = 'Workout name',
@@ -127,7 +125,6 @@ export function WorkoutBuilder({
 }: {
   draft: SessionEditorDraft;
   onChange: (draft: SessionEditorDraft) => void;
-  showSchedule?: boolean;
   summaryPlaceholder?: string;
   performanceProfile?: PerformanceProfile | null;
   titleLabel?: string;
@@ -204,7 +201,7 @@ export function WorkoutBuilder({
     .map((block) => block.target && !formatResolvedWorkoutTarget(block.target, profile, sport) ? missingProfileAction(block.target) : null)
     .find(Boolean) ?? null;
   const basicsReady = Boolean(draft.title.trim() && draft.sport);
-  const itemNoun = titleLabel === 'Template name' ? 'template' : 'workout';
+  const itemNoun = 'workout';
 
   /** The clicked bar while it still belongs to the selected step, otherwise the step's first bar. */
   function selectedProfileStep(): number | null {
@@ -430,12 +427,6 @@ export function WorkoutBuilder({
             <span className={formLabelClassName}>{summaryLabel}</span>
             <textarea rows={2} className={formTextareaClassName} value={draft.summary} placeholder={summaryPlaceholder} onChange={(event) => commit(updateSessionEditorFields(draft, { summary: event.target.value }))} />
           </label>
-          {showSchedule ? (
-            <div className="grid gap-3 sm:grid-cols-2">
-              <label className="block"><span className={formLabelClassName}>Scheduled date</span><input className={formFieldClassName} type="date" value={draft.scheduledDate ?? ''} onChange={(event) => commit(updateSessionEditorSchedule(draft, { scheduledDate: event.target.value || null }))} /></label>
-              <label className="block"><span className={formLabelClassName}>Time</span><input className={formFieldClassName} type="time" value={draft.timeLabel ?? ''} onChange={(event) => commit(updateSessionEditorSchedule(draft, { timeLabel: event.target.value || null }))} /></label>
-            </div>
-          ) : null}
           <div className="flex items-center gap-3">
             <button type="button" className={`${compactPrimaryButtonClassName} max-md:min-h-11`} disabled={!basicsReady} onClick={() => setBasicsOpen(false)}>Done</button>
             {!basicsReady ? <span className="text-xs text-[var(--text-secondary)]">Add a name to continue.</span> : null}
@@ -446,7 +437,7 @@ export function WorkoutBuilder({
           <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 max-lg:contents">
             <h2 className="min-w-0 break-words text-base font-semibold text-[var(--text)]">{draft.title}</h2>
             <span className="text-sm text-[var(--text-secondary)]">
-              {[getSportLabel(draft.sport), showSchedule ? [draft.scheduledDate, draft.timeLabel].filter(Boolean).join(' ') : null, draft.summary.trim() ? 'Notes added' : null].filter(Boolean).join(' – ')}
+              {[getSportLabel(draft.sport), draft.summary.trim() ? 'Notes added' : null].filter(Boolean).join(' – ')}
             </span>
             <button type="button" className={`${ghostButtonClassName('compact')} max-md:min-h-11`} onClick={() => setBasicsOpen(true)}>Edit basics</button>
           </div>

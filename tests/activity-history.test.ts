@@ -2,7 +2,6 @@ import test, { type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { createAthleteService } from '../lib/athlete-service.ts';
 import { createAthleteManualActivityService } from '../lib/athlete-manual-activity-service.ts';
-import { createTrainingLoadService } from '../lib/training-load-service.ts';
 import { createActivitySearch, getActivityHref, parseActivityFilters } from '../lib/activity-navigation.ts';
 import { describeActivitySource } from '../lib/activity-source.ts';
 import { disposableDatabaseSkip, withDisposableDatabase } from './disposable-postgres.ts';
@@ -85,7 +84,7 @@ test('Back cancels a waiting search, also when only the page differs', (t) => {
 test('leaving Activity, or a URL the bar did not ask for, cancels a waiting search', (t) => {
   const { search, field, visit, wait } = startSearch(t, {});
   search.type('hills');
-  visit('/athlete/calendar');
+  visit('/athlete/workouts');
   wait();
   assert.deepEqual(field.sent, []);
 
@@ -270,24 +269,8 @@ test('activity history pages and filtered totals retain outcomes and athlete iso
       assert.equal(detail.session.activityDistanceMeters, 5250);
       assert.equal(detail.session.activityRpe, 6);
       assert.equal(detail.session.activityNotes, input.notes);
-      assert.equal(detail.session.plannedTss, 0);
-      assert.equal(detail.session.compliance, 'unplanned');
 
-      const calendar = await activityService.loadCalendarView(athlete.id, '2026-11-07');
-      const calendarDay = calendar?.days.find((day) => day.sessions.some((item) => item.id === created.sessionId));
-      const calendarEntry = calendarDay?.sessions.find((item) => item.id === created.sessionId);
-      assert.ok(calendarEntry);
-      assert.equal(calendarDay?.isoDate, '2026-11-07');
-      assert.equal(calendarEntry.actualDurationSec, 2820);
-      assert.equal(calendarEntry.actualTss, null);
 
-      const training = await createTrainingLoadService({ db }).loadOverview(athlete.id, { now: new Date('2026-11-10T12:00:00Z') });
-      const week = training.weeks.find((item) => item.weekStart === '2026-11-02');
-      assert.ok(week);
-      assert.equal(week.completed.durationSec, 2820);
-      assert.equal(week.completed.tss, 0);
-      assert.equal(week.completed.unknownLoadSessions, 1);
-      assert.equal(training.sessions.find((item) => item.sessionId === created.sessionId)?.compliance, 'unplanned');
 
       const absentDistance = await manualService.create(athlete.id, {
         ...input,
@@ -323,7 +306,7 @@ test('activity history pages and filtered totals retain outcomes and athlete iso
       assert.equal(await db.session.count({ where: { athleteId: athlete.id, title: 'Rejected' } }), 0);
     });
 
-    await t.test('standalone manual corrections update the session, activity, Calendar, and load view together', async () => {
+    await t.test('standalone manual corrections update the session and activity together', async () => {
       const manualService = createAthleteManualActivityService({ db });
       const created = await manualService.create(athlete.id, {
         sport: 'RUNNING', title: 'Wrong title', completedOn: '2026-11-07', durationMinutes: 40,
@@ -384,20 +367,7 @@ test('activity history pages and filtered totals retain outcomes and athlete iso
       assert.equal(detail.session.activityId, activity.id);
       assert.ok(detail.session.activityUpdatedAt);
 
-      const calendar = await activityService.loadCalendarView(athlete.id, '2026-11-08');
-      const calendarDay = calendar?.days.find((day) => day.sessions.some((item) => item.id === created.sessionId));
-      const calendarEntry = calendarDay?.sessions.find((item) => item.id === created.sessionId);
-      assert.ok(calendarEntry);
-      assert.equal(calendarDay?.isoDate, '2026-11-08');
-      assert.equal(calendarEntry.actualDurationSec, 3120);
-      assert.equal(calendarEntry.actualTss, null);
 
-      const training = await createTrainingLoadService({ db }).loadOverview(athlete.id, { now: new Date('2026-11-10T12:00:00Z') });
-      const correctedLoad = training.sessions.find((item) => item.sessionId === created.sessionId);
-      assert.equal(correctedLoad?.day, '2026-11-08');
-      assert.equal(correctedLoad?.actualDurationSec, 3120);
-      assert.equal(correctedLoad?.actualTss, null);
-      assert.equal(correctedLoad?.compliance, 'unplanned');
 
       const stale = await manualService.correct(athlete.id, activity.id, correction);
       assert.deepEqual(stale, { ok: false, status: 409, error: 'This activity changed after you opened it. Reload the page before you edit it.' });
@@ -456,11 +426,7 @@ test('activity history pages and filtered totals retain outcomes and athlete iso
       const activityService = createAthleteService({ db });
       const detail = await activityService.loadSessionDetail(athlete.id, planned.id);
       assert.ok(detail);
-      assert.equal(detail.session.compliance, 'duration-only');
-      assert.equal(detail.session.plannedDurationSec, 900);
       assert.equal(detail.session.activityDurationSec, 2040);
-      const training = await createTrainingLoadService({ db }).loadOverview(athlete.id, { now: new Date('2026-11-10T12:00:00Z') });
-      assert.equal(training.sessions.find((item) => item.sessionId === planned.id)?.compliance, 'duration-only');
 
 
       const pairedActivity = await db.activity.findUnique({ where: { sessionId: planned.id } });

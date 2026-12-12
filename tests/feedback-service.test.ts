@@ -18,16 +18,16 @@ test('feedback is validated, rate limited, triaged and deleted with its account'
     const service = createFeedbackService({ db });
     assert.deepEqual(await service.submit(user.id, { message: '   ' }), { ok: false, status: 400, error: 'Write a message first.' });
     assert.equal((await service.submit(user.id, { message: 'x'.repeat(4001) })).ok, false);
-    assert.deepEqual(await service.submit(user.id, { message: '  The calendar is great  ', pagePath: '/athlete/calendar' }), { ok: true });
+    assert.deepEqual(await service.submit(user.id, { message: '  The ride screen is great  ', pagePath: '/athlete/ride/free' }), { ok: true });
     await service.submit(user.id, { message: 'Second', pagePath: 'https://evil.test' });
 
     const fresh = await service.listForAdmin('NEW');
-    assert.deepEqual(fresh.items.map((item) => [item.message, item.pagePath, item.user.email]), [['The calendar is great', '/athlete/calendar', user.email], ['Second', null, user.email]]);
+    assert.deepEqual(fresh.items.map((item) => [item.message, item.pagePath, item.user.email]), [['The ride screen is great', '/athlete/ride/free', user.email], ['Second', null, user.email]]);
     assert.deepEqual(fresh.totals, { NEW: 2, TRIAGED: 0, RESOLVED: 0 });
 
     assert.equal(await service.setStatus(fresh.items[0].id, 'TRIAGED'), true);
     assert.equal(await service.setStatus(2_000_000_000, 'RESOLVED'), false);
-    assert.deepEqual((await service.listForAdmin('TRIAGED')).items.map((item) => item.message), ['The calendar is great']);
+    assert.deepEqual((await service.listForAdmin('TRIAGED')).items.map((item) => item.message), ['The ride screen is great']);
 
     const burst = await Promise.all(Array.from({ length: 25 }, (_, i) => service.submit(user.id, { message: `Note ${i}` })));
     assert.equal(burst.filter((result) => result.ok).length, 18, 'concurrent submissions share the daily cap');

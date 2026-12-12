@@ -55,8 +55,7 @@ const withoutDevices = {
   detail: 'TempoBuilder times each block and shows its target. Your ride time is saved at the end.',
 } as const;
 
-/** Swims have no guided mode: they are scheduled, read and marked done. */
-export const swimStartNote = 'Swims can’t be started here yet. Schedule the workout, then mark it done after your swim.';
+export const swimStartNote = 'Swim workouts can be viewed and edited in the library.';
 
 export function canStartWorkout({ sport, status, hasSteps }: WorkoutStartEligibility): boolean {
   return hasSteps && sport !== 'REST' && sport !== 'SWIMMING' && status !== 'completed' && status !== 'skipped';

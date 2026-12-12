@@ -237,17 +237,3 @@ No environment variables or external services are involved.
 
 Use [verification](VERIFICATION.md) for acceptance and
 [current status](agent-workspace/CURRENT-STATUS.md) for evidence/open gates.
-
-## Routine-only templates
-
-Deploy this code with `20261001120000_template_routines` and
-`20261001130000_retire_workout_templates`. The latter deliberately deletes old
-block-backed template definitions, their blocks and share links, including
-detached old template snapshots, and removes their schema fields. Calendar
-copies and outcomes remain independent and are retained. Do not run the demo
-seed on an existing account database. The seed now creates library workouts and
-a weekday routine. No new environment variables or provider setup is required.
-
-The cleanup was applied to the configured Neon database on 2026-10-01 after
-disposable PostgreSQL acceptance. Old application builds referencing the removed
-columns must be replaced with this code; database migration is not an app deploy.

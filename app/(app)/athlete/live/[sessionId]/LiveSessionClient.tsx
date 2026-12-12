@@ -18,7 +18,7 @@ import { Stepper } from '@/components/tempobuilder/Stepper';
 import type { BackTarget } from '@/lib/app-navigation';
 import { formatDuration } from '@/lib/format-duration';
 import { intensityColor } from '@/lib/intensity-color';
-import { toDayKey } from '@/lib/training-load';
+import { toDayKey } from '@/lib/day-key';
 import {
   advanceExecution,
   createExecutionState,
@@ -92,7 +92,7 @@ export function LiveSessionClient({ sessionId, blocks, isDone, unsaved = false, 
   sessionId: number;
   blocks: ExecutionStep[];
   isDone: boolean;
-  /** Started without planning: it reaches the Calendar only when marked as done. */
+  /** A workout copy whose result has not been saved. */
   unsaved?: boolean;
   title: string;
   back: BackTarget;
@@ -222,7 +222,7 @@ export function LiveSessionClient({ sessionId, blocks, isDone, unsaved = false, 
         return;
       }
       clearExecutionProgress(progressKey);
-      setMessage('Workout marked as done. It’s in your Calendar.');
+      setMessage('Workout marked as done. It’s in My activities.');
       router.refresh();
     } catch {
       setError('Could not reach TempoBuilder. Check your connection and try again.');
@@ -301,7 +301,7 @@ export function LiveSessionClient({ sessionId, blocks, isDone, unsaved = false, 
           ) : complete ? (
             <div className="space-y-2 py-[clamp(1rem,6dvh,4rem)] text-center">
               <h2 id="live-current-step" className="text-2xl font-medium">All blocks done</h2>
-              <p className="text-sm text-[var(--text-secondary)]">{unsaved ? 'Mark it as done to add it to your Calendar.' : 'Mark the workout as done to save it.'}</p>
+              <p className="text-sm text-[var(--text-secondary)]">{unsaved ? 'Mark it as done to save it in My activities.' : 'Mark the workout as done to save it.'}</p>
               <p className="data text-sm text-[var(--text-secondary)]">{formatDuration(elapsedSec)} done</p>
             </div>
           ) : currentStep ? (
@@ -398,7 +398,7 @@ export function LiveSessionClient({ sessionId, blocks, isDone, unsaved = false, 
                 />
               </div>
             </details>
-            {unsaved ? <p className="px-1 text-[13px] text-[var(--text-muted)]">Not in your Calendar yet. It’s added when you mark it as done.</p> : null}
+            {unsaved ? <p className="px-1 text-[13px] text-[var(--text-muted)]">Mark the workout as done to save it in My activities.</p> : null}
             {actions ? <div className="flex justify-start">{actions}</div> : null}
           </div>
         ) : null}

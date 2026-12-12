@@ -1,10 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createActivityImportService } from '../lib/activity-import-service.ts';
-import { findOrCreatePlan } from '../lib/athlete-planner-service.ts';
+import { findOrCreatePlan } from '../lib/activity-session-date.ts';
 import { createAthleteService } from '../lib/athlete-service.ts';
 import { createAthleteTcxImportService } from '../lib/athlete-tcx-import-service.ts';
-import { createTrainingLoadService } from '../lib/training-load-service.ts';
 import { MAX_TCX_BYTES, parseTcxActivity } from '../lib/tcx-activity.ts';
 import { formatActivityDateTime } from '../lib/tcx-time.ts';
 import { readActivityUpload } from '../lib/tcx-upload.ts';
@@ -255,20 +254,7 @@ test('TCX import requires confirmation, scopes fingerprints per athlete, survive
       assert.equal(attached?.activity?.actualSnapshotJson, null);
 
       const detail = await createAthleteService({ db }).loadSessionDetail(athlete.id, planned.id);
-      assert.equal(detail?.session.plannedDurationSec, 1200);
-      assert.equal(detail?.session.actualDurationSec, 2700);
-      assert.equal(detail?.session.compliance, 'duration-only');
-      const overview = await createTrainingLoadService({ db }).loadOverview(athlete.id, { now: new Date('2026-11-10T12:00:00.000Z') });
-      const loadEntry = overview.sessions.find((item) => item.sessionId === planned.id);
-      assert.equal(loadEntry?.plannedDurationSec, 1200);
-      assert.equal(loadEntry?.actualDurationSec, 2700);
-      assert.equal(loadEntry?.actualTss, null);
-      assert.equal(loadEntry?.compliance, 'duration-only');
-      const week = overview.weeks.find((item) => item.weekStart === '2026-11-02');
-      assert.equal(week?.planned.durationSec, 1200);
-      assert.equal(week?.completed.durationSec, 5400);
-      const feed = await createAthleteService({ db }).loadActivityFeed(athlete.id);
-      assert.equal(feed?.activities.find((activity) => activity.sessionId === planned.id)?.plannedDurationSec, 1200);
+      assert.equal(detail?.session.activityDurationSec, 2700);
     });
 
     await t.test('a stale pairing is rejected without saving the import', async () => {
@@ -313,7 +299,7 @@ test('TCX import requires confirmation, scopes fingerprints per athlete, survive
       assert.deepEqual(result, { ok: false, status: 409, error: 'That planned workout is no longer available. Check the file again and choose another workout.' });
     });
 
-    await t.test('the recorded completion day, distance, and import provenance appear in Activity, detail, and Calendar', async () => {
+    await t.test('the recorded completion day, distance, and import provenance appear in Activity and detail', async () => {
       const imported = await db.session.findFirst({ where: { athleteId: athlete.id }, select: { id: true } });
       assert.ok(imported);
       const activityService = createAthleteService({ db });
@@ -324,24 +310,14 @@ test('TCX import requires confirmation, scopes fingerprints per athlete, survive
       assert.equal(row.completedAt.toISOString(), '2026-11-07T09:45:00.000Z');
       assert.equal(row.distanceMeters, 8500);
       assert.equal(row.tss, null);
-      assert.equal(row.plannedDurationSec, 0);
-      assert.equal((await activityService.loadSessionDetail(athlete.id, imported.id))?.session.compliance, 'unplanned');
       assert.equal(row.metricsSource, 'tcx-import');
       const detail = await activityService.loadSessionDetail(athlete.id, imported.id);
       assert.equal(detail?.session.activityDistanceMeters, 8500);
       assert.equal(detail?.session.metricsSource, 'tcx-import');
       assert.equal(await activityService.loadSessionDetail(otherAthlete.id, imported.id), null);
-      const calendar = await activityService.loadCalendarView(athlete.id, '2026-11-07', 'month');
-      assert.ok(calendar);
-      const importDay = calendar.weeks.flatMap((week) => week).find((day) => day.isoDate === '2026-11-07');
-      assert.ok(importDay);
-      const calendarSession = importDay.sessions.find((session) => session.id === imported.id);
-      assert.ok(calendarSession);
-      assert.equal(calendarSession.date.toISOString().slice(0, 10), '2026-11-07');
-      assert.equal(calendarSession.distanceMeters, 8500);
     });
 
-    await t.test('a TCX completion across UTC midnight stays on the device-local day in Calendar and load history', async () => {
+    await t.test('a TCX completion across UTC midnight stays on the device-local day in activity history', async () => {
       const boundaryBytes = new TextEncoder().encode(tcx.replaceAll('2026-11-07T09:00:00Z', '2026-11-07T23:30:00-05:00'));
       const imported = await service.import(athlete.id, boundaryBytes, true);
       assert.equal(imported.ok, true);
@@ -362,15 +338,7 @@ test('TCX import requires confirmation, scopes fingerprints per athlete, survive
       assert.equal(detail?.session.activityStartedAt?.toISOString(), '2026-11-08T04:30:00.000Z');
       assert.equal(detail?.session.activityTimezoneOffsetMinutes, -300);
 
-      const calendar = await activityService.loadCalendarView(athlete.id, '2026-11-08', 'month');
-      const calendarDay = calendar?.weeks.flatMap((week) => week).find((day) => day.isoDate === '2026-11-08');
-      assert.ok(calendarDay?.sessions.some((item) => item.id === imported.sessionId));
-      assert.equal(calendar?.weeks.flatMap((week) => week).find((day) => day.isoDate === '2026-11-07')?.sessions.some((item) => item.id === imported.sessionId), false);
 
-      const load = await createTrainingLoadService({ db }).loadOverview(athlete.id, { now: new Date('2026-11-10T12:00:00.000Z') });
-      const loadedSession = load.sessions.find((item) => item.sessionId === imported.sessionId);
-      assert.equal(loadedSession?.day, '2026-11-08');
-      assert.equal(loadedSession?.actualDay, '2026-11-08');
     });
   });
 });

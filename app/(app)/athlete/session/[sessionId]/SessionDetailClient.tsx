@@ -3,7 +3,6 @@
 import { useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { LazyWorkoutBuilder } from '@/components/LazyWorkoutBuilder';
-import { SessionComparisonDialog } from '@/components/SessionComparisonDialog';
 import {
   compactSecondaryButtonClassName,
   dangerTextClassName,
@@ -18,7 +17,6 @@ import {
 } from '@/components/ui';
 import { updateSessionEditorFields, validateSessionEditorDraft, type SessionEditorDraft } from '@/lib/session-editor';
 import type { PerformanceProfile } from '@/lib/performance-profile';
-import { useAdjustRequest } from './SessionActions';
 
 export function SessionDetailClient({
   sessionId,
@@ -29,28 +27,20 @@ export function SessionDetailClient({
   initialDraft,
   id,
   performanceProfile = null,
-  compliancePct = null,
   isRecorded = false,
-  canCompare = true,
-  noCompareReason = null,
   canDeleteActivity = false,
 }: {
   sessionId: number;
   initialDone: boolean;
   isSkipped?: boolean;
-  /** Never planned: without its result it leaves the Calendar. */
+  /** A started copy is hidden once its result is removed. */
   unplanned?: boolean;
   initialNotes: string;
   initialDraft: SessionEditorDraft;
   id?: string;
   performanceProfile?: PerformanceProfile | null;
-  compliancePct?: number | null;
   /** The outcome holds measured data owned by its recording or import; only its note is editable here. */
   isRecorded?: boolean;
-  /** There is a plan to hold the result against. */
-  canCompare?: boolean;
-  /** Said in place of Compare when a done result has no plan to compare with. */
-  noCompareReason?: string | null;
   /** The ⋯ menu offers Delete activity. */
   canDeleteActivity?: boolean;
 }) {
@@ -63,17 +53,6 @@ export function SessionDetailClient({
   const [isEditing, setIsEditing] = useState(false);
   const [draft, setDraft] = useState(initialDraft);
   const [isPending, startTransition] = useTransition();
-
-  // The header ⋯ menu asks for the planned-adjustment editor; open it once per request.
-  const adjustRequest = useAdjustRequest();
-  const [handledAdjustRequest, setHandledAdjustRequest] = useState(adjustRequest);
-  if (adjustRequest !== handledAdjustRequest) {
-    setHandledAdjustRequest(adjustRequest);
-    if (!isDone && !isSkipped && !isRecorded) {
-      setDraft(updateSessionEditorFields(initialDraft, { athleteNotes: notes }));
-      setIsEditing(true);
-    }
-  }
 
   function save(nextDone: boolean) {
     setMessage('');
@@ -99,7 +78,7 @@ export function SessionDetailClient({
         }
 
         if (unplanned && !nextDone) {
-          router.replace('/athlete/calendar');
+          router.replace('/athlete/activity');
           router.refresh();
           return;
         }
@@ -124,7 +103,7 @@ export function SessionDetailClient({
     setMessageTone('success');
     startTransition(async () => {
       try {
-        const response = await fetch(`/api/athlete/sessions/${sessionId}${isDone ? '/actual' : ''}`, {
+        const response = await fetch(`/api/athlete/sessions/${sessionId}/actual`, {
           method: 'PATCH',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(draft),
@@ -140,7 +119,7 @@ export function SessionDetailClient({
         setNotes(draft.athleteNotes.trim());
         setIsEditing(false);
         setMessageTone('success');
-        setMessage(isDone ? 'Result updated.' : 'Changes to this workout saved.');
+        setMessage('Result updated.');
         router.refresh();
       } catch {
         setMessageTone('danger');
@@ -154,7 +133,7 @@ export function SessionDetailClient({
       <Surface id={id} className="scroll-mt-20 space-y-3 md:scroll-mt-6">
         <h2 className={sectionHeadingClassName}>Skipped</h2>
         <p className="text-[13px] text-[var(--text-secondary)]">
-          You skipped this workout, so there’s no result to log. Choose Plan again to change it, start it or mark it as done.
+          This workout was skipped.
         </p>
       </Surface>
     );
@@ -171,19 +150,11 @@ export function SessionDetailClient({
               {canDeleteActivity ? ' To remove it, choose Delete activity in the ⋯ menu.' : null}
             </>
           ) : isDone ? 'Check your result, or fix what was logged.' : 'Add a note if you like, then mark the workout as done.'}
-          {isDone && compliancePct !== null ? ` Plan compliance: ${Math.round(compliancePct)}%.` : ''}
         </p>
-        {isDone && !canCompare && noCompareReason ? <p className="mt-2 text-[13px] text-[var(--text-muted)]">{noCompareReason}</p> : null}
       </div>}
 
       {!isEditing && isDone ? (
         <div className="flex flex-wrap gap-3 empty:hidden max-md:[&>button]:min-h-11">
-          {canCompare ? (
-            <SessionComparisonDialog
-              sessionId={sessionId}
-              label={unplanned ? 'Compare workout and result' : undefined}
-            />
-          ) : null}
           {isRecorded ? null : (
             <button type="button" className={compactSecondaryButtonClassName} disabled={isPending} onClick={() => {
               setDraft(updateSessionEditorFields(initialDraft, { athleteNotes: notes }));
@@ -199,17 +170,11 @@ export function SessionDetailClient({
         // Marks the open editor so the page layout gives it the full width.
         <div data-session-editing="" className="space-y-4 border-t border-[var(--border)] pt-4">
           <div>
-            <p className="text-xs font-medium text-[var(--text-muted)]">{isDone ? 'Fix result' : 'Change this workout'}</p>
-            <p className="mt-2 text-[13px] text-[var(--text-secondary)]">
-              {isDone
-                ? 'Change what you actually did. The plan stays as it was, and the workout stays done.'
-                : 'Only this planned workout changes. Your saved workout stays as it is.'}
-            </p>
+            <p className="text-xs font-medium text-[var(--text-muted)]">Fix result</p>
           </div>
           <LazyWorkoutBuilder
             draft={draft}
             onChange={setDraft}
-            showSchedule
             summaryPlaceholder="Purpose, or why you changed it"
             onInputErrorChange={setBuilderInputError}
             performanceProfile={performanceProfile}
@@ -271,18 +236,13 @@ export function SessionDetailClient({
             {isDone && !isRecorded ? (
               <button
                 type="button"
-                onClick={() => { if (!unplanned || window.confirm('Remove this workout from your Calendar? It wasn’t planned, so its result is deleted.')) save(false); }}
+                onClick={() => { if (!unplanned || window.confirm('Remove this result from My activities?')) save(false); }}
                 disabled={isPending}
                 className={secondaryButtonClassName}
               >
-                {unplanned ? 'Remove from Calendar' : 'Mark as not done'}
+                {unplanned ? 'Remove result' : 'Mark as not done'}
               </button>
             ) : null}
-            {isDone ? null : (
-              <SessionComparisonDialog
-                sessionId={sessionId}
-              />
-            )}
           </div>
         </>
       ) : null}

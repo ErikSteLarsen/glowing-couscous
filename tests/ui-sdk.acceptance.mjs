@@ -60,11 +60,7 @@ test('onboarding previews advance in whole seconds and settle after a short samp
     await page.clock.install();
     await page.goto(`${origin}/?onboarding`);
     await page.clock.pauseAt(new Date(Date.now() + 1000));
-    const next = page.getByRole('button', { name: 'Continue', exact: true });
-    await next.click();
-    await next.click();
-    await page.getByRole('button', { name: /Friday 11 December, today/ }).click();
-    await next.click();
+    await page.getByRole('button', { name: 'Continue', exact: true }).click();
 
     await page.getByRole('button', { name: /Smart trainer/ }).click();
     const countdown = page.getByText(/left in block/);
@@ -187,40 +183,6 @@ for (const width of [390, 1440]) test(`TempoBuilder controls preserve keyboard, 
     await page.keyboard.press('Space');
     assert.equal(await setting.getAttribute('aria-checked'), 'true');
     assert.equal(await page.getByRole('switch', { name: 'Disabled setting' }).isDisabled(), true);
-    await page.getByRole('button', { name: 'Compare plan and result' }).click();
-    const actual = page.getByRole('radio', { name: 'Result', exact: true });
-    await actual.waitFor();
-    await actual.focus();
-    await page.keyboard.press('ArrowLeft');
-    assert.equal(await page.getByRole('radio', { name: 'Plan', exact: true }).getAttribute('aria-checked'), 'true');
-    await page.getByRole('button', { name: 'Close comparison' }).click();
-    const trigger = page.getByRole('button', { name: 'Remove workout', exact: true });
-    await trigger.focus();
-    await page.keyboard.press('Enter');
-    const dialog = page.getByRole('alertdialog');
-    await dialog.waitFor();
-    assert.equal(await page.getByRole('button', { name: 'Keep workout' }).evaluate(el => el === document.activeElement), true);
-    await page.keyboard.press('Shift+Tab');
-    assert.equal(await dialog.evaluate(el => el.contains(document.activeElement)), true);
-    await page.keyboard.press('Escape');
-    await dialog.waitFor({ state: 'hidden' });
-    assert.equal(await trigger.evaluate(el => el === document.activeElement), true);
-    await page.evaluate(() => {
-      window.fetch = () => new Promise(resolve => { window.finishDelete = () => resolve(new Response(JSON.stringify({ error: 'Try again' }), { status: 409 })); });
-    });
-    await trigger.click();
-    await dialog.getByRole('button', { name: 'Remove workout', exact: true }).click();
-    await page.keyboard.press('Escape');
-    assert.equal(await dialog.isVisible(), true);
-    await page.evaluate(() => window.finishDelete());
-    await page.getByRole('alert').waitFor();
-    assert.equal(await page.getByRole('alert').textContent(), 'Try again');
-    assert.equal(await dialog.isVisible(), true);
-    await page.evaluate(() => { window.fetch = async () => new Response('{}'); });
-    await dialog.getByRole('button', { name: 'Remove workout', exact: true }).click();
-    await dialog.waitFor({ state: 'hidden' });
-    assert.equal(await page.locator('output').textContent(), 'Morning run');
-
     await page.addInitScript(installRideBluetooth, { cancelTrainerOnce: true });
     const rideUrl = `${origin}/?${width < 640 ? 'ride' : 'free'}`;
     const rideKey = `tempo-ride-v2-1-${width < 640 ? '1' : 'free'}`;
@@ -346,7 +308,7 @@ for (const width of [390, 1440]) test(`TempoBuilder controls preserve keyboard, 
       };
     });
     await page.getByRole('button', { name: 'Try again', exact: true }).click();
-    await page.getByText('Saved and added to your Calendar.').waitFor();
+    await page.getByText('Saved and added to My activities.').waitFor();
     await expect(page.getByRole('link', { name: 'Open saved ride' })).toHaveAttribute('href', '/athlete/session/42');
     await readCheckpoint(page, null);
 
@@ -394,7 +356,7 @@ for (const width of [390, 1440]) test(`TempoBuilder controls preserve keyboard, 
         window.fetch = async () => Response.json({ sessionId: 1 });
       });
       await page.getByRole('button', { name: 'Save what I have' }).click();
-      await page.getByText('Saved and added to your Calendar.', { exact: false }).waitFor();
+      await page.getByText('Saved and added to My activities.', { exact: false }).waitFor();
       assert.equal(await page.evaluate((key) => localStorage.getItem(key), rideKey), json);
       await page.reload();
       await page.getByRole('heading', { name: 'This ride was already saved' }).waitFor();

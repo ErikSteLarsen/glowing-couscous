@@ -27,7 +27,7 @@ export function LibraryCard({ entry, headingLevel }: { entry: CatalogEntry; head
           ...(bike ? [{ label: 'IF', value: metrics.intensityFactor.toFixed(2) }] : []),
           ...(metrics.distanceM ? [{ label: 'Main set', value: formatMeters(metrics.distanceM) }] : []),
         ]}
-        actions={<LibraryWorkoutMenu slug={workout.slug} sport={workout.sport} name={workout.name} showSchedule />}
+        actions={<LibraryWorkoutMenu slug={workout.slug} sport={workout.sport} name={workout.name} />}
       />
     </WorkoutCard>
   );

@@ -1,12 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
-import path from 'node:path';
 
-import { derivePlannerSessionMetrics, derivePlannerSourceDurationSec } from '../lib/planner-source-metrics.ts';
+import { derivePersistedWorkoutMetrics } from '../lib/workout-block-metrics.ts';
 import { deriveSessionMetrics } from '../lib/session-math.ts';
 
-test('persisted planner metrics retain decimal relative targets, repetitions and pause accounting', () => {
+test('persisted workout metrics retain decimal relative targets, repetitions and pause accounting', () => {
   const blocks = [
     {
       kind: 'work', zone: 4, durationSec: 600, reps: 2,
@@ -15,7 +13,7 @@ test('persisted planner metrics retain decimal relative targets, repetitions and
     },
     { kind: 'pause', zone: 1, durationSec: 60, reps: null, targetType: null, targetLow: null, targetHigh: null },
   ];
-  const metrics = derivePlannerSessionMetrics(blocks);
+  const metrics = derivePersistedWorkoutMetrics(blocks);
   assert.equal(metrics.durationSec, 1260);
   assert.equal(metrics.tss, 32);
   assert.deepEqual(metrics.zoneDistributionSec, [0, 0, 0, 1200, 0]);
@@ -29,8 +27,8 @@ test('persisted planner metrics retain decimal relative targets, repetitions and
   ]));
 });
 
-test('legacy planner blocks retain fallback kind and zone without inventing an incomplete target', () => {
-  const metrics = derivePlannerSessionMetrics([
+test('legacy workout blocks retain fallback kind and zone without inventing an incomplete target', () => {
+  const metrics = derivePersistedWorkoutMetrics([
     { kind: 'legacy-effort', zone: 0, durationSec: 600, reps: null, targetType: 'hr', targetLow: 140, targetHigh: null },
   ]);
   assert.equal(metrics.durationSec, 600);
@@ -38,25 +36,3 @@ test('legacy planner blocks retain fallback kind and zone without inventing an i
   assert.deepEqual(metrics.zoneDistributionSec, [0, 600, 0, 0, 0]);
 });
 
-test('planner source duration expands repetitions with the canonical session math', () => {
-  assert.equal(derivePlannerSourceDurationSec([{ durationSec: 300, reps: 4 }]), 1200);
-  assert.equal(
-    derivePlannerSourceDurationSec([
-      { durationSec: 600, reps: null },
-      { durationSec: 300, reps: 4 },
-      { durationSec: 120, reps: 3 },
-      { durationSec: 900, skipped: true },
-    ]),
-    2160,
-  );
-});
-
-test('the Calendar planner uses canonical source duration instead of raw block sums', async () => {
-  const planner = await readFile(
-    path.join(process.cwd(), 'lib/placement-options.ts'),
-    'utf8',
-  );
-
-  assert.match(planner, /derivePlannerSourceDurationSec/);
-  assert.doesNotMatch(planner, /blocks\.reduce/);
-});

@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, useTransition, type ReactNode } from 'react';
-import { CalendarPlus, ChevronDown, Plus, Trash2, X } from 'lucide-react';
+import { ChevronDown, Plus, Trash2, X } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 
 import {
@@ -23,8 +23,7 @@ import { GuidedWorkoutForm, type GuidedWorkoutInfo } from '@/components/GuidedWo
 import { ShareLinkResult, useShareLink } from '@/components/ShareLinkButton';
 import { Menu, MenuContent, MenuItem, MenuTrigger, OverflowMenuTrigger } from '@/components/tempobuilder/Menu';
 import { CatalogProfile } from '@/components/library/CatalogProfile';
-import { changeWorkoutVisibility, MyWorkoutMenu, myWorkoutScheduleHref } from '@/components/library/MyWorkoutActions';
-import { ReturnHereLink } from '@/components/ReturnHereLink';
+import { changeWorkoutVisibility, MyWorkoutMenu } from '@/components/library/MyWorkoutActions';
 import { formatDuration } from '@/lib/format-duration';
 import {
   createEmptySessionEditorDraft,
@@ -137,8 +136,6 @@ export function WorkoutLibraryClient({
   const [pendingDraftAction, setPendingDraftAction] = useState<PendingDraftAction | null>(null);
   const [message, setMessage] = useState('');
   const [builderInputError, setBuilderInputError] = useState<string | null>(null);
-  // The workout just saved for the first time; its message offers Add to Calendar.
-  const [newlySaved, setNewlySaved] = useState<{ id: number; message: string } | null>(null);
   const [messageTone, setMessageTone] = useState<'success' | 'danger'>('success');
   const [draft, setDraft] = useState(() => initialCustomization?.draft ?? draftForWorkout(initialWorkout));
   const [guidedFormOpen, setGuidedFormOpen] = useState(false);
@@ -346,7 +343,6 @@ export function WorkoutLibraryClient({
         if (untouched) recovery.discard();
         if (payloadResponse.updatedAt) setRevision(payloadResponse.updatedAt);
         setMessage(selectedWorkoutId ? 'Workout saved.' : NEW_WORKOUT_SAVED);
-        if (!selectedWorkoutId && payloadResponse.sessionId) setNewlySaved({ id: payloadResponse.sessionId, message: NEW_WORKOUT_SAVED });
         setIsDirty(!untouched);
         if (!selectedWorkoutId && payloadResponse.sessionId) {
           setSelectedWorkoutId(payloadResponse.sessionId);
@@ -378,7 +374,7 @@ export function WorkoutLibraryClient({
   function deleteWorkout(workoutId = selectedWorkoutId, title = draft.title) {
     if (!workoutId) return;
     const workoutName = title.trim() || 'this workout';
-    if (!window.confirm(`Delete "${workoutName}" from My workouts? This can’t be undone. Workouts already on your Calendar stay.`)) return;
+    if (!window.confirm(`Delete "${workoutName}" from My workouts? This can’t be undone.`)) return;
     startTransition(async () => {
       try {
         const response = await fetch(`${endpoint}/${workoutId}`, { method: 'DELETE' });
@@ -497,7 +493,6 @@ export function WorkoutLibraryClient({
           <SaveMessage
             message={message}
             tone={messageTone}
-            scheduleId={newlySaved?.message === message ? newlySaved.id : null}
           />
         ) : null}
         {visibleWorkouts.length === 0 && guidedFormOpen ? null : visibleWorkouts.length === 0 ? workouts.length === 0 ? (
@@ -576,7 +571,6 @@ export function WorkoutLibraryClient({
           <SaveMessage
             message={message}
             tone={messageTone}
-            scheduleId={newlySaved?.message === message ? newlySaved.id : null}
           />
         ) : null}
 
@@ -664,18 +658,13 @@ function NewWorkoutMenu({ onGuided, onScratch, onBrowse }: { onGuided: () => voi
 const NEW_WORKOUT_SAVED = 'Workout saved to My workouts.';
 const OPENING_WORKOUT = 'Opening workout…';
 
-/** The page's status line; a workout saved for the first time can go straight to the Calendar. */
-function SaveMessage({ message, tone, scheduleId }: { message: string; tone: string; scheduleId: number | null }) {
+/** The page's save status. */
+function SaveMessage({ message, tone }: { message: string; tone: string }) {
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
       <p role={tone === 'danger' ? 'alert' : 'status'} className={tone === 'success' ? successTextClassName : dangerTextClassName}>
         {message}
       </p>
-      {scheduleId === null ? null : (
-        <ReturnHereLink href={myWorkoutScheduleHref(scheduleId)} className={`${secondaryButtonClassName} max-md:min-h-11`}>
-          <CalendarPlus aria-hidden="true" size={15} strokeWidth={1.8} />Add to Calendar
-        </ReturnHereLink>
-      )}
     </div>
   );
 }
@@ -709,7 +698,7 @@ function MyWorkoutCard({ workout, href, hasDraft, disabled, onMenuOpen, onEdit, 
           { label: 'TSS', value: workout.tss },
           ...(workout.intensityFactor === null ? [] : [{ label: 'IF', value: workout.intensityFactor.toFixed(2) }]),
         ]}
-        actions={<MyWorkoutMenu id={workout.id} name={workout.title} share={share} disabled={disabled} onOpen={onMenuOpen} onEdit={onEdit} onDelete={onDelete} showSchedule isPublic={Boolean(workout.publishedAt)} onVisibility={onVisibility} />}
+        actions={<MyWorkoutMenu id={workout.id} name={workout.title} share={share} disabled={disabled} onOpen={onMenuOpen} onEdit={onEdit} onDelete={onDelete} isPublic={Boolean(workout.publishedAt)} onVisibility={onVisibility} />}
       />
       {share.message || share.shareUrl ? <div className="relative z-10 mt-3 space-y-2"><ShareLinkResult share={share} showAudience /></div> : null}
     </WorkoutCard>

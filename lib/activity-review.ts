@@ -1,9 +1,8 @@
+import { normalizedPowerFrom } from './measured-power-load.ts';
 import type { ActivitySeriesPoint } from './activity-series.ts';
-import { measuredPowerTss, normalizedPowerFrom } from './measured-power-load.ts';
 import { formatDurationExact } from './format-duration.ts';
 import { stepTitle } from './workout-profile.ts';
-import { freeRideSeconds, ridePlanSnapshot, rideWorkoutResults, rideWorkoutVisits, type RideExecution, type RiddenStep } from './ride/ride-execution.ts';
-import { planSignature, type RidePlan } from './ride/ride-plan.ts';
+import { rideWorkoutResults, rideWorkoutVisits, type RideExecution, type RiddenStep } from './ride/ride-execution.ts';
 
 /** Recorded values the review charts can show, keyed the way the timeline reads them. */
 export type ReviewMetric = 'power' | 'heartRate' | 'cadence' | 'speed' | 'pace' | 'elevation';
@@ -118,13 +117,11 @@ export function summarizeRecording(points: ActivitySeriesPoint[], durationSec: n
 
 export type StretchResult = {
   key: string;
-  kind: 'step' | 'free' | 'lap' | 'not-done';
+  kind: 'step' | 'free' | 'lap';
   title: string;
   zone: number | null;
   stepKind: string | null;
-  plannedSec: number | null;
   riddenSec: number;
-  targetWatts: { low: number; high: number } | null;
   averagePowerWatts: number | null;
   averageHeartRateBpm: number | null;
 };
@@ -140,57 +137,9 @@ export function rideReviewBands(execution: RideExecution): RideReviewBand[] {
   }));
 }
 
-/**
- * Time and power load of one workout's own stretches of a ride, so a workout is compared with what was ridden for it
- * rather than with the whole ride. Load is null without power or FTP.
- */
-export function workoutRecordedLoad(execution: RideExecution, sessionId: number, points: ActivitySeriesPoint[], durationSec: number, ftpWatts: number | null | undefined) {
-  const power = perSecond(points, durationSec, READERS.power);
-  const seconds: Array<number | null> = [];
-  let riddenSec = 0;
-  for (const segment of execution.segments) {
-    if (segment.kind !== 'workout' || segment.sessionId !== sessionId) continue;
-    riddenSec += segment.endSec - segment.startSec;
-    for (let second = segment.startSec; second < Math.min(segment.endSec, power.length); second += 1) seconds.push(power[second]);
-  }
-  const load = seconds.length ? measuredPowerTss(seconds.length, normalizedPowerFrom(seconds.length, (index) => seconds[index]), ftpWatts) : null;
-  return { riddenSec, tss: load ? Math.round(load.tss) : null };
-}
-
-function workoutResult({ completionPct, creditedSec, plannedSec, riddenSec }: ReturnType<typeof rideWorkoutResults>[number]) {
-  if (completionPct === null) return formatDurationExact(riddenSec);
-  return creditedSec === plannedSec ? 'done' : `${completionPct}%`;
-}
-
-export function describeRidePlan(execution: RideExecution) {
-  const results = rideWorkoutResults(execution);
-  const workouts = results.filter((workout) => workout.counted);
-  const freeSec = freeRideSeconds(execution);
-  if (workouts.length === 0) {
-    // A Free ride names what it started, so a card without Compare still says why: nothing counted.
-    const attempts = results.map(({ title, riddenSec, completionPct }) => `${formatDurationExact(riddenSec)} of ${title}${completionPct === null ? '' : ` (${completionPct}%)`}, not counted`);
-    return [freeSec ? `${formatDurationExact(freeSec)} free ride` : null, ...attempts].filter(Boolean).join(' · ') || null;
-  }
-  if (workouts.length === 1) {
-    const { plannedSec, creditedSec, riddenSec } = workouts[0];
-    const extras = [
-      riddenSec > creditedSec && plannedSec > 0 ? `${formatDurationExact(riddenSec - creditedSec)} repeated` : null,
-      freeSec > 0 ? `${formatDurationExact(freeSec)} free ride` : null,
-    ].filter(Boolean);
-    if (!plannedSec) return freeSec ? `${formatDurationExact(freeSec)} free ride` : null;
-    return `Done ${formatDurationExact(creditedSec)} of ${formatDurationExact(plannedSec)} planned${extras.length ? `, plus ${extras.join(' and ')}` : ''}`;
-  }
-  const parts = workouts.map((workout) => `${workout.title} ${workoutResult(workout)}`);
-  if (freeSec) parts.push(`${formatDurationExact(freeSec)} free ride`);
-  return parts.join(' · ');
-}
-
 export type RideWorkoutReview = ReturnType<typeof rideWorkoutResults>[number] & {
   /** At least half done, so it counts as done. */
   countedDone: boolean;
-  stillPlanned: boolean;
-  /** The day it was planned when that is not the ride day: it moved to the ride day when it was counted. */
-  plannedOn: string | null;
 };
 
 export type RideOverview = { workouts: RideWorkoutReview[]; freeRideSec: number; freeRideParts: number };
@@ -202,23 +151,6 @@ export type RideOverview = { workouts: RideWorkoutReview[]; freeRideSec: number;
 export function isFreeRideRecording(activity: { recordedWith?: string | null }, execution: RideExecution | null, unmatched: boolean) {
   if (activity.recordedWith !== 'ride') return false;
   return execution ? !rideWorkoutResults(execution).some((workout) => workout.counted) : unmatched;
-}
-
-/** The overview of a ride that counted no workout. */
-export function countedNoWorkout(ride: RideOverview) {
-  return !ride.workouts.some((workout) => workout.countedDone);
-}
-
-/** A planned day as the app writes it: "Sat 12 Dec". `short` gives the weekday alone. */
-export function formatPlannedDay(day: string, { short = false } = {}) {
-  return new Date(`${day}T00:00:00.000Z`).toLocaleDateString('en-GB', short ? { weekday: 'short', timeZone: 'UTC' } : { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }).replace(',', '');
-}
-
-/** What the ride's own Calendar card adds below its title: "+ VO2 4×4 from Sat", "+ 25m free ride". */
-export function describeRideCard({ moved, freeRideSec }: { moved: Array<{ title: string; plannedOn: string }>; freeRideSec: number }) {
-  const parts = moved.map(({ title, plannedOn }) => `+ ${title} from ${formatPlannedDay(plannedOn, { short: true })}`);
-  if (freeRideSec > 0) parts.push(`+ ${formatDurationExact(freeRideSec)} free ride`);
-  return parts.length ? parts.join(' · ') : null;
 }
 
 export function describeRideTime({ workouts, freeRideSec }: { workouts: Array<Pick<RideWorkoutReview, 'title' | 'riddenSec' | 'completionPct'>>; freeRideSec: number }) {
@@ -237,42 +169,27 @@ function stretchKind(step: RiddenStep | null | undefined): StretchResult['kind']
   return step === null ? 'free' : 'lap';
 }
 
-export type RideReviewShape = { startSec: number; endSec: number; startWatts: number; endWatts: number };
 type ReviewGroup = { sessionId: number | null; startSec: number; endSec: number; title: string; rows: StretchResult[] };
 
-export function buildRideReview(execution: RideExecution, points: ActivitySeriesPoint[], durationSec: number, focusId: number | null, legacyPlan?: { sessionId: number; plan: RidePlan }) {
+export function buildRideReview(execution: RideExecution, points: ActivitySeriesPoint[], durationSec: number, focusId: number | null) {
   const power = perSecond(points, durationSec, READERS.power);
   const heartRate = perSecond(points, durationSec, READERS.heartRate);
-  const shapes: RideReviewShape[] = [];
   const byStart = new Map<number, ReviewGroup>();
-  const lastSegment = execution.segments.at(-1);
-  let chartEnd = durationSec;
 
-  function row(step: RiddenStep | null | undefined, startSec: number, endSec: number, { again = false, missing = false, drawShape = true } = {}): StretchResult {
-    const targetWatts = step?.startWatts != null && step.endWatts != null ? { low: step.startWatts, high: step.endWatts } : null;
-    if (drawShape && targetWatts && step) {
-      const fraction = Math.min(1, (endSec - startSec) / step.plannedDurationSec);
-      shapes.push({ startSec, endSec, startWatts: targetWatts.low, endWatts: targetWatts.low + (targetWatts.high - targetWatts.low) * fraction });
-    }
+  function row(step: RiddenStep | null | undefined, startSec: number, endSec: number, again = false): StretchResult {
     return {
-      key: `${missing ? 'missing' : 'ridden'}-${startSec}`,
-      kind: missing ? 'not-done' : stretchKind(step),
+      key: `ridden-${startSec}`,
+      kind: stretchKind(step),
       title: step ? `${stepTitle(step)}${again ? ' again' : ''}` : stretchKind(step) === 'free' ? 'Free ride' : 'Lap',
       zone: step?.zone ?? null,
       stepKind: step?.kind ?? null,
-      plannedSec: step?.plannedDurationSec ?? null,
-      riddenSec: missing ? 0 : endSec - startSec,
-      targetWatts,
-      averagePowerWatts: missing ? null : averageOf(power, startSec, endSec),
-      averageHeartRateBpm: missing ? null : averageOf(heartRate, startSec, endSec),
+      riddenSec: endSec - startSec,
+      averagePowerWatts: averageOf(power, startSec, endSec),
+      averageHeartRateBpm: averageOf(heartRate, startSec, endSec),
     };
   }
 
   for (const [sessionId, visits] of rideWorkoutVisits(execution)) {
-    const fallback = legacyPlan?.sessionId === sessionId ? legacyPlan.plan : undefined;
-    const snapshot = visits.find((visit) => visit.plannedSteps);
-    const plan = snapshot?.plannedSteps ?? (fallback ? ridePlanSnapshot(fallback) : []);
-    const signature = snapshot?.planSignature ?? (fallback ? planSignature(fallback) : undefined);
     const seen = new Map<string, Set<string>>();
     for (const visit of visits) {
       const { title, startSec, endSec } = visit;
@@ -281,32 +198,19 @@ export function buildRideReview(execution: RideExecution, points: ActivitySeries
         const id = block.step?.id;
         const again = id !== undefined && visitedSteps.has(id);
         if (id !== undefined) visitedSteps.add(id);
-        return row(block.step, block.startSec, block.endSec, { again });
+        return row(block.step, block.startSec, block.endSec, again);
       });
       seen.set(visit.planSignature, visitedSteps);
       byStart.set(startSec, { sessionId, title, startSec, endSec, rows });
     }
 
-    const lastVisit = visits[visits.length - 1];
-    const matched = signature === undefined ? undefined : seen.get(signature);
-    if (!matched) continue;
-    const drawMissing = lastVisit === lastSegment && lastVisit.planSignature === signature;
-    let next = lastVisit.endSec;
-    const rows = byStart.get(lastVisit.startSec)!.rows;
-    for (const step of plan) {
-      if (matched.has(step.id)) continue;
-      const end = next + step.plannedDurationSec;
-      rows.push(row(step, next, end, { missing: true, drawShape: drawMissing }));
-      next = end;
-    }
-    if (drawMissing) chartEnd = next;
   }
 
   const groups = execution.segments.map(({ startSec, endSec }): ReviewGroup => byStart.get(startSec) ?? ({
     sessionId: null, title: 'Free ride', startSec, endSec, rows: [row(null, startSec, endSec)],
   }));
   if (focusId !== null) groups.sort((a, b) => Number(b.sessionId === focusId) - Number(a.sessionId === focusId));
-  return { shapes, groups, notDoneSec: chartEnd - durationSec, bands: rideReviewBands(execution) };
+  return { groups, bands: rideReviewBands(execution) };
 }
 
 /** A small recorded shape for Activity cards, saved with the activity so the list never loads full recordings. */

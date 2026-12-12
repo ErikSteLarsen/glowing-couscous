@@ -54,13 +54,7 @@ test('JSON object reader turns malformed and non-object bodies into a failed res
 test('protected API routes require a signed-in user', async () => {
   const protectedRoutes = [
     'app/api/account/profile/route.ts',
-    'app/api/athlete/planner/placements/route.ts',
-    'app/api/athlete/planner/sessions/[sessionId]/route.ts',
-    'app/api/athlete/planner/sessions/[sessionId]/schedule/route.ts',
     'app/api/athlete/sessions/[sessionId]/completion/route.ts',
-    'app/api/athlete/templates/route.ts',
-    'app/api/athlete/templates/[templateId]/route.ts',
-    'app/api/athlete/templates/[templateId]/duplicate/route.ts',
   ];
 
   for (const routePath of protectedRoutes) {
@@ -72,10 +66,6 @@ test('protected API routes require a signed-in user', async () => {
 test('dynamic API routes use strict positive-integer parsing', async () => {
   const dynamicRoutes = [
     ['app/api/athlete/sessions/[sessionId]/completion/route.ts', 2],
-    ['app/api/athlete/planner/sessions/[sessionId]/route.ts', 2],
-    ['app/api/athlete/planner/sessions/[sessionId]/schedule/route.ts', 2],
-    ['app/api/athlete/templates/[templateId]/route.ts', 3],
-    ['app/api/athlete/templates/[templateId]/duplicate/route.ts', 2],
   ] as const;
 
   for (const [routePath, expectedParserUses] of dynamicRoutes) {

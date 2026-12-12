@@ -1,9 +1,8 @@
 # TempoBuilder
 
-TempoBuilder is an app for planning and following your own endurance training. The
-first MVP focuses on creating reusable workouts, scheduling them in a
-Monday-based calendar, following sessions, and recording and reviewing outcomes
-without needing a coach. The Athlete workspace is the personal experience.
+TempoBuilder is an indoor cycling app. Choose a workout or Free ride, connect
+your trainer, ride, and save. Review the recording in My activities and post
+it to Strava if you want.
 
 ## Start locally
 

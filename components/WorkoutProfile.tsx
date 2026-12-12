@@ -52,7 +52,7 @@ function useElementWidth<T extends HTMLElement>() {
 }
 
 /**
- * The full-size workout profile shared by session, library, live, comparison and builder
+ * The full-size workout profile shared by session, library, live and builder
  * views. Time runs left to right without gaps, height is %FTP (or the zone's equivalent),
  * repeated sets are unrolled and bracketed, and a phase row names each stretch.
  *
@@ -76,7 +76,7 @@ export function WorkoutProfile({
   ftpWatts?: number | null;
   selectedStep?: number | null;
   onSelectStep?: (index: number) => void;
-  /** Smaller charts keep the block list visible in the builder and Calendar preview. */
+  /** Smaller charts keep the block list visible in the builder. */
   chartHeight?: 'regular' | 'short' | 'compact';
   /** Appended to each selectable bar's name, e.g. "Edit block" in the builder. */
   stepActionLabel?: string;

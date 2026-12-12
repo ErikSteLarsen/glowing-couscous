@@ -2,7 +2,7 @@
  * Built-in workout catalog. Ships with the code (not the database) so every
  * deployment has the same library. Bike targets are % of FTP. Run and swim steps use the
  * same 50–125 effort scale, shown and copied as a zone without a power target. Blocks
- * expand to the canonical session-editor shape when a workout is ridden, copied or scheduled.
+ * expand to the canonical session-editor shape when a workout is ridden or copied.
  */
 
 export type CatalogCategory =

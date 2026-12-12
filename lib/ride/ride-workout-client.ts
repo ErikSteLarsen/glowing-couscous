@@ -19,9 +19,9 @@ export async function fetchRideWorkout(sessionId: number, fetcher: typeof fetch 
   }
 }
 
-export async function fetchRideWorkoutChoices(day: string, fetcher: typeof fetch = fetch): Promise<{ ok: true; choices: RideWorkoutChoice[] } | { ok: false; error: string }> {
+export async function fetchRideWorkoutChoices(fetcher: typeof fetch = fetch): Promise<{ ok: true; choices: RideWorkoutChoice[] } | { ok: false; error: string }> {
   try {
-    const response = await fetcher(`/api/athlete/ride/workouts?day=${encodeURIComponent(day)}`, { cache: 'no-store' });
+    const response = await fetcher('/api/athlete/ride/workouts', { cache: 'no-store' });
     if (!response.ok) return { ok: false, error: await readError(response, 'Could not load your workouts. Try again.') };
     const body = (await response.json()) as { choices?: RideWorkoutChoice[] };
     return { ok: true, choices: body.choices ?? [] };
@@ -30,23 +30,15 @@ export async function fetchRideWorkoutChoices(day: string, fetcher: typeof fetch
   }
 }
 
-/**
- * Resolves a choice to the session to ride: a planned workout is ridden as it is. A saved workout opens its copy
- * planned within a week of `day` when there is one, otherwise a started workout (kept out of the Calendar until a
- * ride is saved to it); then its plan is loaded.
- */
-export async function openRideWorkoutChoice(choice: Pick<RideWorkoutChoice, 'source' | 'id'>, day: string, fetcher: typeof fetch = fetch): Promise<RideWorkoutResult> {
-  if (choice.source === 'planned') return fetchRideWorkout(choice.id, fetcher);
+/** Opens a saved workout copy and loads its trainer targets. */
+export async function openRideWorkoutChoice(id: number, fetcher: typeof fetch = fetch): Promise<RideWorkoutResult> {
   try {
-    const response = await fetcher(`/api/athlete/workouts/${choice.id}/start`, {
+    const response = await fetcher(`/api/athlete/workouts/${id}/start`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ date: day, nearby: true }),
     });
     if (!response.ok) return { ok: false, error: await readError(response, 'Could not open this workout. Try again.') };
     const body = (await response.json()) as { sessionId?: unknown };
     if (typeof body.sessionId !== 'number') return { ok: false, error: 'Could not open this workout. Try again.' };
-    // A planned copy loads with its `plannedDay`, so the ride screen can say which day it counts for.
     return fetchRideWorkout(body.sessionId, fetcher);
   } catch {
     return { ok: false, error: 'Could not reach TempoBuilder.' };

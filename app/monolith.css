@@ -81,11 +81,6 @@
 .study-home__trend-point div { width: 100%; min-height: 9px; background: var(--brand); opacity: .78; }
 .study-home__trend-point span { color: var(--text-secondary); font-size: 10px; white-space: nowrap; }
 
-.home-week-summary { margin: 0; display: grid; gap: 16px; }
-.home-week-summary dt { color: var(--text-secondary); font-size: 13px; font-weight: 600; }
-.home-week-summary dd { margin: 4px 0 0; }
-.home-week-summary dd > .metric-text { display: block; font-size: 26px; }
-.home-week-summary dd > span:last-child { display: block; margin-top: 4px; color: var(--text-secondary); font-size: 12px; line-height: 1.5; }
 .home-recent-load { display: flex; gap: 12px; margin: 0; padding: 0; list-style: none; }
 .home-recent-load li { flex: 1; min-width: 0; }
 .home-recent-load a { display: flex; flex-direction: column; align-items: center; gap: 8px; border-radius: var(--radius-control, 10px); padding: 6px 2px; }

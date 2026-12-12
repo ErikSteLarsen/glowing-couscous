@@ -11,7 +11,6 @@ import { formatDuration } from '@/lib/format-duration';
 import { workoutCatalog } from '@/lib/workout-catalog';
 import { catalogStepZone, catalogWorkoutMetrics, expandCatalogItems, isCatalogRepeat, wattsForPct } from '@/lib/workout-catalog/metrics';
 import { getTempoZoneMeta } from '@/lib/tempo-blocks';
-import { plansWithWorkout } from '@/lib/plan-catalog';
 import { catalogSportLabel, categoryLabel, findCatalogWorkout, levelLabel } from '@/lib/workout-catalog/query';
 import type { CatalogSport, CatalogStep } from '@/lib/workout-catalog/types';
 import { catalogWorkoutToEditorBlocks } from '@/lib/workout-catalog/session';
@@ -109,7 +108,6 @@ export default async function LibraryWorkoutPage({ params, searchParams }: Param
         ] : [{ label: 'Hardest zone', value: hardestZone.label, unit: hardestZone.name }]),
       ]}
       zoneSec={metrics.zoneSec}
-      usedIn={plansWithWorkout(workout.slug).map((plan) => ({ label: plan.name, href: `/athlete/templates?plan=${plan.slug}#plan-${plan.slug}` }))}
     />
   );
 }

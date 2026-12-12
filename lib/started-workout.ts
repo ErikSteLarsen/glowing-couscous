@@ -1,8 +1,4 @@
-/**
- * A workout someone started without planning it. It has no date until its result is saved, so it
- * appears nowhere in the Calendar, the plan or My workouts: undated sessions with a plan are no
- * saved workouts, and dated reads skip undated ones.
- */
+/** An independent ride copy, undated until its result is saved. */
 export const STARTED_WORKOUT_SOURCE = 'athlete-started';
 
 export function isStartedWorkout(session: { source?: string | null }): boolean {

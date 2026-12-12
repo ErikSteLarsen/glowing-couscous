@@ -40,6 +40,7 @@ test('workout library only lists truly standalone sessions', async () => {
     athleteId: 2,
     planId: null,
     date: null,
+    source: { not: 'athlete-started' },
   });
 });
 
@@ -115,7 +116,7 @@ test('workout library rejects routine lineage when authoring standalone workouts
     templateId: 99,
   });
 
-  assert.deepEqual(result, { ok: false, error: 'Training plans must be applied through Calendar.', status: 400 });
+  assert.deepEqual(result, { ok: false, error: 'Saved workouts cannot be linked to a training plan.', status: 400 });
   assert.equal(created, false);
 });
 

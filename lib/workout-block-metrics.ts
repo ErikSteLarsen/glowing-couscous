@@ -2,13 +2,13 @@ import { deriveSessionMetrics } from './session-math.ts';
 import type { TempoBlock, TempoZone } from './tempo-blocks.ts';
 import { normalizeWorkoutTarget } from './workout-targets.ts';
 
-export type PlannerSourceMetricBlock = {
+export type TimedBlock = {
   durationSec: number;
   reps?: number | null;
   skipped?: boolean;
 };
 
-export type PlannerSessionMetricBlock = PlannerSourceMetricBlock & {
+export type PersistedWorkoutBlock = TimedBlock & {
   kind: string;
   zone: number;
   targetType?: string | null;
@@ -20,8 +20,8 @@ export type PlannerSessionMetricBlock = PlannerSourceMetricBlock & {
   targetHighDecimal?: string | null;
 };
 
-export function derivePlannerSessionMetrics(
-  blocks: PlannerSessionMetricBlock[],
+export function derivePersistedWorkoutMetrics(
+  blocks: PersistedWorkoutBlock[],
   sport?: string,
   options?: Parameters<typeof deriveSessionMetrics>[2],
 ) {
@@ -40,18 +40,4 @@ export function derivePlannerSessionMetrics(
       high: block.targetHighDecimal ?? block.targetHigh,
     }),
   })), sport, options);
-}
-
-export function derivePlannerSourceDurationSec(blocks: PlannerSourceMetricBlock[]) {
-  return deriveSessionMetrics(
-    blocks
-      .filter((block) => !block.skipped)
-      .map((block) => ({
-        kind: 'work' as const,
-        zone: 1 as const,
-        durationSec: block.durationSec,
-        reps: block.reps ?? null,
-        target: null,
-      })),
-  ).durationSec;
 }

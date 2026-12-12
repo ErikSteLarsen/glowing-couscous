@@ -345,12 +345,11 @@ test('public preview uses the stored snapshot and rejects malformed or mixed lin
 
 test('share continuation paths are local, token-bound, and action-bound', () => {
   const token = 'd'.repeat(43);
-  assert.equal(createSharePath(token, 'planner'), `/share/${token}?action=planner`);
   assert.equal(getSafeShareCallbackPath(`/share/${token}?action=template`), null);
-  assert.equal(getSafeShareCallbackPath('https://evil.example/share/anything?action=planner'), null);
+  assert.equal(getSafeShareCallbackPath('https://evil.example/share/anything?action=edit'), null);
   assert.equal(getSafeShareCallbackPath(`/share/${token}?next=https://evil.example`), null);
-  assert.equal(getSafeShareCallbackPath('/athlete/calendar'), null);
-  assert.equal(getSafeShareCallbackPath(`/share/${token}?action=planner&action=template`), null);
+  assert.equal(getSafeShareCallbackPath('/athlete/workouts'), null);
+  assert.equal(getSafeShareCallbackPath(`/share/${token}?action=edit&action=template`), null);
   assert.equal(createSharePath(token, 'edit'), `/share/${token}?action=edit`);
   assert.equal(getSafeShareCallbackPath(`/share/${token}?action=edit`), `/share/${token}?action=edit`);
   assert.equal(parseShareAction('edit'), 'edit');
@@ -376,10 +375,10 @@ test('recipient copy commands sanitize ownership and delegate only after explici
   };
   const service = createShareLinkService({
     db: db as never,
-    athletePlannerPersistence: {
-      async saveSession(_ownerId: number, input: Record<string, unknown>) {
+    workoutLibraryPersistence: {
+      async saveForOwner(_ownerId: number, input: Record<string, unknown>) {
         athleteInput = input;
-        return { ok: true, sessionIds: [31] };
+        return { ok: true, sessionId: 31 };
       },
     } as never,
   });
@@ -398,6 +397,6 @@ test('recipient copy commands sanitize ownership and delegate only after explici
     blocks: [{ kind: 'work', zone: 3, durationSec: 900, sortOrder: 0 }],
   };
 
-  assert.deepEqual(await service.savePlannerCopy(50, token, draft), { ok: true, sessionIds: [31] });
+  assert.deepEqual(await service.saveLibraryCopy(50, token, draft), { ok: true, sessionIds: [31] });
   assert.equal((athleteInput?.templateId ?? null), null);
 });

@@ -18,7 +18,7 @@ export function hasRecordedLoad(activity: RecordedLoadActivity): boolean {
 
 /**
  * The training load an activity recorded, or null when it has none: a workout
- * that was done never borrows its planned TSS. Calendar, Home, My activities and
+ * that was done never borrows its planned TSS. Home, My activities and
  * the workout page all read load through this rule.
  */
 export function recordedTss(activity: RecordedLoadActivity): number | null {

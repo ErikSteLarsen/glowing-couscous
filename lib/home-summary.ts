@@ -16,24 +16,6 @@ export type HomeActivity = {
   session: { title: string };
 };
 
-export type HomeTotals = {
-  count: number;
-  durationSec: number;
-  tss: number | null;
-  loadUnavailableCount: number;
-};
-
-export function summarizeHomeActivities(activities: HomeActivity[]): HomeTotals {
-  const uniqueActivities = [...new Map(activities.map((activity) => [activity.id, activity])).values()];
-  const available = uniqueActivities.filter(hasRecordedLoad);
-  return {
-    count: uniqueActivities.length,
-    durationSec: uniqueActivities.reduce((sum, activity) => sum + activity.durationSec, 0),
-    tss: uniqueActivities.length > 0 && available.length === 0 ? null : available.reduce((sum, activity) => sum + (activity.tss ?? 0), 0),
-    loadUnavailableCount: uniqueActivities.length - available.length,
-  };
-}
-
 export function homeActivityReadout(activity: HomeActivity) {
   return {
     id: activity.id,

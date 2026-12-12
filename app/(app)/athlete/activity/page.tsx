@@ -11,7 +11,6 @@ import { WorkoutCard, WorkoutCardFooter, WorkoutCardGrid, WorkoutCardHeader, Wor
 import { ActivityCardTrace } from '@/components/ActivityCardTrace';
 import { MetricPair } from '@/components/tempobuilder/MetricPair';
 import { SessionBlockBar } from '@/components/tempobuilder/SessionBlockBar';
-import { SessionComparisonDialog } from '@/components/SessionComparisonDialog';
 import { getCurrentUser } from '@/lib/auth-session';
 import { getRequestTimeZone } from '@/lib/request-time-zone';
 import { todayInZone } from '@/lib/user-time';
@@ -123,9 +122,6 @@ export default async function AthleteActivityPage({ searchParams }: {
               <WorkoutCardGrid label={`Activities in ${month.label}`}>
                 {month.activities.map((activity) => {
                   const imported = isLegacyImportSource(activity.metricsSource);
-                  const planLine = activity.ridePlanLine ?? (activity.plannedDurationSec > 0
-                    ? `Done ${formatDuration(activity.durationSec)} of ${formatDuration(activity.plannedDurationSec)} planned`
-                    : null);
                   const power = activity.trace?.averagePowerWatts;
                   const heartRate = activity.trace?.averageHeartRateBpm;
                   const when = imported && activity.sourceTimezoneOffsetMinutes !== null
@@ -148,7 +144,6 @@ export default async function AthleteActivityPage({ searchParams }: {
                               ? <SessionBlockBar segments={activity.segments} size="card" />
                               : <div aria-hidden="true" className="h-[32px] border-b border-dashed border-[var(--border)]" />}
                         </WorkoutCardProfile>
-                        {planLine ? <p className="data mt-2 text-[12px] text-[var(--text-secondary)]">{planLine}</p> : null}
                         {activity.notes ? <WorkoutCardSummary lines={1}>{activity.notes}</WorkoutCardSummary> : null}
                         <WorkoutCardFooter
                           metrics={[
@@ -158,7 +153,6 @@ export default async function AthleteActivityPage({ searchParams }: {
                               ? heartRate == null ? [] : [{ label: 'Average heart rate', value: `${heartRate}\u00A0bpm`, hideLabel: true }]
                               : [{ label: 'Average power', value: `${power}\u00A0W`, hideLabel: true }]),
                           ]}
-                          actions={activity.canCompare ? <SessionComparisonDialog sessionId={activity.sessionId} label="Compare" /> : null}
                         />
                       </WorkoutCard>
                     </li>
@@ -205,9 +199,9 @@ function SourceEmptyState({ source, isFiltered, clearHref }: { source: ActivityS
   }
   const states: Record<ActivitySourceGroup | 'all', { title: string; description: string; href: string; label: string }> = {
     all: { title: 'No activities yet', description: 'Record a workout with TempoBuilder, import a file, or use Add activity to log one.', href: '/athlete/workouts', label: 'Start a workout' },
-    recorded: { title: 'Nothing recorded here yet', description: 'Start a workout from Workouts or your Calendar. Rides record power, heart rate and cadence; guided workouts count when you finish them.', href: '/athlete/workouts', label: 'Start a workout' },
+    recorded: { title: 'Nothing recorded here yet', description: 'Start a workout from Workouts. Rides record power, heart rate and cadence.', href: '/athlete/workouts', label: 'Start a workout' },
     imported: { title: 'No imports yet', description: 'Import FIT, TCX or GPX files from your watch or bike computer, or connect Strava.', href: '/athlete/import?from=activity', label: 'Import activities' },
-    manual: { title: 'Nothing logged by hand', description: 'Use Add activity to log training you did without a device, or mark a planned workout as done.', href: '/athlete/calendar', label: 'Open Calendar' },
+    manual: { title: 'Nothing logged by hand', description: 'Use Add activity to log training you did without a device.', href: '/athlete/workouts', label: 'Open Workouts' },
   };
   const state = states[source ?? 'all'];
   return (

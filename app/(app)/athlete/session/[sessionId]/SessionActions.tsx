@@ -1,30 +1,11 @@
 'use client';
 
-import { createContext, useContext, useState, type ReactNode } from 'react';
-import { CalendarClock, CircleSlash, Download, Ellipsis, Link2, SquarePen, Trash2 } from 'lucide-react';
+import { useState, type ReactNode } from 'react';
+import { Download, Ellipsis, Link2, Trash2 } from 'lucide-react';
 import { ActivityDeleteAction } from '@/components/ActivityDeleteAction';
-import { SessionDeleteAction } from '@/components/SessionDeleteAction';
-import { SessionRescheduleAction } from '@/components/SessionRescheduleAction';
 import { ShareLinkResult, useShareLink } from '@/components/ShareLinkButton';
 import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from '@/components/tempobuilder/Menu';
 import { iconButtonClassName, primaryButtonClassName, secondaryButtonClassName } from '@/components/ui';
-import { SessionStatusMessage, useSessionStatusAction, type SessionStatusAction } from './SessionStatusControl';
-
-const AdjustRequestContext = createContext<{ request: number; requestAdjust: () => void }>({ request: 0, requestAdjust: () => undefined });
-
-/** Lets the header ⋯ menu open the planned-adjustment editor that lives in the completion section. */
-export function SessionAdjustProvider({ children }: { children: ReactNode }) {
-  const [request, setRequest] = useState(0);
-  return (
-    <AdjustRequestContext.Provider value={{ request, requestAdjust: () => setRequest((count) => count + 1) }}>
-      {children}
-    </AdjustRequestContext.Provider>
-  );
-}
-
-export function useAdjustRequest() {
-  return useContext(AdjustRequestContext).request;
-}
 
 function scrollBehavior(): ScrollBehavior {
   return window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth';
@@ -65,10 +46,6 @@ export function SessionHeaderActions({
   title,
   primary,
   shareable,
-  canAdjust,
-  move,
-  statusAction,
-  canDelete,
   returnHref,
   downloadTcxHref = null,
   deleteActivity = null,
@@ -77,60 +54,26 @@ export function SessionHeaderActions({
   title: string;
   primary?: ReactNode;
   shareable: boolean;
-  canAdjust: boolean;
-  move: { currentDay: string; today: string } | null;
-  statusAction: SessionStatusAction | null;
-  canDelete: boolean;
   returnHref: string;
   /** The recorded data as a .tcx file, for uploading to Strava or another app by hand. */
   downloadTcxHref?: string | null;
   /** A recorded, imported or hand-logged activity the athlete can delete. */
-  deleteActivity?: { id: number; restoresPlan: boolean; rideTitle?: string; leavesCalendar?: boolean } | null;
+  deleteActivity?: { id: number; restoresPlan: boolean; rideTitle?: string; leavesSession?: boolean } | null;
 }) {
-  const { requestAdjust } = useContext(AdjustRequestContext);
   const share = useShareLink('session', sessionId);
-  const status = useSessionStatusAction(sessionId);
-  const [moveOpen, setMoveOpen] = useState(false);
-  const [deleteOpen, setDeleteOpen] = useState(false);
   const [deleteActivityOpen, setDeleteActivityOpen] = useState(false);
-  const canSkip = statusAction === 'skip';
-  const hasMenu = canAdjust || Boolean(move) || canSkip || shareable || canDelete || Boolean(downloadTcxHref) || deleteActivity !== null;
-
-  function adjust() {
-    requestAdjust();
-    requestAnimationFrame(() => document.getElementById('session-outcome')?.scrollIntoView({ behavior: scrollBehavior(), block: 'start' }));
-  }
+  const hasMenu = shareable || Boolean(downloadTcxHref) || deleteActivity !== null;
 
   return (
     <div className="flex w-full flex-col gap-2 sm:w-auto sm:items-end">
       <div className="flex flex-wrap items-center gap-2 max-md:[&>:is(a,button)]:min-h-11">
         {primary}
-        {statusAction === 'plan-again' ? (
-          <button type="button" className={secondaryButtonClassName} disabled={status.isPending} onClick={() => status.run('plan-again')}>
-            {status.isPending ? 'Saving…' : 'Plan again'}
-          </button>
-        ) : null}
         {hasMenu ? (
           <Menu>
-            <MenuTrigger aria-label={`More actions for ${title}`} className={iconButtonClassName} disabled={status.isPending || share.isPending}>
+            <MenuTrigger aria-label={`More actions for ${title}`} className={iconButtonClassName} disabled={share.isPending}>
               <Ellipsis aria-hidden="true" size={18} strokeWidth={1.8} />
             </MenuTrigger>
             <MenuContent align="end">
-              {canAdjust ? (
-                <MenuItem onSelect={adjust}>
-                  <SquarePen aria-hidden="true" size={16} strokeWidth={1.6} />Change this workout
-                </MenuItem>
-              ) : null}
-              {move ? (
-                <MenuItem onSelect={() => setMoveOpen(true)}>
-                  <CalendarClock aria-hidden="true" size={16} strokeWidth={1.6} />Move to another day…
-                </MenuItem>
-              ) : null}
-              {canSkip ? (
-                <MenuItem onSelect={() => status.run('skip')}>
-                  <CircleSlash aria-hidden="true" size={16} strokeWidth={1.6} />Skip workout
-                </MenuItem>
-              ) : null}
               {shareable ? (
                 <MenuItem onSelect={share.createLink}>
                   <Link2 aria-hidden="true" size={16} strokeWidth={1.6} />Create share link
@@ -149,29 +92,16 @@ export function SessionHeaderActions({
                   </MenuItem>
                 </>
               ) : null}
-              {canDelete ? (
-                <>
-                  <MenuSeparator />
-                  <MenuItem destructive onSelect={() => setDeleteOpen(true)}>
-                    <Trash2 aria-hidden="true" size={16} strokeWidth={1.6} />Remove from Calendar
-                  </MenuItem>
-                </>
-              ) : null}
             </MenuContent>
           </Menu>
         ) : null}
       </div>
       <div aria-live="polite" className="flex max-w-md flex-col gap-2 empty:hidden sm:items-end sm:text-right">
-        <SessionStatusMessage status={status} />
         <ShareLinkResult share={share} showAudience />
-        {move ? (
-          <SessionRescheduleAction sessionId={sessionId} title={title} currentDay={move.currentDay} today={move.today} open={moveOpen} onOpenChange={setMoveOpen} />
-        ) : null}
       </div>
       {deleteActivity ? (
-        <ActivityDeleteAction activityId={deleteActivity.id} title={title} restoresPlan={deleteActivity.restoresPlan} rideTitle={deleteActivity.rideTitle} leavesCalendar={deleteActivity.leavesCalendar} returnHref={returnHref} open={deleteActivityOpen} onOpenChange={setDeleteActivityOpen} />
+        <ActivityDeleteAction activityId={deleteActivity.id} title={title} restoresPlan={deleteActivity.restoresPlan} rideTitle={deleteActivity.rideTitle} leavesSession={deleteActivity.leavesSession} returnHref={returnHref} open={deleteActivityOpen} onOpenChange={setDeleteActivityOpen} />
       ) : null}
-      {canDelete ? <SessionDeleteAction sessionId={sessionId} title={title} returnHref={returnHref} open={deleteOpen} onOpenChange={setDeleteOpen} /> : null}
     </div>
   );
 }

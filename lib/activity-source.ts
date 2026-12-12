@@ -22,7 +22,7 @@ export const DELETABLE_METRICS_SOURCES = [...IMPORTED_METRICS_SOURCES, 'manual-u
 
 /**
  * True when the session exists only to hold its activity (an unmatched import, a hand log saved
- * on its own, a started workout), so deleting the activity removes it from the Calendar too.
+ * on its own, a started workout), so deleting the activity removes the session too.
  * Otherwise the activity was matched to a planned workout, which goes back to its earlier status.
  */
 export function isActivityOnlySession(session: { source: string }, importedSessionStatus: string | null | undefined) {
@@ -64,24 +64,7 @@ export function isLegacyImportSource(metricsSource: string | null | undefined): 
   return TOTALS_ONLY_METRICS_SOURCES.some((source) => source === metricsSource);
 }
 
-/** Compare: activities with only totals (logged by hand or a legacy import) have no plan-and-result comparison. */
+/** Summary activities give totals without stored samples. */
 export function hasOnlyActivityTotals(metricsSource: string | null | undefined): boolean {
   return metricsSource === 'manual-unplanned' || metricsSource === 'manual-paired' || isLegacyImportSource(metricsSource);
-}
-
-/**
- * Planned baseline: without a stored baseline, a completion falls back to the session's blocks
- * only when they still hold the plan. Totals-only activities and actual blocks recorded over the
- * plan (`manual-actual`) do not.
- */
-export function plannedBlocksSurviveCompletion(metricsSource: string | null | undefined): boolean {
-  return metricsSource !== 'manual-actual' && !hasOnlyActivityTotals(metricsSource);
-}
-
-/**
- * Calendar compliance: a legacy import or a hand log paired with a planned workout is compared by
- * time logged only. An unplanned hand log is classified from its numbers like any other activity.
- */
-export function isDurationOnlyCompliance(metricsSource: string | null | undefined): boolean {
-  return metricsSource === 'manual-paired' || isLegacyImportSource(metricsSource);
 }

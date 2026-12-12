@@ -39,7 +39,7 @@ const closedReason: Record<RideSessionStatus | 'missing', string | null> = {
   planned: null,
   skipped: 'Workout skipped',
   completed: 'Workout already done',
-  missing: 'Workout no longer in your Calendar',
+  missing: 'Workout no longer in My activities',
 };
 
 async function loadOwnedSessions(sessionIds: number[], signal: AbortSignal): Promise<Map<number, OwnedSession> | null> {

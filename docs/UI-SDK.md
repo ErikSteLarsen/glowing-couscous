@@ -22,21 +22,8 @@ global SDK stylesheet, or agent access to private account actions is needed.
 
 - `components/tempobuilder/Toggle.tsx`: controlled SDK Switch for settings, retaining
   the existing checked/onChange contract and pending-write disabling.
-- `components/SessionDeleteAction.tsx`: SDK AlertDialog for explicit deletion,
-  safe initial focus, focus containment and return, and Escape dismissal.
-  Pending deletes prevent dismissal; failures retain the dialog and show the
-  server error. Successful deletion closes it through existing callbacks.
-- Templates use the same AlertDialog content to discard a draft or delete a
-  saved template. Events use it to delete an event.
-- `components/SessionComparisonDialog.tsx`: SDK segmented radios for the
-  Planned/Actual snapshot choice.
-- `components/HomeSummaryDialog.tsx`: SDK Dialog for Home summary tiles. The
-  tile is the trigger, so focus returns to it; Escape, a labelled title,
-  contained scrolling, a bottom sheet on phones and a centered panel from
-  `md`. Charts inside only consume Escape while a point is selected.
 - `components/tempobuilder/Menu.tsx`: TempoBuilder-styled SDK Menu parts (content, items,
-  checkbox/radio items, indicator, label, separator). Calendar uses it for the
-  header More menu and each session's overflow actions. `WorkoutBuilder` uses
+  checkbox/radio items, indicator, label, separator). Workout cards and session detail use it for overflow actions. `WorkoutBuilder` uses
   it for Add step and each step or set ⋯ menu; actions that add, duplicate or
   remove a step pass `finalFocus` so focus lands on the resulting step. Pages
   render the builder through `components/LazyWorkoutBuilder.tsx`, not a direct
@@ -44,9 +31,9 @@ global SDK stylesheet, or agent access to private account actions is needed.
 - `components/StravaImportPanel.tsx`: SDK segmented radios for the Needs
   review/All activities filter. Existing inbox focus-return ref is preserved.
 
-Native Library filters, Strava details, and session rescheduling keep their
+Native Library filters and Strava details keep their
 existing focus and dismissal behavior. Account actions, workout deletion and
-draft replacement, Profile recovery, Planner and Import removal, Strava
+draft replacement, Profile recovery, Import removal, Strava
 disconnect, and Ride retain their native confirmations. Domain writes, ownership checks, and validation
 remain in their existing services.
 

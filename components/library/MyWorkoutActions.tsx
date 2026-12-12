@@ -3,26 +3,19 @@
 import { useState, useTransition } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { CalendarPlus, Ellipsis, Globe, Link2, Lock, Pencil, Trash2 } from 'lucide-react';
+import { Ellipsis, Globe, Link2, Lock, Pencil, Trash2 } from 'lucide-react';
 import { ShareLinkResult, useShareLink } from '@/components/ShareLinkButton';
 import { Menu, MenuContent, MenuItem, MenuTrigger } from '@/components/tempobuilder/Menu';
 import { WorkoutStartChooser } from '@/components/WorkoutStartChooser';
 import { dangerTextClassName, iconButtonClassName, secondaryButtonClassName } from '@/components/ui';
-import { ReturnHereLink } from '@/components/ReturnHereLink';
-import { ScheduleLink, startTriggerClassName, SwimStartNote } from '@/components/library/LibraryWorkoutActions';
+import { startTriggerClassName, SwimStartNote } from '@/components/library/LibraryWorkoutActions';
 import { editWorkoutHref, myWorkoutsHref } from '@/lib/athlete-workouts-navigation';
-import { getCalendarPlacementHref } from '@/lib/calendar-navigation';
-import { canStartWorkout } from '@/lib/workout-start';
 
 type Share = ReturnType<typeof useShareLink>;
 
-export function myWorkoutScheduleHref(id: number) {
-  return getCalendarPlacementHref(`workout:${id}`);
-}
-
 function confirmDeleteWorkout(title: string) {
   const workoutName = title.trim() || 'this workout';
-  return window.confirm(`Delete "${workoutName}" from My workouts? This can’t be undone. Workouts already on your Calendar stay.`);
+  return window.confirm(`Delete "${workoutName}" from My workouts? This can’t be undone.`);
 }
 
 /**
@@ -47,7 +40,7 @@ export async function changeWorkoutVisibility(id: number, title: string, makePub
  * The ⋯ menu for a saved workout: the owned counterpart of `LibraryWorkoutMenu`.
  * Edit replaces Customize; share link and delete exist only for workouts you own.
  */
-export function MyWorkoutMenu({ id, name, share, disabled = false, onOpen, onEdit, onDelete, showEdit = true, showSchedule = false, isPublic = false, onVisibility }: {
+export function MyWorkoutMenu({ id, name, share, disabled = false, onOpen, onEdit, onDelete, showEdit = true, isPublic = false, onVisibility }: {
   id: number;
   name: string;
   share: Share;
@@ -60,7 +53,6 @@ export function MyWorkoutMenu({ id, name, share, disabled = false, onOpen, onEdi
   onEdit?: () => void;
   onDelete: () => void;
   showEdit?: boolean;
-  showSchedule?: boolean;
 }) {
   return (
     <Menu onOpenChange={(open) => { if (open) onOpen?.(); }}>
@@ -72,11 +64,6 @@ export function MyWorkoutMenu({ id, name, share, disabled = false, onOpen, onEdi
           onEdit
             ? <MenuItem onSelect={onEdit}><Pencil aria-hidden="true" size={16} strokeWidth={1.6} />Edit</MenuItem>
             : <MenuItem render={<Link href={editWorkoutHref(id)} prefetch={false} />}><Pencil aria-hidden="true" size={16} strokeWidth={1.6} />Edit</MenuItem>
-        ) : null}
-        {showSchedule ? (
-          <MenuItem render={<ReturnHereLink href={myWorkoutScheduleHref(id)} prefetch={false} />}>
-            <CalendarPlus aria-hidden="true" size={16} strokeWidth={1.6} />Add to Calendar
-          </MenuItem>
         ) : null}
         <MenuItem onSelect={share.createLink}>
           <Link2 aria-hidden="true" size={16} strokeWidth={1.8} />Create share link
@@ -94,7 +81,7 @@ export function MyWorkoutMenu({ id, name, share, disabled = false, onOpen, onEdi
   );
 }
 
-/** Detail page actions, laid out like `LibraryWorkoutActions`: Start workout, Add to Calendar, Edit and ⋯. */
+/** Detail page actions, laid out like `LibraryWorkoutActions`: Ride now, Edit and ⋯. */
 export function MyWorkoutActions({ id, name, sport, durationSec, hasSteps, isPublic }: { id: number; name: string; sport: string; durationSec: number; hasSteps: boolean; isPublic: boolean }) {
   const workout = { title: name, durationSec, sport, status: 'planned', hasSteps };
   const router = useRouter();
@@ -139,7 +126,6 @@ export function MyWorkoutActions({ id, name, sport, durationSec, hasSteps, isPub
           source={{ kind: 'workout', id, from: null }}
           triggerClassName={startTriggerClassName}
         />
-        <ScheduleLink href={myWorkoutScheduleHref(id)} primary={!canStartWorkout(workout)} />
         <Link href={editWorkoutHref(id, 'detail')} className={`${secondaryButtonClassName} max-md:min-h-11`}>
           <Pencil aria-hidden="true" size={16} strokeWidth={1.6} />Edit
         </Link>

@@ -23,9 +23,6 @@ colors:
   warning: "#F0A84A"
   danger: "#F3877A"
   missed: "#E3818F"
-  compliance-good: "#5FCFA2"
-  compliance-partial: "#F0A84A"
-  compliance-off: "#F3877A"
   metric-fitness: "#5EB6D8"
   metric-fatigue: "#C08AE8"
   metric-form: "#F0A84A"
@@ -211,8 +208,6 @@ semantic aliases consumed by shared classes; preserve them. `--band` (trace at
 - **Missed** `{colors.missed}`: missed work, kept distinct from danger.
 - Each has a 13% tint and 40% border derived with `color-mix`
   (`--status-*-tint`, `--status-*-border`).
-- **Compliance:** good `{colors.compliance-good}`, partial
-  `{colors.compliance-partial}`, off `{colors.compliance-off}`.
 
 **The Signal Rule.** Amber means worse than usual or needs attention; green means
 better or on plan. Neutral metrics (volume, counts, durations with no target)
@@ -360,8 +355,7 @@ Use the exports in `components/ui.tsx`; do not restyle buttons in a route.
 - **`SessionRow`:** Home uses the compact row for completed and skipped
   sessions and the month variant in its week strip. The whole row is a link
   with a trace on hover and focus.
-- **`SessionRowText`:** use the shared title and metadata stack for Calendar
-  session cards and for activity rows in Import, Events, and Ride. The parent
+- **`SessionRowText`:** use the shared title and metadata stack for activity rows in Import and Ride. The parent
   owns navigation, disclosure, or drag behavior.
 
 ### Fields
@@ -389,8 +383,8 @@ Page headers do not repeat sibling destinations.
   above the title, pinned to the content area's left edge next to the sidebar
   (the `.page-back` wrapper in `app/globals.css`), not to the centered column, so
   it is in the same place on every page (on full-bleed pages without a sidebar,
-  such as a ride that can't open, it stays in flow above the title): a 16px arrow and the destination name ("Calendar"),
-  with "Back to Calendar" as its accessible name. It is 40px tall, 44px on
+  such as a ride that can't open, it stays in flow above the title): a 16px arrow and the destination name ("Workouts"),
+  with "Back to Workouts" as its accessible name. It is 40px tall, 44px on
   mobile, and uses the shared focus ring.
 - **The destination is deterministic.** `resolveBackTarget` in
   `lib/app-navigation.ts` maps (route, `from`) to `{ href, label, destination }`.
@@ -476,7 +470,7 @@ the compact bar for cards and rows only.
 
 Every full-size workout structure uses `WorkoutProfile`
 (`components/WorkoutProfile.tsx`, model in `lib/workout-profile.ts`): session
-detail, library detail, Live, the comparison dialog and the builder.
+detail, library detail, Live and the builder.
 It is one gap-free profile over time; height is %FTP when every effort has a
 power target, otherwise an even Z1–Z5 scale. Color follows the continuous zone
 ramp in both cases. Repeats are always unrolled so every repetition is drawn in
@@ -551,8 +545,7 @@ never the name of a part of a workout.
 | Finishing a planned workout | **Mark as done**, status **done** | complete, log completion |
 | Undo done / undo skip | **Mark as not done** / **Plan again** | mark planned again |
 | Not done by its date / chosen not to do | **missed** / **skipped** | — |
-| Weekly schedule of saved workouts | **training plan** (page **Training plans**) | template, routine |
-| Pages | **Home, Calendar, Workouts, Training plans, Activity, Events, Import, Profile, Settings** (capitalized when naming the page) | planner (athlete side) |
+| Pages | **Home, Workouts, My activities, Import, Profile, Settings** (capitalized when naming the page) | |
 | Training targets on Profile | **training targets** | training metrics |
 | Changes not yet saved | **unsaved changes**, "only on this device" | draft, kept on this browser, local recovery, persist |
 | A link anyone can open | **share link** | public link, URL, snapshot |
@@ -682,57 +675,6 @@ padding includes the device safe area (`env(safe-area-inset-bottom)`).
 
 ## Feature contracts (carried from main)
 
-### Personal Calendar scheduling
-
-The Calendar has one way in for each goal: **Add workout** (primary) and
-**Add training plan** (secondary; "Add plan" on phones) in the header, plus a
-day's own Add or + for that day. Plans are not repeated in the ⋯ menu. Every
-other "Add to Calendar" (saved and public workout detail and cards, Training
-plans, Home "Plan a workout" and each Home day's Add from today on) opens the
-same dialogs through `?place=workout|template&source=…&date=…`, so the flow is
-identical wherever it starts. Those links carry `back=` (an `/athlete` path
-outside Calendar): Cancel and Close return there, to the same list filters,
-instead of leaving the person on Calendar. Adding still opens Calendar to show
-where it landed. The dialogs (`AddWorkoutDialog`, `AddPlanDialog` in
-`app/(app)/athlete/calendar/`, framed by `AddDialogFrame`) sit over the
-Calendar: a bottom sheet on phones, a centered panel wider up, with a fixed
-header holding a numbered step trail, a body that scrolls on its own and a
-fixed footer for the step's main action. Closing during a request is blocked.
-
-Add workout has two steps. **Workout** browses everything placeable: My
-workouts and the whole public library (a switch with counts; the library is the
-default when nothing is saved), search, a Focus select for the library and
-sport chips. Rows show the intensity profile, name, duration, sport badge,
-focus, TSS and IF; the library list is grouped by focus. **Day** shows the
-chosen workout (profile, sport, focus, level, duration, TSS, IF, description)
-and one Day field, already set to the day it was opened for, with its long
-date beside it. Start time and extra days are under a collapsed **More
-options** row that names what is set. The button names the result ("Add to
-Sat 28 Nov", "Add to 3 days"). Explain that each day gets its own copy. Saving
-a new workout in Workouts offers Add to Calendar beside "Workout saved", and a
-shared workout's Add to Calendar (athletes) saves a copy to My workouts and
-opens this dialog on it (Cancel returns to the share page). Move workout uses
-the same frame in its compact size: Today and Tomorrow chips, any day, and a
-button naming the new day. The
-same workout may be planned more than once on a day, so nothing warns about
-repeats.
-
-Add training plan has three steps. **Plan** lists your plans, then the
-built-in weeks, each with its workouts and hours a week and a count per sport.
-**Dates** offers This week / Next week chips or any day in the start week, and
-1, 2, 4, 8 or 12 weeks; the same week repeats. Built-in alternatives are under a
-collapsed **Workout choices** row. The default start is the viewed week unless
-it has begun, then next week. **Review** lists every dated workout by week
-(Rest for empty days) with the totals; the button counts them ("Add 20
-workouts to Calendar"). Explain that existing sessions stay and each workout is
-its own copy. After adding, the Calendar opens on the first day (a plan longer
-than a week opens that month) and confirms the count.
-
-Unfinished scheduled sessions expose a separate labelled removal action with
-confirmation; completed sessions remain review links without that removal
-action. Reserve space within session rows for the removal target, increasing
-it to 44px on phones.
-
 ### Athlete Workouts
 
 Keep **My workouts** and **Public library** visible together as a keyboard
@@ -740,7 +682,6 @@ operable tablist with counts and 44px minimum touch targets. Describe the
 active collection in one line. Default to **My workouts** when the athlete
 has saved workouts and **Public library** otherwise. The URL carries the
 explicit tab and any catalog filters. The mobile navigation drawer links to
-Training plans.
 
 Both tabs show one sport at a time, chosen once for the page. The sport
 control sits right after the **Workouts** title. It is a ghost control: sport
@@ -760,12 +701,10 @@ survive Back, reload and tab switches. Library-only filters (focus, level,
 tags) skip saved workouts. Cards put a sport badge before the sport name: a
 small tinted square with the sport icon (`SportBadge`, `--sport-*` tokens). Detail pages put the sport badge first. Run and swim workouts show
 zones, never FTP, IF, normalized power or watts; swim sets show distance, with their
-times marked "est.". **Used in plans** under the block list links to Training plans.
 
 Show **New workout** on both tabs. On My workouts its menu also includes
 **Start from public library**. Catalog cards open a read-only detail page and offer
-**Customize** and **Schedule** in their More options menu. On the detail
-page, keep **Start workout** and **Schedule** visible and **Customize** in
+**Customize** in their More options menu. On bike detail pages keep **Ride now** visible and **Customize** in
 More options. Catalog detail links opened from Workouts return to its
 Public library tab on the workout's sport.
 
@@ -782,7 +721,7 @@ zone beside it from `xl`, then How to ride it (Notes for saved workouts).
 Blocks name efforts by zone ("Threshold"); key efforts are larger rows with
 watts, %FTP and a bar against FTP, while warm-up, recoveries and cool-down stay
 small. Saved workouts differ only where ownership does: the
-detail page shows **Edit** beside Start workout and Schedule, and ⋯ adds share
+detail page shows **Edit** beside Ride now, and ⋯ adds share
 link and Delete; public workouts offer **Customize** in ⋯ instead. Workout
 drafts kept on this device appear as an "N unsaved workouts" chip at the right of
 the tabs row, opening a popover that names each one with its age and offers
@@ -849,7 +788,7 @@ block's readout.
 In the workout editor, chart bar height follows the block's numeric target within its zone. Adjacent values within one zone should be distinguishable; a pause remains a short visible mark above the baseline. Keep a step's target adjustment immediately below its zone choice. Resolve profile pace bounds and HRmax percentages for the current user, and expose only the current block's relevant pace or heart-rate target in its inspector and spoken chart label.
 
 Functional repairs must preserve or improve usability. Prefer simpler flows and
-visual feedback at the affected block, session, or calendar date. Keep the
+visual feedback at the affected block or session. Keep the
 existing visual identity, explicit labels, keyboard controls, and touch
 alternatives; drag-and-drop must never be the sole way to perform an action.
 
@@ -902,47 +841,15 @@ the .tcx fallback stays in the sheet.
 
 ### Recorded activity review
 
-The completed session leads with the recording. Show measured time, distance,
-power, load, heart rate and cadence in the stats row as available. The time
-subtitle names the workouts and free-ride time for multipart rides. Put the
-result note and **In this ride** summary beside the charts when space permits.
-A single workout without free time keeps its compact plan card. The full
-planned profile and block list appear below the review.
+Lead with measured duration, distance, power, load, heart rate and cadence
+where available. Show the result note and the workouts and free ride time in
+the same recording.
 
-- **What you rode** uses one timer across power and the heart rate, cadence,
-  speed and elevation strips. Running recordings can show pace. Power uses
-  30-second smoothed %FTP for the zone colours. Charts share a 44px value
-  gutter, and hover, touch and arrow keys move the readout across every chart.
-- A Ride recording shows one labelled band per workout or free-ride span.
-  Draw each visited block's plan shape at the recorded time. Extend the axis
-  with a hatch for untouched blocks when the ride ends inside that workout.
-  Earlier workouts keep their untouched blocks in the table. A matched device
-  file shows recorded measurements on its own timer, with the plan below.
-- **Block by block** follows the ride clock. Give every free span its own
-  time range, mark restarts with “again”, and put untouched blocks at the
-  end of a workout's last visit. On a linked session URL, lead with that
-  workout and highlight its spans across the ride. Link to the primary entry.
-- Label credited workouts **Counted as done** (a workout counts at half its
-  planned timed steps; the athlete did not mark it). An unfinished workout that
-  remains scheduled reads **Under half done, still planned** and links to its
-  session, whose header line says when and in which ride it was started. A
-  **Free ride** with a still-planned workout explains this under the title.
-- A counted workout moved in from another day names that day wherever the
-  ride lists it (“VO2 4×4 · planned Sat 12 Dec”); the ride's Calendar card adds
-  “+ VO2 4×4 from Sat” and any free time (“+ 25m free ride”). The original day
-  shows nothing.
-- A **Free ride** keeps the Result card with its note. With nothing planned
-  there is no Compare; the card says why. Compare for a ride with several
-  counted workouts lists each one, planned against what was ridden for it,
-  then the whole ride against their summed plans, and draws each plan.
-- Hover readouts name the time, the ride part and block (“1:12:30 · Tempo Trio
-  · Tempo”) and power as “78% FTP”. A segment band too narrow for its name
-  shows no text; its name stays in the tooltip and for screen readers. Ramp
-  targets read low to high.
-- Calendar and Home show one entry for the recording. Preview and Last
-  activity share the workout outcomes and free time. Calendar effort labels
-  come from qualifying workouts. A **Free ride** entry uses the dominant
-  measured power zone, with measured heart rate as the fallback.
+**What you rode** shows recorded traces on a common clock, with bands for
+each workout and free-ride span. Hover, touch and arrow keys move the shared
+readout. **Block by block** shows the duration, average power and average
+heart rate of the ridden blocks. For a linked workout URL, highlight its
+spans and link to the primary activity.
 
 ### My activities
 
@@ -958,84 +865,31 @@ sport, a source pill (brand-tinted for recorded here), and a compact recorded
 power trace by zone or heart-rate trace. Ride traces include segment bands and
 a plan line for qualifying workouts and free-ride time. Activities without
 measurements use the block bar where available. The footer shows distance,
-average power or heart rate, TSS and Compare when available. Search includes
+average power or heart rate and TSS when available. Search includes
 every ridden workout's name. Each empty tab says how to fill it (start a workout, import, Add
 activity). Activities saved before `recordedWith` existed stay Imported or
 Marked done.
 
-### Welcome and first-week setup
+### Welcome and ride setup
 
-The signed-out welcome uses the existing Night Instrument colors and the
-TempoBuilder ridge as a canvas field. The same canvas folds into a single
-trace across authentication screens. Create account and Sign in are links
-available on first paint. Reduced motion shows a still frame.
+The signed-out welcome uses Night Instrument colors and the TempoBuilder ridge
+as a canvas field. Create account and Sign in are available on first paint.
+Reduced motion shows a still frame.
 
-New accounts can set cycling FTP, choose a bike workout, and schedule it this
-week before going to Home. The starting FTP value is 200 W. Skip leaves FTP
-unset. The last step explains the smart trainer and block timer in plain terms.
-Each example shows a short block change at one tick per second, then holds the
-last frame. Hidden tabs pause playback, and reduced motion shows a still frame.
+New riders can set cycling FTP or skip it. The slider starts at 200 W.
+The setup previews show a short block change and pause in hidden tabs.
 
 ### Home overview
 
-Today shows the next action beside the next three Coming up sessions. This
-week comes next, followed by the latest five saved activities. Each activity
-links to its outcome and shows its source, duration and known load. A compact
-power or heart-rate trace uses saved measurements. Phones keep the same order.
-The title can transition into the review heading during navigation. Home
-plays a short entrance once per session and honors reduced motion.
-
-This week shows only what reads at a glance. The header says time done of time
-planned, where done is all training done this week as in Weekly volume, then
-the unplanned part of it (“incl. 1h 03m 30s unplanned”) and the missed count
-when there are any; no TSS. When something is done today but another workout is
-still planned, Today says both (“Free ride done · Threshold 2×10 still
-planned”). Durations use one format: “1h 03m 30s”.
-Each workout is a card with its title and one word: how hard it felt once done
-(Easy, Moderate, Hard or Very hard from the athlete's RPE, with a four-step
-meter), Done when no RPE was recorded, or Planned (dashed), Missed (missed tint)
-or Skipped. A card opens the shared workout preview, which carries duration,
-load, RPE and structure; its Blocks list starts collapsed and opens on its own
-when a block is picked on the profile. From `md` the days sit in one tile divided by hairline
-rules (four columns, seven from `xl`); today has a trace tint and top rule, and
-empty days stay blank. On phones seven day chips (one dot per workout: filled
-when done, hollow when planned, missed color when missed) sit above the
-selected day; today is selected on load. Every day from today on has Add.
-
-The page header carries Home's one primary action, Start workout, which opens
-Workouts to pick something to do (full width under the greeting on phones).
-Today's own Start workout and Details are ghost buttons, so a planned session
-starts straight from the card without competing with the header. A session
-that can't be started there keeps a secondary Details button.
+Home offers **Start workout** and **Free ride** in the header. Keep recovery
+and training setup prompts above the five latest saved activities. Each
+activity links to its review and shows its source, duration and available load.
+Use a compact power or heart rate trace when measurements are available.
 
 ### Home training setup
 
-Show incomplete training targets in a compact link directly below Today. Name
+Show incomplete training targets in a compact link below the page header. Name
 the missing target and open its Profile row. Profile keeps units explicit and
 shows calculated previews and advanced targets with the fields they affect.
 The link disappears when maximum heart rate and the selected sports’ targets
 are saved. Unknown values may remain blank.
-
-### Personal training plans
-
-Use the established Night Instrument surfaces and shared controls. Keep the
-plan name and optional purpose together. Follow them with Your weekly plan: a
-Monday-to-Sunday outline where each day has its own Add workout (Add another
-once filled) and the header has Add a workout. Both open `PlanWorkoutDialog`,
-the Calendar's workout browser (`WorkoutBrowser`: My workouts and the public
-library with search, focus, sport, profiles, TSS and IF), then a Days step of
-weekday chips (the clicked day preselected). Rows show the workout's sport,
-duration, TSS and focus, with Change (the browser again, replacing that row),
-reorder and remove.
-Built-in plans offer Customize to open a new draft from their default workouts.
-Link each public workout in the built-in preview to its library page.
-Days without entries say No workout. Multiple entries expose accessible reorder
-and remove controls; at narrow widths their actions wrap below the workout. Show save failures beside Save and retain the draft. Cancelling or
-leaving the browser requires an unsaved-change safeguard.
-
-The library previews only the weekdays that have workouts, with the session count.
-The title opens the editor, and Duplicate and Delete live in the card's ⋯ menu.
-Add to Calendar opens the Calendar's Add training plan dialog on that plan's Dates
-step (see Personal Calendar scheduling).
-Training plans use one weekly schedule model. Keep cadence controls, workout block
-authoring, and loading a training plan as a single workout out of the editor.

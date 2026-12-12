@@ -17,12 +17,12 @@ export default async function AthleteRidePage({
   searchParams,
 }: {
   params: Promise<{ sessionId: string }>;
-  searchParams: Promise<{ from?: string; calendar?: string }>;
+  searchParams: Promise<{ from?: string }>;
 }) {
   const { sessionId } = await params;
-  const { from, calendar } = await searchParams;
+  const { from } = await searchParams;
   const user = await getCurrentUser();
-  if (!user) redirect(loginPathFor(rideSessionPath(Number(sessionId), from, calendar)));
+  if (!user) redirect(loginPathFor(rideSessionPath(Number(sessionId), from)));
 
   const parsedSessionId = Number(sessionId);
   if (!Number.isInteger(parsedSessionId) || parsedSessionId <= 0) notFound();
@@ -39,7 +39,7 @@ export default async function AthleteRidePage({
           <EmptyState
             title="Can’t open this ride"
             description={<>This workout isn’t in the account you’re signed in to (<span className="text-[var(--text-secondary)]">{user.email}</span>), or it was removed. If you started it with another account, sign out and sign in with that one.</>}
-            action={<SignOutButton signedOutPath={loginPathFor(rideSessionPath(parsedSessionId, from, calendar))} />}
+            action={<SignOutButton signedOutPath={loginPathFor(rideSessionPath(parsedSessionId, from))} />}
           />
         </div>
       </PageShell>
@@ -47,7 +47,7 @@ export default async function AthleteRidePage({
   }
 
   if (!loaded.ok) {
-    const back = resolveBackTarget({ route: 'session-ride', sessionId: parsedSessionId, from, calendar });
+    const back = resolveBackTarget({ route: 'session-ride', sessionId: parsedSessionId, from });
     if (loaded.reason === 'not-biking') {
       const { canFollowAlong } = loaded;
       return (
@@ -55,9 +55,9 @@ export default async function AthleteRidePage({
           <TopBar back={back} title={`Ride ${loaded.title}`} />
           <EmptyState
             title="Trainer rides are for bike workouts"
-            description={canFollowAlong ? 'Time this workout block by block.' : 'Open the workout page to check the plan.'}
+            description={canFollowAlong ? 'Time this workout block by block.' : 'Open the workout page for details.'}
             action={(
-              <ActionLink href={withBackOrigin(`/athlete/${canFollowAlong ? 'live' : 'session'}/${parsedSessionId}`, parseBackOrigin('session-live', from), calendar)}>
+              <ActionLink href={withBackOrigin(`/athlete/${canFollowAlong ? 'live' : 'session'}/${parsedSessionId}`, parseBackOrigin('session-live', from))}>
                 {canFollowAlong ? 'Use the block timer' : 'Open workout'}
               </ActionLink>
             )}
@@ -71,7 +71,7 @@ export default async function AthleteRidePage({
         <UnsavedRidesNotice userId={user.id} />
         <EmptyState
           title={loaded.reason === 'skipped' ? 'Workout skipped' : 'Workout already done'}
-          description={loaded.reason === 'skipped' ? 'Choose Plan again on the workout page before you ride it.' : 'This workout already has a saved result.'}
+          description={loaded.reason === 'skipped' ? 'Choose another workout from Workouts.' : 'This workout already has a saved result.'}
         />
       </PageShell>
     );
@@ -83,8 +83,8 @@ export default async function AthleteRidePage({
       userId={user.id}
       workout={workout}
       ftpWatts={workout.plan.ftpWatts}
-      back={workout.notPlanned ? resolveStartedBackTarget(from) : resolveBackTarget({ route: 'session-ride', sessionId: workout.sessionId, from, calendar })}
-      linkOrigin={{ from: from ?? null, calendar: calendar ?? null }}
+      back={resolveStartedBackTarget(from)}
+      linkOrigin={{ from: from ?? null }}
       heartRateMaxBpm={loaded.heartRateMaxBpm}
     />
   );

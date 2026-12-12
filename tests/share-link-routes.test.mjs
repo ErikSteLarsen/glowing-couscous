@@ -41,12 +41,8 @@ test('public share route is outside the signed-in shell and hardens metadata', a
   assert.match(page, /shareLinkService\.loadPreview/);
   assert.doesNotMatch(page, /AppShell/);
   assert.doesNotMatch(page, /prisma\./);
-  assert.match(client, /'Add to Calendar'/);
-  // Add to Calendar goes through the Calendar's Add workout dialog, coming back here on Cancel.
-  assert.match(client, /action: 'library', draft: serializeSessionEditorDraft\(createSessionEditorDraftFromSharedProjection\(projection\)\)/);
-  assert.match(client, /router\.push\(getCalendarPlacementHref\(`workout:\$\{workoutId\}`, \{ back: createSharePath\(token\) \}\)\)/);
+  assert.match(client, /action: 'library', draft: serializeSessionEditorDraft\(draft\)/);
   assert.doesNotMatch(client, /Save as Template/);
-  assert.match(client, /Put it on a day in your Calendar, or edit your own copy first/);
   assert.match(client, /Edit and save to My workouts/);
   assert.match(client, /api\/share-links\/intake/);
   assert.match(appLayout, /AppShell/);
@@ -85,14 +81,12 @@ test('the share preview, workout library and session detail defer loading the wo
 
 test('supported source surfaces expose share controls with copy and failure states', async () => {
   const button = await read('components/ShareLinkButton.tsx');
-  const templateClient = await read('components/TrainingTemplatesClient.tsx');
   const athleteSession = await read('app/(app)/athlete/session/[sessionId]/page.tsx');
 
   assert.match(button, /api\/share-links/);
   assert.match(button, /Creating share link/);
   assert.match(button, /Copy link/);
   assert.match(button, /Link created\. Copy it from the box/);
-  assert.doesNotMatch(templateClient, /ShareLinkButton/);
   const athleteSessionActions = await read('app/(app)/athlete/session/[sessionId]/SessionActions.tsx');
   assert.match(athleteSession, /shareable=\{!isImportOrLogged\}/);
   assert.match(athleteSessionActions, /useShareLink\('session', sessionId\)/);

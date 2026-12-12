@@ -1,14 +1,10 @@
 const { PrismaClient } = require('@prisma/client');
-const { addDays, addHours, addMinutes, endOfWeek, startOfWeek, subWeeks } = require('date-fns');
+const { addDays, addHours, addMinutes, startOfWeek } = require('date-fns');
 const bcrypt = require('bcryptjs');
 
 const prisma = new PrismaClient();
 
 const weekStart = startOfWeek(new Date(), { weekStartsOn: 1 });
-
-function overviewCards(...cards) {
-  return JSON.stringify({ overviewCards: cards });
-}
 
 function zoneDistribution(blocks) {
   const totals = [0, 0, 0, 0, 0];
@@ -46,8 +42,6 @@ async function createSessionWithBlocks(data) {
   return prisma.session.create({
     data: {
       athleteId: data.athleteId,
-      planId: data.planId ?? null,
-      templateId: data.templateId ?? null,
       date: data.date,
       timeLabel: data.timeLabel ?? null,
       sport: data.sport,
@@ -238,8 +232,6 @@ function snapshotJson({ sport, title, summary, date, timeLabel, athleteId, notes
     snapshotVersion: 1,
     id: null,
     athleteId,
-    planId: null,
-    templateId: null,
     scheduledDate: date.toISOString(),
     timeLabel,
     sport,
@@ -286,87 +278,62 @@ function rpeFor(blocks, ratio, rand) {
   return Math.max(2, Math.min(9, Math.round(value)));
 }
 
-function buildSessionPlan(k, slot, weekStartDate) {
+function buildHistoryWorkout(k, slot, weekStartDate) {
   const load = weekLoadCycle[k % 4] * (1 + 0.04 * Math.floor(k / 4));
   const shape = workoutShapes[slot.shape]({ sport: slot.sport, load });
   const date = addMinutes(addDays(weekStartDate, slot.day), Math.round(slot.hour * 60));
   return { ...shape, sport: slot.sport, date, timeLabel: slot.time, shapeKey: slot.shape };
 }
 
-// Long enough for 42-day fitness to settle before the 12 weeks the dashboard shows.
+// A repeatable sample of older completed workouts.
 const HISTORY_WEEKS = 24;
 
 async function seedMaraTrainingHistory(mara) {
   const rand = mulberry32(20240607);
-  const forcedPlanned = new Set([`${HISTORY_WEEKS - 2}:2`, `${HISTORY_WEEKS - 4}:1`]); // "weekIndex:slotIndex" planned-but-past, no activity
-  let missedCount = 0;
-
-  for (let weekOffset = -HISTORY_WEEKS; weekOffset <= 2; weekOffset += 1) {
-    if (weekOffset === 0) continue; // current week is seeded above
+  for (let weekOffset = -HISTORY_WEEKS; weekOffset < 0; weekOffset += 1) {
     const k = weekOffset + HISTORY_WEEKS;
     const weekStartDate = addDays(weekStart, weekOffset * 7);
     const slots = weekSlots(k);
 
     for (let slotIndex = 0; slotIndex < slots.length; slotIndex += 1) {
-      const plan = buildSessionPlan(k, slots[slotIndex], weekStartDate);
+      const workout = buildHistoryWorkout(k, slots[slotIndex], weekStartDate);
       const common = {
         athleteId: mara.id,
-        date: plan.date,
-        timeLabel: plan.timeLabel,
-        sport: plan.sport,
-        title: plan.title,
-        summary: plan.summary,
+        date: workout.date,
+        timeLabel: workout.timeLabel,
+        sport: workout.sport,
+        title: workout.title,
+        summary: workout.summary,
         source: 'athlete',
       };
       const blockCreate = (blocks) => ({
         create: blocks.map((block, sortOrder) => ({ ...block, sortOrder })),
       });
 
-      if (weekOffset > 0) {
-        await prisma.session.create({ data: { ...common, status: 'planned', blocks: blockCreate(plan.blocks) } });
-        continue;
-      }
-
-      const roll = rand();
-      const forcedKey = `${k}:${slotIndex}`;
-      if (forcedPlanned.has(forcedKey)) {
-        await prisma.session.create({ data: { ...common, status: 'planned', blocks: blockCreate(plan.blocks) } });
-        continue;
-      }
-      if (roll < 0.1) {
-        missedCount += 1;
-        await prisma.session.create({ data: { ...common, status: 'missed', blocks: blockCreate(plan.blocks) } });
-        continue;
-      }
-
-      // Completed: scale the planned blocks to an actual outcome.
-      const planned = deriveMetrics(plan.blocks);
       const isShort = rand() < 0.1;
       const ratio = isShort ? 0.48 + rand() * 0.1 : 0.7 + ((rand() + rand()) / 2) * 0.45;
-      const actualBlocks = plan.blocks.map((block) => ({
+      const actualBlocks = workout.blocks.map((block) => ({
         ...block,
         durationSec: Math.max(60, Math.round((block.durationSec * ratio) / 60) * 60),
       }));
       const actual = deriveMetrics(actualBlocks);
-      const rpe = rpeFor(plan.blocks, ratio, rand);
-      const compliancePct = Math.round((actual.durationSec / planned.durationSec) * 100);
-      const hard = plan.blocks.some((block) => block.zone >= 3);
-      const pool = isShort ? notePool.short : plan.shapeKey === 'long' ? notePool.long : hard ? notePool.hard : notePool.easy;
+      const rpe = rpeFor(workout.blocks, ratio, rand);
+      const hard = workout.blocks.some((block) => block.zone >= 3);
+      const pool = isShort ? notePool.short : workout.shapeKey === 'long' ? notePool.long : hard ? notePool.hard : notePool.easy;
       const notes = isShort || rand() < 0.3 ? pool[Math.floor(rand() * pool.length)] : null;
 
-      const snapshotBase = { ...common, athleteId: mara.id, summary: plan.summary };
+      const snapshotBase = { ...common, athleteId: mara.id, summary: workout.summary };
       await prisma.session.create({
         data: {
           ...common,
           athleteNotes: notes,
           rpe,
           status: 'completed',
-          plannedBaselineJson: snapshotJson({ ...snapshotBase, notes: null, rpe: null, status: 'planned', blocks: plan.blocks }),
           blocks: blockCreate(actualBlocks),
           activity: {
             create: {
               athleteId: mara.id,
-              completedAt: plan.date,
+              completedAt: workout.date,
               durationSec: actual.durationSec,
               tss: actual.tss,
               compliancePct,
@@ -407,7 +374,6 @@ async function seedMaraTrainingHistory(mara) {
     });
   }
 
-  return missedCount;
 }
 
 async function main() {
@@ -416,8 +382,6 @@ async function main() {
   await prisma.activity.deleteMany();
   await prisma.block.deleteMany();
   await prisma.session.deleteMany();
-  await prisma.plan.deleteMany();
-  await prisma.template.deleteMany();
   await prisma.account.deleteMany();
   await prisma.user.deleteMany();
 
@@ -428,7 +392,6 @@ async function main() {
       performanceProfileJson: JSON.stringify({ heartRateMaxBpm: 190 }),
       passwordHash,
       onboardedAt: new Date(),
-      prefsJson: overviewCards('lastActivity', 'weekLoad', 'trend'),
     },
   });
 
@@ -438,7 +401,6 @@ async function main() {
       name: 'Jonas Berg',
       passwordHash,
       onboardedAt: new Date(),
-      prefsJson: overviewCards('weekLoad'),
     },
   });
 
@@ -448,36 +410,8 @@ async function main() {
       name: 'Sofie Lind',
       passwordHash,
       onboardedAt: new Date(),
-      prefsJson: overviewCards('lastActivity', 'weekLoad', 'trend'),
     },
   });
-
-  const [maraPlan, jonasPlan, sofiePlan] = await Promise.all([
-    prisma.plan.create({
-      data: {
-        athleteId: mara.id,
-        name: 'Oslo Marathon Build',
-        startDate: subWeeks(weekStart, 2),
-        endDate: addDays(endOfWeek(weekStart, { weekStartsOn: 1 }), 70),
-      },
-    }),
-    prisma.plan.create({
-      data: {
-        athleteId: jonas.id,
-        name: '70.3 Progression',
-        startDate: subWeeks(weekStart, 1),
-        endDate: addDays(endOfWeek(weekStart, { weekStartsOn: 1 }), 84),
-      },
-    }),
-    prisma.plan.create({
-      data: {
-        athleteId: sofie.id,
-        name: '10K build',
-        startDate: subWeeks(weekStart, 1),
-        endDate: addDays(endOfWeek(weekStart, { weekStartsOn: 1 }), 56),
-      },
-    }),
-  ]);
 
   const thresholdWorkout = await createSessionWithBlocks({
     athleteId: sofie.id,
@@ -509,16 +443,6 @@ async function main() {
     ],
   });
 
-  await prisma.template.create({ data: {
-    ownerId: sofie.id, name: 'Endurance and intervals', summary: 'A weekly routine made from saved workouts.',
-    routineJson: JSON.stringify({ version: 1, entries: [0, 1, 2, 3, 4].map(weekday => {
-      const workout = weekday % 2 === 0 ? enduranceWorkout : thresholdWorkout;
-      return { weekday, workoutId: workout.id, title: workout.title, sport: workout.sport,
-        summary: workout.summary, sportMetricsJson: workout.sportMetricsJson,
-        blocks: workout.blocks.map(({ id, sessionId, ...block }) => block) };
-    }) }),
-  } });
-
   const maraThresholdBlocks = thresholdWorkout.blocks.map(({ kind, zone, durationSec, reps, targetType, targetMode, targetReference, targetLow, targetHigh, note }) => ({
     kind,
     zone,
@@ -534,56 +458,25 @@ async function main() {
 
   const maraToday = await createSessionWithBlocks({
     athleteId: mara.id,
-    planId: maraPlan.id,
     date: addHours(addDays(weekStart, 0), 6),
     timeLabel: '06:30',
     sport: 'RUNNING',
     title: 'Threshold 4 × 8 min',
     summary: 'Keep the threshold reps controlled and negative-split the last two.',
     source: 'athlete',
+    status: 'completed',
     blocks: maraThresholdBlocks,
-  });
-
-  const maraEvening = await createSessionWithBlocks({
-    athleteId: mara.id,
-    planId: maraPlan.id,
-    date: addHours(addDays(weekStart, 0), 17),
-    timeLabel: '17:00',
-    sport: 'BIKING',
-    title: 'Easy spin',
-    summary: 'Flush the legs after the morning quality session.',
-    source: 'athlete',
-    blocks: [
-      { kind: 'work', zone: 2, durationSec: 2700, targetType: 'hr', targetMode: 'relative', targetReference: 'max-hr', targetLow: 72, targetHigh: 82, note: 'Continuous easy spinning' },
-    ],
-  });
-
-  const maraNext = await createSessionWithBlocks({
-    athleteId: mara.id,
-    planId: maraPlan.id,
-    date: addHours(addDays(weekStart, 3), 7),
-    timeLabel: '07:00',
-    sport: 'RUNNING',
-    title: 'VO2 6 × 3 min',
-    summary: 'Short and sharp, stay relaxed between reps.',
-    source: 'athlete',
-    blocks: [
-      { kind: 'warmup', zone: 1, durationSec: 900, note: '15 min easy' },
-      { kind: 'work', zone: 5, durationSec: 180, reps: 6, targetType: 'hr', targetMode: 'relative', targetReference: 'max-hr', targetLow: 92, targetHigh: 100, note: '6 x 3 min hard' },
-      { kind: 'recovery', zone: 2, durationSec: 120, reps: 5, note: '2 min easy between reps' },
-      { kind: 'cooldown', zone: 1, durationSec: 600, note: '10 min cool-down' },
-    ],
   });
 
   const jonasSession = await createSessionWithBlocks({
     athleteId: jonas.id,
-    planId: jonasPlan.id,
     date: addHours(addDays(weekStart, 1), 7),
     timeLabel: '07:00',
     sport: 'BIKING',
     title: 'Endurance 90 min',
     summary: 'Comfortable aerobic work with smooth cadence.',
     source: 'athlete',
+    status: 'completed',
     blocks: enduranceWorkout.blocks.map(({ kind, zone, durationSec, reps, targetType, targetMode, targetReference, targetLow, targetHigh, note }) => ({
       kind,
       zone,
@@ -600,14 +493,13 @@ async function main() {
 
   const sofieSession = await createSessionWithBlocks({
     athleteId: sofie.id,
-    planId: sofiePlan.id,
     date: addHours(addDays(weekStart, 2), 18),
     timeLabel: '18:00',
     sport: 'RUNNING',
     title: 'Tempo 2 × 20 min',
     summary: 'Tempo session with smooth pacing.',
     source: 'self',
-    adjusted: true,
+    status: 'completed',
     blocks: [
       { kind: 'warmup', zone: 1, durationSec: 900, note: '15 min warm-up' },
       { kind: 'work', zone: 3, durationSec: 1200, reps: 2, targetType: 'pace', targetLow: 255, targetHigh: 265, note: '2 x 20 min tempo' },
@@ -624,7 +516,6 @@ async function main() {
         completedAt: addHours(addDays(weekStart, 0), 8),
         durationSec: 4080,
         tss: 78,
-        compliancePct: 96,
         zoneDistributionJson: zoneDistribution(maraThresholdBlocks),
         segmentsJson: JSON.stringify(activitySegments(maraThresholdBlocks)),
         metricsSource: 'recorded',
@@ -636,7 +527,6 @@ async function main() {
         completedAt: addHours(addDays(weekStart, 1), 9),
         durationSec: 5400,
         tss: 72,
-        compliancePct: 100,
         zoneDistributionJson: zoneDistribution(
           enduranceWorkout.blocks.map((block) => ({
             zone: block.zone,
@@ -645,7 +535,7 @@ async function main() {
         ),
         segmentsJson: JSON.stringify(activitySegments(enduranceWorkout.blocks)),
         metricsSource: 'recorded',
-        notes: 'Smooth ride, HR stayed where planned.',
+        notes: 'Smooth ride with steady heart rate.',
       },
       {
         sessionId: sofieSession.id,
@@ -653,7 +543,6 @@ async function main() {
         completedAt: addHours(addDays(weekStart, 2), 20),
         durationSec: 4200,
         tss: 84,
-        compliancePct: 92,
         zoneDistributionJson: zoneDistribution([
           { zone: 1, durationSec: 900 },
           { zone: 3, durationSec: 2400 },

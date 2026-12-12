@@ -16,8 +16,6 @@ import {
   type SessionEditorDraft,
 } from './session-editor.ts';
 import { deserializeSessionSnapshot } from './session-snapshot-service.ts';
-import { athletePlannerService } from './athlete-planner-service.ts';
-import { templateService } from './template-service.ts';
 import { workoutLibraryService } from './workout-library-service.ts';
 
 export type ShareLinkSourceKind = 'session';
@@ -27,8 +25,6 @@ type ShareLinkDatabase = typeof prisma;
 type ShareLinkServiceDeps = {
   db?: ShareLinkDatabase;
   createToken?: () => string;
-  athletePlannerPersistence?: Pick<typeof athletePlannerService, 'saveSession'>;
-  templatePersistence?: Pick<typeof templateService, 'saveForOwner'>;
   workoutLibraryPersistence?: Pick<typeof workoutLibraryService, 'saveForOwner'>;
 };
 
@@ -48,8 +44,6 @@ const NOT_FOUND = 'Share link not found.';
 export function createShareLinkService({
   db = prisma,
   createToken = () => randomBytes(32).toString('base64url'),
-  athletePlannerPersistence = athletePlannerService,
-  templatePersistence = templateService,
   workoutLibraryPersistence = workoutLibraryService,
 }: ShareLinkServiceDeps = {}) {
   async function loadSnapshot(token: string) {
@@ -108,34 +102,11 @@ export function createShareLinkService({
       return (await loadSnapshot(token))?.projection ?? null;
     },
 
-    async saveTemplateCopy(userId: number, token: string, input: unknown) {
-      const snapshot = await loadSnapshot(token);
-      if (!snapshot) return { ok: false as const, error: NOT_FOUND, status: 404 };
-      const draftResult = createImportedDraft(snapshot.projection, input, null);
-      if (!draftResult.ok) return draftResult;
-
-      // The plan references the saved recipient copy of the shared workout.
-      const serialized = serializeSessionEditorDraft(draftResult.draft);
-      const workout = await workoutLibraryPersistence.saveForOwner(userId, {
-        ...serialized,
-        scheduledDate: null,
-        templateId: null,
-      }, undefined, snapshot.lineage);
-      if (!workout.ok) return workout;
-      const template = await templatePersistence.saveForOwner(userId, {
-        name: serialized.title,
-        summary: serialized.summary ?? '',
-        entries: [{ weekday: 0, workoutId: workout.sessionId }],
-      });
-      if (template.error) return { ok: false as const, error: template.error, status: 400 };
-      return { ok: true as const };
-    },
-
-    /** An athlete's own copy in My workouts, e.g. to place it with the Calendar's Add workout. */
+    /** An athlete's editable copy in My workouts. */
     async saveLibraryCopy(userId: number, token: string, input: unknown) {
       const snapshot = await loadSnapshot(token);
       if (!snapshot) return { ok: false as const, error: NOT_FOUND, status: 404 };
-      const draftResult = createImportedDraft(snapshot.projection, input, null);
+      const draftResult = createImportedDraft(snapshot.projection, input);
       if (!draftResult.ok) return draftResult;
       const result = await workoutLibraryPersistence.saveForOwner(userId, {
         ...serializeSessionEditorDraft(draftResult.draft),
@@ -144,22 +115,6 @@ export function createShareLinkService({
       }, undefined, snapshot.lineage);
       if (!result.ok) return result;
       return { ok: true as const, sessionIds: [result.sessionId] };
-    },
-
-    async savePlannerCopy(userId: number, token: string, input: unknown) {
-      const snapshot = await loadSnapshot(token);
-      if (!snapshot) return { ok: false as const, error: NOT_FOUND, status: 404 };
-      const draftResult = createImportedDraft(snapshot.projection, input, 'planner');
-      if (!draftResult.ok) return draftResult;
-
-      const serialized = serializeSessionEditorDraft(draftResult.draft);
-      const result = await athletePlannerPersistence.saveSession(userId, {
-        ...serialized,
-        dates: serialized.scheduledDate ? [serialized.scheduledDate] : [],
-        templateId: null,
-      }, undefined, snapshot.lineage);
-      if (!result.ok) return result;
-      return { ok: true as const, sessionIds: result.sessionIds };
     },
   };
 }
@@ -175,7 +130,6 @@ function isShareToken(token: unknown): token is string {
 function createImportedDraft(
   projection: SharedWorkoutProjection,
   input: unknown,
-  action: 'planner' | null,
 ): { ok: true; draft: SessionEditorDraft } | { ok: false; error: string; status: 400 } {
   const sourceDraft = createSessionEditorDraftFromSharedProjection(projection);
   const raw = input && typeof input === 'object' && !Array.isArray(input) ? input : {};
@@ -196,7 +150,7 @@ function createImportedDraft(
     adjusted: false,
     athleteNotes: '',
     rpe: null,
-    scheduledDate: action === 'planner' ? rawRecord.scheduledDate ?? null : null,
+    scheduledDate: null,
   });
   const validationError = validateSessionEditorDraft(draft);
   if (validationError) return { ok: false, error: validationError, status: 400 };

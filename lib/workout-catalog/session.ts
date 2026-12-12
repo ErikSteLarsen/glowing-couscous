@@ -1,4 +1,4 @@
-import { createEmptySessionEditorDraft, createSessionEditorBlockData, serializeSessionEditorDraft, type SessionEditorBlock } from '../session-editor.ts';
+import { createEmptySessionEditorDraft, type SessionEditorBlock } from '../session-editor.ts';
 import { zoneForTarget } from '../workout-zone-intensity.ts';
 import type { WorkoutTarget } from '../workout-targets.ts';
 import { catalogStepZone, expandCatalogItems, type CatalogFlatStep } from './metrics.ts';
@@ -51,13 +51,6 @@ export function catalogWorkoutToSessionInput(workout: CatalogWorkout) {
     summary: catalogSessionSummary(workout),
     blocks: catalogWorkoutToEditorBlocks(workout),
   };
-}
-
-/** Persistable copy of a public workout, for placements and saved training plans. */
-export function catalogWorkoutToSourceEntry(workout: CatalogWorkout) {
-  const input = catalogWorkoutToSessionInput(workout);
-  const { blocks } = serializeSessionEditorDraft(createEmptySessionEditorDraft(input));
-  return { sport: input.sport, title: input.title, summary: input.summary, sportMetricsJson: null, blocks: createSessionEditorBlockData(blocks) };
 }
 
 export function createCatalogWorkoutDraft(workout: CatalogWorkout) {

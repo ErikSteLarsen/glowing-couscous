@@ -5,7 +5,6 @@ import { getCurrentUser } from '@/lib/auth-session';
 
 const features = [
   { title: 'Build workouts', description: 'Blocks with power, pace or heart-rate targets.' },
-  { title: 'Plan the week', description: 'Put workouts on a Monday-to-Sunday calendar.' },
   { title: 'Train and log', description: 'Ride with a smart trainer, use the block timer, or import an activity file.' },
 ];
 
@@ -19,7 +18,7 @@ export default async function WelcomePage() {
           Plan your training week.
         </h1>
         <p className="mx-auto mt-5 max-w-[47ch] text-base leading-relaxed text-pretty text-[var(--text-secondary)] sm:text-xl">
-          Build workouts, put them on your calendar, do them with live targets and see how each one went.
+          Build a workout or start a free ride, connect your indoor trainer, and review your ride when you finish.
         </p>
         <div className="mt-7 flex flex-wrap justify-center gap-3">
           <Link href="/signup" prefetch className={`${primaryButtonClassName} min-h-11`}>Create account</Link>

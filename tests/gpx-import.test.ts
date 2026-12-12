@@ -2,7 +2,6 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createAthleteGpxImportService } from '../lib/athlete-gpx-import-service.ts';
 import { createAthleteService } from '../lib/athlete-service.ts';
-import { createTrainingLoadService } from '../lib/training-load-service.ts';
 import { MAX_GPX_TRACK_POINTS, parseGpxActivity } from '../lib/gpx-activity.ts';
 import { readActivityUpload } from '../lib/tcx-upload.ts';
 import { addSessionEditorBlock, createEmptySessionEditorDraft } from '../lib/session-editor.ts';
@@ -163,7 +162,7 @@ test('GPX import persists summary-only activity, deduplicates by athlete, and ca
       assert.equal(saved?.activity?.distanceMeters !== null, true);
     });
 
-    await t.test('standalone GPX source-local day appears consistently in Activity, Calendar, and load history', async () => {
+    await t.test('standalone GPX source-local day appears consistently in Activity', async () => {
       const imported = await db.session.findFirst({ where: { athleteId: athlete.id }, select: { id: true } });
       assert.ok(imported);
       const athleteService = createAthleteService({ db });
@@ -172,18 +171,10 @@ test('GPX import persists summary-only activity, deduplicates by athlete, and ca
       assert.equal(row?.metricsSource, 'gpx-import');
       assert.equal(row?.completedAt.toISOString(), '2026-11-08T05:15:00.000Z');
       assert.ok(row?.distanceMeters !== null);
-      assert.equal(row?.plannedDurationSec, 0);
       const detail = await athleteService.loadSessionDetail(athlete.id, imported.id);
       assert.equal(detail?.session.metricsSource, 'gpx-import');
       assert.equal(detail?.session.activityTimezoneOffsetMinutes, -300);
       assert.equal(await athleteService.loadSessionDetail(otherAthlete.id, imported.id), null);
-      const calendar = await athleteService.loadCalendarView(athlete.id, '2026-11-08', 'month');
-      const activityDay = calendar?.weeks.flatMap((week) => week).find((day) => day.isoDate === '2026-11-08');
-      assert.ok(activityDay?.sessions.some((session) => session.id === imported.id));
-      const load = await createTrainingLoadService({ db }).loadOverview(athlete.id, { now: new Date('2026-11-12T12:00:00.000Z') });
-      const loadRow = load.sessions.find((session) => session.sessionId === imported.id);
-      assert.equal(loadRow?.actualDay, '2026-11-08');
-      assert.equal(loadRow?.compliance, 'unplanned');
     });
 
     await t.test('concurrent retries create one activity for the athlete', async () => {
@@ -198,7 +189,7 @@ test('GPX import persists summary-only activity, deduplicates by athlete, and ca
       assert.equal(await db.session.count({ where: { athleteId: athlete.id, title: 'Concurrent GPX' } }), 1);
     });
 
-    await t.test('explicit GPX pairing preserves the plan and only records duration comparison', async () => {
+    await t.test('explicit GPX pairing preserves the plan and records the imported duration', async () => {
       const plannedDraft = addSessionEditorBlock(createEmptySessionEditorDraft({
         mode: 'planned', athleteId: athlete.id, scheduledDate: '2026-11-08', title: 'GPX paired plan', sport: 'RUNNING',
       }), { kind: 'work', zone: 3, durationSec: 1200 });
@@ -231,10 +222,7 @@ test('GPX import persists summary-only activity, deduplicates by athlete, and ca
       assert.equal(saved?.activity?.actualSnapshotJson, null);
       assert.equal(saved?.activity?.tss, null);
       const detail = await createAthleteService({ db }).loadSessionDetail(athlete.id, planned.id);
-      assert.equal(detail?.session.compliance, 'duration-only');
-      assert.equal(detail?.session.plannedDurationSec, 1200);
       const feed = await createAthleteService({ db }).loadActivityFeed(athlete.id);
-      assert.equal(feed?.activities.find((activity) => activity.sessionId === planned.id)?.plannedDurationSec, 1200);
     });
   });
 });

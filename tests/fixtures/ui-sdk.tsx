@@ -1,9 +1,7 @@
 import { useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { SessionComparisonDialog } from '../../components/SessionComparisonDialog';
 import { createEmptySessionEditorDraft } from '../../lib/session-editor';
 import { Toggle } from '../../components/tempobuilder/Toggle';
-import { SessionDeleteAction } from '../../components/SessionDeleteAction';
 import { UnsavedRidesNotice } from '../../components/UnsavedRidesNotice';
 import { RideClient } from '../../app/(app)/athlete/ride/[sessionId]/RideClient';
 import { LiveSessionClient } from '../../app/(app)/athlete/live/[sessionId]/LiveSessionClient';
@@ -17,7 +15,7 @@ import type { SharedWorkoutProjection } from '../../lib/share-link';
 import { OnboardingFlow } from '../../app/(onboarding)/athlete/welcome/OnboardingFlow';
 
 const rideWorkout: RideWorkout = {
-  sessionId: 1, title: 'Indoor ride', plannedTss: 0, notPlanned: false, plannedDay: null,
+  sessionId: 1, title: 'Indoor ride', plannedTss: 0,
   plan: {
     steps: [
       { id: 'warmup', kind: 'warmup', zone: 1, startSec: 0, durationSec: 2, lowWatts: null, highWatts: null, startWatts: null, endWatts: null },
@@ -36,9 +34,10 @@ window.fetch = async (input) => {
   if (url.startsWith('/api/athlete/ride-checkpoints')) {
     return Response.json({ sessions: [{ id: 1, title: rideWorkout.title, status: 'planned' }] });
   }
-  if (url.startsWith('/api/athlete/ride/workouts?')) {
-    return Response.json({ choices: [{ id: 1, title: rideWorkout.title, source: 'planned', durationSec: 180 }] });
+  if (url === '/api/athlete/ride/workouts') {
+    return Response.json({ choices: [{ id: 1, title: rideWorkout.title , durationSec: 180 }] });
   }
+  if (url === '/api/athlete/workouts/1/start') return Response.json({ sessionId: 1 });
   if (url === '/api/athlete/ride/workouts/1') {
     const edited = new URLSearchParams(location.search).has('edited-workout');
     const workout = edited ? {
@@ -61,13 +60,9 @@ const sharedWorkout: SharedWorkoutProjection = {
 
 function Fixture() {
   const [checked, setChecked] = useState(false);
-  const [deleted, setDeleted] = useState('');
   return <>
     <Toggle checked={checked} onChange={setChecked} label="Weekly summary" />
     <Toggle checked disabled onChange={setChecked} label="Disabled setting" />
-    <SessionDeleteAction sessionId={1} title="Morning run" onDeleted={setDeleted} />
-    <SessionComparisonDialog sessionId={1} />
-    <output>{deleted}</output>
     <button>Outside control</button>
   </>;
 }
@@ -77,7 +72,7 @@ const rideClient = (
     workout={new URLSearchParams(location.search).has('free') ? null : rideWorkout}
     ftpWatts={null}
     back={resolveBackTarget({ route: 'session-ride', sessionId: 1 })}
-    linkOrigin={{ from: null, calendar: null }} heartRateMaxBpm={null}
+    linkOrigin={{ from: null }} heartRateMaxBpm={null}
   />
 );
 /** Unmounts the ride and mounts a new one in the same commit, as StrictMode and route remounts do. */
@@ -99,15 +94,13 @@ const liveSteps: ExecutionStep[] = [
 const onboarding = (
   <OnboardingFlow
     initialFtp={200}
-    workouts={[{
-      slug: 'first-ride', name: 'First ride', summary: 'A steady ride', durationSec: 660, averagePct: 65, tss: 8,
+    workout={{
+      slug: 'first-ride', name: 'First ride', durationSec: 660,
       steps: [
         { startSec: 0, durationSec: 60, startPct: 50, endPct: 50, kind: 'warmup' },
         { startSec: 60, durationSec: 600, startPct: 75, endPct: 75, kind: 'work' },
       ],
-    }]}
-    days={[{ key: '2026-12-11', weekday: 'Fri', label: 'Friday 11 December', dayOfMonth: 11, past: false, today: true }]}
-    weekLabel="7–13 December"
+    }}
     destination="/athlete"
   />
 );

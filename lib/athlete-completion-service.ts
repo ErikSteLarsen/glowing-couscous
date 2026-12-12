@@ -1,7 +1,7 @@
 import { sessionEditorInput } from './session-write-input.ts';
 import { isValid, parseISO } from 'date-fns';
 
-import { parseCalendarDay } from './calendar-navigation.ts';
+import { parseDateKey } from './user-time.ts';
 import { isStartedWorkout, isUnsavedStartedWorkout } from './started-workout.ts';
 import { prisma } from './prisma.ts';
 import { SESSION_CHANGED_ERROR, SKIPPED_SESSION_STATUS } from './athlete-session-status-service.ts';
@@ -14,7 +14,7 @@ import {
 } from './session-snapshot-service.ts';
 
 const MAX_NOTES_LENGTH = 2000;
-const SKIPPED_OUTCOME_ERROR = 'You can’t log a result for a skipped workout. Choose Plan again first.';
+const SKIPPED_OUTCOME_ERROR = 'You can’t log a result for a skipped workout.';
 const RECORDED_OUTCOME_ERROR = 'This result comes from a recorded activity. You can only change its note here. To remove it, delete the activity.';
 // Outcomes this service derives from planned or edited blocks. Every other
 // source (ride recordings, file/Strava/TCX/FIT/GPX imports, manual activity
@@ -254,7 +254,7 @@ export function createAthleteCompletionService({
       if (!session) return { ok: false, status: 404, error: 'Workout not found.' };
       if (session.status === SKIPPED_SESSION_STATUS) return { ok: false, status: 409, error: SKIPPED_OUTCOME_ERROR };
       const unsaved = isUnsavedStartedWorkout(session);
-      const localDay = unsaved ? parseCalendarDay(input.localDay) : null;
+      const localDay = unsaved ? parseDateKey(input.localDay) : null;
       if (unsaved && !localDay) return { ok: false, status: 400, error: 'Something went wrong. Reload the page and try again.' };
 
       const recording = session.activity ?? session.rideWorkoutLink?.activity;
@@ -301,7 +301,7 @@ export function createAthleteCompletionService({
         const claim = await claimValidatedSession(tx, session, {
           status: 'planned',
           athleteNotes: retainedNotes,
-          // Never planned, so without its result it leaves the Calendar again.
+          // Without its result, this ride copy is hidden again.
           ...(isStartedWorkout(session) ? { date: null } : {}),
         });
         if (claim.count !== 1) return false;

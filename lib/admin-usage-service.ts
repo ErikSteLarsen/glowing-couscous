@@ -1,6 +1,6 @@
 import type { PrismaClient } from '@prisma/client';
 import { prisma } from './prisma.ts';
-import { weekStartOf } from './training-load.ts';
+import { weekStartOf } from './day-key.ts';
 import { startOfDayInZone, todayInZone } from './user-time.ts';
 
 export const MIN_USAGE_WORKOUT_MINUTES = 5;

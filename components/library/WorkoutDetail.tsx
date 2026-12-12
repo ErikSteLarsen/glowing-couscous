@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { Fragment, type ReactNode } from 'react';
+import { type ReactNode } from 'react';
 import { WorkoutProfileExplorer } from '@/components/WorkoutProfile';
 import { Badge, PageShell, StatTile, Surface, TopBar, sectionHeadingClassName } from '@/components/ui';
 import type { BackTarget } from '@/lib/app-navigation';
@@ -35,7 +35,7 @@ export type WorkoutDetailItem = { repeat: number | null; blocks: WorkoutDetailBl
 export function WorkoutDetail({
   back, title, description, badges, durationSec, actions,
   profile, profileNote, profileLabel, ftpWatts,
-  about, items, itemsSummary, stats, zoneSec, usedIn,
+  about, items, itemsSummary, stats, zoneSec,
 }: {
   back: BackTarget;
   title: string;
@@ -52,8 +52,6 @@ export function WorkoutDetail({
   itemsSummary: string;
   stats: { label: string; value: string; unit?: string }[];
   zoneSec: readonly number[];
-  /** Built-in training plans that offer this workout. */
-  usedIn?: { label: string; href: string }[];
 }) {
   return (
     <PageShell size="wide">
@@ -99,17 +97,6 @@ export function WorkoutDetail({
               </li>
             ) : item.blocks.map((block, blockIndex) => <BlockRow key={`${itemIndex}-${blockIndex}`} block={block} />))}
           </ol>
-          {usedIn?.length ? (
-            <p className="mt-3 text-[13px] leading-relaxed text-[var(--text-muted)]">
-              Used in plans:{' '}
-              {usedIn.map((plan, index) => (
-                <Fragment key={plan.label}>
-                  {index ? ', ' : null}
-                  <Link href={plan.href} className="rounded-sm text-[var(--text-secondary)] underline decoration-[var(--border-strong)] underline-offset-4 hover:text-[var(--text)] focus-visible:outline-2 focus-visible:outline-[var(--brand)]">{plan.label}</Link>
-                </Fragment>
-              ))}
-            </p>
-          ) : null}
         </section>
 
         <section aria-labelledby="workout-zones" className="min-w-0">

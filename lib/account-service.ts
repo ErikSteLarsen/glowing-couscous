@@ -1,6 +1,6 @@
 import type { Prisma } from '@prisma/client';
 import { prisma } from './prisma.ts';
-import { normalizeOverviewCards, parsePrefsJson } from './overview-preferences.ts';
+import { parsePrefsJson } from './overview-preferences.ts';
 import { normalizePerformanceProfile, parsePerformanceProfileJson, serializePerformanceProfile, validatePerformanceProfile } from './performance-profile.ts';
 import { parseTrainingSports } from './training-setup.ts';
 
@@ -35,11 +35,10 @@ export function createAccountService({ db = prisma }: AccountServiceDeps = {}) {
 
     /** Pass `transaction` to make the save part of a caller's transaction; otherwise it runs in its own. */
     async updateProfile(userId: number, input: Record<string, unknown>, transaction?: ProfileTransaction) {
-      const { name, overviewCards, performanceProfile, expectedUpdatedAt, trainingSports } = input;
-      if (name === undefined && overviewCards === undefined && performanceProfile === undefined && trainingSports === undefined) return { ok: false as const, status: 400, error: 'There are no changes to save.' };
+      const { name, performanceProfile, expectedUpdatedAt, trainingSports } = input;
+      if (name === undefined && performanceProfile === undefined && trainingSports === undefined) return { ok: false as const, status: 400, error: 'There are no changes to save.' };
       if (trainingSports !== undefined && !parseTrainingSports(trainingSports)) return { ok: false as const, status: 400, error: 'Choose at least one sport.' };
       if (name !== undefined && (typeof name !== 'string' || !name.trim() || name.trim().length > 200)) return { ok: false as const, status: 400, error: 'Enter a name of 1–200 characters.' };
-      if (overviewCards !== undefined && !Array.isArray(overviewCards)) return { ok: false as const, status: 400, error: 'Something went wrong. Reload the page and try again.' };
       if (performanceProfile !== undefined) {
         const error = validatePerformanceProfile(performanceProfile);
         if (error) return { ok: false as const, status: 400, error };
@@ -54,7 +53,7 @@ export function createAccountService({ db = prisma }: AccountServiceDeps = {}) {
           where: { id: userId, updatedAt: existing.updatedAt },
           data: {
             ...(typeof name === 'string' ? { name: name.trim() } : {}),
-            ...(overviewCards !== undefined || trainingSports !== undefined ? { prefsJson: JSON.stringify({ ...parsePrefsJson(existing.prefsJson), ...(overviewCards !== undefined ? { overviewCards: normalizeOverviewCards(overviewCards) } : {}), ...(trainingSports !== undefined ? { trainingSports: parseTrainingSports(trainingSports) } : {}) }) } : {}),
+            ...(trainingSports !== undefined ? { prefsJson: JSON.stringify({ ...parsePrefsJson(existing.prefsJson), trainingSports: parseTrainingSports(trainingSports) }) } : {}),
             ...(performanceProfile !== undefined ? { performanceProfileJson: serializePerformanceProfile(normalizePerformanceProfile(performanceProfile)) } : {}),
             updatedAt,
           },

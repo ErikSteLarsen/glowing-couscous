@@ -22,7 +22,7 @@ export default async function FreeRidePage({ searchParams }: { searchParams: Pro
       workout={null}
       ftpWatts={profile?.cycling.ftpWatts ?? null}
       back={resolveStartedBackTarget(from)}
-      linkOrigin={{ from: from ?? null, calendar: null }}
+      linkOrigin={{ from: from ?? null }}
       heartRateMaxBpm={profile?.heartRateMaxBpm ?? null}
     />
   );

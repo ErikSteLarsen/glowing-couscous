@@ -9,7 +9,7 @@ import type { athleteService } from '@/lib/athlete-service';
 import { formatDuration } from '@/lib/format-duration';
 import { formatTss } from '@/lib/session-load';
 import { getSportLabel } from '@/lib/sport';
-import { fromDayKey } from '@/lib/training-load';
+import { fromDayKey } from '@/lib/day-key';
 
 type RecentActivities = NonNullable<Awaited<ReturnType<typeof athleteService.loadHomeDashboard>>>['recentActivities'];
 
@@ -58,7 +58,6 @@ export function RecentHomeActivity({ activities, ftpWatts }: { activities: Recen
                     <span className="block text-[var(--text)]">{formatDuration(activity.durationSec)}</span>
                     <span className="block">
                       {activity.loadAvailable ? formatTss(activity.tss) : '– TSS'}
-                      {activity.compliancePct !== null ? <span className="hidden lg:inline"> · {activity.compliancePct}% of plan</span> : null}
                     </span>
                   </span>
                 </Link>

@@ -32,14 +32,6 @@ import {
 } from '@/lib/share-link';
 import { getSportLabel } from '@/lib/sport';
 import type { PerformanceProfile } from '@/lib/performance-profile';
-import { getCalendarPlacementHref } from '@/lib/calendar-navigation';
-
-// Add a shared workout to the Calendar (a copy in My workouts, placed with the
-// Calendar's Add workout dialog), save it to My workouts after editing, or save
-// it as a training plan. Signing in comes back to this page with the action to
-// continue (see lib/share-link.ts): `planner` returns to the preview, `edit`
-// opens the editor for your own copy.
-type ShareCopyAction = 'library' | 'template';
 
 export function ShareLandingClient({
   token,
@@ -58,7 +50,7 @@ export function ShareLandingClient({
   openEditor?: boolean;
 }) {
   const router = useRouter();
-  const [action, setAction] = useState<ShareCopyAction | null>(() => (openEditor && isSignedIn ? 'library' : null));
+  const [editing, setEditing] = useState(openEditor && isSignedIn);
   const [draft, setDraft] = useState<SessionEditorDraft>(() => createSessionEditorDraftFromSharedProjection(projection));
   const [message, setMessage] = useState('');
   const [builderInputError, setBuilderInputError] = useState<string | null>(null);
@@ -77,39 +69,10 @@ export function ShareLandingClient({
     return true;
   }
 
-  /**
-   * Save the shared workout as it is to My workouts, then open the Calendar's
-   * Add workout dialog on it. Cancel there comes back here.
-   */
-  function addToCalendar() {
-    if (isPending || !ensureAccount('planner')) return;
-    startTransition(async () => {
-      try {
-        setMessage('');
-        const response = await fetch('/api/share-links/intake', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ token, action: 'library', draft: serializeSessionEditorDraft(createSessionEditorDraftFromSharedProjection(projection)) }),
-        });
-        const payload = await response.json().catch(() => ({})) as { error?: string; sessionIds?: number[] };
-        const workoutId = payload.sessionIds?.[0];
-        if (!response.ok || !workoutId) {
-          setMessageTone('danger');
-          setMessage(payload.error ?? 'Could not add this workout. Try again.');
-          return;
-        }
-        router.push(getCalendarPlacementHref(`workout:${workoutId}`, { back: createSharePath(token) }));
-      } catch {
-        setMessageTone('danger');
-        setMessage('Could not reach TempoBuilder. Check your connection and try again.');
-      }
-    });
-  }
+  function beginEdit() {
+    if (isPending || !ensureAccount('edit')) return;
 
-  function beginAction(nextAction: ShareCopyAction) {
-    if (isPending || !ensureAccount(nextAction === 'library' ? 'edit' : undefined)) return;
-
-    setAction(nextAction);
+    setEditing(true);
     setDraft(createSessionEditorDraftFromSharedProjection(projection));
     setMessage('');
     setIsDirty(false);
@@ -122,12 +85,12 @@ export function ShareLandingClient({
       setConfirmDiscard(true);
       return;
     }
-    setAction(null);
+    setEditing(false);
     setMessage('');
   }
 
   function save() {
-    if (!action || isPending) return;
+    if (!editing || isPending) return;
     const validationError = builderInputError ?? validateSessionEditorDraft(draft);
     if (validationError) {
       setMessageTone('danger');
@@ -141,7 +104,7 @@ export function ShareLandingClient({
         const response = await fetch('/api/share-links/intake', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ token, action, draft: serializeSessionEditorDraft(draft) }),
+          body: JSON.stringify({ token, action: 'library', draft: serializeSessionEditorDraft(draft) }),
         });
         const payload = await response.json().catch(() => ({})) as { error?: string };
         if (!response.ok) {
@@ -151,8 +114,8 @@ export function ShareLandingClient({
         }
 
         setMessageTone('success');
-        setMessage(savedMessage(action));
-        router.push(savedDestination(action));
+        setMessage('Workout saved to My workouts.');
+        router.push('/athlete/workouts');
         router.refresh();
       } catch {
         setMessageTone('danger');
@@ -169,7 +132,7 @@ export function ShareLandingClient({
           description={ownerDeleted ? 'Shared by a deleted account. Anyone with the link can still see this workout.' : 'A view-only copy. Anyone with this link can see it.'}
         />
 
-        {!action ? (
+        {!editing ? (
           <>
             <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
               <Surface className="space-y-5">
@@ -210,28 +173,13 @@ export function ShareLandingClient({
                 <div>
                   <h2 className="text-base font-medium text-[var(--text)]">Save your own copy</h2>
                   <p className="mt-2 text-sm leading-[1.55] text-[var(--text-secondary)]">
-                    Put it on a day in your Calendar, or edit your own copy first.
+                    Save an editable copy to My workouts.
                   </p>
                 </div>
                 <div className="grid gap-3">
-                  <button type="button" className={primaryButtonClassName} disabled={isPending} onClick={addToCalendar}>
-                    {isPending ? 'Adding…' : 'Add to Calendar'}
+                  <button type="button" className={primaryButtonClassName} disabled={isPending} onClick={beginEdit}>
+                    {isSignedIn ? 'Edit and save to My workouts' : 'Sign in to edit your own copy'}
                   </button>
-                  <p className="-mt-1 text-[13px] text-[var(--text-muted)]">Saves a copy to My workouts and lets you pick the day.</p>
-                  {isSignedIn ? (
-                    <>
-                      <button type="button" className={compactSecondaryButtonClassName} disabled={isPending} onClick={() => beginAction('library')}>
-                        Edit and save to My workouts
-                      </button>
-                      <button type="button" className={compactSecondaryButtonClassName} disabled={isPending} onClick={() => beginAction('template')}>
-                        Save as a training plan
-                      </button>
-                    </>
-                  ) : (
-                    <button type="button" className={compactSecondaryButtonClassName} disabled={isPending} onClick={() => beginAction('library')}>
-                      Sign in to edit your own copy
-                    </button>
-                  )}
                   {message && messageTone === 'danger' ? <p role="alert" className={dangerTextClassName}>{message}</p> : null}
                 </div>
               </Surface>
@@ -242,7 +190,7 @@ export function ShareLandingClient({
             <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
               <div>
                 <h2 className="text-lg font-medium text-[var(--text)]">
-                  {editorTitle(action)}
+                  Edit before saving to My workouts
                 </h2>
               </div>
               <button type="button" className={compactSecondaryButtonClassName} onClick={closeEditor} disabled={isPending}>
@@ -254,12 +202,11 @@ export function ShareLandingClient({
                 <p className="text-sm text-[var(--text)]">Discard your changes to this copy?</p>
                 <div className="flex flex-wrap gap-3">
                   <button type="button" className={secondaryButtonClassName} disabled={isPending} onClick={() => setConfirmDiscard(false)}>Keep editing</button>
-                  <button type="button" className={dangerButtonClassName} disabled={isPending} onClick={() => { setAction(null); setIsDirty(false); setConfirmDiscard(false); setMessage(''); }}>Discard changes</button>
+                  <button type="button" className={dangerButtonClassName} disabled={isPending} onClick={() => { setEditing(false); setIsDirty(false); setConfirmDiscard(false); setMessage(''); }}>Discard changes</button>
                 </div>
               </div>
             ) : null}
             <LazyWorkoutBuilder
-              key={action}
               disabled={isPending}
               draft={draft}
               onChange={(next) => { setDraft(next); setIsDirty(true); setMessage(''); }}
@@ -269,7 +216,7 @@ export function ShareLandingClient({
             />
             <div className="sticky bottom-0 z-10 -mx-5 flex flex-wrap items-center gap-3 border-t border-[var(--border)] bg-[var(--surface)] px-5 py-3">
               <button type="button" className={primaryButtonClassName} onClick={save} disabled={isPending || confirmDiscard}>
-                {isPending ? 'Saving…' : saveLabel(action)}
+                {isPending ? 'Saving…' : 'Save to My workouts'}
               </button>
               {message ? <p role={messageTone === 'success' ? 'status' : 'alert'} className={messageTone === 'success' ? successTextClassName : dangerTextClassName}>{message}</p> : null}
             </div>
@@ -282,20 +229,4 @@ export function ShareLandingClient({
       </PageShell>
     </main>
   );
-}
-
-function editorTitle(action: ShareCopyAction) {
-  return action === 'library' ? 'Edit before saving to My workouts' : 'Edit before saving as a training plan';
-}
-
-function saveLabel(action: ShareCopyAction) {
-  return action === 'library' ? 'Save to My workouts' : 'Save as a training plan';
-}
-
-function savedMessage(action: ShareCopyAction) {
-  return action === 'library' ? 'Workout saved to My workouts.' : 'Saved to My workouts and as a new training plan.';
-}
-
-function savedDestination(action: ShareCopyAction) {
-  return action === 'library' ? '/athlete/workouts' : '/athlete/templates';
 }

@@ -8,34 +8,10 @@
 ## Goal and scope
 
 Deliver the three priority improvements identified in the readiness assessment.
-Preserve Monolith, personal-first workflows, coach authorization and independent
-scheduled copies. Keep routes thin and database behavior in existing services.
+Preserve the personal account and workout ownership boundaries. Keep routes thin and database behavior in existing services.
 No production data deletion, seeding, publication or invented privacy claims.
 
 ## Implementation sequence
-
-### 1. Truthful Home (first implementation slice)
-
-- [x] Add a pure Home summary owner and service tests. Separate scheduled
-  structure (date of scheduled Session) from completed outcomes (Activity date).
-  Standalone imports count only as outcomes; matched imports count once.
-- [x] Read current-week outcomes independently of the latest four activities.
-  Scheduled metrics use blocks; completed duration uses Activity.durationSec.
-  Render completed session rows with outcome duration without changing other
-  route read models. Keep the planned schedule visible after completion.
-- [x] Replace Fitness trend with Recent session load; scale against the highest
-  available value, expose numeric values/dates, distinguish unknown from zero,
-  and explain that load is estimated rather than a fitness measurement.
-- [x] Replace Rest day with Nothing scheduled. Show separate Scheduled and
-  Completed week summaries and count unavailable load without adding it as zero.
-  Last activity should link to its outcome and show date and source.
-- [x] Use one service clock for Home dates/queries and rendered labels. Retain
-  existing server-local date semantics initially; account timezone is a separate
-  substep requiring consistent Calendar/Planner/History rules, not a Home-only
-  timezone change. Preserve overview preference IDs while updating descriptions.
-- [x] Tests: 60-minute plan/45-minute outcome, standalone and matched imports,
-  cross-week completion, missed sessions, unknown/zero load, all-unknown totals,
-  corrected outcomes, empty week, stable ordering and proportional chart values.
 
 ### 2. Recoverable workout and Profile drafts
 

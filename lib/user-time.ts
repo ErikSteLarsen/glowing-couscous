@@ -134,3 +134,9 @@ export function formatDateTimeInZone(instant: Date, timeZone: string): string {
   for (const part of formatter.formatToParts(instant)) parts[part.type] = part.value;
   return `${[parts.weekday, parts.day, parts.month, parts.year].join('\u00A0')}, ${parts.hour}:${parts.minute}`;
 }
+
+export function parseDateKey(value: unknown): DayKey | null {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
+  const date = new Date(`${value}T00:00:00.000Z`);
+  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value ? value : null;
+}

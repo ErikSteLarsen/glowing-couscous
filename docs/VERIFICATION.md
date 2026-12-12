@@ -95,9 +95,8 @@ interaction/persistence checks; they do not replace them.
 
 Check at 390px and 1440px with local Athlete accounts with and without saved
 workouts. Verify the default tab, arrow-key selection, explicit tab URLs, browser
-Back, and Training plans access from the mobile drawer. Search and filter the Public
-library, then reload and check the selected tab and filters. Check that a catalog card opens its detail and that Schedule opens Calendar
-placement. From a detail opened through Workouts, Back returns to Public library.
+Back, and Workouts access from the mobile drawer. Search and filter the Public
+library, then reload and check the selected tab and filters. Check that a catalog card opens its detail and that Ride now opens ride setup. From a detail opened through Workouts, Back returns to Public library.
 
 Open **Customize** from a card and a detail page. Check the title, sport, notes,
 blocks, and unsaved draft status. Close a clean draft and confirm the owned
@@ -107,50 +106,22 @@ customized workout and confirm the owned workout API created exactly one row.
 Check the `edit` URL, close the editor to Public library, and delete the test
 workout.
 
-## Personal MVP journey
+## Indoor ride journey
 
-1. Start signed out at `/`. Verify keyboard navigation to Create account and
-   Sign in at 390 and 1440 px. With reduced motion, verify a still ridge.
-   Sign up without seed data. Confirm the FTP slider starts at 200 W. Finish
-   onboarding with one workout dated this week, then verify Profile and Home.
-   With another account, skip FTP and confirm Profile stays blank. Skip setup
-   after advancing a step and confirm it saves neither FTP nor a workout.
-   In the last step, check both previews. The countdown ticks once per second,
-   target power holds through each block, and the sample stops after the block
-   changes. Background the tab mid-sample and verify it resumes from the same
-   point. With reduced motion, verify both readouts stay still.
-   Refresh or sign in again and verify completed setup goes straight to Home.
-   Check the five latest saved activities and follow a row into its review.
-2. Create/save/reopen a workout. A 300-second block repeated four times shows
-   1,200 seconds. Exercise add, reorder, duplicate, remove, targets, pauses,
-   undo/redo, failure draft retention and explicit save feedback.
-3. Schedule multiple dates in Calendar; check week/month views after reload. Edit and
-   cross-week reschedule a planned workout.
-4. Customize a built-in plan and compose saved and public workouts in Training
-   plans. Apply one complete week or whole month, preview the actual dated sessions, preserve within-day order,
-   and leave empty weekdays untouched. Refuse old block-template input and
-   retired public template paths. Verify snapshots after source deletion,
-   owner isolation, relative targets, replay and rollback with
-   `tests/postgres-template-routines.acceptance.ts` on the guarded disposable DB.
-   Start a local production server against this DB on port 3106 and run
-   `tests/http-template-routines.acceptance.ts` for authenticated API saves,
-   page reload, placement/replay and template deletion.
-   These integration files remain outside the default unit-test glob.
-   With a fresh Athlete account, preview a built-in triathlon week in Training
-   plans. Apply Triathlon Build with one optional recovery workout, a swim-set
-   alternative and the long ride. Check the selected duration, empty rest day,
-   dated workouts and Calendar reload. The PostgreSQL case in
-   `tests/built-in-training-plans.test.ts` checks plan version, week boundaries,
-   option validation, snapshot lineage and an idempotent retry.
-5. Follow Live: start, pause, previous, next, skip, restart, final zero and
-   explicit completion. Live does not collect device/sensor telemetry.
-6. Complete, correct actuals, compare Planned/Actual and reopen History after
-   refresh/sign-in. Preserve the first planned baseline; never fabricate a
-   missing legacy baseline from current blocks or mutable library content.
-7. Verify batch rollback, same-key replay/concurrency, different-payload key
-   rejection and cross-user isolation with the actual database.
-8. Test failure, retry, and removal. Verify that a second account cannot read or
-   change private workouts, activities, or plans.
+1. Sign up without seed data. Verify the initial 200 W FTP, saving a changed
+   value and skipping setup with a separate account. Confirm Profile and Home.
+   Check both sample previews and reduced-motion behavior.
+2. Create, save and reopen a workout. A 300-second block repeated four times
+   shows 1,200 seconds. Verify reorder, targets, undo/redo and draft recovery.
+   Pick Ride now from the saved workout and from the public library.
+3. Pair a trainer and optional sensors. Try both a workout and Free ride.
+   While recording, start or switch a workout and confirm that the timer and
+   recording continue. Try the route without devices.
+4. Save and reopen My activities after refresh. Confirm one saved activity,
+   measured traces, ridden blocks and result notes. Confirm a failed save can
+   be retried and that a second account cannot read or change the result.
+5. Connect Strava from Settings. Check the Post to Strava flow, upload status
+   and the link to the posted activity with a dedicated test account.
 
 ## Integration acceptance
 
@@ -171,9 +142,8 @@ keyboard/focus, names/labels, landmarks, contrast, reduced motion and non-color
 feedback. Shell checks include drawer focus return/containment, Escape, inert
 content, scroll lock, resize/history cleanup and desktop menu/theme persistence.
 
-Phone navigation groups Home, Calendar, Workouts (Training plans), and
-History (Import). Verify date handoff, week strip/sticky placement, tap-first
-editing, History filters, and pinned Profile save state.
+On phones, check Home, Workouts, My activities and Profile. Verify the drawer,
+history filters and pinned Profile save state.
 
 Physical iOS Safari and Android Chrome checks include portrait/landscape,
 safe areas/browser chrome, keyboard/autofill/file picking, one-handed reach,

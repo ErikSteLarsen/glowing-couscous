@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { useRouter } from 'next/navigation';
 import { BrandMark, BrandName } from '@/components/BrandMark';
 import { CatalogProfile } from '@/components/library/CatalogProfile';
@@ -18,18 +18,14 @@ type ProfileStep = { startSec: number; durationSec: number; startPct: number; en
 export type OnboardingWorkout = {
   slug: string;
   name: string;
-  summary: string;
   durationSec: number;
-  averagePct: number;
-  tss: number;
   steps: ProfileStep[];
 };
 
-export type OnboardingDay = { key: string; weekday: string; label: string; dayOfMonth: number; past: boolean; today: boolean };
 
 type FollowMode = 'trainer' | 'timer';
 
-const STEP_NAMES = ['Zones', 'First workout', 'Plan', 'Doing the workout'] as const;
+const STEP_NAMES = ['Power zones', 'Ride setup'] as const;
 const LAST_STEP = STEP_NAMES.length - 1;
 const ZONES = [1, 2, 3, 4, 5] as const;
 
@@ -114,16 +110,9 @@ function usePreviewClock(workout: OnboardingWorkout) {
   return { elapsed, index, step, next: workout.steps[index + 1] ?? null, left: step ? step.startSec + step.durationSec - elapsed : 0 };
 }
 
-/**
- * First-week onboarding: FTP, one public library ride, a day this week, and how to
- * follow a workout. Nothing is saved until Go to Home, which sends the choices the
- * person continued past to one transactional request. Skip setup sends none.
- */
-export function OnboardingFlow({ initialFtp, workouts, days, weekLabel, destination }: {
+export function OnboardingFlow({ initialFtp, workout, destination }: {
   initialFtp: number;
-  workouts: OnboardingWorkout[];
-  days: OnboardingDay[];
-  weekLabel: string;
+  workout: OnboardingWorkout | null;
   destination: string;
 }) {
   const router = useRouter();
@@ -133,27 +122,15 @@ export function OnboardingFlow({ initialFtp, workouts, days, weekLabel, destinat
   const shownFtpRef = useRef(initialFtp);
   // Only choices the person continued past are saved.
   const [confirmedFtp, setConfirmedFtp] = useState<number | null>(null);
-  const [workoutIndex, setWorkoutIndex] = useState(0);
-  const [day, setDay] = useState<string | null>(null);
-  const [confirmedPlan, setConfirmedPlan] = useState<{ slug: string; date: string } | null>(null);
   const [followMode, setFollowMode] = useState<FollowMode | null>(null);
   // Worked out from this browser once hydrated; the server render shows no badge.
   const recommended = useSyncExternalStore(subscribeToNothing, currentFollowMode, () => null);
-  const [announcement, setAnnouncement] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const headingRef = useRef<HTMLHeadingElement>(null);
-  const profileRef = useRef<HTMLDivElement>(null);
-  const pillRef = useRef<HTMLDivElement>(null);
-  const flipFrom = useRef<DOMRect | null>(null);
   const movedStep = useRef(false);
 
-  const workout = workouts[workoutIndex] ?? workouts[0];
-  const targetFtp = step === 0 ? ftp : confirmedFtp;
   const shownMode = followMode ?? recommended ?? 'trainer';
-  const chosenDay = days.find((entry) => entry.key === day) ?? null;
-  const plannedWorkout = confirmedPlan ? workouts.find((entry) => entry.slug === confirmedPlan.slug) ?? null : null;
-  const plannedDay = confirmedPlan ? days.find((entry) => entry.key === confirmedPlan.date) ?? null : null;
 
   // The FTP and zone numbers ease toward the slider instead of jumping.
   useEffect(() => {
@@ -173,53 +150,23 @@ export function OnboardingFlow({ initialFtp, workouts, days, weekLabel, destinat
     if (movedStep.current) headingRef.current?.focus();
   }, [step]);
 
-  // The chosen workout flies from its profile (or its previous day) into the chosen day.
-  useLayoutEffect(() => {
-    const from = flipFrom.current;
-    flipFrom.current = null;
-    const pill = pillRef.current;
-    if (!from || !pill || prefersReducedMotion() || typeof pill.animate !== 'function') return;
-    const to = pill.getBoundingClientRect();
-    if (!to.width || !to.height || !from.width || !from.height) return;
-    pill.animate([
-      { transform: `translate(${from.left - to.left}px, ${from.top - to.top}px) scale(${from.width / to.width}, ${from.height / to.height})`, opacity: 0.4, transformOrigin: 'top left' },
-      { transform: 'none', opacity: 1, transformOrigin: 'top left' },
-    ], { duration: 750, easing: 'cubic-bezier(0.16, 1, 0.3, 1)' });
-  }, [day]);
-
   function go(next: number) {
     movedStep.current = true;
     setError('');
     setStep(Math.max(0, Math.min(LAST_STEP, next)));
   }
 
-  function chooseDay(entry: OnboardingDay) {
-    if (entry.past || !workout) return;
-    flipFrom.current = (pillRef.current ?? profileRef.current)?.getBoundingClientRect() ?? null;
-    setDay(entry.key);
-    setAnnouncement(`${workout.name} on ${entry.label}.`);
-  }
-
-  function chooseWorkout(index: number) {
-    setWorkoutIndex(index);
-    if (confirmedPlan && confirmedPlan.slug !== workouts[index]?.slug) setConfirmedPlan(null);
-  }
-
   function next() {
     if (step === 0) setConfirmedFtp(ftp);
-    if (step === 2) {
-      if (!day || !workout) return;
-      setConfirmedPlan({ slug: workout.slug, date: day });
-    }
     if (step === LAST_STEP) {
-      void finish({ ftpWatts: confirmedFtp, plan: confirmedPlan });
+      void finish({ ftpWatts: confirmedFtp });
       return;
     }
     go(step + 1);
   }
 
   /** Saves the given choices and onboardedAt in one request. Skip setup sends none. */
-  async function finish(choices: { ftpWatts: number | null; plan: { slug: string; date: string } | null }) {
+  async function finish(choices: { ftpWatts: number | null }) {
     setSaving(true);
     setError('');
     try {
@@ -241,12 +188,7 @@ export function OnboardingFlow({ initialFtp, workouts, days, weekLabel, destinat
     }
   }
 
-  const summary = [
-    confirmedFtp !== null ? `FTP ${confirmedFtp} W` : null,
-    plannedWorkout && plannedDay ? `${plannedWorkout.name} on ${plannedDay.label}` : null,
-  ].filter(Boolean);
   const finishLabel = destination === '/athlete' ? 'Go to Home' : 'Continue';
-  const averageTarget = workout ? (targetFtp !== null ? `${Math.round((workout.averagePct / 100) * targetFtp)} W` : `${Math.round(workout.averagePct)}% FTP`) : '';
 
   return (
     <main className={styles.app}>
@@ -254,7 +196,7 @@ export function OnboardingFlow({ initialFtp, workouts, days, weekLabel, destinat
         <div className={styles.top}>
           <BrandMark />
           <BrandName />
-          <button type="button" className={styles.skip} onClick={() => void finish({ ftpWatts: null, plan: null })} disabled={saving}>Skip setup</button>
+          <button type="button" className={styles.skip} onClick={() => void finish({ ftpWatts: null })} disabled={saving}>Skip setup</button>
         </div>
 
         <ol className={styles.rail} aria-hidden="true">
@@ -262,14 +204,14 @@ export function OnboardingFlow({ initialFtp, workouts, days, weekLabel, destinat
         </ol>
 
         <div className={styles.step} key={step}>
-          <p className={styles.eyebrow}>{String(step + 1).padStart(2, '0')} / {String(STEP_NAMES.length).padStart(2, '0')} · {STEP_NAMES[step]}</p>
+          <p className={styles.eyebrow}>{STEP_NAMES[step]}</p>
           <h1 id="onboarding-heading" ref={headingRef} tabIndex={-1} className={styles.heading}>
-            {step === 0 ? 'Set your bike power.' : step === 1 ? 'Pick something to ride this week.' : step === 2 ? 'Put it on your week.' : 'How to follow your workout'}
+            {step === 0 ? 'Set your bike power.' : 'How to start a ride'}
           </h1>
 
           {step === 0 ? (
             <>
-              <p className={styles.lead}>FTP is the power you can hold for about an hour. Workout targets set as a percentage of FTP use this number. Not sure? Make a guess. You can change it later in Profile, where you also set running pace and heart rate.</p>
+              <p className={styles.lead}>FTP is the power you can hold for about an hour. Workout targets set as a percentage of FTP use this number. Not sure? Make a guess. You can change it later in Profile, where you can also set heart rate targets.</p>
               <div className={styles.ftp}>
                 <p className={styles.ftpValue} aria-hidden="true">{Math.round(shownFtp)}<small>W FTP</small></p>
                 <input
@@ -291,30 +233,7 @@ export function OnboardingFlow({ initialFtp, workouts, days, weekLabel, destinat
             </>
           ) : null}
 
-          {step === 1 ? (
-            <>
-              <p className={styles.lead}>
-                {confirmedFtp !== null
-                  ? 'The watts are already set from your FTP. You can change every block later, or build your own workouts.'
-                  : 'Targets show as a share of FTP until you set it in Profile. You can change every block later, or build your own workouts.'}
-              </p>
-              <div className={styles.choices}>
-                {workouts.map((entry, index) => (
-                  <button key={entry.slug} type="button" className={styles.choice} aria-pressed={index === workoutIndex} onClick={() => chooseWorkout(index)}>
-                    <b>{entry.name}</b>
-                    <span>{entry.summary}</span>
-                    <em>{formatDuration(entry.durationSec)}</em>
-                  </button>
-                ))}
-              </div>
-            </>
-          ) : null}
-
-          {step === 2 ? (
-            <p className={styles.lead}>Choose a day. Your calendar runs Monday to Sunday, and today is highlighted.</p>
-          ) : null}
-
-          {step === 3 ? (
+          {step === LAST_STEP ? (
             <>
               <p className={styles.lead}>You can choose each time you start a workout.</p>
               <div className={styles.choices}>
@@ -326,7 +245,6 @@ export function OnboardingFlow({ initialFtp, workouts, days, weekLabel, destinat
                   </button>
                 ))}
               </div>
-              {summary.length ? <p className={styles.summary}>{finishLabel} saves {summary.join(' and ')}.</p> : null}
             </>
           ) : null}
         </div>
@@ -335,18 +253,17 @@ export function OnboardingFlow({ initialFtp, workouts, days, weekLabel, destinat
       <div className={styles.stage} data-step={step}>
         <div className={styles.grid} aria-hidden="true" />
 
-        {step <= 1 ? (
-          <div className={`${styles.card} ${step > 0 ? styles.dim : ''}`}>
-            <h2 className={styles.cardTitle}><span>Power zones</span><b>{step === 0 || confirmedFtp !== null ? `${Math.round(step === 0 ? shownFtp : confirmedFtp ?? 0)} W` : 'FTP not set'}</b></h2>
+        {step === 0 ? (
+          <div className={styles.card}>
+            <h2 className={styles.cardTitle}><span>Power zones</span><b>{Math.round(shownFtp)} W</b></h2>
             <div className={styles.zones}>
               {ZONES.map((zone) => {
                 const meta = getTempoZoneMeta(zone);
-                const value = step === 0 ? shownFtp : confirmedFtp;
                 return (
                   <div key={zone} className={styles.zone} style={{ '--c': meta.solid } as React.CSSProperties}>
                     <div className={styles.zoneName}>{meta.label} · {meta.name}</div>
                     <div className={styles.zoneWatts}>
-                      {zoneRange(zone, value)}<small>{value !== null ? ' W' : '%'}</small>
+                      {zoneRange(zone, shownFtp)}<small> W</small>
                     </div>
                   </div>
                 );
@@ -355,74 +272,23 @@ export function OnboardingFlow({ initialFtp, workouts, days, weekLabel, destinat
           </div>
         ) : null}
 
-        {workout && (step <= 2 || shownMode === 'trainer') ? (
-          <div ref={profileRef} className={`${styles.card} ${step === 0 || step === 2 ? styles.dim : ''}`}>
-            {step === LAST_STEP ? (
-              <TrainerPreview workout={workout} ftp={confirmedFtp} />
-            ) : (
-              <>
-                <h2 className={styles.cardTitle}><span>{workout.name}</span><b>Workout profile</b></h2>
-                <div className={styles.profile} key={workout.slug}>
-                  <CatalogProfile steps={workout.steps} idPrefix={`onboarding-${workout.slug}`} className="h-full" label={`${workout.name} intensity profile`} />
-                </div>
-                <dl className={styles.meta}>
-                  <div><dt>Duration</dt><dd>{formatDuration(workout.durationSec)}</dd></div>
-                  <div><dt>Avg target</dt><dd>{averageTarget}</dd></div>
-                  <div><dt>Load</dt><dd>{workout.tss}</dd></div>
-                </dl>
-              </>
-            )}
-          </div>
+        {step === LAST_STEP && workout ? (
+          shownMode === 'trainer'
+            ? <div className={styles.card}><TrainerPreview workout={workout} ftp={confirmedFtp} /></div>
+            : <TimerPreview workout={workout} ftp={confirmedFtp} />
         ) : null}
-
-        {step === 2 ? (
-          <div className={styles.card}>
-            <h2 className={styles.cardTitle}>
-              <span>{weekLabel}</span>
-              <b>{chosenDay && workout ? `1 workout · ${formatDuration(workout.durationSec)}` : 'Nothing planned yet'}</b>
-            </h2>
-            <div className={styles.week} role="group" aria-label={`Days in ${weekLabel.replace(/ /g, ' ')}`}>
-              {days.map((entry) => {
-                const chosen = entry.key === day;
-                return (
-                  <button
-                    key={entry.key}
-                    type="button"
-                    className={styles.day}
-                    data-today={entry.today || undefined}
-                    disabled={entry.past}
-                    aria-pressed={chosen}
-                    aria-label={`${entry.label}${entry.today ? ', today' : ''}${entry.past ? ', already passed' : ''}${chosen && workout ? `, ${workout.name}` : ''}`}
-                    onClick={() => chooseDay(entry)}
-                  >
-                    <span className={styles.dayName}><span>{entry.weekday}</span><b>{entry.dayOfMonth}</b></span>
-                    {chosen && workout ? (
-                      <div ref={pillRef} className={styles.pill} aria-hidden="true">
-                        <span className={styles.pillTitle}>{workout.name}</span>
-                        <CatalogProfile steps={workout.steps} idPrefix={`onboarding-day-${workout.slug}`} className="mt-1.5 h-[18px]" label={workout.name} />
-                      </div>
-                    ) : entry.past ? null : <div className={styles.ghost} />}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        ) : null}
-
-        {step === LAST_STEP && shownMode === 'timer' && workout ? <TimerPreview workout={workout} ftp={confirmedFtp} /> : null}
       </div>
 
       <div className={styles.actions}>
         {error ? <p className={`${dangerTextClassName} mb-3`} role="alert">{error}</p> : null}
         <div className={styles.nav}>
           {step > 0 ? <button type="button" className={secondaryButtonClassName} onClick={() => go(step - 1)} disabled={saving}>Back</button> : null}
-          <button type="button" className={`${primaryButtonClassName} ${styles.primary}`} onClick={next} disabled={saving || (step === 2 && !day)}>
+          <button type="button" className={`${primaryButtonClassName} ${styles.primary}`} onClick={next} disabled={saving}>
             {step === LAST_STEP ? (saving ? 'Saving…' : finishLabel) : 'Continue'}
           </button>
         </div>
       </div>
 
-      <p className="sr-only" aria-live="polite">{announcement}</p>
     </main>
   );
 }

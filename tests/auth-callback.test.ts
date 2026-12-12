@@ -4,14 +4,14 @@ import { getSafeCallbackPath, loginPathFor } from '../lib/auth-callback.ts';
 
 test('ride pages survive the sign-in round trip', () => {
   assert.equal(getSafeCallbackPath('/athlete/ride/42'), '/athlete/ride/42');
-  assert.equal(getSafeCallbackPath('/athlete/ride/42?from=calendar'), '/athlete/ride/42?from=calendar');
+  assert.equal(getSafeCallbackPath('/athlete/ride/42?from=activity'), '/athlete/ride/42?from=activity');
   assert.equal(getSafeCallbackPath('/athlete/ride'), '/athlete/ride');
   assert.equal(loginPathFor('/athlete/ride/42?from=today'), '/login?callbackUrl=%2Fathlete%2Fride%2F42%3Ffrom%3Dtoday');
 });
 
 test('share continuations are still allowed', () => {
   const token = 'd'.repeat(43);
-  assert.equal(getSafeCallbackPath(`/share/${token}?action=planner`), `/share/${token}?action=planner`);
+  assert.equal(getSafeCallbackPath(`/share/${token}?action=edit`), `/share/${token}?action=edit`);
 });
 
 test('other or foreign callbacks are dropped', () => {
