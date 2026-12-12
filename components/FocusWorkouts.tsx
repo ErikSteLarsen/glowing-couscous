@@ -16,9 +16,9 @@ import type { CommunityWorkoutCard } from '@/lib/workout-card';
 import { parseCatalogQuery, type CatalogEntry } from '@/lib/workout-catalog/query';
 
 const labels = {
-  mine: { title: 'My workouts', hint: 'Workouts you’ve saved. Open one to start, schedule or edit it.' },
+  mine: { title: 'My workouts', hint: 'Workouts you’ve saved. Open one to ride or edit it.' },
   library: { title: 'Public library', hint: 'Ready-made workouts. Customize one to save your own version.' },
-  community: { title: 'Community', hint: 'Workouts other athletes share. Save a copy to My workouts to start, schedule or change it.' },
+  community: { title: 'Community', hint: 'Workouts other athletes share. Save a copy to My workouts to ride or change it.' },
 } satisfies Record<WorkoutTab, { title: string; hint: string }>;
 
 type Props = Omit<ComponentProps<typeof WorkoutLibraryClient>, 'listIntro' | 'collections' | 'bodyClassName' | 'workoutHref'> & {

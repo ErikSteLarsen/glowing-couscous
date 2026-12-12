@@ -38,15 +38,17 @@ export function StravaConnectionSettings({
   const previousRevocationFailed = oauthResult === 'connected:revoke-error';
 
   async function disconnect() {
-    if (!window.confirm('Disconnect Strava? Connect it again to upload future rides.')) return;
+    if (!window.confirm('Disconnect Strava? Activities imported from Strava are deleted. Rides recorded here stay.')) return;
     setDisconnecting(true);
     setFeedback(null);
     try {
       const response = await fetch('/api/strava/connection', { method: 'DELETE' });
-      const result: { error?: string; providerRevoked?: boolean } = await response.json();
+      const result: { error?: string; providerRevoked?: boolean; removedActivities?: number } = await response.json();
       if (!response.ok) throw new Error(result.error || 'Could not disconnect Strava.');
       setFeedback({
-        notice: 'Strava disconnected.',
+        notice: result.removedActivities
+          ? `Strava disconnected. Deleted ${result.removedActivities} imported ${result.removedActivities === 1 ? 'activity' : 'activities'}.`
+          : 'Strava disconnected.',
         providerRevoked: result.providerRevoked !== false,
       });
       router.refresh();

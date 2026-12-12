@@ -151,10 +151,9 @@ components:
 
 **Creative North Star: "Night Instrument"**
 
-TempoBuilder is an operational training surface organized around the Monday-to-Sunday
-week. The week connects personal planning, session execution, completion, and
-review. Onboarding, empty states, and primary actions support people managing
-their own training.
+TempoBuilder is an indoor bike trainer app: build or pick a structured workout,
+ride it on a smart trainer, and review the ride. Onboarding, empty states, and
+primary actions lead to the next ride.
 
 The interface is a dark, quiet instrument: one deep ground, hairline rules
 instead of heavy cards, tabular numbers wherever a value is read, and a single
@@ -532,14 +531,10 @@ never the name of a part of a workout.
 | Concept | Say | Don't say |
 | --- | --- | --- |
 | A single workout made up of blocks, saved or in the library | **workout** | session, source, entity |
-| A workout put on a date | **planned workout** (or just workout) | session, scheduled copy, assignment |
 | Your saved workouts / ready-made ones | **My workouts** / **Public library** | your library, catalog |
 | One part of a workout; a repeated group of blocks | **block**; **repeat** ("Repeat 4×", "Add repeat") | step, set, segment, interval (block kinds stay **effort**, **recovery**, **warm-up**, **cool-down**) |
-| Training you did and TempoBuilder recorded | **activity** | completed session, outcome, record |
-| What you did vs. what was planned | **result** vs. **plan** | actual, baseline, snapshot |
-| Finishing a planned workout | **Mark as done**, status **done** | complete, log completion |
-| Undo done / undo skip | **Mark as not done** / **Plan again** | mark planned again |
-| Not done by its date / chosen not to do | **missed** / **skipped** | — |
+| A ride TempoBuilder recorded | **activity** (or **ride**) | completed session, outcome, record |
+| Finishing a workout | **done** | complete, log completion |
 | Pages | **Home, Workouts, My activities, Profile, Settings** (capitalized when naming the page) | |
 | Training targets on Profile | **training targets** | training metrics |
 | Changes not yet saved | **unsaved changes**, "only on this device" | draft, kept on this browser, local recovery, persist |

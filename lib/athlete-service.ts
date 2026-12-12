@@ -14,7 +14,7 @@ import { createSessionEditorDraftFromPersisted } from './session-editor.ts';
 import { isUnsavedStartedWorkout, STARTED_WORKOUT_SOURCE } from './started-workout.ts';
 import { fromDayKey, toDayKey, toDayKeyAtOffset } from './day-key.ts';
 import { dayKeyInZone, todayInZone } from './user-time.ts';
-import { isActivityOnlySession, isLegacyImportSource } from './activity-source.ts';
+import { APP_RECORDED_ACTIVITY_WHERE, appRecordedActivitySql, isActivityOnlySession, isAppRecordedActivity, isLegacyImportSource } from './activity-source.ts';
 import { ACTIVITY_PAGE_SIZE, parseActivityFilters, type ActivityFilters } from './activity-navigation.ts';
 import { describeActivitySource } from './activity-source.ts';
 import { getSessionDisplayStatus, SKIPPED_SESSION_STATUS } from './athlete-session-status-service.ts';
@@ -23,7 +23,7 @@ import { freeRideSeconds, readRideExecution, rideWorkoutResults, summarizeRideSt
 import { buildActivityTrace, isFreeRideRecording, dominantRecordedZone, parseActivityTrace, rideReviewBands, type RideOverview } from './activity-review.ts';
 
 const detailActivity = {
-  id: true, sessionId: true, importTitle: true, importedSessionStatus: true, recordedWith: true,
+  id: true, sessionId: true, importTitle: true, importedSessionStatus: true, recordedWith: true, externalSource: true,
   tss: true, durationSec: true, distanceMeters: true, rpe: true, notes: true, metricsSource: true,
   zoneDistributionJson: true, rideExecutionJson: true, traceJson: true,
   workoutLinks: { select: { sessionId: true } },
@@ -216,7 +216,7 @@ export function createAthleteService({ db = prisma, now = () => new Date() }: At
           name: true,
           onboardedAt: true,
           activities: {
-            where: { session: { athleteId: userId, sport: RIDE_SPORT } },
+            where: { ...APP_RECORDED_ACTIVITY_WHERE, session: { athleteId: userId, sport: RIDE_SPORT } },
             orderBy: [{ completedAt: 'desc' }, { id: 'desc' }],
             take: 5,
             select: {
@@ -264,7 +264,7 @@ export function createAthleteService({ db = prisma, now = () => new Date() }: At
       const scope = Prisma.sql`
         FROM "Activity" a JOIN "Session" s ON s."id" = a."sessionId"
         WHERE a."athleteId" = ${userId} AND s."athleteId" = ${userId}
-          AND a."recordedWith" = 'ride' AND s."sport" = ${RIDE_SPORT}
+          AND ${appRecordedActivitySql('a')} AND s."sport" = ${RIDE_SPORT}
           AND (CASE WHEN ${filters.query}::text = '' THEN TRUE ELSE (
             strpos(lower(s."title"), lower(${filters.query}::text)) > 0
             OR strpos(lower(COALESCE(a."importTitle", '')), lower(${filters.query}::text)) > 0
@@ -416,6 +416,8 @@ export function createAthleteService({ db = prisma, now = () => new Date() }: At
       if (!date) return null;
 
       const activity = session.activity ?? session.rideWorkoutLink?.activity ?? null;
+      // Imported, hand-logged and Strava-downloaded activities predate the trainer refocus and are hidden.
+      if (activity && !isAppRecordedActivity(activity)) return null;
       const profile = parsePerformanceProfileJson(athlete.performanceProfileJson);
       const summary = mapSessionSummary({ ...session, date }, { ftpWatts: profile.cycling.ftpWatts, timeZone });
       const execution = readRideExecution(activity?.rideExecutionJson, activity?.durationSec);
@@ -445,15 +447,15 @@ export function createAthleteService({ db = prisma, now = () => new Date() }: At
           missingTraceId: activity?.recordedWith === 'ride' && activity.traceJson === null ? activity.id : null,
           source: session.source,
           unsaved,
-          deletableActivity: activity?.recordedWith === 'ride'
+          deletableActivity: activity
             ? {
                 id: activity.id,
-                restoresPlan: !isActivityOnlySession(session, activity.importedSessionStatus),
+                restoresWorkout: !isActivityOnlySession(session, activity.importedSessionStatus),
                 ...(activity._count?.workoutLinks > 0 ? { rideTitle: activity.importTitle || session.title } : {}),
                 ...(session.rideWorkoutLink && session.rideWorkoutLink.previousDate === null ? { leavesSession: true } : {}),
               }
             : null,
-          recordedRideId: activity?.recordedWith === 'ride' ? activity.id : null,
+          recordedRideId: activity?.id ?? null,
           notes: activity?.notes ?? session.athleteNotes ?? '',
           activityId: activity?.id ?? null,
           editor,

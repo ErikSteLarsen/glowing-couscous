@@ -18,7 +18,7 @@ export function CommunityWorkoutActions({ id, title, author, mine }: { id: numbe
   }
   return (
     <div className="flex flex-col gap-3">
-      <p className="text-sm text-[var(--text-secondary)]">Shared by {author}. Save a copy to start, schedule or change it; your copy won’t change when theirs does.</p>
+      <p className="text-sm text-[var(--text-secondary)]">Shared by {author}. Save a copy to ride or change it; your copy won’t change when theirs does.</p>
       <div>
         <button type="button" disabled={saver.isPending || saver.isSaved(id)} className={`${primaryButtonClassName} max-md:min-h-11`} onClick={() => saver.save({ id, title })}>
           {saver.isPending ? 'Saving…' : saver.isSaved(id) ? 'Saved to My workouts' : 'Save to My workouts'}

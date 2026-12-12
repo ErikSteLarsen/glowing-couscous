@@ -81,7 +81,7 @@ function service(
       id: 42, athleteId: 7, date, title: 'Personal repeats', sport: 'BIKING',
       summary: null, status: 'planned', adjusted: false, timeLabel, athleteNotes: 'Bring water',
       athlete: { id: 7, name: 'Mara' },
-      activity: activityNotes === null ? null : { notes: activityNotes, tss: 30, durationSec: 1200, metricsSource: 'manual-planned' },
+      activity: activityNotes === null ? null : { notes: activityNotes, tss: 30, durationSec: 1200, metricsSource: 'manual-actual', recordedWith: 'live', externalSource: null },
       blocks: [{ id: 3, kind: 'work', zone: 3, durationSec: 300, reps: 4, targetType: 'power',
         targetMode: 'relative', targetReference: 'ftp', targetLow: 90, targetHigh: 100,
         targetLowDecimal: '90.5', targetHighDecimal: null, note: null, skipped: false, sortOrder: 0 }],

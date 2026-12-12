@@ -138,8 +138,19 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
 
 - Connect in Settings or from a saved ride. New OAuth requests use
   `activity:write`. The TCX upload polls for completion and links duplicates.
+- Disconnect deletes activities downloaded from Strava (rides recorded here and
+  posted to Strava stay) in the same transaction that removes the connection.
+  A refused token refresh (revoked access) removes the connection and asks the
+  athlete to reconnect.
+- History, Home, ride review, delete and upload share one rule for rides this
+  app recorded (`lib/activity-source.ts`, `APP_RECORDED_ACTIVITY_WHERE`). Older
+  imported, hand-logged and Strava-downloaded rows stay stored but are hidden.
+  Ride recordings saved before 2026-11-26 (no `recordedWith`) cannot be told
+  apart from file imports and are hidden too.
 - Open: live OAuth and upload, provider revocation, desktop handoff, and whether
   Strava shows the TCX altitude stream as elevation.
+- Open (owner, manual): the old Strava webhook subscription is still registered
+  at Strava and must be deleted by the owner; the app no longer handles webhooks.
 
 ### Indoor ride (`RIDE-001`, `RIDE-ENT-001`)
 
@@ -258,15 +269,9 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
 
 ## Platform and tooling
 
-- Next.js 16.4.6, Auth.js 5.0.0-beta.32, Prisma 6.19.3, React 19.3.1,
-  Tailwind 4.3.5; Node >=24 and the pinned pnpm version. Production builds
-  use Turbopack, the Next.js 16 default (2026-12-07). The earlier webpack pin
-  dated from an interrupted Turbopack build and a Google Fonts fetch failure
-  that self-hosting the font fixed.
-
 - Next.js 16.5.0, Auth.js 5.0.0-beta.32, Prisma 6.19.3, React 19.3.1,
-  Tailwind 4.3.5; Node >=24 and the pinned pnpm version. Webpack is the
-  verified production bundler; earlier Turbopack stalls were not investigated.
+  Tailwind 4.3.5; Node >=24 and the pinned pnpm version. Production builds
+  use Turbopack, the Next.js 16 default (`next build` has no bundler flag).
 - `pnpm build` deploys migrations before building. `test:db` validates the
   disposable target and pins every child datasource variable to it.
 - Knip has explicit entrypoints; the dead-code gate covers files, dependencies

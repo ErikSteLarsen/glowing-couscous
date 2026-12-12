@@ -20,7 +20,7 @@ import {
   MAX_ACTIVITY_IMPORT_SPAN_SEC,
 } from './activity-import-limits.ts';
 import { measuredPowerTssFromPoints } from './measured-power-load.ts';
-import { isActivityOnlySession } from './activity-source.ts';
+import { APP_RECORDED_ACTIVITY_WHERE, isActivityOnlySession } from './activity-source.ts';
 import { parseRideDistanceModel, type RideDistanceModel } from './ride/distance-model.ts';
 import { parseRideExecution, recordedRideTitle, ridePlanSnapshot, rideWorkoutVisits, workoutCompletion, type RideExecution } from './ride/ride-execution.ts';
 import { zoneForPct } from './workout-catalog/metrics.ts';
@@ -75,6 +75,7 @@ type ImportDatabase = {
   };
   activity: {
     findFirst(args: unknown): Promise<Record<string, unknown> | null>;
+    findMany(args: unknown): Promise<Array<Record<string, unknown>>>;
     create(args: unknown): Promise<{ id: number }>;
     delete(args: unknown): Promise<unknown>;
   };
@@ -84,7 +85,7 @@ type ImportDatabase = {
   $transaction<T>(operation: (transaction: Omit<ImportDatabase, 'user' | '$transaction'>) => Promise<T>): Promise<T>;
 };
 
-type ActivityImportTransaction = Omit<ImportDatabase, 'user' | '$transaction'>;
+export type ActivityImportTransaction = Omit<ImportDatabase, 'user' | '$transaction'>;
 
 /** `title`: the saved entry's name, e.g. "Short A + Short B" for a ride that credited two workouts. */
 export type ActivityImportResult =
@@ -161,7 +162,7 @@ export function validateActivityImport(input: unknown): { ok: true; value: Activ
     : Number.isInteger(value.plannedSessionId) && (value.plannedSessionId as number) > 0
       ? value.plannedSessionId as number
       : 'invalid';
-  if (plannedSessionId === 'invalid') return { ok: false, error: 'Choose a planned workout from the list.' };
+  if (plannedSessionId === 'invalid') return { ok: false, error: 'Choose a workout from the list.' };
   const localDay = parseDateKey(value.localDay);
   const laps = validateActivityLaps(value.laps, durationSec as number);
   if (!laps) return { ok: false, error: 'This activity’s laps can’t be read.' };
@@ -294,7 +295,7 @@ export function createActivityImportService({ db = prisma as unknown as ImportDa
             },
           }) : null;
           if (singleClaim && value.plannedSessionId && !planned) {
-            return { ok: false as const, status: 409 as const, error: 'That planned workout is no longer available for this sport.' };
+            return { ok: false as const, status: 409 as const, error: 'That workout is no longer available. Choose another one.' };
           }
           const workouts = rideWorkoutVisits(rideExecution ?? { segments: [] });
           const candidates = workouts.size ? await transaction.session.findMany({
@@ -403,7 +404,7 @@ export function createActivityImportService({ db = prisma as unknown as ImportDa
       } catch (error) {
         if (error instanceof PlannedWorkoutChanged || hasPrismaErrorCode(error, 'P2034')) {
           const duplicate = await findDuplicate();
-          return duplicate ?? { ok: false, status: 409, error: 'That planned workout changed. Reload and choose the workout again.' };
+          return duplicate ?? { ok: false, status: 409, error: 'That workout changed. Reload and choose it again.' };
         }
         if (hasPrismaErrorCode(error, 'P2002')) {
           const duplicate = await findDuplicate();
@@ -506,9 +507,29 @@ function hasPrismaErrorCode(error: unknown, code: string) {
 
 export const activityImportService = createActivityImportService();
 
-async function deleteActivityInTransaction(transaction: ActivityImportTransaction, userId: number, activityId: number) {
+/**
+ * Deletes every activity downloaded from Strava, restoring the sessions they completed. Used when
+ * Strava is disconnected. Rides recorded here and only posted to Strava are kept.
+ */
+export async function deleteAllStravaImportsInTransaction(transaction: ActivityImportTransaction, userId: number) {
+  const activities = await transaction.activity.findMany({
+    where: { athleteId: userId, externalSource: 'STRAVA', metricsSource: 'strava-import' },
+    select: { id: true },
+  });
+  for (const activity of activities) {
+    await deleteActivityInTransaction(transaction, userId, numberValue(activity.id), { externalSource: 'STRAVA' });
+  }
+  return activities.length;
+}
+
+async function deleteActivityInTransaction(
+  transaction: ActivityImportTransaction,
+  userId: number,
+  activityId: number,
+  scope: Prisma.ActivityWhereInput = APP_RECORDED_ACTIVITY_WHERE,
+) {
   const activity = await transaction.activity.findFirst({
-    where: { id: activityId, athleteId: userId, recordedWith: 'ride' },
+    where: { id: activityId, athleteId: userId, ...scope },
     select: {
       id: true,
       sessionId: true,

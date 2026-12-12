@@ -97,14 +97,16 @@ to the public HTTPS URL ending in `/api/strava/callback` if it differs from
 the callback derived from `AUTH_URL`.
 
 Athletes can connect or disconnect Strava in Settings. OAuth requests only
-`activity:write`. Disconnect removes local credentials and attempts provider
-revocation. If Strava does not confirm it, Settings links to Strava’s
+`activity:write`. Disconnect removes local credentials, deletes activities
+previously downloaded from Strava (rides recorded in TempoBuilder stay), and
+attempts provider revocation. If a token refresh is refused because access was
+revoked, the connection is removed and the athlete is asked to reconnect. If Strava does not confirm it, Settings links to Strava’s
 connected-app controls.
 
 ### Posting to Strava
 
-TempoBuilder asks for `activity:read,activity:read_all,activity:write` when connecting.
-For a read-only connection, **Reconnect Strava** opens Strava’s consent screen
+TempoBuilder asks only for `activity:write` when connecting.
+For an older connection without it, **Reconnect Strava** opens Strava’s consent screen
 again and returns the athlete to the activity. Apply `20261123120000_activity_strava_post`
 (`pnpm db:migrate`) before deploying. No new production environment variables
 are needed. `STRAVA_API_BASE_URL` is a development-only override (accepted only

@@ -111,7 +111,7 @@ function fold(value: string): string {
 }
 
 /** Every whitespace-separated term must appear somewhere in the fields. */
-export function matchesSearch(fields: readonly string[], q: string): boolean {
+function matchesSearch(fields: readonly string[], q: string): boolean {
   const terms = fold(q).split(/\s+/).filter(Boolean);
   if (terms.length === 0) return true;
   const haystack = fold(fields.join(' '));

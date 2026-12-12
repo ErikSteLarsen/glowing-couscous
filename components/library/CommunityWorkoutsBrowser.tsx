@@ -18,7 +18,7 @@ import { filterCollection, type CatalogQuery, type CollectionItem } from '@/lib/
 
 const communityFilters: readonly CollectionFilterKind[] = ['duration', 'tss', 'if'];
 
-export function describeCommunityWorkout(workout: CommunityWorkoutCard): CollectionItem {
+function describeCommunityWorkout(workout: CommunityWorkoutCard): CollectionItem {
   const item = describeWorkoutCard(workout);
   return { ...item, search: [...item.search, workout.author] };
 }
@@ -77,7 +77,7 @@ export function CommunityWorkoutsBrowser({ workouts, query, onChange, action }: 
   const saver = useSaveCommunityWorkout();
 
   if (workouts.length === 0) {
-    return <EmptyState title="Nobody shares a workout yet" description="When athletes make a workout or training plan public, its workouts appear here. Share one of yours with Make public in its ⋯ menu." />;
+    return <EmptyState title="Nobody shares a workout yet" description="When athletes make a workout public, it appears here. Share one of yours with Make public in its ⋯ menu." />;
   }
 
   return (
@@ -99,7 +99,7 @@ export function CommunityWorkoutsBrowser({ workouts, query, onChange, action }: 
           query={query}
           onChange={onChange}
           filters={communityFilters}
-          title="No shared workouts for this sport"
+          title="No shared workouts match"
           description="Athletes haven’t shared a workout like this yet."
         />
       ) : (

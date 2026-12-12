@@ -24,7 +24,7 @@ export function RecentHomeActivity({ activities, ftpWatts }: { activities: Recen
         </div>
 
         {activities.length === 0 ? (
-          <p className="mt-2 text-sm text-[var(--text-secondary)]">Finished workouts and logged activities will appear here.</p>
+          <p className="mt-2 text-sm text-[var(--text-secondary)]">Your finished rides will appear here.</p>
         ) : (
           <ul className="divide-y divide-[var(--border)]">
             {activities.map((activity) => (

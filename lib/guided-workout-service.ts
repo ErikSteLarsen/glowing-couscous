@@ -32,7 +32,6 @@ export function summarizeGuidedHistory(activities: CompletedTraining[], now = ne
     ridesLast28Days: rides.length,
     rideMedianMinutes: median,
     recentHighRpeDaysAgo: highRpe ? Math.floor(ageDays(highRpe.completedAt)) : null,
-    importedLast28Days: recent.filter((activity) => activity.metricsSource === 'strava-import' || activity.metricsSource === 'file-import').length,
   };
 }
 

@@ -86,14 +86,14 @@ test('session detail is the same as with the whole activity row, only for its ow
         tss: session.tss,
         duration: session.activityDurationSec,
         notes: session.notes,
-        restoresPlan: session.deletableActivity?.restoresPlan ?? null,
+        restoresWorkout: session.deletableActivity?.restoresWorkout ?? null,
         recorded: session.recordedRideId !== null,
       };
     }
     assert.equal(await service.loadSessionDetail(athlete.id, ids['unsaved-started'], { timeZone: 'UTC' }), null);
 
-    const done = { status: 'completed', duration: 600, notes: 'Bring water', restoresPlan: null, recorded: false };
-    const open = { status: 'planned', tss: 12, duration: null, notes: 'Bring water', restoresPlan: null, recorded: false };
+    const done = { status: 'completed', duration: 600, notes: 'Bring water', restoresWorkout: null, recorded: false };
+    const open = { status: 'planned', tss: 12, duration: null, notes: 'Bring water', restoresWorkout: null, recorded: false };
     assert.deepStrictEqual(outcomes, {
       planned: open,
       'unsaved-started': open,
@@ -103,7 +103,7 @@ test('session detail is the same as with the whole activity row, only for its ow
       manual: { ...done, tss: 45, notes: '' },
       file: { ...done, tss: 55 },
       strava: { ...done, tss: 61, notes: 'Windy' },
-      ride: { ...done, tss: 40, restoresPlan: true, recorded: true },
+      ride: { ...done, tss: 40, restoresWorkout: true, recorded: true },
     });
   });
 });

@@ -12,7 +12,8 @@ import {
   validateStravaPostText,
   type StravaPostDraft,
 } from './strava-post.ts';
-import { stravaApiBase, stravaService, StravaProviderError, type StravaWriteAccess } from './strava-service.ts';
+import { stravaApiBase, stravaService, StravaProviderError, StravaRevokedError, type StravaWriteAccess } from './strava-service.ts';
+import { APP_RECORDED_ACTIVITY_WHERE } from './activity-source.ts';
 
 /** A stale claim (a crashed request) can be taken over after this long. */
 const POST_CLAIM_MS = 90_000;
@@ -40,7 +41,7 @@ export type StravaPostResult =
 async function loadActivity(db: typeof prisma, userId: number, activityId: number) {
   if (!Number.isSafeInteger(activityId) || activityId <= 0) return null;
   return db.activity.findFirst({
-    where: { id: activityId, athleteId: userId, recordedWith: 'ride', session: { athleteId: userId } },
+    where: { id: activityId, athleteId: userId, ...APP_RECORDED_ACTIVITY_WHERE, session: { athleteId: userId } },
     include: {
       workoutLinks: { select: { sessionId: true } },
       session: { select: { title: true, sport: true } },
@@ -196,6 +197,7 @@ export function createStravaPostService({
         return { ok: false, status: 422, error: outcome.error };
       } catch (error) {
         await releaseClaim(activity.id);
+        if (error instanceof StravaRevokedError) return { ok: false, status: 409, reason: 'not-connected', error: error.message };
         if (error instanceof StravaUploadError && error.reconnect) return { ok: false, status: 409, reason: 'needs-scope', error: error.message };
         if (error instanceof StravaUploadError || error instanceof StravaProviderError) return { ok: false, status: 502, error: error.message };
         return { ok: false, status: 502, error: 'Could not post to Strava. Try again.' };

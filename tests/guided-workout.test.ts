@@ -11,7 +11,6 @@ const emptyHistory: GuidedHistory = {
   ridesLast28Days: 0,
   rideMedianMinutes: null,
   recentHighRpeDaysAgo: null,
-  importedLast28Days: 0,
 };
 
 test('every guided option produces two valid, exact-length drafts', () => {

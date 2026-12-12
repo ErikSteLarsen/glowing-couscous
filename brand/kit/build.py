@@ -63,7 +63,7 @@ for p in tmp: p.unlink()
 for s, d, n in (('icon-square', 'apple-icon', 180), ('icon-app', 'icon-192', 192), ('icon-app', 'icon-512', 512), ('icon-maskable', 'icon-maskable-512', 512)): png(W / f'{s}.svg', W / f'{d}.png', n)
 w, _ = word('dark', 82, 47, 54)
 scene = at(mark('dark'), 690, 110, 11)  # large planet, cropped by the right edge
-put(W / 'opengraph-image.svg', svg(1200, 630, f'<rect width="1200" height="630" fill="#0B0F15"/>{scene}' + at(mark('dark') + w, 72, 170, 1.45) + text('Plan your training.', 46, 500, -.02, 74, 372, '#EEF2F6')[0] + text('Ride it. See it rise.', 46, 500, -.02, 74, 428, '#A9B4C1')[0]))
+put(W / 'opengraph-image.svg', svg(1200, 630, f'<rect width="1200" height="630" fill="#0B0F15"/>{scene}' + at(mark('dark') + w, 72, 170, 1.45) + text('Ride structured workouts', 46, 500, -.02, 74, 372, '#EEF2F6')[0] + text('on your smart trainer.', 46, 500, -.02, 74, 428, '#A9B4C1')[0]))
 png(W / 'opengraph-image.svg', W / 'opengraph-image.png', 1200)
 put(OUT / 'social/avatar.svg', svg(1024, 1024, icon(1024, 0, .2))); png(OUT / 'social/avatar.svg', OUT / 'social/avatar-1024.png', 1024)
 put(OUT / 'social/banner.svg', svg(1500, 500, '<rect width="1500" height="500" fill="#0B0F15"/>' + at(mark('dark'), 980, 20, 9) + at(mark('dark') + w, 100, 190, 1.7))); png(OUT / 'social/banner.svg', OUT / 'social/banner-1500x500.png', 1500)

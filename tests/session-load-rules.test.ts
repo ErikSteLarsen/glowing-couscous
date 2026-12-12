@@ -7,9 +7,9 @@ import { homeActivityReadout } from '../lib/home-summary.ts';
 // One recorded TSS rule read through every surface that shows load: a legacy import's 0 means
 // "unknown", a 0 backed by measured zones is a real zero, and null is no load.
 const FIXTURES = {
-  legacyZero: { metricsSource: 'file-import', tss: 0, zoneDistributionJson: '{}', rideExecutionJson: null },
-  measuredZero: { metricsSource: 'file-import', tss: 0, zoneDistributionJson: '[600,0,0,0,0]', rideExecutionJson: null },
-  null: { metricsSource: 'file-import', tss: null, zoneDistributionJson: '[600,0,0,0,0]', rideExecutionJson: null },
+  legacyZero: { metricsSource: 'file-import', tss: 0, zoneDistributionJson: '{}', rideExecutionJson: null, recordedWith: 'ride', externalSource: null },
+  measuredZero: { metricsSource: 'file-import', tss: 0, zoneDistributionJson: '[600,0,0,0,0]', rideExecutionJson: null, recordedWith: 'ride', externalSource: null },
+  null: { metricsSource: 'file-import', tss: null, zoneDistributionJson: '[600,0,0,0,0]', rideExecutionJson: null, recordedWith: 'ride', externalSource: null },
 } as const;
 type FixtureName = keyof typeof FIXTURES;
 const NAMES = Object.keys(FIXTURES) as FixtureName[];

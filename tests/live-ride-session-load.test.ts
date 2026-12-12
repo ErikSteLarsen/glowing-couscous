@@ -10,7 +10,7 @@ import { canStartWorkout } from '../lib/workout-start.ts';
 const FULL_PROFILE = JSON.stringify({ heartRateMaxBpm: 190, cycling: { ftpWatts: 250 } });
 
 const COMPLETED_ACTIVITY = {
-  id: 5, metricsSource: 'ride-recorder', importedSessionStatus: null, durationSec: 900, distanceMeters: null, rpe: null, notes: null,
+  id: 5, recordedWith: 'live', externalSource: null, metricsSource: 'ride-recorder', importedSessionStatus: null, durationSec: 900, distanceMeters: null, rpe: null, notes: null,
   compliancePct: null, rideExecutionJson: null, tss: 60, loadTss: 60, updatedAt: new Date(0), startedAt: null, completedAt: null, sourceTimezoneOffsetMinutes: null,
 };
 

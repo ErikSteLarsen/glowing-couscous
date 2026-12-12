@@ -1,19 +1,8 @@
 import { Check } from 'lucide-react';
-import { SessionBlockBar } from '@/components/tempobuilder/SessionBlockBar';
 import { formatDurationExact } from '@/lib/format-duration';
 import type { summarizeRideStructure } from '@/lib/ride/ride-execution';
 
 type RideStructure = NonNullable<ReturnType<typeof summarizeRideStructure>>;
-
-export function RiddenBlocksSummary({ structure }: { structure: RideStructure }) {
-  return (
-    <section aria-label="Blocks ridden" className="space-y-2">
-      <h3 className="text-sm font-medium text-[var(--text)]">Blocks ridden</h3>
-      <SessionBlockBar segments={structure.segments} size="compact" />
-      <RiddenWorkoutFacts workouts={structure.workouts} freeRideSec={structure.freeRideSec} />
-    </section>
-  );
-}
 
 export function RiddenWorkoutFacts({ workouts, freeRideSec, pending = false }: {
   workouts: RideStructure['workouts'];

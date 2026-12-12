@@ -20,7 +20,7 @@ test('history counts only rides as same-sport training, with source-aware counts
   ], now);
   assert.deepEqual(history, {
     completedLast7Days: 1, completedLast28Days: 3, ridesLast28Days: 2,
-    rideMedianMinutes: 50, recentHighRpeDaysAgo: 1, importedLast28Days: 2,
+    rideMedianMinutes: 50, recentHighRpeDaysAgo: 1,
   });
 });
 

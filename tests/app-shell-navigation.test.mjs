@@ -16,7 +16,7 @@ test('root route and app navigation define one signed-in personal workspace', as
   const navSource = await read('lib/app-navigation.ts');
 
   assert.match(homeSource, /getCurrentUser/);
-  assert.match(homeSource, /Plan your training week/);
+  assert.match(homeSource, /Ride structured workouts on your smart trainer/);
   assert.match(homeSource, /href="\/login"/);
   assert.match(homeSource, /href="\/signup"/);
   assert.doesNotMatch(homeSource, /\/setup|role/);

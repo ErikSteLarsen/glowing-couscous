@@ -5,14 +5,11 @@ import Link from 'next/link';
 import {
   Activity,
   Circle,
-  ClipboardList,
   Dumbbell,
-  History as HistoryIcon,
   House,
   Moon,
   PanelLeftClose,
   Sun,
-  Upload,
   X,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
@@ -22,12 +19,8 @@ import { BrandMark, BrandName } from '@/components/BrandMark';
 import { buttonFocusClassName } from '@/components/ui';
 
 const navIcons: Record<string, LucideIcon> = {
-  Activity,
   'My activities': Activity,
-  History: HistoryIcon,
   Home: House,
-  Import: Upload,
-  Planner: ClipboardList,
   Workouts: Dumbbell,
 };
 

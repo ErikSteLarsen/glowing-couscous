@@ -17,7 +17,6 @@ test('workspace geometry has one shared owner and authentication has a separate 
   assert.match(uiSource, /export function PageShell\(/);
   assert.match(uiSource, /mx-auto w-full max-w-\[1440px\] px-5 sm:px-7 lg:px-10/);
   assert.match(css, /max-width: var\(--page-max-width\)/);
-  assert.match(css, /min-height: var\(--page-header-height\)/);
   assert.match(uiSource, /export function AuthPageShell/);
 });
 

@@ -20,7 +20,6 @@ export type GuidedHistory = {
   ridesLast28Days: number;
   rideMedianMinutes: number | null;
   recentHighRpeDaysAgo: number | null;
-  importedLast28Days: number;
 };
 
 export type GuidedCandidate = {

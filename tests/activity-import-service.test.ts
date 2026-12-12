@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createActivityImportService, RIDE_SAVED_SHORTER, validateActivityImport } from '../lib/activity-import-service.ts';
 import { findOrCreatePlan } from '../lib/activity-session-date.ts';
+import { APP_RECORDED_ACTIVITY_WHERE } from '../lib/activity-source.ts';
 import { disposableDatabaseSkip, withDisposableDatabase } from './disposable-postgres.ts';
 
 const sameDay = new Date('2026-09-25T00:00:00.000Z');
@@ -182,7 +183,7 @@ test('refuses a planned-session match that changed before save', async () => {
   });
   const result = await service.importForUser(7, { ...validInput, plannedSessionId: 27 });
 
-  assert.deepEqual(result, { ok: false, status: 409, error: 'That planned workout is no longer available for this sport.' });
+  assert.deepEqual(result, { ok: false, status: 409, error: 'That workout is no longer available. Choose another one.' });
   assert.equal(calls.some((call) => call.owner === 'activity.create'), false);
 });
 
@@ -219,7 +220,7 @@ test('removes recorded measurements and restores a matched session to its prior 
 
   assert.deepEqual(result, { ok: true, deletedSession: false });
   assert.deepEqual(calls.find((call) => call.owner === 'activity.findFirst')?.args, {
-    where: { id: 71, athleteId: 7, recordedWith: 'ride' },
+    where: { id: 71, athleteId: 7, ...APP_RECORDED_ACTIVITY_WHERE },
     select: {
       id: true, sessionId: true, importedSessionStatus: true, importedSessionDate: true,
       importedSessionPlanId: true, session: { select: { athleteId: true, source: true } },

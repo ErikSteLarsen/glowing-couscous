@@ -21,7 +21,7 @@ export function fromDayKey(day: DayKey): Date {
   return new Date(year, month - 1, date);
 }
 
-export function addDayKeys(day: DayKey, amount: number): DayKey {
+function addDayKeys(day: DayKey, amount: number): DayKey {
   const date = fromDayKey(day);
   date.setDate(date.getDate() + amount);
   return toDayKey(date);

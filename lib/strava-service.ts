@@ -1,4 +1,5 @@
 import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
+import { deleteAllStravaImportsInTransaction, type ActivityImportTransaction } from './activity-import-service.ts';
 import { prisma } from './prisma.ts';
 import { hasStravaWriteScope } from './strava-post.ts';
 
@@ -15,6 +16,10 @@ export class StravaConnectionConflictError extends Error {}
 export class StravaProviderError extends Error {
   readonly status: number;
   constructor(message: string, status: number) { super(message); this.status = status; }
+}
+/** Strava refused the refresh token: access was revoked, and the connection has been removed. */
+export class StravaRevokedError extends StravaProviderError {
+  constructor() { super('Strava access was removed. Connect Strava again in Settings.', 404); }
 }
 
 /**
@@ -150,6 +155,11 @@ async function getActiveAccessToken(connection: NonNullable<Awaited<ReturnType<t
       });
       if (saved.count === 1) return accessToken;
     } catch (error) {
+      if (isRevokedGrant(error)) {
+        // The athlete revoked access at Strava: this connection can never refresh again.
+        await removeLocalConnection(latest);
+        throw new StravaRevokedError();
+      }
       await prisma.stravaConnection.updateMany({
         where: ownedClaim,
         data: { refreshLockUntil: null },
@@ -158,6 +168,11 @@ async function getActiveAccessToken(connection: NonNullable<Awaited<ReturnType<t
     }
   }
   throw new Error('TempoBuilder is reconnecting to Strava. Try again in a moment.');
+}
+
+/** Strava answers a revoked or invalid refresh token with 400 (invalid grant) or 401. */
+function isRevokedGrant(error: unknown) {
+  return error instanceof StravaProviderError && (error.status === 400 || error.status === 401);
 }
 
 async function revokeProviderToken(token: string) {
@@ -290,12 +305,12 @@ export const stravaService = {
 
   async disconnectForUser(userId: number) {
     const connection = await getConnection(userId);
-    if (!connection) return { disconnected: false };
+    if (!connection) return { disconnected: false, removedActivities: 0 };
     let refreshToken = '';
     try { refreshToken = decryptToken(connection.refreshTokenEncrypted); } catch { /* Local removal still takes priority. */ }
-    await removeLocalConnection(connection);
+    const removedActivities = await removeLocalConnection(connection);
     const providerRevoked = refreshToken ? await revokeProviderToken(refreshToken) : false;
-    return { disconnected: true, providerRevoked };
+    return { disconnected: true, removedActivities, providerRevoked };
   },
 
   async revokeDeletedConnection(encryptedRefreshToken: string) {
@@ -304,12 +319,24 @@ export const stravaService = {
   },
 };
 
+/** Removes the connection and every activity downloaded from Strava, in one transaction. */
 async function removeLocalConnection(connection: { id: string; userId: number; athleteId: string }) {
-  await prisma.$transaction(async (transaction) => {
-    const removed = await transaction.stravaConnection.deleteMany({ where: { id: connection.id, userId: connection.userId } });
+  return prisma.$transaction(async (transaction) => {
+    const locked = await transaction.$queryRaw<Array<{ id: string }>>`
+      SELECT "id" FROM "StravaConnection"
+      WHERE "id" = ${connection.id} AND "userId" = ${connection.userId}
+      FOR UPDATE
+    `;
+    if (locked.length === 0) return 0;
+    const removedActivities = await deleteAllStravaImportsInTransaction(
+      transaction as unknown as ActivityImportTransaction,
+      connection.userId,
+    );
     // Retired receipts have no foreign key. Erase them before losing the athlete ID.
-    if (removed.count) await transaction.stravaWebhookEvent.deleteMany({ where: { ownerAthleteId: connection.athleteId } });
-  });
+    await transaction.stravaWebhookEvent.deleteMany({ where: { ownerAthleteId: connection.athleteId } });
+    await transaction.stravaConnection.deleteMany({ where: { id: connection.id, userId: connection.userId } });
+    return removedActivities;
+  }, { timeout: 30_000 });
 }
 
 function isUniqueConflict(error: unknown) {

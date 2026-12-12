@@ -4,17 +4,14 @@ import type { ComponentProps } from 'react';
 import { Ellipsis } from 'lucide-react';
 import { overlayPanelClassName, buttonFocusClassName } from '@/components/ui';
 import {
-  MenuCheckboxItem as SdkCheckboxItem,
   MenuContent as SdkContent,
   MenuGroupLabel as SdkGroupLabel,
   MenuItem as SdkItem,
-  MenuItemIndicator as SdkItemIndicator,
-  MenuRadioItem as SdkRadioItem,
   MenuSeparator as SdkSeparator,
   MenuTrigger as SdkTrigger,
 } from '@ui-sdk/react/menu';
 
-export { Menu, MenuGroup, MenuRadioGroup, MenuTrigger } from '@ui-sdk/react/menu';
+export { Menu, MenuGroup, MenuTrigger } from '@ui-sdk/react/menu';
 
 export function OverflowMenuTrigger({ compact = false, className = '', ...props }: Omit<ComponentProps<typeof SdkTrigger>, 'children'> & { compact?: boolean }) {
   return (
@@ -49,23 +46,10 @@ export function MenuItem({ className = '', ...props }: ComponentProps<typeof Sdk
   return <SdkItem className={`${itemClassName} ${className}`} {...props} />;
 }
 
-export function MenuCheckboxItem({ className = '', ...props }: ComponentProps<typeof SdkCheckboxItem>) {
-  return <SdkCheckboxItem className={`${itemClassName} ${className}`} {...props} />;
-}
-
-export function MenuRadioItem({ className = '', ...props }: ComponentProps<typeof SdkRadioItem>) {
-  return <SdkRadioItem className={`${itemClassName} ${className}`} {...props} />;
-}
-
 export function MenuGroupLabel({ className = '', ...props }: ComponentProps<typeof SdkGroupLabel>) {
   return <SdkGroupLabel className={`px-2.5 pb-1 pt-2 text-xs font-medium text-[var(--text-muted)] ${className}`} {...props} />;
 }
 
 export function MenuSeparator({ className = '', ...props }: ComponentProps<typeof SdkSeparator>) {
   return <SdkSeparator className={`my-1.5 h-px bg-[var(--border)] ${className}`} {...props} />;
-}
-
-/** Keeps its space while unchecked so labels stay aligned, but shows nothing. */
-export function MenuItemIndicator({ className = '', ...props }: ComponentProps<typeof SdkItemIndicator>) {
-  return <SdkItemIndicator keepMounted className={`inline-flex size-4 [&:not([data-checked])]:invisible ${className}`} {...props} />;
 }

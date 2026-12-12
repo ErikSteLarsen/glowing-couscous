@@ -23,12 +23,3 @@ export function calculateOlympiatoppenHeartRateZones(maxHeartRate: number | null
     5: { low: edges[4] + 1, high: edges[5] },
   };
 }
-
-export function zoneForHeartRateBpm(heartRateBpm: number, maxHeartRate: number | null | undefined): TempoZone | null {
-  const ranges = calculateOlympiatoppenHeartRateZones(maxHeartRate);
-  if (!ranges || !Number.isFinite(heartRateBpm)) return null;
-
-  const match = zones.find((zone) => heartRateBpm >= ranges[zone].low && heartRateBpm <= ranges[zone].high);
-  if (match) return match;
-  return heartRateBpm < ranges[1].low ? 1 : 5;
-}
