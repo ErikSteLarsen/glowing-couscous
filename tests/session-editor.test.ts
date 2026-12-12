@@ -34,8 +34,6 @@ test('session editor initializes all session fields from persisted data', () => 
   const draft = createSessionEditorDraftFromPersisted('actual', {
     id: 42,
     athleteId: 7,
-    planId: 11,
-    templateId: 13,
     date: new Date('2026-08-28T00:00:00.000Z'),
     timeLabel: '06:30',
     sport: 'BIKING',
@@ -80,8 +78,6 @@ test('session editor initializes all session fields from persisted data', () => 
     mode: 'actual',
     id: 42,
     athleteId: 7,
-    planId: 11,
-    templateId: 13,
     scheduledDate: '2026-08-28',
     timeLabel: '06:30',
     sport: 'BIKING',
@@ -289,8 +285,6 @@ test('session editor serializes canonical fields into the persistence block shap
   assert.deepEqual(serializeSessionEditorDraft(draft), {
     id: null,
     athleteId: null,
-    planId: null,
-    templateId: null,
     scheduledDate: '2026-08-30',
     timeLabel: '06:00',
     sport: 'BIKING',

@@ -18,7 +18,6 @@ const record = {
   summary: 'Short lead.\n\nDetail only search reads.',
   athleteNotes: 'private',
   sportMetricsJson: JSON.stringify({ ftp: null, thresholdPaceSecPerKm: null, thresholdHr: null }),
-  templateId: null,
   updatedAt: new Date('2026-12-07T10:00:00.000Z'),
   publishedAt: null,
   catalogWorkoutSlug: 'source-slug',

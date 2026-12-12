@@ -10,7 +10,12 @@ test('new workout retry returns the original save and refuses changed or deleted
   let creates = 0; let available = true;
   const tx = {
     workoutSaveRequest: {
-      async create({ data }: { data: { payloadHash: string } }) { record = { id: 1, ...data, sessionId: null }; return record; },
+      async create({ data }: { data: { payloadHash: string } }) {
+        // A receipt written before the planning columns were dropped must still replay.
+        assert.equal(data.payloadHash, '648df33f2d53595156b9adc50b236e3d71757a1889da95cb785b2191e9b0a30e');
+        record = { id: 1, ...data, sessionId: null };
+        return record;
+      },
       async update({ data }: { data: { sessionId: number } }) { record!.sessionId = data.sessionId; },
     },
     session: { async create() { creates++; return { id: 12, updatedAt: revision }; } },

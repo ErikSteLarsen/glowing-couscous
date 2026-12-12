@@ -41,9 +41,8 @@ test('a started workout stays outside the library until the ride is saved to act
     const saved = await imports.importForUser(athlete.id, ride(sessionId));
     assert.ok(saved.ok);
     assert.equal(saved.sessionId, sessionId);
-    const dated = await db.session.findUniqueOrThrow({ where: { id: sessionId }, include: { plan: true } });
+    const dated = await db.session.findUniqueOrThrow({ where: { id: sessionId } });
     assert.equal(dated.date?.toISOString(), `${DAY}T00:00:00.000Z`);
-    assert.equal(dated.plan, null);
     const feed = await athletes.loadActivityFeed(athlete.id);
     assert.deepEqual(feed?.activities.map((activity) => activity.sessionId), [sessionId]);
 

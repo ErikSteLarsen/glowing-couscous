@@ -53,7 +53,6 @@ const ownedFilters: readonly CollectionFilterKind[] = ['duration', 'tss', 'if'];
 /** A saved workout with its blocks, as the editor needs it. */
 type WorkoutRecord = {
   id: number;
-  templateId: number | null;
   sport: string;
   title: string;
   summary: string | null;

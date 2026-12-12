@@ -20,9 +20,9 @@ export function publicAuthorName(name: string | null | undefined) {
 
 type Transaction = Parameters<Parameters<typeof prisma.$transaction>[0]>[0];
 
-/** Saved workouts only: undated, with no plan association. */
+/** Saved workouts only: undated and reusable. */
 // Rides only: shared workouts in other sports from before the cycling refocus are hidden.
-const standalone = { date: null, planId: null, sport: RIDE_SPORT, source: { not: STARTED_WORKOUT_SOURCE } } as const;
+const standalone = { date: null, sport: RIDE_SPORT, source: { not: STARTED_WORKOUT_SOURCE } } as const;
 
 const publicWorkoutSelect = {
   id: true, athleteId: true, sport: true, title: true, summary: true, sportMetricsJson: true,

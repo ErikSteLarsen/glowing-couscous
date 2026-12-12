@@ -71,7 +71,7 @@ No production data deletion, seeding, publication or invented privacy claims.
 - [x] Explain account deletion before confirmation. Lock account deletion
   against concurrent mutations and make retries deterministic.
 - [x] Remove owner content, outcomes, preferences, sign-in credentials,
-  provider records and retired share-link rows tied to the account. Preserve
+  provider connections tied to the account. Preserve
   independent workout copies other athletes saved from Community.
 - [x] Coordinate local deletion and provider revocation without holding a database
   transaction across a network request. Prioritize personal erasure: retain no

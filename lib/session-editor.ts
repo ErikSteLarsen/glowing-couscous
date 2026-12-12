@@ -26,8 +26,6 @@ export type SessionEditorDraft = {
   mode: SessionEditorMode;
   id: number | null;
   athleteId: number | null;
-  planId: number | null;
-  templateId: number | null;
   scheduledDate: string | null;
   timeLabel: string | null;
   sport: string;
@@ -65,8 +63,6 @@ export type PersistedSessionBlock = {
 export type PersistedSessionRecord = {
   id?: number | null;
   athleteId?: number | null;
-  planId?: number | null;
-  templateId?: number | null;
   date?: string | Date | null;
   scheduledDate?: string | Date | null;
   timeLabel?: string | null;
@@ -103,8 +99,6 @@ export function createEmptySessionEditorDraft(
     mode: options.mode ?? 'create',
     id: options.id ?? null,
     athleteId: options.athleteId ?? null,
-    planId: options.planId ?? null,
-    templateId: options.templateId ?? null,
     scheduledDate: options.scheduledDate ?? null,
     timeLabel: options.timeLabel ?? null,
     sport: options.sport ?? RIDE_SPORT,
@@ -141,8 +135,6 @@ export function createSessionEditorDraftFromPersisted(
     mode,
     id: input.id,
     athleteId: input.athleteId,
-    planId: input.planId,
-    templateId: input.templateId,
     scheduledDate: input.scheduledDate ?? input.date,
     timeLabel: input.timeLabel,
     sport: input.sport,
@@ -166,8 +158,6 @@ export function normalizeSessionEditorDraft(input: unknown): SessionEditorDraft 
     mode: normalizeMode(value.mode),
     id: toNullableInteger(value.id),
     athleteId: toNullableInteger(value.athleteId),
-    planId: toNullableInteger(value.planId),
-    templateId: toNullableInteger(value.templateId),
     scheduledDate: normalizeDateValue(value.scheduledDate),
     timeLabel: normalizeNullableText(value.timeLabel),
     // Every workout is a ride; a sport sent by an older client is ignored.
@@ -253,8 +243,6 @@ export function updateSessionEditorFields(
     mode: draft.mode,
     id: draft.id,
     athleteId: draft.athleteId,
-    planId: draft.planId,
-    templateId: draft.templateId,
     scheduledDate: draft.scheduledDate,
     timeLabel: draft.timeLabel,
     status: draft.status,
@@ -274,8 +262,6 @@ export function updateSessionEditorSchedule(
     mode: draft.mode,
     id: draft.id,
     athleteId: draft.athleteId,
-    planId: draft.planId,
-    templateId: draft.templateId,
     status: draft.status,
     source: draft.source,
     adjusted: draft.adjusted,
@@ -338,8 +324,6 @@ export function serializeSessionEditorDraft(draft: SessionEditorDraft) {
   return {
     id: draft.id,
     athleteId: draft.athleteId,
-    planId: draft.planId,
-    templateId: draft.templateId,
     scheduledDate: draft.scheduledDate,
     timeLabel: normalizeNullableText(draft.timeLabel),
     sport: draft.sport,

@@ -322,7 +322,7 @@ export const stravaService = {
 
 /** Removes the connection and every activity downloaded from Strava, in one transaction. */
 async function removeLocalConnection(
-  connection: { id: string; userId: number; athleteId: string },
+  connection: { id: string; userId: number },
   refreshClaim?: { refreshLockUntil: Date; refreshTokenEncrypted: string },
 ) {
   return prisma.$transaction(async (transaction) => {
@@ -338,8 +338,6 @@ async function removeLocalConnection(
       transaction as unknown as ActivityImportTransaction,
       connection.userId,
     );
-    // Retired receipts have no foreign key. Erase them before losing the athlete ID.
-    await transaction.stravaWebhookEvent.deleteMany({ where: { ownerAthleteId: connection.athleteId } });
     await transaction.stravaConnection.deleteMany({ where: { id: connection.id, userId: connection.userId } });
     return removedActivities;
   }, { timeout: 30_000 });

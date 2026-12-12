@@ -101,7 +101,7 @@ test('Strava refresh and disconnect in PostgreSQL', { skip: disposableDatabaseSk
       });
 
       const user = await db.user.create({ data: { email: 'disconnect@example.test' } });
-      const { connection } = await stravaService.connectAccount(user.id, 'code', 'activity:write');
+      await stravaService.connectAccount(user.id, 'code', 'activity:write');
       const save = async (data: {
         metricsSource: string;
         externalSource?: string;
@@ -114,22 +114,12 @@ test('Strava refresh and disconnect in PostgreSQL', { skip: disposableDatabaseSk
       };
       const imported = await save({ metricsSource: 'strava-import', externalSource: 'STRAVA', externalActivityId: '1' });
       const recorded = await save({ metricsSource: 'file-import', recordedWith: 'ride', stravaPostActivityId: '77' });
-      await db.stravaInboxActivity.create({ data: {
-        connectionId: connection.id, stravaActivityId: '1', title: 'Ride', sportType: 'Ride', startedAt: new Date(), durationSec: 600,
-      } });
-      await db.stravaWebhookEvent.createMany({ data: [
-        { eventKey: 'activity-1', ownerAthleteId: connection.athleteId, objectId: '1', objectType: 'activity', aspectType: 'create', eventTime: 1, subscriptionId: 1 },
-        { eventKey: 'activity-2', ownerAthleteId: '900', objectId: '2', objectType: 'activity', aspectType: 'create', eventTime: 1, subscriptionId: 1 },
-      ] });
-
       assert.deepEqual(await stravaService.disconnectForUser(user.id), { disconnected: true, removedActivities: 1, providerRevoked: true });
       assert.equal(fetch.mock.callCount(), 2);
       const left = await db.activity.findMany({ where: { athleteId: user.id }, select: { id: true, stravaPostActivityId: true } });
       assert.deepEqual(left, [{ id: recorded.id, stravaPostActivityId: '77' }]);
       assert.equal(await db.session.count({ where: { id: imported.sessionId } }), 0);
       assert.equal(await db.stravaConnection.count({ where: { userId: user.id } }), 0);
-      assert.equal(await db.stravaInboxActivity.count({ where: { connectionId: connection.id } }), 0);
-      assert.deepEqual(await db.stravaWebhookEvent.findMany({ select: { eventKey: true } }), [{ eventKey: 'activity-2' }]);
     });
   });
 });

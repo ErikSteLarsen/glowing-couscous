@@ -38,7 +38,7 @@ Use `pnpm`.
    `DIRECT_URL`. Keep the surrounding quotes. The pooled host contains
    `-pooler`; the direct host does not. For a local PostgreSQL database, the
    same URL can be used for both values.
-5. Run `pnpm db:migrate` to apply migrations without changing existing data.
+5. Review pending migrations, then run `pnpm db:migrate`.
 6. Run `pnpm dev`.
 
 For production credential password recovery, set `RESEND_API_KEY`, a verified
@@ -135,6 +135,12 @@ other branch, so pushing a feature or release branch makes no preview build.
 4. Run `pnpm db:seed` only against a disposable development or preview branch;
    the seed script deletes existing application data before recreating demo
    accounts.
+
+Before deploying `20261212210000_drop_retired_ride_schema`, take a database
+snapshot or backup. The migration permanently deletes data in the retired
+tables for plans, templates, events, workout removal undo, Strava inbox and
+webhook receipts, and share links. It preserves existing session and activity
+rows.
 
 The PostgreSQL baseline migration creates a new Neon database from the current
 schema. It does not convert the ignored legacy `prisma/dev.db` file; migrate

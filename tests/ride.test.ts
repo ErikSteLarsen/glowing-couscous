@@ -986,7 +986,7 @@ test('the finish screen and the saved ride agree on power load: 250 W for an hou
   let saved: Record<string, unknown> | null = null;
   // No lap has a block step, so there is no ridden timeline: the ride claims the workout it names.
   const session = {
-    findFirst: async () => ({ id: 7, title: 'Threshold', status: 'planned', sport: 'BIKING', source: 'athlete', date: new Date(`${payload.localDay}T00:00:00.000Z`), planId: 3 }),
+    findFirst: async () => ({ id: 7, title: 'Threshold', status: 'planned', sport: 'BIKING', source: 'athlete', date: new Date(`${payload.localDay}T00:00:00.000Z`) }),
     updateMany: async () => ({ count: 1 }),
   };
   const activity = {

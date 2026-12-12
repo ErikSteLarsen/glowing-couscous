@@ -3,7 +3,7 @@ import type { Prisma, Session } from '@prisma/client';
 import { format } from 'date-fns';
 import { parseDateKey } from './user-time.ts';
 import { STARTED_WORKOUT_SOURCE } from './started-workout.ts';
-import { findOrCreatePlan, type WeekPlanDatabase } from './activity-session-date.ts';
+import { sameTimeOnDay } from './activity-session-date.ts';
 import { dayKeyInZone } from './user-time.ts';
 import { prisma } from './prisma.ts';
 import { getTempoZoneMeta } from './tempo-blocks.ts';
@@ -53,7 +53,7 @@ export type ActivityImportInput = {
   rideExecution?: RideExecution;
 };
 
-type WorkoutCandidate = Pick<Session, 'id' | 'status' | 'sport' | 'source' | 'date' | 'planId'> & {
+type WorkoutCandidate = Pick<Session, 'id' | 'status' | 'sport' | 'source' | 'date'> & {
   title?: string;
   updatedAt?: Date;
   blocks?: PersistedSessionBlock[];
@@ -78,9 +78,6 @@ type ImportDatabase = {
     findMany(args: unknown): Promise<Array<Record<string, unknown>>>;
     create(args: unknown): Promise<{ id: number }>;
     delete(args: unknown): Promise<unknown>;
-  };
-  plan: WeekPlanDatabase['plan'] & {
-    findFirst(args: Prisma.PlanFindFirstArgs): Promise<{ id: number } | null>;
   };
   $transaction<T>(operation: (transaction: Omit<ImportDatabase, 'user' | '$transaction'>) => Promise<T>): Promise<T>;
 };
@@ -291,7 +288,7 @@ export function createActivityImportService({ db = prisma as unknown as ImportDa
           const planned = singleClaim && value.plannedSessionId ? await transaction.session.findFirst({
             where: { id: value.plannedSessionId, athleteId: userId, sport: value.sport, OR: [{ date: { not: null } }, { source: STARTED_WORKOUT_SOURCE }], status: { not: 'completed' }, activity: { is: null }, rideWorkoutLink: { is: null } },
             select: {
-              id: true, title: true, status: true, sport: true, source: true, date: true, planId: true, updatedAt: true,
+              id: true, title: true, status: true, sport: true, source: true, date: true, updatedAt: true,
             },
           }) : null;
           if (singleClaim && value.plannedSessionId && !planned) {
@@ -301,7 +298,7 @@ export function createActivityImportService({ db = prisma as unknown as ImportDa
           const candidates = workouts.size ? await transaction.session.findMany({
             where: { id: { in: [...workouts.keys()] }, athleteId: userId, sport: value.sport },
             select: {
-              id: true, title: true, status: true, sport: true, source: true, date: true, planId: true, updatedAt: true,
+              id: true, title: true, status: true, sport: true, source: true, date: true, updatedAt: true,
               blocks: { orderBy: { sortOrder: 'asc' } }, activity: { select: { id: true } }, rideWorkoutLink: { select: { sessionId: true } },
             },
           }) : [];
@@ -346,7 +343,7 @@ export function createActivityImportService({ db = prisma as unknown as ImportDa
           }
           const workoutLinks = linked.map(({ candidate, riddenSec, compliancePct }) => ({
             sessionId: candidate.id, riddenSec, compliancePct,
-            previousStatus: candidate.status, previousDate: candidate.date, previousPlanId: candidate.planId,
+            previousStatus: candidate.status, previousDate: candidate.date,
           }));
           const countedIds = new Set(credited.map(({ candidate }) => candidate.id));
           const snapshots = new Set<number>();
@@ -377,7 +374,6 @@ export function createActivityImportService({ db = prisma as unknown as ImportDa
                 ...storedActivity, sessionId: primary.id, compliancePct: lead?.compliancePct ?? null,
                 importedSessionStatus: primary.status,
                 importedSessionDate: moved ? primary.date : null,
-                importedSessionPlanId: moved && primary.date ? primary.planId : null,
               },
             });
             return { ok: true as const, activityId: activity.id, sessionId: primary.id, title };
@@ -422,19 +418,13 @@ async function claimWorkout(transaction: ActivityImportTransaction, userId: numb
   const claim = await transaction.session.updateMany({
     where: {
       id: workout.id, athleteId: userId, sport: workout.sport, source: workout.source,
-      status: workout.status, date: workout.date, planId: workout.planId,
+      status: workout.status, date: workout.date,
       ...(workout.updatedAt ? { updatedAt: workout.updatedAt } : {}),
       activity: { is: null }, rideWorkoutLink: { is: null },
     },
     data: { status: 'completed', ...placement },
   });
   return claim.count === 1 ? placement : null;
-}
-
-/** Uses the planned UTC time of day, or midnight for an undated workout. */
-function sameTimeOnDay(date: Date | null, day: string) {
-  const timeOfDayMs = date ? date.getTime() - Date.parse(`${date.toISOString().slice(0, 10)}T00:00:00.000Z`) : 0;
-  return new Date(Date.parse(`${day}T00:00:00.000Z`) + timeOfDayMs);
 }
 
 function telemetrySegments(points: ActivitySeriesPoint[], durationSec: number, zoneFor: (point: ActivitySeriesPoint) => number | null) {
@@ -484,10 +474,6 @@ function numberValue(value: unknown) {
   return typeof value === 'number' && Number.isFinite(value) ? value : 0;
 }
 
-function numberOrNull(value: unknown) {
-  return typeof value === 'number' && Number.isFinite(value) ? value : null;
-}
-
 function stringValue(value: unknown) {
   return typeof value === 'string' ? value : '';
 }
@@ -535,11 +521,10 @@ async function deleteActivityInTransaction(
       sessionId: true,
       importedSessionStatus: true,
       importedSessionDate: true,
-      importedSessionPlanId: true,
       session: { select: { athleteId: true, source: true } },
       workoutLinks: {
         where: { session: { athleteId: userId } },
-        select: { sessionId: true, previousStatus: true, previousDate: true, previousPlanId: true },
+        select: { sessionId: true, previousStatus: true, previousDate: true },
       },
     },
   });
@@ -557,11 +542,9 @@ async function deleteActivityInTransaction(
   if (!activityOnly || links.length) await transaction.activity.delete({ where: { id: activityId } });
   for (const link of links) {
     const previousDate = dateValue(link.previousDate);
-    const previousPlanId = numberOrNull(link.previousPlanId);
-    const plan = previousPlanId === null ? null : await restorePlan(transaction, userId, previousDate, previousPlanId);
     await transaction.session.update({
       where: { id: link.sessionId, athleteId: userId },
-      data: { status: link.previousStatus, date: previousDate, planId: plan?.id ?? null },
+      data: { status: link.previousStatus, date: previousDate },
     });
   }
   if (activityOnly) {
@@ -570,19 +553,12 @@ async function deleteActivityInTransaction(
   }
 
   const plannedDate = dateValue(activity.importedSessionDate);
-  const plan = await restorePlan(transaction, userId, plannedDate, numberOrNull(activity.importedSessionPlanId));
   await transaction.session.update({
     where: { id: sessionId },
     data: {
       status: priorStatus ?? 'planned',
-      ...(plannedDate && plan ? { date: plannedDate, planId: plan.id } : {}),
+      ...(plannedDate ? { date: plannedDate } : {}),
     },
   });
   return { ok: true as const, deletedSession: false };
-}
-
-async function restorePlan(transaction: ActivityImportTransaction, userId: number, date: Date | null, planId: number | null) {
-  const original = planId === null ? null
-    : await transaction.plan.findFirst({ where: { id: planId, athleteId: userId }, select: { id: true } });
-  return original ?? (date ? await findOrCreatePlan(transaction, userId, date.toISOString().slice(0, 10)) : null);
 }

@@ -23,7 +23,7 @@ export default function PrivacyPage() {
             <li><strong className="text-[var(--text)]">Your profile:</strong> FTP, threshold heart rate and max heart rate.</li>
             <li><strong className="text-[var(--text)]">Your workouts:</strong> workouts you save or make public, with their notes.</li>
             <li><strong className="text-[var(--text)]">Your rides:</strong> rides recorded in TempoBuilder, including power, heart rate, cadence, speed, and time.</li>
-            <li><strong className="text-[var(--text)]">Older records:</strong> accounts from before TempoBuilder became a trainer app may still hold imported files, activities downloaded from Strava, hand-logged activities, schedules and plans. They are no longer shown, and stay stored until you delete them or your account. Disconnecting Strava deletes the activities downloaded from it.</li>
+            <li><strong className="text-[var(--text)]">Older records:</strong> accounts from before TempoBuilder became a trainer app may still hold imported files, activities downloaded from Strava, hand-logged activities, and dated workouts. Hidden records stay stored until they are deleted or you delete your account. Disconnecting Strava deletes the activities downloaded from it.</li>
             <li><strong className="text-[var(--text)]">Feedback you send:</strong> your message and the page you sent it from, with your name and email.</li>
             <li><strong className="text-[var(--text)]">Strava, if you connect it:</strong> access tokens, which are stored encrypted. We use them only to upload the rides you choose.</li>
           </ul>
