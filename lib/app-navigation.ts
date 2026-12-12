@@ -29,7 +29,7 @@ export function getPrimaryNavigation(): NavItem[] {
   return [
     { label: 'Home', description: "Today's overview", href: '/athlete', matchPrefix: '/athlete', exact: true },
     { label: 'Workouts', description: 'Yours & public library', href: '/athlete/workouts', matchPrefix: '/athlete/workouts', activeMatchPrefixes: ['/athlete/library/'] },
-    { label: 'My activities', description: 'Recorded, imported and logged', href: '/athlete/activity', matchPrefix: '/athlete/activity', activeMatchPrefixes: ['/athlete/import'] },
+    { label: 'My activities', description: 'Your recorded rides', href: '/athlete/activity', matchPrefix: '/athlete/activity' },
   ];
 }
 
@@ -67,15 +67,12 @@ export function isProfileActionActive(
 const backDestinations = {
   home: { href: '/athlete', destination: 'Home' },
   activity: { href: '/athlete/activity', destination: 'My activities' },
-  imports: { href: '/athlete/import', destination: 'Import' },
   library: { href: '/athlete/workouts?tab=library', destination: 'Workouts' },
-  profile: { href: '/profile', destination: 'Profile' },
-  settings: { href: '/settings#connections', destination: 'Settings' },
 } as const;
 
 export type BackOrigin = keyof typeof backDestinations;
 
-const sessionOrigins = ['activity', 'home', 'imports', 'library'] as const satisfies readonly BackOrigin[];
+const sessionOrigins = ['activity', 'home', 'library'] as const satisfies readonly BackOrigin[];
 
 /** Allowed origins per route; the first entry is the hierarchical parent used without a valid origin. */
 const backRoutes = {
@@ -83,13 +80,12 @@ const backRoutes = {
   'session-live': sessionOrigins,
   'session-ride': sessionOrigins,
   'library-workout': ['library'],
-  import: ['activity', 'profile', 'settings'],
 } as const satisfies Record<string, readonly [BackOrigin, ...BackOrigin[]]>;
 
 export type BackRoute = keyof typeof backRoutes;
 
 export type BackRouteInput =
-  | { route: 'session' | 'library-workout' | 'import'; from?: string }
+  | { route: 'session' | 'library-workout'; from?: string }
   | { route: 'session-live' | 'session-ride'; sessionId: number; from?: string };
 
 

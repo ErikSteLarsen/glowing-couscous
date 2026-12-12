@@ -8,14 +8,13 @@ import {
   withBackOrigin,
 } from '../lib/app-navigation.ts';
 
-test('activity navigation also covers activity imports', () => {
+test('activity navigation leads to recorded rides', () => {
   const history = getPrimaryNavigation().find((item) => item.href === '/athlete/activity');
   assert.deepEqual(history, {
     label: 'My activities',
-    description: 'Recorded, imported and logged',
+    description: 'Your recorded rides',
     href: '/athlete/activity',
     matchPrefix: '/athlete/activity',
-    activeMatchPrefixes: ['/athlete/import'],
   });
 });
 
@@ -39,7 +38,6 @@ test('session detail returns to every allowed origin', () => {
   const expected = {
     home: back('/athlete', 'Home'),
     activity: back('/athlete/activity', 'My activities'),
-    imports: back('/athlete/import', 'Import'),
     library: back('/athlete/workouts?tab=library', 'Workouts'),
   };
   for (const [from, target] of Object.entries(expected)) {
@@ -62,19 +60,10 @@ test('library workout returns to the Workouts public tab', () => {
   assert.deepEqual(resolveBackTarget({ route: 'library-workout', from: 'home' }), back('/athlete/workouts?tab=library', 'Workouts'));
 });
 
-test('import returns to Settings, Profile or Activity', () => {
-  assert.deepEqual(resolveBackTarget({ route: 'import', from: 'profile' }), back('/profile', 'Profile'));
-  assert.deepEqual(resolveBackTarget({ route: 'import', from: 'settings' }), back('/settings#connections', 'Settings'));
-  assert.deepEqual(resolveBackTarget({ route: 'import', from: 'activity' }), back('/athlete/activity', 'My activities'));
-  assert.deepEqual(resolveBackTarget({ route: 'import' }), back('/athlete/activity', 'My activities'));
-  assert.deepEqual(resolveBackTarget({ route: 'import', from: 'ride' }), back('/athlete/activity', 'My activities'));
-});
-
 test('origins are parsed against the route allowlist only', () => {
   assert.equal(parseBackOrigin('session', 'profile'), null);
   assert.equal(parseBackOrigin('session', 'toString'), null);
   assert.equal(parseBackOrigin('session', undefined), null);
-  assert.equal(parseBackOrigin('import', 'profile'), 'profile');
   assert.equal(parseBackOrigin('library-workout', 'library'), 'library');
   assert.equal(parseBackOrigin('library-workout', 'ride'), null);
 });
@@ -82,5 +71,5 @@ test('origins are parsed against the route allowlist only', () => {
 test('withBackOrigin appends from only when an origin is present', () => {
   assert.equal(withBackOrigin('/athlete/session/4', 'home'), '/athlete/session/4?from=home');
   assert.equal(withBackOrigin('/athlete/session/4', null), '/athlete/session/4');
-  assert.equal(withBackOrigin('/athlete/import#strava', 'profile'), '/athlete/import?from=profile#strava');
+  assert.equal(withBackOrigin('/athlete/session/4#session-outcome', 'activity'), '/athlete/session/4?from=activity#session-outcome');
 });

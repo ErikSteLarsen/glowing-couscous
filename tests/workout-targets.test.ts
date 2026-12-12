@@ -8,7 +8,6 @@ import { getAvailableWorkoutTargets, normalizeWorkoutTarget, validateWorkoutTarg
 import { presetTarget, reanchorProfilePaceTarget, zoneForTarget } from '../lib/workout-zone-intensity.ts';
 import { adjustWorkoutTarget } from '../lib/workout-target-adjustment.ts';
 import { deriveSessionMetrics } from '../lib/session-math.ts';
-import { createSharedWorkoutProjection } from '../lib/share-link.ts';
 
 test('target normalization preserves legacy absolute targets and validates decimal relative prescriptions', () => {
   assert.deepEqual(normalizeWorkoutTarget({ type: 'power', low: 250, high: 270 }), { metric: 'power', mode: 'absolute', reference: null, low: 250, high: 270 });
@@ -92,28 +91,6 @@ test('repetition expansion drives duration, zones, TSS, and timeline segments', 
   assert.deepEqual(metrics.zoneDistributionSec, [0, 0, 0, 360, 0]);
   assert.equal(metrics.segments.length, 3);
   assert.equal(metrics.tss, 10);
-});
-
-test('sanitized shares preserve generic relative targets and never carry profile values', () => {
-  const projection = createSharedWorkoutProjection({
-    sourceKind: 'session', sport: 'BIKING', title: 'FTP set', blocks: [{ kind: 'work', zone: 4, durationSec: 600, targetType: 'power', targetMode: 'relative', targetReference: 'ftp', targetLow: 88, targetHigh: 92, targetLowDecimal: '88', targetHighDecimal: '92', sortOrder: 0 }],
-  });
-  assert.deepEqual(projection.blocks[0].target, { metric: 'power', mode: 'relative', reference: 'ftp', low: 88, high: 92 });
-  assert.equal(JSON.stringify(projection).includes('ftpWatts'), false);
-  assert.equal(JSON.stringify(projection).includes('280'), false);
-  const personalZones = createSharedWorkoutProjection({
-    sourceKind: 'session',
-    sport: 'RUNNING',
-    title: 'Profile zones',
-    blocks: [
-      { kind: 'work', zone: 1, durationSec: 600, targetType: 'pace', targetMode: 'relative', targetReference: 'profile-pace-zone-1', targetLow: 50, targetHigh: 50, targetLowDecimal: '50', targetHighDecimal: '50', sortOrder: 0 },
-      { kind: 'work', zone: 2, durationSec: 600, targetType: 'hr', targetMode: 'relative', targetReference: 'max-hr', targetLow: 72, targetHigh: 82, targetLowDecimal: '72', targetHighDecimal: '82', sortOrder: 1 },
-    ],
-  });
-  assert.equal(personalZones.blocks[0].target?.reference, 'profile-pace-zone-1');
-  assert.equal(personalZones.blocks[1].target?.reference, 'max-hr');
-  assert.equal(JSON.stringify(personalZones).includes('raceTimeSec'), false);
-  assert.equal(JSON.stringify(personalZones).includes('heartRateMaxBpm'), false);
 });
 
 test('a single-value or narrow HRmax target never ends below its start', () => {

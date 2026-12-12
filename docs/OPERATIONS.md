@@ -25,7 +25,6 @@ there is no schema-text cache to invalidate.
 | `pnpm db:push` | Prototype local schema without creating migrations |
 | `pnpm db:seed` | **Delete application data**, then create demo data |
 | `pnpm db:setup` | Apply migrations and run destructive seed |
-| `pnpm strava:webhook` | Create/find app-wide Strava webhook subscription |
 
 ## Local Setup
 
@@ -86,55 +85,21 @@ website that names a new version.
 Optional `NEXT_PUBLIC_TEMPOBUILDER_RIDE_DOWNLOAD_URL` (build-time, public; the old `NEXT_PUBLIC_WATTONAUT_RIDE_DOWNLOAD_URL` and `NEXT_PUBLIC_TEMPO_RIDE_DOWNLOAD_URL` still work) replaces that
 base: a folder that serves the five installer file names. While the repository
 is private, the GitHub links only work for signed-in collaborators. Unsaved rides are kept in browser localStorage under
-`tempo:ride:v1:<sessionId>` until the server confirms the import.
+`tempo:ride:v1:<sessionId>` until the server confirms the ride save.
 
-## Strava Sync Setup
+## Strava uploads
 
-The Import page supports connecting a Strava account, reviewing
-recent activities, previewing streams, categorizing the sport, matching an
-unfinished planned session, and explicitly importing the result. Strava OAuth
-tokens are encrypted at rest with `STRAVA_TOKEN_ENCRYPTION_KEY`; use a fresh,
-random 32-byte key encoded as 64 hexadecimal characters and keep it server-only.
+Register a Strava API application and set `STRAVA_CLIENT_ID`,
+`STRAVA_CLIENT_SECRET` and `STRAVA_TOKEN_ENCRYPTION_KEY` in the server
+environment. Generate the encryption key with `openssl rand -hex 32`.
+Register the callback domain with Strava and set `STRAVA_OAUTH_REDIRECT_URI`
+to the public HTTPS URL ending in `/api/strava/callback` if it differs from
+the callback derived from `AUTH_URL`.
 
-1. Register a Strava API application. Set `STRAVA_CLIENT_ID`,
-   `STRAVA_CLIENT_SECRET`, and `STRAVA_TOKEN_ENCRYPTION_KEY` in the server
-   environment. Set `STRAVA_OAUTH_REDIRECT_URI` to the full public callback URL
-   ending in `/api/strava/callback` and register its domain with Strava.
-2. Deploy the app or expose local development over a public HTTPS tunnel. Set
-   `STRAVA_WEBHOOK_CALLBACK_URL` to the full public HTTPS URL ending in `/api/strava/webhook` and
-   `STRAVA_WEBHOOK_VERIFY_TOKEN` to a separate random value.
-3. Run `pnpm db:migrate`, then `pnpm strava:webhook`. The command creates (or
-   finds) the single app-wide Strava webhook subscription and prints its ID;
-   set that as `STRAVA_WEBHOOK_SUBSCRIPTION_ID` in the app environment.
-4. Set `STRAVA_WEBHOOK_WORKER_SECRET` and schedule authenticated
-   `GET` or `POST /api/strava/webhook-worker` requests with
-   `Authorization: Bearer <STRAVA_WEBHOOK_WORKER_SECRET>` (or `CRON_SECRET`, see
-   [Scheduled workers](#scheduled-workers)) to retry queued events
-   while users are away. Webhook delivery is acknowledged quickly and event
-   work runs asynchronously. Workers claim a two-minute lease and retry failures
-   with backoff from 30 seconds to one hour; interrupted work is recoverable.
-
-Users visit **Import → Strava inbox** to review synced activities, newest first.
-The shell does not poll or open arrival dialogs. **Needs review** shows
-unimported, undismissed activities; **All activities** includes imported and
-dismissed items. **Refresh inbox** reloads locally synced data; **Sync now**
-fetches recent activities from Strava. Opening an activity allows explicit
-planned-session matching or standalone import. **Dismiss for now** only changes
-inbox state; **Restore to inbox** makes it visible in Needs review again.
-Unimported items remain reachable after they age out of the provider's recent
-100-activity page. Manual sync and webhook updates preserve review choices.
-Visiting Import schedules recovery of that owner's due webhook work after the
-response; use Refresh inbox to see subsequently processed arrivals. A worker
-schedule is still needed for retries while nobody visits Import.
-
-Verify the public callback challenge. Create an activity in a connected Strava
-account, then visit Import and check that you can match it to a plan or save it
-as a standalone activity.
-
-Disconnecting in TempoBuilder clears the connection and its imported Strava sessions,
-then attempts to revoke the provider token. If Strava does not confirm
-revocation, the page links to Strava's connected-app settings. Strava-side
-authorization changes are received through the webhook.
+Athletes can connect or disconnect Strava in Settings. OAuth requests only
+`activity:write`. Disconnect removes local credentials and attempts provider
+revocation. If Strava does not confirm it, Settings links to Strava’s
+connected-app controls.
 
 ### Posting to Strava
 
@@ -172,17 +137,6 @@ other branch, so pushing a feature or release branch makes no preview build.
 The PostgreSQL baseline migration creates a new Neon database from the current
 schema. It does not convert the ignored legacy `prisma/dev.db` file; migrate
 existing SQLite data separately before switching a production user base.
-
-### Scheduled workers
-
-`vercel.json` schedules the Strava webhook worker with Vercel Cron. Vercel calls
-it with `GET` and `Authorization: Bearer <CRON_SECRET>` when the project has a
-`CRON_SECRET` variable; the worker accepts that secret as well as its own
-(`lib/worker-auth.ts`). Without either secret the worker refuses every request.
-The Hobby plan runs a cron job at most once a day, at some point in the
-scheduled hour, so production retries queued Strava events once a day in the
-04:00 UTC hour. Live webhooks still process right away. On a Pro plan, change the schedules to every few minutes. Cron runs only
-for production deployments.
 
 ### Monitoring and admin
 

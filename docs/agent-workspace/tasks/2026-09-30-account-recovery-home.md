@@ -51,13 +51,11 @@ No production data deletion, seeding, publication or invented privacy claims.
   invalidate current session too, clear local drafts and navigate to login.
 - [x] Defer downloads at the user's request. Remove the download UI, export
   route/service and export-only tests. Do not offer download before deletion.
-- [x] Reuse existing Strava disconnect service via Account's connection link. Explain that disconnect removes
-  Strava-imported outcomes and restores matched plans; show remote revocation
-  failure honestly. Do not silently alter this behavior in the Account UI.
+- [x] Link from Account to Strava connection management in Settings. Confirm
+  the local disconnect and show any provider revocation failure.
 - [ ] Add public privacy/support pages and links from auth and Account only once
   operator name, support contact, actual processors, retention and backup policy
-  are known. Explain local drafts, file parsing, and Strava
-  truthfully. Do not ship placeholder contacts or unsupported compliance claims.
+  are known. Explain local drafts and Strava uploads. Do not ship placeholder contacts or unsupported compliance claims.
 - [ ] Add durable signup/login abuse controls before broad signup (before expensive
   password hashing), and define email verification/verified email change as an
   auth substep. Reset limits alone do not cover signup or login.
@@ -70,21 +68,17 @@ No production data deletion, seeding, publication or invented privacy claims.
   callback metadata within five minutes for provider-only accounts. Metadata is
   bound to the authenticated user; refresh/update does not renew it. Deletion
   requires explicit typed DELETE. Password/session changes invalidate proof.
-- [x] Preview consequences and public-link count before final confirmation. Lock account
-  deletion against concurrent mutations/imports and make retry deterministic.
-- [x] Audit all relations. Preserve other users' independent session copies; detach
-  coach relationships/shared lineage as appropriate before cascade deletion.
-  Remove owner content, outcomes, preferences, accounts/reset tokens and
-  placement identities. Clean Strava webhook rows explicitly (no User foreign key).
-- [x] Retain shared workout structure under [deleted], regenerate an allowlisted
-  snapshot and remove free text/source/creator references. Offer owner-scoped
-  unshare before deletion; explain that others' saved copies remain theirs.
+- [x] Explain account deletion before confirmation. Lock account deletion
+  against concurrent mutations and make retries deterministic.
+- [x] Remove owner content, outcomes, preferences, sign-in credentials,
+  provider records and retired share-link rows tied to the account. Preserve
+  independent workout copies other athletes saved from Community.
 - [x] Coordinate local deletion and provider revocation without holding a database
   transaction across a network request. Prioritize personal erasure: retain no
   token for retry, and show manual Strava revocation instructions on outage.
   Define backup retention separately; never promise immediate backup erasure.
 - [x] Verify deletion/rollback/concurrency on disposable PostgreSQL, credentials and
-  OAuth cases, coach-owned shared content, invalid/expired proof, stale sessions,
+  OAuth cases, independent Community copies, invalid/expired proof, stale sessions,
   provider outage and duplicate submission. Never test deletion on real accounts.
 - [ ] Finish live Google/Strava callback acceptance and physical-device testing.
 

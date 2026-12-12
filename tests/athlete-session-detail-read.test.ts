@@ -87,23 +87,23 @@ test('session detail is the same as with the whole activity row, only for its ow
         duration: session.activityDurationSec,
         notes: session.notes,
         restoresPlan: session.deletableActivity?.restoresPlan ?? null,
-        imported: session.importedActivityId !== null,
+        recorded: session.recordedRideId !== null,
       };
     }
     assert.equal(await service.loadSessionDetail(athlete.id, ids['unsaved-started'], { timeZone: 'UTC' }), null);
 
-    const done = { status: 'completed', duration: 600, notes: 'Bring water', restoresPlan: true, imported: true };
-    const open = { status: 'planned', tss: 12, duration: null, notes: 'Bring water', restoresPlan: null, imported: false };
+    const done = { status: 'completed', duration: 600, notes: 'Bring water', restoresPlan: null, recorded: false };
+    const open = { status: 'planned', tss: 12, duration: null, notes: 'Bring water', restoresPlan: null, recorded: false };
     assert.deepStrictEqual(outcomes, {
       planned: open,
       'unsaved-started': open,
-      'legacy-totals': { ...done, tss: null, restoresPlan: false, imported: false },
-      'legacy-zero-load': { ...done, tss: 0, restoresPlan: false },
-      'restores-entry': { ...done, tss: null, imported: false },
-      manual: { ...done, tss: 45, notes: '', imported: false },
+      'legacy-totals': { ...done, tss: null },
+      'legacy-zero-load': { ...done, tss: 0 },
+      'restores-entry': { ...done, tss: null },
+      manual: { ...done, tss: 45, notes: '' },
       file: { ...done, tss: 55 },
-      strava: { ...done, tss: 61, notes: 'Windy', restoresPlan: false },
-      ride: { ...done, tss: 40 },
+      strava: { ...done, tss: 61, notes: 'Windy' },
+      ride: { ...done, tss: 40, restoresPlan: true, recorded: true },
     });
   });
 });

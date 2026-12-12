@@ -1,9 +1,8 @@
 'use client';
 
 import { useState, type ReactNode } from 'react';
-import { Download, Ellipsis, Link2, Trash2 } from 'lucide-react';
+import { Download, Ellipsis, Trash2 } from 'lucide-react';
 import { ActivityDeleteAction } from '@/components/ActivityDeleteAction';
-import { ShareLinkResult, useShareLink } from '@/components/ShareLinkButton';
 import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from '@/components/tempobuilder/Menu';
 import { iconButtonClassName, primaryButtonClassName, secondaryButtonClassName } from '@/components/ui';
 
@@ -45,7 +44,6 @@ export function SessionHeaderActions({
   sessionId,
   title,
   primary,
-  shareable,
   returnHref,
   downloadTcxHref = null,
   deleteActivity = null,
@@ -53,16 +51,14 @@ export function SessionHeaderActions({
   sessionId: number;
   title: string;
   primary?: ReactNode;
-  shareable: boolean;
   returnHref: string;
   /** The recorded data as a .tcx file, for uploading to Strava or another app by hand. */
   downloadTcxHref?: string | null;
-  /** A recorded, imported or hand-logged activity the athlete can delete. */
+  /** A recorded ride the athlete can delete. */
   deleteActivity?: { id: number; restoresPlan: boolean; rideTitle?: string; leavesSession?: boolean } | null;
 }) {
-  const share = useShareLink('session', sessionId);
   const [deleteActivityOpen, setDeleteActivityOpen] = useState(false);
-  const hasMenu = shareable || Boolean(downloadTcxHref) || deleteActivity !== null;
+  const hasMenu = Boolean(downloadTcxHref) || deleteActivity !== null;
 
   return (
     <div className="flex w-full flex-col gap-2 sm:w-auto sm:items-end">
@@ -70,15 +66,10 @@ export function SessionHeaderActions({
         {primary}
         {hasMenu ? (
           <Menu>
-            <MenuTrigger aria-label={`More actions for ${title}`} className={iconButtonClassName} disabled={share.isPending}>
+            <MenuTrigger aria-label={`More actions for ${title}`} className={iconButtonClassName}>
               <Ellipsis aria-hidden="true" size={18} strokeWidth={1.8} />
             </MenuTrigger>
             <MenuContent align="end">
-              {shareable ? (
-                <MenuItem onSelect={share.createLink}>
-                  <Link2 aria-hidden="true" size={16} strokeWidth={1.6} />Create share link
-                </MenuItem>
-              ) : null}
               {downloadTcxHref ? (
                 <MenuItem render={<a href={downloadTcxHref} download />}>
                   <Download aria-hidden="true" size={16} strokeWidth={1.6} />Download .tcx file
@@ -95,9 +86,6 @@ export function SessionHeaderActions({
             </MenuContent>
           </Menu>
         ) : null}
-      </div>
-      <div aria-live="polite" className="flex max-w-md flex-col gap-2 empty:hidden sm:items-end sm:text-right">
-        <ShareLinkResult share={share} showAudience />
       </div>
       {deleteActivity ? (
         <ActivityDeleteAction activityId={deleteActivity.id} title={title} restoresPlan={deleteActivity.restoresPlan} rideTitle={deleteActivity.rideTitle} leavesSession={deleteActivity.leavesSession} returnHref={returnHref} open={deleteActivityOpen} onOpenChange={setDeleteActivityOpen} />

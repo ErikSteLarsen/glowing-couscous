@@ -5,13 +5,11 @@ import { Toggle } from '../../components/tempobuilder/Toggle';
 import { UnsavedRidesNotice } from '../../components/UnsavedRidesNotice';
 import { RideClient } from '../../app/(app)/athlete/ride/[sessionId]/RideClient';
 import { LiveSessionClient } from '../../app/(app)/athlete/live/[sessionId]/LiveSessionClient';
-import { ShareLandingClient } from '../../app/share/[token]/ShareLandingClient';
 import type { ExecutionStep } from '../../lib/athlete-execution';
 import type { RideWorkout } from '../../lib/ride/ride-workout-service';
 import { resolveBackTarget } from '../../lib/app-navigation';
 import { ActivityFilterBar } from '../../app/(app)/athlete/activity/ActivityFilterBar';
 import { parseActivityFilters } from '../../lib/activity-navigation';
-import type { SharedWorkoutProjection } from '../../lib/share-link';
 import { OnboardingFlow } from '../../app/(onboarding)/athlete/welcome/OnboardingFlow';
 
 const rideWorkout: RideWorkout = {
@@ -50,12 +48,6 @@ window.fetch = async (input) => {
     baseline: createEmptySessionEditorDraft({ title: 'Planned run', mode: 'planned' }),
     actual: createEmptySessionEditorDraft({ title: 'Actual run', mode: 'actual' }),
   });
-};
-
-const sharedWorkout: SharedWorkoutProjection = {
-  snapshotVersion: 1, sourceKind: 'session', sport: 'BIKING', title: 'Shared ride', summary: '',
-  blocks: [{ kind: 'work', zone: 2, durationSec: 600, reps: null, target: null, note: '', skipped: false }],
-  metrics: { durationSec: 600, tss: 8, segments: [] },
 };
 
 function Fixture() {
@@ -107,10 +99,9 @@ const onboarding = (
 if (root) createRoot(root).render(location.pathname === '/athlete/activity' ? <>
   <ActivityFilterBar filters={activityFilters} />
   {/* Like next/link, the click is handled in the page. */}
-  <a href="/athlete/activity?source=imported" onClick={(event) => event.preventDefault()}>Clear search and sport</a>
+  <a href="/athlete/activity" onClick={(event) => event.preventDefault()}>Clear search</a>
 </> : (params.has('ride') || params.has('free')) ? (
   params.has('remount') ? <RemountingRide /> : rideClient
 ) : params.has('notice') ? <UnsavedRidesNotice userId={1} />
-  : params.has('share') ? <ShareLandingClient token="shared" projection={sharedWorkout} isSignedIn />
   : params.has('onboarding') ? onboarding
   : params.has('live') ? <LiveSessionClient sessionId={2} blocks={liveSteps} isDone={false} title="Live ride" back={resolveBackTarget({ route: 'session-live', sessionId: 2 })} workoutHref="/athlete/session/2" /> : <Fixture />);

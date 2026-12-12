@@ -8,7 +8,7 @@ cadence sensor through Web Bluetooth. The app adds Bluetooth on every system
 Forward, Home** (Alt+Left, Alt+Right, Alt+Home; Cmd+[, Cmd+], Cmd+Shift+H on
 macOS), mouse back and forward buttons, and on macOS three-finger swipes when
 Trackpad's swipe-between-pages setting allows them. **Continue with Google**
-and **Connect Strava** open your system browser. When prompted, choose
+and **Connect Strava** (for uploading saved rides) open your system browser. When prompted, choose
 **Open TempoBuilder** to finish in the app. Your browser and app keep separate
 TempoBuilder sessions.
 

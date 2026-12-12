@@ -53,11 +53,10 @@ export function AccountControls({ userId, controls, resetEmailAvailable }: { use
     </dl>
     <AccountCredentials email={controls.email} hasPassword={controls.hasPassword} resetEmailAvailable={resetEmailAvailable}>
       {canConnectGoogle && !desktopNeedsUpdateForGoogle ? <button type="button" className={secondaryButtonClassName} onClick={() => signIn('google', { redirectTo: '/profile#account' }, { prompt: 'select_account' })}>Connect Google</button> : null}
-      <Link href="/athlete/import?from=profile#strava" className={secondaryButtonClassName}>Manage Strava access</Link>
+      <Link href="/settings#connections" className={secondaryButtonClassName}>Manage Strava access</Link>
     </AccountCredentials>
     {canConnectGoogle && desktopNeedsUpdateForGoogle ? <DesktopGoogleUpdateNotice alternative="Or connect Google from TempoBuilder in your web browser." /> : null}
     {canConnectGoogle && !desktopNeedsUpdateForGoogle ? <p className="text-sm text-[var(--text-secondary)]">Connect Google to sign in with it, here and in the desktop app. You can use any Google account; your password keeps working.</p> : null}
-    <p className="text-sm text-[var(--text-secondary)]">Disconnecting Strava removes the activities you imported from it. Planned workouts they were matched to go back to how they were.</p>
     <div className="flex flex-wrap items-start gap-3"><SignOutButton /><button type="button" disabled={pending} onClick={endSessions} className={secondaryButtonClassName}>{pending ? 'Signing out everywhere…' : 'Sign out everywhere'}</button></div>
     <p className="text-sm text-[var(--text-secondary)]">Signing out deletes unsaved changes on this device. Sign out everywhere also signs out your other devices the next time they open TempoBuilder.</p>
     {error ? <p role="alert" className={dangerTextClassName}>{error}</p> : null}

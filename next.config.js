@@ -23,7 +23,7 @@ const nextConfig = {
         ],
       },
       {
-        source: '/:path(share/.*|login|signup|reset-password|api/desktop/oauth|api/auth/callback/.*|api/strava/(?:connect|callback))',
+        source: '/:path(login|signup|reset-password|api/desktop/oauth|api/auth/callback/.*|api/strava/(?:connect|callback))',
         headers: [{ key: 'Referrer-Policy', value: 'no-referrer' }],
       },
     ];

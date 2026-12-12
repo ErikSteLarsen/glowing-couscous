@@ -16,9 +16,8 @@ import {
 const MAX_NOTES_LENGTH = 2000;
 const SKIPPED_OUTCOME_ERROR = 'You can’t log a result for a skipped workout.';
 const RECORDED_OUTCOME_ERROR = 'This result comes from a recorded activity. You can only change its note here. To remove it, delete the activity.';
-// Outcomes this service derives from planned or edited blocks. Every other
-// source (ride recordings, file/Strava/TCX/FIT/GPX imports, manual activity
-// logs) carries measured data owned elsewhere, so only its note may change here.
+// Outcomes derived from planned or edited blocks. Other outcomes keep their
+// saved data when this service edits their notes.
 const COMPLETION_OWNED_SOURCES = new Set(['manual-actual', 'manual-planned']);
 
 export function isRecordedOutcome(activity: { metricsSource: string } | null | undefined) {

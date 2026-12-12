@@ -63,7 +63,6 @@ test('the drawer reaches every personal training destination the bottom bar had'
     assert.ok(items.some((item) => item.href === href), href);
   }
   const activity = items.find((item) => item.label === 'My activities');
-  assert.equal(isNavigationItemActive('/athlete/import', activity, items), true);
 });
 
 test('the workout editor replaces the list and its header, returning to the list position on Back', async () => {
@@ -105,7 +104,7 @@ test('desktop sidebar stays within the viewport and owns its overflow', async ()
   assert.match(sidebarSource, /flex min-h-full flex-col/);
 });
 
-test('workspace pages keep shared navigation while Activity exposes its primary logging action', async () => {
+test('workspace pages keep shared navigation without adding secondary entry points to Activity', async () => {
   const pageSources = await Promise.all([
     'app/(app)/athlete/page.tsx',
     'app/(app)/athlete/activity/page.tsx',
@@ -115,39 +114,16 @@ test('workspace pages keep shared navigation while Activity exposes its primary 
   for (const source of pageSources.filter((_, index) => index !== 0 && index !== 1)) {
     assert.doesNotMatch(source, /actions=\{/);
   }
-  assert.match(pageSources[1], /actions=\{<AddActivity/);
-  assert.doesNotMatch(pageSources[1], /<ManualActivityForm|<ActivityImportForm/);
 });
 
-test('Add activity offers all three intake paths and preserves prior entry hashes', async () => {
-  const [chooser, manual, imports] = await Promise.all([
-    'app/(app)/athlete/activity/AddActivity.tsx',
-    'app/(app)/athlete/activity/ManualActivityForm.tsx',
-    'app/(app)/athlete/import/page.tsx',
-  ].map(read));
-
-  assert.match(chooser, /Log manually/);
-  assert.match(chooser, /href="\/athlete\/import\?from=activity#activity-files"/);
-  assert.match(chooser, /href="\/athlete\/import\?from=activity#strava"/);
-  assert.match(chooser, /hash === '#log-activity'/);
-  assert.match(chooser, /hash === '#import-activity'.*summary=1#import-summary/);
-  assert.match(manual, /<details.*>[\s\S]*More details[\s\S]*name="distanceKm"[\s\S]*name="rpe"[\s\S]*name="notes"[\s\S]*<\/details>/);
-  assert.match(manual, /Save on its own/);
-  assert.match(imports, /Advanced options[\s\S]*Import totals only/);
-});
-
-test('summary-only activity outcomes keep their own editor', async () => {
+test('summary-only activity outcomes do not offer workout editing', async () => {
   const activityPage = await read('app/(app)/athlete/activity/page.tsx');
   const athleteSession = await read('app/(app)/athlete/session/[sessionId]/page.tsx');
 
   // Which sources are summary-only is pinned in tests/activity-source-rules.test.ts.
   assert.doesNotMatch(activityPage, /label: .Compliance./);
-  assert.match(athleteSession, /const isImportOrLogged = hasOnlyActivityTotals\(detail\.session\.metricsSource\);/);
-  assert.match(athleteSession, /shareable=\{!isImportOrLogged\}/);
-  assert.match(athleteSession, /<Surface id="session-outcome" className="scroll-mt-20 space-y-3 md:scroll-mt-6">/);
-  assert.match(athleteSession, /isImportOrLogged \? null : <SessionDetailClient/);
-  assert.match(athleteSession, /isImportOrLogged && detail\.session\.blocks\.length === 0/);
-  assert.match(athleteSession, /This activity only has totals, so there are no blocks to show\./);
+  assert.match(athleteSession, /const totalsOnly = hasOnlyActivityTotals\(detail\.session\.metricsSource\);/);
+  assert.match(athleteSession, /totalsOnly \? null : <SessionDetailClient/);
 });
 
 test('moved athlete pages still avoid direct prisma access', async () => {
@@ -186,35 +162,18 @@ test('profile and settings routes use shared account service and profile alias r
   assert.match(authIdentity, /select: \{ name: true, email: true, sessionVersion: true \}/);
 });
 
-test('Settings owns Strava connection management and Import retains the inbox', async () => {
-  const [settings, connections, imports, inbox] = await Promise.all([
+test('Settings owns Strava connection management', async () => {
+  const [settings, connections, callback] = await Promise.all([
     'app/(app)/settings/page.tsx',
     'app/(app)/settings/StravaConnectionSettings.tsx',
-    'app/(app)/athlete/import/page.tsx',
-    'components/StravaImportPanel.tsx',
+    'app/api/strava/callback/route.ts',
   ].map(read));
 
   assert.match(settings, /<StravaConnectionSettings/);
   assert.match(connections, /id="connections"/);
-  assert.match(connections, /href="\/api\/strava\/connect"/);
-  assert.match(connections, /fetch\('\/api\/strava\/connection', \{ method: 'DELETE' \}/);
-  assert.match(connections, /withBackOrigin\('\/athlete\/import#strava', 'settings'\)/);
-  assert.match(imports, /redirect\(`\/settings\?strava=\$\{encodeURIComponent\(query\.strava\)\}#connections`\)/);
-  assert.match(inbox, /href="\/settings#connections"/);
-  assert.doesNotMatch(inbox, /\/api\/strava\/(connect|connection)\b/);
-});
-
-test('Import leads with file intake and keeps local inbox refresh in the options menu', async () => {
-  const [imports, inbox] = await Promise.all([
-    'components/ActivityImportClient.tsx',
-    'components/StravaImportPanel.tsx',
-  ].map(read));
-
-  assert.match(imports, /Choose activity files[\s\S]*<StravaImportPanel[\s\S]*Imported activities/);
-  assert.match(inbox, /Check Strava now/);
-  assert.match(inbox, /<MenuItem disabled=\{refreshing \|\| syncing\} onSelect=\{\(\) => startRefresh\(\(\) => router\.refresh\(\)\)\}>[\s\S]*Refresh inbox[\s\S]*<\/MenuItem>/);
-  assert.match(inbox, /Needs review \(\{pendingActivities\.length\}\)/);
-  assert.doesNotMatch(inbox, /server environment|webhooks are not configured/);
+  assert.ok(connections.includes('href="/api/strava/connect"'));
+  assert.ok(connections.includes("fetch('/api/strava/connection', { method: 'DELETE' }"));
+  assert.ok(callback.includes("const CONNECTIONS_PATH = '/settings#connections'"));
 });
 
 test('detail entry points validate dynamic ids before loading data', async () => {
@@ -231,11 +190,11 @@ test('session detail leads with the work or the outcome and keeps secondary acti
   const page = await read('app/(app)/athlete/session/[sessionId]/page.tsx');
   const actions = await read('app/(app)/athlete/session/[sessionId]/SessionActions.tsx');
 
-  const recorded = page.slice(page.indexOf('if (detail.session.importedActivityId !== null && isCompleted)'));
+  const recorded = page.slice(page.indexOf('if (detail.session.recordedRideId !== null && isCompleted)'));
   assert.ok(recorded.indexOf('<RecordedActivityReview') > 0);
   assert.match(recorded, /Part of the ride/);
   const planned = page.slice(page.indexOf('{structure}'));
-  const order = ['{structure}', '{recordedOutcome}', '{completion}', '<SessionBlockDetails', '{description}'];
+  const order = ['{structure}', '{completion}', '<SessionBlockDetails', '{description}'];
   const positions = order.map((marker) => planned.indexOf(marker));
   assert.ok(positions.every((position) => position >= 0));
   assert.deepEqual([...positions].sort((left, right) => left - right), positions);
@@ -245,25 +204,24 @@ test('session detail leads with the work or the outcome and keeps secondary acti
   assert.match(page, /<LogCompletionLink/);
   assert.match(actions, /Mark as done/);
   assert.match(actions, /querySelector<HTMLElement>\('#session-notes'\)/);
-  for (const label of ['Download .tcx file', 'Delete activity', 'Create share link']) {
+  for (const label of ['Download .tcx file', 'Delete activity']) {
     assert.ok(actions.includes(label), label);
   }
 });
 
-test('My activities marks what was recorded in TempoBuilder', async () => {
-  const page = await read('app/(app)/athlete/activity/page.tsx');
-  const live = await read('app/(app)/athlete/live/[sessionId]/LiveSessionClient.tsx');
-  const completionRoute = await read('app/api/athlete/sessions/[sessionId]/completion/route.ts');
-  const importService = await read('lib/activity-import-service.ts');
+test('My activities and ride review show the saved Strava upload status', async () => {
+  const [page, detail, status] = await Promise.all([
+    'app/(app)/athlete/activity/page.tsx',
+    'app/(app)/athlete/session/[sessionId]/page.tsx',
+    'components/StravaUploadStatus.tsx',
+  ].map(read));
   assert.match(page, /title="My activities"/);
-  assert.match(page, /ACTIVITY_SOURCE_GROUPS\.map/);
-  assert.match(page, /<SourceBadge source=\{activity\.source\} \/>/);
   assert.match(page, /<ActivityFilterBar filters=\{filters\} \/>/);
-  assert.doesNotMatch(page, /Apply filters/);
-  assert.match(live, /via: 'live'/);
-  assert.match(completionRoute, /via: body\.via === 'live' \? 'live' : undefined/);
-  assert.match(importService, /const isRide = !provenance\.sourceProvider && value\.recorder === 'ride'/);
-  assert.match(importService, /recordedWith: isRide \? 'ride' : null/);
+  assert.match(page, /<StravaUploadStatus url=\{activity\.stravaPostActivityId/);
+  assert.match(detail, /<StravaUploadStatus url=\{stravaPost\.posted\.url\}/);
+  assert.match(detail, /<StravaUploadStatus url=\{null\}/);
+  assert.match(status, /Not uploaded to Strava/);
+  assert.match(status, /href=\{url\}/);
 });
 
 test('Workouts lists send card summaries and the editor loads one owner-scoped workout', async () => {

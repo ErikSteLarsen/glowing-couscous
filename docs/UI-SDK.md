@@ -28,12 +28,10 @@ global SDK stylesheet, or agent access to private account actions is needed.
   remove a step pass `finalFocus` so focus lands on the resulting step. Pages
   render the builder through `components/LazyWorkoutBuilder.tsx`, not a direct
   import.
-- `components/StravaImportPanel.tsx`: SDK segmented radios for the Needs
-  review/All activities filter. Existing inbox focus-return ref is preserved.
 
-Native Library filters and Strava details keep their
+Native Library filters keep their
 existing focus and dismissal behavior. Account actions, workout deletion and
-draft replacement, Profile recovery, Import removal, Strava
+draft replacement, Profile recovery, ride removal, Strava
 disconnect, and Ride retain their native confirmations. Domain writes, ownership checks, and validation
 remain in their existing services.
 

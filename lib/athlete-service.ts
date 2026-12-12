@@ -13,9 +13,9 @@ import { createSessionEditorDraftFromPersisted } from './session-editor.ts';
 import { isUnsavedStartedWorkout, STARTED_WORKOUT_SOURCE } from './started-workout.ts';
 import { fromDayKey, toDayKey, toDayKeyAtOffset } from './day-key.ts';
 import { dayKeyInZone, todayInZone } from './user-time.ts';
-import { DELETABLE_METRICS_SOURCES, isActivityOnlySession, isLegacyImportSource } from './activity-source.ts';
+import { isActivityOnlySession, isLegacyImportSource } from './activity-source.ts';
 import { ACTIVITY_PAGE_SIZE, parseActivityFilters, type ActivityFilters } from './activity-navigation.ts';
-import { describeActivitySource, IMPORTED_METRICS_SOURCES, type ActivitySourceGroup } from './activity-source.ts';
+import { describeActivitySource } from './activity-source.ts';
 import { getSessionDisplayStatus, SKIPPED_SESSION_STATUS } from './athlete-session-status-service.ts';
 import { freeRideSeconds, readRideExecution, rideWorkoutResults, summarizeRideStructure, type RideExecution } from './ride/ride-execution.ts';
 
@@ -26,7 +26,7 @@ const detailActivity = {
   tss: true, durationSec: true, distanceMeters: true, rpe: true, notes: true, metricsSource: true,
   zoneDistributionJson: true, rideExecutionJson: true, traceJson: true,
   workoutLinks: { select: { sessionId: true } },
-  _count: { select: { workoutLinks: true } }, updatedAt: true, startedAt: true, completedAt: true, sourceTimezoneOffsetMinutes: true,
+  _count: { select: { workoutLinks: true } }, startedAt: true,
 } satisfies Prisma.ActivitySelect;
 
 type AthleteServiceDeps = {
@@ -260,17 +260,11 @@ export function createAthleteService({ db = prisma, now = () => new Date() }: At
       if (!athlete) {
         return null;
       }
-      // PostgreSQL: camelCase Prisma columns must stay quoted; the name filter is a case-insensitive substring match
-      // on the session title and the name a matched import is shown with.
-      // The source group mirrors `describeActivitySource`.
-      const sourceGroup = Prisma.sql`CASE
-        WHEN a."recordedWith" IS NOT NULL THEN 'recorded'
-        WHEN a."metricsSource" IN (${Prisma.join([...IMPORTED_METRICS_SOURCES])}) OR a."externalSource" = 'STRAVA' THEN 'imported'
-        ELSE 'manual' END`;
-      const unsourcedScope = Prisma.sql`
+      // Search the recording and every workout ridden using a case-insensitive substring.
+      const scope = Prisma.sql`
         FROM "Activity" a JOIN "Session" s ON s."id" = a."sessionId"
         WHERE a."athleteId" = ${userId} AND s."athleteId" = ${userId}
-          AND (${filters.sport}::text IS NULL OR s."sport" = ${filters.sport}::text)
+          AND a."recordedWith" = 'ride'
           AND (CASE WHEN ${filters.query}::text = '' THEN TRUE ELSE (
             strpos(lower(s."title"), lower(${filters.query}::text)) > 0
             OR strpos(lower(COALESCE(a."importTitle", '')), lower(${filters.query}::text)) > 0
@@ -280,7 +274,7 @@ export function createAthleteService({ db = prisma, now = () => new Date() }: At
                 AND strpos(lower(ws."title"), lower(${filters.query}::text)) > 0
             )
             -- Only rides whose stored text contains the words are parsed, so a search never casts every recording.
-            OR CASE WHEN a."recordedWith" = 'ride' AND strpos(lower(COALESCE(a."rideExecutionJson", '')), lower(${filters.query}::text)) > 0
+            OR CASE WHEN strpos(lower(COALESCE(a."rideExecutionJson", '')), lower(${filters.query}::text)) > 0
               THEN EXISTS (
                 SELECT 1 FROM jsonb_array_elements(
                   CASE WHEN jsonb_typeof(a."rideExecutionJson"::jsonb -> 'segments') = 'array'
@@ -291,14 +285,7 @@ export function createAthleteService({ db = prisma, now = () => new Date() }: At
               ELSE FALSE END
           ) END)
       `;
-      const scope = Prisma.sql`${unsourcedScope} AND (${filters.source}::text IS NULL OR ${sourceGroup} = ${filters.source}::text)`;
       return db.$transaction(async (tx) => {
-        // Counts per source ignore the source filter, so every source chip shows what it would show.
-        const groups = await tx.$queryRaw<Array<{ source: ActivitySourceGroup; count: bigint }>>(Prisma.sql`
-          SELECT ${sourceGroup} AS source, COUNT(*) AS count ${unsourcedScope} GROUP BY 1
-        `);
-        const sourceCounts: Record<ActivitySourceGroup, number> = { recorded: 0, imported: 0, manual: 0 };
-        for (const group of groups) sourceCounts[group.source] = Number(group.count);
         const [summary] = await tx.$queryRaw<Array<{ count: bigint; durationSec: bigint; tss: bigint; unknownLoad: bigint }>>(Prisma.sql`
           SELECT COUNT(*) AS count, COALESCE(SUM(a."durationSec"), 0) AS "durationSec",
             COALESCE(SUM(a."tss"), 0) AS tss, COALESCE(SUM(CASE WHEN a."tss" IS NULL THEN 1 ELSE 0 END), 0) AS "unknownLoad" ${scope}
@@ -319,17 +306,15 @@ export function createAthleteService({ db = prisma, now = () => new Date() }: At
             importTitle: true,
             importedSessionStatus: true,
             completedAt: true,
-            startedAt: true,
-            sourceTimezoneOffsetMinutes: true,
             durationSec: true,
             distanceMeters: true,
             tss: true,
             metricsSource: true,
             zoneDistributionJson: true,
             recordedWith: true,
-            externalSource: true,
             traceJson: true,
             notes: true,
+            stravaPostActivityId: true,
             segmentsJson: true,
             rideExecutionJson: true,
             session: { select: { title: true, sport: true } },
@@ -345,7 +330,6 @@ export function createAthleteService({ db = prisma, now = () => new Date() }: At
           page,
           totalPages,
           totals: { durationSec: Number(summary.durationSec), tss: Number(summary.tss), unknownLoad: Number(summary.unknownLoad) },
-          sourceCounts,
           activities: activities.map((activity) => {
             const execution = readRideExecution(activity.rideExecutionJson, activity.durationSec);
             const rideStructure = summarizeRideStructure(execution);
@@ -353,20 +337,14 @@ export function createAthleteService({ db = prisma, now = () => new Date() }: At
               id: activity.id,
               sessionId: activity.sessionId,
               title: activity.importTitle || activity.session.title,
-              plannedTitle: activity.importedSessionStatus === null ? null : activity.session.title,
-              sport: activity.session.sport,
               completedAt: activity.completedAt,
-              startedAt: activity.startedAt,
-              sourceTimezoneOffsetMinutes: activity.sourceTimezoneOffsetMinutes,
               durationSec: activity.durationSec,
               distanceMeters: activity.distanceMeters,
               tss: recordedTss(activity),
-              loadAvailable: recordedTss(activity) !== null,
-              metricsSource: activity.metricsSource,
-              source: describeActivitySource(activity),
               notes: activity.notes,
+              stravaPostActivityId: activity.stravaPostActivityId,
               trace: parseActivityTrace(activity.traceJson),
-              needsTrace: activity.traceJson == null && (activity.metricsSource === 'file-import' || activity.metricsSource === 'strava-import'),
+              needsTrace: activity.traceJson === null,
               recordedZone: activity.importedSessionStatus === null && isFreeRideRecording(activity, execution, true)
                 ? dominantRecordedZone(parseActivitySegments(activity.segmentsJson)) : null,
               rideBands: execution ? rideReviewBands(execution).map((band, index) => {
@@ -384,7 +362,7 @@ export function createAthleteService({ db = prisma, now = () => new Date() }: At
       }));
     },
 
-    /** Saves card traces for imported activities that have none, off the render path. */
+    /** Saves card traces for activities that have none, off the render path. */
     fillActivityTraces(userId: number, activityIds: number[]) {
       return backfillActivityTraces(db, userId, activityIds.slice(0, MAX_TRACE_FILLS));
     },
@@ -462,11 +440,11 @@ export function createAthleteService({ db = prisma, now = () => new Date() }: At
           wholeRideTss: activity ? recordedTss(activity) : null,
           rideExecution: execution,
           rideOverview: activity ? loadRideOverview(activity, execution) : null,
-          /** An imported activity whose card trace is not saved yet; the page fills it after the response. */
-          missingTraceId: activity && activity.traceJson == null && ['file-import', 'strava-import'].includes(activity.metricsSource) ? activity.id : null,
+          /** A recorded ride whose trace the page fills after the response. */
+          missingTraceId: activity?.recordedWith === 'ride' && activity.traceJson === null ? activity.id : null,
           source: session.source,
           unsaved,
-          deletableActivity: activity && (DELETABLE_METRICS_SOURCES as readonly string[]).includes(activity.metricsSource)
+          deletableActivity: activity?.recordedWith === 'ride'
             ? {
                 id: activity.id,
                 restoresPlan: !isActivityOnlySession(session, activity.importedSessionStatus),
@@ -474,15 +452,9 @@ export function createAthleteService({ db = prisma, now = () => new Date() }: At
                 ...(session.rideWorkoutLink && session.rideWorkoutLink.previousDate === null ? { leavesSession: true } : {}),
               }
             : null,
-          importedActivityId: activity && ['file-import', 'strava-import'].includes(activity.metricsSource)
-            ? activity.id
-            : null,
+          recordedRideId: activity?.recordedWith === 'ride' ? activity.id : null,
           notes: activity?.notes ?? session.athleteNotes ?? '',
           activityId: activity?.id ?? null,
-          activityUpdatedAt: activity?.updatedAt ?? null,
-          activityStartedAt: activity?.startedAt ?? null,
-          activityCompletedAt: activity?.completedAt ?? null,
-          activityTimezoneOffsetMinutes: activity?.sourceTimezoneOffsetMinutes ?? null,
           editor,
           blocks: describeWorkoutBlocks(session.blocks, session.sport, profile),
         },

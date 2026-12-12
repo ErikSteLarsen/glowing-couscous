@@ -14,6 +14,12 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
   Onboarding keeps optional FTP. My activities retains recorded ride review,
   and Community retains workout publishing and copying. The Prisma schema and
   migrations are reserved for separate cleanup.
+- Recorded ride history and Strava uploads (2026-12-12). My activities shows
+  rides recorded in TempoBuilder, with name search, totals, pagination and
+  upload status. The active and recovered ride save still uses
+  `POST /api/activity-imports`. Strava import and webhooks, activity-file
+  import, hand logging and share links have been removed. Retired tables
+  remain for a separate schema cleanup.
 - Local verification results will be recorded here after the checks run.
 
 ## Capabilities
@@ -28,7 +34,7 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
 - Sign-in and sign-up limits are durable (`AuthRateLimit`), 30 per client and
   email per 15 minutes. Credential sessions bind to the password version read
   at sign-in; recovery links are revoked on email change; cross-site API writes
-  get 403 in `proxy.ts`; auth, deletion and webhook bodies are size-limited;
+  get 403 in `proxy.ts`; auth and deletion bodies are size-limited;
   security headers are set. `instrumentation.ts` logs server errors with the
   route template and allowlisted fields only.
 - Send feedback feeds `/admin` (New, Triaged, Resolved) for `ADMIN_EMAILS`;
@@ -44,8 +50,8 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
 
 ### Account controls and deletion (`ACCOUNT-001`)
 
-- Identity-confirmed personal erasure, anonymized retained shares, unshare and
-  session revocation are implemented; production account deletion retired
+- Identity-confirmed personal erasure clears retired share and provider records.
+  Independent Community copies remain with their owners; production account deletion retired
   temporary QA accounts on 2026-12-01.
 - Open: public support information, live-provider deletion acceptance, and the
   rollout/trust gates in the [account/recovery task](tasks/2026-09-30-account-recovery-home.md).
@@ -98,8 +104,7 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
   (mouse after 6 px, touch after a hold). Canonical block persistence owns
   writes; exact decimals, snapshots, repetitions and skipped state survive.
   Zod validates unknown JSON at session outcome service entry points.
-- Recorded outcomes keep their data: completed sessions from a recording or
-  import only accept note edits (409 otherwise). The Block timer runs the whole
+- Recorded outcomes keep their data. Only ride notes are editable from review. The Block timer runs the whole
   workout from one Start with auto-advance. The zone-tinted card shows the
   target and countdown. The timeline shows block position and time left, and
   Workout blocks contains the coaching notes and full targets.
@@ -108,39 +113,23 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
   and saved completion. Tests (620 passed, 45 database cases skipped), lint,
   and build passed. Build migrations ran on disposable local PostgreSQL.
 - Known: Live countdown is browser-local, restores paused, does not sync across
-  devices and records no telemetry. History totals can count a legacy import
-  with missing load as zero. A first visit renders once in UTC before the
+  devices and records no telemetry. A first visit renders once in UTC before the
   `tempo-tz` cookie refresh; the request zone is applied after the browser reports it.
 - Open: builder touch drag on a device; Block timer sound and wake lock on a
   real phone; the 0–0% relative pace hint in the builder.
 
-### Activities and imports (`ACTIVITY-001`, `GPX-001`, `FIT-001`)
+### My activities (`ACTIVITY-001`)
 
-- My activities has source tabs (All, Recorded here, Imported, Logged by hand)
-  from nullable `Activity.recordedWith` (older activities not backfilled),
-  search, sport filter and month groups. Import accepts FIT/TCX/GPX up to
-  20 MB, previews before saving and stores normalized series and laps; raw
-  uploads and GPS coordinates are not persisted. Totals-only imports can be
-  deleted and paired workouts recover their original date and plan.
-  Imports with neither power nor heart rate save `tss: null`.
-- Known: the older 5 MB summary-only upload endpoints remain separate
-  compatibility paths. The seeded "Recorded ride repro" session shows
-  "Activity not found." under Recorded data (pre-existing).
+- History includes activities marked `recordedWith: 'ride'`. Recordings saved
+  before that marker existed lack provenance to distinguish them from retired
+  imports. Review retains telemetry, samples and the workouts ridden.
 
 ### Strava (`STRAVA-001`, `STRAVA-002`)
 
-- OAuth, leased webhook retries, the Import inbox with explicit review, and
-  durable dismiss/restore are owner-scoped. The Strava webhook worker runs from
-  a daily Vercel Cron (`0 4 * * *`) with `CRON_SECRET`.
-- Posting uploads a GPS-free TCX with polling, links duplicates, allows one
-  post per activity and reconnects with forced consent for `activity:write`.
-  The draft text leads with hard efforts, then power/TSS and heart-rate lines.
-  Verified only against a local stub Strava API.
-- Open: live Strava OAuth, delivery, upload, retry, update/privacy/delete/
-  deauthorization and provider-side account deletion; the first live cron run;
-  whether Strava shows the TCX altitude stream as elevation; webhook sender
-  authentication; obsolete webhook receipts retrying; a refresh error after a
-  racing reconnect.
+- Connect in Settings or from a saved ride. New OAuth requests use
+  `activity:write`. The TCX upload polls for completion and links duplicates.
+- Open: live OAuth and upload, provider revocation, desktop handoff, and whether
+  Strava shows the TCX altitude stream as elevation.
 
 ### Indoor ride (`RIDE-001`, `RIDE-ENT-001`)
 
@@ -152,7 +141,7 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
   copy in the desktop app. It can restore paused, save what was recorded,
   or discard after confirmation. Chromium fixtures at 390 and 1440 px verified
   offline checkpoints, abrupt renderer crash, cross-tab exclusion, failed
-  import and retry, and confirmed discard from Ride and the unsaved-rides notice.
+  save and retry, and confirmed discard from Ride and the unsaved-rides notice.
   The desktop-width fixture began a workout mid-ride and recovered to that
   workout. On the stacked branch, `pnpm test` passed 647 tests with 48 DB-only
   skips. `pnpm test:db` passed 736 tests. Typecheck, lint, dead-code check,
