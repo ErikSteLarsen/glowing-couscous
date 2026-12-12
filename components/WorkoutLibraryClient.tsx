@@ -20,7 +20,6 @@ import {
 } from '@/components/ui';
 import { LazyWorkoutBuilder } from '@/components/LazyWorkoutBuilder';
 import { GuidedWorkoutForm, type GuidedWorkoutInfo } from '@/components/GuidedWorkoutForm';
-import { ShareLinkResult, useShareLink } from '@/components/ShareLinkButton';
 import { Menu, MenuContent, MenuItem, MenuTrigger, OverflowMenuTrigger } from '@/components/tempobuilder/Menu';
 import { CatalogProfile } from '@/components/library/CatalogProfile';
 import { changeWorkoutVisibility, MyWorkoutMenu, myWorkoutScheduleHref } from '@/components/library/MyWorkoutActions';
@@ -684,7 +683,6 @@ function MyWorkoutCard({ workout, href, hasDraft, disabled, onMenuOpen, onEdit, 
   workout: OwnedWorkoutCard; href: string; hasDraft: boolean;
   disabled: boolean; onMenuOpen: () => void; onEdit: () => void; onDelete: () => void; onVisibility: (makePublic: boolean) => void;
 }) {
-  const share = useShareLink('session', workout.id);
   const peakZone = workout.peakZone ? getTempoZoneMeta(workout.peakZone).name : null;
   const { lead } = splitWorkoutNotes(workout.summary);
   const describedBy = `workout-meta-${workout.id} workout-metrics-${workout.id}`;
@@ -709,9 +707,8 @@ function MyWorkoutCard({ workout, href, hasDraft, disabled, onMenuOpen, onEdit, 
           { label: 'TSS', value: workout.tss },
           ...(workout.intensityFactor === null ? [] : [{ label: 'IF', value: workout.intensityFactor.toFixed(2) }]),
         ]}
-        actions={<MyWorkoutMenu id={workout.id} name={workout.title} share={share} disabled={disabled} onOpen={onMenuOpen} onEdit={onEdit} onDelete={onDelete} showSchedule isPublic={Boolean(workout.publishedAt)} onVisibility={onVisibility} />}
+        actions={<MyWorkoutMenu id={workout.id} name={workout.title} disabled={disabled} onOpen={onMenuOpen} onEdit={onEdit} onDelete={onDelete} showSchedule isPublic={Boolean(workout.publishedAt)} onVisibility={onVisibility} />}
       />
-      {share.message || share.shareUrl ? <div className="relative z-10 mt-3 space-y-2"><ShareLinkResult share={share} showAudience /></div> : null}
     </WorkoutCard>
   );
 }

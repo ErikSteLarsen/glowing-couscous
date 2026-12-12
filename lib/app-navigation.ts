@@ -33,7 +33,7 @@ export function getPrimaryNavigation(): NavItem[] {
     { label: 'Calendar', description: 'Your planned workouts', href: '/athlete/calendar', matchPrefix: '/athlete/calendar' },
     { label: 'Workouts', description: 'Yours & public library', href: '/athlete/workouts', matchPrefix: '/athlete/workouts', activeMatchPrefixes: ['/athlete/library/'] },
     { label: 'Training plans', description: 'Weekly training patterns', href: '/athlete/templates', matchPrefix: '/athlete/templates' },
-    { label: 'My activities', description: 'Recorded, imported and logged', href: '/athlete/activity', matchPrefix: '/athlete/activity', activeMatchPrefixes: ['/athlete/import'] },
+    { label: 'My activities', description: 'Your recorded rides', href: '/athlete/activity', matchPrefix: '/athlete/activity' },
     { label: 'Events', description: 'Goals and results', href: '/athlete/events', matchPrefix: '/athlete/events' },
   ];
 }
@@ -75,15 +75,12 @@ const backDestinations = {
   // Planner merged into Calendar; links that still say from=planner return there.
   planner: { href: '/athlete/calendar', destination: 'Calendar' },
   activity: { href: '/athlete/activity', destination: 'My activities' },
-  imports: { href: '/athlete/import', destination: 'Import' },
   library: { href: '/athlete/workouts?tab=library', destination: 'Workouts' },
-  profile: { href: '/profile', destination: 'Profile' },
-  settings: { href: '/settings#connections', destination: 'Settings' },
 } as const;
 
 export type BackOrigin = keyof typeof backDestinations;
 
-const sessionOrigins = ['calendar', 'home', 'planner', 'activity', 'imports', 'library'] as const satisfies readonly BackOrigin[];
+const sessionOrigins = ['calendar', 'home', 'planner', 'activity', 'library'] as const satisfies readonly BackOrigin[];
 
 /** Allowed origins per route; the first entry is the hierarchical parent used without a valid origin. */
 const backRoutes = {
@@ -91,13 +88,12 @@ const backRoutes = {
   'session-live': sessionOrigins,
   'session-ride': sessionOrigins,
   'library-workout': ['library'],
-  import: ['activity', 'profile', 'settings'],
 } as const satisfies Record<string, readonly [BackOrigin, ...BackOrigin[]]>;
 
 export type BackRoute = keyof typeof backRoutes;
 
 export type BackRouteInput =
-  | { route: 'session' | 'library-workout' | 'import'; from?: string; calendar?: string }
+  | { route: 'session' | 'library-workout'; from?: string; calendar?: string }
   | { route: 'session-live' | 'session-ride'; sessionId: number; from?: string; calendar?: string };
 
 const calendarOrigins: readonly BackOrigin[] = ['calendar', 'planner'];

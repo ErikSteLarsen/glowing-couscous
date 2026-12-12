@@ -9,11 +9,6 @@ test('ride pages survive the sign-in round trip', () => {
   assert.equal(loginPathFor('/athlete/ride/42?from=today'), '/login?callbackUrl=%2Fathlete%2Fride%2F42%3Ffrom%3Dtoday');
 });
 
-test('share continuations are still allowed', () => {
-  const token = 'd'.repeat(43);
-  assert.equal(getSafeCallbackPath(`/share/${token}?action=planner`), `/share/${token}?action=planner`);
-});
-
 test('other or foreign callbacks are dropped', () => {
   for (const value of [
     null, '', 'athlete/ride/1', '//evil.example/athlete/ride/1', '/\\evil.example/athlete/ride/1',

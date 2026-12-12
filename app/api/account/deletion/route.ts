@@ -7,13 +7,6 @@ import { readLimitedJson } from '../../_request-body';
 
 const headers = { 'Cache-Control': 'no-store' };
 
-export async function GET() {
-  const session = await auth();
-  const user = parseSessionPrincipal(session?.user);
-  if (!user) return NextResponse.json({ error: 'Sign in again.' }, { status: 401, headers });
-  return NextResponse.json(await accountDeletionService.preview(user.id), { headers });
-}
-
 export async function DELETE(request: Request) {
   // Cookie authentication alone is not a cross-site mutation authorization.
   if (request.headers.get('origin') !== new URL(request.url).origin) return NextResponse.json({ error: 'Something went wrong. Reload the page and try again.' }, { status: 403, headers });

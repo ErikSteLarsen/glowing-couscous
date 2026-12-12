@@ -286,10 +286,8 @@ test('the actual outcome route keeps its guard while session detail stays read-o
   assert.match(athleteRoute, /requireSignedInUser/);
   assert.match(athleteRoute, /saveActualOutcome/);
   assert.match(detailClient, /SessionComparisonDialog/);
-  // Planned completions keep the actual-correction editor; activity-derived outcomes
-  // are read-only here and are corrected through their own forms.
+  // Planned completions keep the actual-correction editor. Recorded outcomes keep their measurements.
   assert.match(detailClient, /isDone \? '\/actual' : ''/);
-  assert.doesNotMatch(detailClient, /ManualActivityCorrectionForm/);
   assert.match(detailPage, /hasOnlyActivityTotals\(detail\.session\.metricsSource\)/);
 });
 

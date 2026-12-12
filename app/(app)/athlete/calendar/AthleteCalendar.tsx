@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState, useTransition, type CSSProperties
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { format } from 'date-fns';
-import { CalendarPlus, CalendarRange, Check, ChevronLeft, ChevronRight, Ellipsis, Flag, MoveRight, Plus, Trash2, Upload } from 'lucide-react';
+import { CalendarPlus, CalendarRange, Check, ChevronLeft, ChevronRight, Ellipsis, Flag, MoveRight, Plus, Trash2 } from 'lucide-react';
 import {
   DndContext,
   DragOverlay,
@@ -535,10 +535,6 @@ function CalendarMoreMenu({ view, day, showTotals, onShowTotalsChange }: {
           <MenuItem render={<Link href="/athlete/events" />}>
             <Flag aria-hidden="true" size={16} strokeWidth={1.8} />
             Events
-          </MenuItem>
-          <MenuItem render={<Link href="/athlete/import" />}>
-            <Upload aria-hidden="true" size={16} strokeWidth={1.8} />
-            Import an activity
           </MenuItem>
         </MenuGroup>
       </MenuContent>

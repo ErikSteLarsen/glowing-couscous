@@ -75,8 +75,6 @@ test('authenticated routes apply personal and built-in training plans and reload
     assert.equal(await db.session.count({ where: { athleteId: owner.id, date: { not: null } } }), 5);
     assert.equal((await post('/api/athlete/templates', { name: 'Retired shape', sport: 'RUNNING', blocks: workout.blocks })).status, 400);
     assert.equal((await post('/api/athlete/workouts', { ...workout, templateId: routine.id })).status, 400);
-    assert.equal((await post('/api/share-links', { sourceKind: 'template', sourceId: routine.id })).status, 400);
-    assert.equal((await post('/api/share-links/intake', { token: 'a'.repeat(43), action: 'template', draft: workout })).status, 404);
     const removed = await request(`/api/athlete/templates/${routine.id}`, { method: 'DELETE' });
     assert.equal(removed.status, 200);
     assert.equal(await db.session.count({ where: { athleteId: owner.id, date: { not: null } } }), 5);

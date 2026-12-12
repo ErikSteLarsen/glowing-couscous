@@ -6,8 +6,9 @@ import { createActivityImportService } from '../lib/activity-import-service.ts';
 import { disposableDatabaseSkip, withDisposableDatabase } from './disposable-postgres.ts';
 
 const rideInput = {
-  title: 'Morning run',
-  sport: 'RUNNING',
+  title: 'Morning ride',
+  recorder: 'ride',
+  sport: 'BIKING',
   startedAt: '2026-09-25T10:00:00.000Z',
   durationSec: 1800,
   distanceMeters: 5000,
@@ -25,8 +26,8 @@ async function createPlannedSession(db: Db, email: string) {
   const session = await db.session.create({ data: {
     athleteId: athlete.id,
     date: new Date('2026-09-25T00:00:00.000Z'),
-    sport: 'RUNNING',
-    title: 'Easy run',
+    sport: 'BIKING',
+    title: 'Easy ride',
     source: 'athlete',
     blocks: { create: [{ kind: 'work', zone: 2, durationSec: 1800, sortOrder: 0 }] },
   } });

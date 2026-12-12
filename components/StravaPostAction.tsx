@@ -9,7 +9,6 @@ import {
   formFieldClassName,
   formLabelClassName,
   formTextareaClassName,
-  ghostButtonClassName,
   iconButtonClassName,
   primaryButtonClassName,
   secondaryButtonClassName,
@@ -19,6 +18,7 @@ import {
 import { STRAVA_POST_DESCRIPTION_MAX, STRAVA_POST_TITLE_MAX } from '@/lib/strava-post';
 import type { StravaPostView } from '@/lib/strava-post-service';
 import { formatDistance } from '@/lib/format-distance';
+import { StravaUploadStatus } from '@/components/StravaUploadStatus';
 
 type PostState =
   | { kind: 'editing' }
@@ -31,19 +31,6 @@ const STRAVA_UPLOAD_URL = 'https://www.strava.com/upload/select';
 
 function apiPath(activityId: number, suffix = '') {
   return `/api/athlete/activities/${activityId}${suffix}`;
-}
-
-/** "Posted to Strava" and a "View on Strava" link, shown instead of the post button once an activity is on Strava. */
-export function StravaPostedNote({ url, className = '' }: { url: string; className?: string }) {
-  return (
-    <p className={`inline-flex min-h-10 flex-wrap items-center gap-x-1.5 text-sm text-[var(--text-secondary)] ${className}`}>
-      <Check aria-hidden="true" size={16} strokeWidth={1.8} className="text-[var(--status-success)]" />
-      Posted to Strava
-      <a href={url} target="_blank" rel="noreferrer" className={`${ghostButtonClassName('compact')} -mr-1`}>
-        View on Strava<ExternalLink aria-hidden="true" size={14} strokeWidth={1.8} />
-      </a>
-    </p>
-  );
 }
 
 /**
@@ -97,9 +84,9 @@ export function StravaPostAction({
     return () => { cancelled = true; };
   }, [open, view, activityId]);
 
-  if (view?.posted) return <StravaPostedNote url={view.posted.url} />;
+  if (view?.posted) return <StravaUploadStatus url={view.posted.url} />;
   if (view && view.availability !== 'ready') return null;
-  if (state.kind === 'posted' && !open) return <StravaPostedNote url={state.url} />;
+  if (state.kind === 'posted' && !open) return <StravaUploadStatus url={state.url} />;
 
   async function post() {
     setState({ kind: 'posting' });

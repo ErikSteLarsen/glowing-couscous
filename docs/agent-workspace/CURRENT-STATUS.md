@@ -1,6 +1,6 @@
 # Current status
 
-Last verified locally on **2026-12-11** and in production on **2026-12-03**.
+Last verified locally on **2026-12-12** and in production on **2026-12-03**.
 Source code and tests are authoritative.
 This is a snapshot, not a changelog: the latest evidence per capability and the
 gates that are still open. Ownership is in [WORK-INDEX.md](WORK-INDEX.md),
@@ -8,6 +8,13 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
 [VERIFICATION.md](../VERIFICATION.md).
 
 ## Latest change
+
+- Recorded ride history and Strava uploads (2026-12-12). My activities shows
+  rides recorded in TempoBuilder, with name search, totals, pagination and
+  upload status. The active and recovered ride save still uses
+  `POST /api/activity-imports`. Strava import and webhooks, activity-file
+  import, hand logging and share links have been removed. Retired tables
+  remain for a separate schema cleanup.
 
 - Free ride desktop menu (2026-12-11). Hiding the sidebar keeps **Show menu**
   beside Back in the dark ride header and removes the separate restore row.
@@ -92,7 +99,7 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
   16.5.0, patch and minor bumps, audit overrides (0 findings) and Node's native
   type stripping. Calendar no longer reads telemetry (4.8 MB in the measured
   week), identity reads per page render fell from 3 or 2 to 1, and session
-  detail's activity row for an imported file fell from 2.9 MB to 1.6 KB (17.5
+  detail's activity row in the telemetry benchmark fell from 2.9 MB to 1.6 KB (17.5
   to 3.1 ms). Client JS as downloaded, gzip: Workouts -86 KB, Events -75 KB,
   Send to Ride -75 KB, Session detail -27 KB, Free ride -25 KB. Activity filter
   fix: Clear and Back cancel a pending search; typing and then clicking a link
@@ -104,22 +111,18 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
   `pnpm test:ui` has an intermittent controls dialog timeout that also occurs
   on the base (about 3 in 18 runs).
 
-- Architecture pass (2026-12-07), behavior-preserving apart from three
-  efficiency changes: the lazy share editor (with a retry boundary), one plan
-  lookup per week in multi-date saves, and one fewer account query on Live and
+- Architecture pass (2026-12-07) reduced plan lookups in multi-date saves
+  and removed one account query on Live and
   Ride (3 to 2). New owners: `lib/ride/checkpoint-codec.ts` (ride checkpoint encoding,
   validation, recording v1 upgrade), `lib/ride/trainer-command.ts` (when to
   change the trainer mode), `FtmsControlSession` in `lib/ride/ftms-control.ts`
   (per-connection control point), `lib/planned-metrics.ts` and
   `lib/session-load.ts` (planned and recorded TSS), `lib/activity-source.ts`
   predicates (Compare, planned fallback, Calendar compliance),
-  `lib/athlete-activity-upload-service.ts` (TCX/FIT/GPX dispatch),
   `components/WorkoutPreview.tsx` and `components/SessionStructure.tsx`.
   `lib/workout-blocks.ts` owns the step IDs and signatures Live and Ride share.
   Multi-date saves reuse one plan lookup per week, so `Plan.updatedAt` is
-  written once per week and fewer plan sequence values are consumed. The share page loads the
-  workout builder only in the editor: client entry 106,561 to 24,386 gzip
-  bytes. Lint, typecheck, `pnpm check:deadcode` and `git diff --check` passed;
+  written once per week. Lint, typecheck, `pnpm check:deadcode` and `git diff --check` passed;
   `pnpm test` passed 743 tests with 49 database-only skips, `pnpm test:db`
   833/833, `pnpm test:ui` 2/2 and the build passed on the final head; Workouts server rendering matched the base
   byte-for-byte in six states.
@@ -150,8 +153,7 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
   zone color at 16% in every theme, including Ride mode. `TEMPO_ZONE_META` points
   at the CSS tokens. The workout preview's block rows, Profile heart-rate and pace
   zones, and Ride's Next readout carry zone swatches; Ride pauses stay neutral.
-  Shared-workout snapshots ignore stored segment colors when validating, so links
-  saved with the old hex colors keep working. `pnpm test` passed 627 tests,
+  `pnpm test` passed 627 tests,
   typecheck, lint, dead-code check and `next build --webpack` passed. Chromium
   checked the preview block list and Profile zones in light and dark at 1440 px.
 
@@ -191,7 +193,7 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
 - Sign-in and sign-up limits are durable (`AuthRateLimit`), 30 per client and
   email per 15 minutes. Credential sessions bind to the password version read
   at sign-in; recovery links are revoked on email change; cross-site API writes
-  get 403 in `proxy.ts`; auth, deletion and webhook bodies are size-limited;
+  get 403 in `proxy.ts`; auth and deletion bodies are size-limited;
   security headers are set. `instrumentation.ts` logs server errors with the
   route template and allowlisted fields only.
 - Send feedback feeds `/admin` (New, Triaged, Resolved) for `ADMIN_EMAILS`;
@@ -207,8 +209,8 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
 
 ### Account controls and deletion (`ACCOUNT-001`)
 
-- Identity-confirmed personal erasure, anonymized retained shares, unshare and
-  session revocation are implemented; production account deletion retired
+- Identity-confirmed personal erasure clears retired share and provider records.
+  Independent Community copies remain with their owners; production account deletion retired
   temporary QA accounts on 2026-12-01.
 - Open: public support information, live-provider deletion acceptance, and the
   rollout/trust gates in the [account/recovery task](tasks/2026-09-30-account-recovery-home.md).
@@ -235,7 +237,7 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
 - Counted switches (2026-12-05) size to their contents and wrap whole options.
   Authenticated local Chromium checked counts from 0 to 1,000,000 at 320, 390
   and 1440 px across the three Workouts tabs, Training plans, the Calendar
-  workout picker, Activity, the Strava inbox and Admin feedback. Workouts and
+  workout picker and Admin feedback. Workouts and
   Training plans kept a 12 px inset. `pnpm test` passed (620 passed, 45 skipped),
   as did lint and the build on disposable local PostgreSQL.
 - Back navigation: every detail page has one `BackLink` resolved by
@@ -291,8 +293,8 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
   (1–12 Monday weeks, built-in or personal) are dialogs over the Calendar via
   `?place=workout|template`; closing returns to `back=`. One placement adds at
   most 150 workouts. Calendar shortcuts are off while a dialog is open.
-- Calendar Undo is single-use and restores the workout without its former
-  share links. Planned edits, completion and corrections claim the row in their
+- Calendar Undo restores the workout and consumes the token. Planned edits,
+  completion and corrections claim the row in their
   transaction and return 409 if a ride or completion committed first; Ride now
   is serialized with `pg_advisory_xact_lock`; Schedule replays retries through
   `PlacementRequest`. Weekly plans are unique
@@ -332,7 +334,7 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
 - Open: guided creator authenticated browser acceptance; native launch
   acceptance from the library.
 
-### Training plans and Community (`TEMPLATE-001`, `COMMUNITY-001`, `SHARE-001`)
+### Training plans and Community (`TEMPLATE-001`, `COMMUNITY-001`)
 
 - Built-in triathlon weeks (Essentials, Build, High Volume) with selectable
   alternatives; owned plans compose saved and public workouts.
@@ -357,10 +359,7 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
   The revised single-workout publish notice from
   [PR #17](https://github.com/ErikSteLarsen/glowing-couscous/pull/17)
   deployed without a follow-up visual check.
-- Open: physical phone and built-in plan production acceptance. Shared
-  workout-to-plan intake uses two service saves and is not atomic: a failed plan
-  save can leave the recipient's library copy. Pending product decision:
-  refusing share links for completed sessions without a planned baseline.
+- Open: physical phone and built-in plan production acceptance.
 
 ### Sessions, builder and outcomes (`SESSION-001`)
 
@@ -368,8 +367,7 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
   (mouse after 6 px, touch after a hold). Canonical block persistence owns
   writes; exact decimals, snapshots, repetitions and skipped state survive.
   Zod validates unknown JSON at session/plan service entry points.
-- Recorded outcomes keep their data: completed sessions from a recording or
-  import only accept note edits (409 otherwise). The Block timer runs the whole
+- Recorded outcomes keep their data. Only ride notes are editable from review. The Block timer runs the whole
   workout from one Start with auto-advance. The zone-tinted card shows the
   target and countdown. The timeline shows block position and time left, and
   Workout blocks contains the coaching notes and full targets.
@@ -378,40 +376,24 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
   and saved completion. Tests (620 passed, 45 database cases skipped), lint,
   and build passed. Build migrations ran on disposable local PostgreSQL.
 - Known: Live countdown is browser-local, restores paused, does not sync across
-  devices and records no telemetry. History totals can count a legacy import
-  with missing load as zero. A first visit renders once in UTC before the
+  devices and records no telemetry. A first visit renders once in UTC before the
   `tempo-tz` cookie refresh; the training-load day for activities without a
   source offset still uses the server zone.
 - Open: builder touch drag on a device; Block timer sound and wake lock on a
   real phone; the 0–0% relative pace hint in the builder.
 
-### Activities and imports (`ACTIVITY-001`, `GPX-001`, `FIT-001`)
+### My activities (`ACTIVITY-001`)
 
-- My activities has source tabs (All, Recorded here, Imported, Logged by hand)
-  from nullable `Activity.recordedWith` (older activities not backfilled),
-  search, sport filter and month groups. Import accepts FIT/TCX/GPX up to
-  20 MB, previews before saving and stores normalized series and laps; raw
-  uploads and GPS coordinates are not persisted. Totals-only imports can be
-  deleted and paired workouts recover their original date and plan.
-  Imports with neither power nor heart rate save `tss: null`.
-- Known: the older 5 MB summary-only upload endpoints remain separate
-  compatibility paths. The seeded "Recorded ride repro" session shows
-  "Activity not found." under Recorded data (pre-existing).
+- History includes activities marked `recordedWith: 'ride'`. Recordings saved
+  before that marker existed lack provenance to distinguish them from retired
+  imports. Review retains telemetry, samples and the workouts ridden.
 
 ### Strava (`STRAVA-001`, `STRAVA-002`)
 
-- OAuth, leased webhook retries, the Import inbox with explicit review, and
-  durable dismiss/restore are owner-scoped. The Strava webhook worker runs from
-  a daily Vercel Cron (`0 4 * * *`) with `CRON_SECRET`.
-- Posting uploads a GPS-free TCX with polling, links duplicates, allows one
-  post per activity and reconnects with forced consent for `activity:write`.
-  The draft text leads with hard efforts, then power/TSS and heart-rate lines.
-  Verified only against a local stub Strava API.
-- Open: live Strava OAuth, delivery, upload, retry, update/privacy/delete/
-  deauthorization and provider-side account deletion; the first live cron run;
-  whether Strava shows the TCX altitude stream as elevation; webhook sender
-  authentication; obsolete webhook receipts retrying; a refresh error after a
-  racing reconnect.
+- Connect in Settings or from a saved ride. New OAuth requests use
+  `activity:write`. The TCX upload polls for completion and links duplicates.
+- Open: live OAuth and upload, provider revocation, desktop handoff, and whether
+  Strava shows the TCX altitude stream as elevation.
 
 ### Indoor ride (`RIDE-001`, `RIDE-ENT-001`)
 
@@ -423,7 +405,7 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
   copy in the desktop app. It can restore paused, save what was recorded,
   or discard after confirmation. Chromium fixtures at 390 and 1440 px verified
   offline checkpoints, abrupt renderer crash, cross-tab exclusion, failed
-  import and retry, and confirmed discard from Ride and the unsaved-rides notice.
+  save and retry, and confirmed discard from Ride and the unsaved-rides notice.
   The desktop-width fixture began a workout mid-ride and recovered to that
   workout. On the stacked branch, `pnpm test` passed 647 tests with 48 DB-only
   skips. `pnpm test:db` passed 736 tests. Typecheck, lint, dead-code check,

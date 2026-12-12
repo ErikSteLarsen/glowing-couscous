@@ -15,7 +15,7 @@ const SLUG = 'falling-ridgeline';
 const DAY = '2026-11-19';
 const now = () => new Date(2026, 10, 19, 12);
 const ride = (plannedSessionId: number) => ({
-  title: 'Ride', sport: 'BIKING', startedAt: '2026-11-19T10:00:00.000Z', localDay: DAY, durationSec: 600,
+  title: 'Ride', sport: 'BIKING', recorder: 'ride', startedAt: '2026-11-19T10:00:00.000Z', localDay: DAY, durationSec: 600,
   distanceMeters: null, elevationGainMeters: null, points: [{ elapsedSec: 0, powerWatts: 200 }], plannedSessionId,
 });
 

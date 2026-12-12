@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { activityImportService, createActivityImportService, validateActivityImport } from '../lib/activity-import-service.ts';
+import { createActivityImportService, validateActivityImport } from '../lib/activity-import-service.ts';
 import { createTrainingLoadService } from '../lib/training-load-service.ts';
 import { parseActivityFilters } from '../lib/activity-navigation.ts';
 import { createAthleteService } from '../lib/athlete-service.ts';
@@ -11,10 +11,10 @@ import { buildRideReview, describeRidePlan } from '../lib/activity-review.ts';
 import { createRidePlan, planSignature } from '../lib/ride/ride-plan.ts';
 import { parseCheckpoint, serializeCheckpoint } from '../lib/ride/checkpoint-codec.ts';
 import { advanceStep, createFreeRideRecording, createRecording, finishRecording, freeRidePlan, previousStep, restoreRecording, resumeRecording, startRecording, startWorkoutSegment, summarizeRecording, tick, toImportPayload } from '../lib/ride/recorder.ts';
-import { createSessionComparisonService, sessionComparisonService } from '../lib/session-comparison-service.ts';
+import { createSessionComparisonService } from '../lib/session-comparison-service.ts';
 import { createSessionEditorDraftFromPersisted } from '../lib/session-editor.ts';
 import { buildStravaPostDraft, statsFromPoints } from '../lib/strava-post.ts';
-import { stravaPostService } from '../lib/strava-post-service.ts';
+import { createStravaPostService } from '../lib/strava-post-service.ts';
 import { createStartedWorkoutService } from '../lib/started-workout-service.ts';
 import { createRideWorkoutService } from '../lib/ride/ride-workout-service.ts';
 import { createWorkoutLibraryService } from '../lib/workout-library-service.ts';
@@ -89,7 +89,6 @@ test('a repeated 15-minute interval stays in the ride after restoring a checkpoi
   assert.equal(toImportPayload(recovered.recording).rideExecution, undefined);
   const { description } = buildStravaPostDraft({
     title: payload.title,
-    blocks: plannedBlocks.map((block) => ({ ...block, reps: null })),
     stats: statsFromPoints(payload.points, payload.durationSec, summary.tss),
     recordedRide: { execution: null, points: payload.points },
   });
@@ -165,7 +164,7 @@ test('workout segments keep their own steps and compliance inside one power reco
   assert.equal(structure?.freeRideSec, 20);
   const summary = summarizeRecording(recording, profile.cycling.ftpWatts);
   assert.equal(summary.tss, 2);
-  const draft = buildStravaPostDraft({ title: payload.title, blocks: [], stats: statsFromPoints(payload.points, payload.durationSec, summary.tss), recordedRide: { execution, points: payload.points } });
+  const draft = buildStravaPostDraft({ title: payload.title, stats: statsFromPoints(payload.points, payload.durationSec, summary.tss), recordedRide: { execution, points: payload.points } });
   assert.match(draft.description, /^Free ride 0–0:10 min · Threshold 0:10–1:10 min, 100% · Free ride 1:10–1:20 min · Tempo 1:20–1:40 min, 50%\n/);
 });
 
@@ -176,10 +175,18 @@ test('the saved extra interval reaches Calendar, My activities, Compare and Stra
       data: { athleteId: owner.id, title: 'Threshold ride', sport: 'BIKING', source: 'athlete', date, blocks: { create: plannedBlocks } },
       include: { blocks: { orderBy: { sortOrder: 'asc' } } },
     });
+    const rideSaves = createActivityImportService({ db: db as never });
+    const stravaPost = createStravaPostService({
+      db,
+      connection: {
+        writeAccessForUser: async () => ({ state: 'not-connected', canConnect: false }),
+        writeTokenForUser: async () => { throw new Error('The ride review should never request an upload token'); },
+      },
+    });
     const { payload, execution } = rideExtraInterval(workout.id, workout.blocks);
-    const saved = await activityImportService.importForUser(owner.id, payload);
-    assert.ok(saved.ok);
-    assert.deepEqual(await activityImportService.importForUser(owner.id, payload), { ...saved, duplicate: true });
+    const saved = await rideSaves.importForUser(owner.id, payload);
+    assert.ok(saved.ok, saved.ok ? undefined : saved.error);
+    assert.deepEqual(await rideSaves.importForUser(owner.id, payload), { ...saved, duplicate: true });
     const row = await db.activity.findUniqueOrThrow({ where: { id: saved.activityId } });
     const savedExecution = readRideExecution(row.rideExecutionJson, row.durationSec);
     assert.ok(savedExecution);
@@ -214,30 +221,21 @@ test('the saved extra interval reaches Calendar, My activities, Compare and Stra
     assert.deepEqual(history?.missingTraceIds, []);
     assert.match(history?.activities[0].ridePlanLine ?? '', /repeated/);
     assert.equal(history?.activities[0].trace?.averagePowerWatts, 200);
-    assert.equal(history?.activities[0].compliancePct, 91);
-    const comparison = await sessionComparisonService.loadComparison(owner.id, workout.id);
+    const comparison = await createSessionComparisonService({ db: db as never }).loadComparison(owner.id, workout.id);
     assert.ok(comparison.ok);
     assert.equal(comparison.totals.recorded?.rideStructure?.workouts[0].completionPct, 91);
     assert.equal(comparison.totals.recorded?.tss, 69);
-    const post = await stravaPostService.loadForUser(owner.id, saved.activityId);
+    const post = await stravaPost.loadForUser(owner.id, saved.activityId);
     assert.equal(post?.draft.name, row.importTitle);
-    assert.equal((await stravaPostService.tcxForUser(owner.id, row.id))?.xml.match(/<Lap /g)?.length, savedExecution.segments[0].blocks.length);
+    assert.equal((await stravaPost.tcxForUser(owner.id, row.id))?.xml.match(/<Lap /g)?.length, savedExecution.segments[0].blocks.length);
     assert.match(post?.draft.description ?? '', /^Threshold ride 0–64:40 min, 91% \(counted as done\)\nEffort power 200, 200, 200, 200 W\nAvg 200 W, NP 200 W, TSS 69/m);
 
-    // An imported file with no telemetry gets a JSON null trace once, so the feed stops asking for it.
-    // Matched to a workout, it posts to Strava under the workout's title, not the file's "Morning Ride".
-    const bare = await db.session.create({ data: { athleteId: owner.id, title: 'Totals only', sport: 'BIKING', source: 'athlete', date, status: 'completed' } });
-    const bareActivity = await db.activity.create({ data: {
-      athleteId: owner.id, sessionId: bare.id, completedAt: new Date(date.getTime() - 3 * 86_400_000), durationSec: 600, importTitle: 'Morning Ride',
-      metricsSource: 'file-import', importedSessionStatus: 'planned', zoneDistributionJson: '{}', segmentsJson: '[]',
-    } });
-    assert.ok((await athletes.loadActivityFeed(owner.id))?.missingTraceIds.includes(bareActivity.id));
-    await athletes.fillActivityTraces(owner.id, [bareActivity.id]);
-    assert.equal((await db.activity.findUniqueOrThrow({ where: { id: bareActivity.id } })).traceJson, 'null');
-    assert.equal((await athletes.loadActivityFeed(owner.id))?.missingTraceIds.includes(bareActivity.id), false);
-    assert.equal((await stravaPostService.loadForUser(owner.id, bareActivity.id))?.draft.name, 'Totals only');
+    const telemetry = await rideSaves.loadTelemetry(owner.id, saved.activityId);
+    assert.equal(telemetry?.points[0].powerWatts, payload.points[0].powerWatts);
+    const other = await db.user.create({ data: { email: 'other-ride-review@example.test' } });
+    assert.equal(await rideSaves.loadTelemetry(other.id, saved.activityId), null);
 
-    const hrOnly = await activityImportService.importForUser(owner.id, { ...payload, plannedSessionId: null, standalone: true, startedAt: new Date(Date.parse(payload.startedAt) - 86_400_000).toISOString(), points: payload.points.map(({ elapsedSec, heartRateBpm }) => ({ elapsedSec, heartRateBpm })), distanceModel: undefined });
+    const hrOnly = await rideSaves.importForUser(owner.id, { ...payload, plannedSessionId: null, standalone: true, startedAt: new Date(Date.parse(payload.startedAt) - 86_400_000).toISOString(), points: payload.points.map(({ elapsedSec, heartRateBpm }) => ({ elapsedSec, heartRateBpm })), distanceModel: undefined });
     assert.ok(hrOnly.ok);
     assert.equal((await db.activity.findUniqueOrThrow({ where: { id: hrOnly.activityId } })).tss, null);
   });
@@ -261,7 +259,7 @@ test('going back into a finished workout after free riding scores the workout on
   assert.equal(describeRideWork(execution.segments.flatMap((segment) => (segment.kind === 'workout' ? segment.blocks : []))), '4 × 15m');
   assert.deepEqual(structure?.workouts.map(({ riddenSec, completionPct }) => [riddenSec, completionPct]), [[3840, 100]]);
   assert.equal(structure?.freeRideSec, 60);
-  const draft = buildStravaPostDraft({ title: 'Threshold ride', blocks: [], stats: statsFromPoints([{ elapsedSec: 0 }], 3900, null), recordedRide: { execution, points: [{ elapsedSec: 0 }] } });
+  const draft = buildStravaPostDraft({ title: 'Threshold ride', stats: statsFromPoints([{ elapsedSec: 0 }], 3900, null), recordedRide: { execution, points: [{ elapsedSec: 0 }] } });
   assert.equal(draft.description, 'Threshold ride 0–49 min, 100% · Free ride 49–50 min · Threshold ride 50–65 min, 100%');
 });
 
@@ -373,7 +371,7 @@ test('one ride counts qualified workouts, appears once in Calendar and load, and
 
     const athletes = createAthleteService({ db, now: () => rideDay });
     const detail = await athletes.loadSessionDetail(owner.id, linked.session.id);
-    assert.equal(detail?.session.importedActivityId, activity.id);
+    assert.equal(detail?.session.recordedRideId, activity.id);
     assert.equal(detail.session.activitySessionId, primary.session.id);
     assert.equal(detail.session.compliancePct, 50);
     assert.equal(await athletes.loadSessionDetail(stranger.id, linked.session.id), null);

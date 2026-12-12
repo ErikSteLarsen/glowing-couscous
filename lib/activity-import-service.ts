@@ -13,7 +13,6 @@ import { parseActivityTelemetry } from './activity-metrics.ts';
 import { parsePerformanceProfileJson } from './performance-profile.ts';
 import type { ActivitySeriesPoint } from './activity-series.ts';
 import { validateActivityLaps, type ActivityLap } from './activity-laps.ts';
-import type { ActivityTelemetry } from './activity-metrics.ts';
 import {
   ACTIVITY_IMPORT_FINISH_TOLERANCE_SEC,
   MAX_ACTIVITY_IMPORT_DISTANCE_METERS,
@@ -22,8 +21,7 @@ import {
   MAX_ACTIVITY_IMPORT_SPAN_SEC,
 } from './activity-import-limits.ts';
 import { measuredPowerTssFromPoints } from './measured-power-load.ts';
-import { ACTIVITY_SPORT_OPTIONS } from './sport.ts';
-import { DELETABLE_METRICS_SOURCES, describeActivitySource, isActivityOnlySession } from './activity-source.ts';
+import { isActivityOnlySession } from './activity-source.ts';
 import { parseRideDistanceModel, type RideDistanceModel } from './ride/distance-model.ts';
 import { parseRideExecution, recordedRideTitle, ridePlanSnapshot, rideWorkoutVisits, workoutCompletion, type RideExecution } from './ride/ride-execution.ts';
 import { zoneForPct } from './workout-catalog/metrics.ts';
@@ -36,7 +34,8 @@ export const RIDE_SAVED_SHORTER = 'A shorter copy of this ride is already saved.
 
 export type ActivityImportInput = {
   title: string;
-  sport: string;
+  sport: 'BIKING';
+  recorder: 'ride';
   startedAt: string;
   /** Wall-clock finish when the recorder knows it; otherwise completion is start + duration. */
   finishedAt?: string;
@@ -48,34 +47,12 @@ export type ActivityImportInput = {
   /** The athlete's local day, for a started workout that gets its date from this activity. */
   localDay?: string;
   laps?: ActivityLap[];
-  /** `ride` when TempoBuilder's Ride recorder made this activity, not a file or Strava. */
-  recorder?: 'ride';
   /** A recovery save explicitly filed outside the athlete’s plan. */
   standalone?: true;
-  /** Ride recorder only: how distance and elevation were worked out. */
+  /** How distance and elevation were worked out. */
   distanceModel?: RideDistanceModel;
   rideExecution?: RideExecution;
 };
-
-export type ImportedActivityHistory = {
-  id: number;
-  sessionId: number;
-  title: string;
-  sessionTitle: string;
-  standalone: boolean;
-  sport: string;
-  completedAt: string;
-  durationSec: number;
-  distanceMeters: number | null;
-  elevationGainMeters: number | null;
-  source: 'file' | 'strava';
-  /** How it got here, worded as on My activities: "Recorded with Ride", "Activity file", "From Strava". */
-  sourceLabel: string;
-  sourceMetadata: Record<string, unknown> | null;
-  telemetry: ActivityTelemetry | null;
-};
-
-export type ImportableSession = { id: number; title: string; sport: string; date: string | null };
 
 type WorkoutCandidate = Pick<Session, 'id' | 'status' | 'sport' | 'source' | 'date' | 'planId'> & {
   title?: string;
@@ -98,7 +75,6 @@ type ImportDatabase = {
     deleteMany(args: unknown): Promise<{ count: number }>;
   };
   activity: {
-    findMany(args: unknown): Promise<Array<Record<string, unknown>>>;
     findFirst(args: unknown): Promise<Record<string, unknown> | null>;
     create(args: unknown): Promise<{ id: number }>;
     delete(args: unknown): Promise<unknown>;
@@ -106,14 +82,10 @@ type ImportDatabase = {
   plan: WeekPlanDatabase['plan'] & {
     findFirst(args: Prisma.PlanFindFirstArgs): Promise<{ id: number } | null>;
   };
-  stravaInboxActivity?: {
-    findUnique(args: unknown): Promise<{ fetchedAt: Date } | null>;
-  };
-  $queryRaw?: <T = unknown>(query: TemplateStringsArray, ...values: unknown[]) => Promise<T>;
   $transaction<T>(operation: (transaction: Omit<ImportDatabase, 'user' | '$transaction'>) => Promise<T>): Promise<T>;
 };
 
-export type ActivityImportTransaction = Omit<ImportDatabase, 'user' | '$transaction'>;
+type ActivityImportTransaction = Omit<ImportDatabase, 'user' | '$transaction'>;
 
 /** `title`: the saved entry's name, e.g. "Short A + Short B" for a ride that credited two workouts. */
 export type ActivityImportResult =
@@ -132,9 +104,7 @@ export function validateActivityImport(input: unknown): { ok: true; value: Activ
   const durationSec = value.durationSec;
   const points = value.points;
   if (!title || title.length > MAX_TITLE_LENGTH) return { ok: false, error: 'Enter a title up to 140 characters.' };
-  if (!(ACTIVITY_SPORT_OPTIONS as readonly string[]).includes(sport)) {
-    return { ok: false, error: 'Choose a sport for this activity.' };
-  }
+  if (value.recorder !== 'ride' || sport !== 'BIKING') return { ok: false, error: 'This ride can’t be read.' };
   if (!Number.isFinite(startedAtDate.getTime())) return { ok: false, error: 'This activity’s start time can’t be read.' };
   if (!Number.isInteger(durationSec) || (durationSec as number) < 1 || (durationSec as number) > MAX_ACTIVITY_IMPORT_DURATION_SEC) {
     return { ok: false, error: 'Activities must last between 1 second and 36 hours.' };
@@ -196,11 +166,10 @@ export function validateActivityImport(input: unknown): { ok: true; value: Activ
   const localDay = parseCalendarDay(value.localDay);
   const laps = validateActivityLaps(value.laps, durationSec as number);
   if (!laps) return { ok: false, error: 'This activity’s laps can’t be read.' };
-  if (value.recorder !== undefined && value.recorder !== 'ride') return { ok: false, error: 'This activity can’t be read.' };
   const distanceModel = value.distanceModel === undefined ? undefined : parseRideDistanceModel(value.distanceModel);
-  if (distanceModel === null || (distanceModel && value.recorder !== 'ride')) return { ok: false, error: 'This activity can’t be read.' };
+  if (distanceModel === null) return { ok: false, error: 'This activity can’t be read.' };
   const rideExecution = value.rideExecution === undefined ? undefined : parseRideExecution(value.rideExecution, Number(durationSec));
-  if (rideExecution === null || (rideExecution && (value.recorder !== 'ride' || sport !== 'BIKING'))) {
+  if (rideExecution === null) {
     return { ok: false, error: 'This ride’s blocks can’t be read.' };
   }
   return {
@@ -208,11 +177,12 @@ export function validateActivityImport(input: unknown): { ok: true; value: Activ
     value: {
       title,
       sport,
+      recorder: value.recorder,
       startedAt: startedAtDate.toISOString(),
       ...(finishedAt ? { finishedAt } : {}),
       durationSec: durationSec as number,
       laps,
-      ...(value.recorder === 'ride' ? { recorder: 'ride' as const, ...(value.standalone === true ? { standalone: true as const } : {}) } : {}),
+      ...(value.standalone === true ? { standalone: true as const } : {}),
       ...(distanceModel ? { distanceModel } : {}),
       ...(rideExecution ? { rideExecution } : {}),
       distanceMeters,
@@ -226,77 +196,13 @@ export function validateActivityImport(input: unknown): { ok: true; value: Activ
 
 export function createActivityImportService({ db = prisma as unknown as ImportDatabase }: { db?: ImportDatabase } = {}) {
   return {
-    async listForUser(userId: number): Promise<{ activities: ImportedActivityHistory[]; plannedSessions: ImportableSession[] }> {
-      const [activities, plannedSessions] = await Promise.all([
-        db.activity.findMany({
-          where: { athleteId: userId, metricsSource: { in: ['file-import', 'strava-import'] } },
-          orderBy: { completedAt: 'desc' },
-          take: 50,
-          select: {
-            id: true,
-            sessionId: true,
-            importedSessionStatus: true,
-            importTitle: true,
-            completedAt: true,
-            durationSec: true,
-            distanceMeters: true,
-            elevationGainMeters: true,
-            metricsSource: true,
-            recordedWith: true,
-            externalSource: true,
-            sourceMetadataJson: true,
-            session: { select: { id: true, title: true, sport: true, date: true, source: true } },
-          },
-        }),
-        db.session.findMany({
-          where: { athleteId: userId, date: { not: null }, status: { not: 'completed' }, activity: { is: null }, rideWorkoutLink: { is: null } },
-          orderBy: [{ date: 'desc' }, { id: 'desc' }],
-          take: 50,
-          select: { id: true, title: true, sport: true, date: true },
-        }),
-      ]);
-      return {
-        activities: activities.map((activity) => {
-          const session = recordValue(activity.session);
-          return {
-            id: numberValue(activity.id),
-            sessionId: numberValue(activity.sessionId),
-            title: stringValue(activity.importTitle) || stringValue(session.title),
-            sessionTitle: stringValue(session.title),
-            standalone: isActivityOnlySession({ source: stringValue(session.source) }, activity.importedSessionStatus as string | null),
-            sport: stringValue(session.sport),
-            completedAt: dateValue(activity.completedAt)?.toISOString() ?? '',
-            durationSec: numberValue(activity.durationSec),
-            distanceMeters: numberOrNull(activity.distanceMeters),
-            elevationGainMeters: numberOrNull(activity.elevationGainMeters),
-            source: stringValue(activity.metricsSource) === 'strava-import' ? 'strava' : 'file',
-            sourceLabel: describeActivitySource({
-              metricsSource: stringValue(activity.metricsSource),
-              recordedWith: stringValue(activity.recordedWith) || null,
-              externalSource: stringValue(activity.externalSource) || null,
-            }).label,
-            sourceMetadata: stringValue(activity.metricsSource) === 'strava-import'
-              ? parseSourceMetadata(activity.sourceMetadataJson)
-              : null,
-            telemetry: null,
-          };
-        }),
-        plannedSessions: plannedSessions.map((session) => ({
-          id: session.id,
-          title: session.title,
-          sport: session.sport,
-          date: session.date?.toISOString() ?? null,
-        })),
-      };
-    },
-
     async loadTelemetry(userId: number, activityId: number) {
       if (!Number.isInteger(activityId) || activityId <= 0) return null;
       const activity = await db.activity.findFirst({
-        where: { id: activityId, athleteId: userId, metricsSource: { in: ['file-import', 'strava-import'] } },
+        where: { id: activityId, athleteId: userId, recordedWith: 'ride', session: { athleteId: userId } },
         select: { telemetryJson: true },
       });
-      return activity ? parseTelemetry(activity.telemetryJson) : null;
+      return activity ? parseActivityTelemetry(activity.telemetryJson) : null;
     },
 
     async deleteActivityForUser(userId: number, activityId: number) {
@@ -306,19 +212,10 @@ export function createActivityImportService({ db = prisma as unknown as ImportDa
       return db.$transaction((transaction) => deleteActivityInTransaction(transaction, userId, activityId));
     },
 
-    async deleteStravaActivityInTransaction(transaction: ActivityImportTransaction, userId: number, stravaActivityId: string) {
-      if (!/^\d{1,20}$/.test(stravaActivityId)) return { ok: false as const, status: 404 as const, error: 'Activity not found.' };
-      return deleteStravaActivityInTransaction(transaction, userId, stravaActivityId);
-    },
-
-    async deleteAllStravaActivitiesInTransaction(transaction: ActivityImportTransaction, userId: number) {
-      return deleteAllStravaActivitiesInTransaction(transaction, userId);
-    },
-
     async importForUser(
       userId: number,
       input: unknown,
-      provenance: { sourceProvider?: 'STRAVA'; connectionId?: string; expectedInboxFetchedAt?: Date; externalActivityId?: string; metadata?: Record<string, unknown>; timeZone?: string } = {},
+      { timeZone }: { timeZone?: string } = {},
     ): Promise<ActivityImportResult> {
       const validated = validateActivityImport(input);
       if (!validated.ok) return { ok: false, status: 400, error: validated.error };
@@ -328,16 +225,15 @@ export function createActivityImportService({ db = prisma as unknown as ImportDa
       if (!user) return { ok: false, status: 404, error: 'Account not found.' };
       const profile = parsePerformanceProfileJson(user.performanceProfileJson);
       const summary = summarizeTelemetry(value.points, value.durationSec, profile.heartRateMaxBpm);
-      const powerLoad = value.sport === 'BIKING' ? measuredPowerTssFromPoints(value.points, value.durationSec, profile.cycling.ftpWatts) : null;
-      const isRide = !provenance.sourceProvider && value.recorder === 'ride';
-      const rideExecution = isRide ? value.rideExecution : undefined;
+      const powerLoad = measuredPowerTssFromPoints(value.points, value.durationSec, profile.cycling.ftpWatts);
+      const { rideExecution } = value;
       const startedAt = new Date(value.startedAt);
       // The athlete's day for this activity: what the recorder reported, else its start in their zone.
-      const activityDay = value.localDay ?? (provenance.timeZone ? dayKeyInZone(startedAt, provenance.timeZone) : null);
+      const activityDay = value.localDay ?? (timeZone ? dayKeyInZone(startedAt, timeZone) : null);
       const rideDay = activityDay ?? value.startedAt.slice(0, 10);
       const trace = buildActivityTrace(value.points, value.durationSec);
       const ftp = profile.cycling.ftpWatts;
-      const powerSegments = isRide && ftp
+      const powerSegments = ftp
         ? telemetrySegments(value.points, value.durationSec, (point) => point.powerWatts == null ? null : zoneForPct(100 * point.powerWatts / ftp)).segments
         : [];
       const activityData = {
@@ -345,10 +241,11 @@ export function createActivityImportService({ db = prisma as unknown as ImportDa
         startedAt,
         completedAt: value.finishedAt ? new Date(value.finishedAt) : new Date(startedAt.getTime() + value.durationSec * 1000),
         durationSec: value.durationSec,
-        tss: powerLoad ? Math.round(powerLoad.tss) : isRide ? null : summary.tss,
+        tss: powerLoad ? Math.round(powerLoad.tss) : null,
         zoneDistributionJson: JSON.stringify(summary.zoneDistributionSec),
         segmentsJson: JSON.stringify(powerSegments.length ? powerSegments : summary.segments),
-        metricsSource: provenance.sourceProvider === 'STRAVA' ? 'strava-import' : 'file-import',
+        // Ride recordings use the existing recorded-outcome metrics source.
+        metricsSource: 'file-import',
         notes: null,
         actualSnapshotJson: null,
         traceJson: JSON.stringify(trace),
@@ -359,27 +256,24 @@ export function createActivityImportService({ db = prisma as unknown as ImportDa
           ...(value.laps?.length ? { laps: value.laps } : {}),
           distanceMeters: value.distanceMeters,
           elevationGainMeters: value.elevationGainMeters,
-          ...(value.distanceModel && !provenance.sourceProvider ? { distanceModel: value.distanceModel } : {}),
-        points: value.points,
+          ...(value.distanceModel ? { distanceModel: value.distanceModel } : {}),
+          points: value.points,
         }),
         importFingerprint: fingerprint,
-        externalSource: provenance.sourceProvider ?? null,
-        externalActivityId: provenance.sourceProvider === 'STRAVA' ? provenance.externalActivityId ?? null : null,
-        sourceMetadataJson: provenance.sourceProvider === 'STRAVA' ? JSON.stringify(sanitizeSourceMetadata(provenance.metadata)) : null,
-        recordedWith: isRide ? 'ride' : null,
+        recordedWith: 'ride',
       };
 
       const findDuplicate = async (): Promise<ActivityImportResult | null> => {
         const select = { id: true, sessionId: true, durationSec: true, importTitle: true };
-        const existing = await db.activity.findFirst({ where: { athleteId: userId, importFingerprint: fingerprint }, select })
+        const existing = await db.activity.findFirst({ where: { athleteId: userId, recordedWith: 'ride', importFingerprint: fingerprint }, select })
           // Rides saved before Ride imports had a start-instant fingerprint carry a sample-based one; match them by start.
-          ?? (value.recorder === 'ride' ? await db.activity.findFirst({
-            where: { athleteId: userId, startedAt: new Date(value.startedAt), metricsSource: 'file-import', externalSource: null, importFingerprint: { not: null } },
+          ?? await db.activity.findFirst({
+            where: { athleteId: userId, startedAt: new Date(value.startedAt), recordedWith: 'ride', importFingerprint: { not: null } },
             select,
-          }) : null);
+          });
         if (!existing) return null;
         // A longer device copy of a ride already saved must not be thrown away as a duplicate.
-        if (value.recorder === 'ride' && typeof existing.durationSec === 'number' && existing.durationSec < value.durationSec) {
+        if (typeof existing.durationSec === 'number' && existing.durationSec < value.durationSec) {
           return { ok: false, status: 409, error: RIDE_SAVED_SHORTER };
         }
         return {
@@ -392,32 +286,8 @@ export function createActivityImportService({ db = prisma as unknown as ImportDa
 
       try {
         const result = await db.$transaction(async (transaction) => {
-          if (provenance.sourceProvider === 'STRAVA') {
-            const connectionId = provenance.connectionId;
-            if (!connectionId || !transaction.$queryRaw) {
-              return { ok: false as const, status: 409 as const, error: 'Strava is no longer connected. Connect it again in Settings, then try again.' };
-            }
-            const lockedConnection = await transaction.$queryRaw<Array<{ id: string }>>`
-              SELECT "id" FROM "StravaConnection"
-              WHERE "id" = ${connectionId} AND "userId" = ${userId}
-              FOR SHARE
-            `;
-            if (lockedConnection.length === 0) {
-              return { ok: false as const, status: 409 as const, error: 'Strava is no longer connected. Connect it again in Settings, then try again.' };
-            }
-            if (!transaction.stravaInboxActivity?.findUnique || !provenance.externalActivityId || !provenance.expectedInboxFetchedAt) {
-              return { ok: false as const, status: 409 as const, error: 'This Strava activity has changed. Open it again to see the latest version.' };
-            }
-            const currentInboxActivity = await transaction.stravaInboxActivity.findUnique({
-              where: { connectionId_stravaActivityId: { connectionId, stravaActivityId: provenance.externalActivityId } },
-              select: { fetchedAt: true },
-            });
-            if (!currentInboxActivity || currentInboxActivity.fetchedAt.getTime() !== provenance.expectedInboxFetchedAt.getTime()) {
-              return { ok: false as const, status: 409 as const, error: 'This Strava activity has changed. Open it again to see the latest version.' };
-            }
-          }
-          // Imports, and rides without a ridden timeline (older checkpoints and clients), claim the one session they name.
-          const singleClaim = (!isRide || !rideExecution) && !value.standalone;
+          // Recovered recordings without a ridden timeline can still claim the workout they were opened for.
+          const singleClaim = !rideExecution && !value.standalone;
           const planned = singleClaim && value.plannedSessionId ? await transaction.session.findFirst({
             where: { id: value.plannedSessionId, athleteId: userId, sport: value.sport, OR: [{ date: { not: null } }, { source: STARTED_WORKOUT_SOURCE }], status: { not: 'completed' }, activity: { is: null }, rideWorkoutLink: { is: null } },
             select: {
@@ -513,7 +383,7 @@ export function createActivityImportService({ db = prisma as unknown as ImportDa
             }
             return { ...segment, counted, plannedSteps: undefined };
           }) };
-          const title = isRide && rideExecution ? recordedRideTitle(credited.map(({ title }) => title)) : value.title;
+          const title = rideExecution ? recordedRideTitle(credited.map(({ title }) => title)) : value.title;
           const storedActivity = {
             ...activityData, importTitle: title, rideExecutionJson: execution ? JSON.stringify(execution) : null,
             ...(workoutLinks.length ? { workoutLinks: { create: workoutLinks } } : {}),
@@ -522,7 +392,7 @@ export function createActivityImportService({ db = prisma as unknown as ImportDa
             const moved = primaryPlacement?.date;
             const activity = await transaction.activity.create({
               data: {
-                ...storedActivity, sessionId: primary.id, compliancePct: isRide ? lead?.compliancePct ?? null : null,
+                ...storedActivity, sessionId: primary.id, compliancePct: lead?.compliancePct ?? null,
                 importedSessionStatus: primary.status,
                 importedSessionDate: moved ? primary.date : null,
                 importedSessionPlanId: moved && primary.date ? primary.planId : null,
@@ -531,15 +401,13 @@ export function createActivityImportService({ db = prisma as unknown as ImportDa
             return { ok: true as const, activityId: activity.id, sessionId: primary.id, title };
           }
 
-          const started = new Date(value.startedAt);
           const session = await transaction.session.create({
             data: {
               athleteId: userId,
-              date: isRide ? sameTimeOnDay(null, rideDay) : started,
-              timeLabel: format(started, 'HH:mm'),
+              date: sameTimeOnDay(null, rideDay),
+              timeLabel: format(startedAt, 'HH:mm'),
               sport: value.sport,
               title,
-              summary: isRide ? null : createActivitySummary(value, provenance.sourceProvider),
               status: 'completed',
               source: 'activity-import',
               activity: { create: storedActivity },
@@ -549,16 +417,16 @@ export function createActivityImportService({ db = prisma as unknown as ImportDa
           return { ok: true as const, activityId: session.activity.id, sessionId: session.id, title };
         });
         if (result.ok) return { ...result, duplicate: false };
-        if (!provenance.sourceProvider && result.status === 409) return await findDuplicate() ?? result;
+        if (result.status === 409) return await findDuplicate() ?? result;
         return result;
       } catch (error) {
-        if (error instanceof PlannedWorkoutChanged || ((value.plannedSessionId || isRide) && hasPrismaErrorCode(error, 'P2034'))) {
-          const duplicate = !provenance.sourceProvider ? await findDuplicate() : null;
+        if (error instanceof PlannedWorkoutChanged || hasPrismaErrorCode(error, 'P2034')) {
+          const duplicate = await findDuplicate();
           return duplicate ?? { ok: false, status: 409, error: 'That planned workout changed. Reload and choose the workout again.' };
         }
         if (hasPrismaErrorCode(error, 'P2002')) {
-          const duplicate = !provenance.sourceProvider ? await findDuplicate() : null;
-          return duplicate ?? { ok: false, status: 409, error: 'This activity has already been imported.' };
+          const duplicate = await findDuplicate();
+          return duplicate ?? { ok: false, status: 409, error: 'This ride has already been saved.' };
         }
         throw error;
       }
@@ -613,51 +481,12 @@ function telemetrySegments(points: ActivitySeriesPoint[], durationSec: number, z
 
 function summarizeTelemetry(points: ActivitySeriesPoint[], durationSec: number, heartRateMax: number | null) {
   const ranges = calculateOlympiatoppenHeartRateZones(heartRateMax);
-  const summary = telemetrySegments(points, durationSec, (point) => {
+  return telemetrySegments(points, durationSec, (point) => {
     const hr = point.heartRateBpm;
     if (!ranges || hr == null) return null;
     return ([1, 2, 3, 4, 5] as const).find((candidate) => hr >= ranges[candidate].low && hr <= ranges[candidate].high)
       ?? (hr < ranges[1].low ? 1 : 5);
   });
-  const weights = [0.55, 0.7, 0.85, 0.98, 1.1];
-  const tss = summary.zoneDistributionSec.reduce((total, seconds, index) => total + (seconds / 3600) * weights[index] ** 2 * 100, 0);
-  return { ...summary, tss: summary.segments.length ? Math.round(tss) : null };
-}
-
-function createActivitySummary(value: ActivityImportInput, sourceProvider?: string) {
-  const parts = [sourceProvider === 'STRAVA' ? 'Imported Strava activity' : 'Imported activity file'];
-  if (value.distanceMeters !== null) parts.push(`${(value.distanceMeters / 1000).toFixed(2)}\u00A0km`);
-  if (value.elevationGainMeters !== null) parts.push(`${Math.round(value.elevationGainMeters)}\u00A0m elevation gain`);
-  return parts.join(', ');
-}
-
-function sanitizeSourceMetadata(value?: Record<string, unknown>) {
-  if (!value) return {};
-  const allowed = [
-    'sportType', 'workoutType', 'deviceName', 'trainer', 'commute', 'calories',
-    'movingTimeSec', 'elevationHighMeters', 'elevationLowMeters', 'timezone', 'kilojoules', 'deviceWatts',
-    'averageHeartrate', 'maxHeartrate', 'averageSpeed', 'maxSpeed', 'averageWatts',
-    'maxWatts', 'weightedAverageWatts', 'averageCadence', 'averageTemp', 'sufferScore',
-  ];
-  return Object.fromEntries(allowed.flatMap((key) => {
-    const candidate = value[key];
-    return typeof candidate === 'string' || typeof candidate === 'boolean' ||
-      (typeof candidate === 'number' && Number.isFinite(candidate))
-      ? [[key, candidate]]
-      : [];
-  }));
-}
-
-function parseSourceMetadata(value: unknown) {
-  if (typeof value !== 'string') return null;
-  try {
-    const parsed: unknown = JSON.parse(value);
-    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
-    const sanitized = sanitizeSourceMetadata(parsed as Record<string, unknown>);
-    return Object.keys(sanitized).length > 0 ? sanitized : null;
-  } catch {
-    return null;
-  }
 }
 
 /**
@@ -665,20 +494,7 @@ function parseSourceMetadata(value: unknown) {
  * partial copy resolves to the activity already saved instead of creating another.
  */
 function createImportFingerprint(value: ActivityImportInput) {
-  if (value.recorder === 'ride') {
-    return createHash('sha256').update(JSON.stringify({ recorder: 'ride', sport: value.sport, startedAt: value.startedAt })).digest('hex');
-  }
-  return createHash('sha256').update(JSON.stringify({
-    sport: value.sport,
-    startedAt: value.startedAt,
-    durationSec: value.durationSec,
-    distanceMeters: value.distanceMeters,
-    points: value.points,
-  })).digest('hex');
-}
-
-function parseTelemetry(value: unknown): ImportedActivityHistory['telemetry'] {
-  return parseActivityTelemetry(value);
+  return createHash('sha256').update(JSON.stringify({ recorder: value.recorder, sport: value.sport, startedAt: value.startedAt })).digest('hex');
 }
 
 function recordValue(value: unknown) {
@@ -714,7 +530,7 @@ export const activityImportService = createActivityImportService();
 
 async function deleteActivityInTransaction(transaction: ActivityImportTransaction, userId: number, activityId: number) {
   const activity = await transaction.activity.findFirst({
-    where: { id: activityId, athleteId: userId, metricsSource: { in: [...DELETABLE_METRICS_SOURCES] } },
+    where: { id: activityId, athleteId: userId, recordedWith: 'ride' },
     select: {
       id: true,
       sessionId: true,
@@ -770,25 +586,4 @@ async function restorePlan(transaction: ActivityImportTransaction, userId: numbe
   const original = planId === null ? null
     : await transaction.plan.findFirst({ where: { id: planId, athleteId: userId }, select: { id: true } });
   return original ?? (date ? await findOrCreatePlan(transaction, userId, date.toISOString().slice(0, 10)) : null);
-}
-
-async function deleteStravaActivityInTransaction(transaction: ActivityImportTransaction, userId: number, stravaActivityId: string) {
-  const activity = await transaction.activity.findFirst({
-    where: { athleteId: userId, externalSource: 'STRAVA', externalActivityId: stravaActivityId },
-    select: { id: true },
-  });
-  return activity
-    ? deleteActivityInTransaction(transaction, userId, numberValue(activity.id))
-    : { ok: false as const, status: 404 as const, error: 'Activity not found.' };
-}
-
-async function deleteAllStravaActivitiesInTransaction(transaction: ActivityImportTransaction, userId: number) {
-  const activities = await transaction.activity.findMany({
-    where: { athleteId: userId, externalSource: 'STRAVA', metricsSource: 'strava-import' },
-    select: { id: true },
-  });
-  for (const activity of activities) {
-    await deleteActivityInTransaction(transaction, userId, numberValue(activity.id));
-  }
-  return activities.length;
 }

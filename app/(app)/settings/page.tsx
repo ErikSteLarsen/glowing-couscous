@@ -30,7 +30,6 @@ export default async function SettingsPage({ searchParams }: {
           connected={strava.connected}
           canConnect={strava.canConnect}
           athleteName={strava.athleteName}
-          webhookConfigured={strava.webhookConfigured}
           oauthResult={typeof query.strava === 'string' ? query.strava : undefined}
         />
         <DesktopAppSettings />

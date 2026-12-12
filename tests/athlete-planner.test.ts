@@ -5,7 +5,6 @@ import { setTimeout as delay } from 'node:timers/promises';
 import path from 'node:path';
 
 import { createAthletePlannerService } from '../lib/athlete-planner-service.ts';
-import { createShareLinkService } from '../lib/share-link-service.ts';
 import { disposableDatabaseSkip, withDisposableDatabase } from './disposable-postgres.ts';
 
 const sourceBlocks = [{
@@ -623,11 +622,6 @@ test('personal rescheduling persists calendar days, preserves content, and enfor
       await db.activity.deleteMany({ where: { sessionId: session.id } });
 
       await db.session.update({ where: { id: session.id }, data: { athleteNotes: 'Edited before removal', adjusted: true } });
-      const shares = createShareLinkService({ db });
-      const shared = await shares.createForUser(athlete.id, 'session', session.id);
-      assert.ok(shared.ok);
-      const publicToken = shared.url.slice('/share/'.length);
-      assert.ok(await shares.loadPreview(publicToken));
       const removedBefore = await db.session.findUniqueOrThrow({ where: { id: session.id }, include: { blocks: { orderBy: { sortOrder: 'asc' } } } });
       const deleted = await service.deleteSession(athlete.id, session.id);
       assert.equal(deleted.ok, true);
@@ -635,7 +629,6 @@ test('personal rescheduling persists calendar days, preserves content, and enfor
       assert.equal(deleted.sessionId, session.id);
       assert.equal(await db.session.findUnique({ where: { id: session.id } }), null);
       assert.equal(await db.block.count({ where: { sessionId: session.id } }), 0);
-      assert.equal(await shares.loadPreview(publicToken), null);
 
       assert.equal(deleted.undoToken.length, 43);
       const foreignUndo = await service.restoreSession(other.id, deleted.undoToken);
@@ -658,7 +651,6 @@ test('personal rescheduling persists calendar days, preserves content, and enfor
       ]);
       assert.equal(simultaneous.filter((result) => result.ok).length, 1);
       assert.equal(simultaneous.find((result) => !result.ok)?.status, 410);
-      assert.equal(await shares.loadPreview(publicToken), null);
       const after = await db.session.findUniqueOrThrow({ where: { id: session.id }, include: { blocks: { orderBy: { sortOrder: 'asc' } } } });
       assert.equal(after.athleteId, athlete.id);
       assert.equal(after.athleteNotes, 'Edited before removal');

@@ -3,8 +3,7 @@
 import { useState, useTransition } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { CalendarPlus, Ellipsis, Globe, Link2, Lock, Pencil, Trash2 } from 'lucide-react';
-import { ShareLinkResult, useShareLink } from '@/components/ShareLinkButton';
+import { CalendarPlus, Ellipsis, Globe, Lock, Pencil, Trash2 } from 'lucide-react';
 import { Menu, MenuContent, MenuItem, MenuTrigger } from '@/components/tempobuilder/Menu';
 import { WorkoutStartChooser } from '@/components/WorkoutStartChooser';
 import { dangerTextClassName, iconButtonClassName, secondaryButtonClassName } from '@/components/ui';
@@ -13,8 +12,6 @@ import { ScheduleLink, startTriggerClassName, SwimStartNote } from '@/components
 import { editWorkoutHref, myWorkoutsHref } from '@/lib/athlete-workouts-navigation';
 import { getCalendarPlacementHref } from '@/lib/calendar-navigation';
 import { canStartWorkout } from '@/lib/workout-start';
-
-type Share = ReturnType<typeof useShareLink>;
 
 export function myWorkoutScheduleHref(id: number) {
   return getCalendarPlacementHref(`workout:${id}`);
@@ -45,12 +42,11 @@ export async function changeWorkoutVisibility(id: number, title: string, makePub
 
 /**
  * The ⋯ menu for a saved workout: the owned counterpart of `LibraryWorkoutMenu`.
- * Edit replaces Customize; share link and delete exist only for workouts you own.
+ * Edit and delete apply to workouts you own.
  */
-export function MyWorkoutMenu({ id, name, share, disabled = false, onOpen, onEdit, onDelete, showEdit = true, showSchedule = false, isPublic = false, onVisibility }: {
+export function MyWorkoutMenu({ id, name, disabled = false, onOpen, onEdit, onDelete, showEdit = true, showSchedule = false, isPublic = false, onVisibility }: {
   id: number;
   name: string;
-  share: Share;
   isPublic?: boolean;
   /** Make public or private; without it the menu has no visibility item. */
   onVisibility?: (makePublic: boolean) => void;
@@ -64,7 +60,7 @@ export function MyWorkoutMenu({ id, name, share, disabled = false, onOpen, onEdi
 }) {
   return (
     <Menu onOpenChange={(open) => { if (open) onOpen?.(); }}>
-      <MenuTrigger disabled={share.isPending || disabled} aria-label={`More options for ${name}`} className={`${iconButtonClassName} max-md:size-11`}>
+      <MenuTrigger disabled={disabled} aria-label={`More options for ${name}`} className={`${iconButtonClassName} max-md:size-11`}>
         <Ellipsis aria-hidden="true" size={18} strokeWidth={1.8} />
       </MenuTrigger>
       <MenuContent align="end">
@@ -78,9 +74,6 @@ export function MyWorkoutMenu({ id, name, share, disabled = false, onOpen, onEdi
             <CalendarPlus aria-hidden="true" size={16} strokeWidth={1.6} />Add to Calendar
           </MenuItem>
         ) : null}
-        <MenuItem onSelect={share.createLink}>
-          <Link2 aria-hidden="true" size={16} strokeWidth={1.8} />Create share link
-        </MenuItem>
         {onVisibility ? (
           isPublic
             ? <MenuItem onSelect={() => onVisibility(false)}><Lock aria-hidden="true" size={16} strokeWidth={1.8} />Make private</MenuItem>
@@ -98,7 +91,6 @@ export function MyWorkoutMenu({ id, name, share, disabled = false, onOpen, onEdi
 export function MyWorkoutActions({ id, name, sport, durationSec, hasSteps, isPublic }: { id: number; name: string; sport: string; durationSec: number; hasSteps: boolean; isPublic: boolean }) {
   const workout = { title: name, durationSec, sport, status: 'planned', hasSteps };
   const router = useRouter();
-  const share = useShareLink('session', id);
   const [isPending, startTransition] = useTransition();
   const [error, setError] = useState('');
 
@@ -143,13 +135,12 @@ export function MyWorkoutActions({ id, name, sport, durationSec, hasSteps, isPub
         <Link href={editWorkoutHref(id, 'detail')} className={`${secondaryButtonClassName} max-md:min-h-11`}>
           <Pencil aria-hidden="true" size={16} strokeWidth={1.6} />Edit
         </Link>
-        <MyWorkoutMenu id={id} name={name} share={share} disabled={isPending} showEdit={false} onDelete={deleteWorkout} isPublic={isPublic} onVisibility={changeVisibility} />
+        <MyWorkoutMenu id={id} name={name} disabled={isPending} showEdit={false} onDelete={deleteWorkout} isPublic={isPublic} onVisibility={changeVisibility} />
       </div>
       {sport === 'SWIMMING' ? <SwimStartNote /> : null}
       {isPending ? <p role="status" className="text-sm text-[var(--text-secondary)]">Saving…</p> : null}
       {isPublic ? <p className="text-sm text-[var(--text-secondary)]">Public: other athletes can see this workout in Community and save a copy. Changes you save are shared too.</p> : null}
       {error ? <p role="alert" className={dangerTextClassName}>{error}</p> : null}
-      {share.message || share.shareUrl ? <div className="max-w-xl space-y-2"><ShareLinkResult share={share} showAudience /></div> : null}
     </div>
   );
 }

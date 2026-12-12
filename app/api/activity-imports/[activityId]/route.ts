@@ -15,17 +15,3 @@ export async function GET(
     ? NextResponse.json({ telemetry })
     : NextResponse.json({ error: 'Activity not found.' }, { status: 404 });
 }
-
-export async function DELETE(
-  _request: Request,
-  { params }: { params: Promise<{ activityId: string }> },
-) {
-  const user = await getCurrentUser();
-  if (!user) return NextResponse.json({ error: 'Sign in to delete an imported activity.' }, { status: 401 });
-
-  const { activityId } = await params;
-  const result = await activityImportService.deleteActivityForUser(user.id, Number(activityId));
-  return result.ok
-    ? NextResponse.json(result)
-    : NextResponse.json({ error: result.error }, { status: result.status });
-}

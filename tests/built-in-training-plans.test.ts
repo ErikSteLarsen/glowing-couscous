@@ -2,7 +2,6 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { catalogLineageOf } from '../lib/catalog-lineage.ts';
-import { createShareLinkService, hashShareToken } from '../lib/share-link-service.ts';
 import { parseTemplateRoutine } from '../lib/template-routine.ts';
 import { createTemplateService } from '../lib/template-service.ts';
 import { createStartedWorkoutService } from '../lib/started-workout-service.ts';
@@ -241,13 +240,11 @@ test('catalog starts and schedules persist workout lineage, and swims can only b
   });
 });
 
-test('customized workouts preserve validated lineage through edits, placement and share intake', { skip: disposableDatabaseSkip }, async () => {
+test('customized workouts preserve validated lineage through edits and placement', { skip: disposableDatabaseSkip }, async () => {
   await withDisposableDatabase(async (db) => {
     const owner = await db.user.create({ data: { email: 'custom-workout@example.test' } });
-    const recipient = await db.user.create({ data: { email: 'share-recipient@example.test' } });
     const library = createWorkoutLibraryService({ db });
     const planner = createAthletePlannerService({ db });
-    const shares = createShareLinkService({ db, workoutLibraryPersistence: library, athletePlannerPersistence: planner });
     const forged = { catalogWorkoutSlug: 'does-not-exist', catalogPlanSlug: 'triathlon-build', catalogPlanVersion: 99 };
     const invalid = await library.saveForOwner(owner.id, { ...savedWorkoutDraft, ...forged });
     assert.ok(invalid.ok);
@@ -269,20 +266,6 @@ test('customized workouts preserve validated lineage through edits, placement an
     const planned = await db.session.findUniqueOrThrow({ where: { id: placed.sessionIds[0] } });
     assert.deepEqual(catalogLineageOf(planned), catalogLineageOf(workout));
 
-    const link = await shares.createForUser(owner.id, 'session', planned.id);
-    assert.ok(link.ok);
-    const token = link.url.slice('/share/'.length);
-    const preview = await shares.loadPreview(token);
-    assert.ok(preview);
-    assert.equal('catalogLineage' in preview, false);
-    const shared = await shares.savePlannerCopy(recipient.id, token, { scheduledDate: week[2], ...forged });
-    assert.ok(shared.ok);
-    assert.deepEqual(catalogLineageOf(await db.session.findUniqueOrThrow({ where: { id: shared.sessionIds[0] } })), catalogLineageOf(workout));
-
-    await db.shareLink.update({ where: { tokenHash: hashShareToken(token) }, data: { snapshotJson: JSON.stringify(preview) } });
-    const legacyShare = await shares.savePlannerCopy(recipient.id, token, { scheduledDate: week[3] });
-    assert.ok(legacyShare.ok);
-    assert.deepEqual(catalogLineageOf(await db.session.findUniqueOrThrow({ where: { id: legacyShare.sessionIds[0] } })), catalogLineageOf(workout));
   });
 });
 

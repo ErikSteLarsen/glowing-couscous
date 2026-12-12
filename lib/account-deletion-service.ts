@@ -2,7 +2,6 @@ import bcrypt from 'bcryptjs';
 import type { Prisma } from '@prisma/client';
 import { prisma } from './prisma.ts';
 import { stravaService } from './strava-service.ts';
-import { accountShareScope, anonymizeSharedWorkout } from './account-deletion-privacy.ts';
 
 type DeletionInput = { confirmation?: unknown; password?: unknown };
 type Identity = { sessionVersion: number; signInProvider?: string; authenticatedAt?: number };
@@ -11,23 +10,6 @@ const ATTEMPT_WINDOW_MS = 15 * 60_000;
 const MAX_PASSWORD_ATTEMPTS = 5;
 const GOOGLE_PROOF_LIFETIME_MS = 5 * 60_000;
 const MAX_TRANSACTION_RETRIES = 3;
-
-async function retainSharedLinks(tx: Prisma.TransactionClient, userId: number) {
-  const links = await tx.shareLink.findMany({
-    where: accountShareScope(userId),
-  });
-  for (const link of links) {
-    await tx.shareLink.update({
-      where: { id: link.id },
-      data: {
-        snapshotJson: anonymizeSharedWorkout(link.snapshotJson),
-        ownerDeleted: true,
-        createdById: link.createdById === userId ? null : link.createdById,
-        sessionId: null,
-      },
-    });
-  }
-}
 
 export function createAccountDeletionService({
   db = prisma,
@@ -102,7 +84,10 @@ export function createAccountDeletionService({
         return denied(403, 'Your Google sign-in is more than five minutes old. Sign in with Google again.');
       }
 
-      await retainSharedLinks(tx, userId);
+      await tx.shareLink.deleteMany({ where: { OR: [
+        { createdById: userId },
+        { session: { is: { athleteId: userId } } },
+      ] } });
       if (user.stravaConnection) {
         await tx.stravaWebhookEvent.deleteMany({ where: { ownerAthleteId: user.stravaConnection.athleteId } });
       }
@@ -112,17 +97,6 @@ export function createAccountDeletionService({
   }
 
   return {
-    async preview(userId: number) {
-      return { sharedLinks: await db.shareLink.count({ where: accountShareScope(userId) }) };
-    },
-    async unshare(userId: number) {
-      return serializable(async (tx) => {
-        const users = await tx.$queryRaw<Array<{ id: number }>>`SELECT "id" FROM "User" WHERE "id" = ${userId} FOR UPDATE`;
-        if (!users.length) return denied(401, 'Sign in again.');
-        const result = await tx.shareLink.deleteMany({ where: accountShareScope(userId) });
-        return { ok: true as const, removed: result.count };
-      });
-    },
     async deleteAccount(userId: number, input: DeletionInput, identity: Identity) {
       if (input.confirmation !== 'DELETE') return denied(400, 'Type DELETE to confirm.');
       const prepared = await prepareDeletion(userId, input, identity);

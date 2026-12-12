@@ -1,7 +1,7 @@
 import { format, isValid } from 'date-fns';
 import { Prisma, type AthleteEvent } from '@prisma/client';
 import { prisma } from './prisma.ts';
-import { getTcxCalendarDay } from './tcx-time.ts';
+import { toDayKeyAtOffset } from './training-load.ts';
 import { DEFAULT_TIME_ZONE, todayInZone } from './user-time.ts';
 
 const EVENT_SPORTS = ['RUNNING', 'BIKING', 'SWIMMING', 'TRIATHLON'] as const;
@@ -19,7 +19,7 @@ type EventSuccess<T> = { ok: true; value: T };
 function dateKey(value: Date) { return value.toISOString().slice(0, 10); }
 function activityReviewValue<T extends { completedAt: Date; sourceTimezoneOffsetMinutes: number | null }>(activity: T) {
   const { sourceTimezoneOffsetMinutes, completedAt, ...summary } = activity;
-  return { ...summary, completedOn: sourceTimezoneOffsetMinutes === null ? format(completedAt, 'yyyy-MM-dd') : getTcxCalendarDay(completedAt, sourceTimezoneOffsetMinutes) };
+  return { ...summary, completedOn: sourceTimezoneOffsetMinutes === null ? format(completedAt, 'yyyy-MM-dd') : toDayKeyAtOffset(completedAt, sourceTimezoneOffsetMinutes) };
 }
 function parseDate(value: unknown) {
   if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;

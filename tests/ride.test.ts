@@ -207,7 +207,7 @@ test('summary computes power, heart rate, cadence, work and TSS', () => {
   assert.equal(normalizedPowerFrom(2, () => null), null);
 });
 
-test('import payload passes the activity import validator and downsamples long rides', () => {
+test('ride save payload passes validation and downsamples long rides', () => {
   const ride = plan();
   let rec = startRecording(createRecording(7, 'Threshold', ride), ride, Date.UTC(2026, 10, 20, 7));
   rec = tick(rec, ride, Date.UTC(2026, 10, 20, 7) + 13000, reading(210));
@@ -223,8 +223,7 @@ test('import payload passes the activity import validator and downsamples long r
   assert.equal(payload.recorder, 'ride');
   assert.equal(validated.ok && validated.value.recorder, 'ride');
   assert.equal(validateActivityImport({ ...payload, recorder: 'garmin' }).ok, false);
-  const fromFile = validateActivityImport({ ...payload, recorder: undefined, distanceModel: undefined, rideExecution: undefined });
-  assert.equal(fromFile.ok && fromFile.value.recorder, undefined);
+  assert.equal(validateActivityImport({ ...payload, recorder: undefined, distanceModel: undefined, rideExecution: undefined }).ok, false);
 
   const samples: RideSample[] = Array.from({ length: 45000 }, (_, t) => ({ t, p: t % 2 ? 100 : 200, hr: 150, cad: 90, spd: 9, d: t * 9, tgt: null }));
   const points = downsampleSamples(samples);

@@ -88,25 +88,25 @@ test('session detail is the same as with the whole activity row, only for its ow
         notes: session.notes,
         compare: session.canCompare,
         restoresPlan: session.deletableActivity?.restoresPlan ?? null,
-        imported: session.importedActivityId !== null,
+        recorded: session.recordedRideId !== null,
         segment: session.segments[0]?.key ?? null,
         work: session.rideWork,
       };
     }
     assert.equal(await service.loadSessionDetail(athlete.id, ids['unsaved-started'], { timeZone: 'UTC' }), null);
 
-    const done = { status: 'completed', duration: 600, notes: 'Bring water', compare: true, restoresPlan: true, imported: true, segment: 'stored', work: null };
-    const open = { status: 'planned', tss: 12, duration: null, notes: 'Bring water', compare: true, restoresPlan: null, imported: false, segment: 'work-0', work: null };
+    const done = { status: 'completed', duration: 600, notes: 'Bring water', compare: true, restoresPlan: null, recorded: false, segment: 'stored', work: null };
+    const open = { status: 'planned', tss: 12, duration: null, notes: 'Bring water', compare: true, restoresPlan: null, recorded: false, segment: 'work-0', work: null };
     assert.deepStrictEqual(outcomes, {
       planned: open,
       'unsaved-started': open,
-      'legacy-totals': { ...done, tss: null, compare: false, restoresPlan: false, imported: false, segment: null },
-      'legacy-zero-load': { ...done, tss: 0, restoresPlan: false },
-      'restores-entry': { ...done, tss: null, compare: false, imported: false, segment: null },
-      manual: { ...done, tss: 45, notes: '', compare: false, imported: false, segment: null },
+      'legacy-totals': { ...done, tss: null, compare: false, segment: null },
+      'legacy-zero-load': { ...done, tss: 0 },
+      'restores-entry': { ...done, tss: null, compare: false, segment: null },
+      manual: { ...done, tss: 45, notes: '', compare: false, segment: null },
       file: { ...done, tss: 55 },
-      strava: { ...done, tss: 61, notes: 'Windy', restoresPlan: false },
-      ride: { ...done, tss: 40, segment: null, work: '10m' },
+      strava: { ...done, tss: 61, notes: 'Windy' },
+      ride: { ...done, tss: 40, restoresPlan: true, recorded: true, segment: null, work: '10m' },
     });
   });
 });

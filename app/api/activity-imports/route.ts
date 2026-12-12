@@ -7,7 +7,7 @@ export const maxDuration = 60;
 
 export async function POST(request: Request) {
   const user = await getCurrentUser();
-  if (!user) return NextResponse.json({ error: 'Sign in to import an activity.' }, { status: 401 });
+  if (!user) return NextResponse.json({ error: 'Sign in to save your ride.' }, { status: 401 });
 
   let input: unknown;
   try {

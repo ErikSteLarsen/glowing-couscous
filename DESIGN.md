@@ -361,7 +361,7 @@ Use the exports in `components/ui.tsx`; do not restyle buttons in a route.
   sessions and the month variant in its week strip. The whole row is a link
   with a trace on hover and focus.
 - **`SessionRowText`:** use the shared title and metadata stack for Calendar
-  session cards and for activity rows in Import, Events, and Ride. The parent
+  session cards and for activity rows in Events and Ride. The parent
   owns navigation, disclosure, or drag behavior.
 
 ### Fields
@@ -552,13 +552,11 @@ never the name of a part of a workout.
 | Undo done / undo skip | **Mark as not done** / **Plan again** | mark planned again |
 | Not done by its date / chosen not to do | **missed** / **skipped** | — |
 | Weekly schedule of saved workouts | **training plan** (page **Training plans**) | template, routine |
-| Pages | **Home, Calendar, Workouts, Training plans, Activity, Events, Import, Profile, Settings** (capitalized when naming the page) | planner (athlete side) |
+| Pages | **Home, Calendar, Workouts, Training plans, My activities, Events, Profile, Settings** (capitalized when naming the page) | planner (athlete side) |
 | Training targets on Profile | **training targets** | training metrics |
 | Changes not yet saved | **unsaved changes**, "only on this device" | draft, kept on this browser, local recovery, persist |
-| A link anyone can open | **share link** | public link, URL, snapshot |
 | Activity data from a device | **recorded data** | measurements, samples, streams, telemetry |
 | TSS that can't be calculated | **No TSS** | load unavailable |
-| Strava check for new activities | **Check Strava** | sync |
 | Bike ride without trainer or sensors | **without devices** | targets only |
 
 Never show HTTP codes, field names, IDs, "invalid", "payload", "provider",
@@ -709,9 +707,7 @@ and one Day field, already set to the day it was opened for, with its long
 date beside it. Start time and extra days are under a collapsed **More
 options** row that names what is set. The button names the result ("Add to
 Sat 28 Nov", "Add to 3 days"). Explain that each day gets its own copy. Saving
-a new workout in Workouts offers Add to Calendar beside "Workout saved", and a
-shared workout's Add to Calendar (athletes) saves a copy to My workouts and
-opens this dialog on it (Cancel returns to the share page). Move workout uses
+a new workout in Workouts offers Add to Calendar beside "Workout saved". Move workout uses
 the same frame in its compact size: Today and Tomorrow chips, any day, and a
 button naming the new day. The
 same workout may be planned more than once on a day, so nothing warns about
@@ -888,15 +884,15 @@ Profile save actions; sync errors do not overlap notices.
 ### Session detail
 
 The DOM order is the phone order: header, Workout overview, the logging or
-result card (How did it go?, Result, Skipped, Your result
-or Activity notes), Steps and Description. Recorded activities open with the review below. When the
+result card (How did it go?, Result or Skipped), Steps and Description. Recorded activities open with the review below. When the
 content area is at least 56rem wide (a container query, so the sidebar counts),
 the logging card moves to a 320px side column beside the overview; it is
 sticky on tall viewports unless it holds a recorded outcome. Opening the
 planned adjustment or outcome correction editor returns the page to one column.
 The header Mark as done link scrolls to the card and focuses the note.
-A saved activity with recorded data puts **Post to Strava** (secondary) in the
-header; once posted it reads **Posted to Strava** with a **View on Strava** link. The post sheet
+A saved ride with recorded data puts **Post to Strava** (secondary) in the
+header. Until uploaded, review shows **Not uploaded to Strava**. Once posted it
+reads **Posted to Strava** with a **View on Strava** link. The post sheet
 shows editable Title and Description, with **Not now** and **Post to Strava**;
 the .tcx fallback stays in the sheet.
 
@@ -946,22 +942,13 @@ planned profile and block list appear below the review.
 
 ### My activities
 
-`/athlete/activity` ("My activities" in the menu) is the training history and
-says where each activity came from. Source tabs with counts sit under the title:
-All, **Recorded here** (`Activity.recordedWith`: `ride` from the Ride recorder,
-`live` when finished in the guided player), **Imported** (FIT/TCX/GPX files,
-Strava) and **Logged by hand** (logged activities and planned workouts marked
-done); one line under the tabs explains the chosen one. Search and sport apply
-as they change and stay in the URL; tab counts ignore the chosen tab. Totals
-add "Recorded here N of M" on All. Cards are grouped by month: title, date and
-sport, a source pill (brand-tinted for recorded here), and a compact recorded
-power trace by zone or heart-rate trace. Ride traces include segment bands and
-a plan line for qualifying workouts and free-ride time. Activities without
-measurements use the block bar where available. The footer shows distance,
-average power or heart rate, TSS and Compare when available. Search includes
-every ridden workout's name. Each empty tab says how to fill it (start a workout, import, Add
-activity). Activities saved before `recordedWith` existed stay Imported or
-Marked done.
+`/athlete/activity` (**My activities**) lists rides recorded in TempoBuilder.
+The name filter searches the saved ride title and every workout ridden. It
+stays in the URL and applies to totals and pagination. Cards are grouped by
+month with the ride title, date, duration, and a compact power or heart-rate
+trace where available. Each card shows **Not uploaded to Strava** or a
+**Posted to Strava** link. The footer shows distance, average power or heart
+rate, TSS and Compare when available.
 
 ### Welcome and first-week setup
 

@@ -1,11 +1,10 @@
 'use client';
 
 import { createContext, useContext, useState, type ReactNode } from 'react';
-import { CalendarClock, CircleSlash, Download, Ellipsis, Link2, SquarePen, Trash2 } from 'lucide-react';
+import { CalendarClock, CircleSlash, Download, Ellipsis, SquarePen, Trash2 } from 'lucide-react';
 import { ActivityDeleteAction } from '@/components/ActivityDeleteAction';
 import { SessionDeleteAction } from '@/components/SessionDeleteAction';
 import { SessionRescheduleAction } from '@/components/SessionRescheduleAction';
-import { ShareLinkResult, useShareLink } from '@/components/ShareLinkButton';
 import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from '@/components/tempobuilder/Menu';
 import { iconButtonClassName, primaryButtonClassName, secondaryButtonClassName } from '@/components/ui';
 import { SessionStatusMessage, useSessionStatusAction, type SessionStatusAction } from './SessionStatusControl';
@@ -64,7 +63,6 @@ export function SessionHeaderActions({
   sessionId,
   title,
   primary,
-  shareable,
   canAdjust,
   move,
   statusAction,
@@ -76,7 +74,6 @@ export function SessionHeaderActions({
   sessionId: number;
   title: string;
   primary?: ReactNode;
-  shareable: boolean;
   canAdjust: boolean;
   move: { currentDay: string; today: string } | null;
   statusAction: SessionStatusAction | null;
@@ -84,17 +81,16 @@ export function SessionHeaderActions({
   returnHref: string;
   /** The recorded data as a .tcx file, for uploading to Strava or another app by hand. */
   downloadTcxHref?: string | null;
-  /** A recorded, imported or hand-logged activity the athlete can delete. */
+  /** A recorded ride the athlete can delete. */
   deleteActivity?: { id: number; restoresPlan: boolean; rideTitle?: string; leavesCalendar?: boolean } | null;
 }) {
   const { requestAdjust } = useContext(AdjustRequestContext);
-  const share = useShareLink('session', sessionId);
   const status = useSessionStatusAction(sessionId);
   const [moveOpen, setMoveOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [deleteActivityOpen, setDeleteActivityOpen] = useState(false);
   const canSkip = statusAction === 'skip';
-  const hasMenu = canAdjust || Boolean(move) || canSkip || shareable || canDelete || Boolean(downloadTcxHref) || deleteActivity !== null;
+  const hasMenu = canAdjust || Boolean(move) || canSkip || canDelete || Boolean(downloadTcxHref) || deleteActivity !== null;
 
   function adjust() {
     requestAdjust();
@@ -112,7 +108,7 @@ export function SessionHeaderActions({
         ) : null}
         {hasMenu ? (
           <Menu>
-            <MenuTrigger aria-label={`More actions for ${title}`} className={iconButtonClassName} disabled={status.isPending || share.isPending}>
+            <MenuTrigger aria-label={`More actions for ${title}`} className={iconButtonClassName} disabled={status.isPending}>
               <Ellipsis aria-hidden="true" size={18} strokeWidth={1.8} />
             </MenuTrigger>
             <MenuContent align="end">
@@ -129,11 +125,6 @@ export function SessionHeaderActions({
               {canSkip ? (
                 <MenuItem onSelect={() => status.run('skip')}>
                   <CircleSlash aria-hidden="true" size={16} strokeWidth={1.6} />Skip workout
-                </MenuItem>
-              ) : null}
-              {shareable ? (
-                <MenuItem onSelect={share.createLink}>
-                  <Link2 aria-hidden="true" size={16} strokeWidth={1.6} />Create share link
                 </MenuItem>
               ) : null}
               {downloadTcxHref ? (
@@ -163,7 +154,6 @@ export function SessionHeaderActions({
       </div>
       <div aria-live="polite" className="flex max-w-md flex-col gap-2 empty:hidden sm:items-end sm:text-right">
         <SessionStatusMessage status={status} />
-        <ShareLinkResult share={share} showAudience />
         {move ? (
           <SessionRescheduleAction sessionId={sessionId} title={title} currentDay={move.currentDay} today={move.today} open={moveOpen} onOpenChange={setMoveOpen} />
         ) : null}

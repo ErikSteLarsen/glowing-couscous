@@ -52,8 +52,7 @@ and session-version revocation. Never point it at a real account database.
 
 `tests/postgres-deletion.acceptance.ts` uses the same disposable-only guard.
 Run explicitly with `node --experimental-strip-types --test
-tests/postgres-deletion.acceptance.ts`. It verifies credential/provider/webhook
-erasure, anonymized share preservation, unshare ownership,
+tests/postgres-deletion.acceptance.ts`. It verifies credential and provider erasure, retired Strava receipt and share-link cleanup,
 durable attempt throttling, stale sessions, Google proof expiry, provider outage,
 transaction rollback and simultaneous deletion. Live Google/Strava callbacks
 require separate acceptance; do not delete a real account to verify this flow.
@@ -62,21 +61,17 @@ require separate acceptance; do not delete a real account to verify this flow.
 server at `http://localhost:3100` with the same disposable DATABASE_URL/DIRECT_URL
 and AUTH_URL/NEXTAUTH_URL set to that origin. It creates its own account and
 checks actual credentials sign-in cookies, cross-site rejection, password
-confirmation, public deleted-owner rendering, session revocation and removal
+confirmation, session revocation and removal
 of the export endpoint. Run using Node's experimental strip-types test mode.
 
 `pnpm test:ui` exercises ride recovery in Chromium at phone and desktop
-widths with stubbed workout and import responses. It advances the ride while
+widths with stubbed workout and ride-save responses. It advances the ride while
 offline, crashes the renderer, and checks the last IndexedDB snapshot, paused
 restore, a failed save followed by retry, and confirmation before discard.
 The desktop-width fixture starts a workout during a free ride and saves the
 recovered recording to that workout. It also verifies a readable localStorage
 fallback when IndexedDB is blocked, recovery of a save receipt, and backup-only
 access when a browser lacks Web Locks.
-A separate case fails the share editor's first workout builder import and checks
-that Back and Save stay usable and Try again loads the builder. It simulates the
-rejected import; it does not exercise the production chunk loader.
-
 ## Accounts and evidence
 
 A dedicated local Athlete account was used on the configured Neon branch.
@@ -157,10 +152,8 @@ workout.
 | Area | Required checks |
 |---|---|
 | Guided creator | Pattern choice from recent history, cautious hard choices, authenticated desktop/phone save/reopen |
-| Files | FIT/TCX/GPX parsing/errors, duplicates, matching/standalone import, measurements, removal restoring planned work |
-| Strava | HTTPS challenge/OAuth return, live webhook, leased retry/recovery, updates/privacy/delete/deauthorization, duplicate-safe explicit import |
-| Strava inbox | Visit/explicit refresh arrival, newest-first Needs review/All activities, discard/restore beyond provider recent page, matching/standalone, failure draft retention, dialog keyboard/Escape; no shell polling or automatic arrival dialog |
-| Sharing | Public workout previews, sanitization, long content, explicit authenticated intake and unauthorized mutation rejection |
+| Strava | Connect with `activity:write`; return to Settings or the ride; preview, upload, poll, retry and verify the link in My activities and review; disconnect and confirm revocation |
+| Community workouts | Publish, browse, save an independent private copy, make private, and reject unauthorized mutations |
 | Auth | Configured recovery email delivery, expiry/single use/session invalidation and optional Google OAuth |
 
 ## Responsive and accessibility acceptance
@@ -172,10 +165,10 @@ feedback. Shell checks include drawer focus return/containment, Escape, inert
 content, scroll lock, resize/history cleanup and desktop menu/theme persistence.
 
 Phone navigation groups Home, Calendar, Workouts (Training plans), and
-History (Import). Verify date handoff, week strip/sticky placement, tap-first
+My activities. Verify date handoff, week strip/sticky placement, tap-first
 editing, History filters, and pinned Profile save state.
 
 Physical iOS Safari and Android Chrome checks include portrait/landscape,
-safe areas/browser chrome, keyboard/autofill/file picking, one-handed reach,
-Live sleep/lock/resume, VoiceOver/TalkBack, and maximum supported imports on a
+safe areas/browser chrome, keyboard/autofill, one-handed reach,
+Live sleep/lock/resume and VoiceOver/TalkBack on a
 representative lower-memory phone. Desktop emulation does not close those gates.

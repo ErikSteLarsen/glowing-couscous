@@ -1,24 +1,6 @@
 import { STARTED_WORKOUT_SOURCE } from './started-workout.ts';
 
-/**
- * Where an activity came from, for My activities: recorded in TempoBuilder
- * (Ride or the guided player), imported (a file or Strava), or entered by hand
- * (logged, or a planned workout marked done).
- */
-export const ACTIVITY_SOURCE_GROUPS = [
-  { id: 'recorded', label: 'Recorded here' },
-  { id: 'imported', label: 'Imported' },
-  { id: 'manual', label: 'Logged by hand' },
-] as const;
-
-export type ActivitySourceGroup = (typeof ACTIVITY_SOURCE_GROUPS)[number]['id'];
-
 export const TOTALS_ONLY_METRICS_SOURCES = ['tcx-import', 'fit-import', 'gpx-import'] as const;
-
-export const IMPORTED_METRICS_SOURCES = ['file-import', 'strava-import', ...TOTALS_ONLY_METRICS_SOURCES] as const;
-
-/** Activities the athlete can delete: imports, rides recorded with Ride (saved as file imports) and hand-logged activities. */
-export const DELETABLE_METRICS_SOURCES = [...IMPORTED_METRICS_SOURCES, 'manual-unplanned', 'manual-paired'] as const;
 
 /**
  * True when the session exists only to hold its activity (an unmatched import, a hand log saved
@@ -32,10 +14,6 @@ export function isActivityOnlySession(session: { source: string }, importedSessi
     || session.source === STARTED_WORKOUT_SOURCE;
 }
 
-export function parseActivitySourceGroup(value: unknown): ActivitySourceGroup | null {
-  return ACTIVITY_SOURCE_GROUPS.find((group) => group.id === value)?.id ?? null;
-}
-
 const FILE_LABELS: Record<string, string> = {
   'fit-import': 'FIT file',
   'gpx-import': 'GPX file',
@@ -44,7 +22,7 @@ const FILE_LABELS: Record<string, string> = {
 };
 
 export type ActivitySource = {
-  group: ActivitySourceGroup;
+  group: 'recorded' | 'imported' | 'manual';
   /** The exact way in, for its icon. */
   kind: 'ride' | 'live' | 'strava' | 'file' | 'logged' | 'done';
   label: string;
