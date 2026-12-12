@@ -1,0 +1,19 @@
+# Disposable PostgreSQL for `pnpm verify` and persistence tests only.
+# Matches the guard in tests/disposable-postgres.ts (127.0.0.1:55432/tempo_acceptance).
+name: tempobuilder-test
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: tempo
+      POSTGRES_PASSWORD: tempo
+      POSTGRES_DB: tempo_acceptance
+    ports:
+      - "127.0.0.1:55432:5432"
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U tempo -d tempo_acceptance"]
+      interval: 2s
+      timeout: 3s
+      retries: 30

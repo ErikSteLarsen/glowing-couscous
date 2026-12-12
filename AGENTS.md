@@ -38,6 +38,9 @@ Preserve account ownership and authorization boundaries in shared changes.
 
 ## Verification
 
+One command gates every behavior change: `pnpm db:test:up` once, then
+`pnpm verify` (lint, typecheck, all tests against the disposable database,
+bundle build without migrations).
 Run the smallest relevant checks while iterating. Before finishing a behavior
 change, run `pnpm test`, `pnpm lint`, and `pnpm build` when the environment
 allows it, then record the actual result in the current status document. For prose-only
