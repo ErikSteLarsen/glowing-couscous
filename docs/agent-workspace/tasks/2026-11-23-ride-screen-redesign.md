@@ -73,8 +73,7 @@ Real iPhone Safari is not yet checked. `pnpm test` and `pnpm lint` passed.
   (Repeat). App copy is swept (about 85 strings); code identifiers are unchanged.
 - Saved workouts now work like public ones: the same card, toolbar (search,
   Filters, sort) and a detail page (`/athlete/workouts/<id>`) through the shared
-  `components/library/WorkoutDetail.tsx`. Saved workouts add **Edit**, share
-  link and Delete. Coach workouts are unchanged.
+  `components/library/WorkoutDetail.tsx`. Saved workouts add **Edit**, Community visibility and Delete. Coach workouts are unchanged.
 - Gates: tsc, `pnpm test` (567 passed, 17 skipped) and `pnpm lint` pass.
   Browser: card → detail → Edit → editor → Back works, with no page errors.
 - Open: the catalog prose still uses "set"/"step" as coaching language. Zone 1

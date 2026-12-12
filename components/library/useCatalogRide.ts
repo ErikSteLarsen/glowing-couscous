@@ -1,14 +1,13 @@
 'use client';
 
 import { useState } from 'react';
-import { toDayKey } from '@/lib/training-load';
 
 type Preparation =
   | { kind: 'idle' | 'pending' }
   | { kind: 'ready'; sessionId: number }
   | { kind: 'error'; message: string };
 
-/** A workout to start that isn't in the Calendar: a public one by slug, or one of yours by id. */
+/** A public workout by slug or a saved workout by ID. */
 export type StartableSource = { kind: 'catalog'; slug: string } | { kind: 'workout'; id: number };
 
 function startUrl(source: StartableSource) {
@@ -17,7 +16,7 @@ function startUrl(source: StartableSource) {
     : `/api/athlete/workouts/${source.id}/start`;
 }
 
-/** Gets the session to follow or ride. Nothing is added to the Calendar until its result is saved. */
+/** Opens the workout copy to ride or follow. */
 export function useCatalogRide() {
   const [preparation, setPreparation] = useState<Preparation>({ kind: 'idle' });
 
@@ -27,11 +26,7 @@ export function useCatalogRide() {
 
     setPreparation({ kind: 'pending' });
     try {
-      const response = await fetch(startUrl(source), {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ date: toDayKey(new Date()) }),
-      });
+      const response = await fetch(startUrl(source), { method: 'POST' });
       const body: { sessionId?: unknown; error?: unknown } | null = await response.json().catch(() => null);
       const sessionId = body?.sessionId;
       if (!response.ok || typeof sessionId !== 'number' || !Number.isSafeInteger(sessionId) || sessionId <= 0) {

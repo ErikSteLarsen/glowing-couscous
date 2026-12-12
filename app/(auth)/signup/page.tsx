@@ -81,7 +81,7 @@ export default function SignupPage() {
     <AuthPageShell>
       <TopBar
         title="Create account"
-        description="Plan, follow, and review your own training."
+        description="Ride structured workouts on your smart trainer."
         align="center"
       />
       <Surface className="mx-auto w-full max-w-md">

@@ -1,32 +1,11 @@
 import { Check } from 'lucide-react';
-import { SessionBlockBar } from '@/components/tempobuilder/SessionBlockBar';
 import { formatDurationExact } from '@/lib/format-duration';
 import type { summarizeRideStructure } from '@/lib/ride/ride-execution';
 
 type RideStructure = NonNullable<ReturnType<typeof summarizeRideStructure>>;
 
-export function RiddenBlocksSummary({ structure }: { structure: RideStructure }) {
-  return (
-    <section aria-label="Blocks ridden" className="space-y-2">
-      <h3 className="text-sm font-medium text-[var(--text)]">Blocks ridden</h3>
-      <SessionBlockBar segments={structure.segments} size="compact" />
-      <RiddenWorkoutFacts workouts={structure.workouts} freeRideSec={structure.freeRideSec} />
-    </section>
-  );
-}
-
-function underHalfNote(notPlanned: boolean | undefined, pending: boolean) {
-  if (notPlanned) return 'Under half done, not marked done';
-  return pending ? 'Under half done, stays planned' : 'Under half done, still planned';
-}
-
-/**
- * Each workout in a ride with the facts the saved review uses: time ridden, % of its planned time done, and whether
- * it counts as done (at least half) or stays planned. `pending` words the outcome for a ride not saved yet;
- * `notPlanned` marks a workout started from My workouts, which has no planned day to stay on.
- */
 export function RiddenWorkoutFacts({ workouts, freeRideSec, pending = false }: {
-  workouts: Array<RideStructure['workouts'][number] & { notPlanned?: boolean }>;
+  workouts: RideStructure['workouts'];
   freeRideSec: number;
   pending?: boolean;
 }) {
@@ -47,7 +26,7 @@ export function RiddenWorkoutFacts({ workouts, freeRideSec, pending = false }: {
                 {pending ? 'Will be marked done' : 'Counted as done'}
               </span>
             ) : underHalf ? (
-              <span className="basis-full">{underHalfNote(workout.notPlanned, pending)}</span>
+              <span className="basis-full">Under half done</span>
             ) : null}
           </li>
         );

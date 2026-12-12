@@ -91,7 +91,6 @@ export const foundationWorkouts: CatalogWorkout[] = [
   {
     slug: "gentle-spin-30",
     name: "Gentle Spin",
-    sport: "BIKING",
     category: "recovery",
     level: "beginner",
     summary:
@@ -118,7 +117,6 @@ export const foundationWorkouts: CatalogWorkout[] = [
   {
     slug: "legs-flush-45",
     name: "Legs Flush",
-    sport: "BIKING",
     category: "recovery",
     level: "beginner",
     summary:
@@ -146,7 +144,6 @@ export const foundationWorkouts: CatalogWorkout[] = [
   {
     slug: "recovery-spin-with-cadence-play-45",
     name: "Recovery Spin with Cadence Play",
-    sport: "BIKING",
     category: "recovery",
     level: "intermediate",
     summary:
@@ -174,7 +171,6 @@ export const foundationWorkouts: CatalogWorkout[] = [
   {
     slug: "day-after-reset-60",
     name: "Day-After Reset",
-    sport: "BIKING",
     category: "recovery",
     level: "beginner",
     summary:
@@ -198,7 +194,6 @@ export const foundationWorkouts: CatalogWorkout[] = [
   {
     slug: "loosen-up-spin-ups-30",
     name: "Loosen-Up Spin-Ups",
-    sport: "BIKING",
     category: "recovery",
     level: "intermediate",
     summary:
@@ -225,7 +220,6 @@ export const foundationWorkouts: CatalogWorkout[] = [
   {
     slug: "slow-roll-75",
     name: "Slow Roll",
-    sport: "BIKING",
     category: "recovery",
     level: "intermediate",
     summary:
@@ -249,7 +243,6 @@ export const foundationWorkouts: CatalogWorkout[] = [
   {
     slug: "steady-aerobic-hour-60",
     name: "Steady Aerobic Hour",
-    sport: "BIKING",
     category: "endurance",
     level: "beginner",
     summary:
@@ -270,7 +263,6 @@ export const foundationWorkouts: CatalogWorkout[] = [
   {
     slug: "compact-aerobic-builder-45",
     name: "Compact Aerobic Builder",
-    sport: "BIKING",
     category: "endurance",
     level: "intermediate",
     summary:
@@ -297,7 +289,6 @@ export const foundationWorkouts: CatalogWorkout[] = [
   {
     slug: "aerobic-base-90",
     name: "Aerobic Base 90 min",
-    sport: "BIKING",
     category: "endurance",
     level: "intermediate",
     summary:
@@ -319,7 +310,6 @@ export const foundationWorkouts: CatalogWorkout[] = [
   {
     slug: "stair-step-endurance-75",
     name: "Stair-Step Endurance",
-    sport: "BIKING",
     category: "endurance",
     level: "intermediate",
     summary:
@@ -343,7 +333,6 @@ export const foundationWorkouts: CatalogWorkout[] = [
   {
     slug: "endurance-with-tempo-touches-90",
     name: "Endurance with Tempo Touches",
-    sport: "BIKING",
     category: "endurance",
     level: "intermediate",
     summary:
@@ -371,7 +360,6 @@ export const foundationWorkouts: CatalogWorkout[] = [
   {
     slug: "two-hour-aerobic-steady-120",
     name: "Two-Hour Aerobic Steady",
-    sport: "BIKING",
     category: "endurance",
     level: "intermediate",
     summary:
@@ -394,7 +382,6 @@ export const foundationWorkouts: CatalogWorkout[] = [
   {
     slug: "endurance-waves-110",
     name: "Endurance Waves",
-    sport: "BIKING",
     category: "endurance",
     level: "advanced",
     summary:
@@ -421,7 +408,6 @@ export const foundationWorkouts: CatalogWorkout[] = [
   {
     slug: "long-aerobic-day-150",
     name: "Long Aerobic Day",
-    sport: "BIKING",
     category: "endurance",
     level: "advanced",
     summary:
@@ -445,7 +431,6 @@ export const foundationWorkouts: CatalogWorkout[] = [
   {
     slug: "long-progressive-build-165",
     name: "Long Progressive Build",
-    sport: "BIKING",
     category: "endurance",
     level: "advanced",
     summary:
@@ -469,7 +454,6 @@ export const foundationWorkouts: CatalogWorkout[] = [
   {
     slug: "three-hour-base-ride-180",
     name: "Three-Hour Base Ride",
-    sport: "BIKING",
     category: "endurance",
     level: "advanced",
     summary:
@@ -496,7 +480,6 @@ export const foundationWorkouts: CatalogWorkout[] = [
   {
     slug: "first-steps-tempo-60",
     name: "First Steps in Tempo",
-    sport: "BIKING",
     category: "tempo",
     level: "beginner",
     summary: "Three eight-minute blocks at 77% to introduce tempo riding.",
@@ -522,7 +505,6 @@ export const foundationWorkouts: CatalogWorkout[] = [
   {
     slug: "four-tens-at-tempo-75",
     name: "Four Tens at Tempo",
-    sport: "BIKING",
     category: "tempo",
     level: "intermediate",
     summary:
@@ -549,7 +531,6 @@ export const foundationWorkouts: CatalogWorkout[] = [
   {
     slug: "tempo-trio-90",
     name: "Tempo Trio",
-    sport: "BIKING",
     category: "tempo",
     level: "intermediate",
     summary: "Three fifteen-minute blocks at 80% for a solid tempo day.",
@@ -575,7 +556,6 @@ export const foundationWorkouts: CatalogWorkout[] = [
   {
     slug: "rising-tempo-90",
     name: "Rising Tempo",
-    sport: "BIKING",
     category: "tempo",
     level: "advanced",
     summary:
@@ -599,7 +579,6 @@ export const foundationWorkouts: CatalogWorkout[] = [
   {
     slug: "tempo-with-bursts-90",
     name: "Tempo with Bursts",
-    sport: "BIKING",
     category: "tempo",
     level: "advanced",
     summary:
@@ -631,7 +610,6 @@ export const foundationWorkouts: CatalogWorkout[] = [
   {
     slug: "long-tempo-pair-95",
     name: "Long Tempo Pair",
-    sport: "BIKING",
     category: "tempo",
     level: "advanced",
     summary:
@@ -654,7 +632,6 @@ export const foundationWorkouts: CatalogWorkout[] = [
   {
     slug: "tempo-long-haul-120",
     name: "Tempo Long Haul",
-    sport: "BIKING",
     category: "tempo",
     level: "advanced",
     summary:
@@ -679,7 +656,6 @@ export const foundationWorkouts: CatalogWorkout[] = [
   {
     slug: "quick-spin-up-primer-20",
     name: "Quick Spin-Up Primer",
-    sport: "BIKING",
     category: "cadence-skills",
     level: "beginner",
     summary:
@@ -706,7 +682,6 @@ export const foundationWorkouts: CatalogWorkout[] = [
   {
     slug: "high-cadence-spin-ups-45",
     name: "High-Cadence Spin-Ups",
-    sport: "BIKING",
     category: "cadence-skills",
     level: "intermediate",
     summary:
@@ -734,7 +709,6 @@ export const foundationWorkouts: CatalogWorkout[] = [
   {
     slug: "one-leg-at-a-time-smoothness-45",
     name: "One Leg at a Time Smoothness",
-    sport: "BIKING",
     category: "cadence-skills",
     level: "intermediate",
     summary:
@@ -774,7 +748,6 @@ export const foundationWorkouts: CatalogWorkout[] = [
   {
     slug: "cadence-ladder-endurance-90",
     name: "Cadence Ladder Endurance",
-    sport: "BIKING",
     category: "cadence-skills",
     level: "intermediate",
     summary:
@@ -802,7 +775,6 @@ export const foundationWorkouts: CatalogWorkout[] = [
   {
     slug: "cadence-pyramid-60",
     name: "Cadence Pyramid",
-    sport: "BIKING",
     category: "cadence-skills",
     level: "intermediate",
     summary:
@@ -825,7 +797,6 @@ export const foundationWorkouts: CatalogWorkout[] = [
   {
     slug: "torque-and-spin-60",
     name: "Torque and Spin",
-    sport: "BIKING",
     category: "cadence-skills",
     level: "advanced",
     summary:
@@ -852,7 +823,6 @@ export const foundationWorkouts: CatalogWorkout[] = [
   {
     slug: "race-day-openers-30",
     name: "Race-Day Openers",
-    sport: "BIKING",
     category: "cadence-skills",
     level: "intermediate",
     summary:
@@ -895,7 +865,6 @@ export const foundationWorkouts: CatalogWorkout[] = [
   {
     slug: "step-ramp-test",
     name: "Step Ramp Test",
-    sport: "BIKING",
     category: "test",
     level: "intermediate",
     summary:
@@ -921,7 +890,6 @@ export const foundationWorkouts: CatalogWorkout[] = [
   {
     slug: "twenty-minute-ftp-test-66",
     name: "Twenty-Minute FTP Test",
-    sport: "BIKING",
     category: "test",
     level: "advanced",
     summary:
@@ -962,7 +930,6 @@ export const foundationWorkouts: CatalogWorkout[] = [
   {
     slug: "double-eight-test-56",
     name: "Double Eight Test",
-    sport: "BIKING",
     category: "test",
     level: "intermediate",
     summary:

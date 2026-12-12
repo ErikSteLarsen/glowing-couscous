@@ -44,7 +44,7 @@ test('repeated sets are unrolled in time, gap-free, and bracketed once over ever
 });
 
 test('a single block with reps draws every repetition and names the set without a bare multiplier', () => {
-  const model = buildWorkoutProfile([block(1, 'work', 3, { zone: 5, reps: 4 })], { sport: 'RUNNING' });
+  const model = buildWorkoutProfile([block(1, 'work', 3, { zone: 5, reps: 4 })], { sport: 'BIKING' });
   assert.equal(model.steps.length, 4);
   assert.deepEqual(model.steps.map((step) => step.startSec), [0, 180, 360, 540]);
   assert.deepEqual(model.steps.map((step) => step.repetition?.index), [1, 2, 3, 4]);
@@ -104,7 +104,7 @@ test('a block of sets does not take a Repeat number from the other repeats', () 
 });
 
 test('every catalog workout unrolls to the same timeline as the ride plan', () => {
-  for (const workout of workoutCatalog.filter(({ sport }) => sport === 'BIKING')) {
+  for (const workout of workoutCatalog) {
     const model = buildWorkoutProfile(catalogWorkoutToEditorBlocks(workout).map((entry) => ({ ...entry, id: entry.clientId })));
     const flat = expandCatalogItems(workout.items);
     assert.equal(model.steps.length, flat.length, workout.slug);

@@ -1,5 +1,5 @@
 import { deriveSessionMetrics } from './session-math.ts';
-import { SPORT_OPTIONS, type SportType } from './sport.ts';
+import { isRideSport, RIDE_SPORT } from './sport.ts';
 import type { TempoBlock, TempoBlockKind, TempoZone } from './tempo-blocks.ts';
 import { readWorkoutTargetShape, serializeDecimal, validateWorkoutTarget, type WorkoutTarget } from './workout-targets.ts';
 
@@ -7,7 +7,6 @@ export type SessionEditorMode = 'create' | 'planned' | 'actual';
 export type SessionEditorTarget = WorkoutTarget;
 export type SessionEditorSportMetrics = {
   ftp: number | null;
-  thresholdPaceSecPerKm: number | null;
   thresholdHr: number | null;
 };
 
@@ -108,7 +107,7 @@ export function createEmptySessionEditorDraft(
     templateId: options.templateId ?? null,
     scheduledDate: options.scheduledDate ?? null,
     timeLabel: options.timeLabel ?? null,
-    sport: options.sport ?? 'RUNNING',
+    sport: options.sport ?? RIDE_SPORT,
     title: options.title ?? '',
     summary: options.summary ?? '',
     athleteNotes: options.athleteNotes ?? '',
@@ -171,7 +170,8 @@ export function normalizeSessionEditorDraft(input: unknown): SessionEditorDraft 
     templateId: toNullableInteger(value.templateId),
     scheduledDate: normalizeDateValue(value.scheduledDate),
     timeLabel: normalizeNullableText(value.timeLabel),
-    sport: typeof value.sport === 'string' ? value.sport : 'RUNNING',
+    // Every workout is a ride; a sport sent by an older client is ignored.
+    sport: RIDE_SPORT,
     title: normalizeText(value.title),
     summary: normalizeText(value.summary),
     athleteNotes: normalizeText(value.athleteNotes),
@@ -304,7 +304,7 @@ export function deriveSessionEditorMetrics(draft: SessionEditorDraft, ftpWatts?:
 
 export function validateSessionEditorDraft(draft: SessionEditorDraft): string | null {
   if (!draft.title.trim()) return 'Add a name.';
-  if (!SPORT_OPTIONS.includes(draft.sport as SportType)) return 'Choose a sport.';
+  if (!isRideSport(draft.sport)) return 'Only rides can be saved.';
   if (draft.scheduledDate !== null && !isCalendarDate(draft.scheduledDate)) {
     return 'Choose a valid date.';
   }
@@ -468,13 +468,12 @@ function normalizeSportMetrics(input: unknown): SessionEditorSportMetrics {
   const value = asRecord(input);
   return {
     ftp: toNullableNumber(value.ftp),
-    thresholdPaceSecPerKm: toNullableNumber(value.thresholdPaceSecPerKm),
     thresholdHr: toNullableNumber(value.thresholdHr),
   };
 }
 
 function emptySportMetrics(): SessionEditorSportMetrics {
-  return { ftp: null, thresholdPaceSecPerKm: null, thresholdHr: null };
+  return { ftp: null, thresholdHr: null };
 }
 
 function findBlockIndex(draft: SessionEditorDraft, reference: SessionEditorBlockReference) {

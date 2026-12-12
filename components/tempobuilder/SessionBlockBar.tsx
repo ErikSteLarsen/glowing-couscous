@@ -10,7 +10,7 @@ type Segment = {
   kind?: 'warmup' | 'work' | 'recovery' | 'cooldown' | 'pause' | 'unknown';
 };
 
-type SessionBlockBarSize = 'authoring' | 'full' | 'card' | 'compact' | 'calendar';
+type SessionBlockBarSize = 'authoring' | 'full' | 'card' | 'compact';
 
 export function SessionBlockBar({
   segments,
@@ -27,7 +27,6 @@ export function SessionBlockBar({
     full: 'h-[26px]',
     card: 'h-[32px]',
     compact: 'h-[24px]',
-    calendar: 'h-4',
   }[size];
 
   return (

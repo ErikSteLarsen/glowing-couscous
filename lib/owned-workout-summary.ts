@@ -61,8 +61,8 @@ export function summarizeOwnedWorkout(workout: OwnedWorkoutRecord, performancePr
   const ftpWatts = performanceProfile?.cycling.ftpWatts ?? null;
   const metrics = deriveSessionEditorMetrics(draft, ftpWatts);
   const profile = buildWorkoutProfile(draft.blocks.map((block): OwnedProfileBlock => {
-    const written = block.target ? formatWorkoutTarget(block.target, draft.sport) : null;
-    const resolved = block.target ? formatResolvedWorkoutTarget(block.target, performanceProfile, draft.sport) : null;
+    const written = block.target ? formatWorkoutTarget(block.target) : null;
+    const resolved = block.target ? formatResolvedWorkoutTarget(block.target, performanceProfile) : null;
     return { ...block, id: block.clientId, targetLabel: [written, resolved].filter(Boolean).join('\u00A0– ') || null, shortTarget: resolved ?? written };
   }), { sport: draft.sport, profile: performanceProfile, ftpWatts });
 

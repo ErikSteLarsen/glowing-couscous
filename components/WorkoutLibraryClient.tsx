@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, useTransition, type ReactNode } from 'react';
-import { CalendarPlus, ChevronDown, Plus, Trash2, X } from 'lucide-react';
+import { ChevronDown, Plus, Trash2, X } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 
 import {
@@ -20,11 +20,9 @@ import {
 } from '@/components/ui';
 import { LazyWorkoutBuilder } from '@/components/LazyWorkoutBuilder';
 import { GuidedWorkoutForm, type GuidedWorkoutInfo } from '@/components/GuidedWorkoutForm';
-import { ShareLinkResult, useShareLink } from '@/components/ShareLinkButton';
 import { Menu, MenuContent, MenuItem, MenuTrigger, OverflowMenuTrigger } from '@/components/tempobuilder/Menu';
 import { CatalogProfile } from '@/components/library/CatalogProfile';
-import { changeWorkoutVisibility, MyWorkoutMenu, myWorkoutScheduleHref } from '@/components/library/MyWorkoutActions';
-import { ReturnHereLink } from '@/components/ReturnHereLink';
+import { changeWorkoutVisibility, MyWorkoutMenu } from '@/components/library/MyWorkoutActions';
 import { formatDuration } from '@/lib/format-duration';
 import {
   createEmptySessionEditorDraft,
@@ -38,8 +36,7 @@ import type { PerformanceProfile } from '@/lib/performance-profile';
 import { useDraftRecovery } from '@/components/useDraftRecovery';
 import { DraftRecoveryStatus } from '@/components/DraftRecoveryNotice';
 import { DraftsPopover } from '@/components/DraftsPopover';
-import { SportBadge } from '@/components/tempobuilder/SportBadge';
-import { CollectionControls, CollectionEmpty, sportWorkoutsLabel, type CollectionFilterKind, type CollectionQueryUpdate } from '@/components/library/CollectionToolbar';
+import { CollectionControls, CollectionEmpty, type CollectionFilterKind, type CollectionQueryUpdate } from '@/components/library/CollectionToolbar';
 import { WorkoutCard, WorkoutCardFooter, WorkoutCardGrid, WorkoutCardHeader, WorkoutCardMeta, WorkoutCardProfile, WorkoutCardSummary } from '@/components/library/WorkoutCard';
 import { describeWorkoutDraft, isWorkoutDraftRedundant, parseWorkoutRecovery } from '@/lib/workout-recovery';
 import { athleteWorkoutsHref, type WorkoutTab } from '@/lib/athlete-workouts-navigation';
@@ -48,7 +45,7 @@ import { expandProfile } from '@/lib/compact-profile';
 import { splitWorkoutNotes } from '@/lib/owned-workout-summary';
 import { getTempoZoneMeta } from '@/lib/tempo-blocks';
 import { describeWorkoutCard, type OwnedWorkoutCard } from '@/lib/workout-card';
-import { catalogSportLabel, countCollectionBySport, filterCollection, switchCatalogSport, toWorkoutSport, type CatalogQuery } from '@/lib/workout-catalog/query';
+import { filterCollection, type CatalogQuery } from '@/lib/workout-catalog/query';
 
 /** Saved workouts have no focus, level or tags; the library's filters for those skip them. */
 const ownedFilters: readonly CollectionFilterKind[] = ['duration', 'tss', 'if'];
@@ -137,8 +134,6 @@ export function WorkoutLibraryClient({
   const [pendingDraftAction, setPendingDraftAction] = useState<PendingDraftAction | null>(null);
   const [message, setMessage] = useState('');
   const [builderInputError, setBuilderInputError] = useState<string | null>(null);
-  // The workout just saved for the first time; its message offers Add to Calendar.
-  const [newlySaved, setNewlySaved] = useState<{ id: number; message: string } | null>(null);
   const [messageTone, setMessageTone] = useState<'success' | 'danger'>('success');
   const [draft, setDraft] = useState(() => initialCustomization?.draft ?? draftForWorkout(initialWorkout));
   const [guidedFormOpen, setGuidedFormOpen] = useState(false);
@@ -217,10 +212,8 @@ export function WorkoutLibraryClient({
     setMessage(asCopy ? 'This workout was changed or deleted since then, so your changes open as a new workout. The saved version stays as it is.' : 'Changes restored. Check them, then save.');
   }
 
-  const sportTotals = countCollectionBySport(workouts, describeWorkoutCard);
-  const searchCounts = countCollectionBySport(workouts, describeWorkoutCard, query.q);
   const visibleWorkouts = filterCollection(workouts, query, describeWorkoutCard);
-  const listTotal = sportTotals[query.sport];
+  const listTotal = workouts.length;
 
   function applyDraftAction(action: PendingDraftAction) {
     recovery.discard();
@@ -346,7 +339,6 @@ export function WorkoutLibraryClient({
         if (untouched) recovery.discard();
         if (payloadResponse.updatedAt) setRevision(payloadResponse.updatedAt);
         setMessage(selectedWorkoutId ? 'Workout saved.' : NEW_WORKOUT_SAVED);
-        if (!selectedWorkoutId && payloadResponse.sessionId) setNewlySaved({ id: payloadResponse.sessionId, message: NEW_WORKOUT_SAVED });
         setIsDirty(!untouched);
         if (!selectedWorkoutId && payloadResponse.sessionId) {
           setSelectedWorkoutId(payloadResponse.sessionId);
@@ -354,7 +346,7 @@ export function WorkoutLibraryClient({
           setDraft((current) => ({ ...current, id: payloadResponse.sessionId! }));
           if (!initialCustomization && untouched) {
             setEditorOpen(false);
-            showSavedWorkout(draftRef.current.sport);
+            showSavedWorkout();
           }
         }
         if (initialCustomization && payloadResponse.sessionId) {
@@ -378,7 +370,7 @@ export function WorkoutLibraryClient({
   function deleteWorkout(workoutId = selectedWorkoutId, title = draft.title) {
     if (!workoutId) return;
     const workoutName = title.trim() || 'this workout';
-    if (!window.confirm(`Delete "${workoutName}" from My workouts? This can’t be undone. Workouts already on your Calendar stay.`)) return;
+    if (!window.confirm(`Delete "${workoutName}" from My workouts? This can’t be undone.`)) return;
     startTransition(async () => {
       try {
         const response = await fetch(`${endpoint}/${workoutId}`, { method: 'DELETE' });
@@ -416,10 +408,9 @@ export function WorkoutLibraryClient({
     if (collections.tab !== 'mine') setGuidedFormOpen(false);
   }
 
-  /** A new workout lands in My workouts, so show that tab on the workout's sport. */
-  function showSavedWorkout(sport: string) {
+  /** A new workout lands in My workouts, so show that tab. */
+  function showSavedWorkout() {
     if (collections.tab !== 'mine') collections.onShowMine();
-    if (toWorkoutSport(sport) !== query.sport) updateQuery(switchCatalogSport(query, toWorkoutSport(sport)));
   }
 
   function openGuidedForm() {
@@ -477,7 +468,7 @@ export function WorkoutLibraryClient({
           searchLabel="Search by name or notes"
           resultCount={visibleWorkouts.length}
           total={listTotal}
-          heading={sportWorkoutsLabel(query.sport)}
+          heading="Workouts"
           action={newWorkoutAction}
         />
         {guidedFormOpen ? <GuidedWorkoutForm onCancel={() => setGuidedFormOpen(false)} onGenerated={(nextDraft, info) => {
@@ -497,7 +488,6 @@ export function WorkoutLibraryClient({
           <SaveMessage
             message={message}
             tone={messageTone}
-            scheduleId={newlySaved?.message === message ? newlySaved.id : null}
           />
         ) : null}
         {visibleWorkouts.length === 0 && guidedFormOpen ? null : visibleWorkouts.length === 0 ? workouts.length === 0 ? (
@@ -511,8 +501,7 @@ export function WorkoutLibraryClient({
             query={query}
             onChange={updateQuery}
             filters={ownedFilters}
-            searchCounts={searchCounts}
-            title={`No saved ${catalogSportLabel(query.sport).toLowerCase()} workouts`}
+            title="No saved workouts match"
             description="Workouts you build or customize land here."
             action={<button type="button" className={`${compactSecondaryButtonClassName} max-md:min-h-11`} onClick={collections.onBrowse}>Browse public library</button>}
           />
@@ -576,7 +565,6 @@ export function WorkoutLibraryClient({
           <SaveMessage
             message={message}
             tone={messageTone}
-            scheduleId={newlySaved?.message === message ? newlySaved.id : null}
           />
         ) : null}
 
@@ -664,18 +652,13 @@ function NewWorkoutMenu({ onGuided, onScratch, onBrowse }: { onGuided: () => voi
 const NEW_WORKOUT_SAVED = 'Workout saved to My workouts.';
 const OPENING_WORKOUT = 'Opening workout…';
 
-/** The page's status line; a workout saved for the first time can go straight to the Calendar. */
-function SaveMessage({ message, tone, scheduleId }: { message: string; tone: string; scheduleId: number | null }) {
+/** The page's save status. */
+function SaveMessage({ message, tone }: { message: string; tone: string }) {
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
       <p role={tone === 'danger' ? 'alert' : 'status'} className={tone === 'success' ? successTextClassName : dangerTextClassName}>
         {message}
       </p>
-      {scheduleId === null ? null : (
-        <ReturnHereLink href={myWorkoutScheduleHref(scheduleId)} className={`${secondaryButtonClassName} max-md:min-h-11`}>
-          <CalendarPlus aria-hidden="true" size={15} strokeWidth={1.8} />Add to Calendar
-        </ReturnHereLink>
-      )}
     </div>
   );
 }
@@ -684,7 +667,6 @@ function MyWorkoutCard({ workout, href, hasDraft, disabled, onMenuOpen, onEdit, 
   workout: OwnedWorkoutCard; href: string; hasDraft: boolean;
   disabled: boolean; onMenuOpen: () => void; onEdit: () => void; onDelete: () => void; onVisibility: (makePublic: boolean) => void;
 }) {
-  const share = useShareLink('session', workout.id);
   const peakZone = workout.peakZone ? getTempoZoneMeta(workout.peakZone).name : null;
   const { lead } = splitWorkoutNotes(workout.summary);
   const describedBy = `workout-meta-${workout.id} workout-metrics-${workout.id}`;
@@ -700,7 +682,7 @@ function MyWorkoutCard({ workout, href, hasDraft, disabled, onMenuOpen, onEdit, 
         {workout.title}
       </WorkoutCardHeader>
       <WorkoutCardMeta id={`workout-meta-${workout.id}`}>
-        <SportBadge sport={workout.sport} />{peakZone ? <>{' '}<span>{peakZone}</span></> : null}{workout.publishedAt ? <>{' '}<span className="text-[var(--brand)]">Public</span></> : null}{hasDraft ? <>{' '}<span className="text-[var(--status-warning)]">Unsaved changes</span></> : null}
+        {peakZone ? <span>{peakZone}</span> : null}{workout.publishedAt ? <>{' '}<span className="text-[var(--brand)]">Public</span></> : null}{hasDraft ? <>{' '}<span className="text-[var(--status-warning)]">Unsaved changes</span></> : null}
       </WorkoutCardMeta>
       {lead ? <WorkoutCardSummary>{lead}</WorkoutCardSummary> : null}
       <WorkoutCardFooter
@@ -709,9 +691,8 @@ function MyWorkoutCard({ workout, href, hasDraft, disabled, onMenuOpen, onEdit, 
           { label: 'TSS', value: workout.tss },
           ...(workout.intensityFactor === null ? [] : [{ label: 'IF', value: workout.intensityFactor.toFixed(2) }]),
         ]}
-        actions={<MyWorkoutMenu id={workout.id} name={workout.title} share={share} disabled={disabled} onOpen={onMenuOpen} onEdit={onEdit} onDelete={onDelete} showSchedule isPublic={Boolean(workout.publishedAt)} onVisibility={onVisibility} />}
+        actions={<MyWorkoutMenu id={workout.id} name={workout.title} disabled={disabled} onOpen={onMenuOpen} onEdit={onEdit} onDelete={onDelete} isPublic={Boolean(workout.publishedAt)} onVisibility={onVisibility} />}
       />
-      {share.message || share.shareUrl ? <div className="relative z-10 mt-3 space-y-2"><ShareLinkResult share={share} showAudience /></div> : null}
     </WorkoutCard>
   );
 }

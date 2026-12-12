@@ -9,10 +9,10 @@ export default function SessionNotFound() {
     <PageShell size="wide">
       <EmptyState
         title="Workout not found"
-        description="It may have been removed, or the link is wrong. Your workouts are in your Calendar, and finished ones are in My activities."
+        description="It may have been removed, or the link is wrong. Find your workouts in Workouts and saved results in My activities."
         action={
           <div className="flex flex-wrap justify-center gap-2">
-            <ActionLink href="/athlete/calendar">Go to Calendar</ActionLink>
+            <ActionLink href="/athlete/workouts">Open Workouts</ActionLink>
             <ActionLink href="/athlete/activity" tone="secondary">Go to My activities</ActionLink>
           </div>
         }

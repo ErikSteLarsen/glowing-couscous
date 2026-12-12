@@ -2,7 +2,7 @@ import { compactProfile, type CompactProfileStep } from './compact-profile.ts';
 import { summarizeOwnedWorkout, type OwnedWorkoutRecord, type OwnedWorkoutSummary } from './owned-workout-summary.ts';
 import type { PerformanceProfile } from './performance-profile.ts';
 import { createSessionEditorDraftFromPersisted } from './session-editor.ts';
-import { durationBucketFor, toWorkoutSport, type CollectionItem } from './workout-catalog/query.ts';
+import { durationBucketFor, type CollectionItem } from './workout-catalog/query.ts';
 import { workoutContentKey } from './workout-recovery.ts';
 
 /** What a workout card shows, searches and sorts by. Blocks stay on the server until a workout is opened. */
@@ -65,11 +65,11 @@ export function toCommunityWorkoutCard(workout: OwnedWorkoutRecord & { author: s
   return { ...cardRecord(workout, summarizeOwnedWorkout(workout, performanceProfile)), author: workout.author };
 }
 
-/** How a card takes part in the page's search, filters, sort and sport counts. */
+/** How a card takes part in the page's search, filters and sort. */
 export function describeWorkoutCard(card: WorkoutCardRecord): CollectionItem {
   return {
     key: String(card.id), name: card.title, search: [card.title, card.summary ?? ''],
-    sport: toWorkoutSport(card.sport), bucket: durationBucketFor(card.durationSec),
+    bucket: durationBucketFor(card.durationSec),
     durationSec: card.durationSec, tss: card.tss, intensityFactor: card.intensityFactor,
   };
 }

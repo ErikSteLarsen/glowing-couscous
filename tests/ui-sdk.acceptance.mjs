@@ -7,17 +7,6 @@ import { build } from 'esbuild';
 import { chromium, expect } from '@playwright/test';
 import { installRideBluetooth } from './fixtures/ride-bluetooth.mjs';
 
-// The workout builder's dynamic import, made to fail as often as a test asks, like a chunk that did
-// not download. Every attempt is counted in `window.builderImports`.
-const flakyBuilderModule = `
-  const builder = require('./components/WorkoutBuilder.tsx');
-  Object.defineProperty(module.exports, 'WorkoutBuilder', { enumerable: true, get() {
-    window.builderImports = (window.builderImports ?? 0) + 1;
-    if (window.builderImports <= (window.failBuilderImports ?? 0)) throw new Error('Workout builder did not load');
-    return builder.WorkoutBuilder;
-  } });
-`;
-
 const origin = 'http://localhost';
 
 /** Bundles the real components in tests/fixtures/ui-sdk.tsx and serves them to a fresh browser context. */
@@ -32,8 +21,6 @@ async function openFixture(viewport) {
     await build({ entryPoints: ['tests/fixtures/ui-sdk.tsx'], bundle: true, outfile: join(directory, 'fixture.js'), jsx: 'automatic', define: { 'process.env.NODE_ENV': '"production"', 'process.env': '{}' }, plugins: [{ name: 'fixture', setup(builder) {
       builder.onResolve({ filter: /^next\/navigation$/ }, () => ({ path: 'router', namespace: 'fixture' }));
       builder.onLoad({ filter: /^router$/, namespace: 'fixture' }, () => ({ contents: 'export const useRouter = () => ({ refresh() {}, replace(href) { (window.replaced ??= []).push(href); } });' }));
-      builder.onResolve({ filter: /^@\/components\/WorkoutBuilder$/ }, ({ kind }) => (kind === 'dynamic-import' ? { path: 'flaky-builder', namespace: 'fixture' } : undefined));
-      builder.onLoad({ filter: /^flaky-builder$/, namespace: 'fixture' }, () => ({ contents: flakyBuilderModule, resolveDir: process.cwd() }));
     } }] });
     const fixture = await readFile(join(directory, 'fixture.js'));
     browser = await chromium.launch({ headless: true });
@@ -60,11 +47,7 @@ test('onboarding previews advance in whole seconds and settle after a short samp
     await page.clock.install();
     await page.goto(`${origin}/?onboarding`);
     await page.clock.pauseAt(new Date(Date.now() + 1000));
-    const next = page.getByRole('button', { name: 'Continue', exact: true });
-    await next.click();
-    await next.click();
-    await page.getByRole('button', { name: /Friday 11 December, today/ }).click();
-    await next.click();
+    await page.getByRole('button', { name: 'Continue', exact: true }).click();
 
     await page.getByRole('button', { name: /Smart trainer/ }).click();
     const countdown = page.getByText(/left in block/);
@@ -139,7 +122,7 @@ test('an Activity search still waiting on its debounce yields to Clear and Back'
     const open = async () => {
       const page = await context.newPage();
       await page.clock.install();
-      await page.goto(`${origin}/athlete/activity?q=zz&sport=RUNNING&source=imported`);
+      await page.goto(`${origin}/athlete/activity?q=zz`);
       await page.clock.pauseAt(new Date(Date.now() + 2000));
       return { page, search: page.getByRole('searchbox', { name: 'Search activities' }) };
     };
@@ -148,13 +131,13 @@ test('an Activity search still waiting on its debounce yields to Clear and Back'
     await t.test('Clear empties the field and nothing searches for the old text', async () => {
       const { page, search } = await open();
       await search.fill('zzz');
-      await page.getByRole('link', { name: 'Clear search and sport' }).click();
+      await page.getByRole('link', { name: 'Clear search' }).click();
       await page.clock.runFor(1000);
       assert.deepEqual(await replaced(page), []);
       assert.equal(await search.inputValue(), '');
       await search.fill('hills');
       await page.clock.runFor(300);
-      assert.deepEqual(await replaced(page), ['/athlete/activity?q=hills&source=imported']);
+      assert.deepEqual(await replaced(page), ['/athlete/activity?q=hills']);
     });
 
     await t.test('Back restores its entry without the waiting search', async () => {
@@ -187,40 +170,6 @@ for (const width of [390, 1440]) test(`TempoBuilder controls preserve keyboard, 
     await page.keyboard.press('Space');
     assert.equal(await setting.getAttribute('aria-checked'), 'true');
     assert.equal(await page.getByRole('switch', { name: 'Disabled setting' }).isDisabled(), true);
-    await page.getByRole('button', { name: 'Compare plan and result' }).click();
-    const actual = page.getByRole('radio', { name: 'Result', exact: true });
-    await actual.waitFor();
-    await actual.focus();
-    await page.keyboard.press('ArrowLeft');
-    assert.equal(await page.getByRole('radio', { name: 'Plan', exact: true }).getAttribute('aria-checked'), 'true');
-    await page.getByRole('button', { name: 'Close comparison' }).click();
-    const trigger = page.getByRole('button', { name: 'Remove workout', exact: true });
-    await trigger.focus();
-    await page.keyboard.press('Enter');
-    const dialog = page.getByRole('alertdialog');
-    await dialog.waitFor();
-    assert.equal(await page.getByRole('button', { name: 'Keep workout' }).evaluate(el => el === document.activeElement), true);
-    await page.keyboard.press('Shift+Tab');
-    assert.equal(await dialog.evaluate(el => el.contains(document.activeElement)), true);
-    await page.keyboard.press('Escape');
-    await dialog.waitFor({ state: 'hidden' });
-    assert.equal(await trigger.evaluate(el => el === document.activeElement), true);
-    await page.evaluate(() => {
-      window.fetch = () => new Promise(resolve => { window.finishDelete = () => resolve(new Response(JSON.stringify({ error: 'Try again' }), { status: 409 })); });
-    });
-    await trigger.click();
-    await dialog.getByRole('button', { name: 'Remove workout', exact: true }).click();
-    await page.keyboard.press('Escape');
-    assert.equal(await dialog.isVisible(), true);
-    await page.evaluate(() => window.finishDelete());
-    await page.getByRole('alert').waitFor();
-    assert.equal(await page.getByRole('alert').textContent(), 'Try again');
-    assert.equal(await dialog.isVisible(), true);
-    await page.evaluate(() => { window.fetch = async () => new Response('{}'); });
-    await dialog.getByRole('button', { name: 'Remove workout', exact: true }).click();
-    await dialog.waitFor({ state: 'hidden' });
-    assert.equal(await page.locator('output').textContent(), 'Morning run');
-
     await page.addInitScript(installRideBluetooth, { cancelTrainerOnce: true });
     const rideUrl = `${origin}/?${width < 640 ? 'ride' : 'free'}`;
     const rideKey = `tempo-ride-v2-1-${width < 640 ? '1' : 'free'}`;
@@ -346,7 +295,7 @@ for (const width of [390, 1440]) test(`TempoBuilder controls preserve keyboard, 
       };
     });
     await page.getByRole('button', { name: 'Try again', exact: true }).click();
-    await page.getByText('Saved and added to your Calendar.').waitFor();
+    await page.getByText('Saved and added to My activities.').waitFor();
     await expect(page.getByRole('link', { name: 'Open saved ride' })).toHaveAttribute('href', '/athlete/session/42');
     await readCheckpoint(page, null);
 
@@ -394,7 +343,7 @@ for (const width of [390, 1440]) test(`TempoBuilder controls preserve keyboard, 
         window.fetch = async () => Response.json({ sessionId: 1 });
       });
       await page.getByRole('button', { name: 'Save what I have' }).click();
-      await page.getByText('Saved and added to your Calendar.', { exact: false }).waitFor();
+      await page.getByText('Saved and added to My activities.', { exact: false }).waitFor();
       assert.equal(await page.evaluate((key) => localStorage.getItem(key), rideKey), json);
       await page.reload();
       await page.getByRole('heading', { name: 'This ride was already saved' }).waitFor();
@@ -482,43 +431,6 @@ for (const width of [390, 1440]) test(`TempoBuilder controls preserve keyboard, 
     assert.equal(await page.getByText('Workout marked as done.').isVisible(), false);
     await page.getByRole('button', { name: 'Mark as done' }).click();
     await page.getByText('Workout marked as done.').waitFor();
-    assert.deepEqual(errors, []);
-  } finally {
-    await close();
-  }
-});
-
-test('a workout editor that fails to download keeps Back and Save, and retries with a fresh import', async () => {
-  const { context, errors, close } = await openFixture({ width: 1440, height: 900 });
-  try {
-    await context.addInitScript(() => { window.failBuilderImports = 1; });
-    const page = await context.newPage();
-    await page.goto(`${origin}/?share`);
-    const edit = page.getByRole('button', { name: 'Edit and save to My workouts' });
-    const builder = page.getByRole('region', { name: 'Workout builder' });
-    const failure = page.getByRole('alert').filter({ hasText: 'Could not load the workout editor.' });
-    const back = page.getByRole('button', { name: 'Back to preview' });
-    const save = page.getByRole('button', { name: 'Save to My workouts', exact: true });
-    const imports = () => page.evaluate(() => window.builderImports ?? 0);
-    await edit.waitFor();
-    assert.equal(await imports(), 0, 'the preview does not load the builder');
-
-    await edit.click();
-    await failure.waitFor();
-    await expect(back).toBeEnabled();
-    await expect(save).toBeEnabled();
-    assert.equal(await builder.count(), 0);
-
-    await failure.getByRole('button', { name: 'Try again' }).click();
-    await builder.waitFor();
-    await failure.waitFor({ state: 'detached' });
-    assert.equal(await imports(), 2);
-
-    // The loaded builder is kept: reopening the editor does not import it again.
-    await back.click();
-    await edit.click();
-    await builder.waitFor();
-    assert.equal(await imports(), 2);
     assert.deepEqual(errors, []);
   } finally {
     await close();

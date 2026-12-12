@@ -10,7 +10,7 @@ import { canStartWorkout } from '../lib/workout-start.ts';
 const FULL_PROFILE = JSON.stringify({ heartRateMaxBpm: 190, cycling: { ftpWatts: 250 } });
 
 const COMPLETED_ACTIVITY = {
-  id: 5, metricsSource: 'ride-recorder', importedSessionStatus: null, durationSec: 900, distanceMeters: null, rpe: null, notes: null,
+  id: 5, recordedWith: 'live', externalSource: null, metricsSource: 'ride-recorder', importedSessionStatus: null, durationSec: 900, distanceMeters: null, rpe: null, notes: null,
   compliancePct: null, rideExecutionJson: null, tss: 60, loadTss: 60, updatedAt: new Date(0), startedAt: null, completedAt: null, sourceTimezoneOffsetMinutes: null,
 };
 
@@ -61,9 +61,9 @@ async function liveEntry(scenario: Scenario) {
 
 async function rideEntry(scenario: Scenario) {
   const { db, queries } = fakeDb(scenario);
-  const load = await createRideWorkoutService({ db, athlete: createAthleteService({ db }) }).load(7, 42);
+  const load = await createRideWorkoutService({ athlete: createAthleteService({ db }) }).load(7, 42);
   const summary = load.ok
-    ? { ok: true, heartRateMaxBpm: load.heartRateMaxBpm, watts: load.workout.plan.steps.map((step) => [step.lowWatts, step.highWatts]), notPlanned: load.workout.notPlanned, plannedDay: load.workout.plannedDay }
+    ? { ok: true, heartRateMaxBpm: load.heartRateMaxBpm, watts: load.workout.plan.steps.map((step) => [step.lowWatts, step.highWatts]) }
     : load;
   return { summary, queries };
 }
@@ -73,14 +73,14 @@ const FTP_STEPS = [[600, '88-92% FTP – 220-230 W'], [300, '120-140 W']];
 const READS = ['user.findUnique', 'session.findUnique'];
 
 const scenarios: Array<[string, Scenario, object, object]> = [
-  ['a planned workout', {}, { outcome: 'live', isDone: false, unsaved: false, steps: FTP_STEPS }, { ok: true, heartRateMaxBpm: 190, watts: [[220, 230], [120, 140]], notPlanned: false, plannedDay: '2026-11-10' }],
+  ['a planned workout', {}, { outcome: 'live', isDone: false, unsaved: false, steps: FTP_STEPS }, { ok: true, heartRateMaxBpm: 190, watts: [[220, 230], [120, 140]] }],
   ['a missing workout', { missing: true }, { outcome: 'missing' }, { ok: false, reason: 'missing' }],
   ['another athlete\'s workout', { athleteId: 8 }, { outcome: 'missing' }, { ok: false, reason: 'missing' }],
   ['a skipped workout', { status: 'skipped' }, { outcome: 'skipped' }, { ok: false, reason: 'skipped', title: 'Sweet spot', sessionId: 42 }],
   // Live opens a completed workout as done; Ride refuses it.
   ['a completed workout', { status: 'completed', activity: COMPLETED_ACTIVITY }, { outcome: 'live', isDone: true, unsaved: false, steps: FTP_STEPS }, { ok: false, reason: 'completed', title: 'Sweet spot', sessionId: 42 }],
-  ['an unscheduled started workout', { date: null, source: 'athlete-started' }, { outcome: 'live', isDone: false, unsaved: true, steps: FTP_STEPS }, { ok: true, heartRateMaxBpm: 190, watts: [[220, 230], [120, 140]], notPlanned: true, plannedDay: null }],
-  ['a Profile without thresholds', { profile: null }, { outcome: 'live', isDone: false, unsaved: false, steps: [[600, '88-92% FTP'], [300, '120-140 W']] }, { ok: true, heartRateMaxBpm: null, watts: [[null, null], [120, 140]], notPlanned: false, plannedDay: '2026-11-10' }],
+  ['an unscheduled started workout', { date: null, source: 'athlete-started' }, { outcome: 'live', isDone: false, unsaved: true, steps: FTP_STEPS }, { ok: true, heartRateMaxBpm: 190, watts: [[220, 230], [120, 140]] }],
+  ['a Profile without thresholds', { profile: null }, { outcome: 'live', isDone: false, unsaved: false, steps: [[600, '88-92% FTP'], [300, '120-140 W']] }, { ok: true, heartRateMaxBpm: null, watts: [[null, null], [120, 140]] }],
 ];
 
 for (const [name, scenario, live, ride] of scenarios) {

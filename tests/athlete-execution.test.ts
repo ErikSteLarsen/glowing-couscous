@@ -166,17 +166,13 @@ test('live targets preserve relative decimal prescriptions and optionally resolv
   assert.equal(blocks[0].target?.low, 90.5);
 });
 
-test('live heart-rate previews use the session sport and never borrow another threshold', () => {
+test('live heart-rate previews use the cycling threshold heart rate', () => {
   const blocks = [createSessionEditorBlock({ target: { metric: 'hr', mode: 'relative', reference: 'threshold-hr', low: 90, high: 100 } })];
   const profile = createEmptyPerformanceProfile();
   profile.cycling.thresholdHrBpm = 170;
-  profile.running.thresholdHrBpm = 180;
-  profile.swimming.thresholdHrBpm = 160;
-  assert.equal(createExecutionSteps(blocks, 'RUNNING', profile)[0].targetLabel, '90-100% threshold HR\u00A0– 162-180\u00A0bpm');
   assert.equal(createExecutionSteps(blocks, 'BIKING', profile)[0].targetLabel, '90-100% threshold HR\u00A0– 153-170\u00A0bpm');
-  assert.equal(createExecutionSteps(blocks, 'SWIMMING', profile)[0].targetLabel, '90-100% threshold HR\u00A0– 144-160\u00A0bpm');
-  profile.running.thresholdHrBpm = null;
-  assert.equal(createExecutionSteps(blocks, 'RUNNING', profile)[0].targetLabel, '90-100% threshold HR');
+  profile.cycling.thresholdHrBpm = null;
+  assert.equal(createExecutionSteps(blocks, 'BIKING', profile)[0].targetLabel, '90-100% threshold HR');
 });
 
 test('execution steps keep the bare prescription so a rider without FTP can still ride to %FTP', () => {
@@ -264,12 +260,12 @@ test('blocks show Olympiatoppen heart-rate ranges from the maximum heart rate', 
   const profile = { ...createEmptyPerformanceProfile(), heartRateMaxBpm: 190 };
   const zoneOnly = createSessionEditorBlock({ kind: 'work', zone: 2, durationSec: 600, target: null });
   const olt = createSessionEditorBlock({ kind: 'work', zone: 5, durationSec: 180, target: { metric: 'hr', mode: 'relative', reference: 'max-hr', low: 92, high: 100 } });
-  const [easy, hard] = createExecutionSteps([zoneOnly, olt], 'RUNNING', profile);
+  const [easy, hard] = createExecutionSteps([zoneOnly, olt], 'BIKING', profile);
   assert.equal(easy.targetLabel, 'I-2\u00A0– 137–155 bpm');
   assert.equal(hard.targetLabel, 'I-5\u00A0– 175-190\u00A0bpm');
   assert.equal(easy.timerTarget, '137–155 bpm');
   assert.equal(hard.timerTarget, '175–190\u00A0bpm');
-  assert.equal(createExecutionSteps([zoneOnly], 'RUNNING', createEmptyPerformanceProfile())[0].targetLabel, null);
+  assert.equal(createExecutionSteps([zoneOnly], 'BIKING', createEmptyPerformanceProfile())[0].targetLabel, null);
 });
 
 test('a ride step resolves heart-rate and power targets from the profile and names what is missing', () => {

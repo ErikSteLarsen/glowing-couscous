@@ -12,7 +12,7 @@ import {
  * button beside search (icon only on phones), active filters as removable chips,
  * and a dialog of chip groups with a sort select.
  */
-export const filterChipClassName = (selected: boolean) => `inline-flex min-h-8 shrink-0 items-center gap-1.5 rounded-full border px-3 text-[13px] font-medium transition-colors max-md:min-h-11 ${buttonFocusClassName} ${
+const filterChipClassName = (selected: boolean) => `inline-flex min-h-8 shrink-0 items-center gap-1.5 rounded-full border px-3 text-[13px] font-medium transition-colors max-md:min-h-11 ${buttonFocusClassName} ${
   selected
     ? 'border-[var(--brand)] bg-[var(--brand-tint)] text-[var(--text)] hover:bg-[var(--selection)]'
     : 'border-[var(--border-strong)] text-[var(--text-secondary)] hover:bg-[var(--raised)] hover:text-[var(--text)]'

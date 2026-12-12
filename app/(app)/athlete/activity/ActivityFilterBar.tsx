@@ -4,11 +4,9 @@ import { useEffect, useRef, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 
 import { SearchField } from '@/components/tempobuilder/SearchField';
-import { formSelectClassName } from '@/components/ui';
 import { createActivitySearch, type ActivityFilters } from '@/lib/activity-navigation';
-import { getSportLabel, SPORT_OPTIONS, type SportType } from '@/lib/sport';
 
-/** Search and sport for My activities. Both apply as you change them and stay in the URL. */
+/** The activity name search applies as you type and stays in the URL. */
 export function ActivityFilterBar({ filters }: { filters: ActivityFilters }) {
   const router = useRouter();
   const [query, setQuery] = useState(filters.query);
@@ -25,7 +23,7 @@ export function ActivityFilterBar({ filters }: { filters: ActivityFilters }) {
     search.sync(filters);
   }, [search, filters]);
 
-  // Links (Clear, source tabs, pages) and Back/forward are heard when they start: on a slow
+  // Links (Clear, activities, pages) and Back/forward are heard when they start: on a slow
   // connection the debounce would otherwise fire before the new URL arrives and replace it.
   useEffect(() => {
     function onClick(event: MouseEvent) {
@@ -51,22 +49,13 @@ export function ActivityFilterBar({ filters }: { filters: ActivityFilters }) {
   }, [search]);
 
   return (
-    <div className="flex flex-col gap-2 sm:flex-row max-md:[&_:is(input,select)]:min-h-11">
-      <SearchField
-        label="Search activities"
-        placeholder="Search by name"
-        maxLength={100}
-        value={query}
-        onChange={(event) => search.type(event.target.value)}
-        labelClassName="min-w-0 flex-1"
-      />
-      <label className="block sm:w-44">
-        <span className="sr-only">Sport</span>
-        <select value={filters.sport ?? ''} onChange={(event) => search.apply({ sport: (event.target.value || null) as SportType | null })} className={formSelectClassName}>
-          <option value="">All sports</option>
-          {SPORT_OPTIONS.map((sport) => <option key={sport} value={sport}>{getSportLabel(sport)}</option>)}
-        </select>
-      </label>
-    </div>
+    <SearchField
+      label="Search activities"
+      placeholder="Search by name"
+      maxLength={100}
+      value={query}
+      onChange={(event) => search.type(event.target.value)}
+      labelClassName="min-w-0 max-md:[&_input]:min-h-11"
+    />
   );
 }

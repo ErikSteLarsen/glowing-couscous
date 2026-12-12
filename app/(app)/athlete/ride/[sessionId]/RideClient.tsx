@@ -74,8 +74,6 @@ import { parseBackOrigin, withBackOrigin } from '@/lib/app-navigation';
 import { RideSegmentStrip } from '@/components/ride/RideSegmentStrip';
 import { RideWorkoutPicker, type PickedWorkout } from '@/components/ride/RideWorkoutPicker';
 import { fetchRideWorkout } from '@/lib/ride/ride-workout-client';
-import { plannedDayPhrase } from '@/lib/planned-copy';
-import { toDayKey } from '@/lib/training-load';
 import { WorkoutProfileChart } from './WorkoutProfileChart';
 import { StravaPostAction } from '@/components/StravaPostAction';
 import { EntertainmentStage, type YouTubeInbox } from '@/components/ride/entertainment/EntertainmentStage';
@@ -326,7 +324,7 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
   ftpWatts: number | null;
   back: BackTarget;
   /** Where links to the saved workout return to. */
-  linkOrigin: { from: string | null; calendar: string | null };
+  linkOrigin: { from: string | null };
   heartRateMaxBpm: number | null;
 }) {
   const initialSessionId = initialWorkout?.sessionId ?? null;
@@ -346,7 +344,7 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
     const followed = segment.kind === 'workout' ? segment : current.segments.at(-2);
     return (followed?.kind === 'workout' ? workoutsRef.current.get(followed.sessionId)?.plan : undefined) ?? freePlan;
   }, [freePlan]);
-  const sessionHrefFor = useCallback((id: number) => withBackOrigin(`/athlete/session/${id}`, parseBackOrigin('session', linkOrigin.from ?? undefined), linkOrigin.calendar), [linkOrigin]);
+  const sessionHrefFor = useCallback((id: number) => withBackOrigin(`/athlete/session/${id}`, parseBackOrigin('session', linkOrigin.from ?? undefined)), [linkOrigin]);
   const newRecording = useCallback(() => {
     const remembered = readFreeSetting();
     if (initialWorkout) return createRecording(initialWorkout.sessionId, initialWorkout.title, initialWorkout.plan, remembered);
@@ -371,7 +369,7 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
   const discarding = useRef(false);
   const [live, setLive] = useState<RideReading>(emptyReading);
   const [saveState, setSaveState] = useState<SaveState>({ kind: 'idle' });
-  /** Says which planned day a workout started from the picker counts for. */
+  /** Confirms the switch to a workout picked during the ride. */
   const [startedNote, setStartedNote] = useState<string | null>(null);
   const recordingRef = useRef(recording);
   const checkpointWriter = useMemo(() => createRideCheckpointWriter(userId), [userId]);
@@ -637,7 +635,6 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
   const plan = useMemo(() => activeWorkout?.plan ?? freePlan, [activeWorkout, freePlan]);
   const steps = activeWorkout?.steps ?? [];
   const sessionTitle = segment.kind === 'workout' ? segment.title : FREE_RIDE_TITLE;
-  const notPlanned = activeWorkout?.notPlanned ?? false;
   // The server names the entry from the workouts it credits; until then the ride has no entry name to show.
   const savedTitle = saveState.kind === 'saved' ? saveState.title ?? workouts.get(saveState.sessionId)?.title ?? 'Ride' : 'Ride';
   const frameTitle = status === 'finished' ? savedTitle : sessionTitle;
@@ -761,10 +758,7 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
     const outgoing = planFor(current);
     addWorkout(picked);
     commit(startWorkoutSegment(current, outgoing, { sessionId: picked.sessionId, title: picked.title, plan: picked.plan }, now, manager.getReading(now)), true);
-    setStartedNote(!picked.notPlanned && picked.plannedDay
-      ? `Riding your “${picked.title}” ${plannedDayPhrase(toDayKey(new Date(now)), picked.plannedDay)}. Ride at least half of it to mark it done.`
-      : null);
-    pickerRef.current?.close();
+    setStartedNote(`Riding “${picked.title}”. Ride at least half to count it as a completed workout.`);
   }, [addWorkout, commit, manager, planFor]);
   useEffect(() => {
     if (!startedNote) return;
@@ -963,8 +957,8 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
   );
 
   const finishText = recording.segments.some((entry) => entry.kind === 'workout')
-    ? 'Saving adds this ride to your Calendar as one activity. A workout is marked as done when you ride at least half of its planned time. Discarding deletes this ride.'
-    : 'Saving adds this free ride to your Calendar as one activity. Discarding deletes it.';
+    ? 'Saving adds this ride to My activities as one activity. A workout is marked as done when you ride at least half of its timed duration. Discarding deletes this ride.'
+    : 'Saving adds this free ride to My activities as one activity. Discarding deletes it.';
   const finishDialog = (
     <dialog
       ref={attachFinishDialog}
@@ -1155,7 +1149,7 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
           <div>
             <h2 className="text-[clamp(1.75rem,1.4rem+1.2vw,2.5rem)] font-medium tracking-[-0.02em] text-[var(--text)]">Ride complete</h2>
             <div className="mt-2 min-h-5 text-[14px]">
-              {saveState.kind === 'saved' ? <p role="status" className="text-[var(--status-success)]">{saveState.title ? `Saved as “${saveState.title}” in your Calendar.` : 'Saved and added to your Calendar.'}{saveState.note ? ` ${saveState.note}` : ''}</p> : null}
+              {saveState.kind === 'saved' ? <p role="status" className="text-[var(--status-success)]">{saveState.title ? `Saved as “${saveState.title}” in My activities.` : 'Saved and added to My activities.'}{saveState.note ? ` ${saveState.note}` : ''}</p> : null}
               {saveState.kind === 'saved' && saveState.activityId !== null ? <p className="mt-1 text-[var(--text-secondary)]">Post it to Strava now, or later from the workout page.</p> : null}
               {saveState.kind === 'failed' ? <p role="alert" className="text-[var(--status-danger)]">{saveState.error}</p> : null}
               {saveState.kind === 'saving' ? <p role="status" className="text-[var(--text-secondary)]">Saving to TempoBuilder…</p> : null}
@@ -1203,7 +1197,7 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
           {structure ? (
             <div className="mt-2">
               <RiddenWorkoutFacts
-                workouts={structure.workouts.map((part) => ({ ...part, notPlanned: workouts.get(part.sessionId)?.notPlanned }))}
+                workouts={structure.workouts}
                 freeRideSec={structure.freeRideSec}
                 pending={saveState.kind !== 'saved'}
               />
@@ -1293,7 +1287,7 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
                 allowVideo={!isPhone}
               />
             </div>
-            <p className="mt-4 text-[13px] text-[var(--text-secondary)]">Saving adds the ride to your Calendar. A workout is marked as done when you ride at least half of its planned time.</p>
+            <p className="mt-4 text-[13px] text-[var(--text-secondary)]">Saving adds the ride to My activities. A workout is marked as done when you ride at least half of its timed duration.</p>
           </div>
         </div>
         <UnsavedRidesNotice userId={userId} excludeSessionId={null} />
@@ -1315,7 +1309,7 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
               <Stat label="Duration" value={formatClock(plan.totalSec)} />
               <Stat label="Blocks" value={String(blockCount)} />
               <Stat label="FTP" value={display(plan.ftpWatts)} unit={plan.ftpWatts ? 'W' : undefined} />
-              <Stat label={notPlanned ? 'TSS' : 'Planned TSS'} value={display(plannedTss)} />
+              <Stat label="TSS" value={display(plannedTss)} />
             </div>
             <div className="mt-6">
               <RideSetupPicker
@@ -1327,7 +1321,7 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
               />
             </div>
             <p className="mt-4 text-[13px] text-[var(--text-secondary)]">
-              {notPlanned ? 'Not in your plan. It’s added to your Calendar only when you finish and save the ride.' : 'In your plan. Ride at least half of its planned time to mark it as done when you save.'}
+              Ride at least half of this workout to mark it as done when you save.
             </p>
           </div>
         </div>

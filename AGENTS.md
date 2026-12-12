@@ -12,8 +12,8 @@ Setup commands live in `docs/OPERATIONS.md`; repeatable acceptance lives in
 
 ## MVP Priority
 
-Follow PRODUCT.md. Complete self-directed personal training from a fresh
-account through workout creation, scheduling, completion, and outcome review.
+Follow PRODUCT.md. Complete the indoor ride loop from a fresh account through workout selection,
+trainer setup, recording, saving and review.
 Preserve account ownership and authorization boundaries in shared changes.
 
 ## Operating Rules

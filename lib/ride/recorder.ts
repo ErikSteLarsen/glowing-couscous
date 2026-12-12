@@ -6,7 +6,7 @@ import {
   MAX_ACTIVITY_IMPORT_SPAN_SEC,
 } from '../activity-import-limits.ts';
 import { measuredPowerTss, normalizedPowerFrom } from '../measured-power-load.ts';
-import { toDayKey } from '../training-load.ts';
+import { toDayKey } from '../day-key.ts';
 import { longestRiddenWorkout, prescribedRideSteps, type RideExecution, type RiddenBlock, type RiddenSegment, type RiddenStep } from './ride-execution.ts';
 import { planSignature, targetWattsAt, type RidePlan } from './ride-plan.ts';
 import type { RideDistanceModel } from './distance-model.ts';

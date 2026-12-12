@@ -4,8 +4,5 @@
       "**": false,
       "main": true
     }
-  },
-  "crons": [
-    { "path": "/api/strava/webhook-worker", "schedule": "0 4 * * *" }
-  ]
+  }
 }

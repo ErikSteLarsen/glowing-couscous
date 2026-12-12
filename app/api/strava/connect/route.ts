@@ -37,7 +37,7 @@ export async function GET(request: Request) {
     path: '/api/strava/callback',
     maxAge: 600,
   });
-  // After connecting from an activity, come back to it instead of the Import page.
+  // After connecting from an activity, come back to it instead of Settings.
   const returnTo = safeStravaReturnPath(url.searchParams.get('returnTo'));
   response.cookies.set(RETURN_COOKIE, returnTo ?? '', {
     httpOnly: true,

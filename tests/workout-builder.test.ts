@@ -164,11 +164,10 @@ test('durations parse minutes, seconds and clock times, and nudge by sensible st
   assert.equal(nudgeDuration(600, 1, true), 900);
 });
 
-test('add options create valid steps; cycling steps get a %FTP target and ramps', () => {
+test('add options create valid steps with a %FTP target and ramps', () => {
   const warmup = createStepBlocks('warmup', 'BIKING', null);
   assert.equal(warmup.length, 1);
   assert.deepEqual(warmup[0].target, { metric: 'power', mode: 'relative', reference: 'ftp', low: 50, high: 70 });
-  assert.equal(createStepBlocks('steady', 'RUNNING', null)[0].target, null);
   const intervals = createStepBlocks('intervals', 'BIKING', null);
   assert.equal(intervals.length, 10);
   assert.equal(new Set(intervals.map((block) => block.clientId)).size, 10);
@@ -181,7 +180,7 @@ test('add options create valid steps; cycling steps get a %FTP target and ramps'
 test('changing zone moves an existing target to that zone and leaves untargeted steps alone', () => {
   const [steady] = createStepBlocks('steady', 'BIKING', null);
   assert.deepEqual(zonePatch(steady, 4, 'BIKING', null), { zone: 4, target: { metric: 'power', mode: 'relative', reference: 'ftp', low: 97.5, high: 97.5 } });
-  assert.deepEqual(zonePatch(step('work', 2, 60), 3, 'RUNNING', null), { zone: 3 });
+  assert.deepEqual(zonePatch(step('work', 2, 60), 3, 'BIKING', null), { zone: 3 });
 });
 
 test('step names and zone totals read the stored blocks', () => {

@@ -68,9 +68,8 @@ test('auth pages reuse shared accessible form styling', async () => {
 test('input-heavy app screens reuse shared form field helpers', async () => {
   const profileSource = await read('app/(app)/profile/ProfileClient.tsx');
   const sessionDetailSource = await read('app/(app)/athlete/session/[sessionId]/SessionDetailClient.tsx');
-  const templatesSource = await read('components/TrainingTemplatesClient.tsx');
 
-  for (const source of [profileSource, templatesSource]) {
+  for (const source of [profileSource]) {
     assert.match(source, /form(Field|Textarea|Select)ClassName/);
   }
   // Session detail owns its editing fields, so it reuses the shared helpers rather than bespoke controls.
@@ -78,14 +77,9 @@ test('input-heavy app screens reuse shared form field helpers', async () => {
 });
 
 test('high-impact dialogs and execution controls expose complete accessible state', async () => {
-  const comparisonSource = await read('components/SessionComparisonDialog.tsx');
   const stepperSource = await read('components/tempobuilder/Stepper.tsx');
   const liveSource = await read('app/(app)/athlete/live/[sessionId]/LiveSessionClient.tsx');
 
-  assert.match(comparisonSource, /<dialog/);
-  assert.match(comparisonSource, /showModal\(\)/);
-  assert.match(comparisonSource, /role="status"/);
-  assert.match(comparisonSource, /role="alert"/);
   assert.match(stepperSource, /completed<\/span>/);
   assert.match(liveSource, /disabled=\{pending \|\| saved\}/);
 });

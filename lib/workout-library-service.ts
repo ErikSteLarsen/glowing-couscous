@@ -1,4 +1,7 @@
+import type { Block } from '@prisma/client';
+import { STARTED_WORKOUT_SOURCE } from './started-workout.ts';
 import { prisma } from './prisma.ts';
+import { RIDE_SPORT } from './sport.ts';
 import type { CatalogLineage } from './catalog-lineage.ts';
 import { workoutCatalog } from './workout-catalog/index.ts';
 import { findCatalogWorkout } from './workout-catalog/query.ts';
@@ -14,11 +17,14 @@ type WorkoutLibraryDeps = {
   db?: typeof prisma;
 };
 
-function standaloneWhere(ownerId: number) {
+/** Saved rides only: older rows in other sports stay in the database but are never shown. */
+export function ownedWorkoutWhere(ownerId: number) {
   return {
     athleteId: ownerId,
+    sport: RIDE_SPORT,
     planId: null,
     date: null,
+    source: { not: STARTED_WORKOUT_SOURCE },
   };
 }
 
@@ -26,11 +32,11 @@ function normalizeWorkoutDraft(input: unknown) {
   const draft = normalizeSessionEditorDraft(input);
 
   if (draft.templateId !== null) {
-    return { draft, error: 'Training plans must be applied through Calendar.' };
+    return { draft, error: 'Saved workouts cannot be linked to a training plan.' };
   }
 
   if (draft.scheduledDate !== null) {
-    return { draft, error: 'Saved workouts don’t have a date. Add the workout to your Calendar instead.' };
+    return { draft, error: 'Saved workouts don’t have a date.' };
   }
 
   return { draft, error: validateSessionEditorDraft(draft) };
@@ -40,7 +46,7 @@ export function createWorkoutLibraryService({ db = prisma }: WorkoutLibraryDeps 
   return {
     async listForOwner(ownerId: number) {
       return db.session.findMany({
-        where: standaloneWhere(ownerId),
+        where: ownedWorkoutWhere(ownerId),
         include: { blocks: { orderBy: { sortOrder: 'asc' } } },
         orderBy: [{ title: 'asc' }, { id: 'asc' }],
       });
@@ -48,7 +54,7 @@ export function createWorkoutLibraryService({ db = prisma }: WorkoutLibraryDeps 
 
     async getForOwner(ownerId: number, sessionId: number) {
       return db.session.findFirst({
-        where: { id: sessionId, ...standaloneWhere(ownerId) },
+        where: { id: sessionId, ...ownedWorkoutWhere(ownerId) },
         include: { blocks: { orderBy: { sortOrder: 'asc' } } },
       });
     },
@@ -66,7 +72,7 @@ export function createWorkoutLibraryService({ db = prisma }: WorkoutLibraryDeps 
       const serialized = serializeSessionEditorDraft(draft);
       const existing = sessionId
         ? await db.session.findFirst({
-            where: { id: sessionId, ...standaloneWhere(ownerId) },
+            where: { id: sessionId, ...ownedWorkoutWhere(ownerId) },
             select: { id: true, updatedAt: true, activity: { select: { id: true } } },
           })
         : null;
@@ -107,7 +113,7 @@ export function createWorkoutLibraryService({ db = prisma }: WorkoutLibraryDeps 
           const replay = async () => {
             const prior = await db.workoutSaveRequest.findUnique({ where: { userId_owner_requestKey: identity } });
             if (!prior || prior.payloadHash !== payloadHash || prior.sessionId === null) return { ok: false as const, error: 'TempoBuilder couldn’t confirm your earlier save. Keep your changes and save again.', status: 409 };
-            const saved = await db.session.findFirst({ where: { id: prior.sessionId, ...standaloneWhere(ownerId) }, select: { id: true, updatedAt: true } });
+            const saved = await db.session.findFirst({ where: { id: prior.sessionId, ...ownedWorkoutWhere(ownerId) }, select: { id: true, updatedAt: true } });
             return saved ? { ok: true as const, sessionId: saved.id, updatedAt: saved.updatedAt.toISOString() } : { ok: false as const, error: 'The workout you saved earlier was deleted.', status: 409 };
           };
           if (await db.workoutSaveRequest.findUnique({ where: { userId_owner_requestKey: identity } })) return replay();
@@ -130,7 +136,7 @@ export function createWorkoutLibraryService({ db = prisma }: WorkoutLibraryDeps 
       if (existing && typeof safety.expectedUpdatedAt === 'string') {
         return db.$transaction(async (tx) => {
           const updatedAt = new Date(Math.max(Date.now(), existing.updatedAt.getTime() + 1));
-          const claimed = await tx.session.updateMany({ where: { id: sessionId, ...standaloneWhere(ownerId), updatedAt: existing.updatedAt, activity: { is: null } }, data: { updatedAt } });
+          const claimed = await tx.session.updateMany({ where: { id: sessionId, ...ownedWorkoutWhere(ownerId), updatedAt: existing.updatedAt, activity: { is: null } }, data: { updatedAt } });
           if (claimed.count !== 1) return { ok: false as const, error: 'This workout changed while you were saving. Keep your changes and reload the page.', status: 409 };
           await tx.block.deleteMany({ where: { sessionId } });
           await tx.session.update({ where: { id: sessionId }, data: { ...data, updatedAt } });
@@ -147,7 +153,7 @@ export function createWorkoutLibraryService({ db = prisma }: WorkoutLibraryDeps 
 
     async deleteForOwner(ownerId: number, sessionId: number) {
       const existing = await db.session.findFirst({
-        where: { id: sessionId, ...standaloneWhere(ownerId) },
+        where: { id: sessionId, ...ownedWorkoutWhere(ownerId) },
         select: { id: true, activity: { select: { id: true } } },
       });
 
@@ -161,3 +167,22 @@ export function createWorkoutLibraryService({ db = prisma }: WorkoutLibraryDeps 
 }
 
 export const workoutLibraryService = createWorkoutLibraryService();
+
+export function sourceBlockCreateData(blocks: Block[]) {
+  return blocks.map((block) => ({
+    kind: block.kind,
+    zone: block.zone,
+    durationSec: block.durationSec,
+    reps: block.reps,
+    targetType: block.targetType,
+    targetMode: block.targetMode ?? 'absolute',
+    targetReference: block.targetReference ?? null,
+    targetLow: block.targetLow,
+    targetHigh: block.targetHigh,
+    targetLowDecimal: block.targetLowDecimal ?? (block.targetLow === null ? null : String(block.targetLow)),
+    targetHighDecimal: block.targetHighDecimal ?? (block.targetHigh === null ? null : String(block.targetHigh)),
+    note: block.note,
+    skipped: block.skipped ?? false,
+    sortOrder: block.sortOrder,
+  }));
+}

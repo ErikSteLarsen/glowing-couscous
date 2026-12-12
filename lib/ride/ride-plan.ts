@@ -33,7 +33,7 @@ export function planSignature(plan: RidePlan): string {
 export function createRidePlan(blocks: SessionEditorBlock[], profile?: PerformanceProfile | null): RidePlan {
   let startSec = 0;
   const steps = expandExecutableBlocks(blocks).map((block) => {
-    const resolved = block.target?.metric === 'power' ? resolveWorkoutTarget(block.target, profile, 'BIKING') : null;
+    const resolved = block.target?.metric === 'power' ? resolveWorkoutTarget(block.target, profile) : null;
     const low = resolved?.unit === 'W' ? resolved.low : null;
     const high = resolved?.unit === 'W' ? resolved.high : null;
     const endpoints = low !== null && high !== null ? powerTargetEndpoints(block.kind, low, high) : null;

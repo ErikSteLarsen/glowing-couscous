@@ -40,10 +40,10 @@ export function createExecutionSteps(blocks: SessionEditorBlock[], sport: string
   return expandExecutableBlocks(blocks).map((block) => {
     const meta = getTempoZoneMeta(block.zone);
     const genericTarget = block.target ? formatWorkoutTarget(block.target) : null;
-    const resolvedTarget = block.target?.mode === 'relative' ? formatResolvedWorkoutTarget(block.target, profile, sport) : null;
-    const resolvedRange = block.target?.mode === 'relative' && block.target.metric !== 'pace' ? resolveWorkoutTarget(block.target, profile, sport) : null;
+    const resolvedTarget = block.target?.mode === 'relative' ? formatResolvedWorkoutTarget(block.target, profile) : null;
+    const resolvedRange = block.target?.mode === 'relative' ? resolveWorkoutTarget(block.target, profile) : null;
     const resolvedMetric = resolvedRange
-      ? { value: resolvedRange.high === null || resolvedRange.high === resolvedRange.low ? String(resolvedRange.low) : `${resolvedRange.low}–${resolvedRange.high}`, unit: resolvedRange.unit }
+      ? { value: resolvedRange.high === resolvedRange.low ? String(resolvedRange.low) : `${resolvedRange.low}–${resolvedRange.high}`, unit: resolvedRange.unit }
       : null;
     const zoneHeartRate = !block.target && block.kind !== 'pause' ? heartRateZones?.[block.zone as TempoZone] : undefined;
     const zoneBpm = zoneHeartRate ? `${zoneHeartRate.low}–${zoneHeartRate.high} bpm` : null;

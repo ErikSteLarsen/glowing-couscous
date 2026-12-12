@@ -4,8 +4,8 @@ import assert from 'node:assert/strict';
 import { createWorkoutLibraryService } from '../lib/workout-library-service.ts';
 
 const validDraft = {
-  sport: 'RUNNING',
-  title: 'Steady run',
+  sport: 'BIKING',
+  title: 'Steady ride',
   summary: 'A standalone workout',
   templateId: null,
   scheduledDate: null,
@@ -36,10 +36,13 @@ test('workout library only lists truly standalone sessions', async () => {
 
   await service.listForOwner(2);
 
+  // Saved workouts in other sports from before the cycling refocus never reach the list.
   assert.deepEqual(where, {
     athleteId: 2,
+    sport: 'BIKING',
     planId: null,
     date: null,
+    source: { not: 'athlete-started' },
   });
 });
 
@@ -81,11 +84,11 @@ test('workout library preserves relative zone precision beside the integer compa
     ...validDraft,
     blocks: [{
       ...validDraft.blocks[0],
-      target: { metric: 'pace', mode: 'relative', reference: 'profile-pace-zone-1', low: 64.94, high: 75 },
+      target: { metric: 'power', mode: 'relative', reference: 'ftp', low: 64.94, high: 75 },
     }],
   });
 
-  assert.equal(blockData?.targetReference, 'profile-pace-zone-1');
+  assert.equal(blockData?.targetReference, 'ftp');
   assert.equal(blockData?.targetLow, 65);
   assert.equal(blockData?.targetHigh, 75);
   assert.equal(blockData?.targetLowDecimal, '64.94');
@@ -115,7 +118,7 @@ test('workout library rejects routine lineage when authoring standalone workouts
     templateId: 99,
   });
 
-  assert.deepEqual(result, { ok: false, error: 'Training plans must be applied through Calendar.', status: 400 });
+  assert.deepEqual(result, { ok: false, error: 'Saved workouts cannot be linked to a training plan.', status: 400 });
   assert.equal(created, false);
 });
 
@@ -138,4 +141,5 @@ test('workout library cannot edit a scheduled session as a standalone source', a
   assert.equal(lookup?.date, null);
   assert.equal(lookup?.planId, null);
   assert.equal(lookup?.athleteId, 2);
+  assert.equal(lookup?.sport, 'BIKING');
 });

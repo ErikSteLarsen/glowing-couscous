@@ -1,28 +1,11 @@
+import { Prisma } from '@prisma/client';
 import { STARTED_WORKOUT_SOURCE } from './started-workout.ts';
 
-/**
- * Where an activity came from, for My activities: recorded in TempoBuilder
- * (Ride or the guided player), imported (a file or Strava), or entered by hand
- * (logged, or a planned workout marked done).
- */
-export const ACTIVITY_SOURCE_GROUPS = [
-  { id: 'recorded', label: 'Recorded here' },
-  { id: 'imported', label: 'Imported' },
-  { id: 'manual', label: 'Logged by hand' },
-] as const;
-
-export type ActivitySourceGroup = (typeof ACTIVITY_SOURCE_GROUPS)[number]['id'];
-
-export const TOTALS_ONLY_METRICS_SOURCES = ['tcx-import', 'fit-import', 'gpx-import'] as const;
-
-export const IMPORTED_METRICS_SOURCES = ['file-import', 'strava-import', ...TOTALS_ONLY_METRICS_SOURCES] as const;
-
-/** Activities the athlete can delete: imports, rides recorded with Ride (saved as file imports) and hand-logged activities. */
-export const DELETABLE_METRICS_SOURCES = [...IMPORTED_METRICS_SOURCES, 'manual-unplanned', 'manual-paired'] as const;
+const TOTALS_ONLY_METRICS_SOURCES = ['tcx-import', 'fit-import', 'gpx-import'] as const;
 
 /**
  * True when the session exists only to hold its activity (an unmatched import, a hand log saved
- * on its own, a started workout), so deleting the activity removes it from the Calendar too.
+ * on its own, a started workout), so deleting the activity removes the session too.
  * Otherwise the activity was matched to a planned workout, which goes back to its earlier status.
  */
 export function isActivityOnlySession(session: { source: string }, importedSessionStatus: string | null | undefined) {
@@ -30,10 +13,6 @@ export function isActivityOnlySession(session: { source: string }, importedSessi
       && (session.source === 'activity-import' || TOTALS_ONLY_METRICS_SOURCES.some((source) => session.source === `athlete-${source}`)))
     || session.source === 'athlete-manual'
     || session.source === STARTED_WORKOUT_SOURCE;
-}
-
-export function parseActivitySourceGroup(value: unknown): ActivitySourceGroup | null {
-  return ACTIVITY_SOURCE_GROUPS.find((group) => group.id === value)?.id ?? null;
 }
 
 const FILE_LABELS: Record<string, string> = {
@@ -44,7 +23,7 @@ const FILE_LABELS: Record<string, string> = {
 };
 
 export type ActivitySource = {
-  group: ActivitySourceGroup;
+  group: 'recorded' | 'imported' | 'manual';
   /** The exact way in, for its icon. */
   kind: 'ride' | 'live' | 'strava' | 'file' | 'logged' | 'done';
   label: string;
@@ -64,24 +43,32 @@ export function isLegacyImportSource(metricsSource: string | null | undefined): 
   return TOTALS_ONLY_METRICS_SOURCES.some((source) => source === metricsSource);
 }
 
-/** Compare: activities with only totals (logged by hand or a legacy import) have no plan-and-result comparison. */
+/** Summary activities give totals without stored samples. */
 export function hasOnlyActivityTotals(metricsSource: string | null | undefined): boolean {
   return metricsSource === 'manual-unplanned' || metricsSource === 'manual-paired' || isLegacyImportSource(metricsSource);
 }
 
 /**
- * Planned baseline: without a stored baseline, a completion falls back to the session's blocks
- * only when they still hold the plan. Totals-only activities and actual blocks recorded over the
- * plan (`manual-actual`) do not.
+ * The one rule for "an activity this app recorded": a Ride recording or a guided-player
+ * completion (`recordedWith`). Rows saved before that column existed count only when they carry
+ * a ride execution and no external source, because only the Ride recorder ever stored one.
+ * Older imports, hand logs and Strava downloads stay stored but are hidden everywhere.
  */
-export function plannedBlocksSurviveCompletion(metricsSource: string | null | undefined): boolean {
-  return metricsSource !== 'manual-actual' && !hasOnlyActivityTotals(metricsSource);
+export const APP_RECORDED_ACTIVITY_WHERE = {
+  OR: [
+    { recordedWith: { in: ['ride', 'live'] } },
+    { recordedWith: null, externalSource: null, rideExecutionJson: { not: null } },
+  ],
+} satisfies Prisma.ActivityWhereInput;
+
+/** `APP_RECORDED_ACTIVITY_WHERE` for raw SQL over an `Activity` alias. */
+export function appRecordedActivitySql(alias: string) {
+  const a = Prisma.raw(`"${alias.replace(/"/g, '')}"`);
+  return Prisma.sql`(${a}."recordedWith" IN ('ride', 'live')
+    OR (${a}."recordedWith" IS NULL AND ${a}."externalSource" IS NULL AND ${a}."rideExecutionJson" IS NOT NULL))`;
 }
 
-/**
- * Calendar compliance: a legacy import or a hand log paired with a planned workout is compared by
- * time logged only. An unplanned hand log is classified from its numbers like any other activity.
- */
-export function isDurationOnlyCompliance(metricsSource: string | null | undefined): boolean {
-  return metricsSource === 'manual-paired' || isLegacyImportSource(metricsSource);
+export function isAppRecordedActivity(activity: { recordedWith: string | null; externalSource: string | null; rideExecutionJson: string | null }) {
+  return activity.recordedWith === 'ride' || activity.recordedWith === 'live'
+    || (activity.recordedWith === null && activity.externalSource === null && activity.rideExecutionJson !== null);
 }

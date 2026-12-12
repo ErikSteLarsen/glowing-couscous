@@ -17,7 +17,7 @@ export const metadata: Metadata = {
   metadataBase: new URL('https://glowing-couscous-delta.vercel.app'),
   applicationName: 'TempoBuilder',
   title: { default: 'TempoBuilder', template: '%s – TempoBuilder' },
-  description: 'Plan, follow, and review your own endurance training.',
+  description: 'Ride structured workouts on your smart trainer.',
 };
 
 export const viewport: Viewport = {

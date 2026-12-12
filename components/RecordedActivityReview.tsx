@@ -17,7 +17,6 @@ import {
   type ReviewSeries,
 } from '@/lib/activity-review';
 import type { RideExecution } from '@/lib/ride/ride-execution';
-import type { RidePlan } from '@/lib/ride/ride-plan';
 import { formatDuration, formatDurationExact } from '@/lib/format-duration';
 import { pctColor } from '@/lib/workout-profile';
 
@@ -28,33 +27,26 @@ const GUTTER_PX = 44;
 
 /**
  * What a recorded activity shows first: the recorded totals, one time axis of every
- * recorded measurement with the plan drawn faintly behind power, and how each planned
- * block went. The side column (note, the workout) comes from the page.
+ * recorded measurement, and measurements for each ridden block. The side column (note, the workout) comes from the page.
  */
 export function RecordedActivityReview({
   activityId,
-  sport,
   durationSec,
   ftpWatts,
   execution,
   overview,
   focusId,
-  legacyPlan,
   tss,
-  plannedSec,
   side,
 }: {
   activityId: number;
-  sport: string;
   durationSec: number;
   ftpWatts: number | null;
   execution: RideExecution | null;
   overview: RideOverview | null;
   focusId: number | null;
-  legacyPlan?: { sessionId: number; plan: RidePlan };
   /** "73 TSS" or "No TSS", as saved with the activity. */
   tss: string;
-  plannedSec: number | null;
   /** The page's side column (note, the workout); without one the review takes the full width. */
   side?: ReactNode;
 }) {
@@ -80,14 +72,14 @@ export function RecordedActivityReview({
   const derived = useMemo(() => {
     if (!telemetry) return null;
     return {
-      series: buildReviewSeries(telemetry.points, durationSec, sport),
+      series: buildReviewSeries(telemetry.points, durationSec),
       summary: summarizeRecording(telemetry.points, durationSec),
-      ride: execution ? buildRideReview(execution, telemetry.points, durationSec, focusId, legacyPlan) : null,
+      ride: execution ? buildRideReview(execution, telemetry.points, durationSec, focusId) : null,
     };
-  }, [telemetry, durationSec, sport, execution, focusId, legacyPlan]);
+  }, [telemetry, durationSec, execution, focusId]);
 
   const rideWorkouts = new Map(overview?.workouts.map((workout) => [workout.sessionId, workout]));
-  const timeDetail = (overview ? describeRideTime(overview) : null) ?? (plannedSec ? `of ${formatDuration(plannedSec)} planned` : null);
+  const timeDetail = overview ? describeRideTime(overview) : null;
 
   return (
     <div className="space-y-6">
@@ -97,7 +89,6 @@ export function RecordedActivityReview({
         distanceMeters={telemetry?.distanceMeters ?? null}
         elevationGainMeters={telemetry?.elevationGainMeters ?? null}
         summary={derived?.summary ?? null}
-        sport={sport}
         tss={tss}
         ftpWatts={ftpWatts}
         loading={!telemetry && !error}
@@ -107,12 +98,12 @@ export function RecordedActivityReview({
           <div className="min-w-0 space-y-6">
             <Surface aria-labelledby="recorded-timeline-heading" className="min-w-0 space-y-3">
               <div>
-                <h2 id="recorded-timeline-heading" className={sectionHeadingClassName}>{sport === 'BIKING' ? 'What you rode' : 'What you did'}</h2>
+                <h2 id="recorded-timeline-heading" className={sectionHeadingClassName}>What you rode</h2>
                 <p className="mt-1 text-[13px] text-[var(--text-secondary)]">Hover or use the arrow keys to read every value at one time.</p>
               </div>
               {error ? <p role="alert" className={dangerTextClassName}>{error}</p> : null}
               {!derived && !error ? <TimelineSkeleton /> : null}
-              {derived ? <Timeline series={derived.series} ride={derived.ride} focusId={focusId} ftpWatts={ftpWatts} sport={sport} /> : null}
+              {derived ? <Timeline series={derived.series} ride={derived.ride} focusId={focusId} ftpWatts={ftpWatts} /> : null}
             </Surface>
             {derived?.ride?.groups.length ? (
               <Surface aria-labelledby="step-results-heading" className="min-w-0 space-y-4">
@@ -132,13 +123,12 @@ export function RecordedActivityReview({
 
 type RideReview = ReturnType<typeof buildRideReview>;
 
-function RecordedStats({ durationSec, timeDetail, distanceMeters, elevationGainMeters, summary, sport, tss, ftpWatts, loading }: {
+function RecordedStats({ durationSec, timeDetail, distanceMeters, elevationGainMeters, summary, tss, ftpWatts, loading }: {
   durationSec: number;
   timeDetail: string | null;
   distanceMeters: number | null;
   elevationGainMeters: number | null;
   summary: RecordingSummary | null;
-  sport: string;
   tss: string;
   ftpWatts: number | null;
   loading: boolean;
@@ -156,7 +146,7 @@ function RecordedStats({ durationSec, timeDetail, distanceMeters, elevationGainM
       label: 'Distance',
       value: (distanceMeters / 1000).toFixed(distanceMeters >= 100_000 ? 0 : 1),
       unit: 'km',
-      detail: speed === null ? null : sport === 'RUNNING' ? `${formatPace(1000 / speed)} /km avg` : `${(speed * 3.6).toFixed(1)} km/h avg`,
+      detail: speed === null ? null : `${(speed * 3.6).toFixed(1)} km/h avg`,
     });
   }
   if (summary?.averagePowerWatts != null) {
@@ -182,7 +172,7 @@ function RecordedStats({ durationSec, timeDetail, distanceMeters, elevationGainM
     stats.push({
       label: 'Cadence',
       value: String(Math.round(summary.averageCadenceRpm)),
-      unit: sport === 'RUNNING' ? 'spm' : 'rpm',
+      unit: 'rpm',
       detail: elevationGainMeters === null ? null : `${Math.round(elevationGainMeters)} m climbed`,
     });
   } else if (elevationGainMeters !== null) {
@@ -214,24 +204,16 @@ type ChartDefinition = {
   /** Axis label without the unit, so the gutter stays narrow. */
   tick: (value: number) => string;
   unit: string;
-  /** Lower values are better and drawn higher (pace). */
-  inverse?: boolean;
   fill?: boolean;
 };
 
 const CHARTS: ChartDefinition[] = [
   { metric: 'power', label: 'Power', unit: 'W', format: (value) => `${Math.round(value)} W`, tick: (value) => String(Math.round(value)) },
   { metric: 'heartRate', label: 'Heart rate', unit: 'bpm', format: (value) => `${Math.round(value)} bpm`, tick: (value) => String(Math.round(value)) },
-  { metric: 'pace', label: 'Pace', unit: '/km', inverse: true, format: (value) => `${formatPace(value)} /km`, tick: formatPace },
   { metric: 'cadence', label: 'Cadence', unit: 'rpm', format: (value) => `${Math.round(value)} rpm`, tick: (value) => String(Math.round(value)) },
   { metric: 'speed', label: 'Speed', unit: 'km/h', format: (value) => `${(value * 3.6).toFixed(1)} km/h`, tick: (value) => String(Math.round(value * 3.6)) },
   { metric: 'elevation', label: 'Elevation', unit: 'm', fill: true, format: (value) => `${Math.round(value)} m`, tick: (value) => String(Math.round(value)) },
 ];
-
-function formatPace(secondsPerKm: number) {
-  const rounded = Math.round(secondsPerKm);
-  return `${Math.floor(rounded / 60)}:${String(rounded % 60).padStart(2, '0')}`;
-}
 
 function formatClock(seconds: number) {
   const total = Math.max(0, Math.round(seconds));
@@ -262,9 +244,8 @@ function scaleFor(values: Array<number | null>, chart: ChartDefinition, floor?: 
   const present = values.filter((value): value is number => value !== null);
   if (!present.length) return { min: 0, max: 1, ticks: [] };
   const sorted = [...present].sort((a, b) => a - b);
-  // Pace spikes (a stop) would flatten the line; read the scale from the steady 2nd–98th percentile.
-  const low = chart.inverse ? sorted[Math.floor(sorted.length * 0.02)] : sorted[0];
-  const high = chart.inverse ? sorted[Math.ceil(sorted.length * 0.98) - 1] : sorted.at(-1)!;
+  const low = sorted[0];
+  const high = sorted.at(-1)!;
   const pad = Math.max((high - low) * 0.08, chart.metric === 'speed' ? 0.5 : 1);
   const min = floor ?? Math.max(0, low - pad);
   const max = high + pad;
@@ -281,7 +262,6 @@ function partAt(ride: RideReview | null, seconds: number) {
   const group = ride.groups.find((candidate) => candidate.startSec === band.startSec);
   let start = band.startSec;
   for (const row of group?.rows ?? []) {
-    if (row.kind === 'not-done') continue;
     if (seconds < start + row.riddenSec) return row.kind === 'step' ? `${band.title} · ${row.title}` : band.title;
     start += row.riddenSec;
   }
@@ -302,12 +282,11 @@ function readoutShift(fraction: number) {
 
 const bandLabelFits = (title: string, widthPx: number) => widthPx >= title.length * 6.2 + 8;
 
-function Timeline({ series, ride, focusId, ftpWatts, sport }: {
+function Timeline({ series, ride, focusId, ftpWatts }: {
   series: ReviewSeries;
   ride: RideReview | null;
   focusId: number | null;
   ftpWatts: number | null;
-  sport: string;
 }) {
   const plotRef = useRef<HTMLDivElement>(null);
   const [plotWidth, setPlotWidth] = useState(0);
@@ -322,16 +301,9 @@ function Timeline({ series, ride, focusId, ftpWatts, sport }: {
   const [announce, setAnnounce] = useState('');
   const descriptionId = useId();
   const columns = Math.ceil(series.durationSec / series.bucketSec);
-  const notDoneSec = ride?.notDoneSec ?? 0;
-  const spanSec = series.durationSec + notDoneSec;
-  const showPlan = Boolean(ride?.shapes.length && series.metrics.power);
+  const spanSec = series.durationSec;
   const hasFreeRide = ride?.bands.some((band) => band.sessionId === null);
-  // Running cadence is steps per minute.
-  const charts = CHARTS.filter((chart) => series.metrics[chart.metric]).map((chart) => (
-    chart.metric === 'cadence' && sport === 'RUNNING'
-      ? { ...chart, unit: 'spm', format: (value: number) => `${Math.round(value)}\u00A0spm` }
-      : chart
-  ));
+  const charts = CHARTS.filter((chart) => series.metrics[chart.metric]);
 
   if (!charts.length && !ride?.bands.length) {
     return <p className="text-[13px] text-[var(--text-secondary)]">This activity has no recorded data to chart.</p>;
@@ -381,12 +353,10 @@ function Timeline({ series, ride, focusId, ftpWatts, sport }: {
 
   return (
     <div>
-      {showPlan || hasFreeRide || notDoneSec > 0 ? (
+      {hasFreeRide ? (
         <div className="mb-2 flex flex-wrap gap-x-4 gap-y-1 text-[12px] text-[var(--text-secondary)]" aria-hidden="true">
           {series.metrics.power ? <span className="inline-flex items-center gap-1.5"><i className="h-2.5 w-3.5 rounded-sm" style={{ background: ftpWatts ? pctColor(80) : 'var(--brand)' }} />Your power</span> : null}
-          {showPlan ? <span className="inline-flex items-center gap-1.5"><i className="h-2.5 w-3.5 rounded-sm bg-[var(--border-strong)]" />Plan</span> : null}
           {hasFreeRide ? <span className="inline-flex items-center gap-1.5"><i className="h-2.5 w-3.5 rounded-sm border border-dashed border-[var(--border-strong)]" />Free ride</span> : null}
-          {notDoneSec ? <span className="inline-flex items-center gap-1.5"><i className="review-hatch h-2.5 w-3.5 rounded-sm border border-[var(--border-strong)]" />Not done</span> : null}
         </div>
       ) : null}
       <div
@@ -432,7 +402,6 @@ function Timeline({ series, ride, focusId, ftpWatts, sport }: {
             series={series}
             spanSec={spanSec}
             primary={index === 0}
-            shapes={chart.metric === 'power' ? ride?.shapes : undefined}
             bands={ride?.bands}
             focusId={focusId}
             ftpWatts={chart.metric === 'power' ? ftpWatts : null}
@@ -487,25 +456,22 @@ function bandFillOpacity(sessionId: number | null, focusId: number | null) {
   return sessionId === null ? 0.16 : 0.05;
 }
 
-function MetricChart({ chart, values, series, spanSec, primary, shapes, bands, focusId, ftpWatts, cursor, cursorLeft }: {
+function MetricChart({ chart, values, series, spanSec, primary, bands, focusId, ftpWatts, cursor, cursorLeft }: {
   chart: ChartDefinition;
   values: Array<number | null>;
   series: ReviewSeries;
   spanSec: number;
   primary: boolean;
-  shapes?: RideReview['shapes'];
   bands?: RideReview['bands'];
   focusId: number | null;
   ftpWatts: number | null;
   cursor: number | null;
   cursorLeft: string | null;
 }) {
-  const hatchId = useId();
   const width = 1000;
   const height = primary ? 200 : 64;
-  const planWatts = shapes?.reduce((max, shape) => Math.max(max, shape.startWatts, shape.endWatts), 0) ?? 0;
   const powerReference = chart.metric === 'power'
-    ? Math.max(...values.filter((value): value is number => value !== null), planWatts, ftpWatts ? ftpWatts * 1.05 : 1) * 1.06
+    ? Math.max(...values.filter((value): value is number => value !== null), ftpWatts ? ftpWatts * 1.05 : 1) * 1.06
     : 0;
   const scale: Scale = chart.metric === 'power'
     ? { min: 0, max: powerReference, ticks: axisTicks(0, powerReference, 5).filter((tick) => tick <= powerReference) }
@@ -514,7 +480,7 @@ function MetricChart({ chart, values, series, spanSec, primary, shapes, bands, f
   const x = (seconds: number) => (seconds / spanSec) * width;
   const y = (value: number) => {
     const fraction = (value - scale.min) / (scale.max - scale.min || 1);
-    const bounded = Math.min(1, Math.max(0, chart.inverse ? 1 - fraction : fraction));
+    const bounded = Math.min(1, Math.max(0, fraction));
     return height - bounded * height;
   };
   const columnWidth = x(series.bucketSec);
@@ -530,7 +496,6 @@ function MetricChart({ chart, values, series, spanSec, primary, shapes, bands, f
   });
   if (current) lines.push(current);
 
-  const recordedEnd = x(series.durationSec);
   const value = cursor === null ? null : values[cursor] ?? null;
   const average = (() => {
     const present = values.filter((entry): entry is number => entry !== null);
@@ -567,11 +532,6 @@ function MetricChart({ chart, values, series, spanSec, primary, shapes, bands, f
           className="chart-reveal absolute inset-y-0 right-0 block h-full overflow-visible"
           style={{ left: GUTTER_PX, width: `calc(100% - ${GUTTER_PX}px)` }}
         >
-          <defs>
-            <pattern id={hatchId} width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
-              <line x1="0" y1="0" x2="0" y2="6" stroke="var(--border-strong)" strokeWidth="2" />
-            </pattern>
-          </defs>
           {scale.ticks.map((tick) => (
             <line key={tick} x1="0" x2={width} y1={y(tick)} y2={y(tick)} stroke="var(--border)" vectorEffect="non-scaling-stroke" />
           ))}
@@ -580,14 +540,6 @@ function MetricChart({ chart, values, series, spanSec, primary, shapes, bands, f
               fill={band.sessionId !== null && band.sessionId === focusId ? 'var(--brand)' : 'var(--border-strong)'}
               fillOpacity={bandFillOpacity(band.sessionId, focusId)}
               stroke="var(--surface)" strokeWidth="1" vectorEffect="non-scaling-stroke" />
-          ))}
-          {shapes?.map((shape) => (
-            <path
-              key={shape.startSec}
-              d={`M${x(shape.startSec)},${height} L${x(shape.startSec)},${y(shape.startWatts)} L${x(shape.endSec)},${y(shape.endWatts)} L${x(shape.endSec)},${height} Z`}
-              fill="var(--border-strong)"
-              fillOpacity="0.55"
-            />
           ))}
           {smooth && ftpWatts ? values.map((entry, index) => entry === null ? null : (
             <rect
@@ -617,12 +569,6 @@ function MetricChart({ chart, values, series, spanSec, primary, shapes, bands, f
           ))}
           {chart.metric === 'power' && ftpWatts && ftpWatts < scale.max ? (
             <line x1="0" x2={width} y1={y(ftpWatts)} y2={y(ftpWatts)} stroke="var(--text-muted)" strokeDasharray="4 4" vectorEffect="non-scaling-stroke" />
-          ) : null}
-          {spanSec > series.durationSec ? (
-            <>
-              <rect x={recordedEnd} y="0" width={width - recordedEnd} height={height} fill={`url(#${hatchId})`} opacity="0.6" />
-              <line x1={recordedEnd} x2={recordedEnd} y1="0" y2={height} stroke="var(--text-secondary)" strokeDasharray="3 3" vectorEffect="non-scaling-stroke" />
-            </>
           ) : null}
         </svg>
         {chart.metric === 'power' && ftpWatts && ftpWatts < scale.max ? (
@@ -667,21 +613,9 @@ function TimelineSkeleton() {
 // ---------------------------------------------------------------- blocks
 
 /** A ramp reads low to high, whichever way it runs: "117–156 W". */
-function formatWatts(range: { low: number; high: number }) {
-  const low = Math.round(Math.min(range.low, range.high));
-  const high = Math.round(Math.max(range.low, range.high));
-  return low === high ? `${low} W` : `${low}–${high} W`;
-}
-
-function formatWattsDiff(diff: number) {
-  if (diff === 0) return '±0\u00A0W';
-  return `${diff > 0 ? '+' : '−'}${Math.abs(diff)}\u00A0W`;
-}
-
 function StepTable({ group, workout, hasPower }: { group: RideReview['groups'][number]; workout?: RideWorkoutReview; hasPower: boolean }) {
   const { rows } = group;
   const hasHeartRate = rows.some((row) => row.averageHeartRateBpm !== null);
-  const hasTargets = rows.some((row) => row.targetWatts !== null);
   return (
     <section className="min-w-0 space-y-1">
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
@@ -691,59 +625,44 @@ function StepTable({ group, workout, hasPower }: { group: RideReview['groups'][n
         </h3>
         <p className="metric-text text-[13px] text-[var(--text-secondary)]">
           {formatDurationExact(group.endSec - group.startSec)} ridden
-          {workout ? workout.completionPct === null ? ' · Completion unavailable' : ` · ${workout.completionPct}% done` : ''}
         </p>
         {workout ? <div className="basis-full text-[13px] text-[var(--text-secondary)] empty:hidden"><RideWorkoutStatus workout={workout} /></div> : null}
       </div>
       <div className="-mx-1 overflow-x-auto px-1">
         <table className="w-full border-collapse text-[13px] [overflow-wrap:normal] [&_td]:whitespace-nowrap">
-          <caption className="sr-only">What you rode in order, each planned block next to what was recorded during it, then blocks not done</caption>
+          <caption className="sr-only">Ridden blocks in order</caption>
           <thead>
             <tr className="border-b border-[var(--border)] text-left text-[12px] text-[var(--text-muted)]">
               <th scope="col" className="py-2 pr-3 font-medium">Block</th>
               <th scope="col" className="py-2 pr-3 font-medium">Time</th>
-              {hasTargets ? <th scope="col" className="py-2 pr-3 text-right font-medium max-sm:hidden">Target</th> : null}
               {hasPower ? <th scope="col" className="py-2 pr-3 text-right font-medium max-sm:pr-0">Avg power<span className="sm:hidden">{hasHeartRate ? ' · HR' : ''}</span></th> : null}
-              {hasPower && hasTargets ? <th scope="col" className="py-2 pr-3 text-right font-medium max-sm:hidden">vs target</th> : null}
               {hasHeartRate ? <th scope="col" className={`py-2 text-right font-medium ${hasPower ? 'max-sm:hidden' : ''}`}>Avg HR</th> : null}
             </tr>
           </thead>
           <tbody>
             {rows.map((row) => {
-              const planned = row.plannedSec;
-              const short = row.kind === 'step' && planned !== null && row.riddenSec < planned - 5;
-              const long = row.kind === 'step' && planned !== null && row.riddenSec > planned + 5;
-              const middle = row.targetWatts ? (row.targetWatts.low + row.targetWatts.high) / 2 : null;
-              const diff = row.kind === 'step' && middle !== null && row.averagePowerWatts !== null ? Math.round(row.averagePowerWatts - middle) : null;
               return (
-                <tr key={row.key} className={`border-b border-[var(--border)] last:border-b-0 ${row.kind === 'not-done' ? 'text-[var(--text-muted)]' : ''}`}>
+                <tr key={row.key} className={`border-b border-[var(--border)] last:border-b-0`}>
                   <th scope="row" className="py-2.5 pr-3 text-left font-normal">
                     <span className="inline-flex items-center gap-2.5">
                       {row.zone === null ? (
                         <span className="inline-flex h-5 min-w-[1.75rem] items-center justify-center rounded-md border border-dashed border-[var(--border-strong)] text-[11px] font-medium text-[var(--text-secondary)]">{row.kind === 'free' ? 'Free' : 'Lap'}</span>
                       ) : (
-                        <span className={`metric-text inline-flex h-5 min-w-[1.75rem] items-center justify-center rounded-md text-[11px] font-semibold text-[var(--background)] ${row.kind === 'not-done' ? 'opacity-60' : ''}`} style={{ background: `var(--color-zone-${row.zone})` }}>Z{row.zone}</span>
+                        <span className={`metric-text inline-flex h-5 min-w-[1.75rem] items-center justify-center rounded-md text-[11px] font-semibold text-[var(--background)]`} style={{ background: `var(--color-zone-${row.zone})` }}>Z{row.zone}</span>
                       )}
-                      <span className={row.kind === 'not-done' ? 'text-[var(--text-secondary)]' : 'text-[var(--text)]'}>{row.title}</span>
+                      <span className="text-[var(--text)]">{row.title}</span>
                     </span>
                   </th>
                   <td className="metric-text py-2.5 pr-3">
-                    {row.kind === 'not-done' ? <span className="text-[var(--text-muted)]">Not done</span>
-                      : short ? <span><span className="text-[var(--status-warning)]">{formatDuration(row.riddenSec)}</span><span className="text-[var(--text-muted)] max-sm:block"> of {formatDuration(planned!)}</span></span>
-                        : long ? <span><span className="text-[var(--text)]">{formatDuration(row.riddenSec)}</span><span className="text-[var(--text-muted)] max-sm:block"> of {formatDuration(planned!)}</span></span>
-                          : <span className="text-[var(--text)]">{formatDuration(row.riddenSec)}</span>}
+                    <span className="text-[var(--text)]">{formatDuration(row.riddenSec)}</span>
                   </td>
-                  {hasTargets ? <td className="metric-text py-2.5 pr-3 text-right text-[var(--text-secondary)] max-sm:hidden">{row.targetWatts ? formatWatts(row.targetWatts) : '–'}</td> : null}
                   {hasPower ? (
                     <td className="metric-text py-2.5 pr-3 text-right text-[var(--text)]">
                       {row.averagePowerWatts === null ? '–' : `${Math.round(row.averagePowerWatts)}\u00A0W`}
-                      {/* Phones drop the Target column, so the target sits under the result. */}
-                      {row.targetWatts ? <span className="block text-[12px] text-[var(--text-muted)] sm:hidden">of {formatWatts(row.targetWatts)}</span> : null}
                       {/* …and heart rate under power, so four columns fit a phone. */}
                       {hasHeartRate && row.averageHeartRateBpm !== null ? <span className="block text-[12px] text-[var(--text-secondary)] sm:hidden">{Math.round(row.averageHeartRateBpm)}&nbsp;bpm</span> : null}
                     </td>
                   ) : null}
-                  {hasPower && hasTargets ? <td className="metric-text py-2.5 pr-3 text-right text-[var(--text-secondary)] max-sm:hidden">{diff === null ? '' : formatWattsDiff(diff)}</td> : null}
                   {hasHeartRate ? <td className={`metric-text py-2.5 text-right text-[var(--text)] ${hasPower ? 'max-sm:hidden' : ''}`}>{row.averageHeartRateBpm === null ? '–' : `${Math.round(row.averageHeartRateBpm)}\u00A0bpm`}</td> : null}
                 </tr>
               );

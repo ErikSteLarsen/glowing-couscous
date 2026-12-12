@@ -136,10 +136,6 @@
 :root[data-workspace-theme="dark"] body { --signal-hover: #e5e8e5; }
 
 /* The selected Focus composition is production UI, not a preview tone. */
-.study-home__today, .study-home__week, .study-home__readout,
-.study-workouts__library, .study-workouts__library .workout-library-card {
-  box-shadow: var(--shadow-inset);
-}
 /*
  * Night instrument. A dark, quiet training instrument: one deep ground, hairline
  * rules instead of heavy cards, one cyan trace for action and focus, and
@@ -218,20 +214,11 @@
   --status-missed-border: color-mix(in srgb, #E3818F 40%, transparent);
 
   /* Compliance: completed close to plan, partly, far off, or missed. */
-  --compliance-good: #5FCFA2;
-  --compliance-partial: #F0A84A;
-  --compliance-off: #F3877A;
 
   /* Fitness, fatigue, form. */
   --metric-fitness: var(--color-trace);
   --metric-fatigue: #C08AE8;
   --metric-form: #F0A84A;
-
-  /* Sport identity on workout cards: a tinted square behind the sport icon. */
-  --sport-bike: var(--color-trace);
-  --sport-run: #E9A35B;
-  --sport-swim: #8F9CF7;
-  --sport-other: #A3AEBB;
 
   --overlay: rgb(3 6 10 / 0.66);
   --nav-surface: var(--color-ground);
@@ -255,10 +242,6 @@
  * untouched; Ride mode stays on the night instrument in both themes.
  */
 :root[data-workspace-theme="light"] {
-  --sport-bike: #1C7BA2;
-  --sport-run: #B0601A;
-  --sport-swim: #4F5FD0;
-  --sport-other: #5D6978;
   color-scheme: light;
   --color-zone-1: #5B7A99;
   --color-zone-2: #2B9478;
@@ -316,9 +299,6 @@
   --status-missed-tint: color-mix(in srgb, #B2445A 10%, transparent);
   --status-missed-border: color-mix(in srgb, #B2445A 35%, transparent);
 
-  --compliance-good: #1D8259;
-  --compliance-partial: #B9740F;
-  --compliance-off: #B83E31;
 
   --metric-fitness: #1C7BA2;
   --metric-fatigue: #8048BF;
@@ -336,28 +316,7 @@
   --shadow-overlay: 0 18px 44px -16px rgb(17 24 33 / 0.28);
   --shadow-inset: inset 0 1px 0 rgb(255 255 255 / 0.7);
 }
-
-.ink-studio-app .study-home__today { border-radius: 24px; }
-.ink-studio-app .study-home__week, .ink-studio-app .study-home__readout { border-radius: 20px; }
-.ink-studio-app .study-workouts__library, .ink-studio-app .study-workouts__editor { border-radius: 22px; }
-.ink-studio-app .study-workouts__library .workout-library-card { border-radius: 16px; }
-.study-home__planner-link, .study-home__session-link,
-.study-workouts__library input[type="search"] { border-radius: 10px; }
-.ink-studio-app .study-home__day--today { margin-inline: -12px; padding-inline: 12px; border-radius: 11px; background: var(--nav-active); }
-.study-home__trend-point div { background: var(--focus-rule); opacity: 1; border-radius: 3px 3px 0 0; }
-.ink-studio-app .study-workouts__library .workout-library-grid { display: grid; gap: 12px; border: 0; }
-.ink-studio-app .study-workouts__library .workout-library-card { min-height: 130px; padding: 14px; border: 1px solid var(--border); }
-.study-workouts__library .workout-library-card--selected { border-color: var(--focus-rule); }
-:root[data-workspace-theme="dark"] .study-workouts__library .workout-library-card--selected {
-  --text: #121413; --text-secondary: #3d4640; --text-muted: #5d675f;
-  background: #f7f8f5; border-color: #f7f8f5;
-}
-:root[data-workspace-theme="light"] .study-workouts__library .workout-library-card--selected {
-  --text: #fff; --text-secondary: #d8ded9; --text-muted: #c0c9c2;
-  background: #101211; border-color: #101211;
-}
-.study-workouts__library > div:first-child > h2,
-.study-home__today .study-home__section-heading > span { color: var(--nav-signal); }
+.ink-studio-app .study-workouts__editor { border-radius: 22px; }
 :root[data-workspace-theme="dark"] #tempobuilder-sidebar nav a:hover,
 :root[data-workspace-theme="dark"] #tempobuilder-sidebar button:where(:not(:disabled, [aria-disabled="true"], [data-disabled])):hover { background: var(--nav-active); }
 :root[data-workspace-theme="light"] #tempobuilder-sidebar nav a:hover,
@@ -575,51 +534,7 @@ button.tile:where(:not(:disabled, [aria-disabled="true"], [data-disabled])):hove
   animation: chart-reveal 500ms var(--ease-out-expo) both;
 }
 
-/* Recorded activity chart key */
-.review-hatch {
-  background: repeating-linear-gradient(135deg, transparent 0 3px, var(--border-strong) 3px 4px);
-}
-
 /* Session language */
-
-.ink-session-row {
-  position: relative;
-  isolation: isolate;
-  overflow: hidden;
-  background: var(--surface);
-}
-
-.ink-session-row::before {
-  position: absolute;
-  inset: 11px auto 11px 0;
-  width: 2px;
-  border-radius: 999px;
-  background: var(--brand);
-  content: '';
-  transform: scaleY(0.2);
-  transform-origin: center;
-  transition: transform 180ms ease-out;
-}
-
-.ink-session-row:hover::before,
-.ink-session-row:focus-visible::before {
-  transform: scaleY(1);
-}
-
-.ink-session-row--calendar::before {
-  display: none;
-}
-
-.ink-session-row .font-semibold {
-  font-weight: 500;
-}
-
-.ink-form-inspector > div > button {
-  min-height: 2.5rem;
-  padding: 0.5rem 1rem;
-  font-size: 0.8125rem;
-  font-weight: 500;
-}
 
 /* One zone palette per theme (@theme, the light workspace and Ride mode); tints are the same hue at 16%,
    recomputed wherever the zone colors are redefined. */
@@ -639,92 +554,11 @@ button.tile:where(:not(:disabled, [aria-disabled="true"], [data-disabled])):hove
 .ink-zone-4 { background: var(--color-zone-4); }
 .ink-zone-5 { background: var(--color-zone-5); }
 
-.ink-next-action {
-  background: var(--surface);
-}
-
-.ink-readout {
-  background: var(--surface);
-}
-
-/* Today's column on Home's week: the trace tint over the tile surface, with a trace rule on top. */
-.home-week-day--today {
-  background: linear-gradient(var(--brand-tint), var(--brand-tint)), var(--surface);
-  box-shadow: inset 0 2px 0 var(--brand);
-}
-
-
-.calendar-day--today {
-  background: var(--brand-tint);
-  outline: 2px solid var(--brand);
-  outline-offset: -2px;
-}
-
-.calendar-day--today:hover {
-  background: color-mix(in srgb, var(--brand-tint) 88%, var(--surface));
-}
-
-.calendar-day-date--today {
-  display: inline-flex;
-  min-width: 1.75rem;
-  min-height: 1.75rem;
-  align-items: center;
-  justify-content: center;
-  border: 1px solid var(--brand);
-  border-radius: 8px;
-  background: var(--brand);
-  color: var(--signal-ink);
-  padding-inline: 0.375rem;
-}
-
-.calendar-day--today:hover .calendar-day-date--today {
-  border-color: var(--signal-hover);
-  background: var(--signal-hover);
-}
-
-.ink-readout {
-  background: var(--surface);
-  box-shadow: var(--shadow-inset);
-}
-
-.ink-study-tile {
-  min-height: 172px;
-  border-radius: 3px !important;
-}
-
-.ink-study-tile--feature {
-  background: var(--signal) !important;
-  border-color: var(--signal) !important;
-}
-
-.ink-study-tile--feature p,
-.ink-study-tile--feature span {
-  color: var(--signal-ink) !important;
-}
-
-.ink-study-tile--flow {
-  position: relative;
-  overflow: hidden;
-}
-
-.ink-study-tile--flow::after {
-  position: absolute;
-  right: -28px;
-  bottom: -42px;
-  width: 170px;
-  height: 170px;
-  border: 1px solid var(--ink-line);
-  border-radius: 50%;
-  content: '';
-  opacity: 0.48;
-}
-
 /* Workspace geometry: change these tokens to adjust every production page. */
 :root {
   --page-max-width: 1800px;
   --page-gutter: 20px;
   --page-block-padding: var(--page-gutter);
-  --page-header-height: 64px;
   --page-section-gap: 24px;
 }
 
@@ -742,43 +576,14 @@ button.tile:where(:not(:disabled, [aria-disabled="true"], [data-disabled])):hove
 }
 .page-layout > * { min-width: 0; }
 /* Content measures sit inside the shared page frame, leaving headers aligned. */
-.page-content--compact,
-.page-content--workout-list,
-.page-content--standard,
-.page-content--library {
+.page-content--compact {
   width: 100%;
   min-width: 0;
   margin-inline: auto;
 }
 .page-content--compact { max-width: 860px; }
 .settings-preferences { max-width: 640px; }
-.page-content--workout-list { max-width: 800px; }
-.page-content--standard { max-width: 960px; }
-.page-content--library { max-width: 1080px; }
 .workout-library { container-type: inline-size; }
-.workout-library-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
-.workout-library-card {
-  display: flex;
-  min-width: 0;
-  min-height: 160px;
-  width: 100%;
-  border: 1px solid var(--border);
-  border-radius: 16px;
-  background: var(--surface);
-  padding: 16px;
-  text-align: left;
-  transition: background-color 160ms ease-out, border-color 160ms ease-out;
-}
-.workout-library-card:hover { border-color: var(--field-selected-border); background: var(--field-surface); }
-.workout-library-card:active { background: var(--sunken); }
-.workout-library-card--selected { border-color: var(--field-selected-border); background: var(--brand-tint); }
-.workout-library-card__content { display: flex; width: 100%; flex-direction: column; justify-content: space-between; gap: 12px; }
-@container (min-width: 560px) {
-  .workout-library-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-}
-@container (min-width: 900px) {
-  .workout-library-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-}
 .profile-page__content { padding-bottom: calc(112px + env(safe-area-inset-bottom, 0px)); }
 .profile-savebar {
   position: fixed;
@@ -838,17 +643,6 @@ body[data-workspace-theme="dark"] .profile-savebar {
 .profile-savebar__indicator--error { background: var(--status-danger); }
 .profile-savebar__detail { margin: 2px 0 0 17px; font-size: 12px; line-height: 1.4; }
 .profile-savebar__button { flex: 0 0 auto; }
-.page-header {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 16px;
-  min-height: var(--page-header-height);
-}
-.page-header h1 { overflow-wrap: anywhere; }
-.page-header > :last-child { flex-shrink: 0; }
-.page-header > :first-child { flex-shrink: 1; }
-.page-header--center { flex-direction: column; align-items: center; text-align: center; }
 /* The welcome ridge stays mounted between signed-out routes. */
 .welcome-shell { isolation: isolate; }
 .welcome-ridges {
@@ -882,14 +676,6 @@ body[data-workspace-theme="dark"] .profile-savebar {
   margin-inline: auto;
   padding: 28px 20px;
 }
-.calendar-week-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
-  column-gap: 16px;
-  row-gap: 24px;
-}
-.calendar-week-sessions { gap: 10px; }
-
 @media (min-width: 768px) {
   :root { --page-gutter: 24px; }
   .profile-page__content { padding-bottom: 112px; }
@@ -898,163 +684,16 @@ body[data-workspace-theme="dark"] .profile-savebar {
 @media (min-width: 1600px) {
   :root { --page-gutter: 32px; }
 }
-@media (max-width: 639px) {
-  .page-header { flex-direction: column; }
-}
-@media (max-width: 767px) {
-  .activity-history__mobile-filters > summary,
-  .activity-history__mobile-breakdown > summary { display: flex; min-height: 44px; align-items: center; font-size: 13px; font-weight: 600; color: var(--brand); }
-  .activity-history__mobile-filters > summary:focus-visible,
-  .activity-history__mobile-breakdown > summary:hover { color: var(--text); }
-  .activity-history__mobile-breakdown > summary:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
-}
 
 /* Compact navigation recovery and shared feedback geometry. */
-.tempobuilder-toast {
-  position: fixed;
-  z-index: 40;
-  inset-inline: var(--page-gutter);
-  bottom: calc(16px + env(safe-area-inset-bottom, 0px));
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  width: fit-content;
-  max-width: min(480px, calc(100% - 2 * var(--page-gutter)));
-  margin-inline: auto;
-  padding: 8px 12px;
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  background: var(--surface);
-  color: var(--text);
-  font-size: 13px;
-  line-height: 1.45;
-  overflow-wrap: anywhere;
-}
 @media (max-width: 767px) {
   .tempobuilder-menu-bar { display: none; }
-  .page-header { min-height: 0; }
-  .page-header__heading > a { margin-top: -5px; }
 }
 @media (min-width: 768px) {
-  .tempobuilder-toast { left: calc(228px + var(--page-gutter)); bottom: 24px; }
-  .tempobuilder-shell[data-menu-hidden="true"] .tempobuilder-toast { left: var(--page-gutter); }
   .tempobuilder-shell[data-menu-hidden="true"] .profile-savebar { left: 0; }
-}
-.tempobuilder-toast__dismiss {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex: 0 0 32px;
-  width: 32px;
-  height: 32px;
-  border-radius: 8px;
-  color: var(--text-secondary);
-}
-.tempobuilder-toast__dismiss:hover { background: var(--field-surface); color: var(--text); }
-.tempobuilder-toast__dismiss:focus-visible { outline: 2px solid var(--field-focus); outline-offset: 2px; }
-.page-header--center .page-header__heading {
-  display: grid;
-  grid-template-columns: 40px minmax(0, 1fr) 40px;
-  width: 100%;
-}
-@media (max-width: 767px) {
-  .tempobuilder-toast__dismiss { flex-basis: 44px; width: 44px; height: 44px; }
-  .page-header--center .page-header__heading { grid-template-columns: 44px minmax(0, 1fr) 44px; }
 }
 
 /* Feedback clears Profile save actions as well as primary navigation. */
-.tempobuilder-shell:has(.profile-savebar) .tempobuilder-toast { bottom: calc(112px + env(safe-area-inset-bottom, 0px)); }
-@media (min-width: 768px) {
-  .tempobuilder-shell:has(.profile-savebar) .tempobuilder-toast { bottom: 112px; }
-}
-
-/* Personal calendar: browsing and placement share one date surface. */
-.training-calendar__toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; }
-.training-calendar__layout { display: grid; align-items: start; gap: 24px; min-width: 0; }
-.training-calendar__main { min-width: 0; }
-.training-calendar__grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 8px; }
-.training-calendar__day { min-width: 0; border: 1px solid transparent; border-top-color: var(--border); padding: 8px; }
-.training-calendar__day[data-selected="true"] { border-color: var(--field-border); background: var(--field-surface); border-radius: 10px; }
-.training-calendar__date { position: relative; display: flex; width: 100%; min-height: 64px; align-items: flex-start; flex-direction: column; gap: 3px; padding: 8px; border-radius: 10px; text-align: left; color: var(--text); }
-.training-calendar__date > span:first-child { font-size: 11px; color: var(--text-muted); }
-.training-calendar__date strong { font-size: 22px; line-height: 1.1; font-variant-numeric: tabular-nums; }
-.training-calendar__date:hover { background: var(--field-surface); }
-.training-calendar__date-number { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-.training-calendar__today { font-size: 10px; font-weight: 600; color: var(--nav-signal); }
-.training-calendar__count { position: absolute; right: 6px; top: 8px; font-size: 10px; color: var(--text-muted); }
-.training-calendar__day-content { padding: 8px 0; }
-.training-calendar__empty { padding: 12px 8px; font-size: 13px; color: var(--text-muted); }
-.training-calendar__more { display: block; padding: 2px 4px; font-size: 11px; color: var(--text-secondary); border-radius: 4px; }
-.training-calendar__more:hover { background: var(--field-surface); color: var(--text); }
-.training-calendar__selection { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; font-size: 13px; color: var(--text-secondary); }
-.training-calendar__sessions { display: grid; gap: 10px; }
-.training-calendar__session { min-width: 0; position: relative; }
-.training-calendar__remove { position: absolute; right: 4px; bottom: 4px; min-height: 32px; width: 32px; padding: 4px; background: var(--surface); }
-.training-calendar__session > a { padding-bottom: 36px; }
-.training-calendar__grid--month { gap: 4px; container: calendar-month / inline-size; }
-.training-calendar__grid--month .training-calendar__day { min-height: 96px; padding: 4px; }
-.training-calendar__grid--month .training-calendar__date { min-height: 48px; padding: 4px; }
-.training-calendar__grid--month .training-calendar__day-content { padding: 4px 0 0; }
-.training-calendar__grid--month .training-calendar__date strong { font-size: 17px; }
-.training-calendar__day--outside { opacity: .65; }
-.training-calendar__agenda { display: none; margin-top: 24px; }
-.training-calendar__agenda--month { display: block; max-width: 640px; }
-.training-calendar__summary { padding-bottom: 20px; margin-bottom: 20px; border-bottom: 1px solid var(--border); }
-.training-calendar__summary p { margin-top: 8px; font-size: 13px; color: var(--text-secondary); }
-.training-calendar__composer { display: grid; gap: 16px; min-width: 0; background: var(--field-surface); border-radius: 16px; padding: 20px; }
-.training-calendar__sources { display: grid; gap: 4px; max-height: 280px; overflow-y: auto; overscroll-behavior: contain; }
-.training-calendar__source { display: grid; gap: 4px; padding: 12px; text-align: left; border-radius: 10px; border: 1px solid transparent; color: var(--text); }
-.training-calendar__source:hover { background: var(--surface); }
-.training-calendar__source[aria-pressed="true"] { background: var(--surface); border-color: var(--selected-border); }
-.training-calendar__source strong { font-size: 14px; overflow-wrap: anywhere; }
-.training-calendar__source span { font-size: 12px; color: var(--text-secondary); }
-@media (min-width: 1200px) {
-  .training-calendar__main--month { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 24px; align-items: start; }
-  .training-calendar__main--month .training-calendar__agenda { margin-top: 0; }
-  .training-calendar__layout--adding { grid-template-columns: minmax(0, 1fr) 320px; }
-  .training-calendar__composer { grid-column: 2; grid-row: 1; }
-  .training-calendar__main { grid-column: 1; grid-row: 1; }
-}
-@media (max-width: 1199px) {
-  .training-calendar__layout { display: flex; flex-direction: column; }
-  .training-calendar__main { display: contents; }
-  .training-calendar__main > p { order: 0; }
-  .training-calendar__grid { order: 1; width: 100%; }
-  .training-calendar__composer { order: 2; }
-  .training-calendar__agenda { order: 3; width: 100%; }
-  .training-calendar__grid--week { gap: 4px; }
-  .training-calendar__grid--week .training-calendar__day-content { display: none; }
-  .training-calendar__agenda { display: block; }
-  .training-calendar__composer { max-width: 640px; width: 100%; }
-}
-@media (max-width: 639px) {
-  .training-calendar__toolbar { gap: 12px; }
-  .training-calendar__toolbar h2 { font-size: 16px; }
-  .training-calendar__grid { gap: 3px; }
-  .training-calendar__day { padding: 4px 2px; }
-  .training-calendar__date { min-height: 72px; padding: 6px 3px; }
-  .training-calendar__date-number { flex-direction: column; align-items: flex-start; gap: 4px; }
-  .training-calendar__date strong { font-size: 20px; }
-  .training-calendar__count { top: auto; bottom: 5px; right: 4px; }
-  .training-calendar__grid--month .training-calendar__day { min-height: 72px; }
-  .training-calendar__grid--month .training-calendar__day-content { display: none; }
-  .training-calendar__composer { padding: 16px; }
-  .training-calendar__remove { min-height: 44px; width: 44px; }
-  .training-calendar__session > a { padding-bottom: 48px; }
-}
-.training-calendar__main { container: training-calendar / inline-size; }
-@container training-calendar (max-width: 1000px) {
-  .training-calendar__grid--week .training-calendar__day-content { display: none; }
-  .training-calendar__agenda { display: block; }
-}
-@container calendar-month (max-width: 600px) {
-  .training-calendar__grid--month .training-calendar__day-content { display: none; }
-  .training-calendar__grid--month .training-calendar__day { min-height: 72px; }
-}
-.training-calendar__day--today { background: var(--brand-tint); border-radius: 10px; }
-@media (max-width: 639px) {
-  .training-calendar__grid--month .training-calendar__date { min-height: 72px; }
-}
 
 /* SDK alert dialogs use the native top layer; retain TempoBuilder's visual tokens. */
 .tempobuilder-alert-dialog {
@@ -1182,7 +821,6 @@ body[data-workspace-theme="dark"] .profile-savebar {
   .home-overview[data-home-intro] [data-home-enter] { animation: home-arrive 360ms var(--ease-out-expo) both; }
   .home-overview[data-home-intro] [data-home-enter]:last-child { animation-delay: 90ms; }
   .home-overview[data-home-intro] .home-profile-preview { animation: home-profile-arrive 500ms var(--ease-out-expo) both; }
-  .home-overview[data-home-intro] .home-week-day--today { animation: home-today-arrive 700ms ease-out; }
   .home-primary { transition: box-shadow 180ms ease, background-color 180ms ease; }
   .home-primary:hover { box-shadow: 0 0 22px color-mix(in srgb, var(--brand) 28%, transparent); }
 
@@ -1203,7 +841,4 @@ body[data-workspace-theme="dark"] .profile-savebar {
 @keyframes home-profile-arrive {
   from { clip-path: inset(0 100% 0 0); }
   to { clip-path: inset(0); }
-}
-@keyframes home-today-arrive {
-  45% { background-color: color-mix(in srgb, var(--brand) 17%, var(--surface)); }
 }

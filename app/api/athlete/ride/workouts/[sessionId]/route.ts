@@ -6,7 +6,7 @@ import { rideWorkoutService } from '@/lib/ride/ride-workout-service';
 
 const UNAVAILABLE = {
   missing: 'This workout isn’t in your account anymore.',
-  skipped: 'This workout is skipped. Plan it again on the workout page first.',
+  skipped: 'This workout was skipped, so it can’t be ridden.',
   completed: 'This workout already has a saved result.',
   'not-biking': 'Only bike workouts can be ridden on the trainer.',
 } as const;

@@ -9,7 +9,6 @@ import { communityService } from '@/lib/community-service';
 import { formatDuration } from '@/lib/format-duration';
 import { ownedWorkoutDetailItems, summarizeOwnedWorkout } from '@/lib/owned-workout-summary';
 import { parsePositiveInteger } from '@/lib/route-params';
-import { getSportLabel } from '@/lib/sport';
 import { getTempoZoneMeta } from '@/lib/tempo-blocks';
 import { wattsForPct } from '@/lib/workout-catalog/metrics';
 
@@ -45,10 +44,10 @@ export default async function CommunityWorkoutPage({ params }: Params) {
 
   return (
     <WorkoutDetail
-      back={{ href: communityWorkoutsHref(workout.sport), destination: 'Workouts', label: 'Back to Workouts' }}
+      back={{ href: communityWorkoutsHref(), destination: 'Workouts', label: 'Back to Workouts' }}
       title={workout.title}
       description={summary.lead}
-      badges={[{ label: getSportLabel(workout.sport), tone: 'brand' }, ...(peakZone ? [{ label: peakZone.name }] : []), { label: `By ${workout.author}` }]}
+      badges={[...(peakZone ? [{ label: peakZone.name, tone: 'brand' as const }] : []), { label: `By ${workout.author}` }]}
       durationSec={summary.durationSec}
       actions={<CommunityWorkoutActions id={workout.id} title={workout.title} author={workout.author} mine={workout.mine} />}
       profile={summary.profile}

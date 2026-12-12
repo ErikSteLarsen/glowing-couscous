@@ -5,7 +5,7 @@ import { chartIntensityFraction } from './workout-zone-intensity.ts';
 
 export function deriveSessionMetrics(
   blocks: TempoBlock[],
-  sport = 'RUNNING',
+  sport = 'BIKING',
   { ftpWatts, loadBasis = 'planned' }: { ftpWatts?: number | null; loadBasis?: 'planned' | 'zones' } = {},
 ) {
   const expandedBlocks = expandRepeatedBlocks(blocks);

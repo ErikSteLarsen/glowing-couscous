@@ -12,7 +12,7 @@ export type TcxWriterInput = {
   laps?: ActivityLap[];
 };
 
-const TCX_SPORT: Record<string, 'Biking' | 'Running' | 'Other'> = { BIKING: 'Biking', RUNNING: 'Running' };
+const TCX_SPORT: Record<string, 'Biking' | 'Other'> = { BIKING: 'Biking' };
 
 function escapeXml(value: string) {
   return value.replace(/[<>&'"]/g, (character) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', "'": '&apos;', '"': '&quot;' })[character] ?? character);

@@ -105,11 +105,10 @@ export function rideInstallHints(os: RideOs): string[] {
 /** The ride screen for riding without a workout; a workout can be started from it mid-ride. */
 export const FREE_RIDE_PATH = '/athlete/ride/free';
 
-export function rideSessionPath(sessionId: number, from?: string, calendar?: string | null): string {
+export function rideSessionPath(sessionId: number, from?: string): string {
   const path = `/athlete/ride/${sessionId}`;
   const origin = parseBackOrigin('session-ride', from);
-  if (origin) return withBackOrigin(path, origin, calendar);
-  return from ? `${path}?from=${encodeURIComponent(from)}` : path;
+  return withBackOrigin(path, origin);
 }
 
 export function rideAppLink(rideUrl: string): string {

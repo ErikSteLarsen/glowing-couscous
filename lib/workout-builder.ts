@@ -3,7 +3,7 @@ import { groupSessionStructure, type StructureBlock } from './session-structure.
 import type { PerformanceProfile } from './performance-profile.ts';
 import type { TempoBlockKind, TempoZone } from './tempo-blocks.ts';
 import { presetTarget, zoneForTarget } from './workout-zone-intensity.ts';
-import { targetOptionReference, type WorkoutTarget } from './workout-targets.ts';
+import type { WorkoutTarget } from './workout-targets.ts';
 
 /**
  * Builder rows over the flat block list. Blocks stay flat (the stored contract): a repeated
@@ -212,7 +212,7 @@ function defaultStepTarget(sport: string, zone: TempoZone, profile: PerformanceP
 export function zonePatch(block: SessionEditorBlock, zone: TempoZone, sport: string, profile: PerformanceProfile | null): SessionEditorBlockPatch {
   if (!block.target) return { zone };
   const { metric, mode, reference } = block.target;
-  return { zone, target: presetTarget(sport, zone, profile, metric, mode, targetOptionReference(reference)) };
+  return { zone, target: presetTarget(sport, zone, profile, metric, mode, reference) };
 }
 
 /** After a target nudge the zone follows the target when it can be classified. */

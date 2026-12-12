@@ -68,17 +68,16 @@ test('a corrupt resource key does not hide other recoverable drafts', () => {
   assert.deepEqual(listRecoveryDrafts(store, 7, 'workout', now), [valid]);
 });
 
-test('profile recovery preserves unfinished pace/time input but rejects malformed objects', () => {
-  const customizedZones = Object.fromEntries([1, 2, 3, 4, 5].map((zone) => [zone, true]));
-  const paceDrafts = Object.fromEntries([1, 2, 3, 4, 5].map((zone) => [zone, { fastest: '4:', slowest: '' }]));
-  const payload = JSON.stringify({ name: 'Runner', profile: createEmptyPerformanceProfile(), raceTimeDraft: '1:', customizedZones, paceDrafts });
-  assert.equal(parseProfileRecovery(payload)?.paceDrafts[1].fastest, '4:');
-  assert.equal(parseProfileRecovery(payload)?.raceTimeDraft, '1:');
+test('profile recovery keeps name and cycling values but rejects malformed objects', () => {
+  const profile = { ...createEmptyPerformanceProfile(), cycling: { ftpWatts: 250, thresholdHrBpm: null } };
+  // Drafts saved before the cycling refocus also carried running and swimming fields.
+  const payload = JSON.stringify({ name: 'Rider', profile: { ...profile, running: {}, swimming: {} }, raceTimeDraft: '1:' });
+  assert.deepEqual(parseProfileRecovery(payload), { name: 'Rider', profile });
   assert.equal(parseProfileRecovery('{"profile":{}}'), null);
   assert.equal(parseProfileRecovery('null'), null);
   assert.equal(parseWorkoutRecovery('{"draft":{"blocks":"bad"}}'), null);
-  const draft = { title: 'Easy Run', sport: 'RUNNING', blocks: [] };
-  const catalogSource = { slug: 'easy-run', name: 'Easy Run' };
+  const draft = { title: 'Easy Ride', sport: 'BIKING', blocks: [] };
+  const catalogSource = { slug: 'easy-ride', name: 'Easy Ride' };
   assert.deepEqual(parseWorkoutRecovery(JSON.stringify({ draft, requestKey: '', catalogSource }))?.catalogSource, catalogSource);
   assert.equal(parseWorkoutRecovery(JSON.stringify({ draft, requestKey: '', catalogSource: { slug: 7 } }))?.catalogSource, null);
 });

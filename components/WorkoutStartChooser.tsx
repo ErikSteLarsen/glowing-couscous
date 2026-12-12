@@ -2,7 +2,7 @@
 
 import { useId, useRef, useState, useSyncExternalStore } from 'react';
 import { useRouter } from 'next/navigation';
-import { Bike, Bluetooth, CalendarCheck, ChevronDown, ChevronRight, Monitor, Play, Timer, X, type LucideIcon } from 'lucide-react';
+import { Bike, Bluetooth, ChevronDown, ChevronRight, Monitor, Play, Timer, X, type LucideIcon } from 'lucide-react';
 import { Dialog, DialogBackdrop, DialogClose, DialogContent, DialogDescription, DialogTitle } from '@ui-sdk/react/dialog';
 import { BluetoothNotice } from '@/components/BluetoothNotice';
 import { getRideOs, GetDesktopAppLink, RideAppInstallHelp, useRideAppLaunch } from '@/components/RideAppLaunch';
@@ -30,9 +30,9 @@ const optionRowClassName =
   `flex w-full min-h-16 items-center gap-3.5 px-3.5 py-3 text-left transition-colors control-hover:bg-[var(--raised)] disabled:cursor-not-allowed disabled:opacity-50 ${buttonFocusClassName} focus-visible:ring-inset focus-visible:ring-offset-0`;
 
 type WorkoutSource =
-  | { kind: 'session'; id: number; from: BackOrigin | null; calendar?: string | null; liveSteps?: ExecutionStep[] }
+  | { kind: 'session'; id: number; from: BackOrigin | null; liveSteps?: ExecutionStep[] }
   | { kind: 'catalog'; slug: string; from: 'library' }
-  /** A saved workout from My workouts. Like a catalog workout, it isn't in the Calendar. */
+  /** A saved workout from My workouts. Like a catalog workout, it is started from the library. */
   | { kind: 'workout'; id: number; from: BackOrigin | null };
 
 type Props = {
@@ -58,7 +58,6 @@ function StartControl({ workout, source, triggerClassName, triggerAriaLabel }: P
   const [open, setOpen] = useState(false);
 
   const liveSteps = source.kind === 'session' ? source.liveSteps : undefined;
-  const calendar = source.kind === 'session' ? source.calendar : null;
   const progressKey = source.kind === 'session' && liveSteps ? executionProgressKey(source.id) : null;
   const savedProgress = useSyncExternalStore(
     (callback) => progressKey ? subscribeToExecutionProgress(progressKey, callback) : () => undefined,
@@ -67,7 +66,7 @@ function StartControl({ workout, source, triggerClassName, triggerAriaLabel }: P
   );
   const hasProgress = liveSteps ? decodeExecutionProgress(savedProgress, liveSteps).state !== null : false;
 
-  const label = liveSteps ? 'Change workout mode' : 'Start workout';
+  const label = liveSteps ? 'Change workout mode' : workout.sport === 'BIKING' && source.kind !== 'session' ? 'Ride now' : 'Start workout';
   const choices = runtime ? getWorkoutStartChoices(workout, runtime) : { recommended: null, others: [] };
   const options = choices.recommended ? [choices.recommended, ...choices.others] : choices.others;
   const busy = catalog.preparation.kind === 'pending';
@@ -90,7 +89,7 @@ function StartControl({ workout, source, triggerClassName, triggerAriaLabel }: P
 
   function openApp(id: number) {
     pauseLiveProgress();
-    app.launch(rideSessionPath(id, source.from ?? undefined, calendar));
+    app.launch(rideSessionPath(id, source.from ?? undefined));
   }
 
   async function choose(mode: WorkoutStartMode) {
@@ -110,8 +109,8 @@ function StartControl({ workout, source, triggerClassName, triggerAriaLabel }: P
     pauseLiveProgress();
     setOpen(false);
     router.push(mode === 'live'
-      ? withBackOrigin(`/athlete/live/${id}`, source.from, calendar)
-      : rideSessionPath(id, source.from ?? undefined, calendar));
+      ? withBackOrigin(`/athlete/live/${id}`, source.from)
+      : rideSessionPath(id, source.from ?? undefined));
   }
 
   function isDisabled(mode: WorkoutStartMode) {
@@ -151,11 +150,6 @@ function StartControl({ workout, source, triggerClassName, triggerAriaLabel }: P
                 <DialogTitle className={sectionHeadingClassName}>{label}</DialogTitle>
                 <DialogDescription className="mt-1 break-words text-sm text-[var(--text-secondary)]">
                   {workout.title} <span className="data whitespace-nowrap">– {formatDuration(workout.durationSec)}</span>
-                  {source.kind !== 'session' ? (
-                    <span className="mt-1.5 flex items-center gap-1.5 text-[13px] text-[var(--text-muted)]">
-                      <CalendarCheck aria-hidden="true" size={14} strokeWidth={1.6} />Added to your Calendar when you finish
-                    </span>
-                  ) : null}
                 </DialogDescription>
               </div>
               <DialogClose type="button" className={iconButtonClassName} aria-label="Close" disabled={busy}>
