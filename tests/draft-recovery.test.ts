@@ -90,7 +90,7 @@ test('draft age reads as recent minutes or hours before falling back to a date',
 });
 
 test('workout drafts are named by their title and drop out when they match the saved workout', () => {
-  const record = { id: 5, title: 'Gentle Spin', sport: 'BIKING', summary: null, sportMetricsJson: null, templateId: null, updatedAt: new Date('2026-11-20T10:00:00.000Z'), publishedAt: null, catalogWorkoutSlug: null, blocks: [{ id: 41, kind: 'work', zone: 3, durationSec: 600, sortOrder: 0 }] };
+  const record = { id: 5, title: 'Gentle Spin', sport: 'BIKING', summary: null, sportMetricsJson: null, updatedAt: new Date('2026-11-20T10:00:00.000Z'), publishedAt: null, catalogWorkoutSlug: null, blocks: [{ id: 41, kind: 'work', zone: 3, durationSec: 600, sortOrder: 0 }] };
   const saved = toOwnedWorkoutCard(record, null);
   const payload = (title: string, durationSec = 600) => JSON.stringify({ draft: createSessionEditorDraftFromPersisted('create', { ...record, title, blocks: [{ ...record.blocks[0], durationSec }], date: null, scheduledDate: null }), requestKey: '' });
   const baseline = '2026-11-20T10:00:00.000Z';

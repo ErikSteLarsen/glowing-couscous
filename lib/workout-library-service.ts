@@ -22,7 +22,6 @@ export function ownedWorkoutWhere(ownerId: number) {
   return {
     athleteId: ownerId,
     sport: RIDE_SPORT,
-    planId: null,
     date: null,
     source: { not: STARTED_WORKOUT_SOURCE },
   };
@@ -30,10 +29,6 @@ export function ownedWorkoutWhere(ownerId: number) {
 
 function normalizeWorkoutDraft(input: unknown) {
   const draft = normalizeSessionEditorDraft(input);
-
-  if (draft.templateId !== null) {
-    return { draft, error: 'Saved workouts cannot be linked to a training plan.' };
-  }
 
   if (draft.scheduledDate !== null) {
     return { draft, error: 'Saved workouts don’t have a date.' };
@@ -88,10 +83,8 @@ export function createWorkoutLibraryService({ db = prisma }: WorkoutLibraryDeps 
 
       const data = {
         athleteId: ownerId,
-        planId: null,
         date: null,
         timeLabel: null,
-        templateId: null,
         sport: serialized.sport,
         title: serialized.title,
         summary: serialized.summary,
@@ -109,7 +102,10 @@ export function createWorkoutLibraryService({ db = prisma }: WorkoutLibraryDeps 
         const createData = { ...data, ...(lineage ?? (catalogWorkout ? { catalogWorkoutSlug: catalogWorkout.slug } : {})) };
         if (typeof safety.requestKey === 'string') {
           const identity = { userId: ownerId, owner: 'athlete', requestKey: safety.requestKey };
-          const payloadHash = createHash('sha256').update(JSON.stringify(createData)).digest('hex');
+          // Preserve the receipt hash format so a save can be retried across the schema change.
+          const { athleteId, date, timeLabel, ...content } = createData;
+          const receiptPayload = { athleteId, planId: null, date, timeLabel, templateId: null, ...content };
+          const payloadHash = createHash('sha256').update(JSON.stringify(receiptPayload)).digest('hex');
           const replay = async () => {
             const prior = await db.workoutSaveRequest.findUnique({ where: { userId_owner_requestKey: identity } });
             if (!prior || prior.payloadHash !== payloadHash || prior.sessionId === null) return { ok: false as const, error: 'TempoBuilder couldn’t confirm your earlier save. Keep your changes and save again.', status: 409 };

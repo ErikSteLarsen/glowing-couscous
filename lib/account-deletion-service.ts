@@ -74,7 +74,7 @@ export function createAccountDeletionService({
         select: {
           sessionVersion: true,
           passwordHash: true,
-          stravaConnection: { select: { athleteId: true, refreshTokenEncrypted: true } },
+          stravaConnection: { select: { refreshTokenEncrypted: true } },
         },
       });
       if (!user || user.sessionVersion !== identity.sessionVersion || user.passwordHash !== passwordHash) {
@@ -84,13 +84,6 @@ export function createAccountDeletionService({
         return denied(403, 'Your Google sign-in is more than five minutes old. Sign in with Google again.');
       }
 
-      await tx.shareLink.deleteMany({ where: { OR: [
-        { createdById: userId },
-        { session: { is: { athleteId: userId } } },
-      ] } });
-      if (user.stravaConnection) {
-        await tx.stravaWebhookEvent.deleteMany({ where: { ownerAthleteId: user.stravaConnection.athleteId } });
-      }
       await tx.user.delete({ where: { id: userId } });
       return { ok: true as const, encryptedRefreshToken: user.stravaConnection?.refreshTokenEncrypted ?? null };
     });

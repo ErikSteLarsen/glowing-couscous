@@ -7,7 +7,6 @@ const validDraft = {
   sport: 'BIKING',
   title: 'Steady ride',
   summary: 'A standalone workout',
-  templateId: null,
   scheduledDate: null,
   blocks: [
     {
@@ -40,7 +39,6 @@ test('workout library only lists truly standalone sessions', async () => {
   assert.deepEqual(where, {
     athleteId: 2,
     sport: 'BIKING',
-    planId: null,
     date: null,
     source: { not: 'athlete-started' },
   });
@@ -63,7 +61,6 @@ test('workout library saves a source-owned standalone session', async () => {
 
   assert.deepEqual(result, { ok: true, sessionId: 12 });
   assert.equal(createdData?.athleteId, 7);
-  assert.equal(createdData?.planId, null);
   assert.equal(createdData?.date, null);
 });
 
@@ -95,33 +92,6 @@ test('workout library preserves relative zone precision beside the integer compa
   assert.equal(blockData?.targetHighDecimal, '75');
 });
 
-test('workout library rejects routine lineage when authoring standalone workouts', async () => {
-  let created = false;
-  const service = createWorkoutLibraryService({
-    db: {
-      template: {
-        async findFirst() {
-          return null;
-        },
-      },
-      session: {
-        async create() {
-          created = true;
-          return { id: 13 };
-        },
-      },
-    } as never,
-  });
-
-  const result = await service.saveForOwner(7, {
-    ...validDraft,
-    templateId: 99,
-  });
-
-  assert.deepEqual(result, { ok: false, error: 'Saved workouts cannot be linked to a training plan.', status: 400 });
-  assert.equal(created, false);
-});
-
 test('workout library cannot edit a scheduled session as a standalone source', async () => {
   let lookup: Record<string, unknown> | undefined;
   const service = createWorkoutLibraryService({
@@ -139,7 +109,6 @@ test('workout library cannot edit a scheduled session as a standalone source', a
 
   assert.deepEqual(result, { ok: false, error: 'Workout not found.', status: 404 });
   assert.equal(lookup?.date, null);
-  assert.equal(lookup?.planId, null);
   assert.equal(lookup?.athleteId, 2);
   assert.equal(lookup?.sport, 'BIKING');
 });

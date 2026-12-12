@@ -52,7 +52,7 @@ and session-version revocation. Never point it at a real account database.
 
 `tests/postgres-deletion.acceptance.ts` uses the same disposable-only guard.
 Run explicitly with `node --experimental-strip-types --test
-tests/postgres-deletion.acceptance.ts`. It verifies credential and provider erasure, retired Strava receipt and share-link cleanup,
+tests/postgres-deletion.acceptance.ts`. It verifies account and dependent data erasure, preservation of independent Community copies,
 durable attempt throttling, stale sessions, Google proof expiry, provider outage,
 transaction rollback and simultaneous deletion. Live Google/Strava callbacks
 require separate acceptance; do not delete a real account to verify this flow.

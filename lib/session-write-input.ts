@@ -15,7 +15,6 @@ const target = z.object({ metric, mode, reference, low: z.number(), high: z.numb
 export const sessionEditorInput = z.object({
   mode: z.enum(['create', 'planned', 'actual']),
   id: nullableNumber, athleteId: nullableNumber,
-  planId: nullableNumber, templateId: nullableNumber,
   scheduledDate: z.string().nullable(), timeLabel: z.string().nullable(),
   sport: z.string(), title: z.string(), summary: z.string(), athleteNotes: z.string(),
   rpe: nullableNumber, sportMetrics, status: z.string(), source: z.string(), adjusted: z.boolean(),

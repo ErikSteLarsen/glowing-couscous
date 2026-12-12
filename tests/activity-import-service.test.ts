@@ -1,12 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createActivityImportService, RIDE_SAVED_SHORTER, validateActivityImport } from '../lib/activity-import-service.ts';
-import { findOrCreatePlan } from '../lib/activity-session-date.ts';
 import { APP_RECORDED_ACTIVITY_WHERE } from '../lib/activity-source.ts';
 import { disposableDatabaseSkip, withDisposableDatabase } from './disposable-postgres.ts';
 
 const sameDay = new Date('2026-09-25T00:00:00.000Z');
-const plannedRide = { id: 27, status: 'planned', sport: 'BIKING', source: 'athlete', date: sameDay, planId: null };
+const plannedRide = { id: 27, status: 'planned', sport: 'BIKING', source: 'athlete', date: sameDay };
 const validInput = {
   title: 'Morning ride',
   recorder: 'ride',
@@ -172,7 +171,6 @@ test('a ride saved on its planned day keeps the workout where it is', async () =
   await service.importForUser(7, { ...steadyHour, plannedSessionId: 27, localDay: '2026-11-16' });
 
   assert.deepEqual((calls.find((call) => call.owner === 'session.updateMany')?.args as { data: unknown }).data, { status: 'completed' });
-  assert.equal(calls.some((call) => call.owner === 'plan.upsert'), false);
   assert.equal((calls.find((call) => call.owner === 'activity.create')?.args as { data: Record<string, unknown> }).data.importedSessionDate, null);
 });
 
@@ -223,10 +221,10 @@ test('removes recorded measurements and restores a matched session to its prior 
     where: { id: 71, athleteId: 7, ...APP_RECORDED_ACTIVITY_WHERE },
     select: {
       id: true, sessionId: true, importedSessionStatus: true, importedSessionDate: true,
-      importedSessionPlanId: true, session: { select: { athleteId: true, source: true } },
+      session: { select: { athleteId: true, source: true } },
       workoutLinks: {
         where: { session: { athleteId: 7 } },
-        select: { sessionId: true, previousStatus: true, previousDate: true, previousPlanId: true },
+        select: { sessionId: true, previousStatus: true, previousDate: true },
       },
     },
   });
@@ -254,7 +252,7 @@ test('removing a ride that moved its workout puts the workout back on its planne
   assert.deepEqual(await service.deleteActivityForUser(7, 71), { ok: true, deletedSession: false });
   assert.deepEqual(calls.find((call) => call.owner === 'session.update')?.args, {
     where: { id: 27 },
-    data: { status: 'planned', date: plannedDate, planId: 404 },
+    data: { status: 'planned', date: plannedDate },
   });
 });
 
@@ -334,17 +332,13 @@ function fakeDatabase(
     create: async (args: unknown) => { calls.push({ owner: 'activity.create', args: args as Record<string, unknown> }); return { id: 71 }; },
     delete: async (args: unknown) => { calls.push({ owner: 'activity.delete', args: args as Record<string, unknown> }); return {}; },
   };
-  const plan = {
-    upsert: async (args: unknown) => { calls.push({ owner: 'plan.upsert', args: args as Record<string, unknown> }); return { id: 404 }; },
-  };
   return {
     user: { findUnique: async () => ({ performanceProfileJson: overrides.performanceProfileJson ?? null }) },
     session,
     activity,
-    $transaction: async <T>(operation: (transaction: { session: typeof session; activity: typeof activity; plan: typeof plan }) => Promise<T>) => operation({
+    $transaction: async <T>(operation: (transaction: { session: typeof session; activity: typeof activity }) => Promise<T>) => operation({
       session,
       activity,
-      plan,
     }),
   };
 }
@@ -433,39 +427,28 @@ test('a Ride copy of an activity saved under the older sample fingerprint return
 test('ride saves keep a workout on its day, and deletion can restore workouts moved by older saves', { skip: disposableDatabaseSkip }, async () => {
   await withDisposableDatabase(async (db) => {
     const owner = await db.user.create({ data: { email: 'move-import@example.test' } });
-    const other = await db.user.create({ data: { email: 'move-import-other@example.test' } });
-    const originalPlan = await db.plan.create({ data: {
-      athleteId: owner.id, name: 'Original training plan',
-      startDate: new Date('2026-11-01T00:00:00Z'), endDate: new Date('2026-11-30T00:00:00Z'),
-    } });
-    const foreignPlan = await findOrCreatePlan(db, other.id, '2026-11-13');
-    const weeklyFallback = await findOrCreatePlan(db, owner.id, '2026-11-13');
     const date = new Date('2026-11-13T07:30:00Z');
     const workout = await db.session.create({ data: {
-      athleteId: owner.id, planId: originalPlan.id, title: 'Planned ride', source: 'athlete',
+      athleteId: owner.id, title: 'Planned ride', source: 'athlete',
       sport: 'BIKING', status: 'adjusted', date,
     } });
     const service = createActivityImportService({ db: db as never });
     const input = { ...steadyHour, plannedSessionId: workout.id, localDay: '2026-11-16' };
 
-    for (const legacyPlanId of [null, originalPlan.id, foreignPlan.id, 2_147_483_000]) {
-      const saved = await service.importForUser(owner.id, input);
-      assert.ok(saved.ok);
-      assert.equal(saved.sessionId, workout.id);
-      const completed = await db.session.findUniqueOrThrow({ where: { id: workout.id } });
-      assert.equal(completed.status, 'completed');
-      assert.deepEqual(completed.date, date);
-      if (legacyPlanId !== null) {
-        // Before the refocus, a save could move a dated workout and store its original placement for deletion.
-        await db.session.update({ where: { id: workout.id }, data: { date: new Date('2026-11-16T07:30:00Z'), planId: null } });
-        await db.activity.update({ where: { id: saved.activityId }, data: { importedSessionDate: date, importedSessionPlanId: legacyPlanId } });
-      }
-      assert.deepEqual(await service.deleteActivityForUser(owner.id, saved.activityId), { ok: true, deletedSession: false });
-      const restored = await db.session.findUniqueOrThrow({ where: { id: workout.id } });
-      assert.deepEqual(restored.date, date);
-      assert.equal(restored.status, 'adjusted');
-      assert.equal(restored.planId, legacyPlanId === null || legacyPlanId === originalPlan.id ? originalPlan.id : weeklyFallback.id);
-    }
+    const saved = await service.importForUser(owner.id, input);
+    assert.ok(saved.ok);
+    assert.equal(saved.sessionId, workout.id);
+    const completed = await db.session.findUniqueOrThrow({ where: { id: workout.id } });
+    assert.equal(completed.status, 'completed');
+    assert.deepEqual(completed.date, date);
+
+    // Older saves could move a dated workout and store its original date for deletion.
+    await db.session.update({ where: { id: workout.id }, data: { date: new Date('2026-11-16T07:30:00Z') } });
+    await db.activity.update({ where: { id: saved.activityId }, data: { importedSessionDate: date } });
+    assert.deepEqual(await service.deleteActivityForUser(owner.id, saved.activityId), { ok: true, deletedSession: false });
+    const restored = await db.session.findUniqueOrThrow({ where: { id: workout.id } });
+    assert.deepEqual(restored.date, date);
+    assert.equal(restored.status, 'adjusted');
   });
 });
 
@@ -490,7 +473,6 @@ test('a recovered ride refuses a workout changed after the availability check', 
       const result = await service.importForUser(athleteId, { ...validInput, plannedSessionId: workout.id });
       assert.deepEqual(result, { ok: false, status: 409, error: 'That workout changed. Reload and choose it again.' });
       assert.equal(await db.activity.count({ where: { athleteId } }), 0);
-      assert.equal(await db.plan.count({ where: { athleteId } }), 0);
       assert.deepEqual(await db.session.findUniqueOrThrow({ where: { id: workout.id } }), newest);
     }
   });

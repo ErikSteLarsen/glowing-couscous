@@ -146,14 +146,14 @@ errors preserve the checkpoint and discard requires explicit confirmation.
 
 ## Data Ownership
 
-`prisma/schema.prisma` defines `User`, Auth.js `Account`, `Plan`,
-`Session`, `SessionRemoval`, `Block`, `Template`, `Activity`, `ActivityWorkoutLink`,
-`ShareLink`, `StravaConnection`,
-`StravaInboxActivity`, `StravaWebhookEvent`, `PasswordResetToken`,
-`PlacementRequest`, `WorkoutSaveRequest`, `CommunityCopyRequest`, and `AthleteEvent`.
+`prisma/schema.prisma` defines users and Auth.js accounts, password reset and
+rate limiting, feedback, workouts and ride sessions (`Session` and `Block`),
+recorded outcomes (`Activity` and `ActivityWorkoutLink`), Strava connections,
+and ride start, workout save and Community copy receipts.
 
-The schema retains the retired `ShareLink`, `StravaInboxActivity` and
-`StravaWebhookEvent` tables pending a separate schema cleanup.
+The retired planning, event, sharing and Strava inbox and webhook tables were
+removed by a drop-only migration. Existing sessions and activities remain,
+including hidden legacy rows.
 
 - Accounts have no role. Any signed-in account, from credentials signup or Google sign-in, uses the personal workspace directly; services enforce ownership of private data.
 - `User.sessionVersion` invalidates older JWT sessions after a password reset or a signed-in change to the password or email. Server auth checks the version and loads the current database email, which also determines `ADMIN_EMAILS` access. After a signed-in change, the route passes a 60-second, `AUTH_SECRET`-signed proof (`lib/auth-session-rotation.ts`) to `unstable_update` to keep the initiating session signed in.
@@ -170,7 +170,7 @@ The schema retains the retired `ShareLink`, `StravaInboxActivity` and
 - The ride save stores normalized samples and laps in `Activity.telemetryJson`. A dated workout stays on its planned day; an undated started copy takes the ride day. When a rider deletes the recording, attached workouts return to their previous status and date. A session created solely to hold the ride is removed. Completed sessions show recorded load when available.
 - `lib/activity-review.ts` groups measured ride samples by workout and ridden block. `Activity.traceJson` stores compact power and heart rate traces for My activities and Home, with lazy backfill for older recordings. History search includes the primary title and every workout ridden.
 - Posting to Strava uses the saved activity title and describes each workout and free-ride range on the timer. It writes one TCX using samples from `Activity.telemetryJson`, with a lap per block visit and free-ride span. The service calls Strava’s `POST /uploads` and polls `GET /uploads/{id}`. A claim on `Activity.stravaPostStartedAt` (90 s) stops parallel uploads; `stravaPostUploadId` keeps an upload that was still processing so a retry polls it instead of uploading again; `stravaPostActivityId` marks the activity as posted (a "duplicate of activity N" result links to N). Upload requires recorded samples from a TempoBuilder ride. Strava's public API cannot attach photos, so the chart is offered as a download. `STRAVA_API_BASE_URL` (localhost only, ignored in production) points the Strava client at a local stub.
-- Strava connections belong to one TempoBuilder `User.id` and one Strava athlete ID. OAuth tokens are AES-GCM encrypted with a server-only key. New connections request `activity:write`. Disconnect removes local credentials and retired provider records, then attempts provider revocation.
+- Strava connections belong to one TempoBuilder `User.id` and one Strava athlete ID. OAuth tokens are AES-GCM encrypted with a server-only key. New connections request `activity:write`. Disconnect removes local credentials and activities downloaded from Strava, then attempts provider revocation.
 - Desktop OAuth starts in the trusted site in Electron so Auth.js and Strava set their existing flow cookies there. The system browser gets a marker tied to the provider and state, then receives an encrypted, two-minute receipt bound to the callback's site and path. The desktop app accepts the receipt only for its pending flow and returns it to that callback. Google still checks Auth.js state and PKCE. Strava still checks the signed-in user and the state cookie before linking.
 - `PasswordResetToken` stores one hashed, 30-minute reset token per credentials account, plus a per-account email cooldown and hourly send limit. Resend delivery requires `RESEND_API_KEY`, a verified `PASSWORD_RESET_FROM_EMAIL`, and an HTTPS `AUTH_URL` in production. Issuance and redemption lock the user row before modifying its reset token. An email change increments the session version and deletes the reset token in the same transaction, so a reset link sent to the previous address cannot authorize a reset after the change.
 
@@ -240,19 +240,18 @@ when it is off. Training export is deferred; no download route is exposed.
 durable, row-locked counter before bcrypt (five per 15 minutes). Provider-only
 Google accounts require signed initial OAuth callback metadata within five
 minutes. Final deletion rechecks session version and password hash.
-The serializable transaction removes the account and its dependent data,
-including retired links created by the account or referencing its workouts
-and webhook receipts for its connected Strava athlete. Independent copies
-other athletes saved from Community remain theirs. The Strava inbox cascades
-with its connection. Provider revocation runs after local erasure and an
+The serializable transaction deletes the account. Foreign keys cascade to its
+workouts, activities, account and connection records, feedback and request
+receipts. Independent copies other athletes saved from Community remain theirs.
+Provider revocation runs after local erasure and an
 unconfirmed revocation directs the user to Strava settings. No backup-erasure
 or live-provider verification is implied by active-database deletion.
 
 PostgreSQL is the current datasource. `prisma/migrations/` owns committed schema
 changes; pooled `DATABASE_URL` serves runtime, direct `DIRECT_URL` serves Prisma.
-`PlacementRequest` records user-scoped request identity, normalized payload and
-placement results for atomic retry-safe batches. Do not replace database uniqueness or
-transactions with UI-only guards.
+`PlacementRequest` maps a user’s ride start to its workout copy. The start service
+uses it for duplicate-safe retries and recording recovery, and Home uses it to
+resolve the source of the latest ride.
 
 See [operations](docs/OPERATIONS.md) for setup/deployment and
 [current status](docs/agent-workspace/CURRENT-STATUS.md) for unresolved gates.

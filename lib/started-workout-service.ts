@@ -27,7 +27,7 @@ export function createStartedWorkoutService({ db = prisma, catalog = workoutCata
     if (source.kind === 'catalog') {
       const workout = findCatalogWorkout(catalog, source.slug);
       if (!workout) return null;
-      const lineage: CatalogLineage = { catalogWorkoutSlug: workout.slug, catalogPlanSlug: null, catalogPlanVersion: null };
+      const lineage: CatalogLineage = { catalogWorkoutSlug: workout.slug };
       return { draft: normalizeSessionEditorDraft({ ...catalogWorkoutToSessionInput(workout), mode: 'create', athleteId }), lineage };
     }
     const workout = await db.session.findFirst({

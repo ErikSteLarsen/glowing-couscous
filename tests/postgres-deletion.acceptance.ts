@@ -9,7 +9,6 @@ const database = new URL(process.env.DATABASE_URL ?? '');
 if (!['localhost', '127.0.0.1'].includes(database.hostname) || database.port !== '55432' || database.pathname !== '/tempo_acceptance') throw new Error('Deletion acceptance requires the named disposable local PostgreSQL database.');
 const db = new PrismaClient();
 const ids: number[] = [];
-const linkIds: number[] = [];
 const password = 'Disposable-test-password';
 const passwordHash = await bcrypt.hash(password, 4);
 const identity = { sessionVersion: 0 };
@@ -21,34 +20,32 @@ async function user(withPassword = true) {
 async function session(athleteId: number) {
   return db.session.create({ data: { athleteId, sport: 'BIKING', title: 'PRIVATE_NAME workout', summary: 'PRIVATE_EMAIL', source: 'personal', blocks: { create: { kind: 'work', zone: 2, durationSec: 300, reps: 2, note: 'PRIVATE_ADDRESS', sortOrder: 0 } } } });
 }
-async function seedRetiredLink(createdById: number, sessionId: number) {
-  const link = await db.shareLink.create({ data: { createdById, sessionId, tokenHash: crypto.randomUUID(), snapshotJson: '{}' } });
-  linkIds.push(link.id);
-  return link;
-}
 after(async () => {
-  await db.shareLink.deleteMany({ where: { id: { in: linkIds } } });
   await db.user.deleteMany({ where: { id: { in: ids } } });
   await db.$disconnect();
 });
 
-test('account erasure preserves independent copies and removes retired sharing and provider records', async () => {
+test('account erasure removes owned data and preserves independent Community copies', async () => {
   const owner = await user(); const other = await user();
   const source = await session(owner.id); const independent = await session(other.id);
-  const ownedLink = await seedRetiredLink(owner.id, source.id);
-  const incomingLink = await seedRetiredLink(other.id, source.id);
-  const outgoingLink = await seedRetiredLink(owner.id, independent.id);
-  const unrelatedLink = await seedRetiredLink(other.id, independent.id);
+  const linkedWorkout = await session(owner.id);
+  const copy = await db.communityCopyRequest.create({
+    data: { userId: other.id, requestKey: crypto.randomUUID(), sourceKind: 'workout', sourceId: source.id, resultId: independent.id },
+  });
+  await db.communityCopyRequest.create({
+    data: { userId: owner.id, requestKey: crypto.randomUUID(), sourceKind: 'workout', sourceId: independent.id, resultId: linkedWorkout.id },
+  });
+  await db.feedback.create({ data: { userId: owner.id, message: 'PRIVATE_FEEDBACK' } });
   const providerId = crypto.randomUUID();
   await db.account.create({ data: { userId: owner.id, type: 'oauth', provider: 'google', providerAccountId: providerId, access_token: 'PRIVATE_GOOGLE_TOKEN', refresh_token: 'PRIVATE_REFRESH' } });
   await db.passwordResetToken.create({ data: { userId: owner.id, tokenHash: crypto.randomUUID(), expiresAt: new Date(Date.now() + 60_000) } });
   await db.placementRequest.create({ data: { userId: owner.id, requestKey: crypto.randomUUID(), payloadHash: 'hash', sessionIdsJson: '[]' } });
   await db.workoutSaveRequest.create({ data: { userId: owner.id, owner: 'athlete', requestKey: crypto.randomUUID(), payloadHash: 'hash' } });
-  await db.activity.create({ data: { sessionId: source.id, athleteId: owner.id, completedAt: new Date(), durationSec: 300, tss: 1, zoneDistributionJson: '{}', segmentsJson: '[]', notes: 'PRIVATE_OUTCOME', telemetryJson: '{"private":"sensor"}' } });
+  await db.activity.create({ data: { sessionId: source.id, athleteId: owner.id, completedAt: new Date(), durationSec: 300, tss: 1, zoneDistributionJson: '{}', segmentsJson: '[]', notes: 'PRIVATE_OUTCOME', telemetryJson: '{"private":"sensor"}', workoutLinks: { create: {
+    sessionId: linkedWorkout.id, riddenSec: 60, compliancePct: 50, previousStatus: 'planned',
+  } } } });
   const athleteId = `${Date.now()}${owner.id}`;
-  const connection = await db.stravaConnection.create({ data: { userId: owner.id, athleteId, athleteName: 'PRIVATE_STRAVA_NAME', accessTokenEncrypted: 'PRIVATE_ACCESS', refreshTokenEncrypted: 'PRIVATE_REFRESH', expiresAt: 1, scopes: 'activity:write' } });
-  await db.stravaInboxActivity.create({ data: { connectionId: connection.id, stravaActivityId: '9', title: 'PRIVATE_IMPORT', sportType: 'Run', startedAt: new Date(), durationSec: 3 } });
-  await db.stravaWebhookEvent.create({ data: { eventKey: crypto.randomUUID(), ownerAthleteId: athleteId, objectId: '9', objectType: 'activity', aspectType: 'create', eventTime: 1, subscriptionId: 1 } });
+  await db.stravaConnection.create({ data: { userId: owner.id, athleteId, athleteName: 'PRIVATE_STRAVA_NAME', accessTokenEncrypted: 'PRIVATE_ACCESS', refreshTokenEncrypted: 'PRIVATE_REFRESH', expiresAt: 1, scopes: 'activity:write' } });
   let revoked = 0;
   const deletion = createAccountDeletionService({ db, revokeStrava: async (encrypted) => {
     assert.equal(encrypted, 'PRIVATE_REFRESH'); assert.equal(await db.user.count({ where: { id: owner.id } }), 0); revoked++; throw new Error('Provider unavailable');
@@ -56,14 +53,13 @@ test('account erasure preserves independent copies and removes retired sharing a
   const result = await deletion.deleteAccount(owner.id, input, identity);
   assert.deepEqual(result, { ok: true, providerRevoked: false }); assert.equal(revoked, 1);
   assert.equal(await db.user.count({ where: { id: owner.id } }), 0);
-  for (const model of [db.account, db.passwordResetToken, db.placementRequest, db.workoutSaveRequest, db.accountDeletionAttempt, db.stravaConnection]) assert.equal(await (model as typeof db.account).count({ where: { userId: owner.id } }), 0);
+  for (const model of [db.account, db.passwordResetToken, db.placementRequest, db.workoutSaveRequest, db.accountDeletionAttempt, db.stravaConnection, db.communityCopyRequest, db.feedback]) assert.equal(await (model as typeof db.account).count({ where: { userId: owner.id } }), 0);
   assert.equal(await db.activity.count({ where: { athleteId: owner.id } }), 0);
   assert.equal(await db.session.count({ where: { athleteId: owner.id } }), 0);
-  assert.equal(await db.stravaInboxActivity.count({ where: { connectionId: connection.id } }), 0);
-  assert.equal(await db.stravaWebhookEvent.count({ where: { ownerAthleteId: athleteId } }), 0);
+  assert.equal(await db.block.count({ where: { sessionId: { in: [source.id, linkedWorkout.id] } } }), 0);
+  assert.equal(await db.activityWorkoutLink.count({ where: { sessionId: linkedWorkout.id } }), 0);
   assert.ok(await db.session.findUnique({ where: { id: independent.id } }));
-  assert.equal(await db.shareLink.count({ where: { id: { in: [ownedLink.id, incomingLink.id, outgoingLink.id] } } }), 0);
-  assert.ok(await db.shareLink.findUnique({ where: { id: unrelatedLink.id } }));
+  assert.deepEqual(await db.communityCopyRequest.findUnique({ where: { id: copy.id } }), copy);
   assert.equal((await deletion.deleteAccount(owner.id, input, identity)).ok, false);
 });
 
@@ -88,11 +84,20 @@ test('Google deletion requires a fresh server-authenticated provider sign-in', a
 
 test('a failure after dependent data removal rolls back every deletion write; concurrent submissions delete once', async () => {
   const owner = await user(); const source = await session(owner.id);
-  const before = await seedRetiredLink(owner.id, source.id);
-  const failingDb = { ...db, $transaction: async (operation: (tx: unknown) => unknown, options: object) => db.$transaction(async (tx) => operation({ ...tx, user: { ...tx.user, delete: async () => { throw new Error('Injected deletion failure'); } } }), options) };
+  const failingDb = {
+    ...db,
+    $transaction: async (operation: (tx: unknown) => unknown, options: object) => db.$transaction(async (tx) => operation({
+      ...tx,
+      user: { ...tx.user, delete: async (args: { where: { id: number } }) => {
+        await tx.user.delete(args);
+        throw new Error('Injected deletion failure');
+      } },
+    }), options),
+  };
   const deletion = createAccountDeletionService({ db: failingDb as never });
   await assert.rejects(deletion.deleteAccount(owner.id, input, identity), /Injected deletion failure/);
-  assert.deepEqual(await db.shareLink.findUniqueOrThrow({ where: { id: before.id } }), before);
+  assert.deepEqual(await db.session.findUniqueOrThrow({ where: { id: source.id } }), source);
+  assert.equal(await db.block.count({ where: { sessionId: source.id } }), 1);
   assert.ok(await db.user.findUnique({ where: { id: owner.id } }));
   const working = createAccountDeletionService({ db });
   const results = await Promise.all([working.deleteAccount(owner.id, input, identity), working.deleteAccount(owner.id, input, identity)]);

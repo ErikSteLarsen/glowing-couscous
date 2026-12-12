@@ -294,10 +294,9 @@ test('one activity retains qualified workouts and restores each claim on removal
     const stranger = await db.user.create({ data: { email: 'outside-ride@example.test' } });
     const originalDay = new Date('2026-12-02T07:30:00Z');
     const rideDay = new Date('2026-12-06T12:00:00Z');
-    const originalPlan = await db.plan.create({ data: { athleteId: owner.id, name: 'Original plan', startDate: originalDay, endDate: originalDay } });
     async function workout(title: string, durationSec: number, athleteId = owner.id, status = 'planned', started = false) {
       const session = await db.session.create({ data: {
-        athleteId, title, status, date: started ? null : originalDay, planId: athleteId === owner.id ? originalPlan.id : null,
+        athleteId, title, status, date: started ? null : originalDay,
         source: started ? 'athlete-started' : 'athlete', sport: 'BIKING',
         blocks: { create: [{ kind: 'work', durationSec, zone: 4, sortOrder: 0 }, { kind: 'cooldown', durationSec, zone: 1, sortOrder: 1 }] },
       }, include: { blocks: { orderBy: { sortOrder: 'asc' } } } });
@@ -376,7 +375,6 @@ test('one activity retains qualified workouts and restores each claim on removal
       const restored = await db.session.findUniqueOrThrow({ where: { id: session.id } });
       assert.equal(restored.status, session.status);
       assert.deepEqual(restored.date, session.date);
-      assert.equal(restored.planId, session.planId);
     }
   });
 });

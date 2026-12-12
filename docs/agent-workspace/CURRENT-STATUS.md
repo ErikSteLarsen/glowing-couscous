@@ -9,6 +9,19 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
 
 ## Latest change
 
+- Retired database schema (2026-12-12). All 30 migrations applied to an empty
+  schema on disposable PostgreSQL. A second schema applied the first 29,
+  received fixtures in all seven retired tables and all 14 retained tables,
+  then applied the new migration. All 19 retained rows matched on every
+  retained column, including an app-recorded ride and a hidden Strava import.
+  Prisma reported no schema differences for either path. Typecheck, lint and
+  dead-code checks passed. Unit tests passed 529 with 30 database skips and
+  zero failures. Database tests passed 568 with zero failures or skips.
+  The bundle-only `pnpm exec next build` and all four PostgreSQL account
+  deletion acceptance tests passed.
+  The production database snapshot is a pre-deploy gate in
+  [Operations](../OPERATIONS.md#neon-and-vercel).
+
 - Ride home and navigation (2026-12-12). Typecheck, lint, dead-code checks
   and the bundle-only `pnpm exec next build` passed. `pnpm test` passed 530
   with 30 database skips and zero failures. `pnpm test:db` passed 569 with
@@ -17,14 +30,12 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
 - Indoor cycling refocus (2026-12-12). Home and Workouts start rides directly.
   The Calendar, training plans, events and plan comparisons have been removed.
   Onboarding keeps optional FTP. My activities retains recorded ride review,
-  and Community retains workout publishing and copying. The Prisma schema and
-  migrations are reserved for separate cleanup.
+  and Community retains workout publishing and copying.
 - Recorded ride history and Strava uploads (2026-12-12). My activities shows
   rides recorded in TempoBuilder, with name search, totals, pagination and
   upload status. The active and recovered ride save still uses
   `POST /api/activity-imports`. Strava import and webhooks, activity-file
-  import, hand logging and share links have been removed. Retired tables
-  remain for a separate schema cleanup.
+  import, hand logging and share links have been removed.
 - Cycling-only (2026-12-12). Running, swimming, strength, stretching, rest and
   triathlon are gone from sport choices, badges, filters, the builder, the
   guided creator, Profile and the public library. Pace and CSS targets and
@@ -64,9 +75,10 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
 
 ### Account controls and deletion (`ACCOUNT-001`)
 
-- Identity-confirmed personal erasure clears retired share and provider records.
-  Independent Community copies remain with their owners; production account deletion retired
-  temporary QA accounts on 2026-12-01.
+- Identity-confirmed account deletion cascades to owned data, including
+  feedback, credentials, workouts, activities and save receipts. Independent
+  Community copies remain with their owners. Production account deletion
+  retired temporary QA accounts on 2026-12-01.
 - Open: public support information, live-provider deletion acceptance, and the
   rollout/trust gates in the [account/recovery task](tasks/2026-09-30-account-recovery-home.md).
   Backup erasure and cross-device draft deletion are not implied by account
@@ -163,8 +175,8 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
 
 - Connect in Settings or from a saved ride. New OAuth requests use
   `activity:write`. The TCX upload polls for completion and links duplicates.
-- Disconnect removes the connection, retired provider records and downloaded
-  activities in one transaction. Posted rides stay in My activities. A refused
+- Disconnect removes the connection and legacy activities downloaded from
+  Strava in one transaction. Posted rides stay in My activities. A refused
   refresh removes the connection and asks the athlete to reconnect when the
   failed token is still current. An in-flight refresh preserves newer credentials
   saved by a reconnect. PostgreSQL tests cover both outcomes with a stub provider.
