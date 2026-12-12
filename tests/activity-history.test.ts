@@ -98,12 +98,13 @@ test('activity history pages and filtered totals retain outcomes and athlete iso
         athleteId: owner,
         sport: 'BIKING',
         title: `${endurance ? 'Endurance' : 'Ride'} ${index}`,
-        source: 'athlete-planner',
+        source: 'athlete-started',
         status: 'completed',
         activity: { create: {
           athleteId: owner,
-          recordedWith: 'ride',
-          metricsSource: 'file-import',
+          recordedWith: index === 0 ? null : index === 24 ? 'live' : 'ride',
+          metricsSource: index === 24 ? 'manual-actual' : 'file-import',
+          rideExecutionJson: index === 0 ? JSON.stringify({ segments: [{ kind: 'free', startSec: 0, endSec: 600 }] }) : null,
           stravaPostActivityId: index === 25 ? '123456789' : null,
           completedAt: new Date('2026-11-09T10:00:00Z'),
           durationSec: endurance ? 600 : 1200,
@@ -114,11 +115,11 @@ test('activity history pages and filtered totals retain outcomes and athlete iso
         } },
       } });
     }
-    for (const [metricsSource, recordedWith] of [['strava-import', null], ['file-import', null], ['manual-unplanned', null], ['manual-actual', 'live']] as const) {
+    for (const metricsSource of ['strava-import', 'file-import', 'manual-unplanned', 'manual-actual']) {
       await db.session.create({ data: {
         athleteId: athlete.id, sport: 'BIKING', title: 'Endurance excluded', status: 'completed', source: 'athlete',
         activity: { create: {
-          athleteId: athlete.id, recordedWith, metricsSource, completedAt: new Date('2026-11-10T10:00:00Z'),
+          athleteId: athlete.id, metricsSource, completedAt: new Date('2026-11-10T10:00:00Z'),
           durationSec: 1800, tss: 40, zoneDistributionJson: '{}', segmentsJson: '[]',
         } },
       } });
@@ -140,6 +141,7 @@ test('activity history pages and filtered totals retain outcomes and athlete iso
       assert.equal(new Set(all.map((item) => item.id)).size, 26);
       assert.equal(all[0].title, 'Ride 25');
       assert.equal(all[0].stravaPostActivityId, '123456789');
+      assert.equal(all[1].title, 'Endurance 24');
       assert.equal(all[1].stravaPostActivityId, null);
       assert.equal(all[25].title, 'Endurance 0');
       assert.equal(all[25].notes, 'Saved outcome 0');

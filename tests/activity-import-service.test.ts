@@ -430,7 +430,7 @@ test('a Ride copy of an activity saved under the older sample fingerprint return
 
 });
 
-test('deleting a ride whose workout moved restores its exact original plan or finds an owned weekly fallback', { skip: disposableDatabaseSkip }, async () => {
+test('ride saves keep a workout on its day, and deletion can restore workouts moved by older saves', { skip: disposableDatabaseSkip }, async () => {
   await withDisposableDatabase(async (db) => {
     const owner = await db.user.create({ data: { email: 'move-import@example.test' } });
     const other = await db.user.create({ data: { email: 'move-import-other@example.test' } });
@@ -448,58 +448,50 @@ test('deleting a ride whose workout moved restores its exact original plan or fi
     const service = createActivityImportService({ db: db as never });
     const input = { ...steadyHour, plannedSessionId: workout.id, localDay: '2026-11-16' };
 
-    const imported = await service.importForUser(owner.id, input);
-    assert.ok(imported.ok);
-    const moved = await db.session.findUniqueOrThrow({ where: { id: workout.id }, include: { plan: true } });
-    assert.equal(moved.date?.toISOString(), '2026-11-16T07:30:00.000Z');
-    assert.equal(moved.plan?.athleteId, owner.id);
-    assert.equal(moved.plan?.startDate.getDate(), 16);
-    assert.deepEqual(await service.deleteActivityForUser(owner.id, imported.activityId), { ok: true, deletedSession: false });
-    const restored = await db.session.findUniqueOrThrow({ where: { id: workout.id } });
-    assert.deepEqual(restored.date, date);
-    assert.equal(restored.status, 'adjusted');
-    assert.equal(restored.planId, originalPlan.id);
-
-    for (const missingOrForeignId of [originalPlan.id, foreignPlan.id]) {
-      const next = await service.importForUser(owner.id, input);
-      assert.ok(next.ok);
-      if (missingOrForeignId === originalPlan.id) {
-        await db.plan.delete({ where: { id: originalPlan.id } });
-      } else {
-        await db.activity.update({ where: { id: next.activityId }, data: { importedSessionPlanId: foreignPlan.id } });
+    for (const legacyPlanId of [null, originalPlan.id, foreignPlan.id, 2_147_483_000]) {
+      const saved = await service.importForUser(owner.id, input);
+      assert.ok(saved.ok);
+      assert.equal(saved.sessionId, workout.id);
+      const completed = await db.session.findUniqueOrThrow({ where: { id: workout.id } });
+      assert.equal(completed.status, 'completed');
+      assert.deepEqual(completed.date, date);
+      if (legacyPlanId !== null) {
+        // Before the refocus, a save could move a dated workout and store its original placement for deletion.
+        await db.session.update({ where: { id: workout.id }, data: { date: new Date('2026-11-16T07:30:00Z'), planId: null } });
+        await db.activity.update({ where: { id: saved.activityId }, data: { importedSessionDate: date, importedSessionPlanId: legacyPlanId } });
       }
-      assert.deepEqual(await service.deleteActivityForUser(owner.id, next.activityId), { ok: true, deletedSession: false });
-      const restoredWithFallback = await db.session.findUniqueOrThrow({ where: { id: workout.id } });
-      assert.deepEqual(restoredWithFallback.date, date);
-      assert.equal(restoredWithFallback.planId, weeklyFallback.id);
+      assert.deepEqual(await service.deleteActivityForUser(owner.id, saved.activityId), { ok: true, deletedSession: false });
+      const restored = await db.session.findUniqueOrThrow({ where: { id: workout.id } });
+      assert.deepEqual(restored.date, date);
+      assert.equal(restored.status, 'adjusted');
+      assert.equal(restored.planId, legacyPlanId === null || legacyPlanId === originalPlan.id ? originalPlan.id : weeklyFallback.id);
     }
   });
 });
 
-test('a ride save refuses a match changed after the availability check', { skip: disposableDatabaseSkip }, async () => {
+test('a recovered ride refuses a workout changed after the availability check', { skip: disposableDatabaseSkip }, async () => {
   await withDisposableDatabase(async (db) => {
     const { id: athleteId } = await db.user.create({ data: { email: 'ride-match-race@example.test' } });
     const other = await db.user.create({ data: { email: 'ride-match-other@example.test' } });
     const edits = [{ date: new Date('2026-09-26T00:00:00Z') }, { sport: 'RUNNING' }, { athleteId: other.id }, { status: 'adjusted' }];
     for (const edit of edits) {
-      const planned = await db.session.create({ data: {
-        athleteId, date: sameDay, title: 'Planned ride', source: 'athlete', sport: 'BIKING',
+      const workout = await db.session.create({ data: {
+        athleteId, title: 'Started workout', source: 'athlete-started', sport: 'BIKING',
       } });
       let newest;
       const concurrentDb = db.$extends({
         query: { session: { async findFirst({ args, query }) {
           const result = await query(args);
-          if (args.where?.id === planned.id) newest = await db.session.update({ where: { id: planned.id }, data: edit });
+          if (args.where?.id === workout.id) newest = await db.session.update({ where: { id: workout.id }, data: edit });
           return result;
         } } },
       });
       const service = createActivityImportService({ db: concurrentDb as never });
-      const localDay = 'athleteId' in edit ? '2026-09-28' : '2026-09-25';
-      const result = await service.importForUser(athleteId, { ...validInput, plannedSessionId: planned.id, localDay });
-      assert.deepEqual(result, { ok: false, status: 409, error: 'That planned workout changed. Reload and choose the workout again.' });
-      assert.equal(await db.activity.count({ where: { sessionId: planned.id } }), 0);
+      const result = await service.importForUser(athleteId, { ...validInput, plannedSessionId: workout.id });
+      assert.deepEqual(result, { ok: false, status: 409, error: 'That workout changed. Reload and choose it again.' });
+      assert.equal(await db.activity.count({ where: { athleteId } }), 0);
       assert.equal(await db.plan.count({ where: { athleteId } }), 0);
-      assert.deepEqual(await db.session.findUniqueOrThrow({ where: { id: planned.id } }), newest);
+      assert.deepEqual(await db.session.findUniqueOrThrow({ where: { id: workout.id } }), newest);
     }
   });
 });

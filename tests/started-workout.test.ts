@@ -57,12 +57,12 @@ test('a started workout stays outside the library until the ride is saved to act
 test('starting a public workout again resumes the unfinished session after a title-only change', { skip: disposableDatabaseSkip }, async () => {
   await withDisposableDatabase(async (db) => {
     const athlete = await db.user.create({ data: { email: 'renamed@example.test' } });
-    const slug = 'run-intervals-75-5x8-lt2';
+    const slug = SLUG;
     const workout = workoutCatalog.find(workout => workout.slug === slug);
     assert.ok(workout);
     const source: StartSource = { kind: 'catalog', slug };
     const startWith = (catalog: typeof workoutCatalog) => createStartedWorkoutService({ db, now, catalog }).start(athlete.id, source);
-    const original = await startWith([{ ...workout, name: 'Threshold Run 5 × 8' }]);
+    const original = await startWith([{ ...workout, name: 'Threshold Ride' }]);
     assert.ok(original.ok);
 
     assert.deepEqual(await startWith([workout]), original);

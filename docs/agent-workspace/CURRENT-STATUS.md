@@ -27,10 +27,9 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
   `BIKING`. Older rows in other sports stay in the database, are filtered out
   of My workouts, Community, Home and My activities at the query, and their
   detail and Live links 404. A `sport` URL parameter is ignored.
-- Local verification (2026-12-12, after the cycling-only change): `pnpm typecheck`,
-  `pnpm lint`, `pnpm check:deadcode` and `pnpm exec next build` passed;
-  `pnpm test` 561 tests, 533 passed, 0 failed, 28 database cases skipped.
-  No browser acceptance was run.
+- Local verification (2026-12-12) passed typecheck, lint, dead-code checks,
+  `pnpm test:db` (570 passed, 0 failed, 0 skipped on disposable PostgreSQL),
+  and the bundle-only `pnpm exec next build`.
 
 ## Capabilities
 
@@ -130,23 +129,22 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
 
 ### My activities (`ACTIVITY-001`)
 
-- History includes activities marked `recordedWith: 'ride'`. Recordings saved
-  before that marker existed lack provenance to distinguish them from retired
-  imports. Review retains telemetry, samples and the workouts ridden.
+- History, Home, review and deletion use the shared recorded-activity rule in
+  `lib/activity-source.ts`. It includes Ride recordings, Live completions and
+  older rows without a recorder marker that store ride execution and have no
+  external source.
+  Retired imports and hand logs are hidden. Review retains telemetry, samples
+  and the workouts ridden.
 
 ### Strava (`STRAVA-001`, `STRAVA-002`)
 
 - Connect in Settings or from a saved ride. New OAuth requests use
   `activity:write`. The TCX upload polls for completion and links duplicates.
-- Disconnect deletes activities downloaded from Strava (rides recorded here and
-  posted to Strava stay) in the same transaction that removes the connection.
-  A refused token refresh (revoked access) removes the connection and asks the
-  athlete to reconnect.
-- History, Home, ride review, delete and upload share one rule for rides this
-  app recorded (`lib/activity-source.ts`, `APP_RECORDED_ACTIVITY_WHERE`). Older
-  imported, hand-logged and Strava-downloaded rows stay stored but are hidden.
-  Ride recordings saved before 2026-11-26 (no `recordedWith`) cannot be told
-  apart from file imports and are hidden too.
+- Disconnect removes the connection, retired provider records and downloaded
+  activities in one transaction. Posted rides stay in My activities. A refused
+  refresh removes the connection and asks the athlete to reconnect when the
+  failed token is still current. An in-flight refresh preserves newer credentials
+  saved by a reconnect. PostgreSQL tests cover both outcomes with a stub provider.
 - Open: live OAuth and upload, provider revocation, desktop handoff, and whether
   Strava shows the TCX altitude stream as elevation.
 - Open (owner, manual): the old Strava webhook subscription is still registered
