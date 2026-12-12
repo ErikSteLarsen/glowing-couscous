@@ -93,7 +93,7 @@ function plannedSession(activity: Record<string, unknown> | null = null, overrid
     athleteId: 7,
     date: new Date('2026-08-24T00:00:00.000Z'),
     timeLabel: null,
-    sport: 'RUNNING',
+    sport: 'BIKING',
     title: 'Planned workout',
     summary: null,
     athleteNotes: null,
@@ -120,7 +120,7 @@ function actualDraftFor(id: number, athleteId: number) {
       id,
       athleteId,
       scheduledDate: '2026-08-24',
-      sport: 'RUNNING',
+      sport: 'BIKING',
       title: 'Actual corrected run',
       summary: 'Shorter than planned',
       athleteNotes: 'Stopped early for heat.',
@@ -294,11 +294,11 @@ test('the actual outcome route keeps its guard while session detail stays read-o
 test('actual corrections preserve decimal targets in snapshots and integer compatibility fields in rows', async () => {
   const { service, calls } = createService(plannedSession({ id: 20 }, { status: 'completed' }));
   const draft = actualDraft();
-  draft.blocks[0].target = { metric: 'pace', mode: 'relative', reference: 'threshold-pace', low: 87.5, high: 92.5 };
+  draft.blocks[0].target = { metric: 'power', mode: 'relative', reference: 'ftp', low: 87.5, high: 92.5 };
 
   assert.equal((await service.saveActualOutcome(7, 11, draft)).ok, true);
   assert.partialDeepStrictEqual(calls.sessionUpdate, { data: { blocks: { create: [
-    { targetLow: 88, targetHigh: 93, targetLowDecimal: '87.5', targetHighDecimal: '92.5', targetReference: 'threshold-pace' },
+    { targetLow: 88, targetHigh: 93, targetLowDecimal: '87.5', targetHighDecimal: '92.5', targetReference: 'ftp' },
   ] } } });
   assert.ok(calls.activityUpsert && typeof calls.activityUpsert === 'object' && 'update' in calls.activityUpsert);
   const update = calls.activityUpsert.update;

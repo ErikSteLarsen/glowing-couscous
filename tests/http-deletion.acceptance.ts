@@ -22,7 +22,7 @@ test('HTTP deletion: signed-session identity, cross-site rejection, and expired 
     return response;
   }
   try {
-    const source = await db.session.create({ data: { athleteId: owner.id, sport: 'RUNNING', title: 'PRIVATE_HTTP_NAME', source: 'personal', blocks: { create: { kind: 'work', zone: 2, durationSec: 300, sortOrder: 0 } } } });
+    const source = await db.session.create({ data: { athleteId: owner.id, sport: 'BIKING', title: 'PRIVATE_HTTP_NAME', source: 'personal', blocks: { create: { kind: 'work', zone: 2, durationSec: 300, sortOrder: 0 } } } });
     const csrf = await (await request('/api/auth/csrf')).json() as { csrfToken: string };
     const login = await request('/api/auth/callback/credentials', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'X-Auth-Return-Redirect': '1' }, body: new URLSearchParams({ csrfToken: csrf.csrfToken, email: owner.email, password, callbackUrl: origin + '/profile' }).toString() });
     assert.equal(login.status, 200);

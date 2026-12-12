@@ -1,20 +1,7 @@
-export const SPORT_OPTIONS = ['RUNNING', 'BIKING', 'SWIMMING', 'STRENGTH', 'STRETCHING', 'REST'] as const;
+/** TempoBuilder is cycling-only: every new workout and activity is a ride. */
+export const RIDE_SPORT = 'BIKING';
 
-export type SportType = (typeof SPORT_OPTIONS)[number];
-
-/** Sports a recorded or imported activity can have. */
-
-const sportLabels: Record<SportType, string> = {
-  RUNNING: 'Running',
-  BIKING: 'Cycling',
-  SWIMMING: 'Swimming',
-  STRENGTH: 'Strength',
-  STRETCHING: 'Stretching',
-  REST: 'Rest',
-};
-
-export function getSportLabel(sportType: string) {
-  if (sportType === 'OTHER') return 'Other';
-  if (sportType === 'TRIATHLON') return 'Triathlon';
-  return sportLabels[sportType as SportType] ?? sportType;
+/** Legacy rows may still carry another sport; lists filter them out and detail pages 404. */
+export function isRideSport(sport: string | null | undefined): boolean {
+  return sport === RIDE_SPORT;
 }

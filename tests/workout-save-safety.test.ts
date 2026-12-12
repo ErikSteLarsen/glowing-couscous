@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createWorkoutLibraryService } from '../lib/workout-library-service.ts';
 
-const draft = { sport: 'RUNNING', title: 'Recovery run', summary: '', blocks: [{ kind: 'work', zone: 2, durationSec: 1200 }], requestKey: '12345678-1234-1234-1234-123456789abc' };
+const draft = { sport: 'BIKING', title: 'Recovery ride', summary: '', blocks: [{ kind: 'work', zone: 2, durationSec: 1200 }], requestKey: '12345678-1234-1234-1234-123456789abc' };
 const revision = new Date('2026-09-30T12:00:00Z');
 
 test('new workout retry returns the original save and refuses changed or deleted content', async () => {

@@ -44,7 +44,6 @@ export function createStartedWorkoutService({ db = prisma, catalog = workoutCata
       const loaded = await loadContent(athleteId, source);
       if (!loaded) return { ok: false, error: 'Workout not found.', status: 404 };
       const { draft, lineage } = loaded;
-      if (draft.sport === 'SWIMMING') return { ok: false, error: 'Swim workouts can’t be started yet.', status: 400 };
       const invalid = validateSessionEditorDraft(draft);
       if (invalid) return { ok: false, error: invalid, status: 400 };
 

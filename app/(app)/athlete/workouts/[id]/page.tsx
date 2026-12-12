@@ -8,7 +8,6 @@ import { getCurrentUser } from '@/lib/auth-session';
 import { formatDuration } from '@/lib/format-duration';
 import { ownedWorkoutDetailItems, summarizeOwnedWorkout } from '@/lib/owned-workout-summary';
 import { parsePositiveInteger } from '@/lib/route-params';
-import { getSportLabel } from '@/lib/sport';
 import { getTempoZoneMeta } from '@/lib/tempo-blocks';
 import { wattsForPct } from '@/lib/workout-catalog/metrics';
 import { workoutLibraryService } from '@/lib/workout-library-service';
@@ -45,10 +44,10 @@ export default async function MyWorkoutPage({ params }: Params) {
 
   return (
     <WorkoutDetail
-      back={{ href: myWorkoutsHref(workout.sport), destination: 'Workouts', label: 'Back to Workouts' }}
+      back={{ href: myWorkoutsHref(), destination: 'Workouts', label: 'Back to Workouts' }}
       title={workout.title}
       description={summary.lead}
-      badges={[{ label: getSportLabel(workout.sport), tone: 'brand' }, ...(peakZone ? [{ label: peakZone.name }] : []), ...(workout.publishedAt ? [{ label: 'Public' }] : [])]}
+      badges={[...(peakZone ? [{ label: peakZone.name, tone: 'brand' as const }] : []), ...(workout.publishedAt ? [{ label: 'Public' }] : [])]}
       durationSec={summary.durationSec}
       actions={<MyWorkoutActions id={workout.id} name={workout.title} sport={workout.sport} durationSec={summary.durationSec} hasSteps={blocks > 0} isPublic={workout.publishedAt !== null} />}
       profile={summary.profile}

@@ -31,7 +31,6 @@ const GUTTER_PX = 44;
  */
 export function RecordedActivityReview({
   activityId,
-  sport,
   durationSec,
   ftpWatts,
   execution,
@@ -41,7 +40,6 @@ export function RecordedActivityReview({
   side,
 }: {
   activityId: number;
-  sport: string;
   durationSec: number;
   ftpWatts: number | null;
   execution: RideExecution | null;
@@ -74,11 +72,11 @@ export function RecordedActivityReview({
   const derived = useMemo(() => {
     if (!telemetry) return null;
     return {
-      series: buildReviewSeries(telemetry.points, durationSec, sport),
+      series: buildReviewSeries(telemetry.points, durationSec),
       summary: summarizeRecording(telemetry.points, durationSec),
       ride: execution ? buildRideReview(execution, telemetry.points, durationSec, focusId) : null,
     };
-  }, [telemetry, durationSec, sport, execution, focusId]);
+  }, [telemetry, durationSec, execution, focusId]);
 
   const rideWorkouts = new Map(overview?.workouts.map((workout) => [workout.sessionId, workout]));
   const timeDetail = overview ? describeRideTime(overview) : null;
@@ -91,7 +89,6 @@ export function RecordedActivityReview({
         distanceMeters={telemetry?.distanceMeters ?? null}
         elevationGainMeters={telemetry?.elevationGainMeters ?? null}
         summary={derived?.summary ?? null}
-        sport={sport}
         tss={tss}
         ftpWatts={ftpWatts}
         loading={!telemetry && !error}
@@ -101,12 +98,12 @@ export function RecordedActivityReview({
           <div className="min-w-0 space-y-6">
             <Surface aria-labelledby="recorded-timeline-heading" className="min-w-0 space-y-3">
               <div>
-                <h2 id="recorded-timeline-heading" className={sectionHeadingClassName}>{sport === 'BIKING' ? 'What you rode' : 'What you did'}</h2>
+                <h2 id="recorded-timeline-heading" className={sectionHeadingClassName}>What you rode</h2>
                 <p className="mt-1 text-[13px] text-[var(--text-secondary)]">Hover or use the arrow keys to read every value at one time.</p>
               </div>
               {error ? <p role="alert" className={dangerTextClassName}>{error}</p> : null}
               {!derived && !error ? <TimelineSkeleton /> : null}
-              {derived ? <Timeline series={derived.series} ride={derived.ride} focusId={focusId} ftpWatts={ftpWatts} sport={sport} /> : null}
+              {derived ? <Timeline series={derived.series} ride={derived.ride} focusId={focusId} ftpWatts={ftpWatts} /> : null}
             </Surface>
             {derived?.ride?.groups.length ? (
               <Surface aria-labelledby="step-results-heading" className="min-w-0 space-y-4">
@@ -126,13 +123,12 @@ export function RecordedActivityReview({
 
 type RideReview = ReturnType<typeof buildRideReview>;
 
-function RecordedStats({ durationSec, timeDetail, distanceMeters, elevationGainMeters, summary, sport, tss, ftpWatts, loading }: {
+function RecordedStats({ durationSec, timeDetail, distanceMeters, elevationGainMeters, summary, tss, ftpWatts, loading }: {
   durationSec: number;
   timeDetail: string | null;
   distanceMeters: number | null;
   elevationGainMeters: number | null;
   summary: RecordingSummary | null;
-  sport: string;
   tss: string;
   ftpWatts: number | null;
   loading: boolean;
@@ -150,7 +146,7 @@ function RecordedStats({ durationSec, timeDetail, distanceMeters, elevationGainM
       label: 'Distance',
       value: (distanceMeters / 1000).toFixed(distanceMeters >= 100_000 ? 0 : 1),
       unit: 'km',
-      detail: speed === null ? null : sport === 'RUNNING' ? `${formatPace(1000 / speed)} /km avg` : `${(speed * 3.6).toFixed(1)} km/h avg`,
+      detail: speed === null ? null : `${(speed * 3.6).toFixed(1)} km/h avg`,
     });
   }
   if (summary?.averagePowerWatts != null) {
@@ -176,7 +172,7 @@ function RecordedStats({ durationSec, timeDetail, distanceMeters, elevationGainM
     stats.push({
       label: 'Cadence',
       value: String(Math.round(summary.averageCadenceRpm)),
-      unit: sport === 'RUNNING' ? 'spm' : 'rpm',
+      unit: 'rpm',
       detail: elevationGainMeters === null ? null : `${Math.round(elevationGainMeters)} m climbed`,
     });
   } else if (elevationGainMeters !== null) {
@@ -208,24 +204,16 @@ type ChartDefinition = {
   /** Axis label without the unit, so the gutter stays narrow. */
   tick: (value: number) => string;
   unit: string;
-  /** Lower values are better and drawn higher (pace). */
-  inverse?: boolean;
   fill?: boolean;
 };
 
 const CHARTS: ChartDefinition[] = [
   { metric: 'power', label: 'Power', unit: 'W', format: (value) => `${Math.round(value)} W`, tick: (value) => String(Math.round(value)) },
   { metric: 'heartRate', label: 'Heart rate', unit: 'bpm', format: (value) => `${Math.round(value)} bpm`, tick: (value) => String(Math.round(value)) },
-  { metric: 'pace', label: 'Pace', unit: '/km', inverse: true, format: (value) => `${formatPace(value)} /km`, tick: formatPace },
   { metric: 'cadence', label: 'Cadence', unit: 'rpm', format: (value) => `${Math.round(value)} rpm`, tick: (value) => String(Math.round(value)) },
   { metric: 'speed', label: 'Speed', unit: 'km/h', format: (value) => `${(value * 3.6).toFixed(1)} km/h`, tick: (value) => String(Math.round(value * 3.6)) },
   { metric: 'elevation', label: 'Elevation', unit: 'm', fill: true, format: (value) => `${Math.round(value)} m`, tick: (value) => String(Math.round(value)) },
 ];
-
-function formatPace(secondsPerKm: number) {
-  const rounded = Math.round(secondsPerKm);
-  return `${Math.floor(rounded / 60)}:${String(rounded % 60).padStart(2, '0')}`;
-}
 
 function formatClock(seconds: number) {
   const total = Math.max(0, Math.round(seconds));
@@ -256,9 +244,8 @@ function scaleFor(values: Array<number | null>, chart: ChartDefinition, floor?: 
   const present = values.filter((value): value is number => value !== null);
   if (!present.length) return { min: 0, max: 1, ticks: [] };
   const sorted = [...present].sort((a, b) => a - b);
-  // Pace spikes (a stop) would flatten the line; read the scale from the steady 2nd–98th percentile.
-  const low = chart.inverse ? sorted[Math.floor(sorted.length * 0.02)] : sorted[0];
-  const high = chart.inverse ? sorted[Math.ceil(sorted.length * 0.98) - 1] : sorted.at(-1)!;
+  const low = sorted[0];
+  const high = sorted.at(-1)!;
   const pad = Math.max((high - low) * 0.08, chart.metric === 'speed' ? 0.5 : 1);
   const min = floor ?? Math.max(0, low - pad);
   const max = high + pad;
@@ -295,12 +282,11 @@ function readoutShift(fraction: number) {
 
 const bandLabelFits = (title: string, widthPx: number) => widthPx >= title.length * 6.2 + 8;
 
-function Timeline({ series, ride, focusId, ftpWatts, sport }: {
+function Timeline({ series, ride, focusId, ftpWatts }: {
   series: ReviewSeries;
   ride: RideReview | null;
   focusId: number | null;
   ftpWatts: number | null;
-  sport: string;
 }) {
   const plotRef = useRef<HTMLDivElement>(null);
   const [plotWidth, setPlotWidth] = useState(0);
@@ -317,12 +303,7 @@ function Timeline({ series, ride, focusId, ftpWatts, sport }: {
   const columns = Math.ceil(series.durationSec / series.bucketSec);
   const spanSec = series.durationSec;
   const hasFreeRide = ride?.bands.some((band) => band.sessionId === null);
-  // Running cadence is steps per minute.
-  const charts = CHARTS.filter((chart) => series.metrics[chart.metric]).map((chart) => (
-    chart.metric === 'cadence' && sport === 'RUNNING'
-      ? { ...chart, unit: 'spm', format: (value: number) => `${Math.round(value)}\u00A0spm` }
-      : chart
-  ));
+  const charts = CHARTS.filter((chart) => series.metrics[chart.metric]);
 
   if (!charts.length && !ride?.bands.length) {
     return <p className="text-[13px] text-[var(--text-secondary)]">This activity has no recorded data to chart.</p>;
@@ -499,7 +480,7 @@ function MetricChart({ chart, values, series, spanSec, primary, bands, focusId, 
   const x = (seconds: number) => (seconds / spanSec) * width;
   const y = (value: number) => {
     const fraction = (value - scale.min) / (scale.max - scale.min || 1);
-    const bounded = Math.min(1, Math.max(0, chart.inverse ? 1 - fraction : fraction));
+    const bounded = Math.min(1, Math.max(0, fraction));
     return height - bounded * height;
   };
   const columnWidth = x(series.bucketSec);

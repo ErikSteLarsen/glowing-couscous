@@ -1,6 +1,7 @@
 import type { Block } from '@prisma/client';
 import { STARTED_WORKOUT_SOURCE } from './started-workout.ts';
 import { prisma } from './prisma.ts';
+import { RIDE_SPORT } from './sport.ts';
 import type { CatalogLineage } from './catalog-lineage.ts';
 import { workoutCatalog } from './workout-catalog/index.ts';
 import { findCatalogWorkout } from './workout-catalog/query.ts';
@@ -16,9 +17,11 @@ type WorkoutLibraryDeps = {
   db?: typeof prisma;
 };
 
+/** Saved rides only: older rows in other sports stay in the database but are never shown. */
 export function ownedWorkoutWhere(ownerId: number) {
   return {
     athleteId: ownerId,
+    sport: RIDE_SPORT,
     planId: null,
     date: null,
     source: { not: STARTED_WORKOUT_SOURCE },

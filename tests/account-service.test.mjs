@@ -15,24 +15,24 @@ test('account profile API keeps performance metrics in the account service and o
   assert.match(service, /validatePerformanceProfile/);
   assert.match(profile, /Training targets/);
   assert.match(profile, /Maximum heart rate/);
-  assert.match(profile, /Running pace zones/);
+  assert.doesNotMatch(profile, /Running|Swimming|\bpace\b/);
   const profileMethod = service.slice(service.indexOf('async updateProfile'));
   assert.match(profileMethod, /performanceProfileJson: serializePerformanceProfile\(normalizePerformanceProfile\(performanceProfile\)\)/);
   assert.doesNotMatch(profileMethod, /prefsJson: JSON\.stringify\([^\n]*performanceProfile/);
 });
 
-test('Profile shows one row per sport and keeps validation and recovery visible', async () => {
+test('Profile shows heart-rate and cycling rows and keeps validation and recovery visible', async () => {
   const root = process.cwd();
   const [profile, page] = await Promise.all([
     readFile(path.join(root, 'app/(app)/profile/ProfileClient.tsx'), 'utf8'),
     readFile(path.join(root, 'app/(app)/profile/page.tsx'), 'utf8'),
   ]);
-  for (const section of ['heart-rate', 'running', 'cycling', 'swimming']) {
+  for (const section of ['heart-rate', 'cycling']) {
     assert.match(profile, new RegExp(`<TargetRow id="${section}"`), `${section} has its own row`);
   }
-  assert.match(profile, /<AdvancedTargets id="running"/, 'pace overrides and threshold HR sit under Advanced targets');
+  assert.match(profile, /<AdvancedTargets id="cycling"/, 'threshold HR sits under Advanced targets');
   assert.match(profile, /id="training-metrics"/, 'the existing #training-metrics deep link still lands on the targets');
   assert.match(profile, /showError\(profileError\)/, 'validation errors open the section holding the field');
-  assert.match(profile, /changedTargetSections\(savedSnapshot, recovered\)/, 'restored drafts open the sections they change');
+  assert.match(profile, /changedTargetSections\(savedSnapshot, recovered\.profile\)/, 'restored drafts open the sections they change');
   assert.match(page, /href="#account"/, 'Profile has a visible Account shortcut');
 });

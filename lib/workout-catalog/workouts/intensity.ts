@@ -57,14 +57,13 @@ function intervals(count: number, work: CatalogStep, restSeconds: number, restPc
 }
 
 function cycling(
-  workout: Omit<CatalogWorkout, 'sport'>,
+  workout: CatalogWorkout,
   rampMinutes = 9,
   openers = 2,
   cooldownMinutes = 5,
 ): CatalogWorkout {
   return {
     ...workout,
-    sport: 'BIKING',
     items: [...warmup(rampMinutes, openers), ...workout.items, cooldown(cooldownMinutes)],
   };
 }

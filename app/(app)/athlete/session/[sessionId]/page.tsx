@@ -24,7 +24,6 @@ import { buildWorkoutProfile } from '@/lib/workout-profile';
 import { SessionBlockDetails, SessionStructureProvider, SessionWorkoutProfileCard } from '@/components/SessionStructure';
 import { UnsavedRidesNotice } from '@/components/UnsavedRidesNotice';
 import { WorkoutStartChooser } from '@/components/WorkoutStartChooser';
-import { backToLibrarySport } from '@/lib/athlete-workouts-navigation';
 import { isStartedWorkout } from '@/lib/started-workout';
 import { canStartWorkout } from '@/lib/workout-start';
 import { stravaPostService } from '@/lib/strava-post-service';
@@ -87,7 +86,7 @@ export default async function AthleteSessionPage({
 
   const stravaPost = detail.session.recordedRideId === null ? null : await stravaPostService.loadForUser(user.id, detail.session.recordedRideId);
   const sessionOrigin = parseBackOrigin('session', from);
-  const returnTarget = backToLibrarySport(resolveBackTarget({ route: 'session', from }), detail.session.sport);
+  const returnTarget = resolveBackTarget({ route: 'session', from });
   const displayStatus = detail.session.status;
   const { id, workoutTitle: title, sport, status, durationSec, hasSteps } = detail.session;
   const isSkipped = status === 'skipped';
@@ -216,7 +215,6 @@ export default async function AthleteSessionPage({
         <RecordedActivityReview
           key={detail.session.recordedRideId}
           activityId={detail.session.recordedRideId}
-          sport={sport}
           durationSec={recordedSec}
           ftpWatts={ftpWatts}
           execution={detail.session.rideExecution}

@@ -2,9 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { adjustWorkoutTarget } from '../lib/workout-target-adjustment.ts';
 
-test('intensity increases watts and decreases pace seconds while preserving target width', () => {
+test('intensity increases watts while preserving target width', () => {
   assert.deepEqual(adjustWorkoutTarget({ metric: 'power', mode: 'absolute', reference: null, low: 180, high: 200 }, 1), { metric: 'power', mode: 'absolute', reference: null, low: 185, high: 205 });
-  assert.deepEqual(adjustWorkoutTarget({ metric: 'pace', mode: 'absolute', reference: null, low: 300, high: 320 }, 1), { metric: 'pace', mode: 'absolute', reference: null, low: 295, high: 315 });
 });
 
 test('relative and heart rate steps respect lower bounds', () => {

@@ -36,8 +36,7 @@ import type { PerformanceProfile } from '@/lib/performance-profile';
 import { useDraftRecovery } from '@/components/useDraftRecovery';
 import { DraftRecoveryStatus } from '@/components/DraftRecoveryNotice';
 import { DraftsPopover } from '@/components/DraftsPopover';
-import { SportBadge } from '@/components/tempobuilder/SportBadge';
-import { CollectionControls, CollectionEmpty, sportWorkoutsLabel, type CollectionFilterKind, type CollectionQueryUpdate } from '@/components/library/CollectionToolbar';
+import { CollectionControls, CollectionEmpty, type CollectionFilterKind, type CollectionQueryUpdate } from '@/components/library/CollectionToolbar';
 import { WorkoutCard, WorkoutCardFooter, WorkoutCardGrid, WorkoutCardHeader, WorkoutCardMeta, WorkoutCardProfile, WorkoutCardSummary } from '@/components/library/WorkoutCard';
 import { describeWorkoutDraft, isWorkoutDraftRedundant, parseWorkoutRecovery } from '@/lib/workout-recovery';
 import { athleteWorkoutsHref, type WorkoutTab } from '@/lib/athlete-workouts-navigation';
@@ -46,7 +45,7 @@ import { expandProfile } from '@/lib/compact-profile';
 import { splitWorkoutNotes } from '@/lib/owned-workout-summary';
 import { getTempoZoneMeta } from '@/lib/tempo-blocks';
 import { describeWorkoutCard, type OwnedWorkoutCard } from '@/lib/workout-card';
-import { catalogSportLabel, countCollectionBySport, filterCollection, switchCatalogSport, toWorkoutSport, type CatalogQuery } from '@/lib/workout-catalog/query';
+import { filterCollection, type CatalogQuery } from '@/lib/workout-catalog/query';
 
 /** Saved workouts have no focus, level or tags; the library's filters for those skip them. */
 const ownedFilters: readonly CollectionFilterKind[] = ['duration', 'tss', 'if'];
@@ -213,10 +212,8 @@ export function WorkoutLibraryClient({
     setMessage(asCopy ? 'This workout was changed or deleted since then, so your changes open as a new workout. The saved version stays as it is.' : 'Changes restored. Check them, then save.');
   }
 
-  const sportTotals = countCollectionBySport(workouts, describeWorkoutCard);
-  const searchCounts = countCollectionBySport(workouts, describeWorkoutCard, query.q);
   const visibleWorkouts = filterCollection(workouts, query, describeWorkoutCard);
-  const listTotal = sportTotals[query.sport];
+  const listTotal = workouts.length;
 
   function applyDraftAction(action: PendingDraftAction) {
     recovery.discard();
@@ -349,7 +346,7 @@ export function WorkoutLibraryClient({
           setDraft((current) => ({ ...current, id: payloadResponse.sessionId! }));
           if (!initialCustomization && untouched) {
             setEditorOpen(false);
-            showSavedWorkout(draftRef.current.sport);
+            showSavedWorkout();
           }
         }
         if (initialCustomization && payloadResponse.sessionId) {
@@ -411,10 +408,9 @@ export function WorkoutLibraryClient({
     if (collections.tab !== 'mine') setGuidedFormOpen(false);
   }
 
-  /** A new workout lands in My workouts, so show that tab on the workout's sport. */
-  function showSavedWorkout(sport: string) {
+  /** A new workout lands in My workouts, so show that tab. */
+  function showSavedWorkout() {
     if (collections.tab !== 'mine') collections.onShowMine();
-    if (toWorkoutSport(sport) !== query.sport) updateQuery(switchCatalogSport(query, toWorkoutSport(sport)));
   }
 
   function openGuidedForm() {
@@ -472,7 +468,7 @@ export function WorkoutLibraryClient({
           searchLabel="Search by name or notes"
           resultCount={visibleWorkouts.length}
           total={listTotal}
-          heading={sportWorkoutsLabel(query.sport)}
+          heading="Workouts"
           action={newWorkoutAction}
         />
         {guidedFormOpen ? <GuidedWorkoutForm onCancel={() => setGuidedFormOpen(false)} onGenerated={(nextDraft, info) => {
@@ -505,8 +501,7 @@ export function WorkoutLibraryClient({
             query={query}
             onChange={updateQuery}
             filters={ownedFilters}
-            searchCounts={searchCounts}
-            title={`No saved ${catalogSportLabel(query.sport).toLowerCase()} workouts`}
+            title="No saved workouts match"
             description="Workouts you build or customize land here."
             action={<button type="button" className={`${compactSecondaryButtonClassName} max-md:min-h-11`} onClick={collections.onBrowse}>Browse public library</button>}
           />
@@ -687,7 +682,7 @@ function MyWorkoutCard({ workout, href, hasDraft, disabled, onMenuOpen, onEdit, 
         {workout.title}
       </WorkoutCardHeader>
       <WorkoutCardMeta id={`workout-meta-${workout.id}`}>
-        <SportBadge sport={workout.sport} />{peakZone ? <>{' '}<span>{peakZone}</span></> : null}{workout.publishedAt ? <>{' '}<span className="text-[var(--brand)]">Public</span></> : null}{hasDraft ? <>{' '}<span className="text-[var(--status-warning)]">Unsaved changes</span></> : null}
+        {peakZone ? <span>{peakZone}</span> : null}{workout.publishedAt ? <>{' '}<span className="text-[var(--brand)]">Public</span></> : null}{hasDraft ? <>{' '}<span className="text-[var(--status-warning)]">Unsaved changes</span></> : null}
       </WorkoutCardMeta>
       {lead ? <WorkoutCardSummary>{lead}</WorkoutCardSummary> : null}
       <WorkoutCardFooter

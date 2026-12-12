@@ -231,7 +231,7 @@ always travels with a "Z1" to "Z5" label or accessible text.
 Wherever a list names zones, each row carries its zone color as a small
 vertical swatch beside the label, so easy and hard stretches read at a glance:
 the workout preview's block rows (a full-height stripe plus the tinted Z chip),
-the builder's step list, library block rows, and Profile's heart-rate and pace
+the builder's step list, library block rows, and Profile's heart-rate
 zones. Pauses use a neutral swatch. Keep the color to the swatch, chip or bar;
 rows themselves stay neutral.
 
@@ -405,15 +405,12 @@ chooser (`components/WorkoutStartChooser.tsx`; options from `lib/workout-start.t
 The chooser lists only the modes this workout and device support and asks every
 time. Each option is a row with an icon, its name and a few words; the full
 explanations sit behind **Which one should I pick?** (**How it works** for a
-single option). When a bike workout has more than one option, the best one for
+single option). When a workout has more than one option, the best one for
 this device stands alone as **Recommended**, with the reason in place of its
 hint, above **Other ways to start**: riding in this browser when it has
 Bluetooth, otherwise the desktop app on a computer, otherwise the Block timer.
 Never add a direct Live, Ride or desktop link beside it; completed, skipped and
-stepless sessions show no start. Runs offer the Block timer only (the Live
-screen; formerly Follow along). Swims can't be started: Schedule becomes the primary action on their detail
-pages with one line saying so, Mark as done is primary on the planned workout, and
-`/athlete/live/<id>` explains this with a link back to the workout.
+stepless sessions show no start.
 
 ### Block timer
 
@@ -524,8 +521,8 @@ again." Applies to every user-facing string, including service errors the UI
 shows, aria labels and confirmation dialogs.
 
 Keep sport terms: FTP, zones (Z1–Z5), intervals, warm-up, cool-down, TSS,
-training load, RPE, compliance, pace, heart rate, cadence, ERG, free ride,
-fitness, fatigue, form, ramp rate, CSS, Olympiatoppen.
+training load, RPE, compliance, heart rate, cadence, ERG, free ride,
+fitness, fatigue, form, ramp rate, Olympiatoppen.
 
 One term per concept. Workout parts follow TrainingPeaks and Zwift (blocks) and
 Garmin Connect (Repeat), which matches the stored `blocks` model. "Interval" is
@@ -679,30 +676,23 @@ active collection in one line. Default to **My workouts** when the athlete
 has saved workouts and **Public library** otherwise. The URL carries the
 explicit tab and any catalog filters. The mobile navigation drawer links to
 
-Both tabs show one sport at a time, chosen once for the page. The sport
-control sits right after the **Workouts** title. It is a ghost control: sport
-icon, short name and a brand chevron, with no border or fill until hovered or
-open. Its menu lists Bike, Run and Swim with counts for the active tab, plus
-Other when saved workouts use another sport. Add no other sport control. Bike
-is the default and stays out of the URL. Changing sport keeps search and sort
-and clears the filters. Counts, both tab badges and "N of M" are for the chosen
-sport. An empty sport offers the other sports that have matches.
+Every workout is a ride, so Workouts has no sport control and cards and detail
+pages carry no sport badge. Older links with a `sport` parameter open the same
+list.
 
 Both tabs share one query (`useCollectionQuery`) and one toolbar
 (`CollectionControls`): search, Filters and New workout on one row, with New
 workout at the right end. On phones the row stays single: Filters becomes an
 icon button with a count badge and New workout a square **+** opening the same
-menu. The query lives in the URL for both tabs, so search, sport and filters
+menu. The query lives in the URL for both tabs, so search and filters
 survive Back, reload and tab switches. Library-only filters (focus, level,
-tags) skip saved workouts. Cards put a sport badge before the sport name: a
-small tinted square with the sport icon (`SportBadge`, `--sport-*` tokens). Detail pages put the sport badge first. Run and swim workouts show
-zones, never FTP, IF, normalized power or watts; swim sets show distance, with their
+tags) skip saved workouts.
 
 Show **New workout** on both tabs. On My workouts its menu also includes
 **Start from public library**. Catalog cards open a read-only detail page and offer
-**Customize** in their More options menu. On bike detail pages keep **Ride now** visible and **Customize** in
+**Customize** in their More options menu. On detail pages keep **Ride now** visible and **Customize** in
 More options. Catalog detail links opened from Workouts return to its
-Public library tab on the workout's sport.
+Public library tab.
 
 Hide the header and tabs while the editor is open. **Customize** prefills an
 unsaved copy of the catalog workout. Name the original and explain that
@@ -733,10 +723,10 @@ to Public library. A clean draft closes without confirmation.
 minimum by default and put advanced fields behind **More options**; a typical
 workout (up to about eight rows) fits a 1440×900 screen with the save bar.
 
-- **Title row.** Name, sport and an Edit basics link, then **Add block**, undo,
+- **Title row.** Name and an Edit basics link, then **Add block**, undo,
   redo, total time and TSS, a **Time by zone** toggle, then the host's status
   and ⋯ (passed as `headerActions`, so a host does not add a second header).
-  New workouts open the basics panel (name, sport, notes, schedule) first; it
+  New workouts open the basics panel (name, notes) first; it
   closes with Done.
 - **Profile.** The shared full `WorkoutProfile` is the canvas: click or arrow to
   a bar to select that step. A missing-profile hint ("Add your FTP to see watts.
@@ -770,10 +760,9 @@ Block type and effort are separate fields. Skipped blocks remain identifiable in
 existing sessions and do not count toward active workout time. New reusable
 workouts require an active block before saving.
 
-Profile uses the shared field controls for heart-rate maximum, race result, and
-per-zone running paces. Show the calculated Olympiatoppen heart-rate BPM bands
-beside HRmax, and make race-derived pace defaults directly editable as fastest
-and slowest `m:ss /km` values. Keep its save action and explicit saved,
+Profile uses the shared field controls for heart-rate maximum, FTP and cycling
+threshold heart rate. Show the calculated Olympiatoppen heart-rate BPM bands
+beside HRmax. Keep its save action and explicit saved,
 unsaved, pending, and error feedback in a viewport-pinned footer (with the
 device safe area on mobile), with content space reserved below the form. Workout blocks show
 the selected zone's resolved target and keep other target systems out of that
@@ -781,7 +770,7 @@ block's readout.
 
 ## Feature feedback contracts
 
-In the workout editor, chart bar height follows the block's numeric target within its zone. Adjacent values within one zone should be distinguishable; a pause remains a short visible mark above the baseline. Keep a step's target adjustment immediately below its zone choice. Resolve profile pace bounds and HRmax percentages for the current user, and expose only the current block's relevant pace or heart-rate target in its inspector and spoken chart label.
+In the workout editor, chart bar height follows the block's numeric target within its zone. Adjacent values within one zone should be distinguishable; a pause remains a short visible mark above the baseline. Keep a step's target adjustment immediately below its zone choice. Resolve FTP and HRmax percentages for the current user, and expose only the current block's relevant power or heart-rate target in its inspector and spoken chart label.
 
 Functional repairs must preserve or improve usability. Prefer simpler flows and
 visual feedback at the affected block or session. Keep the
@@ -878,5 +867,5 @@ Use a compact power or heart rate trace when measurements are available.
 Show incomplete training targets in a compact link below the page header. Name
 the missing target and open its Profile row. Profile keeps units explicit and
 shows calculated previews and advanced targets with the fields they affect.
-The link disappears when maximum heart rate and the selected sports’ targets
+The link disappears when maximum heart rate and FTP
 are saved. Unknown values may remain blank.

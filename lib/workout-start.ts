@@ -1,3 +1,4 @@
+import { isRideSport } from './sport.ts';
 import type { RideOs } from './ride/launch.ts';
 
 export type WorkoutStartEligibility = { sport: string; status: string; hasSteps: boolean };
@@ -55,10 +56,9 @@ const withoutDevices = {
   detail: 'TempoBuilder times each block and shows its target. Your ride time is saved at the end.',
 } as const;
 
-export const swimStartNote = 'Swim workouts can be viewed and edited in the library.';
 
 export function canStartWorkout({ sport, status, hasSteps }: WorkoutStartEligibility): boolean {
-  return hasSteps && sport !== 'REST' && sport !== 'SWIMMING' && status !== 'completed' && status !== 'skipped';
+  return hasSteps && isRideSport(sport) && status !== 'completed' && status !== 'skipped';
 }
 
 function recommend([first, ...others]: WorkoutStartOption[], reason: string): WorkoutStartChoices {
@@ -66,12 +66,11 @@ function recommend([first, ...others]: WorkoutStartOption[], reason: string): Wo
 }
 
 /**
- * Bike options put the best way to ride on this device first: the trainer over
- * Bluetooth when this browser can, then the desktop app, then the block timer.
+ * Puts the best way to ride on this device first: the trainer over Bluetooth when
+ * this browser can, then the desktop app, then the block timer.
  */
 export function getWorkoutStartChoices(workout: WorkoutStartEligibility, runtime: WorkoutStartRuntime): WorkoutStartChoices {
   if (!canStartWorkout(workout)) return { recommended: null, others: [] };
-  if (workout.sport !== 'BIKING') return { recommended: null, others: [blockTimer] };
 
   if (runtime.inDesktopApp) {
     return runtime.webBluetooth

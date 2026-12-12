@@ -169,11 +169,11 @@ The seed command creates these local accounts:
 
 ## Guided Workout Creator
 
-Athletes can build an editable workout draft from four choices in Workouts:
-sport, length, effort, and whether to use intervals. TempoBuilder reads only their
+Athletes can build an editable ride draft from three choices in Workouts:
+length, effort, and whether to use intervals. TempoBuilder reads only their
 completed sessions from the past 28 days to summarize recent training, then
 chooses one of its standard patterns, using shorter or gentler efforts after
-sparse same-sport history or a recent high-RPE session. The draft opens in the
+sparse ride history or a recent high-RPE session. The draft opens in the
 regular editor; saving it to the workout library is always a separate action.
 No environment variables or external services are involved.
 

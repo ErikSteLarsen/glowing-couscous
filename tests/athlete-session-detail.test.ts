@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { addDays, startOfDay } from 'date-fns';
 import { createAthleteService } from '../lib/athlete-service.ts';
 
-function createDetailService(blockOverrides: Record<string, unknown> = {}, performanceProfileJson: string | null = null, sport = 'RUNNING') {
+function createDetailService(blockOverrides: Record<string, unknown> = {}, performanceProfileJson: string | null = null, sport = 'BIKING') {
   const session = {
     id: 42,
     athleteId: 7,
@@ -22,7 +22,7 @@ function createDetailService(blockOverrides: Record<string, unknown> = {}, perfo
         zone: 4,
         durationSec: 300,
         reps: null,
-        targetType: 'pace',
+        targetType: 'power',
         targetMode: 'absolute',
         targetReference: null,
         targetLow: 240,
@@ -53,11 +53,9 @@ function createDetailService(blockOverrides: Record<string, unknown> = {}, perfo
   });
 }
 
-test('session inspector formats pace with sport units and relative HR with the athlete profile', async () => {
-  const running = await createDetailService().loadSessionDetail(7, 42);
-  assert.equal(running?.session.blocks[0].targetLabel, '4:00-4:10\u00A0/km');
-  const swimming = await createDetailService({ targetLow: 90, targetHigh: 100 }, null, 'SWIMMING').loadSessionDetail(7, 42);
-  assert.equal(swimming?.session.blocks[0].targetLabel, '1:30-1:40\u00A0/100 m');
+test('session inspector formats watts and relative HR with the athlete profile', async () => {
+  const ride = await createDetailService().loadSessionDetail(7, 42);
+  assert.equal(ride?.session.blocks[0].targetLabel, '240-250\u00A0W');
   const relative = { targetType: 'hr', targetMode: 'relative', targetReference: 'max-hr', targetLow: 82, targetHigh: 87 };
   const profile = JSON.stringify({ heartRateMaxBpm: 200 });
   const heartRate = await createDetailService(relative, profile).loadSessionDetail(7, 42);
@@ -65,6 +63,11 @@ test('session inspector formats pace with sport units and relative HR with the a
   assert.equal(heartRate?.session.blocks[0].targetBasis, '82-87% Olympiatoppen HRmax');
   const missing = await createDetailService(relative).loadSessionDetail(7, 42);
   assert.equal(missing?.session.blocks[0].targetLabel, '82-87% Olympiatoppen HRmax');
+});
+
+test('a session in another sport from before the cycling refocus is not shown', async () => {
+  assert.equal(await createDetailService({}, null, 'RUNNING').loadSessionDetail(7, 42), null);
+  assert.equal(await createDetailService({}, null, 'STRENGTH').loadSessionDetail(7, 42), null);
 });
 
 function service(

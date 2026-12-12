@@ -1,16 +1,14 @@
 import { createEmptySessionEditorDraft, createSessionEditorBlock, deriveSessionEditorMetrics, validateSessionEditorDraft, type SessionEditorDraft } from './session-editor.ts';
 import { presetTarget } from './workout-zone-intensity.ts';
 import type { PerformanceProfile } from './performance-profile.ts';
-import { hasCompleteRunningPaceZones } from './profile-training-zones.ts';
+import { RIDE_SPORT } from './sport.ts';
 import type { TempoBlockKind, TempoZone } from './tempo-blocks.ts';
 import type { WorkoutTargetMetric, WorkoutTargetReference } from './workout-targets.ts';
 
-export const GUIDED_SPORTS = ['RUNNING', 'BIKING', 'SWIMMING'] as const;
 export const GUIDED_DURATIONS = [30, 45, 60, 75] as const;
 export const GUIDED_INTENSITIES = ['easy', 'steady', 'hard'] as const;
 
 export type GuidedWorkoutInput = {
-  sport: (typeof GUIDED_SPORTS)[number];
   durationMinutes: (typeof GUIDED_DURATIONS)[number];
   intensity: (typeof GUIDED_INTENSITIES)[number];
   intervals: boolean;
@@ -19,8 +17,8 @@ export type GuidedWorkoutInput = {
 export type GuidedHistory = {
   completedLast7Days: number;
   completedLast28Days: number;
-  sameSportLast28Days: number;
-  sameSportMedianMinutes: number | null;
+  ridesLast28Days: number;
+  rideMedianMinutes: number | null;
   recentHighRpeDaysAgo: number | null;
   importedLast28Days: number;
 };
@@ -35,36 +33,29 @@ export type GuidedCandidate = {
 export function parseGuidedWorkoutInput(value: unknown): GuidedWorkoutInput | null {
   if (!value || typeof value !== 'object') return null;
   const input = value as Record<string, unknown>;
-  if (!GUIDED_SPORTS.includes(input.sport as GuidedWorkoutInput['sport'])) return null;
   if (!GUIDED_DURATIONS.includes(input.durationMinutes as GuidedWorkoutInput['durationMinutes'])) return null;
   if (!GUIDED_INTENSITIES.includes(input.intensity as GuidedWorkoutInput['intensity'])) return null;
   if (typeof input.intervals !== 'boolean') return null;
-  return input as GuidedWorkoutInput;
+  return { durationMinutes: input.durationMinutes as GuidedWorkoutInput['durationMinutes'], intensity: input.intensity as GuidedWorkoutInput['intensity'], intervals: input.intervals };
 }
 
-function targetForZone(sport: GuidedWorkoutInput['sport'], zone: TempoZone, profile: PerformanceProfile | null) {
+function targetForZone(zone: TempoZone, profile: PerformanceProfile | null) {
   let metric: WorkoutTargetMetric = 'rpe';
   let reference: WorkoutTargetReference | null = null;
-  if (sport === 'RUNNING' && hasCompleteRunningPaceZones(profile)) {
-    metric = 'pace';
-    reference = 'profile-pace';
-  } else if (sport === 'BIKING' && profile?.cycling.ftpWatts) {
+  if (profile?.cycling.ftpWatts) {
     metric = 'power';
     reference = 'ftp';
-  } else if (sport === 'SWIMMING' && profile?.swimming.cssSecPer100m) {
-    metric = 'pace';
-    reference = 'css';
-  } else if (sport !== 'SWIMMING' && profile?.heartRateMaxBpm) {
+  } else if (profile?.heartRateMaxBpm) {
     metric = 'hr';
     reference = 'max-hr';
   }
-  return presetTarget(sport, zone, profile, metric, reference ? 'relative' : 'absolute', reference);
+  return presetTarget(RIDE_SPORT, zone, profile, metric, reference ? 'relative' : 'absolute', reference);
 }
 
 function buildDraft(input: GuidedWorkoutInput, profile: PerformanceProfile | null, id: string, title: string, summary: string, blocks: Array<{ kind: TempoBlockKind; zone: TempoZone; seconds: number; note?: string }>): SessionEditorDraft {
   const draft = createEmptySessionEditorDraft({
     mode: 'create',
-    sport: input.sport,
+    sport: RIDE_SPORT,
     title,
     summary,
     scheduledDate: null,
@@ -74,7 +65,7 @@ function buildDraft(input: GuidedWorkoutInput, profile: PerformanceProfile | nul
       zone: block.zone,
       durationSec: block.seconds,
       note: block.note ?? '',
-      target: targetForZone(input.sport, block.zone, profile),
+      target: targetForZone(block.zone, profile),
     })),
   });
   const error = validateSessionEditorDraft(draft);
@@ -84,7 +75,7 @@ function buildDraft(input: GuidedWorkoutInput, profile: PerformanceProfile | nul
   return draft;
 }
 
-// With little same-sport history or a recent hard workout, a hard request gets at most this much zone 4.
+// With little ride history or a recent hard workout, a hard request gets at most this much zone 4.
 const CAUTIOUS_HARD_MINUTES = 6;
 
 function continuousBlocks(input: GuidedWorkoutInput, mainZone: TempoZone, progression: boolean, cautious = false) {
@@ -139,8 +130,8 @@ function intervalBlocks(input: GuidedWorkoutInput, workZone: TempoZone, short: b
 }
 
 export function createGuidedCandidates(input: GuidedWorkoutInput, profile: PerformanceProfile | null, history: GuidedHistory): GuidedCandidate[] {
-  const sport = input.sport === 'RUNNING' ? 'run' : input.sport === 'BIKING' ? 'ride' : 'swim';
-  const sparse = history.sameSportLast28Days < 3;
+  const sport = 'ride';
+  const sparse = history.ridesLast28Days < 3;
   const recentHard = history.recentHighRpeDaysAgo !== null && history.recentHighRpeDaysAgo <= 2;
   const cautious = input.intensity === 'hard' && (sparse || recentHard);
   const candidates: GuidedCandidate[] = [];
@@ -162,7 +153,7 @@ export function createGuidedCandidates(input: GuidedWorkoutInput, profile: Perfo
 
 export function chooseGuidedCandidate(candidates: GuidedCandidate[], history: GuidedHistory): GuidedCandidate {
   const requestedMinutes = candidates[0] ? deriveSessionEditorMetrics(candidates[0].draft).durationSec / 60 : 0;
-  const longerThanRecent = history.sameSportLast28Days >= 3 && history.sameSportMedianMinutes !== null && requestedMinutes > history.sameSportMedianMinutes * 1.25;
+  const longerThanRecent = history.ridesLast28Days >= 3 && history.rideMedianMinutes !== null && requestedMinutes > history.rideMedianMinutes * 1.25;
   const recentHard = history.recentHighRpeDaysAgo !== null && history.recentHighRpeDaysAgo <= 2;
   if (recentHard || longerThanRecent || history.completedLast7Days >= 5) return candidates.find((candidate) => candidate.id === 'short' || candidate.id === 'progressive') ?? candidates[0];
   return candidates.find((candidate) => candidate.id === 'regular' || candidate.id === 'even') ?? candidates[0];
@@ -170,10 +161,10 @@ export function chooseGuidedCandidate(candidates: GuidedCandidate[], history: Gu
 
 export function guidedContextExplanation(history: GuidedHistory, input: GuidedWorkoutInput): string {
   if (history.completedLast28Days === 0) return 'You have no completed training in the last four weeks, so this is a general starting point. Check the effort before saving.';
-  if (history.sameSportLast28Days === 0) return `You completed ${history.completedLast28Days} workout${history.completedLast28Days === 1 ? '' : 's'} in the last four weeks, but none in this sport. Check the targets before saving.`;
-  const details = [`${history.sameSportLast28Days} completed ${input.sport === 'RUNNING' ? 'runs' : input.sport === 'BIKING' ? 'rides' : 'swims'} in the last four weeks`];
-  if (history.sameSportMedianMinutes !== null) details.push(`usually ${history.sameSportMedianMinutes} minutes long`);
-  if (history.sameSportMedianMinutes !== null && input.durationMinutes > history.sameSportMedianMinutes * 1.25) details.push('this is longer than your usual workout');
+  if (history.ridesLast28Days === 0) return `You completed ${history.completedLast28Days} workout${history.completedLast28Days === 1 ? '' : 's'} in the last four weeks, but no rides. Check the targets before saving.`;
+  const details = [`${history.ridesLast28Days} completed rides in the last four weeks`];
+  if (history.rideMedianMinutes !== null) details.push(`usually ${history.rideMedianMinutes} minutes long`);
+  if (history.rideMedianMinutes !== null && input.durationMinutes > history.rideMedianMinutes * 1.25) details.push('this is longer than your usual workout');
   if (history.recentHighRpeDaysAgo !== null && history.recentHighRpeDaysAgo <= 2) details.push('you did a hard workout in the last two days');
   return `${details.join('; ')}. Your history may be incomplete, so check this workout before saving.`;
 }

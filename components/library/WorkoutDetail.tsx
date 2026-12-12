@@ -3,7 +3,6 @@ import { type ReactNode } from 'react';
 import { WorkoutProfileExplorer } from '@/components/WorkoutProfile';
 import { Badge, PageShell, StatTile, Surface, TopBar, sectionHeadingClassName } from '@/components/ui';
 import type { BackTarget } from '@/lib/app-navigation';
-import { formatMeters } from '@/lib/format-distance';
 import { formatDuration, formatDurationExact } from '@/lib/format-duration';
 import { getTempoZoneMeta } from '@/lib/tempo-blocks';
 import type { WorkoutProfileModel } from '@/lib/workout-profile';
@@ -13,8 +12,6 @@ export type WorkoutDetailBlock = {
   label: string;
   note: string | null;
   durationSec: number;
-  /** Swim distance; the duration is then an estimate. */
-  distanceM?: number | null;
   target: string | null;
   unit: string | null;
   color: string;
@@ -138,11 +135,9 @@ export function FtpProfileNote({ ftpWatts }: { ftpWatts: number | null }) {
     : <>Targets in % of FTP. <Link href="/athlete/profile" className="text-[var(--brand)] underline-offset-4 hover:underline">Add your FTP</Link> to see watts.</>;
 }
 
-/** "50m in total", or for swim sets the distance first: "2,000 m, est. 50m in total". */
+/** "50m in total". */
 function repeatTotal(repeat: number, blocks: WorkoutDetailBlock[]) {
-  const duration = formatDuration(blocks.reduce((sum, block) => sum + block.durationSec, 0) * repeat);
-  const meters = blocks.reduce((sum, block) => sum + (block.distanceM ?? 0), 0) * repeat;
-  return meters ? `${formatMeters(meters)}, est.\u00A0${duration} in total` : `${duration} in total`;
+  return `${formatDuration(blocks.reduce((sum, block) => sum + block.durationSec, 0) * repeat)} in total`;
 }
 
 /** Scale of the FTP gauge under a key effort: FTP sits at 80% of the track. */
@@ -150,9 +145,7 @@ const GAUGE_MAX_PCT = 125;
 
 function BlockRow({ block }: { block: WorkoutDetailBlock }) {
   const key = Boolean(block.key);
-  const duration = block.distanceM
-    ? <>{formatMeters(block.distanceM)}<span className="ml-2 text-[var(--text-muted)]">est. {formatDurationExact(block.durationSec)}</span></>
-    : formatDurationExact(block.durationSec);
+  const duration = formatDurationExact(block.durationSec);
   // The target already reads in % FTP when no FTP is set, so the %FTP line would repeat it.
   const pctLine = key && block.pct && block.unit !== '% FTP'
     ? `${block.pct.low === block.pct.high ? Math.round(block.pct.low) : `${Math.round(block.pct.low)}–${Math.round(block.pct.high)}`}% FTP`

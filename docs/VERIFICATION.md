@@ -93,7 +93,7 @@ workouts. Verify the default tab, arrow-key selection, explicit tab URLs, browse
 Back, and Workouts access from the mobile drawer. Search and filter the Public
 library, then reload and check the selected tab and filters. Check that a catalog card opens its detail and that Ride now opens ride setup. From a detail opened through Workouts, Back returns to Public library.
 
-Open **Customize** from a card and a detail page. Check the title, sport, notes,
+Open **Customize** from a card and a detail page. Check the title, notes,
 blocks, and unsaved draft status. Close a clean draft and confirm the owned
 workout count stays the same. Edit a new draft, reload, and restore it. Verify the
 restored draft takes precedence over the initial catalog values. Save a

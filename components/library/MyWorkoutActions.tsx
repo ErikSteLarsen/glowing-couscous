@@ -7,7 +7,7 @@ import { Ellipsis, Globe, Lock, Pencil, Trash2 } from 'lucide-react';
 import { Menu, MenuContent, MenuItem, MenuTrigger } from '@/components/tempobuilder/Menu';
 import { WorkoutStartChooser } from '@/components/WorkoutStartChooser';
 import { dangerTextClassName, iconButtonClassName, secondaryButtonClassName } from '@/components/ui';
-import { startTriggerClassName, SwimStartNote } from '@/components/library/LibraryWorkoutActions';
+import { startTriggerClassName } from '@/components/library/LibraryWorkoutActions';
 import { editWorkoutHref, myWorkoutsHref } from '@/lib/athlete-workouts-navigation';
 
 function confirmDeleteWorkout(title: string) {
@@ -92,7 +92,7 @@ export function MyWorkoutActions({ id, name, sport, durationSec, hasSteps, isPub
           setError(payload.error ?? 'Could not delete this workout. Try again.');
           return;
         }
-        router.replace(myWorkoutsHref(sport));
+        router.replace(myWorkoutsHref());
         router.refresh();
       } catch {
         setError('Could not reach TempoBuilder. Check your connection and try again.');
@@ -123,7 +123,6 @@ export function MyWorkoutActions({ id, name, sport, durationSec, hasSteps, isPub
         </Link>
         <MyWorkoutMenu id={id} name={name} disabled={isPending} showEdit={false} onDelete={deleteWorkout} isPublic={isPublic} onVisibility={changeVisibility} />
       </div>
-      {sport === 'SWIMMING' ? <SwimStartNote /> : null}
       {isPending ? <p role="status" className="text-sm text-[var(--text-secondary)]">Saving…</p> : null}
       {isPublic ? <p className="text-sm text-[var(--text-secondary)]">Public: other athletes can see this workout in Community and save a copy. Changes you save are shared too.</p> : null}
       {error ? <p role="alert" className={dangerTextClassName}>{error}</p> : null}

@@ -14,8 +14,6 @@ import { getCurrentUser } from '@/lib/auth-session';
 import { accountService } from '@/lib/account-service';
 import { HomeTrainingSetup } from '@/components/HomeTrainingSetup';
 import { UnsavedRidesNotice } from '@/components/UnsavedRidesNotice';
-import { parsePrefsJson } from '@/lib/overview-preferences';
-import { parseTrainingSports } from '@/lib/training-setup';
 import { athleteService } from '@/lib/athlete-service';
 import { FREE_RIDE_PATH } from '@/lib/ride/launch';
 import { ONBOARDING_PATH } from '@/lib/onboarding';
@@ -65,10 +63,7 @@ export default async function AthletePage() {
           </div>
         }
       />
-      <HomeTrainingSetup
-        profile={account.performanceProfile}
-        sports={parseTrainingSports(parsePrefsJson(account.prefsJson).trainingSports)}
-      />
+      <HomeTrainingSetup profile={account.performanceProfile} />
       <UnsavedRidesNotice userId={user.id} />
 
       <RecentHomeActivity activities={dashboard.recentActivities} ftpWatts={account.performanceProfile.cycling.ftpWatts} />

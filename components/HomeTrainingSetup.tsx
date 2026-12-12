@@ -2,21 +2,15 @@ import Link from 'next/link';
 import { ArrowRight, HeartPulse } from 'lucide-react';
 import { buttonFocusClassName } from '@/components/ui';
 import type { PerformanceProfile } from '@/lib/performance-profile';
-import { getTrainingSetupTarget, type TrainingSport, type TrainingSetupTarget } from '@/lib/training-setup';
+import { getTrainingSetupTarget, type TrainingSetupTarget } from '@/lib/training-setup';
 
 const targetLabels: Record<TrainingSetupTarget, string> = {
   'heart-rate': 'Maximum heart rate',
-  running: 'Running pace',
   cycling: 'Cycling FTP',
-  swimming: 'Swimming pace',
 };
 
-export function HomeTrainingSetup({ profile, sports, workoutSport }: {
-  profile: PerformanceProfile;
-  sports: TrainingSport[] | null;
-  workoutSport?: string;
-}) {
-  const target = getTrainingSetupTarget(profile, sports, workoutSport);
+export function HomeTrainingSetup({ profile }: { profile: PerformanceProfile }) {
+  const target = getTrainingSetupTarget(profile);
   if (!target) return null;
 
   return (

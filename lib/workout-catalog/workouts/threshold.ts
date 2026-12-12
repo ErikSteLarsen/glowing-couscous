@@ -43,7 +43,6 @@ export const thresholdWorkouts: CatalogWorkout[] = [
   {
     slug: 'warm-graphite',
     name: 'Warm Graphite',
-    sport: 'BIKING',
     category: 'sweet-spot',
     level: 'beginner',
     summary: 'Two short efforts introduce steady sweet-spot power in half an hour.',
@@ -62,7 +61,6 @@ export const thresholdWorkouts: CatalogWorkout[] = [
   {
     slug: 'thread-the-reed',
     name: 'Thread the Reed',
-    sport: 'BIKING',
     category: 'sweet-spot',
     level: 'beginner',
     summary: 'Three blocks of sweet spot teach you to find the same rhythm after each break.',
@@ -81,7 +79,6 @@ export const thresholdWorkouts: CatalogWorkout[] = [
   {
     slug: 'silt-and-sunlight',
     name: 'Silt and Sunlight',
-    sport: 'BIKING',
     category: 'sweet-spot',
     level: 'beginner',
     summary: 'Work up from six to twelve minutes at the same power across three efforts.',
@@ -104,7 +101,6 @@ export const thresholdWorkouts: CatalogWorkout[] = [
   {
     slug: 'spindle-arc',
     name: 'Spindle Arc',
-    sport: 'BIKING',
     category: 'sweet-spot',
     level: 'intermediate',
     summary: 'A five-step pyramid pairs its longest effort with its lowest sweet-spot target.',
@@ -131,7 +127,6 @@ export const thresholdWorkouts: CatalogWorkout[] = [
   {
     slug: 'double-flume',
     name: 'Double Flume',
-    sport: 'BIKING',
     category: 'sweet-spot',
     level: 'intermediate',
     summary: 'Two twenty-minute efforts at 91% FTP reward an even pace from the opening minute.',
@@ -152,7 +147,6 @@ export const thresholdWorkouts: CatalogWorkout[] = [
   {
     slug: 'pressed-flax',
     name: 'Pressed Flax',
-    sport: 'BIKING',
     category: 'sweet-spot',
     level: 'intermediate',
     summary: 'Three fifteen-minute efforts each step from 88% to 92% FTP.',
@@ -178,7 +172,6 @@ export const thresholdWorkouts: CatalogWorkout[] = [
   {
     slug: 'long-bobbin',
     name: 'Long Bobbin',
-    sport: 'BIKING',
     category: 'sweet-spot',
     level: 'advanced',
     summary: 'Three eighteen-minute blocks bracket a stretch of steady endurance riding.',
@@ -199,7 +192,6 @@ export const thresholdWorkouts: CatalogWorkout[] = [
   {
     slug: 'saffron-causeway',
     name: 'Saffron Causeway',
-    sport: 'BIKING',
     category: 'sweet-spot',
     level: 'advanced',
     summary: 'A long endurance ride sets up two twenty-four-minute sweet-spot efforts.',
@@ -222,7 +214,6 @@ export const thresholdWorkouts: CatalogWorkout[] = [
   {
     slug: 'mercer-line',
     name: 'Mercer Line',
-    sport: 'BIKING',
     category: 'threshold',
     level: 'beginner',
     summary: 'Three six-minute blocks at 95% FTP introduce controlled near-threshold work.',
@@ -241,7 +232,6 @@ export const thresholdWorkouts: CatalogWorkout[] = [
   {
     slug: 'close-set-type',
     name: 'Close-Set Type',
-    sport: 'BIKING',
     category: 'threshold',
     level: 'intermediate',
     summary: 'Six cruise intervals use short recoveries to keep the aerobic demand high.',
@@ -260,7 +250,6 @@ export const thresholdWorkouts: CatalogWorkout[] = [
   {
     slug: 'four-pencil-marks',
     name: 'Four Pencil Marks',
-    sport: 'BIKING',
     category: 'threshold',
     level: 'intermediate',
     summary: 'Four ten-minute efforts build forty minutes of work near threshold.',
@@ -283,7 +272,6 @@ export const thresholdWorkouts: CatalogWorkout[] = [
   {
     slug: 'ink-density',
     name: 'Ink Density',
-    sport: 'BIKING',
     category: 'threshold',
     level: 'intermediate',
     summary: 'Three twelve-minute intervals climb in small steps to 101% FTP.',
@@ -310,7 +298,6 @@ export const thresholdWorkouts: CatalogWorkout[] = [
   {
     slug: 'slate-ledger',
     name: 'Slate Ledger',
-    sport: 'BIKING',
     category: 'threshold',
     level: 'advanced',
     summary: 'Two twenty-minute intervals hold 98% FTP with a full reset between efforts.',
@@ -334,7 +321,6 @@ export const thresholdWorkouts: CatalogWorkout[] = [
   {
     slug: 'copper-triptych',
     name: 'Copper Triptych',
-    sport: 'BIKING',
     category: 'threshold',
     level: 'advanced',
     summary: 'Three fifteen-minute threshold efforts vary power and cadence without changing duration.',
@@ -357,7 +343,6 @@ export const thresholdWorkouts: CatalogWorkout[] = [
   {
     slug: 'riveted-tempo',
     name: 'Riveted Tempo',
-    sport: 'BIKING',
     category: 'threshold',
     level: 'advanced',
     summary: 'Brief surges interrupt four ten-minute threshold blocks before an endurance finish.',
@@ -387,7 +372,6 @@ export const thresholdWorkouts: CatalogWorkout[] = [
   {
     slug: 'lamplight-return',
     name: 'Lamplight Return',
-    sport: 'BIKING',
     category: 'threshold',
     level: 'advanced',
     summary: 'Two threshold intervals arrive late in a long aerobic ride.',
@@ -412,7 +396,6 @@ export const thresholdWorkouts: CatalogWorkout[] = [
   {
     slug: 'hinge-and-hush',
     name: 'Hinge and Hush',
-    sport: 'BIKING',
     category: 'over-under',
     level: 'beginner',
     summary: 'Short lifts to 105% FTP teach you to settle back into 95% without coasting.',
@@ -439,7 +422,6 @@ export const thresholdWorkouts: CatalogWorkout[] = [
   {
     slug: 'two-ink-colors',
     name: 'Two Ink Colors',
-    sport: 'BIKING',
     category: 'over-under',
     level: 'intermediate',
     summary: 'Five sets alternate 88% and 110% FTP with short overs and longer unders.',
@@ -468,7 +450,6 @@ export const thresholdWorkouts: CatalogWorkout[] = [
   {
     slug: 'notched-axle',
     name: 'Notched Axle',
-    sport: 'BIKING',
     category: 'over-under',
     level: 'intermediate',
     summary: 'Three sets of paired overs at 106% FTP are linked by steady work at 92%.',
@@ -497,7 +478,6 @@ export const thresholdWorkouts: CatalogWorkout[] = [
   {
     slug: 'relay-of-shadows',
     name: 'Relay of Shadows',
-    sport: 'BIKING',
     category: 'over-under',
     level: 'intermediate',
     summary: 'Four blocks progress from a short lift to a longer push while keeping the unders steady.',
@@ -525,7 +505,6 @@ export const thresholdWorkouts: CatalogWorkout[] = [
   {
     slug: 'braided-ballast',
     name: 'Braided Ballast',
-    sport: 'BIKING',
     category: 'over-under',
     level: 'advanced',
     summary: 'Three long sets weave 95% and 105% FTP with minimal time away from threshold.',
@@ -556,7 +535,6 @@ export const thresholdWorkouts: CatalogWorkout[] = [
   {
     slug: 'needle-switchback',
     name: 'Needle Switchback',
-    sport: 'BIKING',
     category: 'over-under',
     level: 'advanced',
     summary: 'Four twelve-minute sets use repeated 110% pushes to rehearse surges on rolling roads.',
@@ -585,7 +563,6 @@ export const thresholdWorkouts: CatalogWorkout[] = [
   {
     slug: 'breakwater-echo',
     name: 'Breakwater Echo',
-    sport: 'BIKING',
     category: 'over-under',
     level: 'advanced',
     summary: 'Two sets of rolling efforts are separated by a long endurance stretch.',
@@ -623,7 +600,6 @@ export const thresholdWorkouts: CatalogWorkout[] = [
   {
     slug: 'chalk-gearing',
     name: 'Chalk Gearing',
-    sport: 'BIKING',
     category: 'climbing',
     level: 'beginner',
     summary: 'Four brief seated efforts introduce the feel of climbing at a lower cadence.',
@@ -642,7 +618,6 @@ export const thresholdWorkouts: CatalogWorkout[] = [
   {
     slug: 'quarry-posture',
     name: 'Quarry Posture',
-    sport: 'BIKING',
     category: 'climbing',
     level: 'beginner',
     summary: 'Short standing spells break up three seated climbing efforts at the same power.',
@@ -669,7 +644,6 @@ export const thresholdWorkouts: CatalogWorkout[] = [
   {
     slug: 'granite-footing',
     name: 'Granite Footing',
-    sport: 'BIKING',
     category: 'climbing',
     level: 'intermediate',
     summary: 'Three seated climbs alternate lower cadence and normal cadence at 92% FTP.',
@@ -695,7 +669,6 @@ export const thresholdWorkouts: CatalogWorkout[] = [
   {
     slug: 'three-stone-terrace',
     name: 'Three Stone Terrace',
-    sport: 'BIKING',
     category: 'climbing',
     level: 'intermediate',
     summary: 'Three climbs grow longer and firmer, ending with a sustained block at 96% FTP.',
@@ -719,7 +692,6 @@ export const thresholdWorkouts: CatalogWorkout[] = [
   {
     slug: 'mortar-and-moss',
     name: 'Mortar and Moss',
-    sport: 'BIKING',
     category: 'climbing',
     level: 'intermediate',
     summary: 'Two long climbing blocks alternate seated work with short standing changes.',
@@ -753,7 +725,6 @@ export const thresholdWorkouts: CatalogWorkout[] = [
   {
     slug: 'folded-escarpment',
     name: 'Folded Escarpment',
-    sport: 'BIKING',
     category: 'climbing',
     level: 'advanced',
     summary: 'Three long climbs step from seated torque work to higher-cadence threshold finishes.',
@@ -780,7 +751,6 @@ export const thresholdWorkouts: CatalogWorkout[] = [
   {
     slug: 'last-light-on-shale',
     name: 'Last Light on Shale',
-    sport: 'BIKING',
     category: 'climbing',
     level: 'advanced',
     summary: 'Three seated climbs are spaced across two and a half hours of indoor endurance.',

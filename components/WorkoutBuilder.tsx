@@ -17,9 +17,8 @@ import {
   type SessionEditorDraft,
 } from '@/lib/session-editor';
 import { formatDuration, formatDurationExact } from '@/lib/format-duration';
-import { getSportLabel, SPORT_OPTIONS } from '@/lib/sport';
 import { TEMPO_ZONE_META, type TempoBlockKind, type TempoZone } from '@/lib/tempo-blocks';
-import { getAvailableWorkoutTargets, targetOptionReference, validateWorkoutTarget, type WorkoutTarget } from '@/lib/workout-targets';
+import { getAvailableWorkoutTargets, validateWorkoutTarget, type WorkoutTarget } from '@/lib/workout-targets';
 import { formatResolvedWorkoutTarget, formatWorkoutTarget, missingProfileAction } from '@/lib/workout-target-resolution';
 import { adjustWorkoutTarget } from '@/lib/workout-target-adjustment';
 import { presetTarget } from '@/lib/workout-zone-intensity';
@@ -100,13 +99,13 @@ function isTextEntry(target: EventTarget | null) {
 }
 
 /** "55% FTP" or the zone when there is no target; the resolved value is shown separately. */
-function targetSummary(block: SessionEditorBlock, sport: string) {
+function targetSummary(block: SessionEditorBlock) {
   if (block.kind === 'pause') return null;
-  return block.target ? formatWorkoutTarget(block.target, sport) : TEMPO_ZONE_META[block.zone].label;
+  return block.target ? formatWorkoutTarget(block.target) : TEMPO_ZONE_META[block.zone].label;
 }
 
-function resolvedTarget(block: SessionEditorBlock, sport: string, profile: PerformanceProfile | null) {
-  return block.target?.mode === 'relative' ? formatResolvedWorkoutTarget(block.target, profile, sport) : null;
+function resolvedTarget(block: SessionEditorBlock, profile: PerformanceProfile | null) {
+  return block.target?.mode === 'relative' ? formatResolvedWorkoutTarget(block.target, profile) : null;
 }
 
 function stepDuration(block: SessionEditorBlock) {
@@ -188,7 +187,7 @@ export function WorkoutBuilder({
       target: block.target,
       skipped: block.skipped,
       note: block.note || null,
-      targetLabel: [targetSummary(block, sport), resolvedTarget(block, sport, profile)].filter(Boolean).join(' – ') || null,
+      targetLabel: [targetSummary(block), resolvedTarget(block, profile)].filter(Boolean).join(' – ') || null,
     })),
     { sport, profile, ftpWatts: profile?.cycling.ftpWatts },
   );
@@ -198,9 +197,9 @@ export function WorkoutBuilder({
   const selectedSet = selectedLocation?.row.type === 'set' ? selectedLocation.row : null;
   const profileSelection = selectedProfileStep();
   const profileHint = draft.blocks
-    .map((block) => block.target && !formatResolvedWorkoutTarget(block.target, profile, sport) ? missingProfileAction(block.target) : null)
+    .map((block) => block.target && !formatResolvedWorkoutTarget(block.target, profile) ? missingProfileAction(block.target) : null)
     .find(Boolean) ?? null;
-  const basicsReady = Boolean(draft.title.trim() && draft.sport);
+  const basicsReady = Boolean(draft.title.trim());
   const itemNoun = 'workout';
 
   /** The clicked bar while it still belongs to the selected step, otherwise the step's first bar. */
@@ -401,11 +400,11 @@ export function WorkoutBuilder({
           <div className="flex flex-wrap items-start justify-between gap-2">
             <div>
               <h2 id={`${uid}-basics`} className="text-base font-semibold text-[var(--text)]">{startsNew ? 'Start with the basics' : 'Edit basics'}</h2>
-              {startsNew ? <p className="mt-1 text-sm text-[var(--text-secondary)]">Name this {itemNoun} and choose its sport.</p> : null}
+              {startsNew ? <p className="mt-1 text-sm text-[var(--text-secondary)]">Name this {itemNoun}.</p> : null}
             </div>
             {headerActions ? <div className="flex items-center gap-2">{headerActions}</div> : null}
           </div>
-          <div className="grid gap-3 sm:grid-cols-[minmax(0,1.35fr)_minmax(12rem,0.65fr)]">
+          <div className="grid gap-3">
             <label className="block">
               <span className={formLabelClassName}>{titleLabel}</span>
               <input
@@ -415,12 +414,6 @@ export function WorkoutBuilder({
                 onChange={(event) => commit(updateSessionEditorFields(draft, { title: event.target.value }))}
                 placeholder={titleLabel === 'Template name' ? 'e.g. Base week' : 'e.g. Tuesday threshold'}
               />
-            </label>
-            <label className="block">
-              <span className={formLabelClassName}>Sport</span>
-              <select className={formSelectClassName} value={draft.sport} onChange={(event) => commit(updateSessionEditorFields(draft, { sport: event.target.value }))}>
-                {SPORT_OPTIONS.map((option) => <option key={option} value={option}>{getSportLabel(option)}</option>)}
-              </select>
             </label>
           </div>
           <label className="block">
@@ -436,9 +429,7 @@ export function WorkoutBuilder({
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2" aria-label="Workout basics and tools">
           <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 max-lg:contents">
             <h2 className="min-w-0 break-words text-base font-semibold text-[var(--text)]">{draft.title}</h2>
-            <span className="text-sm text-[var(--text-secondary)]">
-              {[getSportLabel(draft.sport), draft.summary.trim() ? 'Notes added' : null].filter(Boolean).join(' – ')}
-            </span>
+            {draft.summary.trim() ? <span className="text-sm text-[var(--text-secondary)]">Notes added</span> : null}
             <button type="button" className={`${ghostButtonClassName('compact')} max-md:min-h-11`} onClick={() => setBasicsOpen(true)}>Edit basics</button>
           </div>
           <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 max-lg:order-last max-lg:w-full lg:ml-auto">
@@ -691,8 +682,8 @@ function StepRowLine({ block, sport, profile, selected, handle, menu, editorId, 
   children?: ReactNode;
 }) {
   const name = stepName(block);
-  const target = targetSummary(block, sport);
-  const resolved = resolvedTarget(block, sport, profile);
+  const target = targetSummary(block);
+  const resolved = resolvedTarget(block, profile);
   return (
     <div className={`rounded-lg border ${selected ? 'border-[var(--field-selected-border)] bg-[var(--brand-tint)]' : 'border-transparent'}`}>
       <div className="flex min-w-0 items-center gap-1 pr-1">
@@ -773,7 +764,7 @@ function StepEditor({ id, block, sport, profile, set, moreOpen, onMoreOpenChange
 }) {
   const uid = useId();
   const pause = block.kind === 'pause';
-  const resolved = resolvedTarget(block, sport, profile);
+  const resolved = resolvedTarget(block, profile);
   const lower = block.target ? adjustWorkoutTarget(block.target, -1) : null;
   const higher = block.target ? adjustWorkoutTarget(block.target, 1) : null;
   return (
@@ -796,7 +787,7 @@ function StepEditor({ id, block, sport, profile, set, moreOpen, onMoreOpenChange
           {block.target ? (
             <div className="mt-2 flex items-center gap-1.5" role="group" aria-label="Target">
               <button type="button" className={iconStepButtonClassName} aria-label="Lower target" disabled={!lower} onClick={() => lower && onPatch(targetPatch(lower, block.zone, sport, profile))}><Minus aria-hidden="true" size={14} /></button>
-              <span className="data min-w-0 flex-1 truncate text-center text-[13px] text-[var(--text)]" aria-live="polite">{formatWorkoutTarget(block.target, sport)}{resolved ? <span className="text-[var(--text-secondary)]"> – {resolved}</span> : null}</span>
+              <span className="data min-w-0 flex-1 truncate text-center text-[13px] text-[var(--text)]" aria-live="polite">{formatWorkoutTarget(block.target)}{resolved ? <span className="text-[var(--text-secondary)]"> – {resolved}</span> : null}</span>
               <button type="button" className={iconStepButtonClassName} aria-label="Raise target" disabled={!higher} onClick={() => higher && onPatch(targetPatch(higher, block.zone, sport, profile))}><Plus aria-hidden="true" size={14} /></button>
             </div>
           ) : null}
@@ -882,21 +873,19 @@ function DurationField({ id, value, onChange, text, onTextChange: setText }: { i
   );
 }
 
-function targetUnit(target: WorkoutTarget, sport: string) {
+function targetUnit(target: WorkoutTarget) {
   if (target.metric === 'rpe') return '';
   if (target.mode === 'relative') return '%';
-  if (target.metric === 'power') return 'W';
-  if (target.metric === 'hr') return 'bpm';
-  return sport === 'SWIMMING' ? 's/100 m' : 's/km';
+  return target.metric === 'power' ? 'W' : 'bpm';
 }
 
 function TargetFields({ sport, block, profile, onPatch }: { sport: string; block: SessionEditorBlock; profile: PerformanceProfile | null; onPatch: (patch: SessionEditorBlockPatch) => void }) {
   const uid = useId();
   const target = block.target;
   const options = getAvailableWorkoutTargets(sport);
-  const value = target ? `${target.metric}:${target.mode}:${targetOptionReference(target.reference) ?? ''}` : '';
+  const value = target ? `${target.metric}:${target.mode}:${target.reference ?? ''}` : '';
   const error = target ? validateWorkoutTarget(target, sport) : null;
-  const unit = target ? targetUnit(target, sport) : '';
+  const unit = target ? targetUnit(target) : '';
   const ramp = target && target.low !== target.high && (block.kind === 'warmup' || block.kind === 'cooldown') && target.metric === 'power';
   return (
     <div className="space-y-2">

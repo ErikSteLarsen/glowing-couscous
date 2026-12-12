@@ -1,6 +1,5 @@
 export type ActivityMetric =
   | 'heartRate'
-  | 'pace'
   | 'speed'
   | 'power'
   | 'cadence'
@@ -68,26 +67,13 @@ type MetricDefinition = {
   unit: string;
   axis: 'time' | 'distance';
   baseInterval: number;
-  inverse?: boolean;
   read(point: ActivitySeriesPoint): number | null | undefined;
 };
-
-// Below this speed, GPS drift at stops is not a useful pace reading.
-const MIN_PACE_SPEED_METERS_PER_SECOND = 0.5;
 
 const definitions: Record<ActivityMetric, MetricDefinition> = {
   heartRate: {
     label: 'Heart rate', unit: 'bpm', axis: 'time', baseInterval: 60,
     read: (point) => point.heartRateBpm,
-  },
-  pace: {
-    label: 'Pace', unit: 'min/km', axis: 'time', baseInterval: 60, inverse: true,
-    read: (point) => {
-      const speed = point.speedMetersPerSecond;
-      const usableSpeed = typeof speed === 'number' && Number.isFinite(speed) &&
-        speed >= MIN_PACE_SPEED_METERS_PER_SECOND;
-      return usableSpeed ? 1000 / speed : null;
-    },
   },
   speed: {
     label: 'Speed', unit: 'km/h', axis: 'time', baseInterval: 60,
@@ -177,11 +163,9 @@ export function bucketActivityMetric(
   const overallValues = metricEntries.map(({ value }) => value);
   const minimum = overallValues.length ? Math.min(...overallValues) : 0;
   const maximum = overallValues.length ? Math.max(...overallValues) : 0;
-  const scaleMinimum = metric === 'pace' ? percentile(overallValues, 0.05) : minimum;
-  const scaleMaximum = metric === 'pace' ? percentile(overallValues, 0.95) : maximum;
   const buckets = rawBuckets.map((bucket) => ({
     ...bucket,
-    heightPercent: heightFor(bucket.average, scaleMinimum, scaleMaximum, definition.inverse === true),
+    heightPercent: heightFor(bucket.average, minimum, maximum),
   }));
 
   return {
@@ -198,10 +182,6 @@ export function bucketActivityMetric(
 }
 
 export function formatActivityMetricValue(metric: ActivityMetric, value: number): string {
-  if (metric === 'pace') {
-    const seconds = Math.round(value);
-    return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}\u00A0/km`;
-  }
   const rounded = metric === 'temperature' || metric === 'grade' ? value.toFixed(1) : Math.round(value).toString();
   const suffix = metric === 'temperature' ? '°C' : definitions[metric].unit;
   return `${rounded}\u00A0${suffix}`;
@@ -231,28 +211,12 @@ function getExtent(
   );
 }
 
-function heightFor(value: number, minimum: number, maximum: number, inverse: boolean) {
+function heightFor(value: number, minimum: number, maximum: number) {
   if (maximum <= minimum) return 54;
   const normalized = Math.max(0, Math.min(1, (value - minimum) / (maximum - minimum)));
-  const visual = inverse ? 1 - normalized : normalized;
-  return Math.round(18 + visual * 82);
+  return Math.round(18 + normalized * 82);
 }
 
 function mean(values: number[], metric: ActivityMetric) {
-  if (metric === 'pace') {
-    // Harmonic mean of min/km samples corresponds to the mean underlying speed.
-    const reciprocalSum = values.reduce((sum, value) => sum + 1 / value, 0);
-    return values.length / reciprocalSum;
-  }
   return values.reduce((sum, value) => sum + value, 0) / Math.max(values.length, 1);
-}
-
-function percentile(values: number[], fraction: number) {
-  if (!values.length) return 0;
-  const sorted = [...values].sort((left, right) => left - right);
-  const position = (sorted.length - 1) * fraction;
-  const lowerIndex = Math.floor(position);
-  const upperIndex = Math.ceil(position);
-  const weight = position - lowerIndex;
-  return sorted[lowerIndex] * (1 - weight) + sorted[upperIndex] * weight;
 }

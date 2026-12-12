@@ -1,7 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { backToLibrarySport, communityWorkoutHref, communityWorkoutsHref, customizeWorkoutHref, editWorkoutHref, myWorkoutHref, myWorkoutsHref, resolveWorkoutTab } from '../lib/athlete-workouts-navigation.ts';
-import { resolveBackTarget } from '../lib/app-navigation.ts';
+import { communityWorkoutHref, communityWorkoutsHref, customizeWorkoutHref, editWorkoutHref, myWorkoutHref, myWorkoutsHref, resolveWorkoutTab } from '../lib/athlete-workouts-navigation.ts';
 import { ownedWorkoutDetailItems, splitWorkoutNotes, summarizeOwnedWorkout } from '../lib/owned-workout-summary.ts';
 import { stepTargetPct } from '../lib/workout-profile.ts';
 
@@ -16,30 +15,16 @@ test('explicit workout tabs override the default based on the saved workout coun
 
 test('Community links open the shared workout list and a shared workout’s page', () => {
   assert.equal(communityWorkoutsHref(), '/athlete/workouts?tab=community');
-  assert.equal(communityWorkoutsHref('RUNNING'), '/athlete/workouts?tab=community&sport=run');
   assert.equal(communityWorkoutHref(12), '/athlete/workouts/community/12');
 });
 
 test('Customize links open a catalog draft by slug', () => {
-  assert.equal(customizeWorkoutHref('gentle-spin-30', 'BIKING'), '/athlete/workouts?customize=gentle-spin-30');
-  assert.equal(customizeWorkoutHref('easy-run', 'RUNNING'), '/athlete/workouts?customize=easy-run&sport=run');
-});
-
-test('library back targets open the workout’s own sport, also from the retired Ride home', () => {
-  const library = resolveBackTarget({ route: 'library-workout', from: 'library' });
-  assert.deepEqual(backToLibrarySport(library, 'BIKING'), library);
-  assert.equal(backToLibrarySport(library, 'SWIMMING').href, '/athlete/workouts?tab=library&sport=swim');
-  assert.deepEqual(backToLibrarySport(library, 'STRENGTH'), library);
-  const retired = resolveBackTarget({ route: 'library-workout', from: 'ride' });
-  assert.equal(backToLibrarySport(retired, 'RUNNING').href, '/athlete/workouts?tab=library&sport=run');
+  assert.equal(customizeWorkoutHref('gentle-spin-30'), '/athlete/workouts?customize=gentle-spin-30');
 });
 
 test('saved workouts have a detail page, and Edit from it returns there', () => {
   assert.equal(myWorkoutHref(7), '/athlete/workouts/7');
   assert.equal(myWorkoutsHref(), '/athlete/workouts?tab=mine');
-  assert.equal(myWorkoutsHref('BIKING'), '/athlete/workouts?tab=mine');
-  assert.equal(myWorkoutsHref('RUNNING'), '/athlete/workouts?tab=mine&sport=run');
-  assert.equal(myWorkoutsHref('STRENGTH'), '/athlete/workouts?tab=mine&sport=other');
   assert.equal(editWorkoutHref(7), '/athlete/workouts?edit=7');
   assert.equal(editWorkoutHref(7, 'detail'), '/athlete/workouts?edit=7&from=detail');
 });
@@ -96,9 +81,9 @@ test('a repeat without its last recovery keeps the list honest', () => {
   assert.equal(listed, summary.durationSec);
 });
 
-test('a run without power targets falls back to the zone scale and has no IF', () => {
+test('a ride without power targets falls back to the zone scale and has no IF', () => {
   const summary = summarizeOwnedWorkout({
-    id: 3, sport: 'RUNNING', title: 'Easy run', summary: null,
+    id: 3, sport: 'BIKING', title: 'Easy spin', summary: null,
     blocks: [{ kind: 'work', zone: 2, durationSec: 2400, target: null }],
   }, profile);
   assert.equal(summary.axis, 'zone');

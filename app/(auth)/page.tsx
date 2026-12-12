@@ -4,7 +4,7 @@ import { primaryButtonClassName, secondaryButtonClassName } from '@/components/u
 import { getCurrentUser } from '@/lib/auth-session';
 
 const features = [
-  { title: 'Build workouts', description: 'Blocks with power, pace or heart-rate targets.' },
+  { title: 'Build workouts', description: 'Blocks with power or heart-rate targets.' },
   { title: 'Train and log', description: 'Ride with a smart trainer, use the block timer, or import an activity file.' },
 ];
 

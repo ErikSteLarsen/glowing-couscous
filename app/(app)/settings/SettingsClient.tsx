@@ -30,7 +30,7 @@ export function AboutSettings() {
         About these settings
       </summary>
       <div className="space-y-2 pb-4 text-sm text-[var(--text-secondary)]">
-        <p>TempoBuilder uses metric units for distance and pace.</p>
+        <p>TempoBuilder uses metric units for distance and speed.</p>
         <p>Email and push notifications are not available yet.</p>
       </div>
     </details>

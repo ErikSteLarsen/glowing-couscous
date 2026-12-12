@@ -5,14 +5,14 @@ import { stepTitle } from './workout-profile.ts';
 import { rideWorkoutResults, rideWorkoutVisits, type RideExecution, type RiddenStep } from './ride/ride-execution.ts';
 
 /** Recorded values the review charts can show, keyed the way the timeline reads them. */
-export type ReviewMetric = 'power' | 'heartRate' | 'cadence' | 'speed' | 'pace' | 'elevation';
+export type ReviewMetric = 'power' | 'heartRate' | 'cadence' | 'speed' | 'elevation';
 
 /** Longest gap a reading is held across; longer gaps are drawn as no data. Matches recorded load. */
 const MAX_HOLD_SEC = 15;
 /** Upper bound on drawn columns, so a long ride stays light to render and hover. */
 const MAX_TIMELINE_BUCKETS = 720;
 
-const READERS: Record<Exclude<ReviewMetric, 'pace'>, (point: ActivitySeriesPoint) => number | null | undefined> = {
+const READERS: Record<ReviewMetric, (point: ActivitySeriesPoint) => number | null | undefined> = {
   power: (point) => point.powerWatts,
   heartRate: (point) => point.heartRateBpm,
   cadence: (point) => point.cadenceRpm,
@@ -67,7 +67,7 @@ export type ReviewSeries = {
 };
 
 /** Even time columns for the review charts and the shared hover readout. */
-export function buildReviewSeries(points: ActivitySeriesPoint[], durationSec: number, sport: string): ReviewSeries {
+export function buildReviewSeries(points: ActivitySeriesPoint[], durationSec: number): ReviewSeries {
   const length = Math.max(1, Math.round(durationSec));
   const bucketSec = Math.max(1, Math.ceil(length / MAX_TIMELINE_BUCKETS));
   const columns = Math.ceil(length / bucketSec);
@@ -76,12 +76,7 @@ export function buildReviewSeries(points: ActivitySeriesPoint[], durationSec: nu
     const seconds = perSecond(points, length, READERS[metric]);
     if (!seconds.some((value) => value !== null)) continue;
     const buckets = Array.from({ length: columns }, (_, index) => averageOf(seconds, index * bucketSec, (index + 1) * bucketSec));
-    if (metric === 'speed' && sport === 'RUNNING') {
-      // Pace in seconds per km; standing still has no pace.
-      metrics.pace = buckets.map((speed) => (speed !== null && speed > 0.5 ? 1000 / speed : null));
-    } else {
-      metrics[metric] = buckets;
-    }
+    metrics[metric] = buckets;
   }
   return { bucketSec, durationSec: length, metrics };
 }

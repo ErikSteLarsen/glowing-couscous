@@ -53,16 +53,6 @@ test('elevation uses distance bins and adapts to long activities', () => {
   assert.ok(longChart.interval > 50);
 });
 
-test('pace converts speed to min/km and uses higher bars for faster pace', () => {
-  const chart = bucketActivityMetric([
-    { elapsedSec: 0, speedMetersPerSecond: 2.5 },
-    { elapsedSec: 61, speedMetersPerSecond: 5 },
-  ], 'pace', { durationSec: 120 });
-
-  assert.equal(formatActivityMetricValue('pace', chart.buckets[0].average), '6:40\u00A0/km');
-  assert.ok(chart.buckets[1].heightPercent > chart.buckets[0].heightPercent);
-});
-
 test('missing or non-finite sensor values do not create bars', () => {
   const chart = bucketActivityMetric([
     { elapsedSec: 0, heartRateBpm: null },

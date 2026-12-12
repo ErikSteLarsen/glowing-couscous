@@ -1,14 +1,12 @@
 import { ViewTransition } from 'react';
 import Link from 'next/link';
-import { ArrowRight } from 'lucide-react';
+import { ArrowRight, Bike } from 'lucide-react';
 import { format } from 'date-fns';
 import { ActivityCardTrace } from '@/components/ActivityCardTrace';
-import { SportIcon } from '@/components/tempobuilder/SportBadge';
 import { ghostButtonClassName, sectionHeadingClassName, Surface } from '@/components/ui';
 import type { athleteService } from '@/lib/athlete-service';
 import { formatDuration } from '@/lib/format-duration';
 import { formatTss } from '@/lib/session-load';
-import { getSportLabel } from '@/lib/sport';
 import { fromDayKey } from '@/lib/day-key';
 
 type RecentActivities = NonNullable<Awaited<ReturnType<typeof athleteService.loadHomeDashboard>>>['recentActivities'];
@@ -36,14 +34,14 @@ export function RecentHomeActivity({ activities, ftpWatts }: { activities: Recen
                   className="group -mx-2 grid min-h-14 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-2 rounded-lg px-2 py-2.5 text-sm transition-colors hover:bg-[var(--raised)] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--brand)] sm:gap-x-4 md:grid-cols-[auto_minmax(0,1fr)_minmax(90px,164px)_minmax(110px,auto)]"
                 >
                   <span className="grid size-8 place-items-center rounded-lg border border-[var(--border)] text-[var(--text-secondary)]">
-                    <SportIcon sport={activity.sport} />
+                    <Bike aria-hidden="true" size={16} strokeWidth={1.8} />
                   </span>
                   <span className="min-w-0">
                     <ViewTransition name={`activity-title-${activity.sessionId}`} default="none" share="activity-title">
                       <span className="block truncate font-medium text-[var(--text)]">{activity.title}</span>
                     </ViewTransition>
                     <span className="block text-xs leading-relaxed text-[var(--text-muted)]">
-                      <time dateTime={activity.day}>{format(fromDayKey(activity.day), 'EEE d MMM')}</time> · {getSportLabel(activity.sport)} · {activity.source}
+                      <time dateTime={activity.day}>{format(fromDayKey(activity.day), 'EEE d MMM')}</time> · {activity.source}
                     </span>
                     {activity.trace ? null : <span className="block text-xs text-[var(--text-muted)] md:hidden">No recorded trace</span>}
                   </span>

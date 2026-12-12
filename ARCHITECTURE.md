@@ -159,12 +159,12 @@ The schema retains the retired `ShareLink`, `StravaInboxActivity` and
 - `User.sessionVersion` invalidates older JWT sessions after a password reset or a signed-in change to the password or email. Server auth checks the version and loads the current database email, which also determines `ADMIN_EMAILS` access. After a signed-in change, the route passes a 60-second, `AUTH_SECRET`-signed proof (`lib/auth-session-rotation.ts`) to `unstable_update` to keep the initiating session signed in.
 - `User.lastSignInAt` records the latest successful sign-in for aggregate reporting. It is updated only when issuing a fresh session and is removed with the account. Existing sign-ins are not backfilled.
 - Auth.js looks up the session subject through its adapter before it invokes the JWT callback for Google sign-in. The adapter resolves that subject only when the decoded session version matches the user row. Linking to an existing account checks the version again under a user-row lock before storing the link.
-- `User.performanceProfileJson` is read and written through `lib/account-service.ts`. It stores maximum heart rate, sport thresholds, a running race result, and optional per-zone pace overrides; normalization retains existing version 1 values.
+- `User.performanceProfileJson` is read and written through `lib/account-service.ts`. It stores maximum heart rate and cycling FTP and threshold heart rate; normalization keeps those values from version 1 profiles and drops the running and swimming fields older profiles carried.
 - `Session` stores reusable workouts and independent ride copies. A ride copy has an `athlete-started` source and gains its date when saved. Saved library workouts remain reusable.
 - `Block` is the structured source for workout content and derived metrics.
 - Planned cycling TSS sums duration-weighted squared FTP fractions across blocks and rounds once. Steady power ranges use their midpoint. Warm-up and cool-down ranges integrate the squared power of a linear ramp. Relative targets provide the FTP fraction directly, and absolute targets use the athlete's current FTP when available. Other active blocks use zone factors. Catalog cards and session reads share the power calculation, and ride setup uses the session estimate.
 - `Block.kind = pause` represents a seconds-based rest between efforts. It contributes elapsed duration but no zone distribution or training load; the shared pattern helper inserts it only between blocks or repeats (UI term; code calls them sets).
-- The workout editor's zone presets live in `lib/workout-zone-intensity.ts`. `lib/profile-training-zones.ts` mirrors Olympiatoppen's HRmax calculator for I-1â€“I-5 and seeds five editable pace bands from average race speed. `max-hr` and `profile-pace-zone-N` block references remain generic in stored workouts; resolve them against the current user's profile in the workout/session UI. Fine adjustments can reclassify a block's zone. Existing targets change only when their relative profile reference is resolved or a user edits/reapplies a preset.
+- The workout editor's zone presets live in `lib/workout-zone-intensity.ts`. `lib/profile-training-zones.ts` mirrors Olympiatoppen's HRmax calculator for I-1â€“I-5. Targets are power (`ftp`), heart rate (`threshold-hr`, `max-hr`) or RPE; a stored pace target from before the cycling refocus reads as no target. `ftp` and `max-hr` block references remain generic in stored workouts; resolve them against the current user's profile in the workout/session UI. Fine adjustments can reclassify a block's zone. Existing targets change only when their relative profile reference is resolved or a user edits/reapplies a preset.
 - `Activity` stores completion outcomes and the latest actual snapshot. The first planned baseline is stored in `Session.plannedBaselineJson`. Snapshot readers drop unknown fields, so older stored snapshots still load.
 - The Ride recorder snapshots the block at lap start. `Activity.rideExecutionJson` keeps workout and free-ride segments on one timer. At save, the import service checks the athlete's timed prescription and caps credited time per step at its planned length. A workout counts when the capped sum is at least 50% of its timed duration. The workout ridden most among the qualifying workouts supplies the primary `Activity.sessionId` when eligible for a claim. Each other claimed session gets an `ActivityWorkoutLink` with ridden time, completion and its previous scheduling state. A completed or foreign session cannot be re-claimed. The activity title, stored in `importTitle`, follows the qualifying workouts in descending ridden time. Home and My activities show the primary entry, and session detail resolves links to the same recording. Deleting the activity restores linked workouts alongside the primary. Time and measured power TSS count once per activity.
 - The ride save stores normalized samples and laps in `Activity.telemetryJson`. A dated workout stays on its planned day; an undated started copy takes the ride day. When a rider deletes the recording, attached workouts return to their previous status and date. A session created solely to hold the ride is removed. Completed sessions show recorded load when available.
@@ -205,10 +205,16 @@ optional timer are decoded together in `lib/athlete-execution.ts`.
 `account-service.updateProfile` validates the complete request before one
 compare-and-swap write of name, performance profile and supplied preferences.
 Home's `HomeTrainingSetup` reads through `account-service.getAccount` and
-links to the missing target in Profile. The `training-setup` helpers use
-shared running-zone calculations, HRmax, FTP and CSS, and honor any saved
-endurance-sport selection in `prefsJson.trainingSports`. Profile owns target
-editing and revision-aware saves.
+links to the missing target in Profile: maximum heart rate first, then FTP.
+Profile owns target editing and revision-aware saves.
+
+TempoBuilder is cycling-only. `lib/sport.ts` defines `RIDE_SPORT` (`BIKING`);
+`Session.sport` stays in the schema, every new workout and ride copy writes
+`BIKING`, and the session editor ignores a sport sent by an older client.
+Rows in other sports from before the refocus stay in the database but are
+filtered at the query: `ownedWorkoutWhere`, Community's `standalone` filter,
+Home's recent activities and the My activities scope all require `BIKING`, and
+`loadSessionDetail` returns nothing for another sport, so direct links 404.
 `WorkoutSaveRequest` owns user/owner/request uniqueness and normalized-payload
 hashes for transactional workout creation. Keep the identity after workout
 deletion to refuse accidental recreation on retry. Edits claim the expected

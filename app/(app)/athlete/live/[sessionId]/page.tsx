@@ -55,18 +55,6 @@ export default async function AthleteLivePage({
     );
   }
   const { id, title, sport, status, durationSec } = detail.session;
-  if (sport === 'SWIMMING') {
-    return (
-      <PageShell size="wide">
-        <TopBar back={back} title={title} />
-        <EmptyState
-          title="Swims can’t be started here yet"
-          description={status === 'completed' ? 'This swim is already marked done.' : 'Read the blocks on the workout page and mark it done after your swim.'}
-          action={<ActionLink href={withBackOrigin(`/athlete/session/${id}`, sessionOrigin)}>Open workout</ActionLink>}
-        />
-      </PageShell>
-    );
-  }
   const steps = createExecutionSteps(detail.session.editor.blocks, sport, detail.performanceProfile);
   const workout = { title, sport, status, durationSec, hasSteps: steps.length > 0 };
   if (status !== 'completed' && !canStartWorkout(workout)) {

@@ -1,7 +1,8 @@
 import { createEmptySessionEditorDraft, type SessionEditorBlock } from '../session-editor.ts';
 import { zoneForTarget } from '../workout-zone-intensity.ts';
 import type { WorkoutTarget } from '../workout-targets.ts';
-import { catalogStepZone, expandCatalogItems, type CatalogFlatStep } from './metrics.ts';
+import { RIDE_SPORT } from '../sport.ts';
+import { expandCatalogItems, type CatalogFlatStep } from './metrics.ts';
 import type { CatalogStep, CatalogWorkout } from './types.ts';
 
 function catalogStepTarget(step: Pick<CatalogStep, 'lowPct' | 'highPct'>): WorkoutTarget {
@@ -20,15 +21,14 @@ export function catalogStepNote(step: Pick<CatalogFlatStep, 'cue' | 'cadence'>):
  * block's `reps` repeats only that one block; the ride plan ramps warm-up and cool-down
  * ranges in the same direction the catalog intends.
  */
-export function catalogWorkoutToEditorBlocks(workout: Pick<CatalogWorkout, 'slug' | 'sport' | 'items'>): SessionEditorBlock[] {
+export function catalogWorkoutToEditorBlocks(workout: Pick<CatalogWorkout, 'slug' | 'items'>): SessionEditorBlock[] {
   return expandCatalogItems(workout.items).map((step) => {
-    // Only bike workouts carry power targets; run and swim blocks are guided by zone.
-    const target = workout.sport === 'BIKING' && step.kind !== 'pause' ? catalogStepTarget(step) : null;
+    const target = step.kind !== 'pause' ? catalogStepTarget(step) : null;
     return {
       clientId: `catalog-${workout.slug}-${step.index}`,
       id: null,
       kind: step.kind,
-      zone: target ? zoneForTarget(target, 'BIKING', null) ?? 1 : catalogStepZone(step),
+      zone: target ? zoneForTarget(target, RIDE_SPORT, null) ?? 1 : 1,
       durationSec: step.durationSec,
       reps: null,
       target,
@@ -46,7 +46,7 @@ function catalogSessionSummary(workout: Pick<CatalogWorkout, 'summary' | 'descri
 /** A session-editor input (title, sport, summary, blocks) shared by Ride now, Schedule and Customize. */
 export function catalogWorkoutToSessionInput(workout: CatalogWorkout) {
   return {
-    sport: workout.sport,
+    sport: RIDE_SPORT,
     title: workout.name,
     summary: catalogSessionSummary(workout),
     blocks: catalogWorkoutToEditorBlocks(workout),

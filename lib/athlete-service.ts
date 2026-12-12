@@ -1,4 +1,5 @@
 import { Prisma, type Block } from '@prisma/client';
+import { isRideSport, RIDE_SPORT } from './sport.ts';
 import { hasExecutionSteps } from './athlete-execution.ts';
 import { prisma } from './prisma.ts';
 import { derivePersistedWorkoutMetrics } from './workout-block-metrics.ts';
@@ -56,9 +57,9 @@ function describeWorkoutBlocks(blocks: Block[], sport: string, profile: Performa
       durationSec: block.durationSec,
       reps: block.reps,
       targetLabel: target
-        ? (target.mode === 'absolute' ? formatWorkoutTarget(target, sport) : formatResolvedWorkoutTarget(target, profile, sport) ?? formatWorkoutTarget(target, sport))
+        ? (target.mode === 'absolute' ? formatWorkoutTarget(target) : formatResolvedWorkoutTarget(target, profile) ?? formatWorkoutTarget(target))
         : null,
-      targetBasis: target?.mode === 'relative' ? formatWorkoutTarget(target, sport) : null,
+      targetBasis: target?.mode === 'relative' ? formatWorkoutTarget(target) : null,
       target,
       note: block.note,
       skipped: block.skipped,
@@ -175,7 +176,7 @@ export function createAthleteService({ db = prisma, now = () => new Date() }: At
       isFreeRide,
       status,
       hasSteps: hasExecutionSteps(session.blocks),
-      targetLabel: target ? formatWorkoutTarget(target, session.sport) : null,
+      targetLabel: target ? formatWorkoutTarget(target) : null,
       durationSec: metrics.durationSec,
       tss: shownTss,
       loadAvailable: shownTss !== null,
@@ -215,7 +216,7 @@ export function createAthleteService({ db = prisma, now = () => new Date() }: At
           name: true,
           onboardedAt: true,
           activities: {
-            where: { session: { athleteId: userId } },
+            where: { session: { athleteId: userId, sport: RIDE_SPORT } },
             orderBy: [{ completedAt: 'desc' }, { id: 'desc' }],
             take: 5,
             select: {
@@ -247,7 +248,6 @@ export function createAthleteService({ db = prisma, now = () => new Date() }: At
           return {
             ...homeActivityReadout(activity),
             day,
-            sport: activity.session.sport,
             source: source.kind === 'strava' ? 'Imported activity' : source.kind === 'file' ? 'Imported file' : source.label,
             trace: trace && (hasPower || hasHeartRate) ? { ...trace, power: hasPower ? trace.power : null } : null,
           };
@@ -264,7 +264,7 @@ export function createAthleteService({ db = prisma, now = () => new Date() }: At
       const scope = Prisma.sql`
         FROM "Activity" a JOIN "Session" s ON s."id" = a."sessionId"
         WHERE a."athleteId" = ${userId} AND s."athleteId" = ${userId}
-          AND a."recordedWith" = 'ride'
+          AND a."recordedWith" = 'ride' AND s."sport" = ${RIDE_SPORT}
           AND (CASE WHEN ${filters.query}::text = '' THEN TRUE ELSE (
             strpos(lower(s."title"), lower(${filters.query}::text)) > 0
             OR strpos(lower(COALESCE(a."importTitle", '')), lower(${filters.query}::text)) > 0
@@ -405,7 +405,8 @@ export function createAthleteService({ db = prisma, now = () => new Date() }: At
         },
       });
 
-      if (!session || session.athleteId !== userId || !session.athlete) {
+      // Sessions in other sports predate the cycling refocus and are not shown.
+      if (!session || session.athleteId !== userId || !session.athlete || !isRideSport(session.sport)) {
         return null;
       }
 

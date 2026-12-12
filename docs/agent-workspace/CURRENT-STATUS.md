@@ -20,7 +20,17 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
   `POST /api/activity-imports`. Strava import and webhooks, activity-file
   import, hand logging and share links have been removed. Retired tables
   remain for a separate schema cleanup.
-- Local verification results will be recorded here after the checks run.
+- Cycling-only (2026-12-12). Running, swimming, strength, stretching, rest and
+  triathlon are gone from sport choices, badges, filters, the builder, the
+  guided creator, Profile and the public library. Pace and CSS targets and
+  run/swim Profile values are removed. Every new workout and ride copy is
+  `BIKING`. Older rows in other sports stay in the database, are filtered out
+  of My workouts, Community, Home and My activities at the query, and their
+  detail and Live links 404. A `sport` URL parameter is ignored.
+- Local verification (2026-12-12, after the cycling-only change): `pnpm typecheck`,
+  `pnpm lint`, `pnpm check:deadcode` and `pnpm exec next build` passed;
+  `pnpm test` 561 tests, 533 passed, 0 failed, 28 database cases skipped.
+  No browser acceptance was run.
 
 ## Capabilities
 
@@ -109,14 +119,14 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
   target and countdown. The timeline shows block position and time left, and
   Workout blocks contains the coaching notes and full targets.
 - Block timer (2026-12-05): Chromium at 320, 390 and 1440 px covered Z5 to Z1,
-  light and dark themes, pause and reload, BPM, running pace, cycling watts,
+  light and dark themes, pause and reload, BPM, cycling watts,
   and saved completion. Tests (620 passed, 45 database cases skipped), lint,
   and build passed. Build migrations ran on disposable local PostgreSQL.
 - Known: Live countdown is browser-local, restores paused, does not sync across
   devices and records no telemetry. A first visit renders once in UTC before the
   `tempo-tz` cookie refresh; the request zone is applied after the browser reports it.
 - Open: builder touch drag on a device; Block timer sound and wake lock on a
-  real phone; the 0–0% relative pace hint in the builder.
+  real phone.
 
 ### My activities (`ACTIVITY-001`)
 

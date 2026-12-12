@@ -19,7 +19,7 @@ async function user(withPassword = true) {
   ids.push(result.id); return result;
 }
 async function session(athleteId: number) {
-  return db.session.create({ data: { athleteId, sport: 'RUNNING', title: 'PRIVATE_NAME workout', summary: 'PRIVATE_EMAIL', source: 'personal', blocks: { create: { kind: 'work', zone: 2, durationSec: 300, reps: 2, note: 'PRIVATE_ADDRESS', sortOrder: 0 } } } });
+  return db.session.create({ data: { athleteId, sport: 'BIKING', title: 'PRIVATE_NAME workout', summary: 'PRIVATE_EMAIL', source: 'personal', blocks: { create: { kind: 'work', zone: 2, durationSec: 300, reps: 2, note: 'PRIVATE_ADDRESS', sortOrder: 0 } } } });
 }
 async function seedRetiredLink(createdById: number, sessionId: number) {
   const link = await db.shareLink.create({ data: { createdById, sessionId, tokenHash: crypto.randomUUID(), snapshotJson: '{}' } });

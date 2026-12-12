@@ -38,6 +38,7 @@ trainer connection, recovery and saving usable when a device reconnects,
 a tab closes or a request fails. Show only measurements that were captured
 or can be calculated from the recording.
 
-Product work centers on indoor cycling. Scheduling, weekly plans, event
-tracking, planned-versus-actual comparisons, external activity import and
+Product work centers on indoor cycling, and every workout and activity is a
+ride. Running, swimming, strength and other sports, scheduling, weekly plans,
+event tracking, planned-versus-actual comparisons, external activity import and
 manual logging sit outside this direction.

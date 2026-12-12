@@ -6,13 +6,10 @@ import type { WorkoutTarget } from './workout-targets.ts';
 const nullableNumber = z.number().nullable();
 const kind = z.enum(['warmup', 'work', 'recovery', 'cooldown', 'pause']);
 const zone = z.literal([1, 2, 3, 4, 5]);
-const metric = z.enum(['power', 'pace', 'hr', 'rpe']);
+const metric = z.enum(['power', 'hr', 'rpe']);
 const mode = z.enum(['absolute', 'relative']);
-const reference = z.enum([
-  'ftp', 'threshold-pace', 'css', 'threshold-hr', 'max-hr', 'profile-pace',
-  'profile-pace-zone-1', 'profile-pace-zone-2', 'profile-pace-zone-3', 'profile-pace-zone-4', 'profile-pace-zone-5',
-]).nullable();
-const sportMetrics = z.object({ ftp: nullableNumber, thresholdPaceSecPerKm: nullableNumber, thresholdHr: nullableNumber });
+const reference = z.enum(['ftp', 'threshold-hr', 'max-hr']).nullable();
+const sportMetrics = z.object({ ftp: nullableNumber, thresholdHr: nullableNumber });
 const target = z.object({ metric, mode, reference, low: z.number(), high: z.number() }) satisfies z.ZodType<WorkoutTarget>;
 
 export const sessionEditorInput = z.object({

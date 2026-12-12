@@ -39,23 +39,21 @@ test('a bike workout recommends its first option and says why; a single option i
   assert.equal(noBluetooth.recommended?.label, 'Open in the desktop app');
   assert.equal(noBluetooth.recommended?.reason, 'This browser can’t use Bluetooth');
 
-  const run = getWorkoutStartChoices({ ...bike, sport: 'RUNNING' }, { os: 'other', webBluetooth: false, inDesktopApp: false });
-  assert.equal(run.recommended, null);
-  assert.deepEqual(run.others.map(({ label }) => label), ['Block timer']);
+  const legacy = getWorkoutStartChoices({ ...bike, sport: 'RUNNING' }, { os: 'other', webBluetooth: false, inDesktopApp: false });
+  assert.equal(legacy.recommended, null);
+  assert.deepEqual(legacy.others, []);
 
   for (const option of getWorkoutStartOptions(bike, { os: 'linux', webBluetooth: true, inDesktopApp: false })) {
     assert.ok(option.hint.split(' ').length <= 6, `${option.label} hint stays short`);
   }
 });
 
-test('open runs, strength and stretching use the block timer; swims, terminal, rest and stepless workouts have no start', () => {
+test('legacy non-ride, terminal and stepless workouts have no start', () => {
   const runtime: WorkoutStartRuntime = { os: 'macos', webBluetooth: true, inDesktopApp: false };
-  for (const sport of ['RUNNING', 'STRENGTH', 'STRETCHING']) {
-    assert.deepEqual(choices({ ...bike, sport }, runtime), [follow]);
-  }
   for (const workout of [
     { ...bike, status: 'completed' },
     { ...bike, status: 'skipped' },
+    { ...bike, sport: 'RUNNING' },
     { ...bike, sport: 'SWIMMING' },
     { ...bike, sport: 'REST' },
     { ...bike, hasSteps: hasExecutionSteps([]) },

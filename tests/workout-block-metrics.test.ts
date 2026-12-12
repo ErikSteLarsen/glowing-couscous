@@ -8,7 +8,7 @@ test('persisted workout metrics retain decimal relative targets, repetitions and
   const blocks = [
     {
       kind: 'work', zone: 4, durationSec: 600, reps: 2,
-      targetType: 'pace', targetMode: 'relative', targetReference: 'threshold-pace',
+      targetType: 'hr', targetMode: 'relative', targetReference: 'threshold-hr',
       targetLow: 100, targetHigh: 102, targetLowDecimal: '100.25', targetHighDecimal: '102.45',
     },
     { kind: 'pause', zone: 1, durationSec: 60, reps: null, targetType: null, targetLow: null, targetHigh: null },
@@ -21,7 +21,7 @@ test('persisted workout metrics retain decimal relative targets, repetitions and
   assert.deepEqual(metrics, deriveSessionMetrics([
     {
       kind: 'work', zone: 4, durationSec: 600, reps: 2,
-      target: { metric: 'pace', mode: 'relative', reference: 'threshold-pace', low: 100.25, high: 102.45 },
+      target: { metric: 'hr', mode: 'relative', reference: 'threshold-hr', low: 100.25, high: 102.45 },
     },
     { kind: 'pause', zone: 1, durationSec: 60, reps: null, target: null },
   ]));

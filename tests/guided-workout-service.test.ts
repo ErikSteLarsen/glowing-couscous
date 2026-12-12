@@ -5,22 +5,22 @@ import { createGuidedWorkoutService, summarizeGuidedHistory } from '../lib/guide
 import type { prisma } from '../lib/prisma.ts';
 
 const now = new Date('2026-09-28T12:00:00.000Z');
-const input = { sport: 'RUNNING' as const, durationMinutes: 45 as const, intensity: 'steady' as const, intervals: true };
+const input = { durationMinutes: 45 as const, intensity: 'steady' as const, intervals: true };
 const db = {
   user: { findUnique: async () => ({ performanceProfileJson: null }) },
   activity: { findMany: async () => [] },
 } as unknown as typeof prisma;
 
-test('history uses completed activities and source-aware counts', () => {
+test('history counts only rides as same-sport training, with source-aware counts', () => {
   const history = summarizeGuidedHistory([
-    { completedAt: new Date('2026-09-27T12:00:00.000Z'), durationSec: 2400, rpe: 8, metricsSource: 'manual-actual', session: { sport: 'RUNNING' } },
-    { completedAt: new Date('2026-09-20T12:00:00.000Z'), durationSec: 3600, rpe: null, metricsSource: 'strava-import', session: { sport: 'RUNNING' } },
-    { completedAt: new Date('2026-09-18T12:00:00.000Z'), durationSec: 1800, rpe: null, metricsSource: 'file-import', session: { sport: 'BIKING' } },
-    { completedAt: new Date('2026-08-01T12:00:00.000Z'), durationSec: 3600, rpe: 10, metricsSource: 'manual-actual', session: { sport: 'RUNNING' } },
-  ], 'RUNNING', now);
+    { completedAt: new Date('2026-09-27T12:00:00.000Z'), durationSec: 2400, rpe: 8, metricsSource: 'manual-actual', session: { sport: 'BIKING' } },
+    { completedAt: new Date('2026-09-20T12:00:00.000Z'), durationSec: 3600, rpe: null, metricsSource: 'strava-import', session: { sport: 'BIKING' } },
+    { completedAt: new Date('2026-09-18T12:00:00.000Z'), durationSec: 1800, rpe: null, metricsSource: 'file-import', session: { sport: 'RUNNING' } },
+    { completedAt: new Date('2026-08-01T12:00:00.000Z'), durationSec: 3600, rpe: 10, metricsSource: 'manual-actual', session: { sport: 'BIKING' } },
+  ], now);
   assert.deepEqual(history, {
-    completedLast7Days: 1, completedLast28Days: 3, sameSportLast28Days: 2,
-    sameSportMedianMinutes: 50, recentHighRpeDaysAgo: 1, importedLast28Days: 2,
+    completedLast7Days: 1, completedLast28Days: 3, ridesLast28Days: 2,
+    rideMedianMinutes: 50, recentHighRpeDaysAgo: 1, importedLast28Days: 2,
   });
 });
 

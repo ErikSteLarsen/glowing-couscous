@@ -338,7 +338,7 @@ function TimerPreview({ workout, ftp }: { workout: OnboardingWorkout; ftp: numbe
       </div>
       <div className={styles.explainColumn}>
         <h2>Block timer</h2>
-        <p>Any phone or browser can follow the interval timings, for example on a treadmill run. It’s a clock with targets and optional beeps, and it doesn’t record sensor data.</p>
+        <p>Any phone or browser can follow the interval timings, for example on a bike without a smart trainer. It’s a clock with targets and optional beeps, and it doesn’t record sensor data.</p>
         <p>You mark the workout as done afterwards.</p>
       </div>
     </div>
