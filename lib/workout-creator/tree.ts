@@ -6,6 +6,7 @@ import {
   type SessionEditorBlock, type SessionEditorDraft,
 } from '../session-editor.ts';
 import { groupSessionStructure } from '../session-structure.ts';
+import { addPowerZoneSeconds, zoneForPct } from '../workout-catalog/metrics.ts';
 import type { TempoZone } from '../tempo-blocks.ts';
 
 export const MAX_GROUP_DEPTH = 3;
@@ -87,17 +88,13 @@ export function easyBetween(duration: number, power = 50, afterLast = false): Cr
   return { duration, power, afterLast };
 }
 
-export function powerZone(pct: number): TempoZone {
-  return pct < 65 ? 1 : pct < 75 ? 2 : pct < 90 ? 3 : pct < 105 ? 4 : 5;
-}
-
 function blockForStep(step: CreatorStep, index: number): SessionEditorBlock {
   const ramp = step.type === 'ramp';
   const end = ramp ? step.end : step.start;
   const free = step.type === 'free';
   const base: Omit<SessionEditorBlock, 'id' | 'clientId' | 'note' | 'durationSec'> = step.legacy ?? {
     kind: step.phase ?? (step.type === 'rest' ? 'recovery' : 'work'),
-    zone: powerZone((step.start + end) / 2),
+    zone: zoneForPct((step.start + end) / 2),
     reps: null,
     target: free ? null : {
       metric: 'power', mode: 'relative', reference: 'ftp',
@@ -273,17 +270,7 @@ export function creatorMetrics(profile: ReturnType<typeof creatorProfile>) {
     fourthPower += step.duration * rampPowerMean(start / 100, end / 100, 4);
     // The same integral the server saves as the workout's TSS.
     load += powerStepTss(step.duration, start / 100, end / 100);
-    const low = Math.min(start, end);
-    const high = Math.max(start, end);
-    if (low === high) {
-      zones[powerZone(start) - 1] += step.duration;
-    } else {
-      const bounds = [0, 65, 75, 90, 105, Infinity];
-      zones.forEach((_, index) => {
-        const overlap = Math.min(high, bounds[index + 1]) - Math.max(low, bounds[index]);
-        zones[index] += Math.max(0, overlap) * step.duration / (high - low);
-      });
-    }
+    addPowerZoneSeconds(zones, { startPct: start, endPct: end, durationSec: step.duration });
   }
   const intensity = timed ? intensityFactorFromNpPct(normalizedPowerPct(fourthPower / timed)) : 0;
   return { intensity, tss: Math.round(load), zones, free: profile.duration - timed };

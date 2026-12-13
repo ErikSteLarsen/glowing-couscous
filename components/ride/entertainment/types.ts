@@ -22,6 +22,9 @@ export type EntertainmentRide = {
   reading: RideReading;
   /** Three-second average power, the number the ride screen shows as "Now". */
   threeSecondPowerWatts: number | null;
+  ftpWatts: number | null;
+  showHeart: boolean;
+  showCadence: boolean;
   /** Current power target in watts (ERG or plan), null when the block has none. */
   targetWatts: number | null;
   ergOn: boolean;

@@ -7,16 +7,30 @@ import { BackButton, ghostButtonClassName, primaryButtonClassName, secondaryButt
 import { Menu, MenuContent, MenuItem, OverflowMenuTrigger } from '@/components/tempobuilder/Menu';
 import {
   creatorMetrics, creatorName, creatorProfile, formatLength, formatWorkoutTime, rankedGroups, repeat,
-  repeatSummary, workSteps, type CreatorDraft, type CreatorNode, type CreatorGroup,
+  repeatSummary, workSteps, type CreatorDraft, type CreatorNode, type CreatorGroup, type CreatorStep,
 } from '@/lib/workout-creator/tree';
+import { getTempoZoneMeta } from '@/lib/tempo-blocks';
+import { zoneForPct } from '@/lib/workout-catalog/metrics';
 import { bumpField } from '@/lib/workout-creator/fields';
 import { intervalPresets, pieces, templates, type Piece } from '@/lib/workout-creator/presets';
-import { CreatorChart, powerText, selectionId, zoneColor, type Selection } from './CreatorChart';
+import { CreatorChart, powerText, selectionId, type Selection } from './CreatorChart';
 import { CreatorInspector, kinds, pieceName, type RowAction } from './CreatorInspector';
 import { IntervalForm, TextEditor } from './CreatorFields';
 import { canPlace, listAt, moveNode, nodeAt, type Destination } from './creator-editing';
 import { useCreatorDrag } from './useCreatorDrag';
 import './creator.css';
+
+function stepZone(step: CreatorStep) {
+  if (step.type === 'free' || step.legacy?.kind === 'pause') return null;
+  if (step.legacy && step.legacy.target?.metric !== 'power') return getTempoZoneMeta(step.legacy.zone);
+  return getTempoZoneMeta(zoneForPct(step.type === 'ramp' ? (step.start + step.end) / 2 : step.start));
+}
+
+function StepSwatch({ step }: { step: CreatorStep }) {
+  const zone = stepZone(step);
+  return <span aria-hidden="true" className="creator-swatch" data-free={step.type === 'free'}
+    style={{ backgroundColor: step.type === 'free' ? undefined : zone?.solid ?? 'var(--border-strong)' }} />;
+}
 
 type Overlay =
   | { type: 'interval'; at: Destination; preset?: number }
@@ -361,6 +375,7 @@ export function WorkoutCreator({ draft, onChange, onSave, onBack, pending, ftp, 
         const id = path.join('.');
         const label = pieceName(node);
         const group = node.kind === 'repeat';
+        const zone = group ? null : stepZone(node);
         const isSelected = selectionId(selection) === id;
         const isLifted = drag.view?.source.join('.') === id;
         const grip = <button type="button" className="creator-grip" aria-label={`Drag ${label}${phone ? ' (press and hold)' : ''}`}
@@ -373,7 +388,7 @@ export function WorkoutCreator({ draft, onChange, onSave, onBack, pending, ftp, 
         </Menu>;
         const row = <div className={group ? 'creator-group-head' : 'creator-step'} data-creator-row={id} data-selected={isSelected}
           tabIndex={0} role="treeitem" aria-expanded={group ? true : undefined} aria-selected={isSelected} aria-level={path.length}
-          aria-label={group ? label : `${label}, ${formatLength(node.duration)}, ${powerText(node, ftp)}`}
+          aria-label={group ? label : `${label}, ${formatLength(node.duration)}, ${powerText(node, ftp)}${zone ? `, ${zone.label}` : ''}`}
           onClick={() => select({ path }, true)} onKeyDown={(event) => rowKeys(event, path)}>
           {grip}
           {group ? <>
@@ -390,9 +405,9 @@ export function WorkoutCreator({ draft, onChange, onSave, onBack, pending, ftp, 
               ? `${formatLength(node.items[0].duration)} ${powerText(node.items[0], null)}` : `sets of ${repeatSummary(node.items[0])}`)
               : `${node.items.length} pieces`} · {formatWorkoutTime(creatorProfile([node]).duration)} total</small>
           </> : <>
-            <span className="creator-swatch" data-free={node.type === 'free'} style={{ backgroundColor: node.type === 'free' ? undefined : zoneColor((node.start + node.end) / 2) }} />
+            <StepSwatch step={node} />
             <span className="creator-step-name"><b>{node.legacy?.reps && node.legacy.reps > 1 ? `${node.legacy.reps}× ` : ''}{label}</b>
-              <small><span className="creator-only-desktop">{kinds[node.type]}</span><span className="creator-only-phone">{powerText(node, null)}</span>
+              <small>{zone ? <span>{zone.label} · </span> : null}<span className="creator-only-desktop">{kinds[node.type]}</span><span className="creator-only-phone">{powerText(node, null)}</span>
                 {node.cadence ? <span className="creator-tag">{node.cadence} rpm</span> : null}
                 {node.mode === 'resistance' ? <span className="creator-tag">Resistance</span> : null}
                 {node.cue ? <span className="creator-tag" title={node.cue}>{node.cue}</span> : null}
@@ -588,8 +603,7 @@ function DragClone({ node, view, ftp }: { node: CreatorNode; view: NonNullable<R
   return <div className="creator-drag-clone" aria-hidden="true" data-touch={view.touch || undefined}
     style={{ left, top, width, minHeight: view.touch ? undefined : lifted?.height }}>
     <GripVertical aria-hidden="true" size={16} className="creator-drag-grip" />
-    {group ? <span className="creator-swatch" data-group="true" /> : <span className="creator-swatch" data-free={node.type === 'free'}
-      style={{ backgroundColor: node.type === 'free' ? undefined : zoneColor((node.start + node.end) / 2) }} />}
+    {group ? <span className="creator-swatch" data-group="true" /> : <StepSwatch step={node} />}
     <span className="creator-step-name"><b>{pieceName(node)}</b>
       <small>{group ? `${formatWorkoutTime(creatorProfile([node]).duration)} total` : powerText(node, ftp)}</small></span>
     {group ? null : <span className="creator-step-duration">{formatLength(node.duration)}</span>}

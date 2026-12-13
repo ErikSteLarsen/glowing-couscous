@@ -436,3 +436,42 @@ for (const width of [390, 1440]) test(`TempoBuilder controls preserve keyboard, 
     await close();
   }
 });
+
+test('Center keeps live power, block time and pause accessible with optional stats hidden', async () => {
+  const { context, errors, close } = await openFixture({ width: 1280, height: 800 });
+  try {
+    const page = await context.newPage();
+    await page.goto(`${origin}/?ride`);
+    const button = name => page.getByRole('button', { name, exact: true });
+    await button('Start without devices').click();
+    await button('Pause').click();
+    await button('Block stats').click();
+    await expect(page.getByText('Block elapsed')).toBeVisible();
+    await button('Display').click();
+    await button('Essentials').click();
+    await button('Done').click();
+    await expect(page.getByText('Block elapsed')).toHaveCount(0);
+    await expect(page.getByRole('region', { name: 'Live readings' })).toBeVisible();
+    await expect(page.getByText('Block left', { exact: true })).toBeVisible();
+    await button('Resume').click();
+    await button('Display').click();
+    await button('Show all').click();
+    await button('Done').click();
+    await expect(page.getByText('Block elapsed')).toBeVisible();
+    await expect(page.getByText('Normalized', { exact: true })).toBeVisible();
+    await expect(button('Pause')).toBeVisible();
+    await button('Display').click();
+    await page.getByRole('checkbox', { name: 'Ride averages' }).uncheck();
+    await button('Done').click();
+    const next = await context.newPage();
+    await page.close();
+    await next.goto(`${origin}/?free`);
+    await next.getByRole('button', { name: 'Start without devices' }).click();
+    await next.getByRole('button', { name: 'Display' }).click();
+    await expect(next.getByRole('checkbox', { name: 'Ride averages' })).not.toBeChecked();
+    await expect(next.getByRole('checkbox', { name: 'Block stats' })).toBeChecked();
+    assert.deepEqual(errors, []);
+  } finally {
+    await close();
+  }
+});

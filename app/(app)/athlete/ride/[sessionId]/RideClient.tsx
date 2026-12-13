@@ -1,6 +1,10 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { PowerValue } from '@/components/PowerValue';
+import { RideDisplay, useRideDisplay } from '@/components/ride/RideDisplay';
+import { wattZone } from '@/lib/power-zone';
+import { getTempoZoneMeta } from '@/lib/tempo-blocks';
 import Link from 'next/link';
 import { ChevronDown, ChevronUp, CircleMinus, CirclePlus, Ellipsis, Maximize, Minimize, Minus, Pause, Play, Plus, Popcorn, SkipBack, SkipForward, Square } from 'lucide-react';
 import { BackLink, buttonFocusClassName, getSegmentedChoiceClassName, getSwitchOptionClassName, iconButtonClassName, pageHeadingClassName, primaryButtonClassName, secondaryButtonClassName, switchTrackClassName } from '@/components/ui';
@@ -114,7 +118,7 @@ function useAdapterMissing(active: boolean) {
   return active && missing;
 }
 const PROFILE_FTP_HREF = '/profile#cycling';
-const MORE_DATA_KEY = 'tempo.ride.moreData';
+
 const PHONE_QUERY = '(width < 640px)';
 const FREE_RIDE_PHONE_QUERY = '(width < 768px)';
 const ENTERTAINMENT_KEY = 'tempo.ride.entertainment';
@@ -186,7 +190,7 @@ function Kbd({ children }: { children: ReactNode }) {
   return <kbd className="data inline-flex h-6 min-w-6 items-center justify-center rounded-md border border-[var(--border-strong)] px-1.5 text-[11px] text-[var(--text)]">{children}</kbd>;
 }
 
-function Stat({ label, value, unit }: { label: string; value: string; unit?: string }) {
+function Stat({ label, value, unit }: { label: string; value: ReactNode; unit?: string }) {
   return (
     <div className="min-w-0">
       <p className="truncate text-[11px] font-medium uppercase tracking-[0.08em] text-[var(--text-muted)]">{label}</p>
@@ -203,44 +207,6 @@ function RideClock({ label, value, primary = false }: { label: string; value: st
     <div className="flex flex-col-reverse gap-1 text-right">
       <dt className="whitespace-nowrap text-[12px] leading-none text-[var(--text-secondary)]">{label}</dt>
       <dd className={`ride-numeral !leading-none ${primary ? 'text-[1.75rem]' : 'text-xl !text-[var(--text-secondary)]'}`}>{value}</dd>
-    </div>
-  );
-}
-
-function ColumnHeading({ id, title, detail }: { id: string; title: string; detail?: string }) {
-  return (
-    <div className="mb-4 flex items-baseline gap-3">
-      <h2 id={id} className="shrink-0 text-lg font-medium text-[var(--text)]">{title}</h2>
-      {detail ? <p className="min-w-0 truncate text-sm text-[var(--text-secondary)]" title={detail}>{detail}</p> : null}
-    </div>
-  );
-}
-
-function ColumnClock({ value, detail }: { value: string; detail: string }) {
-  return (
-    <p className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
-      <span className="ride-numeral !leading-none text-[2.75rem] xl:text-[3.5rem]">{value}</span>
-      <span className="text-base text-[var(--text-secondary)]">{detail}</span>
-    </p>
-  );
-}
-
-function RideMetric({ label, value, unit, size, color, hint }: {
-  label: string;
-  value: string;
-  unit?: string;
-  size: string;
-  color?: string;
-  hint?: ReactNode;
-}) {
-  return (
-    <div className="min-w-0">
-      <dt className="text-sm text-[var(--text-secondary)]">{label}</dt>
-      <dd className="mt-2 flex flex-wrap items-baseline gap-x-1.5 gap-y-1">
-        <span className={`ride-numeral !leading-none ${size}`} style={{ color }}>{value}</span>
-        {unit ? <span className="text-sm text-[var(--text-muted)]">{unit}</span> : null}
-        {hint}
-      </dd>
     </div>
   );
 }
@@ -420,16 +386,14 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
   }, []);
   const rideWidthQuery = currentSegment(recording).kind === 'free' ? FREE_RIDE_PHONE_QUERY : PHONE_QUERY;
   const isPhone = useSyncExternalStore(subscribeRideWidth, () => window.matchMedia(rideWidthQuery).matches, () => false);
-  // The live view never renders on the server, so reading storage here cannot cause a hydration mismatch.
-  const [moreData, setMoreData] = useState(() => {
-    try { return typeof window !== 'undefined' && window.localStorage.getItem(MORE_DATA_KEY) === '1'; } catch { return false; }
-  });
-  const toggleMoreData = useCallback(() => setMoreData((open) => {
-    try { window.localStorage.setItem(MORE_DATA_KEY, open ? '0' : '1'); } catch { /* preference only */ }
-    return !open;
-  }), []);
-
-  // Like More data, entertainment only shows in the live view, which never renders on the server.
+  const settings = useRideDisplay();
+  const show = settings.options;
+  const displayRef = useRef<HTMLDialogElement>(null);
+  const [displayOpen, setDisplayOpen] = useState(false);
+  const attachDisplay = useCallback((node: HTMLDialogElement | null) => {
+    displayRef.current = node;
+    if (!node) setDisplayOpen(false);
+  }, []);
   const [entertainment, setEntertainmentState] = useState<EntertainmentSetting>(readEntertainment);
   const setEntertainment = useCallback((next: EntertainmentSetting) => {
     try { window.localStorage.setItem(ENTERTAINMENT_KEY, next); } catch { /* preference only */ }
@@ -875,7 +839,7 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement | null;
-      if (discardOpen || connectionsRef.current?.open || switchDialogRef.current?.open || finishDialogRef.current?.open || phoneSheetRef.current?.open || pickerRef.current?.open || event.metaKey || event.ctrlKey || event.altKey || target?.closest('input, textarea, select, [contenteditable="true"]')) return;
+      if (displayRef.current?.open || discardOpen || connectionsRef.current?.open || switchDialogRef.current?.open || finishDialogRef.current?.open || phoneSheetRef.current?.open || pickerRef.current?.open || event.metaKey || event.ctrlKey || event.altKey || target?.closest('input, textarea, select, [contenteditable="true"]')) return;
       // A focused control keeps its native Space activation; letter shortcuts still work after a click.
       if (event.key === ' ' && target?.closest('button, a, summary')) return;
       if ((event.key === 'f' || event.key === 'F') && document.fullscreenEnabled) { toggleFullscreen(); return; }
@@ -1022,7 +986,7 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
         </div>
         {(active || (recovered && status === 'ready')) ? <RideDeviceStatusButton devices={devices} onOpen={openConnections} /> : null}
         {controls ? (
-          <div className="flex flex-wrap items-center gap-2 max-xl:basis-full sm:gap-3">
+          <div className="flex flex-wrap items-center gap-2 max-lg:basis-full xl:gap-3">
             {controls}
             {fullscreenButton}
           </div>
@@ -1172,14 +1136,14 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
 
         <div className="grid grid-cols-2 gap-x-8 gap-y-6 border-y border-[var(--border)] py-6 sm:grid-cols-4 xl:grid-cols-6">
           <Stat label="Ride time" value={formatClock(summary.timerSec)} />
-          <Stat label="Avg power" value={display(summary.averagePowerWatts)} unit="W" />
-          <Stat label="Normalized" value={display(summary.normalizedPowerWatts)} unit="W" />
+          <Stat label="Avg power" value={<PowerValue watts={summary.averagePowerWatts} ftp={ftpWatts} />} unit="W" />
+          <Stat label="Normalized" value={<PowerValue watts={summary.normalizedPowerWatts} ftp={ftpWatts} />} unit="W" />
           <Stat label="Work" value={display(summary.workKj)} unit="kJ" />
           <Stat label="TSS" value={display(summary.tss)} />
           <Stat label="IF" value={display(summary.intensityFactor, 2)} />
           <Stat label="Avg HR" value={display(summary.averageHeartRateBpm)} unit="bpm" />
           <Stat label="Max HR" value={display(summary.maxHeartRateBpm)} unit="bpm" />
-          <Stat label="Max power" value={display(summary.maxPowerWatts)} unit="W" />
+          <Stat label="Max power" value={<PowerValue watts={summary.maxPowerWatts} ftp={ftpWatts} />} unit="W" />
           <Stat label="Avg cadence" value={display(summary.averageCadenceRpm)} unit="rpm" />
           <Stat label="Distance" value={summary.distanceMeters > 0 ? formatDistance(summary.distanceMeters) : '--'} />
           {summary.elevationGainMeters !== null ? <Stat label="Elevation" value={String(summary.elevationGainMeters)} unit="m" /> : null}
@@ -1237,8 +1201,8 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
                           </span>
                         </td>
                         <td className="py-2.5 pr-4 text-right">{formatClock(entry.durationSec)}</td>
-                        <td className="py-2.5 pr-4 text-right text-[var(--text-secondary)]">{entry.averageTargetWatts !== null ? `${entry.averageTargetWatts}\u00A0W` : '--'}</td>
-                        <td className="py-2.5 pr-4 text-right">{entry.averagePowerWatts !== null ? `${entry.averagePowerWatts}\u00A0W` : '--'}</td>
+                        <td className="py-2.5 pr-4 text-right text-[var(--text-secondary)]">{entry.averageTargetWatts !== null ? <><PowerValue watts={entry.averageTargetWatts} ftp={ftpWatts} />&nbsp;W</> : '--'}</td>
+                        <td className="py-2.5 pr-4 text-right">{entry.averagePowerWatts !== null ? <><PowerValue watts={entry.averagePowerWatts} ftp={ftpWatts} />&nbsp;W</> : '--'}</td>
                         <td className="py-2.5 pr-4 text-right" style={{ color: tone === 'none' ? 'var(--text-muted)' : TONE_VAR[tone] }}>
                           {delta === null ? '--' : `${delta > 0 ? '+' : delta < 0 ? '−' : '±'}${Math.abs(delta)}\u00A0W`}
                         </td>
@@ -1347,6 +1311,10 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
   }
 
   const threeSecond = threeSecondPower(recording, live);
+  const liveFtp = status === 'paused' ? null : plan.ftpWatts;
+  const zone = wattZone(threeSecond, liveFtp);
+  const liveZone = zone ? getTempoZoneMeta(zone) : null;
+  const livePower = <PowerValue watts={threeSecond} ftp={liveFtp} live />;
   const tone = complianceTone(threeSecond, targetWatts);
   const toneColor = TONE_VAR[tone];
   const delta = threeSecond !== null && targetWatts !== null ? threeSecond - targetWatts : null;
@@ -1359,7 +1327,7 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
   const cadenceChip = cadenceTargetChip(currentStep);
   const cadenceHint = cadenceTargetHint(currentStep);
   // A calm cue block: the cue in full ink, the cadence target as a quiet chip beside it.
-  const coaching = currentStep?.cue || cadenceChip ? (
+  const coaching = show.cues && (currentStep?.cue || cadenceChip) ? (
     <div className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-1.5">
       {currentStep?.cue ? <p className="break-words text-[15px] leading-snug text-[var(--text)] sm:text-base">{currentStep.cue}</p> : null}
       {cadenceChip ? <span className="data rounded-full border border-[var(--border-strong)] px-2.5 py-0.5 text-[12px] leading-5 text-[var(--text-secondary)]">{cadenceChip}</span> : null}
@@ -1385,14 +1353,21 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
   const nextShownTarget = nextStep && nextStep.controlMode !== 'free'
     ? nextRamp?.includes('→') ? { value: nextRamp, unit: 'W' } : stepTarget(nextTarget, steps[stepIndex + 1]) : null;
   const nextTargetText = nextShownTarget ? ` – ${nextShownTarget.value}${nextShownTarget.unit ? `\u00A0${nextShownTarget.unit}` : ''}` : null;
-  const nextCue = nextStep?.cue ? <p className="mt-2 break-words text-[13px] leading-snug text-[var(--text-secondary)]">Next cue: {nextStep.cue}</p> : null;
+  const upcoming = steps[stepIndex + 1];
+  const nextName = nextTarget !== null && upcoming?.name
+    ? `${upcoming.name}${upcoming.rep ? ` – Rep ${upcoming.rep.index} of ${upcoming.rep.count}` : ''}`
+    : stepLabel(stepIndex + 1);
+  const nextPower = nextTarget !== null && nextShownTarget && !nextRamp?.includes('→')
+    ? <> · <PowerValue watts={nextTarget} ftp={plan.ftpWatts} /> W</> : nextTargetText;
+  const nextCue = show.cues && nextStep?.cue ? <p className="mt-2 break-words text-[13px] leading-snug text-[var(--text-secondary)]">Next cue: {nextStep.cue}</p> : null;
   const remainingSec = Math.max(0, plan.totalSec - positionSec);
   const deviation = delta !== null && targetWatts ? Math.max(-1, Math.min(1, delta / Math.max(20, targetWatts * 0.25))) : null;
-  const intervalColor = currentStep ? stepSwatchColor(currentStep, plan.ftpWatts) : 'var(--brand)';
+  const intervalColor = currentStep && currentStep.kind !== 'pause'
+    ? intensityColor(stepIntensityZone(currentStep, plan.ftpWatts, recording.biasPct)) : 'var(--text-muted)';
   const hasPowerTargets = planHasPowerTargets(plan);
   const ftpPercent = threeSecond !== null && plan.ftpWatts ? Math.round((threeSecond / plan.ftpWatts) * 100) : null;
   const biasText = `${recording.biasPct > 0 ? '+' : recording.biasPct < 0 ? '−' : ''}${Math.abs(recording.biasPct)}%`;
-  const unit = (value: number | null | undefined, text: string) => value === null || value === undefined ? undefined : text;
+
 
   // In the free ride straight after a workout, Previous goes back into that workout's last block.
   const canGoBack = freeRiding
@@ -1418,7 +1393,7 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
   const ergButton = (
     <button
       type="button"
-      className={`inline-flex h-10 items-center gap-2 rounded-lg border px-3 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${buttonFocusClassName} ${ergOn ? 'border-[var(--brand)] text-[var(--text)]' : 'border-[var(--border-strong)] text-[var(--text-secondary)] enabled:hover:bg-[var(--raised)] enabled:hover:text-[var(--text)]'}`}
+      className={`inline-flex h-11 items-center gap-2 rounded-lg border px-3 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${buttonFocusClassName} ${ergOn ? 'border-[var(--brand)] text-[var(--text)]' : 'border-[var(--border-strong)] text-[var(--text-secondary)] enabled:hover:bg-[var(--raised)] enabled:hover:text-[var(--text)]'}`}
       onClick={toggleErgOrMode}
       disabled={!devices.ergAvailable}
       aria-pressed={ergOn}
@@ -1437,53 +1412,47 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
     </button>
   ) : (
     <>
-      <button type="button" className={`${secondaryButtonClassName} !h-10`} aria-haspopup="dialog" onClick={openPicker} title="Pick another workout to ride instead">Switch</button>
-      <button type="button" className={`${secondaryButtonClassName} !h-10 gap-2`} onClick={endWorkout} title="End this workout and keep riding free">
+      <button type="button" className={`${secondaryButtonClassName} !h-11`} aria-haspopup="dialog" onClick={openPicker} title="Pick another workout to ride instead">Switch</button>
+      <button type="button" className={`${secondaryButtonClassName} !h-11 gap-2`} onClick={endWorkout} title="End this workout and keep riding free">
         <SkipForward aria-hidden="true" size={16} strokeWidth={1.8} />End workout
       </button>
     </>
   );
   const controls = (
-    <>
-      {freeRiding ? null : (
-        <>
-          <div role="group" aria-label="Trainer control" className="flex items-center gap-2">
-            {ergButton}
-            {workoutStepper}
-          </div>
-          <span aria-hidden="true" className="mx-1 hidden h-6 w-px bg-[var(--border-strong)] sm:block" />
-        </>
+    <footer className="sticky bottom-0 z-10 mt-auto grid shrink-0 grid-cols-[1fr_auto_1fr] items-center gap-2 border-t border-[var(--border)] bg-[var(--background)] py-2">
+      {freeRiding ? <span /> : (
+        <div role="group" aria-label="Trainer control" className="flex items-center gap-2">
+          {ergButton}
+          {workoutStepper}
+        </div>
       )}
-      <div role="group" aria-label="Ride" className="flex items-center gap-2">
-        {segmentButton}
-        <button type="button" className={`${status === 'paused' ? primaryButtonClassName : secondaryButtonClassName} !h-10 gap-2`} onClick={togglePause} aria-keyshortcuts="Space" title={`${status === 'paused' ? 'Resume' : 'Pause'} (Space)`}>
-          {status === 'paused' ? <Play aria-hidden="true" size={16} strokeWidth={1.8} /> : <Pause aria-hidden="true" size={16} strokeWidth={1.8} />}
-          {status === 'paused' ? 'Resume' : 'Pause'}
-        </button>
-        <button type="button" className={`${secondaryButtonClassName} !h-10 gap-2`} aria-haspopup="dialog" onClick={openFinish}>
-          <Square aria-hidden="true" size={14} strokeWidth={1.8} />Finish
-        </button>
-      </div>
-    </>
+      <button type="button" className={`${primaryButtonClassName} !h-12 min-w-40 gap-2 !text-base`} onClick={togglePause} aria-keyshortcuts="Space" title={`${status === 'paused' ? 'Resume' : 'Pause'} (Space)`}>
+        {status === 'paused' ? <Play aria-hidden="true" size={16} strokeWidth={1.8} /> : <Pause aria-hidden="true" size={16} strokeWidth={1.8} />}
+        {status === 'paused' ? 'Resume' : 'Pause'}
+      </button>
+      <button type="button" className={`${secondaryButtonClassName} !h-11 justify-self-end gap-2 !border-transparent`} aria-haspopup="dialog" onClick={openFinish}>
+        <Square aria-hidden="true" size={14} strokeWidth={1.8} />Finish
+      </button>
+    </footer>
   );
 
   const avgValue = (value: number | null | undefined, unitText: string, color?: string) => (
     <span className="inline-flex items-baseline gap-1">
-      <span className="ride-numeral !leading-none text-xl sm:text-[1.75rem]" style={{ color: value == null ? undefined : color }}>{display(value)}</span>
+      <span className="ride-numeral !leading-none text-xl sm:text-[1.75rem]" style={{ color: value == null ? undefined : color }}>{unitText === 'W' ? <PowerValue watts={value} ftp={plan.ftpWatts} /> : display(value)}</span>
       {value != null ? <span className="text-[12px] text-[var(--text-muted)]">{unitText}</span> : null}
     </span>
   );
   const nowValue = (value: number | null, unitText: string, size: string, color?: string) => (
     <span className="inline-flex items-baseline gap-1.5">
-      <span className={`ride-numeral !leading-none ${size}`} style={{ color: value === null ? undefined : color }}>{display(value)}</span>
+      <span className={`ride-numeral !leading-none ${size}`} style={{ color: value === null ? undefined : color }}>{unitText === 'W' ? livePower : display(value)}</span>
       {value !== null ? <span className="text-sm text-[var(--text-muted)]">{unitText}</span> : null}
     </span>
   );
 
   const rideClocks = (
     <dl aria-label="Time" className="flex shrink-0 items-end gap-5">
-      <RideClock label="Elapsed" value={formatClock(timerSec)} />
-      {remainingSec > 0 ? <RideClock label="Workout left" value={formatClock(remainingSec)} /> : null}
+      {show.clocks && <RideClock label="Elapsed" value={formatClock(timerSec)} />}
+      {show.clocks && remainingSec > 0 ? <RideClock label="Workout left" value={formatClock(remainingSec)} /> : null}
       <RideClock label={currentStep ? 'Block left' : 'Free ride'} value={formatClock(stepTime)} primary />
     </dl>
   );
@@ -1495,9 +1464,12 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
     sessionId: recording.sessionId ?? 0,
     userId,
     status: status === 'paused' ? 'paused' : 'running',
-    obscured: connectionsOpen || sheetOpen || discardOpen || finishOpen || pickerOpen || pendingSwitch !== null,
+    obscured: displayOpen || connectionsOpen || sheetOpen || discardOpen || finishOpen || pickerOpen || pendingSwitch !== null,
     reading: live,
     threeSecondPowerWatts: threeSecond,
+    ftpWatts: plan.ftpWatts,
+    showHeart: show.heart,
+    showCadence: show.cadence,
     targetWatts,
     ergOn,
     tone,
@@ -1537,7 +1509,7 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
     </button>
   );
   const deviationMeter = deviation !== null ? (
-    <div className="relative h-1.5 rounded-full bg-[var(--raised)]" role="meter" aria-label="Power versus target" aria-valuemin={-100} aria-valuemax={100} aria-valuenow={Math.round(deviation * 100)} aria-valuetext={delta ? `${Math.abs(delta)} watts ${delta > 0 ? 'above' : 'below'} target` : toneText}>
+    <div className="ride-meter relative h-1.5 bg-[var(--raised)]" role="meter" aria-label="Power versus target" aria-valuemin={-100} aria-valuemax={100} aria-valuenow={Math.round(deviation * 100)} aria-valuetext={delta ? `${Math.abs(delta)} watts ${delta > 0 ? 'above' : 'below'} target` : toneText}>
       <span aria-hidden="true" className="absolute -top-0.5 left-1/2 h-2.5 w-px bg-[var(--text-muted)]" />
       <span aria-hidden="true" className="ride-state-bar absolute top-0 h-1.5 rounded-full" style={{ left: `${50 + Math.min(0, deviation) * 50}%`, width: `${Math.abs(deviation) * 50}%`, background: toneColor }} />
     </div>
@@ -1550,7 +1522,7 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
   const targetText = shownTarget ? (
     <span className="text-[13px] text-[var(--text-secondary)]">
       {ergOn && !controlMode && targetWatts !== null ? 'ERG target' : 'Target'}{' '}
-      <span className="ride-numeral text-xl !text-[var(--text-secondary)]">{shownTarget.value}</span>
+      <span className="ride-numeral text-xl !text-[var(--text-secondary)]">{targetWatts !== null ? <PowerValue watts={targetWatts} ftp={plan.ftpWatts} /> : shownTarget.value}</span>
       {shownTarget.unit ? <span className="ml-1 text-[12px] text-[var(--text-muted)]">{shownTarget.unit}</span> : null}
     </span>
   ) : null;
@@ -1570,20 +1542,20 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
     const sheetMetric = (label: string, value: string, unitText?: string, color?: string) => (
       <div className="min-w-0">
         <dt className="truncate text-[12px] text-[var(--text-secondary)]">{label}</dt>
-        <dd className="mt-1 flex items-baseline gap-1"><span className="ride-numeral text-xl" style={{ color }}>{value}</span>{unitText && value !== '--' ? <span className="text-[12px] text-[var(--text-muted)]">{unitText}</span> : null}</dd>
+        <dd className="mt-1 flex items-baseline gap-1"><span className="ride-numeral text-xl" style={{ color }}>{unitText === 'W' && value !== '--' ? <PowerValue watts={Number(value)} ftp={plan.ftpWatts} /> : value}</span>{unitText && value !== '--' ? <span className="text-[12px] text-[var(--text-muted)]">{unitText}</span> : null}</dd>
       </div>
     );
     const phoneAvg = (label: string, power: number | null | undefined, heartRate: number | null | undefined) => (
       <div className="min-w-0">
         <p className="text-[12px] text-[var(--text-secondary)]">{label}</p>
         <p className="mt-1 flex flex-wrap items-baseline gap-x-3">
-          <span className="inline-flex items-baseline gap-1"><span className="ride-numeral text-2xl">{display(power)}</span>{power != null ? <span className="text-[12px] text-[var(--text-muted)]">W</span> : null}</span>
+          <span className="inline-flex items-baseline gap-1"><span className="ride-numeral text-2xl"><PowerValue watts={power} ftp={plan.ftpWatts} /></span>{power != null ? <span className="text-[12px] text-[var(--text-muted)]">W</span> : null}</span>
           <span className="inline-flex items-baseline gap-1"><span className="ride-numeral text-2xl" style={{ color: heartRate != null ? 'var(--ride-hr)' : undefined }}>{display(heartRate)}</span>{heartRate != null ? <span className="text-[12px] text-[var(--text-muted)]">bpm</span> : null}</span>
         </p>
       </div>
     );
     const nextText = currentStep
-      ? nextStep ? `next: ${stepLabel(stepIndex + 1)}${nextTargetText ?? ''}` : 'free ride next'
+      ? nextStep ? <>next: {nextName}{nextPower}</> : 'free ride next'
       : freeRideDetail;
 
     return (
@@ -1614,7 +1586,7 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
         {finishedBanner}
         {checkpointWarning}
 
-        <main id="ride" aria-label="Ride" className="flex min-h-0 flex-1 flex-col px-4">
+        <main id="ride" aria-label="Ride" className="flex min-h-0 flex-1 flex-col overflow-y-auto px-4">
           <section aria-label="Current block" className="shrink-0 pt-3">
             <div className="flex items-end justify-between gap-3">
               <div className="min-w-0">
@@ -1631,10 +1603,10 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
             {currentStep ? <ProgressBar value={stepProgress} label="Block progress" color={intervalColor} className="mt-2 h-1" /> : null}
             {coaching}
             {nextCue}
-            <dl aria-label="Time" className="mt-2 flex items-baseline justify-between gap-3 text-[12px] text-[var(--text-secondary)]">
+            {show.clocks && <dl aria-label="Time" className="mt-2 flex items-baseline justify-between gap-3 text-[12px] text-[var(--text-secondary)]">
               <div className="flex items-baseline gap-1.5"><dt>Elapsed</dt><dd className="ride-numeral !leading-none text-lg">{formatClock(timerSec)}</dd></div>
               {remainingSec > 0 ? <div className="flex items-baseline gap-1.5"><dt>Workout left</dt><dd className="ride-numeral !leading-none text-lg">{formatClock(remainingSec)}</dd></div> : null}
-            </dl>
+            </dl>}
           </section>
 
           <section aria-label="Ride metrics" className="shrink-0">
@@ -1644,13 +1616,13 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
                 {shownTarget ? (
                   <span>
                     {ergOn && !controlMode && targetWatts !== null ? 'ERG target' : 'Target'}{' '}
-                    <span className="ride-numeral text-xl !text-[var(--text-secondary)]">{shownTarget.value}</span>
+                    <span className="ride-numeral text-xl !text-[var(--text-secondary)]">{targetWatts !== null ? <PowerValue watts={targetWatts} ftp={plan.ftpWatts} /> : shownTarget.value}</span>
                     {shownTarget.unit ? <span className="ml-0.5 text-[var(--text-muted)]">{shownTarget.unit}</span> : null}
                   </span>
                 ) : null}
               </div>
               <p className="mt-1 flex items-baseline gap-1.5">
-                <span className={`ride-numeral !leading-none ${entertainmentOn ? 'text-[3.75rem]' : 'text-[4.5rem]'}`}>{display(threeSecond)}</span>
+                <span className={`ride-numeral !leading-none ${entertainmentOn ? 'text-[3.75rem]' : 'text-[4.5rem]'}`}>{livePower}</span>
                 {threeSecond !== null ? <span className="text-base text-[var(--text-muted)]">W</span> : null}
               </p>
               {deviation !== null ? (
@@ -1670,28 +1642,23 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
               ) : null}
             </div>
 
-            <dl className="mt-3 grid grid-cols-2 gap-4 border-t border-[var(--border)] pt-3">
-              <div>
-                <dt className="text-[12px] text-[var(--text-secondary)]">Heart rate</dt>
-                <dd className="mt-1 flex items-baseline gap-1"><span className={`ride-numeral !leading-none ${entertainmentOn ? 'text-[2.5rem]' : 'text-[2.25rem]'}`} style={{ color: live.heartRateBpm !== null ? 'var(--ride-hr)' : undefined }}>{display(live.heartRateBpm)}</span>{live.heartRateBpm !== null ? <span className="text-[12px] text-[var(--text-muted)]">bpm</span> : null}</dd>
-              </div>
-              <div>
-                <dt className="text-[12px] text-[var(--text-secondary)]">Cadence</dt>
-                <dd className="mt-1 flex items-baseline gap-1"><span className="ride-numeral !leading-none text-[2.25rem]">{display(live.cadenceRpm)}</span>{live.cadenceRpm !== null ? <span className="text-[12px] text-[var(--text-muted)]">rpm</span> : null}{cadenceTarget}</dd>
-              </div>
-            </dl>
-
-            {entertainmentOn ? null : (
+            {(show.heart || show.cadence) && (
+              <dl className="mt-3 grid grid-cols-2 gap-4 border-t border-[var(--border)] pt-3">
+                {show.heart && <div><dt className="text-xs text-[var(--text-secondary)]">Heart rate</dt><dd>{nowValue(live.heartRateBpm, 'bpm', entertainmentOn ? 'text-[2.5rem]' : 'text-4xl')}</dd></div>}
+                {show.cadence && <div><dt className="text-xs text-[var(--text-secondary)]">Cadence</dt><dd>{nowValue(live.cadenceRpm, 'rpm', 'text-4xl')} {cadenceTarget}</dd></div>}
+              </dl>
+            )}
+            {!entertainmentOn && (show.block || show.averages) && (
               <div className="mt-3 grid grid-cols-2 gap-4 border-t border-[var(--border)] pt-3">
-                {phoneAvg(currentStep ? 'Block avg' : 'Free ride avg', lap?.averagePowerWatts, lap?.averageHeartRateBpm)}
-                {phoneAvg(`${totalLabel} avg`, workout.averagePowerWatts, workout.averageHeartRateBpm)}
+                {show.block && phoneAvg(currentStep ? 'Block avg' : 'Free ride avg', lap?.averagePowerWatts, lap?.averageHeartRateBpm)}
+                {show.averages && phoneAvg(`${totalLabel} avg`, workout.averagePowerWatts, workout.averageHeartRateBpm)}
               </div>
             )}
           </section>
 
           {entertainmentOn ? (
             <div className="-mx-4 flex min-h-0 flex-1 flex-col px-2 pb-1 pt-2">{entertainmentStage}</div>
-          ) : (
+          ) : show.profile && (
           <section aria-label="Workout profile" className="flex min-h-0 flex-1 flex-col pt-3">
             <div className="min-h-12 flex-1 pb-6 pt-2">
               <WorkoutProfileChart plan={chartPlan} positionSec={positionSec} buckets={buckets} domainSec={domainSec} heartRateMaxBpm={heartRateMaxBpm} activeStepIndex={currentStep ? stepIndex : null} biasPct={recording.biasPct} className="h-full" />
@@ -1728,7 +1695,7 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
               </button>
             </div>
           )}
-          <button type="button" className={`${status === 'paused' ? primaryButtonClassName : secondaryButtonClassName} ml-auto !h-12 min-w-32 gap-2`} onClick={togglePause}>
+          <button type="button" className={`${primaryButtonClassName} ml-auto !h-12 min-w-32 gap-2`} onClick={togglePause}>
             {status === 'paused' ? <Play aria-hidden="true" size={18} strokeWidth={1.8} /> : <Pause aria-hidden="true" size={18} strokeWidth={1.8} />}
             {status === 'paused' ? 'Resume' : 'Pause'}
           </button>
@@ -1759,6 +1726,9 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
             </div>
           ) : null}
 
+          <div className="mt-4 border-t border-[var(--border)] pt-4">
+            <RideDisplay settings={settings} visible={entertainmentOn ? ['heart', 'cadence', 'cues', 'clocks'] : ['heart', 'cadence', 'cues', 'clocks', 'block', 'averages', 'profile']} />
+          </div>
           <section aria-labelledby="ride-sheet-data" className="mt-4 border-t border-[var(--border)] pt-4">
             <h3 id="ride-sheet-data" className="text-sm font-medium">All data</h3>
             <dl className="mt-3 grid grid-cols-3 gap-x-4 gap-y-4">
@@ -1800,7 +1770,13 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
         onChoose={requestEntertainment}
       />
       <span aria-hidden="true" className="mx-1 hidden h-6 w-px bg-[var(--border-strong)] sm:block" />
-      {controls}
+      <button type="button" className={`${secondaryButtonClassName} !h-11`} aria-haspopup="dialog" onClick={() => { setDisplayOpen(true); displayRef.current?.showModal(); }}>Display</button>
+      <dialog ref={attachDisplay} aria-label="Ride display" onClose={() => setDisplayOpen(false)} className="tempobuilder-alert-dialog max-h-[90dvh] w-[calc(100%-2rem)] max-w-md overflow-y-auto rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5 text-[var(--text)]">
+        <RideDisplay settings={settings} visible={entertainmentMode === 'course' ? ['heart', 'cadence', 'cues', 'clocks', 'profile', 'keys']
+          : entertainmentOn ? ['heart', 'cadence', 'cues', 'clocks', 'block', 'averages', 'profile', 'keys'] : undefined} />
+        <button type="button" className={`${primaryButtonClassName} mt-4 w-full`} onClick={() => displayRef.current?.close()}>Done</button>
+      </dialog>
+      {segmentButton}
     </>
   );
   const banners = (
@@ -1824,7 +1800,7 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
     const railCard = 'border-t border-[var(--border)] pt-3';
     const withRails = entertainmentMode !== 'course';
     const powerRail = (
-      <div className="flex min-w-0 flex-col justify-center gap-4">
+      <div className="flex min-w-0 flex-col justify-center-safe gap-4 overflow-y-auto">
         <div className="space-y-2">
           <p className={railLabel}>Power</p>
           {nowValue(threeSecond, 'W', 'text-[2.75rem] xl:text-[3.25rem]')}
@@ -1832,28 +1808,28 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
           {deviationMeter}
           {toneLine}
         </div>
-        <div className={railCard}><p className={`${railLabel} mb-1.5`}>{currentStep ? 'Block avg' : 'Free ride avg'}</p>{avgValue(lap?.averagePowerWatts, 'W')}</div>
-        <div className={railCard}><p className={`${railLabel} mb-1.5`}>{totalLabel} avg</p>{avgValue(workout.averagePowerWatts, 'W')}</div>
+        {show.block && <div className={railCard}><p className={`${railLabel} mb-1.5`}>{currentStep ? 'Block avg' : 'Free ride avg'}</p>{avgValue(lap?.averagePowerWatts, 'W')}</div>}
+        {show.averages && <div className={railCard}><p className={`${railLabel} mb-1.5`}>{totalLabel} avg</p>{avgValue(workout.averagePowerWatts, 'W')}</div>}
       </div>
     );
     const bodyRail = (
-      <div className="flex min-w-0 flex-col justify-center gap-4">
-        <div><p className={`${railLabel} mb-1.5`}>Heart rate</p>{nowValue(live.heartRateBpm, 'bpm', 'text-[2.5rem] xl:text-[3rem]', 'var(--ride-hr)')}</div>
-        <div className={railCard}><p className={`${railLabel} mb-1.5`}>Cadence</p>{nowValue(live.cadenceRpm, 'rpm', 'text-[2.5rem] xl:text-[3rem]')}{cadenceTarget ? <p className="mt-1">{cadenceTarget}</p> : null}</div>
-        <div className={railCard}><p className={`${railLabel} mb-1.5`}>{currentStep ? 'Block avg HR' : 'Avg HR'}</p>{avgValue(lap?.averageHeartRateBpm, 'bpm', 'var(--ride-hr)')}</div>
+      <div className="flex min-w-0 flex-col justify-center-safe gap-4 overflow-y-auto">
+        {show.heart && <div><p className={`${railLabel} mb-1.5`}>Heart rate</p>{nowValue(live.heartRateBpm, 'bpm', 'text-[2.5rem] xl:text-[3rem]', 'var(--ride-hr)')}</div>}
+        {show.cadence && <div className={railCard}><p className={`${railLabel} mb-1.5`}>Cadence</p>{nowValue(live.cadenceRpm, 'rpm', 'text-[2.5rem] xl:text-[3rem]')}{cadenceTarget ? <p className="mt-1">{cadenceTarget}</p> : null}</div>}
+        {show.block && <div className={railCard}><p className={`${railLabel} mb-1.5`}>{currentStep ? 'Block avg HR' : 'Avg HR'}</p>{avgValue(lap?.averageHeartRateBpm, 'bpm', 'var(--ride-hr)')}</div>}
       </div>
     );
     return frame(stateLabel, desktopControls, (
       <>
         {banners}
-        <div className={`flex min-h-0 w-full flex-1 flex-col gap-2 py-2 ${inWorkspace ? '' : 'px-4 sm:px-6'}`}>
+        <div className={`flex min-h-0 w-full flex-1 flex-col gap-2 overflow-y-auto py-2 ${inWorkspace ? '' : 'px-4 sm:px-6'}`}>
           <section aria-label="Current block" className="shrink-0 space-y-2">
             <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
               <div className="min-w-0 flex-1 basis-40">
                 <h2 className="truncate text-base font-medium text-[var(--text)]">{stepLabel(stepIndex)}</h2>
                 <p className="truncate text-[13px] text-[var(--text-secondary)]">
                   {currentStep ? `Block ${stepIndex + 1} of ${plan.steps.length}` : freeRideDetail}
-                  {currentStep ? <span className="data">{nextStep ? ` – next ${stepLabel(stepIndex + 1)}${nextTargetText ?? ''}` : ' – free ride next'}</span> : null}
+                  {currentStep ? <span className="data">{nextStep ? <> – next {nextName}{nextPower}</> : ' – free ride next'}</span> : null}
                 </p>
                 {coaching}
                 {nextCue}
@@ -1867,11 +1843,11 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
                 </div>
               ) : (
                 <div role="group" aria-label="Block navigation" className="flex shrink-0 items-center gap-2 md:border-l md:border-[var(--border)] md:pl-6">
-                  <button type="button" className={`${secondaryButtonClassName} !h-9 gap-2`} onClick={goBack} disabled={!canGoBack} aria-keyshortcuts="B" title="Go back to the previous block (B)">
+                  <button type="button" className={`${secondaryButtonClassName} !h-11 gap-2`} onClick={goBack} disabled={!canGoBack} aria-keyshortcuts="B" title="Go back to the previous block (B)">
                     <SkipBack aria-hidden="true" size={15} strokeWidth={1.7} />Previous
                   </button>
-                  <button type="button" className={`${secondaryButtonClassName} !h-9 gap-2`} onClick={skip} disabled={!currentStep} aria-keyshortcuts="N" title="Skip to the next block (N)">
-                    Next block<SkipForward aria-hidden="true" size={15} strokeWidth={1.7} />
+                  <button type="button" className={`${secondaryButtonClassName} !h-11 gap-2`} onClick={skip} disabled={!currentStep} aria-keyshortcuts="N" title="Skip to the next block (N)">
+                    Skip block<SkipForward aria-hidden="true" size={15} strokeWidth={1.7} />
                   </button>
                 </div>
               )}
@@ -1882,146 +1858,144 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
           {withRails ? (
             <section aria-label="Ride metrics" className="flex shrink-0 flex-wrap items-end gap-x-8 gap-y-2 lg:hidden">
               <div className="flex items-baseline gap-3">{nowValue(threeSecond, 'W', 'text-[2.25rem]')}{targetText}</div>
-              {nowValue(live.heartRateBpm, 'bpm', 'text-[1.75rem]', 'var(--ride-hr)')}
-              {nowValue(live.cadenceRpm, 'rpm', 'text-[1.75rem]')}
+              {show.heart && nowValue(live.heartRateBpm, 'bpm', 'text-[1.75rem]', 'var(--ride-hr)')}
+              {show.cadence && nowValue(live.cadenceRpm, 'rpm', 'text-[1.75rem]')}
             </section>
           ) : null}
 
-          <div className={`grid min-h-0 flex-1 gap-4 ${withRails ? 'lg:grid-cols-[9.5rem_minmax(0,1fr)_8rem] xl:grid-cols-[10rem_minmax(0,1fr)_8.5rem]' : ''}`}>
+          <div className={`grid min-h-[220px] flex-1 gap-4 ${withRails ? 'lg:grid-cols-[9.5rem_minmax(0,1fr)_8rem] xl:grid-cols-[10rem_minmax(0,1fr)_8.5rem]' : ''}`}>
             {withRails ? <section aria-label="Power" className="hidden min-h-0 lg:flex">{powerRail}</section> : null}
             <div className="min-h-0 min-w-0">{entertainmentStage}</div>
             {withRails ? <section aria-label="Heart rate and cadence" className="hidden min-h-0 lg:flex">{bodyRail}</section> : null}
           </div>
 
-          <section aria-label={timeline ? 'Ride profile' : 'Workout profile'} className="shrink-0 pt-3">
+          {show.profile && <section aria-label={timeline ? 'Ride profile' : 'Workout profile'} className="shrink-0 pt-3">
             {showStrip ? <RideSegmentStrip recording={recording} className="mb-3" /> : null}
             <WorkoutProfileChart plan={chartPlan} positionSec={positionSec} buckets={buckets} domainSec={domainSec} heartRateMaxBpm={heartRateMaxBpm} activeStepIndex={currentStep ? stepIndex : null} biasPct={recording.biasPct} className="mb-5 h-24 xl:h-28" />
-          </section>
-          <div className="shrink-0 border-t border-[var(--border)] pt-2 [@media(max-height:820px)]:hidden">{shortcutLegend}</div>
+          </section>}
+          {show.keys && <div className="shrink-0 border-t border-[var(--border)] pt-2 [@media(max-height:820px)]:hidden">{shortcutLegend}</div>}
         </div>
+        <div className={inWorkspace ? '' : 'px-4 sm:px-6'}>{controls}</div>
       </>
     ), 'Ride', true);
   }
 
-  const metric = (label: string, value: string, unitText: string | undefined, size: string, color?: string, hint?: ReactNode) => (
-    <RideMetric label={label} value={value} unit={value === '--' ? undefined : unitText} size={size} color={value === '--' ? undefined : color} hint={hint} />
+  const stat = (label: string, value: number | null | undefined, suffix: string) => (
+    <div>
+      <dt className="text-xs text-[var(--text-secondary)]">{label}</dt>
+      <dd className="data mt-1 text-lg font-medium">
+        {suffix === 'W' ? <PowerValue watts={value} ftp={plan.ftpWatts} /> : display(value)}
+        {value != null && <span className="ml-1 text-xs text-[var(--text-secondary)]">{suffix}</span>}
+      </dd>
+    </div>
   );
-  const averageSize = 'text-[1.75rem] xl:text-[2rem]';
-  const nowSize = 'text-[2.5rem] xl:text-[3.25rem]';
-  const detailSize = 'text-2xl';
-  const columnClassName = 'min-w-0 lg:border-l lg:border-[var(--border)] lg:px-6 xl:px-9';
-
+  const row = 'flex flex-wrap items-center gap-x-8 gap-y-2 border-t border-[var(--border)] py-3';
+  const caption = 'text-xs font-medium uppercase tracking-[0.1em] text-[var(--text-secondary)]';
+  const secondarySize = 'text-[clamp(2.25rem,4.5vw,4.5rem)]';
   return frame(stateLabel, desktopControls, (
     <>
       {banners}
-      <div className={`flex w-full flex-1 flex-col ${inWorkspace ? '' : 'px-4 sm:px-8 xl:px-10'}`}>
-        <div id="ride-data" className="grid gap-x-8 gap-y-6 border-b border-[var(--border)] py-5 sm:grid-cols-2 lg:grid-cols-[1.25fr_1fr_1fr] lg:gap-0">
-          <section aria-labelledby="ride-now" className="min-w-0 sm:col-span-2 lg:col-span-1 lg:pr-6 xl:pr-9">
-            <ColumnHeading id="ride-now" title="Now" />
-            <div className="flex flex-wrap items-baseline gap-x-6 gap-y-1">
-              <span className="sr-only">Power</span>
-              {nowValue(threeSecond, 'W', 'text-[4rem] lg:text-[4.5rem] xl:text-[6rem]')}
-              {shownTarget ? (
-                <span className="whitespace-nowrap text-sm text-[var(--text-secondary)]">
-                  {ergOn && !controlMode && targetWatts !== null ? 'ERG target' : 'Target'}{' '}
-                  <span className="ride-numeral ml-1 text-[2rem] xl:text-[2.25rem]">{shownTarget.value}</span>
-                  {shownTarget.unit ? <span className="ml-1 text-sm text-[var(--text-muted)]">{shownTarget.unit}</span> : null}
-                </span>
-              ) : null}
+      <div className={`flex w-full flex-1 flex-col ${inWorkspace ? '' : 'px-4 sm:px-6 xl:px-10'}`}>
+        <section aria-label="Live readings" className={`grid grid-cols-[1fr_1.55fr_1fr] items-center gap-2 py-4 text-center [@media(min-height:850px)]:py-7 ${show.profile ? '' : 'flex-1'}`}>
+          <div>
+            {show.heart && <><p className={caption}>Heart rate</p>{nowValue(live.heartRateBpm, 'bpm', secondarySize)}</>}
+          </div>
+          <div>
+            <h2 className={caption}>{stateLabel === 'Paused' ? 'Paused' : 'Live power'} · 3 s {liveZone && <span style={{ color: liveZone.solid }}> · {liveZone.label}</span>}</h2>
+            <p className="my-1 flex items-baseline justify-center gap-2">
+              <span className="ride-numeral !font-semibold !leading-none text-[clamp(4rem,min(9vw,14vh),8rem)]" style={{ color: liveZone?.solid }}>{display(threeSecond)}</span>
+              {threeSecond !== null && <span className="text-xl text-[var(--text-secondary)]">W</span>}
+            </p>
+            {deviation !== null && <div className="mx-auto my-2 max-w-72">{deviationMeter}</div>}
+            <div className="flex flex-wrap items-baseline justify-center gap-x-3">
+              {targetText}
+              {show.ftp && ftpPercent !== null && <span className="data text-sm text-[var(--text-secondary)]">{ftpPercent}% FTP</span>}
+              {toneLine}
             </div>
-            {deviation !== null ? (
-              <div className="mt-4 space-y-2.5">
-                <div className="relative h-3 rounded-full bg-[var(--raised)]" role="meter" aria-label="Power versus target" aria-valuemin={-100} aria-valuemax={100} aria-valuenow={Math.round(deviation * 100)} aria-valuetext={delta ? `${Math.abs(delta)} watts ${delta > 0 ? 'above' : 'below'} target` : toneText}>
-                  <span aria-hidden="true" className="absolute -top-1 left-1/2 h-5 w-0.5 -translate-x-1/2 bg-[var(--text-muted)]" />
-                  <span aria-hidden="true" className="ride-state-bar absolute top-0 h-3 min-w-2 rounded-full" style={{ [deviation < 0 ? 'right' : 'left']: '50%', width: `${Math.abs(deviation) * 50}%`, background: toneColor }} />
-                </div>
-                <p className="text-xl font-medium leading-tight" style={{ color: toneColor }}>
-                  {toneText}{delta !== null && tone !== 'on' ? <> by <span className="data">{Math.abs(delta)}&nbsp;W</span></> : null}
-                </p>
-              </div>
-            ) : threeSecond === null ? (
-              <p className="mt-3 text-sm text-[var(--text-secondary)]">
-                {needsFtp ? (
-                  <>Ride by feel. <Link href={PROFILE_FTP_HREF} className="text-[var(--text)] underline underline-offset-2 hover:text-[var(--brand)]">Add FTP in Profile</Link> to see watts.</>
-                ) : devices.trainer.status === 'connected' ? 'Waiting for power' : 'No power source connected'}
-              </p>
-            ) : null}
-            <dl className="mt-5 grid grid-cols-3 gap-x-4">
-              {metric('Heart rate', display(live.heartRateBpm), 'bpm', nowSize, 'var(--ride-hr)')}
-              {metric('Cadence', display(live.cadenceRpm), 'rpm', nowSize, undefined, cadenceTarget)}
-              {metric('% of FTP', display(ftpPercent), '%', nowSize)}
-            </dl>
-          </section>
-
-          <section aria-labelledby="ride-block" className={columnClassName}>
-            <ColumnHeading id="ride-block" title={currentStep ? 'This block' : 'Free ride'} detail={currentStep ? `${stepLabel(stepIndex)} – ${stepIndex + 1} of ${plan.steps.length}` : freeRideDetail} />
-            {coaching ? <div className="mb-2.5">{coaching}</div> : null}
-            <ColumnClock value={formatClock(stepTime)} detail={currentStep ? `left of ${formatClock(currentStep.durationSec)}` : 'ridden'} />
-            {currentStep ? <ProgressBar value={stepProgress} label="Block progress" color={intervalColor} className="mt-3.5 h-1.5" /> : <div aria-hidden="true" className="mt-3.5 h-1.5" />}
-            <dl className="mt-4 grid grid-cols-2 gap-x-4 gap-y-4">
-              {metric('Avg power', display(lap?.averagePowerWatts), 'W', averageSize)}
-              {metric('Avg heart rate', display(lap?.averageHeartRateBpm), 'bpm', averageSize, 'var(--ride-hr)')}
-              {moreData ? metric('Avg cadence', display(lap?.averageCadenceRpm), 'rpm', detailSize) : null}
-            </dl>
-            {currentStep ? (
-              <p className="mt-5 break-words text-base text-[var(--text)]">
-                <span className="text-[var(--text-secondary)]">Next </span>
-                {nextStep ? <><span aria-hidden="true" className="mr-2 inline-block h-3.5 w-1 rounded-full align-[-1px]" style={{ background: stepSwatchColor(nextStep, plan.ftpWatts) }} />{stepLabel(stepIndex + 1)}<span className="data">{nextTargetText ?? (nextStep.controlMode === 'free' ? '' : ` – Z${nextStep.zone}`)} – {shortDuration(nextStep.durationSec)}</span></> : 'Free ride'}
-              </p>
-            ) : null}
-            {nextCue}
-            {freeRiding ? (
-              <div className="grid justify-items-start gap-2">
-                {freeModeControl('desktop')}
-                {freeStepper}
-                <p className="text-[14px] text-[var(--text-muted)]">{freeRideHint}</p>
-                {noTrainerNote ? <p className="text-[13px] text-[var(--text-muted)]">{noTrainerNote}</p> : null}
-              </div>
-            ) : (
-              <div role="group" aria-label="Block navigation" className="mt-3.5 flex flex-wrap items-center gap-2">
-                <button type="button" className={`${secondaryButtonClassName} !h-10 gap-2 lg:max-xl:!px-2.5`} onClick={goBack} disabled={!canGoBack} aria-keyshortcuts="B" title="Go back to the previous block (B)">
-                  <SkipBack aria-hidden="true" size={16} strokeWidth={1.7} />Previous
-                </button>
-                <button type="button" className={`${secondaryButtonClassName} !h-10 gap-2 lg:max-xl:!px-2.5`} onClick={skip} disabled={!currentStep} aria-keyshortcuts="N" title="Skip to the next block (N)">
-                  Next block<SkipForward aria-hidden="true" size={16} strokeWidth={1.7} />
-                </button>
-              </div>
-            )}
-          </section>
-
-          <section aria-labelledby="ride-workout" className={`${columnClassName} lg:!pr-0`}>
-            <ColumnHeading id="ride-workout" title={freeRiding ? 'Ride' : 'Workout'} detail={freeRiding ? rideParts : sessionTitle} />
-            {remainingSec > 0
-              ? <ColumnClock value={formatClock(remainingSec)} detail={`left of ${formatClock(plan.totalSec)}`} />
-              : <ColumnClock value={formatClock(timerSec)} detail="elapsed" />}
-            {freeRiding ? null : <ProgressBar value={plan.totalSec > 0 ? positionSec / plan.totalSec : 1} label="Workout progress" className="mt-3.5 h-1.5" />}
-            <dl className={`mt-4 grid gap-x-4 gap-y-4 grid-cols-2 ${moreData ? 'xl:grid-cols-3' : ''}`}>
-              {metric('Avg power', display(workout.averagePowerWatts), 'W', averageSize)}
-              {metric('Avg heart rate', display(workout.averageHeartRateBpm), 'bpm', averageSize, 'var(--ride-hr)')}
-              {remainingSec > 0 ? metric('Elapsed', formatClock(timerSec), undefined, averageSize) : null}
-              {moreData ? (
-                <>
-                  {metric('Avg cadence', display(workout.averageCadenceRpm), 'rpm', detailSize)}
-                  {metric('Normalized', display(workout.normalizedPowerWatts), 'W', detailSize)}
-                  {metric('TSS', display(workout.tss), undefined, detailSize)}
-                  {metric('Work', display(workout.workKj), 'kJ', detailSize)}
-                  {metric('Max power', display(workout.maxPowerWatts), 'W', detailSize)}
-                </>
-              ) : null}
-            </dl>
-            <button type="button" className={`mt-4 inline-flex items-center gap-1.5 rounded-md text-sm text-[var(--text-secondary)] hover:text-[var(--text)] ${buttonFocusClassName}`} aria-expanded={moreData} aria-controls="ride-data" onClick={toggleMoreData}>
-              {moreData ? 'Less data' : 'More data'}
-              {moreData ? <ChevronUp aria-hidden="true" size={15} /> : <ChevronDown aria-hidden="true" size={15} />}
-            </button>
-          </section>
-        </div>
-
-        <section aria-label={timeline ? 'Ride profile' : 'Workout profile'} className="flex flex-1 flex-col pb-5 pt-5">
-          {showStrip ? <RideSegmentStrip recording={recording} className="mb-3" /> : null}
-          <WorkoutProfileChart plan={chartPlan} positionSec={positionSec} buckets={buckets} domainSec={domainSec} heartRateMaxBpm={heartRateMaxBpm} activeStepIndex={currentStep ? stepIndex : null} biasPct={recording.biasPct} className="mb-6 min-h-36 flex-1" />
+            {threeSecond === null && <p className="text-sm text-[var(--text-secondary)]">
+              {needsFtp ? <>Ride by feel. <Link href={PROFILE_FTP_HREF} className="underline">Add FTP in Profile</Link> to see watts.</> : devices.trainer.status === 'connected' ? 'Waiting for power' : 'No power source connected'}
+            </p>}
+          </div>
+          <div>
+            {show.cadence && <><p className={caption}>Cadence</p>{nowValue(live.cadenceRpm, 'rpm', secondarySize)}<div>{cadenceTarget}</div></>}
+          </div>
         </section>
-
-        <div className="border-t border-[var(--border)] pb-5 pt-3 [@media(max-height:820px)]:hidden">{shortcutLegend}</div>
+        <section aria-label="Current block" className="border-y border-[var(--border-strong)] bg-[var(--surface)] px-4 xl:px-6">
+          <div className="flex flex-wrap items-center gap-x-6 gap-y-2 py-3">
+            <div>
+              <h2 className={caption}>{currentStep ? 'Block left' : 'Free ride'}</h2>
+              <p className="ride-numeral !leading-none text-[clamp(2.25rem,4vw,4rem)] !text-[var(--brand)]">{formatClock(stepTime)}</p>
+            </div>
+            <div className="min-w-0 flex-1 basis-56">
+              {currentStep ? (
+                <>
+                  <p className="break-words text-lg font-medium">{stepLabel(stepIndex)} <span className="text-sm font-normal text-[var(--text-secondary)]">· {stepIndex + 1} of {plan.steps.length} · {shortDuration(currentStep.durationSec)}</span></p>
+                  <ProgressBar value={stepProgress} label="Block progress" className="my-2 h-1.5" />
+                  <p className="break-words text-sm text-[var(--text-secondary)]">Next　{nextStep ? <>
+                    {nextName} · {shortDuration(nextStep.durationSec)}
+                    {nextPower ?? (nextStep.controlMode === 'free' ? '' : ` · Z${nextStep.zone}`)}
+                  </> : 'Free ride'}</p>
+                  {coaching}
+                  {nextCue}
+                </>
+              ) : (
+                <>
+                  <div className="flex flex-wrap items-center gap-3">{freeModeControl('desktop')}{freeStepper}</div>
+                  <p className="mt-1 text-sm text-[var(--text-secondary)]">{freeRideHint}</p>
+                  {noTrainerNote && <p className="text-sm text-[var(--text-secondary)]">{noTrainerNote}</p>}
+                </>
+              )}
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <button type="button" className={`flex min-h-11 items-center gap-1 px-2 text-sm text-[var(--brand)] ${buttonFocusClassName}`} aria-expanded={show.block} onClick={() => settings.toggle('block')}>
+                {currentStep ? 'Block stats' : 'Free ride stats'}{show.block ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
+              </button>
+              {(!freeRiding || canGoBack) && <div role="group" aria-label="Block navigation" className="flex gap-2">
+                <button type="button" className={`${secondaryButtonClassName} !h-11 gap-1`} onClick={goBack} disabled={!canGoBack} aria-keyshortcuts="B">
+                  <SkipBack aria-hidden="true" size={16} />Previous
+                </button>
+                {currentStep && <button type="button" className={`${secondaryButtonClassName} !h-11 gap-1`} onClick={skip} aria-keyshortcuts="N">
+                  Skip block<SkipForward aria-hidden="true" size={16} />
+                </button>}
+              </div>}
+            </div>
+          </div>
+          {show.block && <dl aria-label="Block stats" className={row}>
+            {stat('Avg power', lap?.averagePowerWatts, 'W')}
+            {stat('Avg heart rate', lap?.averageHeartRateBpm, 'bpm')}
+            {stat('Avg cadence', lap?.averageCadenceRpm, 'rpm')}
+            <div><dt className="text-xs text-[var(--text-secondary)]">Block elapsed</dt><dd className="data mt-1 text-lg">{formatClock(currentStep ? stepElapsedSec : stepTime)}</dd></div>
+          </dl>}
+        </section>
+        {show.clocks && <div className="flex flex-wrap items-center gap-x-6 gap-y-2 py-3 text-sm text-[var(--text-secondary)]">
+          <span>Elapsed　<b className="data text-[var(--text)]">{formatClock(timerSec)}</b> {rideParts}</span>
+          {!freeRiding && <>
+            <div className="min-w-20 flex-1"><ProgressBar value={plan.totalSec > 0 ? positionSec / plan.totalSec : 1} label="Workout progress" className="h-1" /></div>
+            <span>Workout left　<b className="data text-[var(--text)]">{formatClock(remainingSec)}</b> / {formatClock(plan.totalSec)}</span>
+          </>}
+        </div>}
+        {(show.averages || show.advanced) && <section aria-label="Ride statistics" className={row}>
+          <h2 className={caption}>Ride</h2>
+          <dl className="flex flex-wrap gap-x-7 gap-y-2">
+            {show.averages && <>
+              {stat('Avg power', workout.averagePowerWatts, 'W')}
+              {stat('Avg heart rate', workout.averageHeartRateBpm, 'bpm')}
+              {stat('Avg cadence', workout.averageCadenceRpm, 'rpm')}
+            </>}
+            {show.advanced && <>
+              {stat('Normalized', workout.normalizedPowerWatts, 'W')}
+              {stat('TSS', workout.tss, '')}
+              {stat('Work', workout.workKj, 'kJ')}
+              {stat('Max power', workout.maxPowerWatts, 'W')}
+            </>}
+          </dl>
+        </section>}
+        {show.profile && <section aria-label={timeline ? 'Ride profile' : 'Workout profile'} className="flex flex-1 flex-col pb-2 pt-3">
+          {showStrip ? <RideSegmentStrip recording={recording} className="mb-3" /> : null}
+          <WorkoutProfileChart plan={chartPlan} positionSec={positionSec} buckets={buckets} domainSec={domainSec} heartRateMaxBpm={heartRateMaxBpm} activeStepIndex={currentStep ? stepIndex : null} biasPct={recording.biasPct} className="mb-6 min-h-28 flex-1" />
+        </section>}
+        {controls}
+        {show.keys && <div className="pb-3 pt-1 [@media(max-height:820px)]:hidden">{shortcutLegend}</div>}
       </div>
     </>
   ), 'Ride');

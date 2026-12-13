@@ -7,6 +7,7 @@ import { format } from 'date-fns';
 import { UnsavedRidesNotice } from '@/components/UnsavedRidesNotice';
 import { ActionLink, EmptyState, PageShell, secondaryButtonClassName, TopBar } from '@/components/ui';
 import { WorkoutCard, WorkoutCardFooter, WorkoutCardGrid, WorkoutCardHeader, WorkoutCardMeta, WorkoutCardProfile, WorkoutCardSummary } from '@/components/library/WorkoutCard';
+import { PowerValue } from '@/components/PowerValue';
 import { ActivityCardTrace } from '@/components/ActivityCardTrace';
 import { MetricPair } from '@/components/tempobuilder/MetricPair';
 import { SessionBlockBar } from '@/components/tempobuilder/SessionBlockBar';
@@ -95,7 +96,7 @@ export default async function AthleteActivityPage({ searchParams }: {
                             ...(activity.distanceMeters === null ? [] : [{ label: 'Distance', value: formatDistance(activity.distanceMeters), hideLabel: true }]),
                             ...(power == null
                               ? heartRate == null ? [] : [{ label: 'Average heart rate', value: `${heartRate}\u00A0bpm`, hideLabel: true }]
-                              : [{ label: 'Average power', value: `${power}\u00A0W`, hideLabel: true }]),
+                              : [{ label: 'Average power', value: <><PowerValue watts={power} ftp={activityFeed.ftpWatts} />&nbsp;W</>, hideLabel: true }]),
                           ]}
                         />
                       </WorkoutCard>

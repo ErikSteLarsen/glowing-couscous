@@ -31,6 +31,16 @@ const benchmark: CreatorDraft = {
   items: [pieces.warmup.make(), short, pieces.rest.make(), threshold, pieces.cooldown.make()],
 };
 
+test('creator saved steps and time in zone share power boundaries', () => {
+  const steady = [64.9, 65, 74.9, 75, 89.9, 90, 104.9, 105].map(pct => createStep('steady', 60, pct));
+  assert.deepEqual(flattenCreatorTree(steady).map(block => block.zone), [1, 2, 2, 3, 3, 4, 4, 5]);
+  assert.deepEqual(creatorMetrics(creatorProfile(steady)).zones, [60, 120, 120, 120, 60]);
+  for (const [start, end] of [[50, 110], [110, 50]]) {
+    const ramp = creatorProfile([createStep('ramp', 600, start, end)]);
+    assert.deepEqual(creatorMetrics(ramp).zones, [150, 100, 150, 150, 50]);
+  }
+});
+
 test('the benchmark expands to the approved execution order and reopens as the original tree', () => {
   const flat = flattenCreatorTree(benchmark.items);
   assert.equal(flat.length, 45);

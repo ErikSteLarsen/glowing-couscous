@@ -228,6 +228,28 @@ points at these tokens instead of keeping its own hex values. Used by
 `SessionBlockBar`, `WorkoutProfile`, block details, and the `.ink-zone-N` classes. Zone color
 always travels with a "Z1" to "Z5" label or accessible text.
 
+**Watt readings.** Across Data, Course and YouTube, color the live watt
+number and pair it with a visible Z label. Give target, next, block average
+and ride average watts their own zone, keeping their labels and units neutral.
+Use the same mapping for workout profile targets. Keep times, heart rate and
+cadence independent of power zones. Red Z5 describes effort. Show target
+deviation separately with a signed watt difference or a labelled meter.
+
+| Power zone | Share of FTP | Theme token |
+| --- | --- | --- |
+| Z1 Easy / recovery | Below 65% | Blue `--color-zone-1` |
+| Z2 Endurance | 65% to below 75% | Teal `--color-zone-2` |
+| Z3 Tempo | 75% to below 90% | Gold `--color-zone-3` |
+| Z4 Threshold | 90% to below 105% | Orange `--color-zone-4` |
+| Z5 VO2 max | 105% and above | Rose red `--color-zone-5` |
+
+Pass the unrounded percentage (100 × watts / rider FTP) to `zoneForPct`
+in `lib/workout-catalog/metrics.ts`, which reads `ZONE_BANDS.power`.
+Use the watts actually displayed, including target adjustments. Without
+valid FTP or a reading, keep watts neutral and omit the inferred zone.
+Keep paused live readings neutral. If text contrast is insufficient, use
+neutral digits and a zone swatch beside the Z label.
+
 Wherever a list names zones, each row carries its zone color as a small
 vertical swatch beside the label, so easy and hard stretches read at a glance:
 the workout preview's block rows (a full-height stripe plus the tinted Z chip),
@@ -661,7 +683,9 @@ The full-screen creator and ride controls use the device inset directly.
 - Watching: a slim bar (**← Change video**, title – channel, **Pause with ride**) above the player. A player that hasn't answered within 15 s gives way to **Open on YouTube**, **Try again** and **Change video**. Nothing is drawn over the player; while a link is dragged in, the player gets an outline around it, not over it. The player is never smaller than 200 × 200 px (letterboxed when 16:9 would be shorter); without room for that it offers **Open on YouTube**. YouTube's own full screen is off, so the ride's full screen (F) keeps the stats in view. Every video is checked first; videos made for kids, and any video TempoBuilder can't check (no `YOUTUBE_API_KEY`, failed check), show as a card with **Open on YouTube** instead. The player starts only after the rider brings a video and only while the ride runs (or **Pause with ride** is off), the tab is visible, the player is at least half on screen and no dialog covers it. A dialog over the stage pauses and hides the player; closing it resumes only what TempoBuilder paused. The view keeps its video and time when it remounts, and checks the video again before its player comes back. In the desktop app the rider uses YouTube's own controls: no **Pause with ride**, automatic start, pausing or kept time.
 - Course: speed comes from power and gradient (constant ERG watts slow the rider on climbs). While the ride is paused the course stands still and the rider sits up. Reduced motion draws one still frame a second.
 - Workout profile blocks name their length and effort at the bottom when it fits: "5m – 300 W" on one line, else on two, else "300 W", else "300", else nothing. A ramp is "150–250 W", a block without watts its zone, a pause only its length. Blocks still to ride follow the intensity change; the current one is bold. Recorded lines stop where time was skipped. Charts under 160 px drop the legend.
-- The desktop data screen has three columns, separated by rules. **Now**: power with target and meter, then heart rate, cadence and % of FTP. **This block** (**Free ride** after the plan): time left of its length, progress, average power and heart rate, Next, and block navigation. **Workout**: time left of its length (elapsed after the plan), progress, average power and heart rate, Elapsed, **More data**. More data adds each advanced value to its own column: average cadence to the block; average cadence, Normalized, TSS, Work and Max power to the workout. Below 1024 px Now spans both columns. The profile takes the height left; from 1024 × 720 nothing scrolls with default data, and the shortcut legend hides below 820 px of height.
+- **Center** keeps three-second power in the middle, heart rate left and cadence right. Reserve saturated digits for live watts. Pair secondary watts with a narrow zone swatch and neutral Z label. Use subdued profile fills with the current block strongest. Keep compliance separate in the deviation meter.
+- Group block time, progress, cues, next effort, **Block stats**, Previous and Skip block in a single band. Block stats opens inline with average power, heart rate, cadence and elapsed block time. Place whole-ride clocks and optional ride statistics below the band. Keep Pause and Resume in the same central position with Finish at the edge.
+- **Display** remembers visibility on this browser. Essentials and Show all affect only the listed sections. Keep live power, target, block time and ride controls available. Phones use More controls and data. Keep the profile flexible, allow expanded stats to scroll and keep ride controls reachable. Hide the shortcut legend below 820 px.
 - With entertainment on, the block row holds **Elapsed**, **Workout left** and **Block left**, each labelled under its number. Phones keep the block clock top right with Elapsed and Workout left on one line under the block progress.
 - A failure inside a view stays in the stage (**Try again**, **Turn off**); the ride keeps recording.
 

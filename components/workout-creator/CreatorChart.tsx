@@ -1,6 +1,7 @@
+import { pctColor } from '@/lib/workout-profile';
 import { useEffect, useId, useRef, useState } from 'react';
 import {
-  creatorProfile, formatLength, formatWorkoutTime, powerZone, stepName,
+  creatorProfile, formatLength, formatWorkoutTime, stepName,
   type CreatorSegment, type CreatorStep,
 } from '@/lib/workout-creator/tree';
 
@@ -8,16 +9,6 @@ export type Selection = { path: number[]; recovery?: boolean };
 
 export function selectionId(selection: Selection | null) {
   return selection ? selection.path.join('.') + (selection.recovery ? ':rest' : '') : '';
-}
-
-export function zoneColor(power: number) {
-  const zone = powerZone(power);
-  const bounds = [50, 65, 75, 90, 105, 125];
-  const progress = Math.min(1, Math.max(0, (power - bounds[zone - 1]) / (bounds[zone] - bounds[zone - 1])));
-  const position = Math.min(4, Math.max(0, zone - 1 + progress - 0.5));
-  const low = Math.floor(position) + 1;
-  const high = Math.min(5, low + 1);
-  return `color-mix(in oklch, var(--color-zone-${high}) ${(position % 1) * 100}%, var(--color-zone-${low}))`;
 }
 
 export function powerText(step: CreatorStep, ftp: number | null) {
@@ -128,7 +119,7 @@ export function CreatorChart({ profile, selection = null, ftp = null, mini = fal
           key={index}
           className={mini ? undefined : 'creator-chart-block'}
           d={`M${begin} ${base}V${y(start)}L${end} ${y(finish)}V${base}Z`}
-          fill={free ? `url(#${id})` : zoneColor((start + finish) / 2)}
+          fill={free ? `url(#${id})` : step.legacy?.kind === 'pause' ? 'var(--border-strong)' : pctColor((start + finish) / 2)}
           data-dim={on ? undefined : true}
           stroke={segmentId === selected ? 'var(--text)' : undefined}
           onClick={mini ? undefined : () => {
