@@ -3,8 +3,8 @@ import { isRideSport, RIDE_SPORT } from './sport.ts';
 import type { TempoBlock, TempoBlockKind, TempoZone } from './tempo-blocks.ts';
 import { readWorkoutTargetShape, serializeDecimal, validateWorkoutTarget, type WorkoutTarget } from './workout-targets.ts';
 
-/** Most times one block may repeat; matches the cap on a repeat group. */
-export const MAX_STEP_REPS = 30;
+/** The old builder allowed up to 50 repeats of one step; keep those workouts saveable. */
+export const MAX_STEP_REPS = 50;
 
 export type SessionEditorMode = 'create' | 'planned' | 'actual';
 export type SessionEditorTarget = WorkoutTarget;

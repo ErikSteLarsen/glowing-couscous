@@ -228,10 +228,10 @@ test('persisted metrics, editor metrics, the creator and the saved card agree on
 });
 
 test('step repeats and field bounds are capped', () => {
-  const block = { ...mixed.blocks[1], reps: 31 };
-  assert.match(validateSessionEditorDraft({ ...mixed, blocks: [block] }) ?? '', /1 to 30/);
-  assert.equal(validateSessionEditorDraft({ ...mixed, blocks: [{ ...block, reps: 30 }] }), null);
-  const legacy = { ...createStep('steady', 60, 90), legacy: { kind: 'work' as const, zone: 4 as const, reps: 31, target: null, skipped: false } };
+  const block = { ...mixed.blocks[1], reps: 51 };
+  assert.match(validateSessionEditorDraft({ ...mixed, blocks: [block] }) ?? '', /1 to 50/);
+  assert.equal(validateSessionEditorDraft({ ...mixed, blocks: [{ ...block, reps: 50 }] }), null);
+  const legacy = { ...createStep('steady', 60, 90), legacy: { kind: 'work' as const, zone: 4 as const, reps: 51, target: null, skipped: false } };
   assert.equal(parseCreatorTree(serializeCreatorTree({ title: '', summary: '', items: [legacy] })), null);
 });
 
