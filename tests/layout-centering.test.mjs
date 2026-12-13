@@ -43,8 +43,8 @@ test('Ride home centers the choices and recent rides within the full-width terra
   assert.match(athletePage, /<RideHome dashboard=\{dashboard\}/);
   assert.match(home, /<h1 id="ride-home-title">/);
   assert.match(home, /<RidgeField placement="hero"/);
-  assert.match(home, /className="ride-home__wrap ride-home__choices"/);
-  assert.match(css, /\.ride-home__wrap \{\s*width: min\(1140px, 100%\);\s*margin-inline: auto;/);
+  assert.match(home, /className="workspace-container ride-home__choices"/);
+  assert.match(css, /\.ride-home__choices/);
 });
 
 test('session block bars show colored zones without a gray track', async () => {

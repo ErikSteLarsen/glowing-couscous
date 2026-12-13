@@ -180,7 +180,7 @@ lift. Color is scarce and always means something.
 
 ### Neutrals
 
-- **Ground** `{colors.ground}`: page canvas and sidebar.
+- **Ground** `{colors.ground}`: page canvas.
 - **Raised** `{colors.raised}`: hover fill, switch track, skeletons, avatars.
 - **Surface** (`{colors.surface}`, raised mixed 55% into ground): tile fill.
 - **Field surface** `{colors.field-surface}`: input fill, slightly below ground.
@@ -377,9 +377,9 @@ system theme. Light and Dark are saved for the current browser.
   Profile and Settings.
 - **Every page below them has exactly one**, the shared `BackLink`
   (`components/ui.tsx`), passed as `TopBar`'s `back`. It sits on its own row
-  above the title, pinned to the content area's left edge next to the rail
-  (the `.page-back` wrapper in `app/globals.css`), not to the centered column, so
-  it is in the same place on every page (on full-bleed pages without a rail,
+  above the title, pinned to the shared page container's left edge
+  (the `.page-back` wrapper in `app/globals.css`), so
+  it is in the same place on every page (on full-bleed pages,
   such as a ride that can't open, it stays in flow above the title): a 16px arrow and the destination name ("Workouts"),
   with "Back to Workouts" as its accessible name. It is 40px tall, 44px on
   mobile, and uses the shared focus ring.
@@ -628,7 +628,7 @@ Full-screen ride controls also use the device inset directly.
 - During free riding, the desktop **Free ride** panel shows the mode beside
   its heading, with the segmented control, the relevant stepper, and one
   muted line about how the trainer responds. The header has room for ride
-  actions on one row at 1440 px with the workspace rail visible.
+  actions on one row at 1440 px with the floating workspace bar.
 - Below 768 px, the mode choices sit in the ride header and the adjustment
   sits by **Pause** in the bottom bar. Mode choices and stepper buttons have
   44 px touch targets. **No ERG** has no stepper.

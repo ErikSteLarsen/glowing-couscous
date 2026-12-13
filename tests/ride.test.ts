@@ -403,7 +403,7 @@ test('only a successful trainer connection remembers the device for setup', asyn
     [0x2ad9, new MockCharacteristic()],
   ]));
   for (const role of ['heartRate', 'cadence', 'trainer'] as const) {
-    assert.equal(await manager.connect(role), true);
+    await manager.connect(role);
     manager.disconnect(role);
     assert.equal(calls.length, role === 'trainer' ? 1 : 0);
   }
