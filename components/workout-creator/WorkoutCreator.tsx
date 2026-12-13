@@ -579,7 +579,8 @@ export function WorkoutCreator({ draft, onChange, onSave, onBack, pending, ftp, 
 function DragClone({ node, view, ftp }: { node: CreatorNode; view: NonNullable<ReturnType<typeof useCreatorDrag>['view']>; ftp: number | null }) {
   const { lifted } = view;
   const width = Math.min(lifted?.width ?? 280, 420);
-  const top = view.y - (lifted?.offsetY ?? 20) - (view.touch ? 28 : 0);
+  // Touch: held above the finger. Mouse: hung just below the pointer. Either way the insertion line stays visible.
+  const top = view.touch ? view.y - (lifted?.offsetY ?? 20) - 28 : view.y + 14;
   const left = Math.min(Math.max(8, (lifted?.left ?? view.x - 20) + (view.touch ? 12 : 8)), Math.max(8, window.innerWidth - width - 8));
   const group = node.kind === 'repeat';
   return <div className="creator-drag-clone" aria-hidden="true" style={{ left, top, width, minHeight: lifted?.height }}>

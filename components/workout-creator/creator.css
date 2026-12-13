@@ -51,6 +51,9 @@
 .creator-chart svg { display: block; width: 100%; }
 .creator-chart text { font-size: 11px; fill: var(--text-muted); font-variant-numeric: tabular-nums; }
 .creator-chart-block, .creator-bracket { cursor: pointer; }
+/* Unselected blocks keep their zone colour and recede by opacity; the night ground needs more of it to stay readable. */
+.creator-chart path[data-dim] { opacity: .62; }
+:root[data-workspace-theme='light'] .creator-chart path[data-dim] { opacity: .42; }
 .creator-bracket path { fill: none; stroke: var(--text-muted); stroke-width: 1.4; }
 .creator-bracket[data-selected='true'] path { stroke: var(--brand); stroke-width: 2; }
 .creator-bracket text { font-weight: 600; }

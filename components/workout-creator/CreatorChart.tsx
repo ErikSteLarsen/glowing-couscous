@@ -129,7 +129,7 @@ export function CreatorChart({ profile, selection = null, ftp = null, mini = fal
           className={mini ? undefined : 'creator-chart-block'}
           d={`M${begin} ${base}V${y(start)}L${end} ${y(finish)}V${base}Z`}
           fill={free ? `url(#${id})` : zoneColor((start + finish) / 2)}
-          opacity={on ? 1 : 0.42}
+          data-dim={on ? undefined : true}
           stroke={segmentId === selected ? 'var(--text)' : undefined}
           onClick={mini ? undefined : () => {
             if (phone && selected === segmentId) onEdit?.({ path, recovery });
