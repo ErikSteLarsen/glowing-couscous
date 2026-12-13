@@ -32,8 +32,8 @@ const optionRowClassName =
 type WorkoutSource =
   | { kind: 'session'; id: number; from: BackOrigin | null; liveSteps?: ExecutionStep[] }
   | { kind: 'catalog'; slug: string; from: 'library' }
-  /** A saved workout from My workouts. Like a catalog workout, it is started from the library. */
-  | { kind: 'workout' | 'replay'; id: number; from: BackOrigin | null };
+  /** Starts an independent copy from a saved, recorded or Community workout. */
+  | { kind: 'workout' | 'replay' | 'community'; id: number; from: BackOrigin | null };
 
 type Props = {
   workout: WorkoutStartEligibility & { title: string; durationSec: number };
@@ -41,13 +41,14 @@ type Props = {
   triggerClassName?: string;
   /** Accessible name when the page has another control with the same visible label. */
   triggerAriaLabel?: string;
+  iconOnly?: boolean;
 };
 
 export function WorkoutStartChooser(props: Props) {
   return canStartWorkout(props.workout) ? <StartControl {...props} /> : null;
 }
 
-function StartControl({ workout, source, triggerClassName, triggerAriaLabel }: Props) {
+function StartControl({ workout, source, triggerClassName, triggerAriaLabel, iconOnly }: Props) {
   const router = useRouter();
   const app = useRideAppLaunch();
   const catalog = useCatalogRide();
@@ -66,7 +67,7 @@ function StartControl({ workout, source, triggerClassName, triggerAriaLabel }: P
   );
   const hasProgress = liveSteps ? decodeExecutionProgress(savedProgress, liveSteps).state !== null : false;
 
-  const label = liveSteps ? 'Change workout mode' : workout.sport === 'BIKING' && (source.kind === 'workout' || source.kind === 'catalog') ? 'Ride now' : 'Start workout';
+  const label = liveSteps ? 'Change workout mode' : workout.sport === 'BIKING' && (source.kind === 'workout' || source.kind === 'catalog' || source.kind === 'community') ? 'Ride now' : 'Start workout';
   const choices = runtime ? getWorkoutStartChoices(workout, runtime) : { recommended: null, others: [] };
   const options = choices.recommended ? [choices.recommended, ...choices.others] : choices.others;
   const busy = catalog.preparation.kind === 'pending';
@@ -129,8 +130,8 @@ function StartControl({ workout, source, triggerClassName, triggerAriaLabel }: P
         aria-controls={open ? dialogId : undefined}
         onClick={openChooser}
       >
-        {liveSteps ? null : <Play aria-hidden="true" size={15} strokeWidth={1.8} />}
-        {label}
+        {liveSteps ? null : <Play aria-hidden="true" size={15} strokeWidth={1.8} fill={iconOnly ? "currentColor" : "none"} />}
+        {iconOnly ? <span className="sr-only">{label}</span> : label}
       </button>
 
       {runtime ? (
