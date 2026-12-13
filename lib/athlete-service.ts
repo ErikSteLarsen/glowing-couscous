@@ -8,9 +8,8 @@ import { parseActivitySegments, parseActivityTelemetry } from './activity-metric
 import { parsePerformanceProfileJson, type PerformanceProfile } from './performance-profile.ts';
 import { formatResolvedWorkoutTarget, formatWorkoutTarget } from './workout-target-resolution.ts';
 import { normalizeWorkoutTarget, type WorkoutTarget, type WorkoutTargetReference } from './workout-targets.ts';
-import { createCommunityService } from './community-service.ts';
 import { ownedWorkoutWhere } from './workout-library-service.ts';
-import { toCommunityWorkoutCard, toOwnedWorkoutCard } from './workout-card.ts';
+import { toOwnedWorkoutCard } from './workout-card.ts';
 import { stravaActivityUrl } from './strava-post.ts';
 import { recordedTss } from './session-load.ts';
 import { createSessionEditorDraftFromPersisted } from './session-editor.ts';
@@ -240,7 +239,6 @@ export function createAthleteService({ db = prisma, now = () => new Date() }: At
       ]);
 
       const newRider = athlete.activities.length === 0 && library.length === 0;
-      const community = newRider ? await createCommunityService({ db }).listWorkouts(userId, 3) : [];
       const stravaConnected = Boolean(athlete.stravaConnection);
       return {
         needsOnboarding: athlete.onboardedAt === null,
@@ -251,10 +249,6 @@ export function createAthleteService({ db = prisma, now = () => new Date() }: At
           ...toOwnedWorkoutCard(workout, profile),
           day: dayKeyInZone(workout.updatedAt, timeZone),
           edited: workout.updatedAt.getTime() > workout.createdAt.getTime(),
-        })),
-        community: community.map((workout) => ({
-          ...toCommunityWorkoutCard(workout, profile),
-          day: workout.publishedAt ? dayKeyInZone(workout.publishedAt, timeZone) : null,
         })),
         recentActivities: athlete.activities.map((activity) => {
           const execution = readRideExecution(activity.rideExecutionJson, activity.durationSec);

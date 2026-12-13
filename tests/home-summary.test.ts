@@ -14,7 +14,7 @@ test('Home does not query outcomes for an absent account', async () => {
   assert.equal(await service.loadHomeDashboard(123), null);
 });
 
-test('Home lists the three newest owned workouts and rides, and Community fills a new rider’s card',
+test('Home lists the three newest owned workouts and rides',
   { skip: disposableDatabaseSkip }, async () => {
     await withDisposableDatabase(async (db) => {
       const rider = await db.user.create({ data: { email: 'rider@home.test', onboardedAt: when(1) } });
@@ -35,7 +35,6 @@ test('Home lists the three newest owned workouts and rides, and Community fills 
       assert.equal(welcome?.newRider, true);
       assert.equal(welcome?.ftpWatts, null);
       assert.equal(welcome?.stravaConnected, false);
-      assert.deepEqual(welcome?.community.map(({ title }) => title), [shared.title, 'Older shared cycling workout', 'Third shared cycling workout']);
 
       const communityStart = await starter.start(rider.id, { id: shared.id, kind: 'community' });
       assert.ok(communityStart.ok);
@@ -49,7 +48,6 @@ test('Home lists the three newest owned workouts and rides, and Community fills 
       assert.ok(saved.ok);
       const welcomeWithCopy = await athlete.loadHomeDashboard(rider.id);
       assert.equal(welcomeWithCopy?.newRider, false);
-      assert.deepEqual(welcomeWithCopy?.community, []);
       assert.deepEqual(welcomeWithCopy?.workouts.map(({ id, title }) => [id, title]), [[saved.workoutId, shared.title]]);
       await db.session.delete({ where: { id: saved.workoutId } });
 
@@ -70,7 +68,6 @@ test('Home lists the three newest owned workouts and rides, and Community fills 
       const ridesOnly = await athlete.loadHomeDashboard(rider.id);
       assert.equal(ridesOnly?.newRider, false);
       assert.deepEqual(ridesOnly?.workouts, []);
-      assert.deepEqual(ridesOnly?.community, []);
       assert.equal(ridesOnly?.recentActivities.length, 3);
 
       const original = await makeWorkout(rider.id, 'Tempo intervals', when(10));
@@ -90,7 +87,6 @@ test('Home lists the three newest owned workouts and rides, and Community fills 
       assert.deepEqual(home?.workouts.map(({ title }) => title), [original.title, 'Saved 8', 'Saved 7']);
       assert.deepEqual(home?.recentActivities.map(({ sessionId }) => sessionId), freeIds.slice(1).reverse());
       assert.ok(home?.recentActivities.every((ride) => ride.strava === null && ride.trace?.averagePowerWatts === 206));
-      assert.deepEqual(home?.community, []);
 
       await db.stravaConnection.create({ data: {
         userId: rider.id, athleteId: '41', accessTokenEncrypted: 'fixture', refreshTokenEncrypted: 'fixture', scopes: 'activity:write', expiresAt: 1,

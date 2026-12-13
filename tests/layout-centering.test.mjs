@@ -78,3 +78,16 @@ test('signed-in routes use grouped app shell while auth pages stay centered', as
   assert.match(profileMenuSource, /profileActions/);
   assert.match(profileMenuSource, /SignOutButton/);
 });
+
+test('Ride home shows two matching start cards with one way into workouts and a quiet moving backdrop', async () => {
+  const [home, css] = await Promise.all([read('components/ride-home/RideHome.tsx'), read('app/ride-landing.css')]);
+
+  assert.equal(home.match(/className="ride-home__card"/g)?.length, 2);
+  assert.equal(home.match(/ride-home__cta/g)?.length, 2);
+  assert.match(home, /href=\{libraryHref\}[^>]*>\s*Browse workouts/);
+  assert.doesNotMatch(home, /communityWorkout|WorkoutStartChooser|ride-lede/);
+  assert.equal(home.match(/className="ride-home__motion /g)?.length, 2);
+  assert.match(css, /prefers-reduced-motion: reduce\)[^}]*\.ride-home__motion--road > div/);
+  assert.match(css, /\.ride-home__card \{[^}]*var\(--shadow-ride-card\)/);
+  assert.match(css, /\.ride-home__guide \{[^}]*var\(--shadow-ride-card\)/);
+});
