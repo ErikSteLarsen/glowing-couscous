@@ -7,6 +7,12 @@ component behavior, not authenticated persistence or live provider delivery.
 
 ## Automated checks
 
+`pnpm verify` is the done gate. It runs `git diff --check`, typecheck, lint
+(zero warnings), dead-code check, the unit suite, a bundle-only `next build` and
+the simulator-leak check, stopping at the first failure. With
+`TEMPOBUILDER_TEST_DATABASE_URL` set it runs `pnpm test:db` instead of `pnpm test`.
+`pnpm verify:fast` skips the build. It never deploys migrations.
+
 Run smallest relevant checks during iteration. Use `pnpm typecheck` for
 Prisma generation, Next route type generation and TypeScript together.
 `pnpm check:deadcode` checks files, dependencies and import resolution; full
