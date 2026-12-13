@@ -6,7 +6,7 @@ it to Strava if you want.
 
 ## Start locally
 
-1. Use the pnpm version pinned in `package.json`; run `pnpm install --frozen-lockfile`.
+1. Use Node 24 (`.nvmrc`) and the pnpm version pinned in `package.json`; run `pnpm run setup` (plain `pnpm setup` is a pnpm built-in).
 2. Copy `.env.example` to `.env`; configure PostgreSQL `DATABASE_URL`, direct
    `DIRECT_URL`, `AUTH_SECRET` and `AUTH_URL`.
 3. Run `pnpm db:migrate`, then `pnpm dev`.
@@ -15,6 +15,7 @@ it to Strava if you want.
 The [operations runbook](docs/OPERATIONS.md) covers runtime requirements,
 commands, Neon/Vercel, demo accounts, recovery and Strava.
 `pnpm build` deploys migrations before building; it is not a database-free check.
+Check a change with `pnpm verify` (`pnpm verify:fast` skips the build); see [verification](docs/VERIFICATION.md).
 
 ## Documentation map
 
