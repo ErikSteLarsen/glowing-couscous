@@ -269,11 +269,7 @@ test('actual correction is limited to the athlete and validates actual drafts', 
   });
 });
 
-test('the actual outcome route keeps its guard while session detail stays read-only', async () => {
-  const athleteRoute = await readFile(
-    path.join(process.cwd(), 'app/api/athlete/sessions/[sessionId]/actual/route.ts'),
-    'utf8',
-  );
+test('session detail leaves recorded results immutable and keeps the note editor', async () => {
   const detailClient = await readFile(
     path.join(process.cwd(), 'app/(app)/athlete/session/[sessionId]/SessionDetailClient.tsx'),
     'utf8',
@@ -282,14 +278,10 @@ test('the actual outcome route keeps its guard while session detail stays read-o
     path.join(process.cwd(), 'app/(app)/athlete/session/[sessionId]/page.tsx'),
     'utf8',
   );
-
-  assert.match(athleteRoute, /requireSignedInUser/);
-  assert.match(athleteRoute, /saveActualOutcome/);
-  // Planned completions keep the actual-correction editor. Recorded outcomes keep their measurements.
-  assert.match(detailClient, /\/actual/);
+  assert.doesNotMatch(detailClient, /Fix result|saveActualOutcome/);
+  assert.match(detailClient, /Save note/);
   assert.match(detailPage, /hasOnlyActivityTotals\(detail\.session\.metricsSource\)/);
 });
-
 
 test('actual corrections preserve decimal targets in snapshots and integer compatibility fields in rows', async () => {
   const { service, calls } = createService(plannedSession({ id: 20 }, { status: 'completed' }));

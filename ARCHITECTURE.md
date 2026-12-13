@@ -27,11 +27,9 @@ client components such as `components/NotFoundHomeLink.tsx`; a `next/link`
 rendered there from a Server Component makes athlete pages download Home's
 chunks.
 
-Workouts and session detail open the workout builder through
-`components/LazyWorkoutBuilder.tsx`, which owns its download, loading state and
-retry. Do not import `WorkoutBuilder` directly in a host (a type import is
-fine), and keep Back and Save outside it. It assumes one editor is mounted at a
-time.
+Workouts hosts the shared creator in `components/workout-creator/` for new,
+owned, built-in and Community workouts. It uses one editor at desktop and phone
+widths and keeps Workouts navigation and draft recovery in `WorkoutLibraryClient`.
 
 Most API routes guard the session with `lib/api-auth.ts`, parse transport input
 with `lib/route-params.ts`, and delegate business behavior to a domain service.
@@ -84,7 +82,6 @@ rules, and existing service queries retain ownership and authorization checks.
 - `/api/athlete/ride/workouts` and `/api/athlete/ride/workouts/[sessionId]` - saved bike workouts to start mid-ride and one workout’s ERG targets
 - `/api/athlete/library/[slug]/ride` and `/api/athlete/workouts/[sessionId]/start` - open independent workout copies for riding
 - `/api/athlete/sessions/[sessionId]/{completion,actual}` - workout outcomes and notes
-- `/api/athlete/workouts/guided` - private guided workout draft from bounded choices and recent completed training
 - `POST /api/activity-imports` and `GET /api/activity-imports/[activityId]` - save a ride recording and load its telemetry for review
 - `DELETE /api/athlete/activities/[activityId]` - owner-scoped deletion of a recorded ride
 - `/api/strava/{connect,callback,connection}` - per-user OAuth and disconnect; a connection started from ride review returns there after OAuth
@@ -101,9 +98,8 @@ rules, and existing service queries retain ownership and authorization checks.
 | Athlete reads | `lib/athlete-service.ts`, `lib/home-summary.ts` | Home, history and session detail. History and detail select the activity fields they render. The recorded review loads samples separately. |
 | Workout block metrics | `lib/workout-block-metrics.ts` | Persisted block conversion and canonical repeated durations and load. |
 | Library | `lib/workout-library-service.ts`, `lib/workout-card.ts`, `lib/compact-profile.ts` | Unscheduled owner-scoped workout definitions; the card fields lists send to the browser and the tuple form of intensity shapes (Workouts cards and the workout picker). A card carries a content fingerprint so draft recovery can drop an unchanged draft without blocks |
-| Guided workout creation | `lib/guided-workout.ts`, `lib/guided-workout-service.ts`, `components/GuidedWorkoutForm.tsx` | Owner-scoped recent-training summary, standard patterns chosen with cautious-history limits, and unsaved draft handoff to the shared builder |
 | Activity navigation | `lib/activity-navigation.ts` | Validated history filters, page size, and pagination URLs. `createActivitySearch` owns the search draft, the requested filters and the debounced search; a link or Back/forward cancels a pending one |
-| Workout content | `lib/session-editor.ts`, `lib/workout-blocks.ts`, `lib/workout-builder.ts` | Canonical drafts, editor modes, block normalization, builder rows (repeated sets folded over flat stored blocks), set edits, step presets and persistence shaping |
+| Workout content | `lib/workout-creator/tree.ts`, `lib/session-editor.ts`, `lib/workout-blocks.ts` | Authoring tree, legacy grouping, executable blocks, normalization and persistence |
 | Targets and metrics | `lib/workout-targets.ts`, `lib/workout-target-resolution.ts`, `lib/workout-zone-intensity.ts`, `lib/profile-training-zones.ts`, `lib/performance-profile.ts`, `lib/account-service.ts`, `lib/session-math.ts`, `lib/planned-power-load.ts`, `lib/tempo-blocks.ts` | Relative target catalogs, profile-backed zone calculations and persistence, zone presets and classification, derived metrics, and timeline segments |
 | Session outcomes | `lib/athlete-completion-service.ts`, `lib/session-snapshot-service.ts`, `lib/session-load.ts`, `lib/activity-source.ts` | Block timer completion, result notes, recorded load and outcome source. |
 | Ride persistence and review | `lib/activity-import-service.ts`, `lib/athlete-service.ts`, `lib/activity-review.ts`, `components/RecordedActivityReview.tsx` | Validate recordings, deduplicate checkpoint saves, persist telemetry and workout visits, and read owner-scoped history and review |
@@ -161,8 +157,15 @@ including hidden legacy rows.
 - Auth.js looks up the session subject through its adapter before it invokes the JWT callback for Google sign-in. The adapter resolves that subject only when the decoded session version matches the user row. Linking to an existing account checks the version again under a user-row lock before storing the link.
 - `User.performanceProfileJson` is read and written through `lib/account-service.ts`. It stores maximum heart rate and cycling FTP and threshold heart rate; normalization keeps those values from version 1 profiles and drops the running and swimming fields older profiles carried.
 - `Session` stores reusable workouts and independent ride copies. A ride copy has an `athlete-started` source and gains its date when saved. Saved library workouts remain reusable.
-- `Block` is the structured source for workout content and derived metrics.
-- Planned cycling TSS sums duration-weighted squared FTP fractions across blocks and rounds once. Steady power ranges use their midpoint. Warm-up and cool-down ranges integrate the squared power of a linear ramp. Relative targets provide the FTP fraction directly, and absolute targets use the athlete's current FTP when available. Other active blocks use zone factors. Catalog cards and session reads share the power calculation, and ride setup uses the session estimate.
+- `Block` is the executable source for workout content and derived metrics.
+  The workout service writes the creator tree in `Session.structureJson` with
+  its expanded blocks in the same transaction. Use the tree when it expands to
+  those blocks. Group older or mismatched rows with the existing flat grouping.
+- A block can carry a cadence target, coaching note, and a resistance or free
+  ride setting. An explicit ramp direction uses the stored, sorted power range
+  as ordered endpoints. Older warm-up and cool-down ranges keep their original
+  direction. Ride and Block timer use the same ordered blocks.
+- Planned cycling TSS sums duration-weighted squared FTP fractions across blocks and rounds once. Steady power ranges use their midpoint. Explicit ramps and legacy warm-up and cool-down ranges integrate the squared power of a linear ramp. Free ride contributes elapsed time. Relative targets provide the FTP fraction directly, and absolute targets use the athlete's current FTP when available. Other active blocks use zone factors. Catalog cards and session reads share the power calculation, and ride setup uses the session estimate.
 - `Block.kind = pause` represents a seconds-based rest between efforts. It contributes elapsed duration but no zone distribution or training load; the shared pattern helper inserts it only between blocks or repeats (UI term; code calls them sets).
 - The workout editor's zone presets live in `lib/workout-zone-intensity.ts`. `lib/profile-training-zones.ts` mirrors Olympiatoppen's HRmax calculator for I-1â€“I-5. Targets are power (`ftp`), heart rate (`threshold-hr`, `max-hr`) or RPE; a stored pace target from before the cycling refocus reads as no target. `ftp` and `max-hr` block references remain generic in stored workouts; resolve them against the current user's profile in the workout/session UI. Fine adjustments can reclassify a block's zone. Existing targets change only when their relative profile reference is resolved or a user edits/reapplies a preset.
 - `Activity` stores completion outcomes and the latest actual snapshot. The first planned baseline is stored in `Session.plannedBaselineJson`. Snapshot readers drop unknown fields, so older stored snapshots still load.
@@ -179,13 +182,13 @@ including hidden legacy rows.
 1. Keep all week calculations Monday-based.
 2. Find and extend the existing owning service before adding Prisma logic to a route or page.
 3. Start a ride with a copy of a reusable workout. Keep the library workout available for another ride.
-4. Use the canonical session editor and shared block components for new workout authoring.
+4. Use the shared creator and preserve executable block order for new workout authoring.
 5. Read and write personal training metrics through `account-service`; keep profile-derived workout targets as relative profile references so copied content resolves per user.
 6. Keep recorded telemetry immutable. Completion and result notes belong to `athlete-completion-service`.
 7. Keep independent started copies in `started-workout-service`. Each copy carries its own blocks.
 8. Keep baseline and actual payloads behind `session-snapshot-service`; do not derive history from mutable current blocks.
 9. Keep Community publishing explicit. Never include Activity, actual/baseline JSON, private notes, RPE, ownership, or relationship data.
-10. The guided creator builds drafts only from its standard patterns, validated for duration, structure and zones, and limits hard work after sparse or recently hard training. It reads aggregate completed-training context (excluding Strava-sourced activities) and never persists the draft.
+10. Creator saves validate the tree server-side and derive the flat blocks in the workout service.
 11. Derive the user's "today", week and overdue boundaries from their IANA zone: read it with `getRequestTimeZone()` (`lib/request-time-zone.ts`, the `tempo-tz` cookie kept current by `components/TimeZoneSync.tsx`, UTC until reported) and compute with `lib/user-time.ts`. Never use the server clock's local day; stored session dates keep their UTC-midnight day convention.
 12. The app was called Tempo, then Wattonaut. Code says TempoBuilder, but names that live outside a single deploy keep the old spelling, and new code must keep them unless it migrates them on purpose: the `tempo-ride://` scheme, desktop app ID `app.tempo.ride`, the `Tempo Ride` data folder, the `persist:tempo-ride` session, `tempo-ride.desktop`, and `window.tempoDesktop` (installed apps up to 0.3.0); installer names are `TempoBuilder-*` from 0.4.0 (releases up to 0.3.0 used `Tempo-Ride-*`). The desktop app's product name is TempoBuilder and the website calls it "the desktop app"; browser storage and cookie keys starting `tempo` (theme, menu, time zone, drafts, ride checkpoints and live progress); Strava external IDs `tempo-activity-<id>`; and the local `tempo_dev`/`tempo_acceptance` databases. "Tempo" as a training intensity (zone 3, `TempoZone`, `lib/tempo-blocks.ts`) is a different word. Wattonaut left nothing persisted: its cookies were the 10-minute Strava OAuth cookies, now `tempobuilder_strava_*`, and the YouTube bookmarks people already saved still open the same `/athlete/ride/send` path (only their popup text says Wattonaut until re-dragged).
 

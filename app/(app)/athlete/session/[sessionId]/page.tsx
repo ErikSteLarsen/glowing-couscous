@@ -140,8 +140,6 @@ export default async function AthleteSessionPage({
       sessionId={detail.session.id}
       initialDone
       initialNotes={detail.session.notes}
-      initialDraft={detail.session.editor}
-      performanceProfile={account?.performanceProfile}
       canDeleteActivity={detail.session.deletableActivity !== null}
       isRecorded
     />
@@ -152,8 +150,6 @@ export default async function AthleteSessionPage({
     isSkipped={isSkipped}
     unplanned={unplanned}
     initialNotes={detail.session.notes}
-    initialDraft={detail.session.editor}
-    performanceProfile={account?.performanceProfile}
     canDeleteActivity={detail.session.deletableActivity !== null}
     isRecorded={detail.session.status === 'completed' && isRecordedOutcome(detail.session.metricsSource ? { metricsSource: detail.session.metricsSource } : null)}
   />;
@@ -249,11 +245,11 @@ export default async function AthleteSessionPage({
       */}
       <SessionStructureProvider>
         <div className="@container">
-          <div className="group/session flex flex-col gap-6 @4xl:grid @4xl:grid-cols-[minmax(0,1fr)_320px] @4xl:grid-rows-[auto_1fr] @4xl:[grid-template-areas:'overview_side'_'rest_side'] @4xl:has-[[data-session-editing]]:grid-cols-[minmax(0,1fr)] @4xl:has-[[data-session-editing]]:grid-rows-none @4xl:has-[[data-session-editing]]:[grid-template-areas:'overview'_'side'_'rest']">
+          <div className="group/session flex flex-col gap-6 @4xl:grid @4xl:grid-cols-[minmax(0,1fr)_320px] @4xl:grid-rows-[auto_1fr] @4xl:[grid-template-areas:'overview_side'_'rest_side']">
             {/* The outcome editor draws its own editable profile, so the read-only one steps aside. */}
-            <div className="min-w-0 @4xl:[grid-area:overview] group-has-[[data-session-editing]]/session:hidden">{structure}</div>
+            <div className="min-w-0 @4xl:[grid-area:overview]">{structure}</div>
 
-            <div className={`min-w-0 space-y-4 @4xl:[grid-area:side] @4xl:self-start [@media(min-height:46rem)]:@4xl:sticky [@media(min-height:46rem)]:@4xl:top-6 @4xl:has-[[data-session-editing]]:static`}>
+            <div className={`min-w-0 space-y-4 @4xl:[grid-area:side] @4xl:self-start [@media(min-height:46rem)]:@4xl:sticky [@media(min-height:46rem)]:@4xl:top-6`}>
               {completion}
             </div>
 

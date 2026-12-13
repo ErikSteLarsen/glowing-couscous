@@ -75,7 +75,7 @@ export function MyWorkoutMenu({ id, name, disabled = false, onOpen, onEdit, onDe
 }
 
 /** Detail page actions, laid out like `LibraryWorkoutActions`: Ride now, Edit and ⋯. */
-export function MyWorkoutActions({ id, name, sport, durationSec, hasSteps, isPublic }: { id: number; name: string; sport: string; durationSec: number; hasSteps: boolean; isPublic: boolean }) {
+export function MyWorkoutActions({ id, name, sport, durationSec, hasSteps, isPublic, startImmediately }: { id: number; name: string; sport: string; durationSec: number; hasSteps: boolean; isPublic: boolean; startImmediately?: boolean }) {
   const workout = { title: name, durationSec, sport, status: 'planned', hasSteps };
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
@@ -117,6 +117,7 @@ export function MyWorkoutActions({ id, name, sport, durationSec, hasSteps, isPub
           workout={workout}
           source={{ kind: 'workout', id, from: null }}
           triggerClassName={startTriggerClassName}
+          initialOpen={startImmediately}
         />
         <Link href={editWorkoutHref(id, 'detail')} className={`${secondaryButtonClassName} max-md:min-h-11`}>
           <Pencil aria-hidden="true" size={16} strokeWidth={1.6} />Edit

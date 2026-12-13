@@ -1,13 +1,11 @@
 'use client';
 
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, useTransition, type ReactNode } from 'react';
-import { ChevronDown, Plus, Trash2, X } from 'lucide-react';
+import { Plus } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 
 import {
   noticeBoxClassNames,
-  BackButton,
-  Badge,
   compactSecondaryButtonClassName,
   EmptyState,
   ghostButtonClassName,
@@ -16,19 +14,13 @@ import {
   dangerButtonClassName,
   successTextClassName,
   dangerTextClassName,
-  Surface,
 } from '@/components/ui';
-import { LazyWorkoutBuilder } from '@/components/LazyWorkoutBuilder';
-import { GuidedWorkoutForm, type GuidedWorkoutInfo } from '@/components/GuidedWorkoutForm';
-import { Menu, MenuContent, MenuItem, MenuTrigger, OverflowMenuTrigger } from '@/components/tempobuilder/Menu';
+import { WorkoutCreator } from '@/components/workout-creator/WorkoutCreator';
 import { CatalogProfile } from '@/components/library/CatalogProfile';
 import { changeWorkoutVisibility, MyWorkoutMenu } from '@/components/library/MyWorkoutActions';
 import { formatDuration } from '@/lib/format-duration';
 import {
-  createEmptySessionEditorDraft,
   createSessionEditorDraftFromPersisted,
-  serializeSessionEditorDraft,
-  validateSessionEditorDraft,
   type SessionEditorDraft,
   type PersistedSessionBlock,
 } from '@/lib/session-editor';
@@ -39,12 +31,14 @@ import { DraftsPopover } from '@/components/DraftsPopover';
 import { CollectionControls, CollectionEmpty, type CollectionFilterKind, type CollectionQueryUpdate } from '@/components/library/CollectionToolbar';
 import { WorkoutCard, WorkoutCardFooter, WorkoutCardGrid, WorkoutCardHeader, WorkoutCardMeta, WorkoutCardProfile, WorkoutCardSummary } from '@/components/library/WorkoutCard';
 import { describeWorkoutDraft, isWorkoutDraftRedundant, parseWorkoutRecovery } from '@/lib/workout-recovery';
-import { athleteWorkoutsHref, type WorkoutTab } from '@/lib/athlete-workouts-navigation';
+import { athleteWorkoutsHref, myWorkoutHref, type WorkoutTab } from '@/lib/athlete-workouts-navigation';
 import { formatDraftAge, recoveryKey, type RecoveryDraft } from '@/lib/draft-recovery';
 import { expandProfile } from '@/lib/compact-profile';
 import { splitWorkoutNotes } from '@/lib/owned-workout-summary';
 import { getTempoZoneMeta } from '@/lib/tempo-blocks';
 import { describeWorkoutCard, type OwnedWorkoutCard } from '@/lib/workout-card';
+import { creatorName, creatorSessionDraft, openCreatorDraft, serializeCreatorTree, type CreatorDraft } from '@/lib/workout-creator/tree';
+import { templates } from '@/lib/workout-creator/presets';
 import { filterCollection, type CatalogQuery } from '@/lib/workout-catalog/query';
 
 /** Saved workouts have no focus, level or tags; the library's filters for those skip them. */
@@ -57,6 +51,7 @@ type WorkoutRecord = {
   title: string;
   summary: string | null;
   sportMetricsJson: string | null;
+  structureJson?: string | null;
   date?: string | Date | null;
   updatedAt?: string | Date;
   blocks: PersistedSessionBlock[];
@@ -103,7 +98,7 @@ export function WorkoutLibraryClient({
   initialWorkoutId?: number | null;
   /** The workout `initialWorkoutId` names, when it is one of yours. */
   initialWorkout?: WorkoutRecord | null;
-  initialCustomization?: { slug: string; name: string; draft: SessionEditorDraft } | null;
+  initialCustomization?: { slug?: string; communityId?: number; name: string; draft: SessionEditorDraft; structureJson?: string | null } | null;
   collections: {
     tab: WorkoutTab;
     onBrowse: () => void;
@@ -125,25 +120,26 @@ export function WorkoutLibraryClient({
   const [isPending, startTransition] = useTransition();
   const { query, onQueryChange: updateQuery } = collections;
   const [selectedWorkoutId, setSelectedWorkoutId] = useState<number | null>(() => initialWorkout?.id ?? null);
-  const entry = initialCustomization ? `customize:${initialCustomization.slug}` : initialWorkout ? `edit:${initialWorkout.id}` : null;
+  const entry = initialCustomization ? `customize:${initialCustomization.slug ?? initialCustomization.communityId}` : initialWorkout ? `edit:${initialWorkout.id}` : null;
   const [editorEntry, setEditorEntry] = useState(entry);
   const [catalogSource, setCatalogSource] = useState(() => catalogSourceOf(initialCustomization));
   const [editorOpen, setEditorOpen] = useState(() => entry !== null);
   const [isDirty, setIsDirty] = useState(false);
   const [pendingDraftAction, setPendingDraftAction] = useState<PendingDraftAction | null>(null);
   const [message, setMessage] = useState('');
-  const [builderInputError, setBuilderInputError] = useState<string | null>(null);
   const [messageTone, setMessageTone] = useState<'success' | 'danger'>('success');
-  const [draft, setDraft] = useState(() => initialCustomization?.draft ?? draftForWorkout(initialWorkout));
-  const [guidedFormOpen, setGuidedFormOpen] = useState(false);
-  const [guidedInfo, setGuidedInfo] = useState<GuidedWorkoutInfo | null>(null);
+  const ftp = performanceProfile?.cycling.ftpWatts ?? null;
+  const [draft, setDraft] = useState(() => initialCustomization
+    ? openCreatorDraft(initialCustomization.draft, initialCustomization.structureJson, ftp ?? 250)
+    : draftForWorkout(initialWorkout, ftp));
+  const [editorGeneration, setEditorGeneration] = useState(0);
   const clientMounted = useSyncExternalStore(subscribeToNothing, clientSnapshot, serverSnapshot);
   const [requestKey, setRequestKey] = useState('');
   const [revision, setRevision] = useState(() => initialWorkout?.updatedAt ? new Date(initialWorkout.updatedAt).toISOString() : '');
   const editorResource = selectedWorkoutId === null ? 'new' : String(selectedWorkoutId);
   const recovery = useDraftRecovery({
     userId: ownerId, surface: 'workout', resource: editorResource, baseline: revision,
-    payload: JSON.stringify({ draft, requestKey, catalogSource }), dirty: editorOpen && isDirty,
+    payload: recoveryPayload(draft, requestKey, catalogSource, editorOpen && isDirty), dirty: editorOpen && isDirty,
     isRedundant: (record) => isWorkoutDraftRedundant(record, workouts),
   });
   const draftEntries = recovery.candidates.map((record) => ({ key: recoveryKey(record), savedAt: record.savedAt, ...describeWorkoutDraft(record, workouts) }));
@@ -173,13 +169,12 @@ export function WorkoutLibraryClient({
     if (initialCustomization || (initialWorkout && (!editorOpen || selectedWorkoutId !== initialWorkout.id)) || (!entry && editorOpen)) {
       setSelectedWorkoutId(initialWorkout?.id ?? null);
       setCatalogSource(catalogSourceOf(initialCustomization));
-      setDraft(initialCustomization?.draft ?? draftForWorkout(initialWorkout));
+      setDraft(initialCustomization ? openCreatorDraft(initialCustomization.draft, initialCustomization.structureJson, ftp ?? 250) : draftForWorkout(initialWorkout, ftp));
+      setEditorGeneration((current) => current + 1);
       setRevision(initialWorkout?.updatedAt ? new Date(initialWorkout.updatedAt).toISOString() : '');
       setRequestKey('');
       setIsDirty(false);
       setPendingDraftAction(null);
-      setGuidedInfo(null);
-      setGuidedFormOpen(false);
       setEditorOpen(entry !== null);
       setMessage('');
     }
@@ -202,7 +197,8 @@ export function WorkoutLibraryClient({
       : asCopy && original?.catalogWorkoutSlug ? { slug: original.catalogWorkoutSlug, name: original.title } : null);
     setSelectedWorkoutId(original && !asCopy ? original.id : null);
     setRevision(original && !asCopy ? currentRevision : '');
-    setDraft({ ...recovered.draft, id: original && !asCopy ? original.id : null, mode: 'create', scheduledDate: null });
+    setDraft(openCreatorDraft(recovered.draft, recovered.structureJson, ftp ?? 250));
+    setEditorGeneration((current) => current + 1);
     setRequestKey(asCopy || !recovered.requestKey ? crypto.randomUUID() : recovered.requestKey);
     rememberListPosition(null);
     setIsDirty(true); setEditorOpen(true);
@@ -219,8 +215,7 @@ export function WorkoutLibraryClient({
     setRequestKey(crypto.randomUUID());
     setRevision(action.kind === 'workout' && action.workout.updatedAt ? new Date(action.workout.updatedAt).toISOString() : '');
     setCatalogSource(null);
-    setGuidedInfo(null);
-    setGuidedFormOpen(false);
+    setEditorGeneration((current) => current + 1);
     if (action.kind !== 'close') rememberListPosition(action.kind === 'workout' ? action.workout.id : null);
     if (action.kind === 'new') {
       setSelectedWorkoutId(null);
@@ -228,7 +223,7 @@ export function WorkoutLibraryClient({
       setEditorOpen(true);
     } else if (action.kind === 'workout') {
       setSelectedWorkoutId(action.workout.id);
-      setDraft(draftForWorkout(action.workout));
+      setDraft(draftForWorkout(action.workout, ftp));
       setEditorOpen(true);
       if (initialWorkoutId !== null) router.replace(`/athlete/workouts?edit=${action.workout.id}`, { scroll: false });
     } else {
@@ -243,7 +238,8 @@ export function WorkoutLibraryClient({
         params.delete('from');
         params.delete('edit');
         params.delete('customize');
-        if (initialCustomization) params.set('tab', 'library');
+        params.delete('community');
+        if (initialCustomization) params.set('tab', initialCustomization.communityId ? 'community' : 'library');
         router.replace(athleteWorkoutsHref(params), { scroll: false });
       }
     }
@@ -272,7 +268,7 @@ export function WorkoutLibraryClient({
     if (isPending) return;
     const request = ++editRequest.current;
     const from = window.location.href;
-    // A later Edit, the guided form or an editor opened meanwhile wins over this load.
+    // A later Edit or an editor opened meanwhile wins over this load.
     const superseded = () => request !== editRequest.current || wasEditorOpen.current;
     const early = preload.current?.id === id ? preload.current.pending : null;
     preload.current = null;
@@ -297,27 +293,17 @@ export function WorkoutLibraryClient({
     applyDraftAction({ kind: 'workout', workout: result.workout });
   }
 
-  function saveWorkout() {
-    if (!draft.blocks.some((block) => !block.skipped && block.kind !== 'pause')) {
-      setMessageTone('danger');
-      setMessage('Add at least one training block before saving. Pauses don’t count.');
-      return;
-    }
-    const validationError = builderInputError ?? validateSessionEditorDraft(draft);
-    if (validationError) {
-      setMessageTone('danger');
-      setMessage(validationError);
-      return;
-    }
-    const submittedSnapshot = JSON.stringify(draft);
+  function saveWorkout(workout: CreatorDraft, ride: boolean) {
+    if (isPending) return;
+    const submittedSnapshot = JSON.stringify(workout);
     const saveKey = selectedWorkoutId === null ? requestKey || crypto.randomUUID() : '';
     if (saveKey && !requestKey) setRequestKey(saveKey);
     startTransition(async () => {
       try {
         const payload = {
-          ...serializeSessionEditorDraft(draft),
-          scheduledDate: null,
-          source: 'athlete-library',
+          title: creatorName(workout),
+          summary: workout.summary,
+          structureJson: serializeCreatorTree(workout),
           ...(selectedWorkoutId && revision ? { expectedUpdatedAt: revision } : {}),
           ...(saveKey ? { requestKey: saveKey } : {}),
           ...(selectedWorkoutId === null && catalogSource ? { catalogWorkoutSlug: catalogSource.slug } : {}),
@@ -342,19 +328,18 @@ export function WorkoutLibraryClient({
         if (!selectedWorkoutId && payloadResponse.sessionId) {
           setSelectedWorkoutId(payloadResponse.sessionId);
           setCatalogSource(null);
-          setDraft((current) => ({ ...current, id: payloadResponse.sessionId! }));
+
           if (!initialCustomization && untouched) {
             setEditorOpen(false);
             showSavedWorkout();
           }
         }
-        if (initialCustomization && payloadResponse.sessionId) {
+        if (ride && untouched && payloadResponse.sessionId) {
+          router.push(`${myWorkoutHref(payloadResponse.sessionId)}?start=1`);
+        } else if (initialCustomization && payloadResponse.sessionId) {
           setCatalogSource(null);
-          const params = new URLSearchParams(window.location.search);
-          params.delete('customize');
-          params.set('edit', String(payloadResponse.sessionId));
-          params.set('tab', 'library');
-          router.replace(athleteWorkoutsHref(params), { scroll: false });
+          setEditorOpen(false);
+          router.replace('/athlete/workouts?tab=mine', { scroll: false });
         } else {
           router.refresh();
         }
@@ -400,22 +385,8 @@ export function WorkoutLibraryClient({
     });
   }
 
-  // The guided form lives in My workouts; leaving that tab (a tab click or Back) closes it.
-  const [observedTab, setObservedTab] = useState(collections.tab);
-  if (collections.tab !== observedTab) {
-    setObservedTab(collections.tab);
-    if (collections.tab !== 'mine') setGuidedFormOpen(false);
-  }
-
-  /** A new workout lands in My workouts, so show that tab. */
   function showSavedWorkout() {
     if (collections.tab !== 'mine') collections.onShowMine();
-  }
-
-  function openGuidedForm() {
-    editRequest.current += 1;
-    if (collections.tab !== 'mine') collections.onShowMine();
-    setGuidedFormOpen(true);
   }
 
   const findCandidate = (key: string) => recovery.candidates.find((record) => recoveryKey(record) === key);
@@ -428,11 +399,14 @@ export function WorkoutLibraryClient({
   />;
 
   const showMine = collections.tab === 'mine';
-  const newWorkoutAction = <NewWorkoutMenu onGuided={openGuidedForm} onScratch={() => requestDraftAction({ kind: 'new' })} onBrowse={showMine ? collections.onBrowse : undefined} />;
+  const newWorkoutAction = <button type="button" className={`${primaryButtonClassName} max-md:min-h-11 max-sm:w-11 max-sm:px-0`}
+    onClick={() => { editRequest.current += 1; requestDraftAction({ kind: 'new' }); }}>
+    <Plus aria-hidden="true" size={16} /><span className="max-sm:sr-only">New workout</span>
+  </button>;
 
   const showEditor = editorOpen && clientMounted;
   // The tab names the workout being edited, and returns to the list's title when the editor closes.
-  const editorTitle = draft.title.trim();
+  const editorTitle = creatorName(draft);
   useEffect(() => {
     if (!showEditor) return;
     const previous = document.title;
@@ -470,26 +444,13 @@ export function WorkoutLibraryClient({
           heading="Workouts"
           action={newWorkoutAction}
         />
-        {guidedFormOpen ? <GuidedWorkoutForm onCancel={() => setGuidedFormOpen(false)} onGenerated={(nextDraft, info) => {
-          if (editorOpen && isDirty && !window.confirm('Replace the workout you’re editing with this new one? Your unsaved changes will be lost.')) return;
-          recovery.discard();
-          rememberListPosition(null);
-          setRequestKey(crypto.randomUUID()); setRevision('');
-          setSelectedWorkoutId(null);
-          setDraft(nextDraft);
-          setIsDirty(true);
-          setGuidedInfo(info);
-          setGuidedFormOpen(false);
-          setEditorOpen(true);
-          setMessage('');
-        }} /> : null}
         {message ? (
           <SaveMessage
             message={message}
             tone={messageTone}
           />
         ) : null}
-        {visibleWorkouts.length === 0 && guidedFormOpen ? null : visibleWorkouts.length === 0 ? workouts.length === 0 ? (
+        {visibleWorkouts.length === 0 ? workouts.length === 0 ? (
           <EmptyState
             title="You have no saved workouts yet"
             description="Workouts you build or customize land here. Use New workout, or start from the public library."
@@ -524,11 +485,22 @@ export function WorkoutLibraryClient({
         )}
       </section> : null}
 
-      {showEditor ? <div className="page-back -mb-4"><BackButton destination="Workouts" onClick={() => requestDraftAction({ kind: 'close' })} disabled={isPending} /></div> : null}
-      {showEditor ? <Surface className="study-workouts__editor min-w-0 space-y-4">
-        {/* The builder's title row carries the visible name, status and actions. */}
-        <h1 className="sr-only">{selectedWorkoutId ? 'Edit workout' : 'Create workout'}</h1>
-
+      {showEditor ? <WorkoutCreator
+        key={editorGeneration}
+        draft={draft}
+        onChange={(next) => { draftRef.current = next; setDraft(next); setIsDirty(true); }}
+        onSave={saveWorkout}
+        onBack={() => requestDraftAction({ kind: 'close' })}
+        pending={isPending}
+        ftp={ftp}
+        newWorkout={selectedWorkoutId === null && !initialCustomization}
+        startExpanded={isDirty}
+        recent={[...workouts].sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime()).slice(0, 2)}
+        loadRecent={async (id) => {
+          const result = await loadWorkout(`${endpoint}/${id}`);
+          return 'workout' in result ? { ...draftForWorkout(result.workout, ftp), auto: false } : null;
+        }}
+        notices={<>
         {editorRecovery ? (
           <section aria-label="Unsaved changes" className={`flex flex-wrap items-center justify-between gap-3 ${noticeBoxClassNames.warning}`}>
             <p className="min-w-0 text-sm text-[var(--text)]">
@@ -541,7 +513,7 @@ export function WorkoutLibraryClient({
             </div>
           </section>
         ) : null}
-        <DraftRecoveryStatus status={recovery.status} />
+        {recovery.status === 'unavailable' ? <DraftRecoveryStatus status={recovery.status} /> : null}
 
         {pendingDraftAction ? (
           <div role="alert" className={`space-y-3 ${noticeBoxClassNames.warning}`}>
@@ -567,84 +539,15 @@ export function WorkoutLibraryClient({
           />
         ) : null}
 
-        {catalogSource ? (
+        {initialCustomization ? (
           <p className="text-sm text-[var(--text-secondary)]">
-            Based on <strong className="font-semibold text-[var(--text)]">{catalogSource.name}</strong> from the public library. Saving adds your version to My workouts. The original stays as it is.
+            Based on <strong className="font-semibold text-[var(--text)]">{initialCustomization.name}</strong>. Save adds your version to My workouts.
           </p>
         ) : null}
-
-        {guidedInfo ? <div className="space-y-1 border-b border-[var(--border)] pb-4 text-sm leading-6">
-          <p className="font-semibold text-[var(--text)]">Guided workout: {guidedInfo.selectedPattern}</p>
-          <p className="text-[var(--text-secondary)]">{guidedInfo.reason}</p>
-          <p className="text-[var(--text-secondary)]">{guidedInfo.context}</p>
-          <p className="text-xs text-[var(--text-secondary)]">Check each block and target below. This workout isn’t saved yet.</p>
-        </div> : null}
-
-        <LazyWorkoutBuilder
-          key={draft.id ?? initialCustomization?.slug ?? 'new'}
-          draft={draft}
-          onChange={(next) => {
-            setDraft((current) => ({ ...next, scheduledDate: null, mode: 'create', id: current.id }));
-            setIsDirty(true);
-          }}
-          summaryLabel="Notes (optional)"
-          onInputErrorChange={setBuilderInputError}
-          summaryPlaceholder="What is this workout for?"
-          performanceProfile={performanceProfile}
-          headerActions={<>
-            {!selectedWorkoutId || isDirty ? (
-              <span role="status">
-                <Badge tone="warning">{isPending ? 'Saving…' : selectedWorkoutId ? 'Unsaved changes' : 'Not saved yet'}</Badge>
-              </span>
-            ) : null}
-            {selectedWorkoutId ? (
-              <Menu>
-                <OverflowMenuTrigger
-                  disabled={isPending}
-                  aria-label="More workout actions" />
-                <MenuContent align="end">
-                  <MenuItem destructive onSelect={() => deleteWorkout()}>
-                    <Trash2 aria-hidden="true" size={16} strokeWidth={1.8} />
-                    Delete workout…
-                  </MenuItem>
-                </MenuContent>
-              </Menu>
-            ) : null}
-          </>}
-          />
-        <div className="sticky bottom-0 z-10 -mx-5 flex flex-wrap items-center gap-3 border-t border-[var(--border)] bg-[var(--surface)] px-5 py-3 max-md:bottom-[var(--app-bottom-clearance)] max-md:z-20">
-          <button type="button" className={`${primaryButtonClassName} max-md:min-h-11`} disabled={isPending || !draft.blocks.some((block) => !block.skipped && block.kind !== 'pause')} onClick={saveWorkout}>
-            {isPending ? 'Saving…' : selectedWorkoutId ? 'Save changes' : 'Save workout'}
-          </button>
-          {!draft.blocks.some((block) => !block.skipped && block.kind !== 'pause') ? <span className="text-xs text-[var(--text-secondary)]">Add a training block to save.</span> : null}
-        </div>
-      </Surface> : null}
+        </>}
+      /> : null}
     </div>
     </>
-  );
-}
-
-function NewWorkoutMenu({ onGuided, onScratch, onBrowse }: { onGuided: () => void; onScratch: () => void; onBrowse?: () => void }) {
-  return (
-    <Menu>
-      {/* A square + on phones, so it shares the search row. */}
-      <MenuTrigger className={`${primaryButtonClassName} max-md:min-h-11 max-sm:w-11 max-sm:px-0`}>
-        <Plus aria-hidden="true" size={16} strokeWidth={2} />
-        <span className="max-sm:sr-only">New workout</span>
-        <ChevronDown aria-hidden="true" size={16} strokeWidth={1.8} className="max-sm:hidden" />
-      </MenuTrigger>
-      <MenuContent align="end" className="max-w-[min(22rem,calc(100vw-2rem))]">
-        <MenuItem onSelect={onGuided} className="flex-col items-start gap-0.5 py-2">
-          <span className="font-medium">Build with guidance</span>
-          <span className="text-xs text-[var(--text-secondary)]">Pick a sport, length and effort. TempoBuilder suggests a workout you can edit.</span>
-        </MenuItem>
-        <MenuItem onSelect={onScratch} className="flex-col items-start gap-0.5 py-2">
-          <span className="font-medium">Build from scratch</span>
-          <span className="text-xs text-[var(--text-secondary)]">Choose a name and sport, then add the blocks yourself.</span>
-        </MenuItem>
-        {onBrowse ? <MenuItem onSelect={onBrowse}>Start from public library</MenuItem> : null}
-      </MenuContent>
-    </Menu>
   );
 }
 
@@ -696,22 +599,27 @@ function MyWorkoutCard({ workout, href, hasDraft, disabled, onMenuOpen, onEdit, 
   );
 }
 
-function catalogSourceOf(customization: { slug: string; name: string } | null) {
-  return customization ? { slug: customization.slug, name: customization.name } : null;
+function catalogSourceOf(customization: { slug?: string; name: string } | null) {
+  return customization?.slug ? { slug: customization.slug, name: customization.name } : null;
 }
 
-function draftForWorkout(workout: WorkoutRecord | null) {
-  return workout
-    ? createSessionEditorDraftFromPersisted('create', { ...workout, date: null, scheduledDate: null })
-    : createNewDraft();
+function draftForWorkout(workout: WorkoutRecord | null, ftp: number | null) {
+  return workout ? openCreatorDraft(
+    createSessionEditorDraftFromPersisted('create', { ...workout, date: null, scheduledDate: null }),
+    workout.structureJson, ftp ?? 250,
+  ) : createNewDraft();
 }
 
-/** New workouts start on the bike, TempoBuilder's default sport. */
-function createNewDraft() {
-  return createEmptySessionEditorDraft({
-    mode: 'create',
-    scheduledDate: null,
-    sport: 'BIKING',
-    blocks: [],
-  });
+function createNewDraft(): CreatorDraft {
+  return { title: '', summary: '', items: templates[0].items(), auto: true };
+}
+
+function recoveryPayload(draft: CreatorDraft, requestKey: string, catalogSource: ReturnType<typeof catalogSourceOf>, dirty: boolean) {
+  if (!dirty) return '';
+  try {
+    return JSON.stringify({ draft: creatorSessionDraft(draft), structureJson: serializeCreatorTree(draft), requestKey, catalogSource });
+  } catch (error) {
+    if (!(error instanceof RangeError)) throw error;
+    return '';
+  }
 }

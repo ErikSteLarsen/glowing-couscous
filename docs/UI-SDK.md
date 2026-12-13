@@ -22,12 +22,10 @@ global SDK stylesheet, or agent access to private account actions is needed.
 
 - `components/tempobuilder/Toggle.tsx`: controlled SDK Switch for settings, retaining
   the existing checked/onChange contract and pending-write disabling.
-- `components/tempobuilder/Menu.tsx`: TempoBuilder-styled SDK Menu parts (content, items,
-  checkbox/radio items, indicator, label, separator). Workout cards and session detail use it for overflow actions. `WorkoutBuilder` uses
-  it for Add step and each step or set ⋯ menu; actions that add, duplicate or
-  remove a step pass `finalFocus` so focus lands on the resulting step. Pages
-  render the builder through `components/LazyWorkoutBuilder.tsx`, not a direct
-  import.
+- `components/tempobuilder/Menu.tsx`: TempoBuilder-styled SDK Menu parts.
+  Workout cards, session detail and the creator use it for overflow actions.
+  The creator uses SDK Dialog for interval forms and editing sheets. Its status
+  row and scrolling fields occupy separate grid rows.
 
 Native Library filters keep their
 existing focus and dismissal behavior. Account actions, workout deletion and

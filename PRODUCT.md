@@ -21,7 +21,8 @@ account.
 ## Workouts and ride features
 
 - **My workouts** holds reusable workouts. Riders can build one block by
-  block or start with the guided creator, then ride it from the library.
+  block or start with a template in the workout creator. Save and ride opens
+  the same start choices as a saved workout.
 - The built-in **Library** provides ready-to-ride workouts and editable
   copies. In **Community**, riders can publish a saved workout, make it
   private and save their own copy of another person's public workout.

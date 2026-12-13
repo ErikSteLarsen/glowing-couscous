@@ -17,6 +17,10 @@ export function customizeWorkoutHref(slug: string) {
   return athleteWorkoutsHref(new URLSearchParams([['customize', slug]]));
 }
 
+export function customizeCommunityWorkoutHref(id: number) {
+  return athleteWorkoutsHref(new URLSearchParams({ tab: 'community', community: String(id) }));
+}
+
 /** Workouts other athletes share. */
 export function communityWorkoutsHref() {
   return athleteWorkoutsHref(new URLSearchParams([['tab', 'community']]));

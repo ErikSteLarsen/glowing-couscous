@@ -1,6 +1,6 @@
 # Current status
 
-Last verified locally on **2026-12-12** and in production on **2026-12-03**.
+Last verified locally on **2026-12-13** and in production on **2026-12-03**.
 Source code and tests are authoritative.
 This is a snapshot, not a changelog: the latest evidence per capability and the
 gates that are still open. Ownership is in [WORK-INDEX.md](WORK-INDEX.md),
@@ -37,8 +37,8 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
   `POST /api/activity-imports`. Strava import and webhooks, activity-file
   import, hand logging and share links have been removed.
 - Cycling-only (2026-12-12). Running, swimming, strength, stretching, rest and
-  triathlon are gone from sport choices, badges, filters, the builder, the
-  guided creator, Profile and the public library. Pace and CSS targets and
+  triathlon are gone from sport choices, badges, filters, the creator,
+  Profile and the public library. Pace and CSS targets and
   run/swim Profile values are removed. Every new workout and ride copy is
   `BIKING`. Older rows in other sports stay in the database, are filtered out
   of My workouts, Community, Home and My activities at the query, and their
@@ -133,7 +133,21 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
   before returning to Ride. Strava row states used locally seeded records.
   Live OAuth, upload and hardware remain open.
 
-### Workouts, public library and guided creator (`LIB-001`, `LIB-CATALOG-001`, `GUIDED-WORKOUT-001`)
+### Workouts and public library (`LIB-001`, `LIB-CATALOG-001`)
+
+- New workout, Edit and Customize open the shared creator. Template and recent
+  workouts open with an editable prescription. Save and ride opens the saved
+  workout's start chooser.
+- Local verification (2026-12-13) passed typecheck, lint, dead-code checks, unit
+  tests (505 passed, 31 database cases skipped), bundle-only build and
+  disposable PostgreSQL tests (545 passed). The additive creator migration
+  ran in a dedicated schema of the local acceptance database.
+- Chromium built and reopened the benchmark in light and dark at 390, 768 and
+  1280 px with 14 editor actions. The sheet clearance test passed at 390×844
+  and 360×740 with the keyboard closed and with a simulated visual viewport
+  resize. Browser runs covered Save and ride, legacy editing and Block timer,
+  built-in Customize, and Community publishing, Customize and direct copy.
+- Open: touchscreen and physical trainer acceptance on a real device.
 
 ### Community workouts (`COMMUNITY-001`)
 
@@ -142,16 +156,15 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
   Changing visibility preserves the workout’s content revision and edited date.
 - Open: production acceptance for the updated path.
 
-### Sessions, builder and outcomes (`SESSION-001`)
+### Sessions, creator and outcomes (`SESSION-001`)
 
-- WorkoutBuilder is the canonical, profile-first editor; rows drag from anywhere
-  (mouse after 6 px, touch after a hold). Canonical block persistence owns
-  writes; exact decimals, snapshots, repetitions and skipped state survive.
-  Zod validates unknown JSON at session outcome service entry points.
-- Recorded outcomes keep their data. Only ride notes are editable from review. The Block timer runs the whole
-  workout from one Start with auto-advance. The zone-tinted card shows the
-  target and countdown. The timeline shows block position and time left, and
-  Workout blocks contains the coaching notes and full targets.
+- Workouts save the nested tree and canonical flat blocks together. The editor
+  derives a one-level tree from legacy rows or stale structure data. Cadence,
+  cue, explicit ramps, free ride and fixed resistance travel through ride
+  copies. Ride and Block timer show the coaching fields from the active block.
+- Recorded outcomes keep their measurements. Session review edits notes.
+  The Block timer runs the workout from one Start with auto-advance.
+
 - Block timer (2026-12-05): Chromium at 320, 390 and 1440 px covered Z5 to Z1,
   light and dark themes, pause and reload, BPM, cycling watts,
   and saved completion. Tests (620 passed, 45 database cases skipped), lint,
@@ -159,8 +172,7 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
 - Known: Live countdown is browser-local, restores paused, does not sync across
   devices and records no telemetry. A first visit renders once in UTC before the
   `tempo-tz` cookie refresh; the request zone is applied after the browser reports it.
-- Open: builder touch drag on a device; Block timer sound and wake lock on a
-  real phone.
+- Open: Block timer sound and wake lock on a real phone.
 
 ### My activities (`ACTIVITY-001`)
 

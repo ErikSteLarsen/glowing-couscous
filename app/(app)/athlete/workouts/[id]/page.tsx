@@ -28,7 +28,8 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
 }
 
 /** A saved workout, in the same layout as a public library workout, with Edit instead of Customize. */
-export default async function MyWorkoutPage({ params }: Params) {
+export default async function MyWorkoutPage({ params, searchParams }: Params & { searchParams: Promise<{ start?: string }> }) {
+  const startImmediately = (await searchParams).start === '1';
   const { user, workout } = await loadWorkout((await params).id);
   if (!workout) notFound();
 
@@ -49,7 +50,7 @@ export default async function MyWorkoutPage({ params }: Params) {
       description={summary.lead}
       badges={[...(peakZone ? [{ label: peakZone.name, tone: 'brand' as const }] : []), ...(workout.publishedAt ? [{ label: 'Public' }] : [])]}
       durationSec={summary.durationSec}
-      actions={<MyWorkoutActions id={workout.id} name={workout.title} sport={workout.sport} durationSec={summary.durationSec} hasSteps={blocks > 0} isPublic={workout.publishedAt !== null} />}
+      actions={<MyWorkoutActions id={workout.id} name={workout.title} sport={workout.sport} durationSec={summary.durationSec} hasSteps={blocks > 0} isPublic={workout.publishedAt !== null} startImmediately={startImmediately} />}
       profile={summary.profile}
       profileNote={power ? <FtpProfileNote ftpWatts={ftp} /> : 'Height shows each block’s zone.'}
       profileLabel={`${workout.title} intensity profile: ${formatDuration(summary.durationSec)}, ${blocks} blocks${power ? `, peak ${Math.round(summary.maxPct)}% of FTP` : ''}. Every block is listed under Blocks below.`}

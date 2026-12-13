@@ -175,16 +175,6 @@ The seed command creates these local accounts:
 | Jonas Berg | `jonas@demo.local` | `demo1234` |
 | Sofie Lind | `sofie@demo.local` | `demo1234` |
 
-## Guided Workout Creator
-
-Athletes can build an editable ride draft from three choices in Workouts:
-length, effort, and whether to use intervals. TempoBuilder reads only their
-completed sessions from the past 28 days to summarize recent training, then
-chooses one of its standard patterns, using shorter or gentler efforts after
-sparse ride history or a recent high-RPE session. The draft opens in the
-regular editor; saving it to the workout library is always a separate action.
-No environment variables or external services are involved.
-
 ## Environment troubleshooting
 
 - Windows app processes can lock Prisma's engine DLL. Stop the relevant local
