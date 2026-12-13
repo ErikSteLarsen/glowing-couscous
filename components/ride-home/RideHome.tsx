@@ -1,17 +1,15 @@
 import { format } from 'date-fns';
-import { ArrowRight, ArrowUpRight, Bike, ChartNoAxesColumnIncreasing, Play } from 'lucide-react';
+import { ArrowRight, ArrowUpRight, Bike, Play } from 'lucide-react';
 import Link from 'next/link';
 import { ViewTransition } from 'react';
 import { ActivityCardTrace } from '@/components/ActivityCardTrace';
 import { CatalogProfile } from '@/components/library/CatalogProfile';
 import { StravaPostAction } from '@/components/StravaPostAction';
 import { UnsavedRidesNotice } from '@/components/UnsavedRidesNotice';
-import { WorkoutStartChooser } from '@/components/WorkoutStartChooser';
 import { buttonFocusClassName, ghostButtonClassName, primaryButtonClassName, secondaryButtonClassName } from '@/components/ui';
 import { RidgeField, RidgeStrip } from '@/components/welcome/RidgeField';
 import { SetupGuide } from '@/components/ride-home/SetupGuide';
 import { TrainerHint } from '@/components/ride-home/TrainerHint';
-import { communityWorkoutHref, communityWorkoutsHref, myWorkoutHref } from '@/lib/athlete-workouts-navigation';
 import type { athleteService } from '@/lib/athlete-service';
 import { expandProfile } from '@/lib/compact-profile';
 import { fromDayKey } from '@/lib/day-key';
@@ -27,62 +25,48 @@ function shortDate(day: string, pattern = 'd MMM') {
   return format(fromDayKey(day), pattern);
 }
 
-function RideChoices({ workouts, community, newRider, serverBluetooth }: Pick<HomeDashboard, 'workouts' | 'community' | 'newRider'> & { serverBluetooth: BluetoothBlocker | null }) {
-  const rows = newRider ? community : workouts;
+// Shown on the Workouts card when there is no saved workout to draw.
+const sampleProfile = [1, 2, 2, 4, 1, 4, 1, 4, 1, 5, 1, 5, 2, 1];
+
+function RideChoices({ workouts, serverBluetooth }: Pick<HomeDashboard, 'workouts'> & { serverBluetooth: BluetoothBlocker | null }) {
+  const latest = workouts[0];
   return (
     <div className="workspace-container ride-home__choices">
-      <section className="ride-home__card ride-glass" aria-labelledby="free-ride-heading">
-        <div className="ride-home__card-heading">
-          <span className="ride-home__icon"><Bike size={20} strokeWidth={1.6} aria-hidden="true" /></span>
-          <div><h2 id="free-ride-heading">Free ride</h2><p>No workout, just ride</p></div>
-        </div>
-        <p>Set your own pace. Your recording saves when you finish.</p>
-        <TrainerHint serverBluetooth={serverBluetooth} />
-        <div className="ride-home__road"><RidgeStrip /></div>
-        <Link href={`${FREE_RIDE_PATH}?from=home`} className={`${primaryButtonClassName} ride-action ride-home__primary`}>
-          <Play size={14} fill="currentColor" stroke="none" aria-hidden="true" /> Start free ride
-        </Link>
-      </section>
-      <section className="ride-home__card ride-glass" aria-labelledby="workout-heading">
-        <div className="ride-home__card-heading">
-          <span className="ride-home__icon"><ChartNoAxesColumnIncreasing size={20} strokeWidth={1.6} aria-hidden="true" /></span>
-          <div><h2 id="workout-heading">Workout</h2><p>Structured intervals, ERG on your trainer</p></div>
-          <Link href={libraryHref} className={quiet}>Library <ArrowRight size={14} aria-hidden="true" /></Link>
-        </div>
-        <div className="ride-home__list">
-          <h3>{newRider ? 'New in Community' : 'Your workouts'}</h3>
-          {rows.length === 0 ? <p>{newRider ? 'Community workouts will appear here.' : 'Your saved workouts will appear here.'}</p> : (
-            <ul>
-              {rows.map((workout) => (
-                <li key={workout.id} className="ride-home__workout">
-                  <Link href={newRider ? communityWorkoutHref(workout.id) : myWorkoutHref(workout.id)}
-                    className={`ride-home__workout-link ${buttonFocusClassName}`}>
-                    <strong>{workout.title}</strong>
-                    <span className="data">
-                      {formatDuration(workout.durationSec)}
-                      {workout.day ? <> · {'edited' in workout ? (workout.edited ? 'Edited ' : 'Saved ') : 'Shared '}
-                        <time dateTime={workout.day}>{shortDate(workout.day)}</time></> : null}
-                    </span>
-                  </Link>
-                  <div className="ride-home__mini">
-                    {workout.profile.length ? <CatalogProfile steps={expandProfile(workout.profile)} idPrefix={`ride-home-${workout.id}`}
-                      label={`${workout.title} intensity profile`} /> : null}
-                  </div>
-                  <WorkoutStartChooser
-                    workout={{ title: workout.title, durationSec: workout.durationSec, sport: workout.sport, status: 'planned', hasSteps: workout.profile.length > 0 }}
-                    source={{ kind: newRider ? 'community' : 'workout', id: workout.id, from: 'home' }}
-                    triggerAriaLabel={`Start ${workout.title}`} triggerClassName={`ride-home__play ${buttonFocusClassName}`} iconOnly
-                  />
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-        <div className="ride-home__card-footer">
-          <Link href={libraryHref} className={`${secondaryButtonClassName} ride-secondary`}>Browse workouts</Link>
-          {!newRider ? <Link href={communityWorkoutsHref()} className={quiet}>Community <ArrowRight size={14} aria-hidden="true" /></Link> : null}
-        </div>
-      </section>
+      <div className="ride-home__cards">
+        <section className="ride-home__card" aria-labelledby="free-ride-heading">
+          <div className="ride-home__visual ride-home__visual--road" aria-hidden="true"><RidgeStrip /></div>
+          <div className="ride-home__card-body">
+            <div className="ride-home__card-text">
+              <h2 id="free-ride-heading">Free ride</h2>
+              <p>No plan, ride at your own pace</p>
+            </div>
+            <Link href={`${FREE_RIDE_PATH}?from=home`} className={`${primaryButtonClassName} ride-action ride-home__cta ride-home__primary`}>
+              <Play size={14} fill="currentColor" stroke="none" aria-hidden="true" /> Start free ride
+            </Link>
+          </div>
+        </section>
+        <section className="ride-home__card" aria-labelledby="workout-heading">
+          <div className="ride-home__visual" aria-hidden="true">
+            {latest?.profile.length ? (
+              <CatalogProfile steps={expandProfile(latest.profile)} idPrefix={`ride-home-${latest.id}`} label={`${latest.title} intensity profile`} />
+            ) : (
+              <span className="ride-home__sample">
+                {sampleProfile.map((zone, index) => <i key={index} data-zone={zone} />)}
+              </span>
+            )}
+          </div>
+          <div className="ride-home__card-body">
+            <div className="ride-home__card-text">
+              <h2 id="workout-heading">Workouts</h2>
+              <p>{latest ? <>Latest: {latest.title} · {formatDuration(latest.durationSec)}</> : 'Structured intervals, ERG on your trainer'}</p>
+            </div>
+            <Link href={libraryHref} className={`${secondaryButtonClassName} ride-action ride-secondary ride-home__cta`}>
+              Browse workouts <ArrowRight size={14} aria-hidden="true" />
+            </Link>
+          </div>
+        </section>
+      </div>
+      <TrainerHint serverBluetooth={serverBluetooth} />
     </div>
   );
 }
@@ -150,9 +134,8 @@ export function RideHome({ dashboard, userId, serverBluetooth }: { dashboard: Ho
           <UnsavedRidesNotice userId={userId} home />
           <p className="ride-eyebrow">{newRider ? 'Welcome to TempoBuilder' : 'Ride'}</p>
           <h1 id="ride-home-title">{newRider ? 'Get on the bike.' : 'Ready to ride?'}</h1>
-          <p className="ride-lede">Pick a workout for structured intervals, or just get on and ride.</p>
-        </div>
-        <RideChoices {...dashboard} serverBluetooth={serverBluetooth} />
+                  </div>
+        <RideChoices workouts={dashboard.workouts} serverBluetooth={serverBluetooth} />
         <SetupGuide ftpWatts={ftpWatts} stravaConnected={stravaConnected} serverBluetooth={serverBluetooth} />
       </section>
       <div className="ride-home__sheet"><RecentRides {...dashboard} /></div>
