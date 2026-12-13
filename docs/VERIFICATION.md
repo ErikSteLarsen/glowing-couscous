@@ -72,6 +72,14 @@ The desktop-width fixture starts a workout during a free ride and saves the
 recovered recording to that workout. It also verifies a readable localStorage
 fallback when IndexedDB is blocked, recovery of a save receipt, and backup-only
 access when a browser lacks Web Locks.
+## Device and Strava simulators
+
+[SIMULATORS.md](SIMULATORS.md) describes the virtual trainer, sensors and Strava server. Unit tests in
+`tests/dev-sim-*.test.ts` check the encoders against hand-computed byte vectors, round-trip them
+through the app's parsers and run `RideDeviceManager` against the virtual stack. `pnpm sim:ride` and
+`pnpm sim:strava-flow` drive full rides in a headless browser against a local dev server (opt-in).
+After `pnpm exec next build`, `pnpm check:no-sim-in-prod` proves no simulator code is in the build.
+
 ## Workout creator browser regression
 
 Run `node --test tests/workout-creator.browser.acceptance.mjs` against a local
