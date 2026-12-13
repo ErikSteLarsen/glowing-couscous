@@ -52,12 +52,17 @@ test('the phone sheet keeps Rest and Free ride tappable when status and keyboard
             return box.width >= 44 && box.height >= 44 && element.contains(hit);
           }));
           const box = await control.boundingBox();
-          const status = await undo.boundingBox();
-          assert.ok(box.y >= status.y + status.height);
+          // The toast row sits below the form, never over it; it collapses while the keyboard is open.
+          const status = await undo.isVisible() ? await undo.boundingBox() : null;
+          if (status) assert.ok(box.y + box.height <= status.y + 1);
         }
       }
 
       await assertControlHitAreas();
+      await button(sheet, 'Done').click();
+      await row.click();
+      assert.equal(await page.getByRole('dialog').locator('.creator-toast').count(), 0, 'a toast from before the sheet opened is not shown in it');
+      await expect(cue).toBeVisible();
       if (process.env.TEMPOBUILDER_CREATOR_SCREENSHOTS) {
         await page.screenshot({
           path: `${process.env.TEMPOBUILDER_CREATOR_SCREENSHOTS}/sheet-keyboard-closed-${width}.png`,
@@ -81,6 +86,7 @@ test('the phone sheet keeps Rest and Free ride tappable when status and keyboard
           style: 'nextjs-portal { display: none }',
         });
       }
+      assert.equal(await undo.isVisible(), false, 'the reserved status row collapses while the keyboard is open');
       await controls[1].click();
       await expect(button(page.getByRole('dialog', { name: 'Free ride' }), 'Free ride')).toHaveAttribute('aria-pressed', 'true');
     }

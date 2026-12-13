@@ -231,7 +231,7 @@ always travels with a "Z1" to "Z5" label or accessible text.
 Wherever a list names zones, each row carries its zone color as a small
 vertical swatch beside the label, so easy and hard stretches read at a glance:
 the workout preview's block rows (a full-height stripe plus the tinted Z chip),
-the builder's step list, library block rows, and Profile's heart-rate
+the creator's step list, library block rows, and Profile's heart-rate
 zones. Pauses use a neutral swatch. Keep the color to the swatch, chip or bar;
 rows themselves stay neutral.
 
@@ -402,6 +402,15 @@ hint, above **Other ways to start**: riding in this browser when it has
 Bluetooth, otherwise the desktop app on a computer, otherwise the Block timer.
 Never add a direct Live, Ride or desktop link beside it; completed, skipped and
 stepless sessions show no start.
+
+### Ride cue block
+
+Under the block timer the Ride screen shows a calm cue block, 8 to 12 px below
+the timer: the step's cue in full ink (15 to 16 px) and its cadence target as a
+quiet chip beside it ("90 rpm"). The live Cadence tile adds the target in muted
+text ("target 90") next to the live value. "Next cue" is 13 px in secondary ink
+with room above. A next block that ramps reads "75→175 W", never only its
+starting watts. Steps without a cue or cadence show no block at all.
 
 ### Block timer
 
@@ -712,6 +721,16 @@ stays above the list with duration, TSS, IF and time in zone.
 - Numeric fields accept units and commit on Enter or blur. Reject unreadable
   entries with associated inline errors. Show corrections when clamping.
   Use number fields for each duration, power and repeat count.
+- Drag lifts the row as an elevated copy that follows the pointer (a touch
+  drag holds it clear of the finger). The original slot keeps a faint dashed
+  placeholder, a trace-coloured line marks the drop spot and a pill names it
+  (Reorder, Into Repeat 2×). Nothing covers an add or edit control while it
+  is open to drop on.
+- Toasts and Undo appear in the status strip only while live; the desktop
+  page shows no blank footer otherwise. Dialogs and sheets reserve that row
+  below their form, collapse it while the keyboard is open, and never show a
+  toast from before they opened. Sheets have a grab handle and a sticky
+  full-width **Done** footer with safe-area padding.
 - Save and Save and ride share the same prescription. Save and ride opens the
   saved workout's start chooser. Undo and redo announce the affected edit in
   reserved space. Support Ctrl/Cmd+Z, Shift+Ctrl/Cmd+Z and Ctrl/Cmd+S.
@@ -726,7 +745,7 @@ block's readout.
 
 ## Feature feedback contracts
 
-In the workout editor, chart bar height follows the block's numeric target within its zone. Adjacent values within one zone should be distinguishable; a pause remains a short visible mark above the baseline. Keep a step's target adjustment immediately below its zone choice. Resolve FTP and HRmax percentages for the current user, and expose only the current block's relevant power or heart-rate target in its inspector and spoken chart label.
+In the workout creator, chart bar height follows the step's power as a share of FTP; a ramp is drawn as a slope and a free-ride step as a hatched, neutral bar with no target. Saved-workout charts draw free ride the same way, label it Free ride and leave it out of NP, work and effort figures. Resolve FTP and HRmax percentages for the current user, and expose only the current step's relevant target in its inspector and spoken chart label.
 
 Functional repairs must preserve or improve usability. Prefer simpler flows and
 visual feedback at the affected block or session. Keep the

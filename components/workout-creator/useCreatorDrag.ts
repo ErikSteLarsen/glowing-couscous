@@ -3,7 +3,8 @@ import { stepName, type CreatorNode } from '@/lib/workout-creator/tree';
 import { canPlace, nodeAt, type Destination } from './creator-editing';
 
 type Gap = Destination & { x: number; y: number; width: number };
-type DragView = { source: number[]; x: number; y: number; label: string; gap?: Gap; dropLabel?: string };
+type Lifted = { left: number; width: number; height: number; offsetY: number };
+type DragView = { source: number[]; x: number; y: number; label: string; touch: boolean; lifted: Lifted | null; gap?: Gap; dropLabel?: string };
 type Press = {
   id: number;
   touch: boolean;
@@ -14,6 +15,7 @@ type Press = {
   gap?: Gap;
   settledAt: number;
   active: boolean;
+  lifted: Lifted | null;
 };
 
 export function useCreatorDrag(items: CreatorNode[], onMove: (from: number[], to: Destination) => void, onCancel: () => void) {
@@ -33,7 +35,7 @@ export function useCreatorDrag(items: CreatorNode[], onMove: (from: number[], to
     const same = current.from.slice(0, -1).join('.') === gap?.parent.join('.');
     const dropLabel = same ? 'Reorder' : parent?.kind === 'repeat' ? `Into Repeat ${parent.reps}×` : 'Out to top level';
     const label = node.kind === 'repeat' ? `Repeat ${node.reps}×` : stepName(node);
-    setView({ source: current.from, x, y, label, gap, dropLabel });
+    setView({ source: current.from, x, y, label, touch: current.touch, lifted: current.lifted, gap, dropLabel });
   });
 
   const finish = useEffectEvent((current: Press, drop: boolean) => {
@@ -94,6 +96,7 @@ export function useCreatorDrag(items: CreatorNode[], onMove: (from: number[], to
     const touch = event.pointerType === 'touch';
     const current: Press = {
       id: event.pointerId, touch, from: path, x: event.clientX, y: event.clientY, active: false, settledAt: performance.now(),
+      lifted: liftedRow(event.currentTarget, event.clientY),
     };
     press.current = current;
     if (touch) {
@@ -102,12 +105,18 @@ export function useCreatorDrag(items: CreatorNode[], onMove: (from: number[], to
         current.active = true;
         navigator.vibrate?.(12);
         const node = nodeAt(items, path);
-        if (node) setView({ source: path, x: current.x, y: current.y, label: node.kind === 'repeat' ? `Repeat ${node.reps}×` : stepName(node) });
+        if (node) setView({ source: path, x: current.x, y: current.y, touch: true, lifted: current.lifted, label: node.kind === 'repeat' ? `Repeat ${node.reps}×` : stepName(node) });
       }, 400);
     } else event.preventDefault();
   }
 
   return { root, start, view, suppressClick: () => Date.now() < suppressed.current };
+}
+
+/** The row being dragged, measured once so the clone keeps its size and the finger keeps its grip point. */
+function liftedRow(grip: Element, pointerY: number): Lifted | null {
+  const rect = grip.closest('[data-creator-row]')?.getBoundingClientRect();
+  return rect ? { left: rect.left, width: rect.width, height: rect.height, offsetY: pointerY - rect.top } : null;
 }
 
 function pickGap(root: HTMLElement, from: number[], node: CreatorNode, x: number, y: number) {

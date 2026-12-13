@@ -116,14 +116,14 @@ export function CreatorInspector({ node, selection, items, ftp, onEdit, onSelect
           >{kinds[kind]}</button>)}
         </div>
       </div>
-      {parentPaths.length ? <p className="creator-explain">
+      {parentPaths.length ? <p className="creator-helper">
         Ridden {parentPaths.reduce((count, path) => {
           const ancestor = nodeAt(items, path);
           return count * (ancestor?.kind === 'repeat' ? ancestor.reps : 1);
         }, node.legacy?.reps ?? 1)} times.
       </p> : null}
       <details className="creator-options" open={node.cadence || node.cue || node.mode === 'resistance' ? true : undefined}>
-        <summary><ChevronDown aria-hidden="true" size={14} />Ride options <small>{[node.cadence ? `${node.cadence} rpm` : 'Any cadence', node.type === 'free' ? null : node.mode === 'resistance' ? 'Resistance' : 'ERG', node.cue ? 'Cue set' : null].filter(Boolean).join(' · ')}</small></summary>
+        <summary><ChevronDown aria-hidden="true" size={14} /><span className="creator-options-label">Ride options</span> <small>{[node.cadence ? `${node.cadence} rpm` : 'Any cadence', node.type === 'free' ? null : node.mode === 'resistance' ? 'Resistance' : 'ERG', node.cue ? 'Cue set' : null].filter(Boolean).join(' · ')}</small></summary>
         <NumberEditor label="Cadence target" kind="cadence" value={node.cadence ?? 0} ftp={inputFtp}
           onChange={(cadence) => stepEdit('Changed cadence target', (step) => { step.cadence = cadence || undefined; }, 'cadence')} />
         {node.type !== 'free' ? <div className="creator-field">

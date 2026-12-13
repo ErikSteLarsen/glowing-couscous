@@ -145,7 +145,12 @@ export function WorkoutCreator({ draft, onChange, onSave, onBack, pending, ftp, 
   }
 
   function open(next: Overlay) {
-    if (!overlay) launcher.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    if (!overlay) {
+      launcher.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      // A toast from before the dialog opened is stale inside it.
+      window.clearTimeout(statusTimer.current);
+      setStatus(null);
+    }
     setOverlay(next);
   }
 
@@ -420,14 +425,16 @@ export function WorkoutCreator({ draft, onChange, onSave, onBack, pending, ftp, 
     </div>;
   }
 
-  function statusStrip() {
-    return <div className="creator-status" aria-live="polite">
-      {status ? <div className="creator-toast"><span>{status.label}</span>
-        {status.edit ? <button type="button" className={ghostButtonClassName('compact')} onClick={() => undo(status.edit)}>
-          Undo: {status.label.replace(/^\w+/, (first) => undoVerbs[first] ?? first.toLowerCase())}
-        </button> : null}</div> : null}
-    </div>;
+  /** The toast and its Undo, only while one is live. Dialogs keep the row's space free so nothing shifts or is covered. */
+  function statusStrip(inDialog = false) {
+    const toast = status ? <div className="creator-toast"><span>{status.label}</span>
+      {status.edit ? <button type="button" className={ghostButtonClassName('compact')} onClick={() => undo(status.edit)}>
+        Undo: {status.label.replace(/^\w+/, (first) => undoVerbs[first] ?? first.toLowerCase())}
+      </button> : null}</div> : null;
+    return inDialog || status ? <div className="creator-status" data-live={status ? true : undefined} aria-live={inDialog ? 'polite' : undefined}>{toast}</div> : null;
   }
+
+  const dragNode = drag.view ? nodeAt(draft.items, drag.view.source) : null;
 
   const inspectorContent = selection && selected ? <CreatorInspector key={selection.path.join('.')} node={selected}
     selection={selection} items={draft.items} ftp={ftp} onSelect={(next) => select(next)}
@@ -527,20 +534,21 @@ export function WorkoutCreator({ draft, onChange, onSave, onBack, pending, ftp, 
         }} />
       </details>
     </div>
-    {!overlay ? statusStrip() : <div className="creator-status" />}
+    {!overlay ? <p className="creator-live" role="status" aria-live="polite">{status?.label ?? ''}</p> : null}
+    {!overlay ? statusStrip() : null}
     {phone ? saveActions : null}
     {overlay && (overlay.type !== 'edit' || selected) ? <Dialog open onOpenChange={(open) => { if (!open) setOverlay(null); }}>
       <DialogBackdrop className="creator-backdrop" />
       <DialogContent className="creator-dialog" data-kind={overlay.type}
         initialFocus={overlay.type === 'interval' && !phone ? overlay.preset === undefined ? '.creator-presets button' : 'input[aria-label="Work length"]' : 'content'}
         finalFocus={() => launcher.current}
+        data-keyboard={phone && keyboardInset > 80 ? true : undefined}
         style={{ '--creator-keyboard-inset': `${keyboardInset}px` } as CSSProperties}
       >
         <header className="creator-dialog-header">
           <DialogTitle>{overlay.type === 'interval' ? 'Add interval set' : overlay.type === 'add' ? 'Add a piece' : selected ? pieceName(selected) : 'Edit piece'}</DialogTitle>
           <button type="button" aria-label="Close" onClick={() => setOverlay(null)}><X aria-hidden="true" size={18} /></button>
         </header>
-        {statusStrip()}
         <div className="creator-dialog-scroll">
           {overlay.type === 'interval' ? <IntervalForm
             ftp={ftp ?? 250} initialPreset={overlay.preset} destination={destinationText(draft.items, overlay.at)}
@@ -550,19 +558,37 @@ export function WorkoutCreator({ draft, onChange, onSave, onBack, pending, ftp, 
               if (!error) setOverlay(null);
               return error;
             }} onClose={() => setOverlay(null)}
-          /> : overlay.type === 'add' ? palette(overlay.parent) : <>
-            {inspectorContent}
-            <button type="button" className={secondaryButtonClassName} onClick={() => setOverlay(null)}>Done</button>
-          </>}
+          /> : overlay.type === 'add' ? palette(overlay.parent) : inspectorContent}
         </div>
+        {statusStrip(true)}
+        {overlay.type === 'edit' ? <footer className="creator-dialog-footer">
+          <button type="button" className={primaryButtonClassName} onClick={() => setOverlay(null)}>Done</button>
+        </footer> : null}
       </DialogContent>
     </Dialog> : null}
     {drag.view ? <>
-      <div className="creator-drag-ghost" style={{ left: drag.view.x + 12, top: drag.view.y + 12 }}>{drag.view.label}</div>
+      {dragNode ? <DragClone node={dragNode} view={drag.view} ftp={ftp} /> : null}
       {drag.view.gap ? <div className="creator-drop-line" style={{ left: drag.view.gap.x, top: drag.view.gap.y, width: drag.view.gap.width }}>
         <span>{drag.view.dropLabel}</span>
       </div> : null}
     </> : null}
+  </div>;
+}
+
+/** The lifted row: an elevated copy that follows the pointer, held clear of the finger on touch. */
+function DragClone({ node, view, ftp }: { node: CreatorNode; view: NonNullable<ReturnType<typeof useCreatorDrag>['view']>; ftp: number | null }) {
+  const { lifted } = view;
+  const width = Math.min(lifted?.width ?? 280, 420);
+  const top = view.y - (lifted?.offsetY ?? 20) - (view.touch ? 28 : 0);
+  const left = Math.min(Math.max(8, (lifted?.left ?? view.x - 20) + (view.touch ? 12 : 8)), Math.max(8, window.innerWidth - width - 8));
+  const group = node.kind === 'repeat';
+  return <div className="creator-drag-clone" aria-hidden="true" style={{ left, top, width, minHeight: lifted?.height }}>
+    <GripVertical aria-hidden="true" size={16} className="creator-drag-grip" />
+    {group ? <span className="creator-swatch" data-group="true" /> : <span className="creator-swatch" data-free={node.type === 'free'}
+      style={{ backgroundColor: node.type === 'free' ? undefined : zoneColor((node.start + node.end) / 2) }} />}
+    <span className="creator-step-name"><b>{pieceName(node)}</b>
+      <small>{group ? `${formatWorkoutTime(creatorProfile([node]).duration)} total` : powerText(node, ftp)}</small></span>
+    {group ? null : <span className="creator-step-duration">{formatLength(node.duration)}</span>}
   </div>;
 }
 

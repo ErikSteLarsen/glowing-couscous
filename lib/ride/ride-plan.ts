@@ -81,3 +81,21 @@ export function ergTargetChanged(previous: number | null, next: number | null, s
 export function planHasPowerTargets(plan: RidePlan): boolean {
   return plan.steps.some((step) => step.startWatts !== null);
 }
+
+/** "75→175" for a ramp, "75" for a steady target, after the rider's bias; null when the step has no watts. */
+export function stepWattsText(step: RidePlanStep | undefined, biasPct = 0): string | null {
+  if (!step || step.startWatts === null || step.endWatts === null) return null;
+  const start = applyBias(step.startWatts, biasPct);
+  const end = applyBias(step.endWatts, biasPct);
+  return start === end ? String(start) : `${start}→${end}`;
+}
+
+/** The quiet chip under the ride cue, "90 rpm"; null when the step has no cadence target. */
+export function cadenceTargetChip(step: RidePlanStep | undefined): string | null {
+  return step?.cadenceRpm ? `${step.cadenceRpm} rpm` : null;
+}
+
+/** Muted hint beside the live cadence value, "target 90". */
+export function cadenceTargetHint(step: RidePlanStep | undefined): string | null {
+  return step?.cadenceRpm ? `target ${step.cadenceRpm}` : null;
+}

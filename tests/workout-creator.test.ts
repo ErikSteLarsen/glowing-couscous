@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { createExecutionSteps } from '../lib/athlete-execution.ts';
 import { createEmptyPerformanceProfile } from '../lib/performance-profile.ts';
-import { createRidePlan, targetWattsAt } from '../lib/ride/ride-plan.ts';
+import { cadenceTargetChip, cadenceTargetHint, createRidePlan, stepWattsText, targetWattsAt } from '../lib/ride/ride-plan.ts';
 import { decideTrainerCommand } from '../lib/ride/trainer-command.ts';
 import { resistanceTarget } from '../lib/ride/ftms-control.ts';
 import { createSessionEditorDraftFromPersisted, deriveSessionEditorMetrics, validateSessionEditorDraft } from '../lib/session-editor.ts';
@@ -258,4 +259,54 @@ test('FTMS resistance is one unsigned byte in 0.1 units, inside the supported ra
   assert.deepEqual([...resistanceTarget(bytes(0, 0, 0xff, 0x7f, 1, 0))!], [4, 255].map((value, index) => index ? 255 : value), 'one byte cannot carry more than 255');
   assert.equal(resistanceTarget(bytes(0, 100)), null);
   assert.equal(resistanceTarget(bytes(50, 10, 1)), null);
+});
+
+test('ride plans read a missing control mode as ERG and keep legacy warm-up and cool-down ramps', () => {
+  const profile = createEmptyPerformanceProfile();
+  profile.cycling.ftpWatts = 200;
+  const target = (low: number, high: number) => ({ targetType: 'power', targetMode: 'relative', targetReference: 'ftp', targetLow: low, targetHigh: high });
+  const draft = createSessionEditorDraftFromPersisted('create', { title: 'Legacy', blocks: [
+    { kind: 'warmup', durationSec: 600, zone: 1, ...target(50, 75), rampDirection: null, controlMode: null },
+    { kind: 'work', durationSec: 300, zone: 4, ...target(95, 95), controlMode: null },
+    { kind: 'cooldown', durationSec: 600, zone: 1, ...target(45, 65), rampDirection: null },
+  ] });
+  const { steps } = createRidePlan(draft.blocks, profile);
+  assert.deepEqual([steps[0].startWatts, steps[0].endWatts], [100, 150], 'a legacy warm-up still ramps up');
+  assert.deepEqual([steps[2].startWatts, steps[2].endWatts], [130, 90], 'a legacy cool-down still ramps down');
+  assert.equal(steps[1].controlMode, undefined);
+  assert.deepEqual(decideTrainerCommand({
+    status: 'running', biasPct: 0, ergEnabled: true, freeTrainerMode: 'erg', freeGradePct: 0, commandStepIndex: 1,
+    targetWatts: targetWattsAt(steps[1], 10), controlMode: steps[1].controlMode,
+  }, null)?.command, { mode: 'erg', watts: 190 });
+});
+
+test('the ride screen names the next ramp as a range and shows the cue and cadence strings', () => {
+  const profile = createEmptyPerformanceProfile();
+  profile.cycling.ftpWatts = 250;
+  const { steps } = createRidePlan(creatorSessionDraft({ title: 'Cues', summary: '', items: [
+    { ...createStep('steady', 300, 55), cadence: 90, cue: 'Stay seated' },
+    createStep('ramp', 60, 30, 70),
+    createStep('steady', 60, 60),
+  ] }).blocks, profile);
+  assert.equal(stepWattsText(steps[1]), '75→175');
+  assert.equal(stepWattsText(steps[1], 10), '83→193');
+  assert.equal(stepWattsText(steps[0]), '138');
+  assert.equal(stepWattsText(undefined), null);
+  assert.equal(cadenceTargetChip(steps[0]), '90 rpm');
+  assert.equal(cadenceTargetHint(steps[0]), 'target 90');
+  assert.equal(cadenceTargetChip(steps[1]), null);
+  const client = readFileSync(new URL('../app/(app)/athlete/ride/[sessionId]/RideClient.tsx', import.meta.url), 'utf8');
+  for (const used of ['cadenceTargetChip(currentStep)', 'cadenceTargetHint(currentStep)', 'currentStep.cue', 'stepWattsText(nextStep']) {
+    assert.ok(client.includes(used), `${used} is rendered on the ride screen`);
+  }
+});
+
+test('the creator sheet reserves its status row and collapses it only for the keyboard', () => {
+  const css = readFileSync(new URL('../components/workout-creator/creator.css', import.meta.url), 'utf8');
+  assert.match(css, /\.creator-dialog \{[^}]*grid-template-rows: auto minmax\(0, 1fr\) auto auto;/, 'header, scroll, status row, footer');
+  assert.match(css, /\.creator-dialog \.creator-status \{[^}]*min-height: 36px/);
+  assert.match(css, /@media \(width < 768px\) \{[\s\S]*\.creator-dialog \.creator-status \{ min-height: 44px; \}/);
+  assert.match(css, /\.creator-dialog\[data-keyboard\] \.creator-status \{ display: none; \}/);
+  assert.doesNotMatch(css, /\.creator-dialog \.creator-status[^{]*\{[^}]*position: (sticky|absolute|fixed)/, 'the status row is in flow, never over the form');
+  assert.doesNotMatch(css.replace(/url\("data:[^)]*\)/g, ''), /#[0-9a-fA-F]{3,8}\b|rgba?\(/, 'colours come from tokens');
 });

@@ -8,6 +8,7 @@
     "start": "next start",
     "lint": "eslint .",
     "test:ui": "node --test tests/ui-sdk.acceptance.mjs",
+    "test:creator-browser": "node --test tests/workout-creator.component.acceptance.mjs tests/workout-creator.browser.acceptance.mjs",
     "test": "prisma generate && node --test tests/*.test.mjs tests/*.test.ts",
     "db:push": "prisma db push",
     "admin:set-password": "node --env-file-if-exists=.env scripts/set-temporary-password.mjs",

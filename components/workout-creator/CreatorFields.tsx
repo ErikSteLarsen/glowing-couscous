@@ -1,3 +1,4 @@
+import { CircleAlert } from 'lucide-react';
 import { useId, useState, type ReactNode } from 'react';
 import { formFieldClassName, secondaryButtonClassName, primaryButtonClassName } from '@/components/ui';
 import {
@@ -53,7 +54,8 @@ export function Stepper({ label, kind, value, raw, error, note, onRaw, onCommit,
       />
       {control(1)}
     </div>
-    {error || note ? <p id={hint} className={error ? 'creator-error' : 'creator-note'} role={error ? 'alert' : 'status'}>{error ?? note}</p> : null}
+    {error || note ? <p id={hint} className={error ? 'creator-error' : 'creator-note'} role={error ? 'alert' : 'status'}>
+      {error ? <CircleAlert aria-hidden="true" size={14} /> : null}<span>{error ?? note}</span></p> : null}
   </div>;
 }
 
