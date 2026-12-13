@@ -205,7 +205,7 @@
 }
 
 .ride-home__recovery {
-  width: min(760px, 100%);
+  width: 100%;
   margin-bottom: 18px;
   padding: 12px 12px 12px 16px;
   border-radius: 16px;
@@ -258,7 +258,7 @@
 .ride-home__rides { border-top: 1px solid var(--border); }
 .ride-home__ride {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(160px, 300px) 120px 116px;
+  grid-template-columns: minmax(0, 1fr) minmax(160px, min(30vw, 380px)) 88px 96px;
   align-items: center;
   gap: 20px;
   padding-block: 10px;
@@ -363,7 +363,8 @@
   background: var(--sunken);
   font-size: 12px;
 }
-.ride-setup__progress li[data-done] b {
+.ride-setup__progress li[data-done] b,
+.ride-setup__progress b:has(svg) {
   border-color: transparent;
   background: color-mix(in srgb, var(--status-success) 18%, transparent);
   color: var(--status-success);
@@ -394,7 +395,8 @@
 .ride-setup__panel { margin-top: 14px; padding: 8px; border-radius: 24px; }
 .ride-setup__actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 10px; }
 .ride-setup__actions .ride-action { min-width: 180px; }
-.ride-setup__skip { margin-inline-start: auto; }
+/* Pull the quiet button's padding and transparent border (10px + 1px) outside the row so its label ends on the card edge. */
+.ride-setup__skip { margin-inline: auto -11px; }
 .ride-setup__note {
   display: flex;
   gap: 10px;
@@ -520,8 +522,13 @@
 .ride-setup__benefits { display: grid; gap: 2px; padding: 8px 6px 4px; }
 .ride-setup__benefits li { display: flex; align-items: center; gap: 10px; min-height: 40px; }
 .ride-setup__benefits svg { flex: none; color: var(--status-success); }
-.ride-setup__strava-button { justify-self: center; width: fit-content; border-radius: 6px; }
+.ride-setup__strava-button { display: flex; justify-content: center; width: fit-content; border-radius: 6px; }
 .ride-setup__strava-button img { display: block; width: 237px; height: 48px; }
+@media (max-width: 767px) {
+  /* The official artwork keeps its proportions; the button area behind it fills the row in the artwork's own brand colour. */
+  .ride-setup__strava-button { width: 100%; min-height: 48px; background: #fc5200; }
+  :root[data-workspace-theme="dark"] .ride-setup__strava-button { background: #fff; }
+}
 .ride-setup__strava-button .ride-setup__strava-dark { display: none; }
 :root[data-workspace-theme="dark"] .ride-setup__strava-button .ride-setup__strava-light { display: none; }
 :root[data-workspace-theme="dark"] .ride-setup__strava-button .ride-setup__strava-dark { display: block; }

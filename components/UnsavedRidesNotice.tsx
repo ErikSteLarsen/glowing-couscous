@@ -205,7 +205,7 @@ export function UnsavedRidesNotice({ userId, excludeSessionId, home = false }: {
                 <span className={home ? 'block font-medium text-[var(--text)]' : 'text-[var(--text)]'}>
                   {recording.sessionTitle || 'Indoor ride'}{singleHomeRecovery && notice === priorityRide ? ' isn’t saved yet' : ''}
                 </span>
-                <span className={home ? 'data block text-xs' : 'data'}>{home ? '' : ' – '}{formatDuration(recording.timerSec)} recorded · Last checkpoint {new Date(savedAtMs).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}</span>
+                <span className={home ? 'data block text-xs' : 'data'}>{home ? '' : ' – '}{formatDuration(recording.timerSec)} recorded · Last checkpoint <span className="whitespace-nowrap">{new Date(savedAtMs).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}</span></span>
                 {reason ? <p>{reason}.</p> : null}
                 {!complete && canUseLock ? <p>{RIDE_STORAGE_UNAVAILABLE}</p> : null}
               </div>
