@@ -13,9 +13,25 @@ export type BluetoothEnvironment = {
 };
 
 /** One short reason and, when there is one, the fix. A flag is shown as copyable text: pages can't link to browser settings. */
-export type BluetoothBlocker = { reason: string; fix: string | null; flags: string[] };
+export type BluetoothBlocker = {
+  reason: string;
+  fix: string | null;
+  flags: string[];
+  /** No browser on this device can pair (iPhone, iPad), so pairing has to happen on another one. */
+  otherDevice?: true;
+};
 
 const APP_FIX = 'Use Chrome or Edge, or the desktop app.';
+const IOS_USER_AGENT = /iPhone|iPad|iPod/;
+const IOS_BLOCKER: BluetoothBlocker = { reason: 'Browsers on iPhone and iPad can’t use Bluetooth.', fix: 'Open TempoBuilder in the Bluefy app, or ride on a computer.', flags: [], otherDevice: true };
+
+/**
+ * What the server can tell from the user agent alone, so an iPhone's first render already says to pair
+ * on a computer. iPads that report a Mac user agent are only found in the browser.
+ */
+export function serverBluetoothBlocker(userAgent: string | null): BluetoothBlocker | null {
+  return userAgent && IOS_USER_AGENT.test(userAgent) ? IOS_BLOCKER : null;
+}
 
 /** The browser's name with its verb, and the scheme of its settings pages. Chromium-based browsers also open `chrome://`. */
 function linuxBrowser(userAgent: string, brands: string[]): { name: string; scheme: string } {
@@ -46,8 +62,8 @@ export function diagnoseBluetooth({ userAgent, secure, hasApi, brave, maxTouchPo
   if (!secure) return { reason: 'Bluetooth only works on a secure page.', fix: 'Open TempoBuilder with https://.', flags: [] };
   if (hasApi) return null;
 
-  const ios = /iPhone|iPad|iPod/.test(userAgent) || (/Macintosh/.test(userAgent) && maxTouchPoints > 1);
-  if (ios) return { reason: 'Browsers on iPhone and iPad can’t use Bluetooth.', fix: 'Open TempoBuilder in the Bluefy app, or ride on a computer.', flags: [] };
+  const ios = IOS_USER_AGENT.test(userAgent) || (/Macintosh/.test(userAgent) && maxTouchPoints > 1);
+  if (ios) return IOS_BLOCKER;
 
   const android = /Android/.test(userAgent);
   if (brave) return braveBlocker(userAgent);

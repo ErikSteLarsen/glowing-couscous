@@ -108,6 +108,20 @@
 .ride-home__card h2 { font-size: 22px; font-weight: 500; letter-spacing: -0.02em; line-height: 1.2; }
 .ride-home__card-heading p, .ride-home__card > p { font-size: 13px; color: var(--text-secondary); }
 .ride-home__card-heading .ride-quiet { margin-inline-start: auto; }
+.ride-home__hint {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  margin-top: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--raised) 60%, transparent);
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 1.45;
+}
+.ride-home__hint svg { flex: none; margin-top: 1px; color: var(--brand); }
 .ride-home__road {
   position: relative;
   flex: 1;
@@ -187,6 +201,8 @@
   font-weight: 500;
 }
 .ride-home__step[data-done] { color: var(--text-secondary); border-color: var(--border); background: transparent; }
+.ride-home__step[data-elsewhere] { border-style: dashed; color: var(--text-secondary); }
+.ride-home__step small { font-size: 12px; font-weight: 400; color: var(--text-muted); }
 .ride-home__step:hover { border-color: var(--brand); background: var(--brand-tint); }
 .ride-home__step b {
   display: grid;
@@ -422,6 +438,8 @@
   border-radius: 18px;
   background: color-mix(in srgb, var(--raised) 60%, transparent);
 }
+.ride-setup__elsewhere .ride-setup__device-icon { color: var(--brand); }
+.ride-setup__elsewhere small { margin-top: 2px; font-size: 13px; line-height: 1.45; }
 .ride-setup__device-icon {
   display: grid;
   place-items: center;

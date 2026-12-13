@@ -1,6 +1,7 @@
 import type { ActivitySeriesPoint } from './activity-series.ts';
 import { normalizedPowerFrom } from './measured-power-load.ts';
 import { MAX_RECORDED_RIDE_TITLE, rideWorkoutResults, type RideExecution } from './ride/ride-execution.ts';
+import { nextSetupStep, setupPath } from './ride/setup-steps.ts';
 
 /** Strava limits are generous; keep posts short and inside what TempoBuilder can show in the preview. */
 export const STRAVA_POST_TITLE_MAX = MAX_RECORDED_RIDE_TITLE;
@@ -142,7 +143,7 @@ export function safeStravaOAuthReturn(value: string | null | undefined) {
 }
 
 export function stravaOAuthDestination(returnTo: string | null, result: string) {
-  if (returnTo === 'setup') return result.startsWith('connected') ? '/athlete/setup/done' : '/athlete/setup/strava';
+  if (returnTo === 'setup') return setupPath(result.startsWith('connected') ? nextSetupStep('strava') : 'strava');
   return safeStravaReturnPath(returnTo) ?? '/settings#connections';
 }
 

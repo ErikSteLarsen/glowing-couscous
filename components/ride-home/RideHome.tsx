@@ -10,11 +10,13 @@ import { WorkoutStartChooser } from '@/components/WorkoutStartChooser';
 import { buttonFocusClassName, ghostButtonClassName, primaryButtonClassName, secondaryButtonClassName } from '@/components/ui';
 import { RidgeField, RidgeStrip } from '@/components/welcome/RidgeField';
 import { SetupGuide } from '@/components/ride-home/SetupGuide';
+import { TrainerHint } from '@/components/ride-home/TrainerHint';
 import { communityWorkoutHref, communityWorkoutsHref, myWorkoutHref } from '@/lib/athlete-workouts-navigation';
 import type { athleteService } from '@/lib/athlete-service';
 import { expandProfile } from '@/lib/compact-profile';
 import { fromDayKey } from '@/lib/day-key';
 import { formatDuration, formatDurationExact } from '@/lib/format-duration';
+import type { BluetoothBlocker } from '@/lib/ride/bluetooth-support';
 import { FREE_RIDE_PATH } from '@/lib/ride/launch';
 
 type HomeDashboard = NonNullable<Awaited<ReturnType<typeof athleteService.loadHomeDashboard>>>;
@@ -25,7 +27,7 @@ function shortDate(day: string, pattern = 'd MMM') {
   return format(fromDayKey(day), pattern);
 }
 
-function RideChoices({ workouts, community, newRider }: Pick<HomeDashboard, 'workouts' | 'community' | 'newRider'>) {
+function RideChoices({ workouts, community, newRider, serverBluetooth }: Pick<HomeDashboard, 'workouts' | 'community' | 'newRider'> & { serverBluetooth: BluetoothBlocker | null }) {
   const rows = newRider ? community : workouts;
   return (
     <div className="workspace-container ride-home__choices">
@@ -35,6 +37,7 @@ function RideChoices({ workouts, community, newRider }: Pick<HomeDashboard, 'wor
           <div><h2 id="free-ride-heading">Free ride</h2><p>No workout, just ride</p></div>
         </div>
         <p>Set your own pace. Your recording saves when you finish.</p>
+        <TrainerHint serverBluetooth={serverBluetooth} />
         <div className="ride-home__road"><RidgeStrip /></div>
         <Link href={`${FREE_RIDE_PATH}?from=home`} className={`${primaryButtonClassName} ride-action ride-home__primary`}>
           <Play size={14} fill="currentColor" stroke="none" aria-hidden="true" /> Start free ride
@@ -137,7 +140,7 @@ function RecentRides({ recentActivities, ftpWatts }: Pick<HomeDashboard, 'recent
   );
 }
 
-export function RideHome({ dashboard, userId }: { dashboard: HomeDashboard; userId: number }) {
+export function RideHome({ dashboard, userId, serverBluetooth }: { dashboard: HomeDashboard; userId: number; serverBluetooth: BluetoothBlocker | null }) {
   const { newRider, ftpWatts, stravaConnected } = dashboard;
   return (
     <div className="ride-home">
@@ -149,8 +152,8 @@ export function RideHome({ dashboard, userId }: { dashboard: HomeDashboard; user
           <h1 id="ride-home-title">{newRider ? 'Get on the bike.' : 'Ready to ride?'}</h1>
           <p className="ride-lede">Pick a workout for structured intervals, or just get on and ride.</p>
         </div>
-        <RideChoices {...dashboard} />
-        <SetupGuide ftpWatts={ftpWatts} stravaConnected={stravaConnected} />
+        <RideChoices {...dashboard} serverBluetooth={serverBluetooth} />
+        <SetupGuide ftpWatts={ftpWatts} stravaConnected={stravaConnected} serverBluetooth={serverBluetooth} />
       </section>
       <div className="ride-home__sheet"><RecentRides {...dashboard} /></div>
     </div>

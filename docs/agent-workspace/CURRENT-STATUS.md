@@ -130,7 +130,7 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
   first when a checkpoint exists and gets the filled action. Recent rides
   retain measured traces and Strava upload states.
 - The setup guide reflects trainer pairing on this device, FTP in Profile
-  and a Strava connection. The Trainer, FTP, Strava and Done pages open from
+  and a Strava connection. The FTP, Strava, Trainer and Done pages open from
   the guide with a focused bar. FTP saves through the existing Profile API.
 - Authenticated Chromium checked returning, partial, new and unsaved states
   and all four setup steps. Simulated Bluetooth verified setup and Free ride
