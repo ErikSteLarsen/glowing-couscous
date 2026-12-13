@@ -136,9 +136,9 @@ components:
   nav-item:
     backgroundColor: "transparent"
     textColor: "{colors.ink-2}"
-    rounded: "{rounded.control}"
-    padding: "0 10px"
-    height: "36px"
+    rounded: "12px"
+    padding: "0 12px"
+    height: "40px"
   session-block-bar:
     backgroundColor: "transparent"
     rounded: "{rounded.compact}"
@@ -267,8 +267,10 @@ columns keep `min-width: 0`. Weeks always start on Monday.
 
 - Use the floating glass top bar across the workspace. It caps at 1180 px and
   sticks at a safe-area inset above scrolling content. The TempoBuilder mark
-  and wordmark link to Ride. Workouts and Activities are raised pills and the
-  account menu opens below its avatar.
+  and wordmark link to Ride. Workouts and Activities are quiet tabs with no
+  border of their own: ink 2 text, a faint ink fill on hover, and the trace tint
+  and trace text when current. The bar is their only container. The account
+  menu opens below a 36 px hairline avatar inside a 44 px target.
 - Below 768 px, use the mark and named 44 × 44 px navigation icons. Keep the
   account button the same size.
 - The Skip to content link moves focus to the page content. Numbered workout

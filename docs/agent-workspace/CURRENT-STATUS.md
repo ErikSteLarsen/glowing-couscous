@@ -100,7 +100,7 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
 ### Shell, UI foundation and design (`SHELL-001`, `UI-001`, `DESIGN-001`)
 
 - The floating safe-area bar links to Ride through the logo and to Workouts and
-  Activities through raised pills. The avatar opens downward with Profile,
+  Activities through quiet borderless tabs. The avatar opens downward with Profile,
   Settings, feedback, admin when allowed, Light/Auto/Dark and sign-out.
   Numbered workout rides, the send window and Block timer stay full-screen.
   Free ride keeps workspace navigation.
