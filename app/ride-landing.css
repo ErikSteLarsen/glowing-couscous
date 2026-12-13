@@ -125,12 +125,14 @@
   animation: ride-home-road 28s linear infinite;
 }
 .ride-home__motion--road svg { flex: 1; height: 100%; }
+/* Mirror the second tile so the strip's ends meet and the loop has no seam. */
+.ride-home__motion--road svg + svg { transform: scaleX(-1); }
 @keyframes ride-home-road { to { transform: translateX(-50%); } }
 .ride-home__motion--intervals {
   display: flex;
   align-items: flex-end;
   gap: 4px;
-  padding: 46px 0 0 48%;
+  padding: 46px 0 0 58%;
   opacity: .38;
 }
 .ride-home__motion--intervals i {
