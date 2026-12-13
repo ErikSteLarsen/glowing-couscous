@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { noticeBoxClassNames, primaryButtonClassName } from '@/components/ui';
+import { ghostButtonClassName, noticeBoxClassNames, primaryButtonClassName } from '@/components/ui';
 import { DiscardRideDialog } from '@/components/ride/DiscardRideDialog';
 import { clearExecutionProgress, executionProgressKey, listExecutionProgressSessions } from '@/lib/athlete-execution-progress-store';
 import {
@@ -27,9 +27,8 @@ import {
 import { formatDuration } from '@/lib/format-duration';
 
 const MAX_SHOWN = 5;
-const textActionClassName = 'inline-flex items-center underline underline-offset-2 max-md:min-h-11 max-md:min-w-11';
-const actionClassName = `${textActionClassName} control-hover:text-[var(--text)] disabled:opacity-50`;
-const mainActionClassName = `${textActionClassName} font-medium text-[var(--text)] control-hover:text-[var(--brand)] disabled:no-underline disabled:opacity-70`;
+const actionClassName = `${ghostButtonClassName('compact')} max-md:min-h-11 max-md:min-w-11`;
+const mainActionClassName = `${actionClassName} text-[var(--text)]`;
 const homePrimaryClassName = `${primaryButtonClassName} ride-home__recovery-primary min-h-11 max-md:grow`;
 
 type OwnedSession = { id: number; title: string; status: RideSessionStatus };

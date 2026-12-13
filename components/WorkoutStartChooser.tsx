@@ -33,7 +33,7 @@ type WorkoutSource =
   | { kind: 'session'; id: number; from: BackOrigin | null; liveSteps?: ExecutionStep[] }
   | { kind: 'catalog'; slug: string; from: 'library' }
   /** Starts an independent copy from a saved, recorded or Community workout. */
-  | { kind: 'workout' | 'replay' | 'community'; id: number; from: BackOrigin | null };
+  | { kind: 'workout' | 'community'; id: number; from: BackOrigin | null };
 
 type Props = {
   workout: WorkoutStartEligibility & { title: string; durationSec: number };

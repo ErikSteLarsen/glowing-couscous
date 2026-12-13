@@ -382,6 +382,39 @@ function mockBluetooth(t: TestContext, characteristics: Map<number, MockCharacte
   return device;
 }
 
+test('only a successful trainer connection remembers the device for setup', async (t) => {
+  const { RideDeviceManager } = await import('../lib/ride/bluetooth.ts');
+  const { pairedTrainerKey } = await import('../lib/ride/paired-trainer-key.ts');
+  const calls: [string, string][] = [];
+  const window = { localStorage: { setItem(key: string, value: string) { calls.push([key, value]); } } };
+  const previous = Object.getOwnPropertyDescriptor(globalThis, 'window');
+  Object.defineProperty(globalThis, 'window', { configurable: true, value: window });
+  t.after(() => {
+    if (previous) Object.defineProperty(globalThis, 'window', previous);
+    else Reflect.deleteProperty(globalThis, 'window');
+  });
+
+  const manager = new RideDeviceManager();
+  t.after(() => manager.dispose());
+  mockBluetooth(t, new Map([
+    [0x2a37, new MockCharacteristic()],
+    [0x2a5b, new MockCharacteristic()],
+    [0x2ad2, new MockCharacteristic()],
+    [0x2ad9, new MockCharacteristic()],
+  ]));
+  for (const role of ['heartRate', 'cadence', 'trainer'] as const) {
+    assert.equal(await manager.connect(role), true);
+    manager.disconnect(role);
+    assert.equal(calls.length, role === 'trainer' ? 1 : 0);
+  }
+  const [[key, value]] = calls;
+  assert.equal(key, pairedTrainerKey);
+  const trainer = JSON.parse(value);
+  assert.equal(trainer.id, 'mock-device');
+  assert.equal(trainer.name, 'Mock device');
+  assert.ok(trainer.pairedAt > 0);
+});
+
 const flushBluetooth = () => new Promise<void>((resolve) => setImmediate(resolve));
 
 for (const { label, role, service, measurement, field, packet } of [

@@ -2,7 +2,6 @@ import { createHash } from 'node:crypto';
 import { Prisma } from '@prisma/client';
 
 import { catalogLineageOf, type CatalogLineage } from './catalog-lineage.ts';
-import { isWorkoutRide, workoutRideActivitySelect, workoutRideSessionWhere } from './home-summary.ts';
 import { createCommunityService } from './community-service.ts';
 import { prisma } from './prisma.ts';
 import { createSessionEditorBlockData, createSessionEditorDraftFromPersisted, normalizeSessionEditorDraft, serializeSessionEditorDraft, validateSessionEditorDraft } from './session-editor.ts';
@@ -13,7 +12,7 @@ import { findCatalogWorkout } from './workout-catalog/query.ts';
 import { catalogWorkoutToSessionInput } from './workout-catalog/session.ts';
 import type { CatalogWorkout } from './workout-catalog/types.ts';
 
-export type StartSource = { kind: 'catalog'; slug: string } | { kind: 'workout' | 'replay' | 'community'; id: number };
+export type StartSource = { kind: 'catalog'; slug: string } | { kind: 'workout' | 'community'; id: number };
 export type StartResult =
   | { ok: true; sessionId: number }
   | { ok: false; error: string; status: 400 | 404 };
@@ -38,13 +37,11 @@ export function createStartedWorkoutService({ db = prisma, catalog = workoutCata
         : null;
     }
     const workout = await db.session.findFirst({
-      where: { id: source.id, ...(source.kind === 'replay' ? workoutRideSessionWhere(athleteId) : ownedWorkoutWhere(athleteId)) },
+      where: { id: source.id, ...ownedWorkoutWhere(athleteId) },
       include: {
         blocks: { orderBy: { sortOrder: 'asc' } },
-        activity: { select: workoutRideActivitySelect },
       },
     });
-    if (source.kind === 'replay' && (!workout?.activity || !isWorkoutRide(workout.activity, workout.source))) return null;
     return workout
       ? { draft: createSessionEditorDraftFromPersisted('create', { ...workout, date: null, scheduledDate: null }), lineage: catalogLineageOf(workout) }
       : null;

@@ -1,9 +1,7 @@
 /* Workouts composition. Theme tokens live in globals.css. */
 .study-workouts {
-  width: min(100%, 1560px);
   min-width: 0;
-  margin-inline: auto;
-  padding: var(--page-block-padding) var(--page-gutter) 48px;
+  padding-block: 28px 48px;
   container-type: inline-size;
   color: var(--text);
 }
@@ -20,7 +18,6 @@
 .study-workouts--nocturne .study-workouts__editor { padding: 26px; }
 
 @media (max-width: 767px) {
-  .study-workouts { padding: var(--page-block-padding) var(--page-gutter) 48px; }
   .study-workouts--nocturne .study-workouts__body { display: block; }
   .study-workouts__editor { margin-bottom: 14px; }
 }

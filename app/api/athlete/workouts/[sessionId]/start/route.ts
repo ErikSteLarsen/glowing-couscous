@@ -14,7 +14,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ ses
     if (id === null) return NextResponse.json({ error: 'Something went wrong. Reload the page and try again.' }, { status: 400 });
 
     const query = new URL(request.url).searchParams;
-    const kind = query.get('source') === 'community' ? 'community' : query.get('replay') === '1' ? 'replay' : 'workout';
+    const kind = query.get('source') === 'community' ? 'community' : 'workout';
     const result = await startedWorkoutService.start(user.id, { kind, id });
     if (!result.ok) return NextResponse.json({ error: result.error }, { status: result.status });
     return NextResponse.json(result, { status: 201 });

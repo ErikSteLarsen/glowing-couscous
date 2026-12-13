@@ -71,6 +71,7 @@ export function FocusWorkouts({ catalogEntries, communityWorkouts, ...libraryPro
         <div className="flex flex-wrap items-center justify-between gap-3">
           <SwitchTabs
             idPrefix="workout"
+            compactOnPhone
             label="Workout collections"
             tabs={tabs}
             selected={tab}
@@ -85,7 +86,7 @@ export function FocusWorkouts({ catalogEntries, communityWorkouts, ...libraryPro
   );
 
   return (
-    <div className="study-workouts study-workouts--nocturne">
+    <div className="workspace-container study-workouts study-workouts--nocturne">
       <WorkoutLibraryClient
         {...libraryProps}
         bodyClassName="study-workouts__body"

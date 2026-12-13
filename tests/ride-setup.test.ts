@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { pairedTrainerKey } from '../lib/ride/paired-trainer-key.ts';
+import { runInNewContext } from 'node:vm';
+import { pairedTrainerBootScript, pairedTrainerKey } from '../lib/ride/paired-trainer-key.ts';
 import { readPairedTrainer, rememberPairedTrainer } from '../lib/ride/paired-trainer.ts';
 import { isSetupPage, nextSetupStep, setupCompletion, setupPath } from '../lib/ride/setup-steps.ts';
 import { safeStravaOAuthReturn, stravaOAuthDestination } from '../lib/strava-post.ts';
@@ -63,4 +64,21 @@ test('Strava setup accepts a fixed return key and retains the activity-review al
   assert.equal(stravaOAuthDestination('setup', 'cancelled'), '/athlete/setup/strava');
   assert.equal(stravaOAuthDestination('/athlete/session/7?post=strava', 'connected'), '/athlete/session/7?post=strava');
   assert.equal(stravaOAuthDestination('//example.com', 'connected'), '/settings#connections');
+});
+
+
+test('the first-paint trainer marker only appears for a valid pairing record', () => {
+  function boot(raw: string) {
+    const dataset = {};
+    runInNewContext(pairedTrainerBootScript, {
+      localStorage: { getItem: (key: string) => key === pairedTrainerKey ? raw : null },
+      document: { documentElement: { dataset } },
+    });
+    return dataset;
+  }
+
+  const trainer = { id: 'trainer-1', name: 'KICKR CORE', pairedAt: 1000 };
+  assert.deepEqual(boot(JSON.stringify(trainer)), { pairedTrainerAtBoot: '' });
+  assert.deepEqual(boot('{broken'), {});
+  assert.deepEqual(boot(JSON.stringify({ ...trainer, pairedAt: -1 })), {});
 });

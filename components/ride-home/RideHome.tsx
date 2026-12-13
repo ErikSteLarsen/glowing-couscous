@@ -28,7 +28,7 @@ function shortDate(day: string, pattern = 'd MMM') {
 function RideChoices({ workouts, community, newRider }: Pick<HomeDashboard, 'workouts' | 'community' | 'newRider'>) {
   const rows = newRider ? community : workouts;
   return (
-    <div className="ride-home__wrap ride-home__choices">
+    <div className="workspace-container ride-home__choices">
       <section className="ride-home__card ride-glass" aria-labelledby="free-ride-heading">
         <div className="ride-home__card-heading">
           <span className="ride-home__icon"><Bike size={20} strokeWidth={1.6} aria-hidden="true" /></span>
@@ -86,7 +86,7 @@ function RideChoices({ workouts, community, newRider }: Pick<HomeDashboard, 'wor
 
 function RecentRides({ recentActivities, ftpWatts }: Pick<HomeDashboard, 'recentActivities' | 'ftpWatts'>) {
   return (
-    <section aria-labelledby="ride-home-recent" className="ride-home__wrap">
+    <section aria-labelledby="ride-home-recent" className="workspace-container">
       <div className="ride-home__recent-heading">
         <h2 id="ride-home-recent">Recent rides</h2>
         {recentActivities.length > 0 ? <Link href="/athlete/activity" className={quiet}>All activities <ArrowRight size={14} aria-hidden="true" /></Link> : null}
@@ -143,7 +143,7 @@ export function RideHome({ dashboard, userId }: { dashboard: HomeDashboard; user
     <div className="ride-home">
       <section className="ride-home__hero ride-hero" aria-labelledby="ride-home-title">
         <RidgeField placement="hero" />
-        <div className="ride-home__wrap ride-home__intro">
+        <div className="workspace-container ride-home__intro">
           <UnsavedRidesNotice userId={userId} home />
           <p className="ride-eyebrow">{newRider ? 'Welcome to TempoBuilder' : 'Ride'}</p>
           <h1 id="ride-home-title">{newRider ? 'Get on the bike.' : 'Ready to ride?'}</h1>

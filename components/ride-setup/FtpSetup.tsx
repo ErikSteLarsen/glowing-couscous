@@ -26,12 +26,17 @@ export function FtpSetup({ profile, revision, rampHref, skip }: {
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
   const watts = Number(ftp);
-  const validWatts = watts >= minFtp && watts <= maxFtp;
+  const wholeWatts = /^\d+$/.test(ftp.trim());
+  const validWatts = wholeWatts && watts >= minFtp && watts <= maxFtp;
   const adjust = (delta: number) => setFtp(String(Math.min(maxFtp, Math.max(minFtp, (validWatts ? watts : defaultFtp) + delta))));
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (saving) return;
+    if (ftp.trim() && !wholeWatts) {
+      setError('Enter your FTP in whole watts.');
+      return;
+    }
     const draft = { ...profile, heartRateMaxBpm: heartRate.trim() ? Number(heartRate) : null, cycling: { ...profile.cycling, ftpWatts: watts } };
     const problem = validatePerformanceProfile(draft);
     if (problem) {
@@ -66,7 +71,7 @@ export function FtpSetup({ profile, revision, rampHref, skip }: {
             <button type="button" className={buttonFocusClassName} aria-label="Lower FTP by 5 watts" onClick={() => adjust(-5)}>−</button>
             <div className="ride-setup__watts">
               <label htmlFor="setup-ftp" className="sr-only">FTP in watts</label>
-              <input id="setup-ftp" className={buttonFocusClassName} inputMode="decimal" value={ftp} onChange={(event) => setFtp(event.target.value)} />
+              <input id="setup-ftp" className={buttonFocusClassName} inputMode="numeric" value={ftp} onChange={(event) => setFtp(event.target.value)} />
               <span aria-hidden="true">W</span>
             </div>
             <button type="button" className={buttonFocusClassName} aria-label="Raise FTP by 5 watts" onClick={() => adjust(5)}>+</button>

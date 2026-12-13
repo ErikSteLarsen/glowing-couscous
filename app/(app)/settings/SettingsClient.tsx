@@ -17,7 +17,7 @@ export function DesktopAppSettings() {
               : 'All of TempoBuilder in its own window, with your Bluetooth trainer, on Windows, macOS or Linux.'}
           </p>
         </div>
-        <Link href="/download" className={compactSecondaryButtonClassName}>{inDesktopApp ? 'Update the app' : 'Get the app'}</Link>
+        <Link href="/download" className={`${compactSecondaryButtonClassName} max-md:min-h-11`}>{inDesktopApp ? 'Update the app' : 'Get the app'}</Link>
       </div>
     </Surface>
   );

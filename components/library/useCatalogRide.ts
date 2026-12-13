@@ -13,7 +13,7 @@ type Preparation =
 function startUrl(source: StartSource) {
   return source.kind === 'catalog'
     ? `/api/athlete/library/${encodeURIComponent(source.slug)}/ride`
-    : `/api/athlete/workouts/${source.id}/start${source.kind === 'replay' ? '?replay=1' : source.kind === 'community' ? '?source=community' : ''}`;
+    : `/api/athlete/workouts/${source.id}/start${source.kind === 'community' ? '?source=community' : ''}`;
 }
 
 /** Opens the workout copy to ride or follow. */

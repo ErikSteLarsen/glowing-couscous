@@ -27,7 +27,7 @@ export default async function SettingsPage({ searchParams }: {
   return (
     <PageShell>
       <TopBar title="Settings" />
-      <div className="page-content--compact settings-preferences space-y-5">
+      <div className="space-y-5">
         <StravaConnectionSettings
           connected={strava.connected}
           canConnect={strava.canConnect}

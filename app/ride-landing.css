@@ -70,11 +70,6 @@
 
 .ride-home__hero { padding-block: calc(132px + env(safe-area-inset-top)) 104px; }
 .ride-home__hero .ride-terrain__ridges { height: 360px; }
-.ride-home__wrap {
-  width: min(1140px, 100%);
-  margin-inline: auto;
-  padding-inline: max(40px, env(safe-area-inset-left)) max(40px, env(safe-area-inset-right));
-}
 .ride-home__intro { display: grid; gap: 10px; justify-items: start; }
 .ride-home__intro h1 {
   font-size: clamp(40px, 6.2vw, 72px);
@@ -299,7 +294,6 @@
 @media (max-width: 767px) {
   .ride-terrain__floor { height: 96px; }
   .ride-terrain__ridges { bottom: 96px; }
-  .ride-home__wrap { padding-inline: max(16px, env(safe-area-inset-left)) max(16px, env(safe-area-inset-right)); }
   .ride-home__hero { padding-block: calc(104px + env(safe-area-inset-top)) 92px; }
   .ride-home__hero .ride-terrain__ridges { height: 230px; }
   .ride-home__choices { margin-top: 22px; gap: 12px; }
@@ -375,7 +369,7 @@
   color: var(--status-success);
 }
 .ride-setup__progress [aria-current] { color: var(--text); background: var(--brand-tint); }
-.ride-setup__progress li a[aria-current] b { border-color: var(--brand); background: var(--brand); color: var(--signal-ink); }
+.ride-setup__progress li:not([data-done]) a[aria-current] b { border-color: var(--brand); }
 
 .ride-setup__hero {
   min-height: 100dvh;
@@ -538,8 +532,14 @@
   .ride-setup__progress a { padding-inline: 9px; }
   .ride-setup__progress a > span:not(.sr-only) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .ride-setup__progress li + li::before { width: 8px; margin: 0; }
-  .ride-setup__hero { padding-block: calc(96px + env(safe-area-inset-top)) calc(120px + env(safe-area-inset-bottom)); }
-  .ride-setup__hero .ride-terrain__ridges { height: 200px; }
+  .ride-setup__hero {
+    --setup-floor-height: 64px;
+    --setup-ridge-height: 96px;
+    padding-block: calc(90px + env(safe-area-inset-top))
+      calc(var(--setup-floor-height) + var(--setup-ridge-height) + 40px + env(safe-area-inset-bottom));
+  }
+  .ride-setup__hero .ride-terrain__floor { height: var(--setup-floor-height); }
+  .ride-setup__hero .ride-terrain__ridges { bottom: var(--setup-floor-height); height: var(--setup-ridge-height); }
   .ride-setup__wrap { padding-inline: max(16px, env(safe-area-inset-left)) max(16px, env(safe-area-inset-right)); }
   .ride-setup__device { grid-template-columns: 44px minmax(0, 1fr) auto; gap: 12px; padding: 10px; }
   .ride-setup__device--main { grid-template-columns: 44px minmax(0, 1fr); }

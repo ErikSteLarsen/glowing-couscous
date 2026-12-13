@@ -38,6 +38,8 @@ means compatibility code, not the extension point for new work.
 
 ## Active work
 
+- [Front page review](tasks/2026-12-13-front-page-review.md) — workspace alignment and Ride setup fixes.
+
 - [Desktop update reminders and browser sign-in](tasks/2026-11-30-desktop-updates-oauth.md) needs live provider and device acceptance.
 
 - [Indoor ride screen redesign](tasks/2026-11-23-ride-screen-redesign.md) — local Focus candidate awaiting feedback.

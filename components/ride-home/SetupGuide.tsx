@@ -13,7 +13,7 @@ export function SetupGuide({ ftpWatts, stravaConnected }: { ftpWatts: number | n
   if (count === setupSteps.length) return null;
 
   return (
-    <div className="ride-home__wrap" data-awaiting-trainer={trainer === undefined && completed.ftp && completed.strava || undefined}>
+    <div className="workspace-container" data-awaiting-trainer={trainer === undefined && completed.ftp && completed.strava || undefined}>
       <aside className="ride-home__guide ride-glass" aria-labelledby="setup-guide-title">
         <div className="ride-home__guide-title">
           <h2 id="setup-guide-title">{count ? 'Finish setting up' : 'Get set up'}</h2>

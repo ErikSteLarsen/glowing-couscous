@@ -14,7 +14,7 @@ import type { PerformanceProfile } from '@/lib/performance-profile';
 import { FtpSetup } from './FtpSetup';
 import { TrainerSetup } from './TrainerSetup';
 
-const quiet = `${ghostButtonClassName('compact')} ride-quiet`;
+const quiet = `${ghostButtonClassName('default')} ride-quiet min-w-11`;
 const primary = `${primaryButtonClassName} ride-action`;
 
 const copy = {
@@ -49,7 +49,7 @@ export function RideSetup({ step, profile, revision, strava, stravaResult, rampH
             {setupSteps.map(({ id, label }, index) => (
               <li key={id} data-done={completed[id] || undefined}>
                 <Link href={setupPath(id)} aria-label={completed[id] ? `${label}, done` : label} aria-current={step === id ? 'step' : undefined} className={buttonFocusClassName}>
-                  <b aria-hidden="true">{completed[id] && step !== id ? <Check size={13} strokeWidth={2.4} /> : index + 1}</b>
+                  <b aria-hidden="true">{completed[id] ? <Check size={13} strokeWidth={2.4} /> : index + 1}</b>
                   <span>{label}</span>{completed[id] ? <span className="sr-only"> (done)</span> : null}
                 </Link>
               </li>

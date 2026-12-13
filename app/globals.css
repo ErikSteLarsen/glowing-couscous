@@ -110,6 +110,15 @@
   --app-top-bar-gap: 14px;
   --app-top-bar-inset: calc(var(--app-top-bar-gap) + env(safe-area-inset-top));
   --app-top-bar-height: 60px;
+  --app-bar-max-width: 1180px;
+  --app-bar-gutter: 16px;
+  --app-bar-edge: 12px;
+  --app-bar-left: max(var(--app-bar-gutter), env(safe-area-inset-left));
+  --app-bar-right: max(var(--app-bar-gutter), env(safe-area-inset-right));
+  --workspace-width: min(
+    calc(var(--app-bar-max-width) - 2 * var(--app-bar-edge)),
+    calc(100% - var(--app-bar-left) - var(--app-bar-right) - 2 * var(--app-bar-edge))
+  );
   --app-top-bar: calc(var(--app-top-bar-inset) + var(--app-top-bar-height));
   --app-glass: color-mix(in srgb, var(--surface) 58%, transparent);
   --ride-glass: color-mix(in srgb, var(--surface) 64%, transparent);
@@ -333,10 +342,10 @@ html:has(.app-chrome) { scroll-padding-top: calc(var(--app-top-bar) + 12px); }
   display: flex;
   align-items: center;
   gap: 8px;
-  width: min(1180px, calc(100% - 2 * max(14px, env(safe-area-inset-left), env(safe-area-inset-right))));
+  width: min(var(--app-bar-max-width), calc(100% - var(--app-bar-left) - var(--app-bar-right)));
   height: var(--app-top-bar-height);
   margin-inline: auto;
-  padding: 0 8px 0 10px;
+  padding-inline: calc(var(--app-bar-edge) - 1px);
   border: 1px solid color-mix(in srgb, var(--border-strong) 70%, transparent);
   border-radius: 20px;
   background: var(--app-glass);
@@ -351,7 +360,6 @@ html:has(.app-chrome) { scroll-padding-top: calc(var(--app-top-bar) + 12px); }
   gap: 9px;
   min-height: 44px;
   margin-inline-end: auto;
-  padding-inline: 8px;
   white-space: nowrap;
   border-radius: 12px;
 }
@@ -381,15 +389,28 @@ html:has(.app-chrome) { scroll-padding-top: calc(var(--app-top-bar) + 12px); }
 .app-content--home { margin-top: calc(-1 * var(--app-top-bar)); }
 
 @media (max-width: 767px) {
-  :root { --app-top-bar-gap: 10px; }
-  .app-chrome {
-    width: calc(100% - 2 * max(10px, env(safe-area-inset-left), env(safe-area-inset-right)));
-    padding-inline: 6px;
-    gap: 6px;
+  :root {
+    --app-top-bar-gap: 10px;
+    --app-bar-gutter: 8px;
+    --app-bar-edge: 8px;
   }
-  .app-navigation__link { width: 44px; justify-content: center; padding: 0; }
-  .app-navigation__link span, .app-brand > span:not(.brand-mark) { display: none; }
+  .app-chrome { gap: 6px; }
+  .app-brand { min-width: 44px; }
+  .app-brand > span:not(.brand-mark) { display: none; }
+  .app-navigation__link { gap: 5px; padding-inline: 12px; }
 }
+@media (width < 360px) {
+  .app-navigation__link { width: 44px; justify-content: center; padding: 0; }
+  .app-navigation__link span { display: none; }
+}
+
+.workspace-container, .tempobuilder-shell .page-shell {
+  width: var(--workspace-width);
+  max-width: none;
+  margin-inline: auto;
+  padding-inline: 0;
+}
+.tempobuilder-shell .page-shell__body { max-width: none; }
 
 /* Free ride shares the workspace bar. Its course fits the remaining viewport. */
 .ride-workspace-frame { min-height: calc(100dvh - var(--app-top-bar)); }
@@ -507,14 +528,6 @@ button.tile:where(:not(:disabled, [aria-disabled="true"], [data-disabled])):hove
   container-type: inline-size;
 }
 .page-layout > * { min-width: 0; }
-/* Content measures sit inside the shared page frame, leaving headers aligned. */
-.page-content--compact {
-  width: 100%;
-  min-width: 0;
-  margin-inline: auto;
-}
-.page-content--compact { max-width: 860px; }
-.settings-preferences { max-width: 640px; }
 .workout-library { container-type: inline-size; }
 .profile-page__content { padding-bottom: calc(112px + env(safe-area-inset-bottom, 0px)); }
 .profile-savebar {
@@ -522,9 +535,13 @@ button.tile:where(:not(:disabled, [aria-disabled="true"], [data-disabled])):hove
   z-index: 20;
   right: 0;
   bottom: 0;
-  padding-bottom: env(safe-area-inset-bottom);
   left: 0;
-  border-top: 1px solid var(--border);
+  width: var(--workspace-width);
+  margin-inline: auto;
+  padding-bottom: env(safe-area-inset-bottom);
+  border: 1px solid var(--border);
+  border-bottom: 0;
+  border-radius: 16px 16px 0 0;
   background: var(--surface);
 }
 .profile-savebar__inner {
@@ -532,10 +549,8 @@ button.tile:where(:not(:disabled, [aria-disabled="true"], [data-disabled])):hove
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  width: min(860px, 100%);
   min-height: 72px;
-  margin-inline: auto;
-  padding: 12px var(--page-gutter);
+  padding: 12px 16px;
 }
 .profile-savebar__copy { flex: 1; min-width: 0; }
 .profile-savebar__status {
@@ -597,7 +612,6 @@ button.tile:where(:not(:disabled, [aria-disabled="true"], [data-disabled])):hove
 }
 @media (min-width: 768px) {
   :root { --page-gutter: 24px; }
-  .profile-page__content { padding-bottom: 112px; }
 }
 @media (min-width: 1600px) {
   :root { --page-gutter: 32px; }

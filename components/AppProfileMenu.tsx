@@ -33,7 +33,7 @@ export function AppProfileMenu({ user, pathname, theme, onThemeChange }: {
     <div className="app-avatar">
       <Popover open={open} onOpenChange={setOpen}>
         <PopoverTrigger aria-label="Account menu" className={`group grid size-11 place-items-center rounded-full ${buttonFocusClassName}`}>
-          <span aria-hidden="true" className="grid size-[38px] place-items-center rounded-full border border-[var(--border-strong)] bg-[var(--raised)] text-xs font-semibold text-[var(--text)] shadow-[var(--shadow-inset)] group-aria-expanded:border-[var(--brand)]">
+          <span aria-hidden="true" className="grid size-full place-items-center rounded-full border border-[var(--border-strong)] bg-[var(--raised)] text-xs font-semibold text-[var(--text)] shadow-[var(--shadow-inset)] group-aria-expanded:border-[var(--brand)]">
             {initialsFor(user.name)}
           </span>
         </PopoverTrigger>

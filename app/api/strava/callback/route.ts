@@ -35,18 +35,19 @@ export async function GET(request: NextRequest) {
   const desktop = desktopOAuthReturn(request, 'strava');
   if (desktop) return desktop;
 
+  const cookieStore = await cookies();
+  const returnTo = safeStravaOAuthReturn(cookieStore.get(RETURN_COOKIE)?.value);
+  const invalidState = () => redirectAfterConnect(request, 'error:state', returnTo === 'setup' ? returnTo : null);
   const callback = restoreDesktopCallback(request, 'strava');
-  if (!callback) return redirectAfterConnect(request, 'error:state');
+  if (!callback) return invalidState();
   const url = callback.nextUrl;
   const state = url.searchParams.get('state') ?? '';
   const code = url.searchParams.get('code') ?? '';
-  const cookieStore = await cookies();
   const cookieState = cookieStore.get(STATE_COOKIE)?.value ?? '';
-  const returnTo = safeStravaOAuthReturn(cookieStore.get(RETURN_COOKIE)?.value);
   const user = await getCurrentUser();
   const responseState = `${state.split('.')[0] ?? ''}.${user?.id ?? ''}`;
   if (!user || !cookieState || !matchesState(state, cookieState) || !matchesState(state, responseState)) {
-    return redirectAfterConnect(request, 'error:state');
+    return invalidState();
   }
   if (url.searchParams.get('error') === 'access_denied') return redirectAfterConnect(request, 'cancelled', returnTo);
   if (!code) return redirectAfterConnect(request, 'error:authorization', returnTo);
