@@ -6,7 +6,7 @@ import { useState, type FormEvent, type ReactNode } from 'react';
 import { ArrowRight } from 'lucide-react';
 import { buttonFocusClassName, ghostButtonClassName, primaryButtonClassName } from '@/components/ui';
 import { validatePerformanceProfile, type PerformanceProfile } from '@/lib/performance-profile';
-import { setupPath } from '@/lib/ride/setup-steps';
+import { nextSetupStep, setupPath } from '@/lib/ride/setup-steps';
 import { ZONE_BANDS } from '@/lib/workout-zone-intensity';
 
 const zones = [1, 2, 3, 4, 5] as const;
@@ -56,7 +56,7 @@ export function FtpSetup({ profile, revision, rampHref, skip }: {
         throw new Error(result?.error ?? 'Could not save your FTP. Try again.');
       }
       router.refresh();
-      router.push(setupPath('strava'));
+      router.push(setupPath(nextSetupStep('ftp')));
     } catch (problem) {
       setError(problem instanceof Error && !(problem instanceof TypeError) ? problem.message : 'Could not save your FTP. Try again.');
       setSaving(false);

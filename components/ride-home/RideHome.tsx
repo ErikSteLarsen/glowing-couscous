@@ -10,6 +10,7 @@ import { WorkoutStartChooser } from '@/components/WorkoutStartChooser';
 import { buttonFocusClassName, ghostButtonClassName, primaryButtonClassName, secondaryButtonClassName } from '@/components/ui';
 import { RidgeField, RidgeStrip } from '@/components/welcome/RidgeField';
 import { SetupGuide } from '@/components/ride-home/SetupGuide';
+import { TrainerHint } from '@/components/ride-home/TrainerHint';
 import { communityWorkoutHref, communityWorkoutsHref, myWorkoutHref } from '@/lib/athlete-workouts-navigation';
 import type { athleteService } from '@/lib/athlete-service';
 import { expandProfile } from '@/lib/compact-profile';
@@ -35,6 +36,7 @@ function RideChoices({ workouts, community, newRider }: Pick<HomeDashboard, 'wor
           <div><h2 id="free-ride-heading">Free ride</h2><p>No workout, just ride</p></div>
         </div>
         <p>Set your own pace. Your recording saves when you finish.</p>
+        <TrainerHint />
         <div className="ride-home__road"><RidgeStrip /></div>
         <Link href={`${FREE_RIDE_PATH}?from=home`} className={`${primaryButtonClassName} ride-action ride-home__primary`}>
           <Play size={14} fill="currentColor" stroke="none" aria-hidden="true" /> Start free ride

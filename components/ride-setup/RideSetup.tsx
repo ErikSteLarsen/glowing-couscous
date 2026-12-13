@@ -11,6 +11,7 @@ import { RidgeField } from '@/components/welcome/RidgeField';
 import { usePairedTrainer } from '@/lib/ride/paired-trainer';
 import { nextSetupStep, setupCompletion, setupPath, setupSteps, type SetupPage } from '@/lib/ride/setup-steps';
 import type { PerformanceProfile } from '@/lib/performance-profile';
+import { useBluetoothBlocker } from '@/lib/ride/use-bluetooth-blocker';
 import { FtpSetup } from './FtpSetup';
 import { TrainerSetup } from './TrainerSetup';
 
@@ -18,7 +19,7 @@ const quiet = `${ghostButtonClassName('default')} ride-quiet min-w-11`;
 const primary = `${primaryButtonClassName} ride-action`;
 
 const copy = {
-  trainer: ['Pair your smart trainer', 'Wake the trainer by turning the pedals, then pair it over Bluetooth. Trainers that support it get ERG, so workouts set the power for you.'],
+  trainer: ['Pair your smart trainer', 'Optional, and only when you’re at your trainer. Turn the pedals to wake it, then pair over Bluetooth. Trainers with ERG set the power for you.'],
   ftp: ['Set your FTP', 'Your functional threshold power. Workouts scale every block to it, and your power zones come from it.'],
   strava: ['Connect Strava', 'Optional. Send your rides to Strava. TempoBuilder keeps every ride either way.'],
   done: ['All set', 'You can change any of these later.'],
@@ -33,6 +34,7 @@ export function RideSetup({ step, profile, revision, strava, stravaResult, rampH
   rampHref: string | null;
 }) {
   const trainer = usePairedTrainer();
+  const pairElsewhere = Boolean(useBluetoothBlocker());
   const ftp = profile.cycling.ftpWatts;
   const completed = setupCompletion(Boolean(trainer), ftp, strava.connected);
   const stepIndex = setupSteps.findIndex(({ id }) => id === step);
@@ -64,7 +66,7 @@ export function RideSetup({ step, profile, revision, strava, stravaResult, rampH
       <main id="setup-main" tabIndex={-1} className="ride-hero ride-setup__hero outline-none">
         <RidgeField placement="hero" />
         <div className="ride-setup__wrap">
-          <p className="ride-eyebrow">{stepIndex < 0 ? 'Setup' : `Step ${stepIndex + 1} of 3 · ${setupSteps[stepIndex].label}`}</p>
+          <p className="ride-eyebrow">{stepIndex < 0 ? 'Setup' : `Step ${stepIndex + 1} of ${setupSteps.length} · ${setupSteps[stepIndex].label}`}</p>
           <h1>{title}</h1>
           <p className="ride-lede">{lede}</p>
           {step === 'trainer' ? <TrainerSetup skip={skip} /> : null}
@@ -76,7 +78,7 @@ export function RideSetup({ step, profile, revision, strava, stravaResult, rampH
                 {setupSteps.map(({ id, label }, index) => (
                   <li key={id} className="ride-setup__device" data-done={completed[id] || undefined}>
                     <span className="ride-setup__device-icon" aria-hidden="true">{completed[id] ? <Check size={18} /> : index + 1}</span>
-                    <div><strong>{label}</strong><small>{id === 'trainer' ? trainer?.name ?? 'Not paired' : id === 'ftp' ? (ftp === null ? 'Not set' : `${ftp} W`) : strava.connected ? 'Connected' : 'Not connected'}</small></div>
+                    <div><strong>{label}</strong><small>{id === 'trainer' ? trainer?.name ?? (pairElsewhere ? 'Pair on a computer' : 'Not paired') : id === 'ftp' ? (ftp === null ? 'Not set' : `${ftp} W`) : strava.connected ? 'Connected' : 'Not connected'}</small></div>
                     <Link href={setupPath(id)} className={quiet} aria-label={`Change ${label}`}>Change</Link>
                   </li>
                 ))}
@@ -130,7 +132,7 @@ function StravaSetup({ connected, name, result, skip }: { connected: boolean; na
         </p>
       ) : null}
       <div className="ride-setup__actions">
-        {connected ? <Link href={setupPath('done')} className={primary}>Continue <ArrowRight size={15} aria-hidden="true" /></Link> : (
+        {connected ? <Link href={setupPath(nextSetupStep('strava'))} className={primary}>Continue <ArrowRight size={15} aria-hidden="true" /></Link> : (
           <a href="/api/strava/connect?returnTo=setup" className={`ride-setup__strava-button ${buttonFocusClassName}`}>
             <Image src="/brand/strava/connect-orange.svg" alt="" width={237} height={48} className="ride-setup__strava-light" unoptimized />
             <Image src="/brand/strava/connect-white.svg" alt="" width={237} height={48} className="ride-setup__strava-dark" unoptimized />

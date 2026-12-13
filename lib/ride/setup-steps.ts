@@ -1,7 +1,8 @@
+/** Account steps first: they work on any device. Pairing comes last because it needs the trainer and a Bluetooth browser. */
 export const setupSteps = [
-  { id: 'trainer', title: 'Pair your trainer', label: 'Trainer' },
   { id: 'ftp', title: 'Set your FTP', label: 'FTP' },
   { id: 'strava', title: 'Connect Strava', label: 'Strava' },
+  { id: 'trainer', title: 'Pair your trainer', label: 'Trainer' },
 ] as const;
 
 export type SetupStep = typeof setupSteps[number]['id'];

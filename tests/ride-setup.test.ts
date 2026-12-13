@@ -11,9 +11,9 @@ test('setup progress follows device and account state and each step has one next
   assert.deepEqual(setupCompletion(true, 250, false), { trainer: true, ftp: true, strava: false });
   assert.deepEqual(setupCompletion(false, 250, true), { trainer: false, ftp: true, strava: true });
   assert.deepEqual(setupCompletion(true, 250, true), { trainer: true, ftp: true, strava: true });
-  assert.equal(setupPath(nextSetupStep('trainer')), '/athlete/setup/ftp');
-  assert.equal(nextSetupStep('ftp'), 'strava');
-  assert.equal(nextSetupStep('strava'), 'done');
+  assert.equal(setupPath(nextSetupStep('ftp')), '/athlete/setup/strava');
+  assert.equal(nextSetupStep('strava'), 'trainer');
+  assert.equal(nextSetupStep('trainer'), 'done');
   assert.equal(isSetupPage('done'), true);
   assert.equal(isSetupPage('unknown'), false);
 });
@@ -59,8 +59,8 @@ test('Strava setup accepts a fixed return key and retains the activity-review al
   assert.equal(safeStravaOAuthReturn('setup'), 'setup');
   assert.equal(safeStravaOAuthReturn('/athlete/setup/done'), null);
   assert.equal(safeStravaOAuthReturn('https://example.com'), null);
-  assert.equal(stravaOAuthDestination('setup', 'connected'), '/athlete/setup/done');
-  assert.equal(stravaOAuthDestination('setup', 'connected:revoke-error'), '/athlete/setup/done');
+  assert.equal(stravaOAuthDestination('setup', 'connected'), '/athlete/setup/trainer');
+  assert.equal(stravaOAuthDestination('setup', 'connected:revoke-error'), '/athlete/setup/trainer');
   assert.equal(stravaOAuthDestination('setup', 'cancelled'), '/athlete/setup/strava');
   assert.equal(stravaOAuthDestination('/athlete/session/7?post=strava', 'connected'), '/athlete/session/7?post=strava');
   assert.equal(stravaOAuthDestination('//example.com', 'connected'), '/settings#connections');

@@ -2,16 +2,15 @@
 
 import Link from 'next/link';
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
-import { ArrowRight, Bike, Bluetooth, Check, Heart, RotateCw } from 'lucide-react';
+import { ArrowRight, Bike, Bluetooth, Check, Heart, Laptop, RotateCw } from 'lucide-react';
 import { BluetoothNotice } from '@/components/BluetoothNotice';
 import { GetDesktopAppLink } from '@/components/RideAppLaunch';
 import { ghostButtonClassName, primaryButtonClassName, secondaryButtonClassName } from '@/components/ui';
 import { RideDeviceManager, type RideDeviceRole } from '@/lib/ride/bluetooth';
-import { currentBluetoothBlocker } from '@/lib/ride/bluetooth-support';
 import { usePairedTrainer } from '@/lib/ride/paired-trainer';
-import { setupPath } from '@/lib/ride/setup-steps';
+import { nextSetupStep, setupPath } from '@/lib/ride/setup-steps';
+import { useBluetoothBlocker } from '@/lib/ride/use-bluetooth-blocker';
 
-const subscribeToBrowser = () => () => {};
 const quiet = `${ghostButtonClassName('compact')} ride-quiet`;
 
 const devices = [
@@ -25,8 +24,9 @@ export function TrainerSetup({ skip }: { skip: ReactNode }) {
   const snapshot = useSyncExternalStore(manager.subscribe, manager.getSnapshot, manager.getSnapshot);
   const [requesting, setRequesting] = useState<RideDeviceRole | null>(null);
   const trainer = usePairedTrainer();
-  const browserBlocker = useSyncExternalStore(subscribeToBrowser, currentBluetoothBlocker, () => null);
-  const blocker = snapshot.blocker ?? browserBlocker;
+  const browserBlocker = useBluetoothBlocker();
+  const blocker = snapshot.blocker ?? browserBlocker ?? null;
+  const finish = <Link href={setupPath(nextSetupStep('trainer'))} className={`${primaryButtonClassName} ride-action`}>{trainer ? 'Continue' : 'Finish setup'} <ArrowRight size={15} aria-hidden="true" /></Link>;
 
   useEffect(() => {
     manager.activate();
@@ -41,6 +41,28 @@ export function TrainerSetup({ skip }: { skip: ReactNode }) {
     } finally {
       setRequesting(null);
     }
+  }
+
+  // This browser can't pair at all (an iPhone, Safari, Firefox): say where pairing works and let setup finish here.
+  if (browserBlocker && !trainer) {
+    return (
+      <>
+        <div className="ride-setup__panel ride-glass">
+          <div className="ride-setup__device ride-setup__device--main ride-setup__elsewhere">
+            <span className="ride-setup__device-icon"><Laptop size={22} strokeWidth={1.6} aria-hidden="true" /></span>
+            <div className="min-w-0">
+              <strong>Pair it on a computer</strong>
+              <small>Your FTP, workouts and Strava connection are saved to your account, so they’re ready when you sign in there.</small>
+            </div>
+          </div>
+          <div className="ride-setup__note">
+            <Bluetooth size={16} aria-hidden="true" />
+            <BluetoothNotice blocker={browserBlocker} />
+          </div>
+        </div>
+        <div className="ride-setup__actions">{finish}</div>
+      </>
+    );
   }
 
   return (
@@ -90,7 +112,7 @@ export function TrainerSetup({ skip }: { skip: ReactNode }) {
         )}
       </div>
       <div className="ride-setup__actions">
-        {trainer ? <Link href={setupPath('ftp')} className={`${primaryButtonClassName} ride-action`}>Continue <ArrowRight size={15} aria-hidden="true" /></Link> : skip}
+        {trainer ? finish : skip}
       </div>
     </>
   );
