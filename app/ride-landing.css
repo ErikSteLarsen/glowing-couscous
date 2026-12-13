@@ -86,11 +86,10 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 18px;
 }
-/* Both cards share one geometry: visual band, then title, line and button on the same baselines. */
+/* Both cards share one geometry: title, line and button on the same baselines over a quiet moving backdrop. */
 .ride-home__card {
   position: relative;
   display: grid;
-  grid-template-rows: 112px auto;
   min-width: 0;
   overflow: hidden;
   border: 1px solid var(--ride-card-border);
@@ -109,24 +108,55 @@
   background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--brand) 55%, transparent), transparent);
   z-index: 1;
 }
-.ride-home__visual { position: relative; min-width: 0; padding: 24px 24px 0; }
-.ride-home__visual--road { padding: 0; mask-image: linear-gradient(180deg, currentColor 60%, transparent); }
-.ride-home__visual--road svg { position: absolute; inset: 0; width: 100%; height: 100%; }
-.ride-home__visual { --profile-gap: transparent; }
-.ride-home__visual:not(.ride-home__visual--road) { opacity: .8; }
-.ride-home__visual:not(.ride-home__visual--road) svg { width: 100%; height: 72px; }
-.ride-home__sample { display: flex; align-items: flex-end; gap: 3px; height: 72px; }
-.ride-home__sample i { flex: 1; border-radius: 3px 3px 0 0; background: var(--zone-color); }
-.ride-home__sample [data-zone="1"] { --zone-color: var(--color-zone-1); height: 22%; }
-.ride-home__sample [data-zone="2"] { --zone-color: var(--color-zone-2); height: 38%; }
-.ride-home__sample [data-zone="4"] { --zone-color: var(--color-zone-4); height: 74%; }
-.ride-home__sample [data-zone="5"] { --zone-color: var(--color-zone-5); height: 100%; }
+.ride-home__motion {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+  mask-image: linear-gradient(90deg, transparent 18%, currentColor 62%, transparent 100%);
+}
+.ride-home__motion--road { opacity: 1; }
+.ride-home__motion--road > div {
+  position: absolute;
+  inset: 18px 0 18px 0;
+  display: flex;
+  width: 200%;
+  animation: ride-home-road 28s linear infinite;
+}
+.ride-home__motion--road svg { flex: 1; height: 100%; }
+@keyframes ride-home-road { to { transform: translateX(-50%); } }
+.ride-home__motion--intervals {
+  display: flex;
+  align-items: flex-end;
+  gap: 4px;
+  padding: 46px 0 0 48%;
+  opacity: .38;
+}
+.ride-home__motion--intervals i {
+  flex: 1;
+  height: var(--bar);
+  border-radius: 3px 3px 0 0;
+  background: linear-gradient(180deg, var(--zone-color), transparent);
+  transform-origin: bottom;
+  animation: ride-home-bar 6.3s ease-in-out infinite;
+}
+.ride-home__motion--intervals [data-zone="1"] { --zone-color: var(--color-zone-1); --bar: 24%; }
+.ride-home__motion--intervals [data-zone="2"] { --zone-color: var(--color-zone-2); --bar: 40%; }
+.ride-home__motion--intervals [data-zone="3"] { --zone-color: var(--color-zone-3); --bar: 56%; }
+.ride-home__motion--intervals [data-zone="4"] { --zone-color: var(--color-zone-4); --bar: 74%; }
+.ride-home__motion--intervals [data-zone="5"] { --zone-color: var(--color-zone-5); --bar: 92%; }
+@keyframes ride-home-bar { 0%, 100% { transform: scaleY(.55); } 50% { transform: scaleY(1); } }
+@media (prefers-reduced-motion: reduce) {
+  .ride-home__motion--road > div, .ride-home__motion--intervals i { animation: none; }
+}
 .ride-home__card-body {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
-  align-items: end;
+  align-items: center;
   gap: 16px;
-  padding: 20px 24px 24px;
+  min-height: 128px;
+  padding: 24px;
 }
 .ride-home__card-text { min-width: 0; }
 .ride-home__card h2 { font-size: 22px; font-weight: 500; letter-spacing: -0.02em; line-height: 1.2; }
@@ -311,10 +341,11 @@
   .ride-home__hero .ride-terrain__ridges { height: 230px; }
   .ride-home__choices { margin-top: 22px; }
   .ride-home__cards { gap: 12px; }
-  .ride-home__card { grid-template-rows: 84px auto; border-radius: 22px; }
-  .ride-home__visual { padding: 18px 18px 0; }
-  .ride-home__visual:not(.ride-home__visual--road) svg, .ride-home__sample { height: 52px; }
-  .ride-home__card-body { grid-template-columns: minmax(0, 1fr); padding: 14px 18px 18px; }
+  .ride-home__card { border-radius: 22px; }
+  .ride-home__motion { mask-image: linear-gradient(90deg, transparent, currentColor 70%); }
+  .ride-home__motion--intervals { inset: 0 0 auto auto; width: 50%; height: 84px; padding: 18px 18px 0 0; opacity: .3; }
+  .ride-home__motion--road > div { inset: 0 0 auto; height: 84px; }
+  .ride-home__card-body { grid-template-columns: minmax(0, 1fr); gap: 14px; min-height: 0; padding: 18px; }
   .ride-home__cta { width: 100%; }
   .ride-home__guide { padding: 14px; }
   .ride-home__steps { width: 100%; display: grid; }

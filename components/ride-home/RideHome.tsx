@@ -3,17 +3,15 @@ import { ArrowRight, ArrowUpRight, Bike, Play } from 'lucide-react';
 import Link from 'next/link';
 import { ViewTransition } from 'react';
 import { ActivityCardTrace } from '@/components/ActivityCardTrace';
-import { CatalogProfile } from '@/components/library/CatalogProfile';
 import { StravaPostAction } from '@/components/StravaPostAction';
 import { UnsavedRidesNotice } from '@/components/UnsavedRidesNotice';
-import { buttonFocusClassName, ghostButtonClassName, primaryButtonClassName, secondaryButtonClassName } from '@/components/ui';
+import { buttonFocusClassName, ghostButtonClassName, primaryButtonClassName } from '@/components/ui';
 import { RidgeField, RidgeStrip } from '@/components/welcome/RidgeField';
 import { SetupGuide } from '@/components/ride-home/SetupGuide';
 import { TrainerHint } from '@/components/ride-home/TrainerHint';
 import type { athleteService } from '@/lib/athlete-service';
-import { expandProfile } from '@/lib/compact-profile';
 import { fromDayKey } from '@/lib/day-key';
-import { formatDuration, formatDurationExact } from '@/lib/format-duration';
+import { formatDurationExact } from '@/lib/format-duration';
 import type { BluetoothBlocker } from '@/lib/ride/bluetooth-support';
 import { FREE_RIDE_PATH } from '@/lib/ride/launch';
 
@@ -25,16 +23,17 @@ function shortDate(day: string, pattern = 'd MMM') {
   return format(fromDayKey(day), pattern);
 }
 
-// Shown on the Workouts card when there is no saved workout to draw.
-const sampleProfile = [1, 2, 2, 4, 1, 4, 1, 4, 1, 5, 1, 5, 2, 1];
+// Background motion for the Workouts card: interval bars in zone colours, not real data.
+const intervalZones = [1, 2, 4, 2, 5, 1, 3, 4, 2, 5, 3, 1, 4, 2, 5, 3, 2, 4];
 
-function RideChoices({ workouts, serverBluetooth }: Pick<HomeDashboard, 'workouts'> & { serverBluetooth: BluetoothBlocker | null }) {
-  const latest = workouts[0];
+function RideChoices({ serverBluetooth }: { serverBluetooth: BluetoothBlocker | null }) {
   return (
     <div className="workspace-container ride-home__choices">
       <div className="ride-home__cards">
         <section className="ride-home__card" aria-labelledby="free-ride-heading">
-          <div className="ride-home__visual ride-home__visual--road" aria-hidden="true"><RidgeStrip /></div>
+          <div className="ride-home__motion ride-home__motion--road" aria-hidden="true">
+            <div><RidgeStrip /><RidgeStrip /></div>
+          </div>
           <div className="ride-home__card-body">
             <div className="ride-home__card-text">
               <h2 id="free-ride-heading">Free ride</h2>
@@ -46,21 +45,15 @@ function RideChoices({ workouts, serverBluetooth }: Pick<HomeDashboard, 'workout
           </div>
         </section>
         <section className="ride-home__card" aria-labelledby="workout-heading">
-          <div className="ride-home__visual" aria-hidden="true">
-            {latest?.profile.length ? (
-              <CatalogProfile steps={expandProfile(latest.profile)} idPrefix={`ride-home-${latest.id}`} label={`${latest.title} intensity profile`} />
-            ) : (
-              <span className="ride-home__sample">
-                {sampleProfile.map((zone, index) => <i key={index} data-zone={zone} />)}
-              </span>
-            )}
+          <div className="ride-home__motion ride-home__motion--intervals" aria-hidden="true">
+            {intervalZones.map((zone, index) => <i key={index} data-zone={zone} style={{ animationDelay: `${index * -0.35}s` }} />)}
           </div>
           <div className="ride-home__card-body">
             <div className="ride-home__card-text">
               <h2 id="workout-heading">Workouts</h2>
-              <p title={latest ? latest.title : undefined}>{latest ? <>Latest: {latest.title} · {formatDuration(latest.durationSec)}</> : 'Structured intervals, ERG on your trainer'}</p>
+              <p>Structured intervals, ERG on your trainer</p>
             </div>
-            <Link href={libraryHref} className={`${secondaryButtonClassName} ride-action ride-secondary ride-home__cta`}>
+            <Link href={libraryHref} className={`${primaryButtonClassName} ride-action ride-home__cta`}>
               Browse workouts <ArrowRight size={14} aria-hidden="true" />
             </Link>
           </div>
@@ -135,7 +128,7 @@ export function RideHome({ dashboard, userId, serverBluetooth }: { dashboard: Ho
           <p className="ride-eyebrow">{newRider ? 'Welcome to TempoBuilder' : 'Ride'}</p>
           <h1 id="ride-home-title">{newRider ? 'Get on the bike.' : 'Ready to ride?'}</h1>
         </div>
-        <RideChoices workouts={dashboard.workouts} serverBluetooth={serverBluetooth} />
+        <RideChoices serverBluetooth={serverBluetooth} />
         <SetupGuide ftpWatts={ftpWatts} stravaConnected={stravaConnected} serverBluetooth={serverBluetooth} />
       </section>
       <div className="ride-home__sheet"><RecentRides {...dashboard} /></div>
