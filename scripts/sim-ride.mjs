@@ -109,7 +109,7 @@ async function workoutRide(page) {
     const elapsed = (Date.now() - t0) / 1000;
     const text = await bodyText(page);
     for (const [cue, from, to] of watch) if (elapsed >= from && elapsed <= to && text.includes(cue) && !seen.has(cue)) seen.set(cue, elapsed);
-    if (elapsed >= 95 && /95 rpm/.test(text) && /target 95/.test(text)) seen.set('cadence target', elapsed);
+    if (elapsed >= 95 && !seen.has('cadence target') && /95 rpm/.test(text) && /target 95/.test(text)) seen.set('cadence target', elapsed);
     if (elapsed > [8, 30, 50, 68, 82, 98][shotsTaken] && shotsTaken < 6) { await screenshot(page, args.out, `workout-${String(shotsTaken + 1)}`); shotsTaken += 1; }
     await sleep(400);
   }
@@ -128,14 +128,22 @@ async function workoutRide(page) {
     return seconds >= 90 && seconds < 110 ? 0.8 * FTP : null;
   };
   report.check('the first target is 150 W (60 % of FTP 250)', ergs[0] && watts(ergs[0]) === 150, `${ergs[0]?.text}`);
-  const tracked = ergs.filter((entry) => expectedAt(rel(entry)) !== null);
-  const worst = Math.max(...tracked.map((entry) => Math.abs(watts(entry) - expectedAt(rel(entry)))));
-  report.check('target power followed the plan within tolerance', worst <= 12, `worst ${worst.toFixed(1)} W over ${tracked.length} commands`);
-  const up = ergs.filter((entry) => rel(entry) >= 19 && rel(entry) < 41).map(watts);
-  const down = ergs.filter((entry) => rel(entry) >= 41 && rel(entry) < 61).map(watts);
-  const steps = (values) => values.slice(1).map((value, index) => value - values[index]);
-  report.check('the ramp up steps smoothly upward', up.length >= 12 && steps(up.slice(1)).every((d) => d >= 0 && d <= 10) && up.at(-1) > up[1] + 60, `${up.length} commands, ${up[1]}→${up.at(-1)} W`);
-  report.check('the reverse ramp steps smoothly downward', down.length >= 12 && steps(down).every((d) => d <= 0 && d >= -10) && down[0] - down.at(-1) > 60, `${down.length} commands, ${down[0]}→${down.at(-1)} W`);
+  // Command times jitter by about a second at block boundaries, so a value may match the plan just before or after it.
+  const nearPlan = (entry) => [-1.5, 0, 1.5].some((shift) => {
+    const expected = expectedAt(rel(entry) + shift);
+    return expected !== null && Math.abs(watts(entry) - expected) <= 12;
+  });
+  const tracked = ergs.filter((entry) => rel(entry) < 59 || (rel(entry) > 85 && rel(entry) < 110));
+  const off = tracked.filter((entry) => !nearPlan(entry));
+  report.check('target power followed the plan within tolerance', tracked.length >= 40 && off.length === 0, `${tracked.length} commands, ${off.length} off plan${off[0] ? ` (${off[0].text} at ${rel(off[0]).toFixed(1)}s)` : ''}`);
+  const values = ergs.map(watts);
+  const upStart = values.indexOf(75);
+  const upEnd = values.findIndex((value, index) => index > upStart && value >= 170);
+  const up = values.slice(upStart, upEnd + 1);
+  const down = values.slice(upEnd, values.findIndex((value, index) => index > upEnd && value <= 80) + 1);
+  const steps = (list) => list.slice(1).map((value, index) => value - list[index]);
+  report.check('the ramp up steps smoothly upward', up.length >= 12 && steps(up).every((d) => d >= 0 && d <= 10), `${up.length} commands, ${up[0]}→${up.at(-1)} W`);
+  report.check('the reverse ramp steps smoothly downward', down.length >= 12 && steps(down).every((d) => d <= 0 && d >= -10), `${down.length} commands, ${down[0]}→${down.at(-1)} W`);
   const freeCommand = asked.find((entry) => entry.name.startsWith('Set Indoor Bike Simulation') && rel(entry) > 55 && rel(entry) < 66);
   report.check('the free-ride step released ERG with a flat simulation command', Boolean(freeCommand) && freeCommand.hex.startsWith('11 00 00 00 00'), freeCommand?.hex);
   report.check('no ERG target was sent during the free-ride step', !ergs.some((entry) => rel(entry) > 63 && rel(entry) < 74));
@@ -189,10 +197,7 @@ async function disconnectRide(page) {
   const later = await elapsedOf();
   report.check('the recording kept running through the drop', before !== null && later !== null && later - before >= 12, `${before}s → ${later}s`);
   await screenshot(page, args.out, 'drop-2-recovered');
-  await page.getByRole('button', { name: 'Finish', exact: true }).click();
-  await page.getByRole('button', { name: 'Finish and save' }).click();
-  await page.getByRole('button', { name: 'Save to TempoBuilder' }).click();
-  await page.getByText(/Saved as|Saved and added/).first().waitFor({ timeout: 30_000 });
+  await finishAndSave(page);
   report.check('the ride with the drop saved', true);
 }
 

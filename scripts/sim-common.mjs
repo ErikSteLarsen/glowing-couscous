@@ -6,6 +6,7 @@ import { chromium } from '@playwright/test';
 
 export function parseCommon(extra = {}) {
   const { values } = parseArgs({
+    args: process.argv.slice(2).filter((arg) => arg !== '--'),
     options: {
       base: { type: 'string', default: 'http://localhost:3317' },
       email: { type: 'string', default: process.env.SIM_EMAIL ?? 'mara@demo.local' },
@@ -89,6 +90,8 @@ export async function finishAndSave(page) {
   const direct = page.getByRole('button', { name: 'Finish and save' });
   if (!(await direct.isVisible().catch(() => false))) await page.getByRole('button', { name: 'Finish', exact: true }).click();
   await direct.click();
-  await page.getByRole('button', { name: 'Save to TempoBuilder' }).click();
+  // Finishing saves by itself when the account is online; the button is only there to retry.
+  const manual = page.getByRole('button', { name: 'Save to TempoBuilder' });
+  if (await manual.isVisible().catch(() => false)) await manual.click();
   await page.getByText(/Saved as|Saved and added/).first().waitFor({ timeout: 30_000 });
 }
