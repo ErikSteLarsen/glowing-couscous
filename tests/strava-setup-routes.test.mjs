@@ -18,6 +18,7 @@ const stubs = {
   'next/headers': 'export const cookies = async () => ({ get: (name) => ({ value: readCookie(name) }) });',
   '@/lib/strava-service': `
     export class StravaConnectionConflictError extends Error {}
+    export const stravaOAuthBase = () => 'https://www.strava.com/oauth';
     export const stravaService = {
       connectAccount: async () => {
         if (connectionFailure() === 'conflict') throw new StravaConnectionConflictError();
