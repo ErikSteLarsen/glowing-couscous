@@ -161,7 +161,7 @@ export class SimWorld {
     const now = Date.now();
     const dt = Math.min(5, Math.max(0, (now - this.lastTick) / 1000));
     this.lastTick = now;
-    this.model.mode = this.peripherals.kickr.connected ? this.controlPoint.mode : { kind: 'free' };
+    this.model.mode = this.peripherals.kickr.connected ? this.controlPoint.effectiveMode : { kind: 'free' };
     this.model.step(dt);
   }
 

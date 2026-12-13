@@ -265,3 +265,18 @@ test('the app picks a valid UINT8 resistance target from both range layouts', ()
     assert.equal(toHex(cp.write(bytes)!.response), '80 04 01', `${layout}: ${toHex(bytes)}`);
   }
 });
+
+test('a target only drives the flywheel after Start or Resume, unless the trainer is configured not to wait', () => {
+  const strict = new FtmsControlPoint({ powerRange: { min: 0, max: 2000, increment: 1 }, resistanceRange: { min: 0, max: 200, increment: 10 }, resistanceLayout: 'spec' });
+  strict.write(Uint8Array.of(0x00));
+  strict.write(encodeSetTargetPower(200));
+  assert.deepEqual(strict.mode, { kind: 'erg', watts: 200 });
+  assert.deepEqual(strict.effectiveMode, { kind: 'free' });
+  strict.write(Uint8Array.of(0x07));
+  assert.deepEqual(strict.effectiveMode, { kind: 'erg', watts: 200 });
+
+  const lenient = new FtmsControlPoint({ powerRange: { min: 0, max: 2000, increment: 1 }, resistanceRange: { min: 0, max: 200, increment: 10 }, resistanceLayout: 'spec', requireStart: false });
+  lenient.write(Uint8Array.of(0x00));
+  lenient.write(encodeSetTargetPower(150));
+  assert.deepEqual(lenient.effectiveMode, { kind: 'erg', watts: 150 });
+});

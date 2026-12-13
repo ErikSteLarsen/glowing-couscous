@@ -70,7 +70,7 @@ It implements what the app calls: `/oauth/authorize` (Authorize or Cancel, and a
 `activity:write`), `/oauth/token` (authorization code and refresh grants with rotating refresh tokens),
 `/oauth/revoke` and `/oauth/deauthorize`, and under `/api/v3` `GET /athlete`, `POST /uploads`
 (multipart, validates `data_type` and the file), `GET /uploads/:id` (processing for 5 s, then the activity,
-or an error such as the duplicate message), `GET`/`PUT /activities/:id`. Control: `POST /__sim/fault`
+or an error such as the duplicate message), `GET`/`PUT /activities/:id`. Control (JSON bodies only; requests must be addressed to localhost or 127.0.0.1): `POST /__sim/fault`
 (`rate-limit`, `revoked`, `upload-error`, `slow`, `short-expiry`, `expire-tokens`, `deny-write`, `clear`,
 `reset`), `GET /__sim/state` (uploads with parsed TCX facts) and `GET /__sim/uploads/:id/file`.
 

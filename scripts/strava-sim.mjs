@@ -301,8 +301,14 @@ async function control(req, res, url) {
 
 const server = createServer(async (req, res) => {
   const url = new URL(req.url ?? '/', `http://127.0.0.1:${port}`);
+  // Only answer requests addressed to this machine, so a web page cannot reach it through DNS rebinding.
+  if (!new Set([`127.0.0.1:${port}`, `localhost:${port}`]).has(req.headers.host ?? '')) return send(res, 421, 'Misdirected request');
   try {
-    if (url.pathname.startsWith('/__sim/')) return await control(req, res, url);
+    if (url.pathname.startsWith('/__sim/')) {
+      // Test controls take JSON only, so a cross-site form or text/plain fetch cannot change faults.
+      if (req.method === 'POST' && !(req.headers['content-type'] ?? '').startsWith('application/json')) return send(res, 415, 'Use application/json');
+      return await control(req, res, url);
+    }
     if (url.pathname.startsWith('/api/v3/')) return await api(req, res, url);
     if (url.pathname === '/oauth/authorize') return req.method === 'POST' ? await authorizeDecision(req, res) : authorizePage(url, res);
     if (url.pathname === '/oauth/token' && req.method === 'POST') return await tokenEndpoint(req, res);

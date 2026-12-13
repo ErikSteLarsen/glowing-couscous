@@ -24,6 +24,8 @@ export type ControlPointConfig = {
   resistanceRange: ResistanceRange;
   /** Wire layout of 0x2AD6; 'legacy' means sint8/sint8/uint8, so the usable maximum is 127. */
   resistanceLayout: 'spec' | 'legacy';
+  /** Like many Tacx and Elite units, ignore targets until Start or Resume (0x07). Defaults to true. */
+  requireStart?: boolean;
 };
 
 export type ControlPointOutcome = {
@@ -51,6 +53,11 @@ export class FtmsControlPoint {
 
   constructor(config: ControlPointConfig) {
     this.config = config;
+  }
+
+  /** What the flywheel does: a target only takes effect once the machine was started, unless configured otherwise. */
+  get effectiveMode(): TrainerMode {
+    return this.started || this.config.requireStart === false ? this.mode : { kind: 'free' };
   }
 
   /** The peer disconnected or another client took over: control and targets are gone. */
