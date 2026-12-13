@@ -116,7 +116,7 @@
   pointer-events: none;
   mask-image: linear-gradient(90deg, transparent 18%, currentColor 62%, transparent 100%);
 }
-.ride-home__motion--road { opacity: 1; }
+.ride-home__motion--road { opacity: .6; }
 .ride-home__motion--road > div {
   position: absolute;
   inset: 18px 0 18px 0;
@@ -133,7 +133,7 @@
   align-items: flex-end;
   gap: 4px;
   padding: 46px 0 0 58%;
-  opacity: .38;
+  opacity: .24;
 }
 .ride-home__motion--intervals i {
   flex: 1;
@@ -287,16 +287,6 @@
   background: var(--background);
   box-shadow: var(--shadow-ride-sheet), var(--shadow-inset);
 }
-.ride-home__sheet::before {
-  content: "";
-  position: absolute;
-  top: 10px;
-  left: calc(50% - 20px);
-  width: 40px;
-  height: 4px;
-  border-radius: 4px;
-  background: var(--border-strong);
-}
 .ride-home__recent-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
 .ride-home__recent-heading h2 { font-size: 18px; font-weight: 500; letter-spacing: -0.01em; }
 .ride-home__empty { padding: 22px; border: 1px dashed var(--border-strong); border-radius: 16px; color: var(--text-muted); }
@@ -345,7 +335,7 @@
   .ride-home__cards { gap: 12px; }
   .ride-home__card { border-radius: 22px; }
   .ride-home__motion { mask-image: linear-gradient(90deg, transparent, currentColor 70%); }
-  .ride-home__motion--intervals { inset: 0 0 auto auto; width: 50%; height: 84px; padding: 18px 18px 0 0; opacity: .3; }
+  .ride-home__motion--intervals { inset: 0 0 auto auto; width: 50%; height: 84px; padding: 18px 18px 0 0; opacity: .2; }
   .ride-home__motion--road > div { inset: 0 0 auto; height: 84px; }
   .ride-home__card-body { grid-template-columns: minmax(0, 1fr); gap: 14px; min-height: 0; padding: 18px; }
   .ride-home__cta { width: 100%; }
