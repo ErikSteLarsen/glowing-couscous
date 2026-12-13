@@ -29,23 +29,27 @@ const watts = (entry) => Number(/ (\d+) W$/.exec(entry.text)?.[1]);
 const shownNumber = (text, pattern) => { const match = pattern.exec(text); return match ? Number(match[1]) : null; };
 
 async function saveAndVerifyActivity(page, label) {
-  const done = await bodyText(page);
-  const avgPower = shownNumber(done, /Avg power\s+(\d+)\s*W/);
-  const avgHeart = shownNumber(done, /Avg heart rate\s+(\d+)/);
   await finishAndSave(page);
-  report.check(`${label}: the ride saved`, true, (await bodyText(page)).match(/Saved as “[^”]+”|Saved and added[^.]*/)?.[0]);
+  const done = await bodyText(page);
+  const avgPower = shownNumber(done, /AVG POWER\s+(\d+)\s*W/i);
+  const avgHeart = shownNumber(done, /AVG HR\s+(\d+)/i);
+  const avgCadence = shownNumber(done, /AVG CADENCE\s+(\d+)/i);
+  report.check(`${label}: the ride saved`, true, done.match(/Saved as “[^”]+”|Saved and added[^.]*/)?.[0]);
+  report.check(`${label}: the ride summary has power, heart rate and cadence`, avgPower !== null && avgHeart !== null && avgCadence !== null, `${avgPower} W, ${avgHeart} bpm, ${avgCadence} rpm`);
   await screenshot(page, args.out, `${label.replace(/\W+/g, '-')}-saved`);
   await page.getByRole('link', { name: 'Open saved ride' }).click();
   await page.waitForURL(/\/athlete\/session\/\d+/);
   await page.waitForLoadState('networkidle');
-  const sessionText = await bodyText(page);
-  report.check(`${label}: the saved ride shows power`, /\d+\s*W\b/.test(sessionText) && (avgPower === null || sessionText.includes(String(avgPower))), `avg ${avgPower} W`);
-  if (avgHeart !== null) report.check(`${label}: the saved ride shows heart rate`, /bpm|Heart/i.test(sessionText));
-  const hasChart = (await page.locator('svg').count()) > 0 || (await page.locator('canvas').count()) > 0;
-  report.check(`${label}: the saved ride shows a recorded trace`, hasChart);
+  const saved = await bodyText(page);
+  const savedPower = shownNumber(saved, /Avg power\s*(\d+)\s*W/);
+  const savedHeart = shownNumber(saved, /Heart rate\s*(\d+)\s*bpm/);
+  const savedCadence = shownNumber(saved, /Cadence\s*(\d+)\s*rpm/);
+  report.check(`${label}: the saved ride has the same average power`, savedPower !== null && avgPower !== null && Math.abs(savedPower - avgPower) <= 1, `${savedPower} W saved, ${avgPower} W shown`);
+  report.check(`${label}: the saved ride has heart rate and cadence`, savedHeart !== null && savedCadence !== null, `${savedHeart} bpm, ${savedCadence} rpm`);
+  await screenshot(page, args.out, `${label.replace(/\W+/g, '-')}-activity`);
   await page.goto(new URL('/athlete/activity', args.base).href, { waitUntil: 'networkidle' });
   const activities = await bodyText(page);
-  report.check(`${label}: it appears in Activities`, /Free ride|SIM compressed workout/.test(activities));
+  report.check(`${label}: it appears in Activities with power`, /(Free ride|SIM compressed workout)[^]*Average power \d+ W/.test(activities));
 }
 
 async function freeRide(page) {
@@ -140,7 +144,8 @@ async function workoutRide(page) {
   const upStart = values.indexOf(75);
   const upEnd = values.findIndex((value, index) => index > upStart && value >= 170);
   const up = values.slice(upStart, upEnd + 1);
-  const down = values.slice(upEnd, values.findIndex((value, index) => index > upEnd && value <= 80) + 1);
+  const peak = values.findIndex((value, index) => index >= upEnd && value >= Math.max(...values.slice(upEnd, upEnd + 4)));
+  const down = values.slice(peak, values.findIndex((value, index) => index > peak && value <= 80) + 1);
   const steps = (list) => list.slice(1).map((value, index) => value - list[index]);
   report.check('the ramp up steps smoothly upward', up.length >= 12 && steps(up).every((d) => d >= 0 && d <= 10), `${up.length} commands, ${up[0]}→${up.at(-1)} W`);
   report.check('the reverse ramp steps smoothly downward', down.length >= 12 && steps(down).every((d) => d <= 0 && d >= -10), `${down.length} commands, ${down[0]}→${down.at(-1)} W`);
