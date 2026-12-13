@@ -58,7 +58,7 @@ function RideChoices({ workouts, serverBluetooth }: Pick<HomeDashboard, 'workout
           <div className="ride-home__card-body">
             <div className="ride-home__card-text">
               <h2 id="workout-heading">Workouts</h2>
-              <p>{latest ? <>Latest: {latest.title} · {formatDuration(latest.durationSec)}</> : 'Structured intervals, ERG on your trainer'}</p>
+              <p title={latest ? latest.title : undefined}>{latest ? <>Latest: {latest.title} · {formatDuration(latest.durationSec)}</> : 'Structured intervals, ERG on your trainer'}</p>
             </div>
             <Link href={libraryHref} className={`${secondaryButtonClassName} ride-action ride-secondary ride-home__cta`}>
               Browse workouts <ArrowRight size={14} aria-hidden="true" />
@@ -134,7 +134,7 @@ export function RideHome({ dashboard, userId, serverBluetooth }: { dashboard: Ho
           <UnsavedRidesNotice userId={userId} home />
           <p className="ride-eyebrow">{newRider ? 'Welcome to TempoBuilder' : 'Ride'}</p>
           <h1 id="ride-home-title">{newRider ? 'Get on the bike.' : 'Ready to ride?'}</h1>
-                  </div>
+        </div>
         <RideChoices workouts={dashboard.workouts} serverBluetooth={serverBluetooth} />
         <SetupGuide ftpWatts={ftpWatts} stravaConnected={stravaConnected} serverBluetooth={serverBluetooth} />
       </section>
