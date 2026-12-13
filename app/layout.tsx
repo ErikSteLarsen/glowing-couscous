@@ -5,6 +5,7 @@ import { pairedTrainerBootScript } from '@/lib/ride/paired-trainer-key';
 import { workspaceThemeScript } from '@/lib/workspace-theme';
 import './monolith.css';
 import './ride-landing.css';
+import { DevSimGate } from '@/components/DevSimGate';
 import { SessionProviderWrapper } from '@/components/SessionProviderWrapper';
 
 // Self-hosted so builds never depend on reaching Google Fonts (SIL Open Font License).
@@ -37,7 +38,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <script dangerouslySetInnerHTML={{ __html: `${workspaceThemeScript};${pairedTrainerBootScript}` }} />
       </head>
       <body className={instrumentSans.variable}>
-        <SessionProviderWrapper>{children}</SessionProviderWrapper>
+        <DevSimGate><SessionProviderWrapper>{children}</SessionProviderWrapper></DevSimGate>
       </body>
     </html>
   );

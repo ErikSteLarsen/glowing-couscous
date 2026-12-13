@@ -102,6 +102,11 @@ function currentSupport(): { blocker: BluetoothBlocker | null; caution: Bluetoot
   return current;
 }
 
+/** Forgets the cached browser check. The development device simulator calls it once it has installed Web Bluetooth. */
+export function resetBluetoothSupportCache() {
+  current = undefined;
+}
+
 /** This browser's blocker, worked out once so `useSyncExternalStore` sees a stable value. Client only. */
 export function currentBluetoothBlocker(): BluetoothBlocker | null {
   return currentSupport().blocker;
