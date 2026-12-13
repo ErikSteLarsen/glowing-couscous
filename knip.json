@@ -3,6 +3,7 @@
     "tests/*.test.{ts,mjs}",
     "tests/*.acceptance.{ts,mjs}",
     "tests/fixtures/ui-sdk.tsx",
+    "tests/fixtures/workout-creator.tsx",
     "scripts/*.{js,mjs}"
   ],
   "project": [
