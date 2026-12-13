@@ -9,6 +9,7 @@ import { ghostButtonClassName, primaryButtonClassName, secondaryButtonClassName 
 import { RideDeviceManager, type RideDeviceRole } from '@/lib/ride/bluetooth';
 import { usePairedTrainer } from '@/lib/ride/paired-trainer';
 import { nextSetupStep, setupPath } from '@/lib/ride/setup-steps';
+import type { BluetoothBlocker } from '@/lib/ride/bluetooth-support';
 import { useBluetoothBlocker } from '@/lib/ride/use-bluetooth-blocker';
 
 const quiet = `${ghostButtonClassName('compact')} ride-quiet`;
@@ -19,13 +20,13 @@ const devices = [
   { role: 'cadence', title: 'Cadence sensor', detail: 'Optional · many trainers send cadence already', Icon: RotateCw },
 ] as const;
 
-export function TrainerSetup({ skip }: { skip: ReactNode }) {
+export function TrainerSetup({ skip, serverBluetooth }: { skip: ReactNode; serverBluetooth: BluetoothBlocker | null }) {
   const [manager] = useState(() => new RideDeviceManager());
   const snapshot = useSyncExternalStore(manager.subscribe, manager.getSnapshot, manager.getSnapshot);
   const [requesting, setRequesting] = useState<RideDeviceRole | null>(null);
   const trainer = usePairedTrainer();
-  const browserBlocker = useBluetoothBlocker();
-  const blocker = snapshot.blocker ?? browserBlocker ?? null;
+  const browserBlocker = useBluetoothBlocker(serverBluetooth);
+  const blocker = snapshot.blocker ?? browserBlocker;
   const finish = <Link href={setupPath(nextSetupStep('trainer'))} className={`${primaryButtonClassName} ride-action`}>{trainer ? 'Continue' : 'Finish setup'} <ArrowRight size={15} aria-hidden="true" /></Link>;
 
   useEffect(() => {
@@ -43,8 +44,8 @@ export function TrainerSetup({ skip }: { skip: ReactNode }) {
     }
   }
 
-  // This browser can't pair at all (an iPhone, Safari, Firefox): say where pairing works and let setup finish here.
-  if (browserBlocker && !trainer) {
+  // No browser on this device can pair (iPhone, iPad): say where pairing works and let setup finish here.
+  if (browserBlocker?.otherDevice && !trainer) {
     return (
       <>
         <div className="ride-setup__panel ride-glass">

@@ -11,6 +11,7 @@ import { RidgeField } from '@/components/welcome/RidgeField';
 import { usePairedTrainer } from '@/lib/ride/paired-trainer';
 import { nextSetupStep, setupCompletion, setupPath, setupSteps, type SetupPage } from '@/lib/ride/setup-steps';
 import type { PerformanceProfile } from '@/lib/performance-profile';
+import type { BluetoothBlocker } from '@/lib/ride/bluetooth-support';
 import { useBluetoothBlocker } from '@/lib/ride/use-bluetooth-blocker';
 import { FtpSetup } from './FtpSetup';
 import { TrainerSetup } from './TrainerSetup';
@@ -25,16 +26,17 @@ const copy = {
   done: ['All set', 'You can change any of these later.'],
 } as const;
 
-export function RideSetup({ step, profile, revision, strava, stravaResult, rampHref }: {
+export function RideSetup({ step, profile, revision, strava, stravaResult, rampHref, serverBluetooth }: {
   step: SetupPage;
   profile: PerformanceProfile;
   revision: string;
   strava: { connected: boolean; athleteName: string | null };
   stravaResult: string | null;
   rampHref: string | null;
+  serverBluetooth: BluetoothBlocker | null;
 }) {
   const trainer = usePairedTrainer();
-  const pairElsewhere = Boolean(useBluetoothBlocker());
+  const pairElsewhere = Boolean(useBluetoothBlocker(serverBluetooth)?.otherDevice);
   const ftp = profile.cycling.ftpWatts;
   const completed = setupCompletion(Boolean(trainer), ftp, strava.connected);
   const stepIndex = setupSteps.findIndex(({ id }) => id === step);
@@ -69,7 +71,7 @@ export function RideSetup({ step, profile, revision, strava, stravaResult, rampH
           <p className="ride-eyebrow">{stepIndex < 0 ? 'Setup' : `Step ${stepIndex + 1} of ${setupSteps.length} · ${setupSteps[stepIndex].label}`}</p>
           <h1>{title}</h1>
           <p className="ride-lede">{lede}</p>
-          {step === 'trainer' ? <TrainerSetup skip={skip} /> : null}
+          {step === 'trainer' ? <TrainerSetup skip={skip} serverBluetooth={serverBluetooth} /> : null}
           {step === 'ftp' ? <FtpSetup profile={profile} revision={revision} rampHref={rampHref} skip={skip} /> : null}
           {step === 'strava' ? <StravaSetup connected={strava.connected} name={strava.athleteName} result={stravaResult} skip={skip} /> : null}
           {step === 'done' ? (

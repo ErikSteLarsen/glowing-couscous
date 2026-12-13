@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { isGlobalBlock } from '../lib/ride/bluetooth.ts';
-import { blockedBluetooth, bluetoothCaution, diagnoseBluetooth, type BluetoothEnvironment } from '../lib/ride/bluetooth-support.ts';
+import { blockedBluetooth, bluetoothCaution, diagnoseBluetooth, serverBluetoothBlocker, type BluetoothEnvironment } from '../lib/ride/bluetooth-support.ts';
 
 const UA = {
   linuxChrome: 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36',
@@ -37,6 +37,20 @@ test('each known case names the reason and the fix', () => {
   assert.match(diagnoseBluetooth(env(UA.iphoneChrome))!.reason, /iPhone and iPad/);
   // iPadOS asks for desktop sites with a Mac user agent.
   assert.match(diagnoseBluetooth(env(UA.macSafari, { maxTouchPoints: 5 }))!.reason, /iPhone and iPad/);
+});
+
+test('only iPhone and iPad must pair on another device, and the server spots iPhones from the user agent', () => {
+  assert.equal(diagnoseBluetooth(env(UA.iphoneChrome))!.otherDevice, true);
+  assert.equal(diagnoseBluetooth(env(UA.macSafari, { maxTouchPoints: 5 }))!.otherDevice, true);
+  // Fixable on this device: another browser, a setting, or https.
+  for (const blocker of [
+    diagnoseBluetooth(env(UA.macSafari)), diagnoseBluetooth(env(UA.winFirefox)), diagnoseBluetooth(env(UA.androidFirefox)),
+    diagnoseBluetooth(env(UA.linuxChrome)), diagnoseBluetooth(env(UA.macChrome, { brave: true })),
+    diagnoseBluetooth(env(UA.macChrome, { secure: false, hasApi: true })),
+  ]) assert.equal(blocker!.otherDevice, undefined, blocker!.reason);
+
+  assert.deepEqual(serverBluetoothBlocker(UA.iphoneChrome), diagnoseBluetooth(env(UA.iphoneChrome)));
+  for (const userAgent of [UA.macSafari, UA.winFirefox, UA.macChrome, null]) assert.equal(serverBluetoothBlocker(userAgent), null);
 });
 
 test('Brave needs its own setting, and Chromium’s flag too on Linux', () => {

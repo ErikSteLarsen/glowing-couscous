@@ -5,7 +5,7 @@ import { currentBluetoothBlocker, type BluetoothBlocker } from './bluetooth-supp
 
 const subscribeNever = () => () => {};
 
-/** Why this browser can't pair a trainer, null when it can, or undefined until the page has hydrated. */
-export function useBluetoothBlocker(): BluetoothBlocker | null | undefined {
-  return useSyncExternalStore(subscribeNever, currentBluetoothBlocker, () => undefined);
+/** Why this browser can't pair a trainer, or null when it can. `serverBlocker` is the server's guess from the user agent. */
+export function useBluetoothBlocker(serverBlocker: BluetoothBlocker | null = null): BluetoothBlocker | null {
+  return useSyncExternalStore(subscribeNever, currentBluetoothBlocker, () => serverBlocker);
 }

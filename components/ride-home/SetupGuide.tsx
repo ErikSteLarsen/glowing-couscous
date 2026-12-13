@@ -4,13 +4,14 @@ import Link from 'next/link';
 import { ArrowRight, Check, Laptop } from 'lucide-react';
 import { buttonFocusClassName } from '@/components/ui';
 import { usePairedTrainer } from '@/lib/ride/paired-trainer';
+import type { BluetoothBlocker } from '@/lib/ride/bluetooth-support';
 import { setupCompletion, setupPath, setupSteps } from '@/lib/ride/setup-steps';
 import { useBluetoothBlocker } from '@/lib/ride/use-bluetooth-blocker';
 
-export function SetupGuide({ ftpWatts, stravaConnected }: { ftpWatts: number | null; stravaConnected: boolean }) {
+export function SetupGuide({ ftpWatts, stravaConnected, serverBluetooth }: { ftpWatts: number | null; stravaConnected: boolean; serverBluetooth: BluetoothBlocker | null }) {
   const trainer = usePairedTrainer();
-  // A browser without Bluetooth can't pair: that step waits for a computer and doesn't count here.
-  const pairElsewhere = Boolean(useBluetoothBlocker()) && !trainer;
+  // On a device where no browser can pair (iPhone, iPad), that step waits for a computer and doesn't count here.
+  const pairElsewhere = Boolean(useBluetoothBlocker(serverBluetooth)?.otherDevice) && !trainer;
   const completed = setupCompletion(Boolean(trainer), ftpWatts, stravaConnected);
   const counted = setupSteps.filter(({ id }) => !(pairElsewhere && id === 'trainer'));
   const count = counted.filter(({ id }) => completed[id]).length;
