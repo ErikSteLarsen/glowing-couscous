@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { NextResponse } from 'next/server';
 import { getCurrentUser } from '@/lib/auth-session';
+import { stravaOAuthBase } from '@/lib/strava-service';
 import { safeStravaOAuthReturn, STRAVA_REQUESTED_SCOPES } from '@/lib/strava-post';
 
 const STATE_COOKIE = 'tempobuilder_strava_oauth_state';
@@ -21,7 +22,7 @@ export async function GET(request: Request) {
   const callbackBase = process.env.AUTH_URL?.trim() || request.url;
   const callback = process.env.STRAVA_OAUTH_REDIRECT_URI?.trim() || new URL('/api/strava/callback', callbackBase).toString();
   const state = `${randomBytes(24).toString('hex')}.${user.id}`;
-  const authorization = new URL('https://www.strava.com/oauth/authorize');
+  const authorization = new URL(`${stravaOAuthBase()}/authorize`);
   authorization.search = new URLSearchParams({
     client_id: clientId,
     redirect_uri: callback,

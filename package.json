@@ -17,7 +17,11 @@
     "db:setup": "pnpm db:migrate && pnpm db:seed",
     "test:db": "node --env-file-if-exists=.env scripts/test-database.mjs",
     "check:deadcode": "knip --include files,dependencies,unlisted,unresolved --treat-config-hints-as-errors",
-    "typecheck": "prisma generate && next typegen && tsc --noEmit"
+    "typecheck": "prisma generate && next typegen && tsc --noEmit",
+    "sim:strava": "node scripts/strava-sim.mjs",
+    "sim:ride": "node scripts/sim-ride.mjs",
+    "sim:strava-flow": "node scripts/sim-strava-flow.mjs",
+    "check:no-sim-in-prod": "node scripts/check-no-sim-in-prod.mjs"
   },
   "dependencies": {
     "@auth/prisma-adapter": "2.11.3",

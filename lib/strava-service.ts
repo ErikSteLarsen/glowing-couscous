@@ -4,8 +4,6 @@ import { deleteAllStravaImportsInTransaction, type ActivityImportTransaction } f
 import { prisma } from './prisma.ts';
 import { hasStravaWriteScope } from './strava-post.ts';
 
-const STRAVA_TOKEN = 'https://www.strava.com/oauth/token';
-const STRAVA_REVOKE = 'https://www.strava.com/oauth/revoke';
 export type StravaConnectionSummary = {
   connected: boolean;
   canConnect: boolean;
@@ -33,6 +31,18 @@ export function stravaApiBase() {
     return override.replace(/\/+$/, '');
   }
   return 'https://www.strava.com/api/v3';
+}
+
+/**
+ * Strava's OAuth base (authorize, token, revoke). `STRAVA_OAUTH_BASE_URL` points TempoBuilder at the local
+ * Strava simulator during development, with the same guard as `stravaApiBase`.
+ */
+export function stravaOAuthBase() {
+  const override = process.env.STRAVA_OAUTH_BASE_URL?.trim();
+  if (override && process.env.NODE_ENV !== 'production' && /^http:\/\/(127\.0\.0\.1|localhost):\d+(\/|$)/.test(override)) {
+    return override.replace(/\/+$/, '');
+  }
+  return 'https://www.strava.com/oauth';
 }
 
 function requiredEnvironment(name: string) {
@@ -88,7 +98,7 @@ async function readJson(response: Response): Promise<unknown> {
 async function postToken(fields: Record<string, string>) {
   const { clientId, clientSecret } = stravaClient();
   const body = new URLSearchParams({ client_id: clientId, client_secret: clientSecret, ...fields });
-  return asRecord(await readJson(await fetch(STRAVA_TOKEN, {
+  return asRecord(await readJson(await fetch(`${stravaOAuthBase()}/token`, {
     method: 'POST',
     headers: { 'content-type': 'application/x-www-form-urlencoded' },
     body,
@@ -180,7 +190,7 @@ async function revokeProviderToken(token: string) {
   try {
     const { clientId, clientSecret } = stravaClient();
     const basic = Buffer.from(`${clientId}:${clientSecret}`).toString('base64');
-    const response = await fetch(STRAVA_REVOKE, {
+    const response = await fetch(`${stravaOAuthBase()}/revoke`, {
       method: 'POST',
       headers: { authorization: `Basic ${basic}`, 'content-type': 'application/x-www-form-urlencoded' },
       body: new URLSearchParams({ token, token_type_hint: 'refresh_token' }),
