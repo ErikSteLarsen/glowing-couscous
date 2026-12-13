@@ -371,27 +371,23 @@ html:has(.app-chrome) { scroll-padding-top: calc(var(--app-top-bar) + 12px); }
   white-space: nowrap;
   border-radius: 12px;
 }
-.app-navigation { display: flex; gap: 6px; }
+.app-navigation { display: flex; gap: 2px; }
 .app-navigation__link {
   display: inline-flex;
   align-items: center;
   gap: 7px;
-  min-height: 44px;
-  padding: 0 16px 0 14px;
-  border: 1px solid var(--border-strong);
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--raised) 85%, transparent);
-  box-shadow: var(--shadow-inset);
+  min-height: 40px;
+  padding: 0 12px;
+  border-radius: 12px;
+  color: var(--text-secondary);
   font-size: 14px;
   font-weight: 500;
-  transition: border-color .2s, background .2s, transform .2s var(--ease-out-expo);
+  transition: color .2s, background .2s, transform .2s var(--ease-out-expo);
 }
-.app-navigation__link svg { color: var(--brand); }
-.app-navigation__link:hover, .app-navigation__link[aria-current="page"] {
-  border-color: var(--brand);
-  background: var(--brand-tint);
-}
-.app-navigation__link[aria-current="page"] { color: var(--nav-signal); font-weight: 600; }
+.app-navigation__link svg { color: var(--text-muted); transition: color .2s; }
+.app-navigation__link:hover { background: color-mix(in srgb, var(--text) 6%, transparent); color: var(--text); }
+.app-navigation__link[aria-current="page"] { background: var(--brand-tint); color: var(--nav-signal); }
+.app-navigation__link:hover svg, .app-navigation__link[aria-current="page"] svg { color: currentColor; }
 .app-navigation__link:active { transform: scale(.97); }
 .app-avatar { flex: none; }
 .app-content--home { margin-top: calc(-1 * var(--app-top-bar)); }
@@ -405,7 +401,7 @@ html:has(.app-chrome) { scroll-padding-top: calc(var(--app-top-bar) + 12px); }
   .app-chrome { gap: 6px; }
   .app-brand { min-width: 44px; }
   .app-brand > span:not(.brand-mark) { display: none; }
-  .app-navigation__link { gap: 5px; padding-inline: 12px; }
+  .app-navigation__link { gap: 6px; min-height: 44px; padding-inline: 10px; }
 }
 @media (width < 360px) {
   .app-navigation__link { width: 44px; justify-content: center; padding: 0; }
