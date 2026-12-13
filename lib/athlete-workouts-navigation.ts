@@ -2,9 +2,10 @@ import type { BackTarget } from './app-navigation.ts';
 
 export type WorkoutTab = 'mine' | 'library' | 'community';
 
-export function resolveWorkoutTab(tab: string | null, ownedCount: number): WorkoutTab {
+/** The public library is the default tab. */
+export function resolveWorkoutTab(tab: string | null): WorkoutTab {
   if (tab === 'mine' || tab === 'library' || tab === 'community') return tab;
-  return ownedCount > 0 ? 'mine' : 'library';
+  return 'library';
 }
 
 export function athleteWorkoutsHref(params: URLSearchParams) {

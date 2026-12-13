@@ -4,13 +4,12 @@ import { communityWorkoutHref, communityWorkoutsHref, customizeWorkoutHref, edit
 import { ownedWorkoutDetailItems, splitWorkoutNotes, summarizeOwnedWorkout } from '../lib/owned-workout-summary.ts';
 import { stepTargetPct } from '../lib/workout-profile.ts';
 
-test('explicit workout tabs override the default based on the saved workout count', () => {
-  assert.equal(resolveWorkoutTab(null, 0), 'library');
-  assert.equal(resolveWorkoutTab(null, 1), 'mine');
-  assert.equal(resolveWorkoutTab('bogus', 2), 'mine');
-  assert.equal(resolveWorkoutTab('library', 2), 'library');
-  assert.equal(resolveWorkoutTab('mine', 0), 'mine');
-  assert.equal(resolveWorkoutTab('community', 0), 'community');
+test('the public library is the default workout tab', () => {
+  assert.equal(resolveWorkoutTab(null), 'library');
+  assert.equal(resolveWorkoutTab('bogus'), 'library');
+  assert.equal(resolveWorkoutTab('library'), 'library');
+  assert.equal(resolveWorkoutTab('mine'), 'mine');
+  assert.equal(resolveWorkoutTab('community'), 'community');
 });
 
 test('Community links open the shared workout list and a shared workout’s page', () => {

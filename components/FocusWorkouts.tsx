@@ -29,14 +29,14 @@ type Props = Omit<ComponentProps<typeof WorkoutLibraryClient>, 'listIntro' | 'co
 
 export function FocusWorkouts({ catalogEntries, communityWorkouts, ...libraryProps }: Props) {
   const searchParams = useSearchParams();
-  const tab = resolveWorkoutTab(searchParams.get('tab'), libraryProps.workouts.length);
+  const tab = resolveWorkoutTab(searchParams.get('tab'));
   const [query, updateQuery] = useCollectionQuery(parseCatalogQuery(new URLSearchParams(searchParams)), tab);
   const counts: Record<WorkoutTab, number> = {
     mine: libraryProps.workouts.length,
     library: catalogEntries.length,
     community: communityWorkouts.length,
   };
-  const tabs = (['mine', 'library', 'community'] satisfies WorkoutTab[]).map((id) => ({
+  const tabs = (['library', 'mine', 'community'] satisfies WorkoutTab[]).map((id) => ({
     id,
     title: labels[id].title,
     count: counts[id],
@@ -62,7 +62,7 @@ export function FocusWorkouts({ catalogEntries, communityWorkouts, ...libraryPro
               Free ride
             </Link>
           )}
-          description="Your saved workouts, ready-made ones, and workouts other athletes share."
+          description="Ready-made workouts, your saved ones, and workouts other athletes share."
         />
       </div>
       {/* Placeholder for a removed child: React useId depends on tree position, so this keeps the tab and panel IDs unchanged. */}
