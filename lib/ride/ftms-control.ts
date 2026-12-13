@@ -74,14 +74,32 @@ export function parseControlPointResponse(input: DataView | ArrayBuffer | Uint8A
 /** The trainer mode the rider wants: an ERG target in watts, or free ride on a flat road. */
 export type ErgCommand = { mode: 'erg'; watts: number } | { mode: 'free' } | { mode: 'slope'; gradePercent: number } | { mode: 'resistance' };
 
+/**
+ * Set Target Resistance Level (0x04): one UINT8 parameter, unitless with 0.1 resolution, so the
+ * wire value is the level the trainer reports in its Supported Resistance Level Range (0x2AD6,
+ * also in 0.1 units): minimum, maximum (SINT8 each) and minimum increment (UINT8), three octets.
+ * Some trainers expose the range as SINT16/SINT16/UINT16 (six octets); both layouts are read.
+ * The target is a quarter of the way up the range, snapped to the increment and kept inside both
+ * the range and what one unsigned byte can carry. Returns null when the range is unusable.
+ */
 export function resistanceTarget(range: DataView): Uint8Array | null {
-  if (range.byteLength < 6) return null;
-  const min = range.getInt16(0, true);
-  const max = range.getInt16(2, true);
-  const increment = range.getUint16(4, true) || 1;
-  if (max < min) return null;
-  const level = min + Math.floor((max - min) / (4 * increment)) * increment;
-  return encodeSignedTarget(FTMS_OPCODES.setTargetResistance, level);
+  let min: number;
+  let max: number;
+  let increment: number;
+  if (range.byteLength >= 6) {
+    min = range.getInt16(0, true);
+    max = range.getInt16(2, true);
+    increment = range.getUint16(4, true);
+  } else if (range.byteLength >= 3) {
+    min = range.getInt8(0);
+    max = range.getInt8(1);
+    increment = range.getUint8(2);
+  } else return null;
+  if (max < min || max < 0) return null;
+  increment = Math.max(1, increment);
+  const low = Math.max(min, 0);
+  const snapped = low + Math.floor((max - low) / (4 * increment)) * increment;
+  return Uint8Array.of(FTMS_OPCODES.setTargetResistance, clampInt(snapped, low, Math.min(max, 0xff)));
 }
 
 const CONTROL_RESPONSE_TIMEOUT_MS = 5000;

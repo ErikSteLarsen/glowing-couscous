@@ -166,6 +166,9 @@ export function WorkoutProfile({
       <figure className={`relative ${chartSizeClassName(chartHeight)}`}>
         <svg viewBox={`0 0 ${WIDTH} ${HEIGHT}`} preserveAspectRatio="none" role="img" aria-label={label} aria-describedby={descriptionId} className="absolute inset-0 h-full w-full overflow-visible">
           <defs>
+            <pattern id={`${gradientPrefix}-free`} width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+              <rect width="3" height="8" fill="var(--text-muted)" opacity=".55" />
+            </pattern>
             {steps.map((step, index) => step.startLevel !== step.endLevel ? (
               <linearGradient key={step.key} id={`${gradientPrefix}-ramp-${index}`} x1="0" x2="1" y1="0" y2="0">
                 <stop offset="0%" stopColor={levelColor(step.startLevel)} />
@@ -185,7 +188,7 @@ export function WorkoutProfile({
               <path
                 key={step.key}
                 d={`M${x0},${HEIGHT}L${x0},${y(startOf(step))}L${x1},${y(endOf(step))}L${x1},${HEIGHT}Z`}
-                fill={pause ? 'var(--text-muted)' : step.startLevel !== step.endLevel ? `url(#${gradientPrefix}-ramp-${index})` : levelColor(step.startLevel)}
+                fill={pause ? 'var(--text-muted)' : step.free ? `url(#${gradientPrefix}-free)` : step.startLevel !== step.endLevel ? `url(#${gradientPrefix}-ramp-${index})` : levelColor(step.startLevel)}
                 fillOpacity={pause ? 0.4 : step.kind === 'recovery' || step.kind === 'cooldown' || step.kind === 'warmup' ? 0.72 : 0.92}
                 stroke="var(--profile-gap, var(--surface))"
                 strokeWidth={1.5}

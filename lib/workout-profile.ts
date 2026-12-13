@@ -17,6 +17,9 @@ export type WorkoutProfileBlock = {
   reps: number | null;
   target: WorkoutTarget | null;
   rampDirection?: 'up' | 'down' | null;
+  /** `free` steps have no trainer target: drawn as free ride and left out of load figures. */
+  controlMode?: 'resistance' | 'free' | null;
+  cadenceRpm?: number | null;
   skipped?: boolean;
   /** Display-only: the target as the athlete should read it, e.g. "95% FTP – 238 W". */
   targetLabel?: string | null;
@@ -31,6 +34,8 @@ export type WorkoutProfileStep = {
   blockIndex: number;
   kind: TempoBlockKind;
   zone: TempoZone;
+  /** Free ride: ridden by feel, no power target, not counted in NP, work or effort figures. */
+  free: boolean;
   startSec: number;
   durationSec: number;
   /** Height in % of FTP, or the zone's %FTP-equivalent when the target is not power. */
@@ -81,6 +86,8 @@ export type WorkoutProfileModel<B extends WorkoutProfileBlock = WorkoutProfileBl
 };
 
 const PAUSE_PCT = 22;
+/** Free-ride steps are drawn at a neutral height; they have no target. */
+const FREE_PCT = 55;
 /** Pauses sit below Z1 on the zone scale. */
 const PAUSE_LEVEL = -0.4;
 
@@ -125,7 +132,7 @@ function powerPct(target: WorkoutTarget | null, ftpWatts: number | null | undefi
  * Null when the step has no power target that can be read as %FTP.
  */
 export function stepTargetPct(block: WorkoutProfileBlock, step: WorkoutProfileStep, ftpWatts?: number | null): { start: number; end: number; ramp: boolean } | null {
-  if (step.kind === 'pause') return null;
+  if (step.kind === 'pause' || step.free) return null;
   const power = powerPct(block.target, ftpWatts);
   if (!power) return null;
   if (step.startPct !== step.endPct) return { start: step.startPct, end: step.endPct, ramp: true };
@@ -134,6 +141,7 @@ export function stepTargetPct(block: WorkoutProfileBlock, step: WorkoutProfileSt
 
 function stepEndpoints(block: WorkoutProfileBlock, kind: TempoBlockKind, zone: TempoZone, sport: string, profile: PerformanceProfile | null, ftpWatts: number | null | undefined) {
   if (kind === 'pause') return { startPct: PAUSE_PCT, endPct: PAUSE_PCT, startLevel: PAUSE_LEVEL, endLevel: PAUSE_LEVEL, power: true };
+  if (block.controlMode === 'free') return { startPct: FREE_PCT, endPct: FREE_PCT, startLevel: levelForPct(FREE_PCT), endLevel: levelForPct(FREE_PCT), power: true };
   const power = powerPct(block.target, ftpWatts);
   if (power) {
     const { start, end } = powerTargetEndpoints(kind, power.low, power.high, block.rampDirection);
@@ -156,6 +164,8 @@ function structureOf(block: WorkoutProfileBlock, index: number): StructureBlock 
     // Grouping compares instructions, so the raw target stands in for its label.
     targetLabel: block.target ? JSON.stringify(block.target) : null,
     note: block.note ?? null,
+    // 60→90 and 90→60 ramps, free rides and cadence targets are different instructions.
+    targetBasis: JSON.stringify([block.rampDirection ?? null, block.controlMode ?? null, block.cadenceRpm ?? null]),
     skipped: false,
   };
 }
@@ -169,8 +179,9 @@ function zoneRange(zones: TempoZone[]): string {
 
 /** A set is named by its efforts; recoveries only count when the set has nothing else. */
 function setZones(steps: WorkoutProfileStep[]): TempoZone[] {
-  const efforts = steps.filter((step) => step.kind !== 'pause' && step.kind !== 'recovery');
-  return (efforts.length ? efforts : steps.filter((step) => step.kind !== 'pause')).map((step) => step.zone);
+  const counted = steps.filter((step) => step.kind !== 'pause' && !step.free);
+  const efforts = counted.filter((step) => step.kind !== 'recovery');
+  return (efforts.length ? efforts : counted).map((step) => step.zone);
 }
 
 function setLabels(pattern: StructureBlock[], repeats: number, recoveryBetweenOnly: boolean): string[] {
@@ -182,13 +193,14 @@ function setLabels(pattern: StructureBlock[], repeats: number, recoveryBetweenOn
 }
 
 /** "Warm-up", "Recovery", "Cool-down" or "Pause", and the zone's name for an effort ("Threshold"). */
-export function stepTitle(step: { kind: TempoBlockKind; zone: number }): string {
+export function stepTitle(step: { kind: TempoBlockKind; zone: number; free?: boolean }): string {
+  if (step.free) return 'Free ride';
   return step.kind === 'warmup' ? 'Warm-up' : step.kind === 'cooldown' ? 'Cool-down' : step.kind === 'pause' ? 'Pause' : step.kind === 'recovery' ? 'Recovery' : getTempoZoneMeta(step.zone).name;
 }
 
 /** The efforts a detail page puts forward: work in zone 3 or harder that lasts at least a minute. */
-export function isKeyEffort(step: { kind: string; zone: number; durationSec: number }): boolean {
-  return step.kind === 'work' && step.zone >= 3 && step.durationSec >= 60;
+export function isKeyEffort(step: { kind: string; zone: number; durationSec: number; free?: boolean }): boolean {
+  return step.kind === 'work' && !step.free && step.zone >= 3 && step.durationSec >= 60;
 }
 
 /**
@@ -221,7 +233,8 @@ export function buildWorkoutProfile<B extends WorkoutProfileBlock>(
       const occurrences = Math.max(1, block.reps ?? 1);
       const endpoints = stepEndpoints(block, kind, zone, sport, profile, ftpWatts);
       if (kind !== 'pause' && !endpoints.power) allPower = false;
-      const label = structureBlockLabel({ ...structure, reps: null });
+      const free = block.controlMode === 'free' && kind !== 'pause';
+      const label = free ? `${formatDurationExact(block.durationSec)} free ride` : structureBlockLabel({ ...structure, reps: null });
       for (let occurrence = 0; occurrence < occurrences; occurrence += 1) {
         const repetition = group.repeats > 1
           ? { index: Math.floor(position / width) + 1, of: group.repeats }
@@ -231,6 +244,7 @@ export function buildWorkoutProfile<B extends WorkoutProfileBlock>(
           blockIndex,
           kind,
           zone,
+          free,
           startSec: clock,
           durationSec: block.durationSec,
           startPct: endpoints.startPct,
@@ -263,10 +277,10 @@ export function buildWorkoutProfile<B extends WorkoutProfileBlock>(
       const previous = rawPhases.at(-1);
       if (previous && !previous.set && previous.title === title && previous.startSec + previous.durationSec === step.startSec) {
         previous.durationSec += step.durationSec;
-        if (step.kind !== 'pause') previous.zones.push(step.zone);
+        if (step.kind !== 'pause' && !step.free) previous.zones.push(step.zone);
         return;
       }
-      rawPhases.push({ title, set: false, startSec: step.startSec, durationSec: step.durationSec, zones: step.kind === 'pause' ? [] : [step.zone], firstStep: firstStep + offset });
+      rawPhases.push({ title, set: false, startSec: step.startSec, durationSec: step.durationSec, zones: step.kind === 'pause' || step.free ? [] : [step.zone], firstStep: firstStep + offset });
     });
   }
 
@@ -305,7 +319,7 @@ export function buildWorkoutProfile<B extends WorkoutProfileBlock>(
     ...(phase.description ? { description: phase.description } : {}),
   }));
 
-  const activeSteps = steps.filter((step) => step.kind !== 'pause');
+  const activeSteps = steps.filter((step) => step.kind !== 'pause' && !step.free);
   return {
     blocks,
     steps,

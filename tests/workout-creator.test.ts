@@ -5,7 +5,10 @@ import { createEmptyPerformanceProfile } from '../lib/performance-profile.ts';
 import { createRidePlan, targetWattsAt } from '../lib/ride/ride-plan.ts';
 import { decideTrainerCommand } from '../lib/ride/trainer-command.ts';
 import { resistanceTarget } from '../lib/ride/ftms-control.ts';
-import { createSessionEditorDraftFromPersisted } from '../lib/session-editor.ts';
+import { createSessionEditorDraftFromPersisted, deriveSessionEditorMetrics, validateSessionEditorDraft } from '../lib/session-editor.ts';
+import { summarizeOwnedWorkout } from '../lib/owned-workout-summary.ts';
+import { derivePersistedWorkoutMetrics } from '../lib/workout-block-metrics.ts';
+import { buildWorkoutProfile, stepTitle } from '../lib/workout-profile.ts';
 import { buildIntervalSet, checkField, defaultSet, validateIntervalSet } from '../lib/workout-creator/fields.ts';
 import { intervalPresets, pieces } from '../lib/workout-creator/presets.ts';
 import {
@@ -36,7 +39,7 @@ test('the benchmark expands to the approved execution order and reopens as the o
   const profile = creatorProfile(benchmark.items);
   assert.equal(profile.duration, 4170);
   assert.equal(profile.brackets.length, 4);
-  assert.equal(creatorMetrics(profile).tss, 96);
+  assert.equal(creatorMetrics(profile).tss, 80);
   assert.equal(creatorMetrics(profile).intensity.toFixed(2), '0.91');
   assert.equal(creatorName(benchmark), 'VO2 2×10×45 s + 2×8 min');
   assert.deepEqual(openCreatorDraft(creatorSessionDraft(benchmark), serializeCreatorTree(benchmark)).items, benchmark.items);
@@ -121,7 +124,7 @@ test('explicit ramps, free ride and fixed resistance produce the right per-step 
   assert.deepEqual(decide(3), { mode: 'free' });
   assert.deepEqual(decide(4), { mode: 'resistance' });
   const range = new DataView(new Uint8Array([0, 0, 100, 0, 5, 0]).buffer);
-  assert.deepEqual([...resistanceTarget(range)!], [4, 25, 0]);
+  assert.deepEqual([...resistanceTarget(range)!], [4, 25]);
 });
 
 test('the saved tree and its flat rows stay together through publishing, copying, editing and start', { skip: disposableDatabaseSkip }, async () => {
@@ -166,4 +169,93 @@ test('the saved tree and its flat rows stay together through publishing, copying
     assert.equal(updated?.blocks[0].rampDirection, 'down');
     assert.equal((await library.getForOwner(owner.id, own.id))?.structureJson, structureJson);
   });
+});
+
+const mixed = creatorSessionDraft({ title: 'Mixed', summary: '', items: [
+  pieces.warmup.make(),
+  createStep('ramp', 300, 90, 60),
+  { ...createStep('free', 300, 60), mode: 'free' },
+  createStep('ramp', 300, 60, 90),
+  createStep('steady', 480, 95),
+  pieces.cooldown.make(),
+] });
+
+test('saved-workout views draw free ride apart and leave it out of load figures', () => {
+  const owned = summarizeOwnedWorkout({ id: 1, sport: 'BIKING', title: 'Mixed', summary: null, blocks: mixed.blocks });
+  const free = owned.profile.steps.filter((step) => step.free);
+  assert.equal(free.length, 1);
+  assert.equal(stepTitle(free[0]), 'Free ride');
+  assert.equal(free[0].label, '5m free ride');
+  assert.equal(owned.profile.phases.some((phase) => phase.title === 'Free ride'), true);
+  const withoutFree = summarizeOwnedWorkout({ id: 1, sport: 'BIKING', title: 'Mixed', summary: null, blocks: mixed.blocks.filter((block) => block.controlMode !== 'free') });
+  assert.equal(owned.npPct, withoutFree.npPct);
+  assert.equal(owned.tss, withoutFree.tss);
+  assert.equal(owned.workSec, withoutFree.workSec);
+  assert.equal(owned.effortCount, withoutFree.effortCount);
+  assert.deepEqual(owned.zoneSec, withoutFree.zoneSec);
+});
+
+test('opposite ramps do not fold into a repeat in the profile', () => {
+  const ramps = createSessionEditorDraftFromPersisted('create', { title: 'Ramps', blocks: [
+    { kind: 'work', durationSec: 300, zone: 3, targetType: 'power', targetMode: 'relative', targetReference: 'ftp', targetLow: 60, targetHigh: 90, rampDirection: 'up' },
+    { kind: 'work', durationSec: 300, zone: 3, targetType: 'power', targetMode: 'relative', targetReference: 'ftp', targetLow: 60, targetHigh: 90, rampDirection: 'down' },
+  ] });
+  const model = buildWorkoutProfile(ramps.blocks.map((block) => ({ ...block, id: block.clientId })));
+  assert.equal(model.sets.length, 0);
+  assert.deepEqual(model.steps.map((step) => [step.startPct, step.endPct]), [[60, 90], [90, 60]]);
+});
+
+test('persisted metrics, editor metrics, the creator and the saved card agree on TSS', () => {
+  const persisted = mixed.blocks.map((block) => ({
+    kind: block.kind, zone: block.zone, durationSec: block.durationSec, reps: block.reps, skipped: block.skipped,
+    targetType: block.target?.metric ?? null, targetMode: block.target?.mode ?? null, targetReference: block.target?.reference ?? null,
+    targetLow: block.target?.low ?? null, targetHigh: block.target?.high ?? null,
+    controlMode: block.controlMode ?? null, rampDirection: block.rampDirection ?? null,
+  }));
+  const fromPersisted = derivePersistedWorkoutMetrics(persisted, 'BIKING', { ftpWatts: 250 });
+  assert.equal(fromPersisted.tss, deriveSessionEditorMetrics(mixed, 250).tss);
+  const reverse = derivePersistedWorkoutMetrics(persisted.filter((block) => block.kind === 'work' && block.rampDirection === 'down'), 'BIKING', { ftpWatts: 250 });
+  assert.equal(reverse.tss, Math.round(300 / 3600 * ((90 ** 2 + 90 * 60 + 60 ** 2) / 3) / 100));
+  const items = [pieces.warmup.make(), short, pieces.rest.make(), threshold, pieces.cooldown.make(), createStep('ramp', 300, 90, 60), { ...createStep('free', 300, 60), mode: 'free' as const }];
+  for (const set of [benchmark.items, items]) {
+    const saved = creatorSessionDraft({ title: 'x', summary: '', items: set });
+    const card = summarizeOwnedWorkout({ id: 1, sport: 'BIKING', title: 'x', summary: null, blocks: saved.blocks });
+    const creator = creatorMetrics(creatorProfile(set));
+    assert.equal(creator.tss, card.tss);
+    assert.equal(Math.round(creator.intensity * 100) / 100, card.intensityFactor);
+  }
+});
+
+test('step repeats and field bounds are capped', () => {
+  const block = { ...mixed.blocks[1], reps: 31 };
+  assert.match(validateSessionEditorDraft({ ...mixed, blocks: [block] }) ?? '', /1 to 30/);
+  assert.equal(validateSessionEditorDraft({ ...mixed, blocks: [{ ...block, reps: 30 }] }), null);
+  const legacy = { ...createStep('steady', 60, 90), legacy: { kind: 'work' as const, zone: 4 as const, reps: 31, target: null, skipped: false } };
+  assert.equal(parseCreatorTree(serializeCreatorTree({ title: '', summary: '', items: [legacy] })), null);
+});
+
+test('the checks reject nonsense and clamp with a visible note', () => {
+  for (const [kind, raw] of [['duration', '1:99'], ['duration', '-5'], ['duration', 'abc'], ['power', 'abc'], ['reps', '0.5'], ['reps', 'abc'], ['cadence', 'fast']] as const) {
+    assert.ok('error' in checkField(kind, raw, 250), `${kind} ${raw}`);
+  }
+  assert.deepEqual(checkField('reps', '0', 250), { value: 1, note: 'Lowest is 1×, so it is set to 1×.' });
+  assert.match((checkField('reps', '99', 250) as { note: string }).note, /Highest is 30×/);
+  assert.match((checkField('cadence', '20', 250) as { note: string }).note, /Lowest is 40 rpm/);
+  assert.match((checkField('cadence', '200', 250) as { note: string }).note, /Highest is 140 rpm/);
+  assert.match((checkField('duration', '2s', 250) as { note: string }).note, /Lowest is 5 s/);
+  assert.match((checkField('duration', '9h', 250) as { note: string }).note, /Highest is 6h|Highest is 360 min/);
+});
+
+test('FTMS resistance is one unsigned byte in 0.1 units, inside the supported range', () => {
+  const bytes = (...values: number[]) => new DataView(Uint8Array.from(values).buffer);
+  // Spec layout: SINT8 min, SINT8 max, UINT8 increment (all 0.1 units).
+  assert.deepEqual([...resistanceTarget(bytes(0, 100, 5))!], [4, 25]);
+  assert.deepEqual([...resistanceTarget(bytes(10, 100, 10))!], [4, 30]);
+  assert.deepEqual([...resistanceTarget(bytes(0xf6, 0x7f, 1))!], [4, 31], 'negative minimum clamps to zero');
+  assert.deepEqual([...resistanceTarget(bytes(0, 0, 1))!], [4, 0]);
+  // Wider SINT16 layout some trainers report.
+  assert.deepEqual([...resistanceTarget(bytes(0, 0, 0xe8, 0x03, 10, 0))!], [4, 250]);
+  assert.deepEqual([...resistanceTarget(bytes(0, 0, 0xff, 0x7f, 1, 0))!], [4, 255].map((value, index) => index ? 255 : value), 'one byte cannot carry more than 255');
+  assert.equal(resistanceTarget(bytes(0, 100)), null);
+  assert.equal(resistanceTarget(bytes(50, 10, 1)), null);
 });

@@ -1,5 +1,6 @@
 import { deriveSessionMetrics } from './session-math.ts';
 import type { TempoBlock, TempoZone } from './tempo-blocks.ts';
+import { workoutBlockOptions } from './session-editor.ts';
 import { normalizeWorkoutTarget } from './workout-targets.ts';
 
 export type TimedBlock = {
@@ -18,6 +19,8 @@ export type PersistedWorkoutBlock = TimedBlock & {
   targetHigh?: number | null;
   targetLowDecimal?: string | null;
   targetHighDecimal?: string | null;
+  controlMode?: string | null;
+  rampDirection?: string | null;
 };
 
 export function derivePersistedWorkoutMetrics(
@@ -32,6 +35,7 @@ export function derivePersistedWorkoutMetrics(
     zone: block.zone >= 1 && block.zone <= 5 ? Math.round(block.zone) as TempoZone : 2,
     durationSec: block.durationSec,
     reps: block.reps,
+    ...workoutBlockOptions(block),
     target: normalizeWorkoutTarget({
       metric: block.targetType,
       mode: block.targetMode,

@@ -3,6 +3,9 @@ import { isRideSport, RIDE_SPORT } from './sport.ts';
 import type { TempoBlock, TempoBlockKind, TempoZone } from './tempo-blocks.ts';
 import { readWorkoutTargetShape, serializeDecimal, validateWorkoutTarget, type WorkoutTarget } from './workout-targets.ts';
 
+/** Most times one block may repeat; matches the cap on a repeat group. */
+export const MAX_STEP_REPS = 30;
+
 export type SessionEditorMode = 'create' | 'planned' | 'actual';
 export type SessionEditorTarget = WorkoutTarget;
 export type SessionEditorSportMetrics = {
@@ -311,8 +314,8 @@ export function validateSessionEditorDraft(draft: SessionEditorDraft): string | 
     if (!Number.isInteger(block.durationSec) || block.durationSec <= 0) {
       return 'Every block needs a duration.';
     }
-    if (block.reps !== null && (!Number.isInteger(block.reps) || block.reps <= 0)) {
-      return 'Repeats must be a whole number of 1 or more.';
+    if (block.reps !== null && (!Number.isInteger(block.reps) || block.reps <= 0 || block.reps > MAX_STEP_REPS)) {
+      return `Repeats must be a whole number from 1 to ${MAX_STEP_REPS}.`;
     }
     if (block.kind === 'pause' && (block.target !== null || block.reps !== null)) {
       return 'Pauses can’t have a target or repeats.';

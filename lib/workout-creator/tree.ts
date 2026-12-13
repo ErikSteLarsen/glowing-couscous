@@ -1,7 +1,7 @@
 import { z } from 'zod';
-import { powerTargetEndpoints, rampPowerMean } from '../planned-power-load.ts';
+import { powerStepTss, powerTargetEndpoints, rampPowerMean } from '../planned-power-load.ts';
 import {
-  createEmptySessionEditorDraft, createSessionEditorBlockData,
+  createEmptySessionEditorDraft, createSessionEditorBlockData, MAX_STEP_REPS,
   serializeSessionEditorDraft,
   type SessionEditorBlock, type SessionEditorDraft,
 } from '../session-editor.ts';
@@ -23,7 +23,7 @@ const blockTarget = z.object({
 const prescription = z.object({
   kind: z.enum(['warmup', 'work', 'recovery', 'cooldown', 'pause']),
   zone: z.custom<TempoZone>((value) => typeof value === 'number' && Number.isInteger(value) && value >= 1 && value <= 5),
-  reps: z.number().int().positive().nullable(),
+  reps: z.number().int().min(1).max(MAX_STEP_REPS).nullable(),
   target: blockTarget.nullable(),
   rampDirection: z.enum(['up', 'down']).optional(),
   skipped: z.boolean(),
@@ -263,6 +263,7 @@ export function creatorProfile(items: CreatorNode[]) {
 export function creatorMetrics(profile: ReturnType<typeof creatorProfile>) {
   let timed = 0;
   let fourthPower = 0;
+  let load = 0;
   const zones = [0, 0, 0, 0, 0];
   for (const { step } of profile.segments) {
     if (step.type === 'free' || step.legacy?.kind === 'pause') continue;
@@ -270,6 +271,8 @@ export function creatorMetrics(profile: ReturnType<typeof creatorProfile>) {
     const end = step.type === 'ramp' ? step.end : start;
     timed += step.duration;
     fourthPower += step.duration * rampPowerMean(start / 100, end / 100, 4);
+    // The same integral the server saves as the workout's TSS.
+    load += powerStepTss(step.duration, start / 100, end / 100);
     const low = Math.min(start, end);
     const high = Math.max(start, end);
     if (low === high) {
@@ -283,7 +286,7 @@ export function creatorMetrics(profile: ReturnType<typeof creatorProfile>) {
     }
   }
   const intensity = timed ? (fourthPower / timed) ** 0.25 : 0;
-  return { intensity, tss: Math.round(timed / 36 * intensity ** 2), zones, free: profile.duration - timed };
+  return { intensity, tss: Math.round(load), zones, free: profile.duration - timed };
 }
 
 export function formatLength(seconds: number): string {
