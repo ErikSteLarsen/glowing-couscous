@@ -136,6 +136,16 @@ export function stravaActivityUrl(activityId: string) {
   return `https://www.strava.com/activities/${activityId}`;
 }
 
+/** Store a setup return key or an allowlisted ride-review path in the OAuth cookie. */
+export function safeStravaOAuthReturn(value: string | null | undefined) {
+  return value === 'setup' ? value : safeStravaReturnPath(value);
+}
+
+export function stravaOAuthDestination(returnTo: string | null, result: string) {
+  if (returnTo === 'setup') return result.startsWith('connected') ? '/athlete/setup/done' : '/athlete/setup/strava';
+  return safeStravaReturnPath(returnTo) ?? '/settings#connections';
+}
+
 /** Return to the saved ride review that started OAuth. */
 export function safeStravaReturnPath(value: string | null | undefined) {
   if (!value || value.length > 300) return null;

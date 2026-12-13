@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useSyncExternalStore } from 'react';
+import { useState } from 'react';
 import Link from 'next/link';
 import { Settings, ShieldCheck, UserRound } from 'lucide-react';
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '@ui-sdk/react/popover';
@@ -13,17 +13,9 @@ import type { themePreference } from '@/lib/workspace-theme';
 export type AppProfileUser = { name: string; email: string; isAdmin: boolean };
 
 const actionIcons = { Profile: UserRound, Settings } as const;
-const menuRow = `flex min-h-11 items-center gap-2.5 rounded-lg px-2.5 text-sm control-hover:bg-[var(--nav-active)] md:min-h-9 ${buttonFocusClassName}`;
+const menuRow = `flex min-h-11 items-center gap-2.5 rounded-lg px-2.5 text-sm control-hover:bg-[var(--nav-active)] ${buttonFocusClassName}`;
 const activeRow = 'bg-[var(--nav-active)] text-[var(--nav-signal)]';
 const themes = [{ value: 'light', label: 'Light' }, { value: 'auto', label: 'Auto' }, { value: 'dark', label: 'Dark' }] as const;
-const desktopQuery = '(min-width: 768px)';
-
-function subscribeToViewport(callback: () => void) {
-  const query = window.matchMedia(desktopQuery);
-  query.addEventListener('change', callback);
-  return () => query.removeEventListener('change', callback);
-}
-
 function initialsFor(name: string) {
   const parts = name.trim().split(/\s+/).filter(Boolean);
   return (parts.length > 1 ? `${parts[0][0]}${parts.at(-1)?.[0]}` : (parts[0]?.slice(0, 2) ?? '?')).toUpperCase();
@@ -35,18 +27,17 @@ export function AppProfileMenu({ user, pathname, theme, onThemeChange }: {
   theme: ReturnType<typeof themePreference>;
   onThemeChange: (theme: ReturnType<typeof themePreference>) => void;
 }) {
-  const desktop = useSyncExternalStore(subscribeToViewport, () => matchMedia(desktopQuery).matches, () => false);
   const [open, setOpen] = useState(false);
 
   return (
     <div className="app-avatar">
       <Popover open={open} onOpenChange={setOpen}>
         <PopoverTrigger aria-label="Account menu" className={`group grid size-11 place-items-center rounded-full ${buttonFocusClassName}`}>
-          <span aria-hidden="true" className="grid size-9 place-items-center rounded-full border border-[var(--border-strong)] bg-[var(--surface)] text-xs font-semibold text-[var(--text)] group-aria-expanded:border-[var(--brand)]">
+          <span aria-hidden="true" className="grid size-[38px] place-items-center rounded-full border border-[var(--border-strong)] bg-[var(--raised)] text-xs font-semibold text-[var(--text)] shadow-[var(--shadow-inset)] group-aria-expanded:border-[var(--brand)]">
             {initialsFor(user.name)}
           </span>
         </PopoverTrigger>
-        <PopoverContent side={desktop ? 'right' : 'bottom'} align="end" sideOffset={8} collisionPadding={10} className="z-50 m-0 max-h-[calc(100dvh-2rem)] w-[min(17rem,calc(100vw-1.25rem))] overflow-y-auto rounded-xl border border-[var(--border)] bg-[var(--nav-surface)] p-1.5 text-[var(--nav-text)] shadow-[var(--shadow-overlay)]">
+        <PopoverContent side="bottom" align="end" sideOffset={12} collisionPadding={10} className="z-50 m-0 max-h-[calc(100dvh-var(--app-top-bar)-12px)] w-[min(18rem,calc(100vw-1.25rem))] overflow-y-auto rounded-2xl border border-[var(--border)] bg-[var(--nav-surface)] p-1.5 text-[var(--nav-text)] shadow-[var(--shadow-overlay)]">
           <div className="border-b border-[var(--nav-border)] px-2.5 py-2.5">
             <PopoverTitle className="break-words text-sm font-semibold">{user.name}</PopoverTitle>
             <p className="break-words text-xs text-[var(--text-muted)]">{user.email}</p>
@@ -77,7 +68,7 @@ export function AppProfileMenu({ user, pathname, theme, onThemeChange }: {
             <div className="flex rounded-lg border border-[var(--nav-border)] p-0.5">
               {themes.map(({ value, label }) => (
                 <button key={value} type="button" aria-pressed={theme === value} onClick={() => onThemeChange(value)}
-                  className={`min-h-10 rounded-md px-2 text-xs aria-pressed:bg-[var(--nav-active)] aria-pressed:text-[var(--nav-signal)] md:min-h-7 ${buttonFocusClassName}`}>
+                  className={`min-h-11 rounded-md px-2 text-xs aria-pressed:bg-[var(--nav-active)] aria-pressed:text-[var(--nav-signal)] ${buttonFocusClassName}`}>
                   {label}
                 </button>
               ))}

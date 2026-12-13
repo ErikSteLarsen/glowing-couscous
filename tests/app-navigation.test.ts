@@ -9,15 +9,14 @@ import {
   withBackOrigin,
 } from '../lib/app-navigation.ts';
 
-test('primary navigation has exactly Ride, Workouts and Activities', () => {
+test('primary navigation has exactly Workouts and Activities', () => {
   const items = getPrimaryNavigation();
   assert.deepEqual(items.map(({ label, href }) => [label, href]), [
-    ['Ride', '/athlete'],
     ['Workouts', '/athlete/workouts'],
     ['Activities', '/athlete/activity'],
   ]);
   for (const [path, active] of [
-    ['/athlete', 'Ride'], ['/athlete/workouts/community/2', 'Workouts'],
+    ['/athlete', null], ['/athlete/workouts/community/2', 'Workouts'],
     ['/athlete/library/gentle-spin-30', 'Workouts'], ['/athlete/activity', 'Activities'],
     ['/athlete/library', null], ['/athlete/library/', null], ['/athlete/activity-old', null],
     ['/athlete/session/2', null], ['/settings', null], ['/profile', null],
@@ -27,7 +26,7 @@ test('primary navigation has exactly Ride, Workouts and Activities', () => {
 });
 
 test('existing full-screen routes keep the shell hidden', () => {
-  for (const path of ['/athlete/ride/42', '/athlete/ride/send', '/athlete/live/42/']) {
+  for (const path of ['/athlete/ride/42', '/athlete/ride/send', '/athlete/live/42/', '/athlete/setup/ftp']) {
     assert.equal(isFullScreenAthleteRoute(path), true, path);
   }
   for (const path of ['/athlete', '/athlete/ride/free', '/athlete/ride/42/edit', '/athlete/live/42/edit']) {

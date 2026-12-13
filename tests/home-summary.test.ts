@@ -12,7 +12,7 @@ const blocks = [{ kind: 'work', zone: 3, durationSec: 60, sortOrder: 0 }];
 const free = { kind: 'free', startSec: 0, endSec: 60, blocks: [{ startSec: 0, endSec: 60, step: null }] };
 const workout = { kind: 'workout', sessionId: 123, title: 'Tempo', planSignature: '[]', counted: true, startSec: 0, endSec: 60, blocks: free.blocks };
 
-test('Ride again distinguishes Free ride, counted workouts and older recorded activities', () => {
+test('Replay distinguishes Free ride, counted workouts and older recorded activities', () => {
   const activity = { completedAt: when(1), durationSec: 60, externalSource: null, importedSessionStatus: 'planned', recordedWith: 'ride', rideExecutionJson: null };
   const execution = (segment: typeof free | typeof workout) => JSON.stringify({ segments: [segment] });
   assert.equal(isWorkoutRide({ ...activity, rideExecutionJson: execution(free) }, 'athlete-started'), false);
@@ -28,7 +28,7 @@ test('Home does not query outcomes for an absent account', async () => {
   assert.equal(await service.loadHomeDashboard(123), null);
 });
 
-test('Home uses owned cycling data, finds the last workout beyond recent rides, and starts a fresh copy',
+test('Home lists the three newest owned workouts and rides, and Community fills a new rider’s card',
   { skip: disposableDatabaseSkip }, async () => {
     await withDisposableDatabase(async (db) => {
       const rider = await db.user.create({ data: { email: 'rider@home.test', onboardedAt: when(1) } });
@@ -41,19 +41,29 @@ test('Home uses owned cycling data, finds the last workout beyond recent rides, 
       });
       const shared = await makeWorkout(other.id, 'Newest shared cycling workout', when(4), when(4));
       await makeWorkout(other.id, 'Older shared cycling workout', when(3), when(3));
-      await makeWorkout(other.id, 'Unpublished', when(10));
+      await makeWorkout(other.id, 'Third shared cycling workout', when(2), when(2));
+      await makeWorkout(other.id, 'Fourth shared cycling workout', when(1), when(1));
+      const privateWorkout = await makeWorkout(other.id, 'Unpublished', when(10));
       await makeWorkout(other.id, 'Retired shared run', when(5), when(5), 'RUNNING');
       const welcome = await athlete.loadHomeDashboard(rider.id);
-      assert.equal(welcome?.firstRide, true);
+      assert.equal(welcome?.newRider, true);
       assert.equal(welcome?.ftpWatts, null);
       assert.equal(welcome?.stravaConnected, false);
-      assert.deepEqual(welcome?.community.map(({ title }) => title), [shared.title, 'Older shared cycling workout']);
+      assert.deepEqual(welcome?.community.map(({ title }) => title), [shared.title, 'Older shared cycling workout', 'Third shared cycling workout']);
+
+      const communityStart = await starter.start(rider.id, { id: shared.id, kind: 'community' });
+      assert.ok(communityStart.ok);
+      assert.deepEqual(await starter.start(rider.id, { id: shared.id, kind: 'community' }), communityStart);
+      assert.deepEqual(await starter.start(rider.id, { id: privateWorkout.id, kind: 'community' }), { ok: false, error: 'Workout not found.', status: 404 });
+      const startedShared = await db.session.findUniqueOrThrow({ where: { id: communityStart.sessionId } });
+      assert.equal(startedShared.athleteId, rider.id);
+      assert.equal(startedShared.publishedAt, null);
 
       const saved = await createCommunityService({ db }).copyWorkout(rider.id, shared.id, crypto.randomUUID());
       assert.ok(saved.ok);
       const welcomeWithCopy = await athlete.loadHomeDashboard(rider.id);
-      assert.equal(welcomeWithCopy?.firstRide, true);
-      assert.deepEqual(welcomeWithCopy?.community, welcome?.community);
+      assert.equal(welcomeWithCopy?.newRider, false);
+      assert.deepEqual(welcomeWithCopy?.community, []);
       assert.deepEqual(welcomeWithCopy?.workouts.map(({ id, title }) => [id, title]), [[saved.workoutId, shared.title]]);
       await db.session.delete({ where: { id: saved.workoutId } });
 
@@ -84,9 +94,8 @@ test('Home uses owned cycling data, finds the last workout beyond recent rides, 
       for (const day of [4, 8, 6, 7, 5]) await makeWorkout(rider.id, `Saved ${day}`, when(day));
 
       const home = await athlete.loadHomeDashboard(rider.id, { timeZone: 'Europe/Oslo' });
-      assert.equal(home?.firstRide, false);
-      assert.deepEqual([home?.rideAgain?.id, home?.rideAgain?.title, home?.rideAgain?.day], [ridden.id, original.title, '2026-12-04']);
-      assert.deepEqual(home?.workouts.map(({ title }) => title), ['Saved 8', 'Saved 7', 'Saved 6', 'Saved 5']);
+      assert.equal(home?.newRider, false);
+      assert.deepEqual(home?.workouts.map(({ title }) => title), [original.title, 'Saved 8', 'Saved 7']);
       assert.deepEqual(home?.recentActivities.map(({ sessionId }) => sessionId), freeIds.slice(1).reverse());
       assert.ok(home?.recentActivities.every((ride) => ride.strava === null && ride.trace?.averagePowerWatts === 206));
       assert.deepEqual(home?.community, []);
@@ -106,67 +115,17 @@ test('Home uses owned cycling data, finds the last workout beyond recent rides, 
       await db.session.update({ where: { id: replay.sessionId }, data: { status: 'completed', date: when(12) } });
       await record(replay.sessionId, when(12), { importedSessionStatus: 'planned' });
       const repeated = await athlete.loadHomeDashboard(rider.id);
-      assert.equal(repeated?.rideAgain?.id, replay.sessionId);
-      assert.equal(repeated?.rideAgain?.title, original.title);
-      assert.deepEqual(repeated?.workouts.map(({ title }) => title), ['Saved 8', 'Saved 7', 'Saved 6', 'Saved 5']);
+      assert.deepEqual(repeated?.workouts.map(({ title }) => title), [original.title, 'Saved 8', 'Saved 7']);
       assert.equal(await db.activity.count({ where: { sessionId: ridden.id } }), 1);
 
-      // Editing the prescription in place keeps the original title and ride hero.
+      // Editing a saved workout updates its displayed timestamp and duration.
       await db.session.update({
         where: { id: original.id },
         data: { updatedAt: when(13), blocks: { updateMany: { where: {}, data: { durationSec: 120 } } } },
       });
       const edited = await athlete.loadHomeDashboard(rider.id);
-      assert.equal(edited?.rideAgain?.durationSec, 60);
       assert.deepEqual(edited?.workouts.map(({ title, durationSec }) => [title, durationSec]), [
-        [original.title, 120], ['Saved 8', 60], ['Saved 7', 60], ['Saved 6', 60],
+        [original.title, 120], ['Saved 8', 60], ['Saved 7', 60],
       ]);
-    });
-  });
-
-test('Home resolves a long replay chain with one pointer query and hides only its matching origin',
-  { skip: disposableDatabaseSkip }, async () => {
-    await withDisposableDatabase(async (db) => {
-      const rider = await db.user.create({ data: { email: 'replays@home.test', onboardedAt: when(1) } });
-      const createWorkout = () => db.session.create({
-        data: { athleteId: rider.id, title: 'Same prescription', sport: 'BIKING', source: 'athlete-library', blocks: { create: blocks } },
-      });
-      const origin = await createWorkout();
-      const independent = await createWorkout();
-      const starter = createStartedWorkoutService({ db });
-      let pointerQueries = 0;
-      const observedDb = db.$extends({ query: { placementRequest: {
-        $allOperations({ args, query }) {
-          pointerQueries++;
-          return query(args);
-        },
-      } } }) as unknown as typeof db;
-      const athlete = createAthleteService({ db: observedDb });
-      const complete = async (source: { kind: 'workout' | 'replay'; id: number }, day: number) => {
-        const started = await starter.start(rider.id, source);
-        assert.ok(started.ok);
-        const { sessionId } = started;
-        await db.session.update({ where: { id: sessionId }, data: { status: 'completed', date: when(day) } });
-        await db.activity.create({
-          data: {
-            athleteId: rider.id, sessionId, completedAt: when(day), durationSec: 60,
-            segmentsJson: '[]', zoneDistributionJson: '[]', traceJson: 'null', recordedWith: 'ride',
-            importedSessionStatus: 'planned',
-          },
-        });
-        return sessionId;
-      };
-
-      let last = await complete({ kind: 'workout', id: origin.id }, 1);
-      const checkHome = async () => {
-        pointerQueries = 0;
-        const home = await athlete.loadHomeDashboard(rider.id);
-        assert.equal(pointerQueries, 1);
-        assert.equal(home?.rideAgain?.id, last);
-        assert.deepEqual(home?.workouts.map(({ id }) => id), [independent.id]);
-      };
-      await checkHome();
-      for (let day = 2; day <= 41; day++) last = await complete({ kind: 'replay', id: last }, day);
-      await checkHome();
     });
   });

@@ -3,15 +3,14 @@ import { cookies } from 'next/headers';
 import { NextRequest, NextResponse } from 'next/server';
 import { getCurrentUser } from '@/lib/auth-session';
 import { stravaService, StravaConnectionConflictError } from '@/lib/strava-service';
-import { safeStravaReturnPath } from '@/lib/strava-post';
+import { safeStravaOAuthReturn, stravaOAuthDestination } from '@/lib/strava-post';
 import { desktopOAuthReturn, restoreDesktopCallback } from '@/lib/desktop-oauth';
 
 const STATE_COOKIE = 'tempobuilder_strava_oauth_state';
 const RETURN_COOKIE = 'tempobuilder_strava_return';
-const CONNECTIONS_PATH = '/settings#connections';
 
 function redirectAfterConnect(request: Request, result: string, returnTo: string | null = null) {
-  const url = new URL(returnTo ?? CONNECTIONS_PATH, request.url);
+  const url = new URL(stravaOAuthDestination(returnTo, result), request.url);
   url.searchParams.set('strava', result);
   const response = NextResponse.redirect(url);
   for (const name of [STATE_COOKIE, RETURN_COOKIE]) {
@@ -43,7 +42,7 @@ export async function GET(request: NextRequest) {
   const code = url.searchParams.get('code') ?? '';
   const cookieStore = await cookies();
   const cookieState = cookieStore.get(STATE_COOKIE)?.value ?? '';
-  const returnTo = safeStravaReturnPath(cookieStore.get(RETURN_COOKIE)?.value);
+  const returnTo = safeStravaOAuthReturn(cookieStore.get(RETURN_COOKIE)?.value);
   const user = await getCurrentUser();
   const responseState = `${state.split('.')[0] ?? ''}.${user?.id ?? ''}`;
   if (!user || !cookieState || !matchesState(state, cookieState) || !matchesState(state, responseState)) {
@@ -55,10 +54,10 @@ export async function GET(request: NextRequest) {
   try {
     const scopes = url.searchParams.get('scope') ?? '';
     const connection = await stravaService.connectAccount(user.id, code, scopes);
-    if (!connection.previousProviderRevoked) return redirectAfterConnect(request, 'connected:revoke-error');
+    if (!connection.previousProviderRevoked) return redirectAfterConnect(request, 'connected:revoke-error', returnTo === 'setup' ? returnTo : null);
     return redirectAfterConnect(request, 'connected', returnTo);
   } catch (error) {
-    if (error instanceof StravaConnectionConflictError) return redirectAfterConnect(request, 'error:account-linked');
+    if (error instanceof StravaConnectionConflictError) return redirectAfterConnect(request, 'error:account-linked', returnTo === 'setup' ? returnTo : null);
     return redirectAfterConnect(request, 'error:connect', returnTo);
   }
 }

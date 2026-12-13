@@ -7,8 +7,8 @@ function activeLabels(pathname: string) {
   return items.filter((item) => isNavigationItemActive(pathname, item, items)).map((item) => item.label);
 }
 
-test('Ride is highlighted only on its own route', () => {
-  assert.deepEqual(activeLabels('/athlete'), ['Ride']);
+test('Ride and ride details leave both collection pills inactive', () => {
+  assert.deepEqual(activeLabels('/athlete'), []);
   assert.deepEqual(activeLabels('/athlete/session/42'), []);
   assert.deepEqual(activeLabels('/athlete/live/42'), []);
 });

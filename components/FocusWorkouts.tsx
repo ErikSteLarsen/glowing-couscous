@@ -85,7 +85,7 @@ export function FocusWorkouts({ catalogEntries, communityWorkouts, ...libraryPro
   );
 
   return (
-    <main className="study-workouts study-workouts--nocturne">
+    <div className="study-workouts study-workouts--nocturne">
       <WorkoutLibraryClient
         {...libraryProps}
         bodyClassName="study-workouts__body"
@@ -106,6 +106,6 @@ export function FocusWorkouts({ catalogEntries, communityWorkouts, ...libraryPro
           }],
         }}
       />
-    </main>
+    </div>
   );
 }
