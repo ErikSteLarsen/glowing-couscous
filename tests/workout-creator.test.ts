@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
+import { intensityFactorFromNpPct, normalizedPowerPct } from '../lib/planned-power-load.ts';
 import { createExecutionSteps } from '../lib/athlete-execution.ts';
 import { createEmptyPerformanceProfile } from '../lib/performance-profile.ts';
 import { cadenceTargetChip, cadenceTargetHint, createRidePlan, stepWattsText, targetWattsAt } from '../lib/ride/ride-plan.ts';
@@ -223,7 +224,7 @@ test('persisted metrics, editor metrics, the creator and the saved card agree on
     const card = summarizeOwnedWorkout({ id: 1, sport: 'BIKING', title: 'x', summary: null, blocks: saved.blocks });
     const creator = creatorMetrics(creatorProfile(set));
     assert.equal(creator.tss, card.tss);
-    assert.equal(Math.round(creator.intensity * 100) / 100, card.intensityFactor);
+    assert.equal(creator.intensity, card.intensityFactor);
   }
 });
 
@@ -256,7 +257,7 @@ test('FTMS resistance is one unsigned byte in 0.1 units, inside the supported ra
   assert.deepEqual([...resistanceTarget(bytes(0, 0, 1))!], [4, 0]);
   // Wider SINT16 layout some trainers report.
   assert.deepEqual([...resistanceTarget(bytes(0, 0, 0xe8, 0x03, 10, 0))!], [4, 250]);
-  assert.deepEqual([...resistanceTarget(bytes(0, 0, 0xff, 0x7f, 1, 0))!], [4, 255].map((value, index) => index ? 255 : value), 'one byte cannot carry more than 255');
+  assert.deepEqual([...resistanceTarget(bytes(0, 0, 0xff, 0x7f, 1, 0))!], [4, 255], 'one byte cannot carry more than 255');
   assert.equal(resistanceTarget(bytes(0, 100)), null);
   assert.equal(resistanceTarget(bytes(50, 10, 1)), null);
 });
@@ -309,4 +310,14 @@ test('the creator sheet reserves its status row and collapses it only for the ke
   assert.match(css, /\.creator-dialog\[data-keyboard\] \.creator-status \{ display: none; \}/);
   assert.doesNotMatch(css, /\.creator-dialog \.creator-status[^{]*\{[^}]*position: (sticky|absolute|fixed)/, 'the status row is in flow, never over the form');
   assert.doesNotMatch(css.replace(/url\("data:[^)]*\)/g, ''), /#[0-9a-fA-F]{3,8}\b|rgba?\(/, 'colours come from tokens');
+});
+
+test('creator IF rounds NP to 0.1% first, as the saved card does', () => {
+  // NP 84.49% of FTP: a direct 2-decimal round shows 0.84, the card shows 0.85.
+  const npPct = normalizedPowerPct(0.8449 ** 4);
+  assert.equal(npPct, 84.5);
+  assert.equal(intensityFactorFromNpPct(npPct), 0.85);
+  assert.notEqual((0.8449).toFixed(2), '0.85');
+  const steady = [createStep('steady', 600, 84.49)];
+  assert.equal(creatorMetrics(creatorProfile(steady)).intensity, 0.85);
 });

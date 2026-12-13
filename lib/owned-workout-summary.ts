@@ -1,5 +1,5 @@
 import type { PerformanceProfile } from './performance-profile.ts';
-import { rampPowerMean } from './planned-power-load.ts';
+import { intensityFactorFromNpPct, normalizedPowerPct, rampPowerMean } from './planned-power-load.ts';
 import {
   createSessionEditorDraftFromPersisted,
   deriveSessionEditorMetrics,
@@ -73,7 +73,7 @@ export function summarizeOwnedWorkout(workout: OwnedWorkoutRecord, performancePr
   const timedSec = active.reduce((sum, step) => sum + step.durationSec, 0);
   if (profile.axis === 'power' && timedSec > 0) {
     const fourth = active.reduce((sum, step) => sum + rampPowerMean(step.startPct / 100, step.endPct / 100, 4) * step.durationSec, 0);
-    npPct = Math.round(((fourth / timedSec) ** 0.25) * 1000) / 10;
+    npPct = normalizedPowerPct(fourth / timedSec);
   }
   const zoneSec = metrics.zoneDistributionSec.map((seconds) => Math.round(seconds)) as OwnedWorkoutSummary['zoneSec'];
   const zoneSource = efforts.length ? efforts : active;
@@ -81,7 +81,7 @@ export function summarizeOwnedWorkout(workout: OwnedWorkoutRecord, performancePr
   return {
     durationSec: metrics.durationSec,
     tss: metrics.tss,
-    intensityFactor: npPct === null ? null : Math.round(npPct) / 100,
+    intensityFactor: npPct === null ? null : intensityFactorFromNpPct(npPct),
     npPct,
     maxPct: profile.maxPct,
     axis: profile.axis,

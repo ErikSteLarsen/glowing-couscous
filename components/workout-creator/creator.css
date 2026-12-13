@@ -280,6 +280,9 @@
   color: var(--text);
 }
 .creator-drag-grip { flex: none; width: 24px; color: var(--brand); }
+.creator-drag-clone[data-touch] { padding-block: 5px; }
+.creator-drag-clone[data-touch] small, .creator-drag-clone[data-touch] .creator-step-duration { display: none; }
+.creator-drag-clone[data-touch] .creator-step-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .creator-swatch[data-group='true'] { background: var(--brand); }
 .creator-drop-line { height: 3px; margin-top: -1px; background: var(--brand); border-radius: 2px; }
 .creator-drop-line::before { content: ''; position: absolute; left: -3px; top: -3px; width: 9px; height: 9px; border-radius: 50%; background: var(--brand); }
@@ -318,7 +321,8 @@
   .creator-heading { position: static; grid-area: 1 / 2; width: auto; height: auto; clip-path: none; text-align: center; font-weight: 600; }
   .creator-name { grid-area: 2 / 1 / 3 / -1; }
   .creator-name-input { font-size: 20px; padding: 0; }
-  .creator-auto { min-height: 44px; min-width: 44px; }
+  .creator-auto { position: relative; }
+  .creator-auto::before { content: ''; position: absolute; inset: -11px -3px; }
   .creator-history { grid-area: 1 / 3; justify-self: end; }
   .creator-history button, .creator-dialog-header > button { width: 44px; height: 44px; }
   .creator-stats { grid-area: 3 / 1 / 4 / -1; gap: 0; margin-top: 5px; border: 1px solid var(--border); border-radius: 12px; background: var(--raised); }
@@ -377,12 +381,20 @@
     inset: auto 0 var(--creator-keyboard-inset, 0px);
     translate: none;
     width: 100%;
-    max-height: min(86dvh, calc(100dvh - var(--creator-keyboard-inset, 0px) - 12px));
+    max-height: min(92dvh, calc(100dvh - var(--creator-keyboard-inset, 0px) - 12px));
     border-radius: 16px 16px 0 0;
   }
   .creator-dialog::before { content: ''; position: absolute; top: 6px; left: 50%; translate: -50% 0; width: 36px; height: 4px; border-radius: 2px; background: var(--border-strong); }
   .creator-dialog-header { padding-top: 14px; }
   .creator-dialog-scroll { padding-bottom: max(16px, env(safe-area-inset-bottom)); }
+  /* Edge cue: a soft shadow appears on whichever side still has content to scroll to. */
+  .creator-dialog[data-kind='edit'] .creator-dialog-scroll {
+    background:
+      linear-gradient(var(--raised) 30%, transparent) center top / 100% 28px no-repeat local,
+      linear-gradient(transparent, var(--raised) 70%) center bottom / 100% 40px no-repeat local,
+      radial-gradient(farthest-side at 50% 0, color-mix(in srgb, var(--text) 22%, transparent), transparent) center top / 100% 12px no-repeat scroll,
+      radial-gradient(farthest-side at 50% 100%, color-mix(in srgb, var(--text) 30%, transparent), transparent) center bottom / 100% 14px no-repeat scroll;
+  }
   .creator-dialog .creator-status { min-height: 44px; }
   .creator-dialog[data-keyboard] .creator-status { display: none; }
   .creator-dialog-footer { padding: 8px 14px max(16px, env(safe-area-inset-bottom)); border-top: 1px solid var(--border); background: var(--raised); }
@@ -402,10 +414,12 @@
   .creator-inspector > button { min-height: 44px; min-width: 44px; }
   .creator-check input { min-height: 0; min-width: 0; }
   .creator-workout-notes input { min-height: 44px; }
-  .creator-arrange { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-  .creator-arrange button { justify-content: center; text-align: center; line-height: 1.25; }
-  .creator-arrange button:nth-last-child(2):nth-child(odd) { grid-column: 1 / -1; }
-  .creator-arrange button[data-danger] { grid-column: 1 / -1; margin-top: 4px; background: transparent; border-color: transparent; color: var(--status-danger); box-shadow: 0 -1px 0 var(--border); border-radius: 0 0 8px 8px; }
+  /* Four columns: Move up, Move down and Duplicate share the first row, the rest take two columns each, Delete sits apart. */
+  .creator-arrange { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+  .creator-arrange button { grid-column: span 2; justify-content: center; text-align: center; line-height: 1.25; padding-inline: 4px; }
+  .creator-arrange button[data-slot='nudge'] { grid-column: span 1; order: -2; }
+  .creator-arrange button[data-slot='duplicate'] { order: -1; }
+  .creator-arrange button[data-danger] { grid-column: 1 / -1; order: 1; margin-top: 4px; background: transparent; border-color: transparent; color: var(--status-danger); box-shadow: 0 -1px 0 var(--border); border-radius: 0 0 8px 8px; }
   .creator-sheet-children { display: flex; flex-wrap: wrap; gap: 4px; }
   .creator-sheet-children button { min-height: 44px; }
 }

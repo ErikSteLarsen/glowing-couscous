@@ -38,3 +38,13 @@ export function blockPowerTss(
   const { start, end } = powerTargetEndpoints(kind, target.low, target.high, direction);
   return powerStepTss(durationSec, start / scale, end / scale);
 }
+
+/** Normalized power as a %FTP rounded to 0.1%, from the time-weighted mean of the fourth powers (FTP fractions). */
+export function normalizedPowerPct(meanFourthPower: number): number {
+  return Math.round(meanFourthPower ** 0.25 * 1000) / 10;
+}
+
+/** Intensity factor as the saved workout card shows it: from NP rounded to 0.1% first, then to 2 decimals. */
+export function intensityFactorFromNpPct(npPct: number): number {
+  return Math.round(npPct) / 100;
+}

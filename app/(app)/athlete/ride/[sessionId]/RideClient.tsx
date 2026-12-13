@@ -1954,7 +1954,7 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
 
           <section aria-labelledby="ride-block" className={columnClassName}>
             <ColumnHeading id="ride-block" title={currentStep ? 'This block' : 'Free ride'} detail={currentStep ? `${stepLabel(stepIndex)} – ${stepIndex + 1} of ${plan.steps.length}` : freeRideDetail} />
-            {coaching}
+            {coaching ? <div className="mb-2.5">{coaching}</div> : null}
             <ColumnClock value={formatClock(stepTime)} detail={currentStep ? `left of ${formatClock(currentStep.durationSec)}` : 'ridden'} />
             {currentStep ? <ProgressBar value={stepProgress} label="Block progress" color={intervalColor} className="mt-3.5 h-1.5" /> : <div aria-hidden="true" className="mt-3.5 h-1.5" />}
             <dl className="mt-4 grid grid-cols-2 gap-x-4 gap-y-4">

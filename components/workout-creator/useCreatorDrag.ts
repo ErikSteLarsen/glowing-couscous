@@ -24,10 +24,10 @@ export function useCreatorDrag(items: CreatorNode[], onMove: (from: number[], to
   const [view, setView] = useState<DragView | null>(null);
   const suppressed = useRef(0);
 
-  const update = useEffectEvent((current: Press, x: number, y: number) => {
+  function viewAt(current: Press, x: number, y: number): DragView | null {
     const node = nodeAt(items, current.from);
     const wrapper = root.current;
-    if (!node || !wrapper) return;
+    if (!node || !wrapper) return null;
     const gap = pickGap(wrapper, current.from, node, x, y);
     if (gap?.parent.join('.') !== current.gap?.parent.join('.') || gap?.index !== current.gap?.index) current.settledAt = performance.now();
     current.gap = gap;
@@ -35,7 +35,12 @@ export function useCreatorDrag(items: CreatorNode[], onMove: (from: number[], to
     const same = current.from.slice(0, -1).join('.') === gap?.parent.join('.');
     const dropLabel = same ? 'Reorder' : parent?.kind === 'repeat' ? `Into Repeat ${parent.reps}×` : 'Out to top level';
     const label = node.kind === 'repeat' ? `Repeat ${node.reps}×` : stepName(node);
-    setView({ source: current.from, x, y, label, touch: current.touch, lifted: current.lifted, gap, dropLabel });
+    return { source: current.from, x, y, label, touch: current.touch, lifted: current.lifted, gap, dropLabel };
+  }
+
+  const update = useEffectEvent((current: Press, x: number, y: number) => {
+    const next = viewAt(current, x, y);
+    if (next) setView(next);
   });
 
   const finish = useEffectEvent((current: Press, drop: boolean) => {
@@ -104,8 +109,9 @@ export function useCreatorDrag(items: CreatorNode[], onMove: (from: number[], to
         if (press.current !== current) return;
         current.active = true;
         navigator.vibrate?.(12);
-        const node = nodeAt(items, path);
-        if (node) setView({ source: path, x: current.x, y: current.y, touch: true, lifted: current.lifted, label: node.kind === 'repeat' ? `Repeat ${node.reps}×` : stepName(node) });
+        // Show the insertion line at once, before the finger has moved.
+        const next = viewAt(current, current.x, current.y);
+        if (next) setView(next);
       }, 400);
     } else event.preventDefault();
   }

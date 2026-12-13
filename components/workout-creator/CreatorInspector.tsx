@@ -10,7 +10,7 @@ import { powerText, type Selection } from './CreatorChart';
 
 export const kinds = { steady: 'Steady', ramp: 'Ramp', rest: 'Rest', free: 'Free ride' } as const;
 
-export type RowAction = { label: string; run: () => void; disabled?: boolean; danger?: boolean };
+export type RowAction = { label: string; run: () => void; disabled?: boolean; danger?: boolean; short?: string; slot?: 'nudge' | 'duplicate' };
 
 export function pieceName(node: CreatorNode) {
   return node.kind === 'repeat' ? `Repeat ${node.reps}×` : stepName(node);
@@ -147,7 +147,8 @@ export function CreatorInspector({ node, selection, items, ftp, onEdit, onSelect
     </>}
     <div className="creator-arrange" role="group" aria-label="Arrange">
       {actions.map((action) => <button key={action.label} type="button" className={secondaryButtonClassName}
-        data-danger={action.danger || undefined} disabled={action.disabled} onClick={action.run}>{action.label}</button>)}
+        data-danger={action.danger || undefined} data-slot={action.slot} disabled={action.disabled} onClick={action.run}
+        aria-label={action.short ? action.label : undefined} title={action.short ? action.label : undefined}>{action.short ?? action.label}</button>)}
     </div>
   </div>;
 }

@@ -206,15 +206,15 @@ export function WorkoutCreator({ draft, onChange, onSave, onBack, pending, ftp, 
     const above = list[index - 1];
     const below = list[index + 1];
     const actions: RowAction[] = [
-      { label: 'Move up', disabled: !above, run: () => move(path, { parent, index: index - 1 }, 'Moved up') },
-      { label: 'Move down', disabled: !below, run: () => move(path, { parent, index: index + 2 }, 'Moved down') },
+      { label: 'Move up', slot: 'nudge', disabled: !above, run: () => move(path, { parent, index: index - 1 }, 'Moved up') },
+      { label: 'Move down', slot: 'nudge', disabled: !below, run: () => move(path, { parent, index: index + 2 }, 'Moved down') },
     ];
     if (above?.kind === 'repeat' && canPlace(node, [...parent, index - 1])) actions.push({
-      label: `Move into ${pieceName(above)} above`,
+      label: `Move into ${pieceName(above)} above`, short: `Move into ${pieceName(above)}`,
       run: () => move(path, { parent: [...parent, index - 1], index: above.items.length }, `Moved into ${pieceName(above)} above`),
     });
     if (below?.kind === 'repeat' && canPlace(node, [...parent, index + 1])) actions.push({
-      label: `Move into ${pieceName(below)} below`,
+      label: `Move into ${pieceName(below)} below`, short: `Move into ${pieceName(below)}`,
       run: () => move(path, { parent: [...parent, index + 1], index: 0 }, `Moved into ${pieceName(below)} below`),
     });
     const owner = parent.length ? nodeAt(draft.items, parent) : null;
@@ -236,7 +236,7 @@ export function WorkoutCreator({ draft, onChange, onSave, onBack, pending, ftp, 
       }, { selection: node.items.length ? { path } : null }),
     });
     actions.push({
-      label: 'Duplicate', run: () => commit('Duplicated', (next) => {
+      label: 'Duplicate', slot: 'duplicate', run: () => commit('Duplicated', (next) => {
         const siblings = listAt(next.items, parent)!;
         siblings.splice(index + 1, 0, structuredClone(siblings[index]));
       }, { selection: { path: [...parent, index + 1] } }),
@@ -578,12 +578,15 @@ export function WorkoutCreator({ draft, onChange, onSave, onBack, pending, ftp, 
 /** The lifted row: an elevated copy that follows the pointer, held clear of the finger on touch. */
 function DragClone({ node, view, ftp }: { node: CreatorNode; view: NonNullable<ReturnType<typeof useCreatorDrag>['view']>; ftp: number | null }) {
   const { lifted } = view;
-  const width = Math.min(lifted?.width ?? 280, 420);
-  // Touch: held above the finger. Mouse: hung just below the pointer. Either way the insertion line stays visible.
-  const top = view.touch ? view.y - (lifted?.offsetY ?? 20) - 28 : view.y + 14;
-  const left = Math.min(Math.max(8, (lifted?.left ?? view.x - 20) + (view.touch ? 12 : 8)), Math.max(8, window.innerWidth - width - 8));
+  // Touch: a compact tag held well above the finger, so the insertion line and the row under it stay in view.
+  // Mouse: the full row, hung just below the pointer.
+  const width = view.touch ? 168 : Math.min(lifted?.width ?? 280, 420);
+  const top = view.touch ? view.y - 84 : view.y + 14;
+  const left = view.touch ? Math.min(Math.max(8, view.x - 28), Math.max(8, window.innerWidth - width - 8))
+    : Math.min(Math.max(8, (lifted?.left ?? view.x - 20) + 8), Math.max(8, window.innerWidth - width - 8));
   const group = node.kind === 'repeat';
-  return <div className="creator-drag-clone" aria-hidden="true" style={{ left, top, width, minHeight: lifted?.height }}>
+  return <div className="creator-drag-clone" aria-hidden="true" data-touch={view.touch || undefined}
+    style={{ left, top, width, minHeight: view.touch ? undefined : lifted?.height }}>
     <GripVertical aria-hidden="true" size={16} className="creator-drag-grip" />
     {group ? <span className="creator-swatch" data-group="true" /> : <span className="creator-swatch" data-free={node.type === 'free'}
       style={{ backgroundColor: node.type === 'free' ? undefined : zoneColor((node.start + node.end) / 2) }} />}

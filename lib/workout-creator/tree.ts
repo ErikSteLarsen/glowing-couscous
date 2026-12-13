@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { powerStepTss, powerTargetEndpoints, rampPowerMean } from '../planned-power-load.ts';
+import { intensityFactorFromNpPct, normalizedPowerPct, powerStepTss, powerTargetEndpoints, rampPowerMean } from '../planned-power-load.ts';
 import {
   createEmptySessionEditorDraft, createSessionEditorBlockData, MAX_STEP_REPS,
   serializeSessionEditorDraft,
@@ -285,7 +285,7 @@ export function creatorMetrics(profile: ReturnType<typeof creatorProfile>) {
       });
     }
   }
-  const intensity = timed ? (fourthPower / timed) ** 0.25 : 0;
+  const intensity = timed ? intensityFactorFromNpPct(normalizedPowerPct(fourthPower / timed)) : 0;
   return { intensity, tss: Math.round(load), zones, free: profile.duration - timed };
 }
 
