@@ -9,6 +9,12 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
 
 ## Latest change
 
+- Floating workspace bar, Ride home and focused setup (2026-12-13). Typecheck,
+  lint, dead-code and bundle-only `pnpm exec next build` passed. Unit tests
+  passed 532 with 29 database skips and zero failures. Database tests passed
+  570 on disposable local PostgreSQL with zero failures or skips. Authenticated
+  Chromium covered both themes at 390, 768 and 1280 px.
+
 - Retired database schema (2026-12-12). All 30 migrations applied to an empty
   schema on disposable PostgreSQL. A second schema applied the first 29,
   received fixtures in all seven retired tables and all 14 retained tables,
@@ -93,16 +99,15 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
 
 ### Shell, UI foundation and design (`SHELL-001`, `UI-001`, `DESIGN-001`)
 
-- The desktop rail and safe-area phone bar link to Ride, Workouts and
-  Activities. The avatar opens Profile, Settings, feedback, admin when allowed,
-  Light/Auto/Dark and sign-out. Numbered workout rides, the send window and
-  Block timer stay full-screen. Free ride keeps workspace navigation.
-- Authenticated Chromium at 390, 768 and 1280 px checked both themes for first
-  and returning rides. It also checked both avatar layouts, Escape and focus
-  return, Admin visibility, theme persistence, and the phone Profile save bar
-  clearing navigation. The review rechecked both Ride states at all three widths,
-  dark Workouts and Activities at 390 and 1280 px, and the 390 px workout
-  editor save bar. The light active navigation label measured 5.57:1.
+- The floating safe-area bar links to Ride through the logo and to Workouts and
+  Activities through raised pills. The avatar opens downward with Profile,
+  Settings, feedback, admin when allowed, Light/Auto/Dark and sign-out.
+  Numbered workout rides, the send window and Block timer stay full-screen.
+  Free ride keeps workspace navigation.
+- Authenticated Chromium checked the workspace bar on Ride, Workouts,
+  Activities, session detail, catalog, Community, Profile, Settings, Admin and
+  Free ride. Keyboard checks at 390 and 1280 px covered opening the avatar,
+  changing theme, Escape, focus return and navigating with both pills.
 - UI SDK owns switches, alert dialogs, menus and filters
   ([integration guidance](../UI-SDK.md)). The workspace uses one dark palette
   across routes. The full-screen Ride uses the night palette. User-facing copy
@@ -118,20 +123,23 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
   editing journeys and session-correction layout at 1440 px. Component fixture
   viewports do not establish route layout acceptance.
 
-### Home (`HOME-001`)
+### Home and focused setup (`HOME-001`, `SETUP-001`)
 
-- Ride home repeats the latest app-recorded workout, even after newer Free
-  rides. It shows recently saved workouts and up to three recent rides, with
-  recorded traces and connected Strava status. First-time riders get Free
-  ride, workout browsing, optional Strava and FTP, and recent Community workouts
-  until they have an app-recorded ride. A Community save keeps the confirmation
-  visible and also lists the copy under Your workouts. Replay uses one bounded
-  pointer query and suppresses the origin while its workout content matches.
-- Authenticated Chromium against a separate local database opened both workout
-  modes, exercised the FTP link and Community View and Save, verified recovery
-  above the hero with a single filled action, and restored and saved a ride
-  before returning to Ride. Strava row states used locally seeded records.
-  Live OAuth, upload and hardware remain open.
+- Ride home offers Free ride and the three most recently saved or edited
+  workouts, with recent Community workouts for a new rider. Recovery appears
+  first when a checkpoint exists and gets the filled action. Recent rides
+  retain measured traces and Strava upload states.
+- The setup guide reflects trainer pairing on this device, FTP in Profile
+  and a Strava connection. The Trainer, FTP, Strava and Done pages open from
+  the guide with a focused bar. FTP saves through the existing Profile API.
+- Authenticated Chromium checked returning, partial, new and unsaved states
+  and all four setup steps. Simulated Bluetooth verified setup and Free ride
+  pairing, the remembered trainer hint and unsupported-browser guidance.
+  FTP validation, saving and reopening the value, Skip, Close and reduced
+  motion were exercised. A local Strava stub verified OAuth cancellation,
+  connection persistence and return to Done. Strava row states used seeded
+  records.
+- Open: physical trainer pairing, live Strava OAuth and upload.
 
 ### Workouts and public library (`LIB-001`, `LIB-CATALOG-001`)
 

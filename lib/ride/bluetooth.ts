@@ -13,6 +13,7 @@ import {
 } from './ble-parsers.ts';
 import { type ErgCommand, FtmsControlSession } from './ftms-control.ts';
 import { blockedBluetooth, type BluetoothBlocker } from './bluetooth-support.ts';
+import { rememberPairedTrainer } from './paired-trainer.ts';
 import type { RideReading } from './recorder.ts';
 
 export type RideDeviceRole = 'trainer' | 'heartRate' | 'cadence';
@@ -304,6 +305,7 @@ export class RideDeviceManager {
     const protocol = await this.setup(role, server, signal, previousSession);
     signal.throwIfAborted();
     this.reconnectAttempts[role] = 0;
+    if (role === 'trainer') rememberPairedTrainer(connection.device);
     this.update(role, { status: 'connected', protocol, message: null }, this.control !== null);
     if (role === 'trainer') this.control?.push();
   }

@@ -11,7 +11,7 @@ const pageShellWidthClasses = {
   wall: 'max-w-[1440px]',
 } as const;
 
-const pageHeadingClassName = 'text-[1.75rem] font-medium leading-tight tracking-[-0.02em] text-balance text-[var(--text)] sm:text-3xl';
+export const pageHeadingClassName = 'text-[1.75rem] font-medium leading-tight tracking-[-0.02em] text-balance text-[var(--text)] sm:text-3xl';
 export const sectionHeadingClassName = 'text-base font-medium tracking-[-0.01em] text-[var(--text)]';
 const eyebrowClassName = 'text-xs font-medium text-[var(--text-muted)]';
 export const formLabelClassName = 'mb-1.5 block text-[13px] font-medium text-[var(--text-secondary)]';
@@ -103,8 +103,8 @@ export function PageShell({
   className?: string;
 }) {
   return (
-    <div className="mx-auto w-full max-w-[1440px] px-5 sm:px-7 lg:px-10">
-      <div className={`mx-auto flex w-full flex-col gap-6 py-7 ${pageShellWidthClasses[size]} ${className}`}>
+    <div className="page-shell mx-auto w-full max-w-[1440px] px-5 sm:px-7 lg:px-10">
+      <div className={`page-shell__body mx-auto flex w-full flex-col gap-6 py-7 ${pageShellWidthClasses[size]} ${className}`}>
         {children}
       </div>
     </div>

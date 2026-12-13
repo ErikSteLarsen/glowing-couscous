@@ -2,12 +2,13 @@
 
 import { useEffect, useSyncExternalStore } from 'react';
 import Link from 'next/link';
-import { Activity, Bike, ChartNoAxesColumnIncreasing } from 'lucide-react';
+import { Activity, ChartNoAxesColumnIncreasing } from 'lucide-react';
 import { usePathname } from 'next/navigation';
 import { AppProfileMenu, type AppProfileUser } from '@/components/AppProfileMenu';
-import { BrandMark } from '@/components/BrandMark';
+import { WorkspaceBrand } from '@/components/WorkspaceBrand';
 import { buttonFocusClassName } from '@/components/ui';
 import { getPrimaryNavigation, isFullScreenAthleteRoute, isNavigationItemActive } from '@/lib/app-navigation';
+import { FREE_RIDE_PATH } from '@/lib/ride/launch';
 import { systemDarkQuery, themePreference, workspaceThemeChange, workspaceThemeKey } from '@/lib/workspace-theme';
 
 type ThemePreference = ReturnType<typeof themePreference>;
@@ -42,7 +43,7 @@ function setPreference(preference: ThemePreference) {
 }
 
 const navigation = getPrimaryNavigation();
-const icons = { Ride: Bike, Workouts: ChartNoAxesColumnIncreasing, Activities: Activity };
+const icons = { Workouts: ChartNoAxesColumnIncreasing, Activities: Activity };
 
 export function AppShell({ user, children }: { user: AppProfileUser; children: React.ReactNode }) {
   const pathname = usePathname();
@@ -57,6 +58,7 @@ export function AppShell({ user, children }: { user: AppProfileUser; children: R
     return <div id="main" tabIndex={-1} className="ink-studio-app outline-none">{children}</div>;
   }
 
+  const Content = pathname === FREE_RIDE_PATH ? 'div' : 'main';
   return (
     <div className="ink-studio-app tempobuilder-shell min-h-dvh bg-[var(--background)] text-[var(--text-secondary)]">
       <a
@@ -72,29 +74,28 @@ export function AppShell({ user, children }: { user: AppProfileUser; children: R
       >
         Skip to content
       </a>
-      <div className="app-chrome">
-        <Link href="/athlete" aria-label="TempoBuilder home" className={`grid size-11 place-items-center rounded-lg ${buttonFocusClassName}`}>
-          <BrandMark />
-        </Link>
+      <header className="app-chrome">
+        <WorkspaceBrand />
         <nav aria-label="Primary" className="app-navigation">
           {navigation.map((item) => {
             const Icon = icons[item.label];
             return (
               <Link key={item.href} href={item.href}
+                aria-label={item.label}
                 aria-current={isNavigationItemActive(pathname, item, navigation) ? 'page' : undefined}
                 className={`app-navigation__link ${buttonFocusClassName}`}
               >
                 <Icon size={17} strokeWidth={1.65} aria-hidden="true" />
-                {item.label}
+                <span>{item.label}</span>
               </Link>
             );
           })}
         </nav>
         <AppProfileMenu key={pathname} user={user} pathname={pathname} theme={preference} onThemeChange={setPreference} />
-      </div>
-      <div id="main" tabIndex={-1} className="app-content min-w-0 outline-none">
+      </header>
+      <Content id="main" tabIndex={-1} className={`app-content min-w-0 outline-none${pathname === "/athlete" ? " app-content--home" : ""}`}>
         {children}
-      </div>
+      </Content>
     </div>
   );
 }

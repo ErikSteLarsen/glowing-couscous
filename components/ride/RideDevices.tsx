@@ -5,6 +5,7 @@ import { Bike, Bluetooth, Check, Heart, Play, RotateCw } from 'lucide-react';
 import { BluetoothNotice } from '@/components/BluetoothNotice';
 import { buttonFocusClassName, primaryButtonClassName, secondaryButtonClassName } from '@/components/ui';
 import type { RideDeviceManager, RideDeviceRole, RideDeviceState, RideDevicesSnapshot } from '@/lib/ride/bluetooth';
+import { usePairedTrainer } from '@/lib/ride/paired-trainer';
 import type { BluetoothBlocker } from '@/lib/ride/bluetooth-support';
 
 export const RIDE_DEVICE_ROLES = ['trainer', 'heartRate', 'cadence'] as const;
@@ -30,6 +31,7 @@ function RideDeviceRow({ role, state, manager, emphasized }: {
   emphasized: boolean;
 }) {
   const actionRef = useRef<HTMLButtonElement>(null);
+  const trainer = usePairedTrainer();
   const label = RIDE_DEVICE_LABEL[role];
   const Icon = DEVICE_ICON[role];
   const connected = state.status === 'connected';
@@ -55,6 +57,7 @@ function RideDeviceRow({ role, state, manager, emphasized }: {
               </>
             ) : state.message ?? status}
           </p>
+          {role === "trainer" && idle && trainer ? <p className="break-words text-xs text-[var(--text-muted)]">Last used: {trainer.name}</p> : null}
         </div>
         <button ref={actionRef} type="button" className={`${button} shrink-0 !px-3`} aria-label={`${action} ${label.toLowerCase()}`} onClick={() => {
           if (idle) void manager.connect(role);

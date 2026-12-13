@@ -1,11 +1,12 @@
 .workout-creator {
   position: fixed;
-  inset: 0 0 0 var(--app-rail-width);
+  /* A focused editor: covers the floating top bar and has its own Back. */
+  inset: 0;
   display: flex;
   flex-direction: column;
   background: var(--background);
   color: var(--text);
-  z-index: 15;
+  z-index: 40;
   font-size: 14px;
 }
 

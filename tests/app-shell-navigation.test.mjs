@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { access, readFile } from 'node:fs/promises';
 import path from 'node:path';
-import { getPrimaryNavigation, isNavigationItemActive } from '../lib/app-navigation.ts';
+import { getPrimaryNavigation, isFullScreenAthleteRoute, isNavigationItemActive } from '../lib/app-navigation.ts';
 
 const root = process.cwd();
 const read = (relativePath) => readFile(path.join(root, relativePath), 'utf8');
@@ -43,21 +43,39 @@ test('navigation matching prefers the most specific active destination', () => {
   assert.deepEqual(items.filter(item => isNavigationItemActive('/parent/child/details', item, items)), [items[1]]);
 });
 
-test('the shell shares one set of links across the rail and fixed safe-area bottom bar', async () => {
-  const shell = await read('components/AppShell.tsx');
-  const css = await read('app/globals.css');
-
+test('the floating shell presents the same navigation at every width', async () => {
+  const [shell, css, menu, brand] = await Promise.all([
+    read('components/AppShell.tsx'), read('app/globals.css'), read('components/AppProfileMenu.tsx'), read('components/WorkspaceBrand.tsx'),
+  ]);
+  assert.match(shell, /<header className="app-chrome">/);
   assert.match(shell, /<nav aria-label="Primary" className="app-navigation">/);
+  assert.match(shell, /aria-label=\{item.label\}/);
   assert.match(shell, /aria-current=\{isNavigationItemActive\(pathname, item, navigation\)/);
-  assert.match(css, /\.app-navigation \{\s*position: fixed;\s*z-index: \d+;\s*inset: auto 0 0;/);
-  assert.match(css, /--app-bottom-clearance: calc\(var\(--app-bottom-bar\) \+ env\(safe-area-inset-bottom\)\)/);
-  assert.match(css, /\.app-navigation \{[^}]*min-height: var\(--app-bottom-clearance\)/);
-  assert.match(css, /html:has\(\.tempobuilder-shell\) \{ scroll-padding-bottom: var\(--app-bottom-clearance\)/);
-  assert.doesNotMatch(shell, /Open menu|Show menu/);
+  assert.match(brand, /href="\/athlete" aria-label="TempoBuilder, Ride"/);
+  assert.match(css, /\.app-chrome \{\s*position: sticky;/);
+  assert.match(css, /var\(--app-top-bar-gap\) \+ env\(safe-area-inset-top\)/);
+  assert.match(css, /\.app-navigation__link \{ width: 44px;/);
+  assert.match(menu, /PopoverContent side="bottom" align="end"/);
+  assert.doesNotMatch(css, /--app-rail-width|--app-bottom-clearance/);
 });
 
-test('the primary links reach each personal training destination', () => {
-  assert.deepEqual(getPrimaryNavigation().map(({ href }) => href), ['/athlete', '/athlete/workouts', '/athlete/activity']);
+test('the logo owns Ride and only Workouts and Activities have navigation pills', () => {
+  const items = getPrimaryNavigation();
+  assert.deepEqual(items.map(({ href }) => href), ['/athlete/workouts', '/athlete/activity']);
+  const active = path => items.filter(item => isNavigationItemActive(path, item, items)).map(item => item.label);
+  assert.deepEqual(active('/athlete'), []);
+  assert.deepEqual(active('/athlete/library/step-ramp-test'), ['Workouts']);
+  assert.deepEqual(active('/athlete/workouts/community/1'), ['Workouts']);
+  assert.deepEqual(active('/athlete/activity'), ['Activities']);
+});
+
+test('focused setup and numbered rides keep their own chrome', () => {
+  for (const path of ['/athlete/setup/ftp', '/athlete/ride/123', '/athlete/ride/send', '/athlete/live/123']) {
+    assert.equal(isFullScreenAthleteRoute(path), true, path);
+  }
+  for (const path of ['/athlete', '/athlete/workouts', '/athlete/activity', '/athlete/ride/free']) {
+    assert.equal(isFullScreenAthleteRoute(path), false, path);
+  }
 });
 
 test('the workout editor replaces the list and its header, returning to the list position on Back', async () => {
@@ -90,12 +108,6 @@ test('saved workouts open a detail page in the same layout as public workouts, w
   assert.match(actionsSource, /<WorkoutStartChooser/);
   assert.match(actionsSource, /source=\{\{ kind: 'workout', id, from: null \}\}/);
   assert.match(actionsSource, /href=\{editWorkoutHref\(id, 'detail'\)\}/);
-});
-
-test('the desktop rail and content inset share one width', async () => {
-  const css = await read('app/globals.css');
-  assert.match(css, /\.app-chrome \{\s*position: fixed;[\s\S]*?inset: 0 auto 0 0;[\s\S]*?width: var\(--app-rail-width\)/);
-  assert.match(css, /\.app-content \{ padding: 0 0 0 var\(--app-rail-width\); \}/);
 });
 
 test('workspace pages keep shared navigation without adding secondary entry points to Activity', async () => {
@@ -157,17 +169,19 @@ test('profile and settings routes use shared account service and profile alias r
 });
 
 test('Settings owns Strava connection management', async () => {
-  const [settings, connections, callback] = await Promise.all([
+  const [settings, connections, callback, destinations] = await Promise.all([
     'app/(app)/settings/page.tsx',
     'app/(app)/settings/StravaConnectionSettings.tsx',
     'app/api/strava/callback/route.ts',
+    'lib/strava-post.ts',
   ].map(read));
 
   assert.match(settings, /<StravaConnectionSettings/);
   assert.match(connections, /id="connections"/);
   assert.ok(connections.includes('href="/api/strava/connect"'));
   assert.ok(connections.includes("fetch('/api/strava/connection', { method: 'DELETE' }"));
-  assert.ok(callback.includes("const CONNECTIONS_PATH = '/settings#connections'"));
+  assert.match(callback, /stravaOAuthDestination\(returnTo, result\)/);
+  assert.ok(destinations.includes("'/settings#connections'"));
 });
 
 test('detail entry points validate dynamic ids before loading data', async () => {

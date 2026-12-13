@@ -100,7 +100,7 @@ interaction/persistence checks; they do not replace them.
 
 Check at 390px and 1440px with local Athlete accounts with and without saved
 workouts. Verify the default tab, arrow-key selection, explicit tab URLs, browser
-Back, and Workouts access from the mobile bottom bar. Search and filter the Public
+Back, and Workouts access from the top bar. Search and filter the Public
 library, then reload and check the selected tab and filters. Check that a catalog card opens its detail and that Ride now opens ride setup. From a detail opened through Workouts, Back returns to Public library.
 
 Open **Customize** from a card and a detail page. Check the title, notes,
@@ -145,8 +145,8 @@ keyboard/focus, names/labels, landmarks, contrast, reduced motion and non-color
 feedback. Shell checks include the three destination links and current state,
 account popover focus and Escape, responsive layout and theme persistence.
 
-On phones, check Ride, Workouts, Activities and Profile. Verify bottom-bar
-clearance, history filters and pinned Profile save state.
+On phones, check Ride, Workouts, Activities and Profile. Verify top-bar
+labels, history filters and pinned Profile save state.
 
 Physical iOS Safari and Android Chrome checks include portrait/landscape,
 safe areas/browser chrome, keyboard/autofill, one-handed reach,

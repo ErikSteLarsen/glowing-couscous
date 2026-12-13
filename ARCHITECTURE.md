@@ -52,7 +52,8 @@ rules, and existing service queries retain ownership and authorization checks.
 
 ### Athlete
 
-- `/athlete` - Ride home with the latest repeatable workout, the saved library, three recent rides, and first-ride setup
+- `/athlete` - Ride home with Free ride, recent saved or Community workouts, setup progress and three recorded rides
+- `/athlete/setup/[step]` - focused Trainer, FTP, Strava and Done pages. FTP uses the Profile API, Strava uses the upload OAuth flow with a fixed setup return key, and trainer pairing is remembered on the current device.
 - `/athlete/welcome` - skippable setup. `lib/onboarding-service.ts` saves optional
   cycling FTP and the once-per-account completion marker in one transaction.
 - `/athlete/workouts` - owner-scoped unscheduled workouts, the read-only
@@ -208,9 +209,10 @@ optional timer are decoded together in `lib/athlete-execution.ts`.
 `account-service.updateProfile` validates the complete request before one
 compare-and-swap write of name, performance profile and supplied preferences.
 Ride home uses `athlete-service.loadHomeDashboard` to read cycling workouts,
-recorded rides and optional setup. Ride again repeats the owned workout
-prescription through `started-workout-service` and creates a fresh workout
-session for either mode. Profile owns target editing and revision-aware saves.
+recorded rides and setup state. Starting a saved or published Community workout
+from Ride uses `started-workout-service` to make an independent ride copy.
+Profile owns target editing and revision-aware saves. Successful trainer
+connections store the trainer name, ID and pairing timestamp locally.
 
 TempoBuilder is cycling-only. `lib/sport.ts` defines `RIDE_SPORT` (`BIKING`);
 `Session.sport` stays in the schema, every new workout and ride copy writes

@@ -182,7 +182,7 @@ function RecordedStats({ durationSec, timeDetail, distanceMeters, elevationGainM
   return (
     <dl aria-busy={loading || undefined} className="grid grid-cols-2 border-y border-[var(--border)] sm:grid-cols-3 lg:grid-cols-6">
       {stats.map((stat) => (
-        <div key={stat.label} className="min-w-0 border-[var(--border)] px-3 py-3 max-sm:odd:pl-0 max-sm:even:border-l max-sm:[&:nth-child(n+3)]:border-t sm:border-l sm:first:border-l-0 sm:first:pl-0 lg:px-4 lg:first:pl-0">
+        <div key={stat.label} className="min-w-0 border-[var(--border)] px-3 py-3 max-sm:odd:pl-0 max-sm:even:border-l max-sm:[&:nth-child(n+3)]:border-t sm:max-lg:border-l sm:max-lg:[&:nth-child(3n+1)]:border-l-0 sm:max-lg:[&:nth-child(3n+1)]:pl-0 lg:border-l lg:px-4 lg:[&:nth-child(6n+1)]:border-l-0 lg:[&:nth-child(6n+1)]:pl-0">
           <dt className="text-[12px] font-medium text-[var(--text-secondary)]">{stat.label}</dt>
           <dd className="metric-text mt-1 text-[22px] font-medium leading-tight tracking-[-0.02em] text-[var(--text)] sm:text-[24px]">
             {stat.value}

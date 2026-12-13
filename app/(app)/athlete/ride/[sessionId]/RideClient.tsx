@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import Link from 'next/link';
 import { ChevronDown, ChevronUp, CircleMinus, CirclePlus, Ellipsis, Maximize, Minimize, Minus, Pause, Play, Plus, Popcorn, SkipBack, SkipForward, Square } from 'lucide-react';
-import { BackLink, buttonFocusClassName, getSegmentedChoiceClassName, getSwitchOptionClassName, iconButtonClassName, primaryButtonClassName, secondaryButtonClassName, switchTrackClassName } from '@/components/ui';
+import { BackLink, buttonFocusClassName, getSegmentedChoiceClassName, getSwitchOptionClassName, iconButtonClassName, pageHeadingClassName, primaryButtonClassName, secondaryButtonClassName, switchTrackClassName } from '@/components/ui';
 import type { BackTarget } from '@/lib/app-navigation';
 import { UnsavedRidesNotice } from '@/components/UnsavedRidesNotice';
 import { DiscardRideDialog } from '@/components/ride/DiscardRideDialog';
@@ -918,7 +918,7 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
 
   const backLink = <BackLink target={back} variant="compact" />;
   const fullscreenButton = fullscreenSupported ? (
-    <button type="button" className={iconControlClassName} onClick={toggleFullscreen} aria-label={fullscreen ? 'Exit full screen' : 'Full screen'} title={`${fullscreen ? 'Exit full screen' : 'Full screen'} (F)`} aria-pressed={fullscreen}>
+    <button type="button" className={`${iconControlClassName} max-md:size-11`} onClick={toggleFullscreen} aria-label={fullscreen ? 'Exit full screen' : 'Full screen'} title={`${fullscreen ? 'Exit full screen' : 'Full screen'} (F)`} aria-pressed={fullscreen}>
       {fullscreen ? <Minimize aria-hidden="true" size={18} strokeWidth={1.6} /> : <Maximize aria-hidden="true" size={18} strokeWidth={1.6} />}
     </button>
   ) : null;
@@ -983,7 +983,7 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
   );
 
   const shortcutLegend = (
-    <dl aria-label="Keyboard shortcuts" className="flex flex-wrap items-center gap-x-4 gap-y-2 text-[12px] text-[var(--text-muted)] [@media(pointer:coarse)]:hidden">
+    <dl aria-label="Keyboard shortcuts" className="hidden flex-wrap items-center gap-x-4 gap-y-2 text-[12px] text-[var(--text-muted)] md:flex [@media(pointer:coarse)]:hidden">
       <div className="flex items-center gap-1.5"><dt><Kbd>Space</Kbd></dt><dd>Pause</dd></div>
       <div className="flex items-center gap-1.5"><dt className="flex gap-1"><Kbd>B</Kbd><Kbd>N</Kbd></dt><dd>Previous / next block</dd></div>
       <div className="flex items-center gap-1.5"><dt><Kbd>E</Kbd></dt><dd>ERG / incline</dd></div>
@@ -1006,16 +1006,18 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
     </p>
   ) : null;
 
-  const rideHeight = initialSessionId === null ? 'ride-workspace-frame--fill' : 'h-dvh';
-  const minRideHeight = initialSessionId === null ? 'ride-workspace-frame' : 'min-h-dvh';
+  const inWorkspace = initialSessionId === null;
+  const readyForFreeRide = inWorkspace && status === 'ready' && !recovered;
+  const rideHeight = inWorkspace ? 'ride-workspace-frame--fill' : 'h-dvh';
+  const minRideHeight = inWorkspace ? 'ride-workspace-frame' : 'min-h-dvh';
   const frame = (stateLabel: string, controls: ReactNode, body: ReactNode, label: string, fill = false) => (
-    <div className={`ride-mode flex flex-col ${fill ? `${rideHeight} ${minRideHeight} overflow-hidden` : minRideHeight}`}>
-      <header className="flex min-h-16 flex-wrap items-center gap-x-4 gap-y-2 border-b border-[var(--border)] px-3 py-2 sm:px-5">
+    <div className={`flex flex-col ${inWorkspace ? 'workspace-container' : ''} ${!inWorkspace || active ? 'ride-mode' : ''} ${fill ? `${rideHeight} ${minRideHeight} overflow-hidden` : minRideHeight}`}>
+      <header className={`flex flex-wrap items-center gap-x-4 gap-y-2 ${inWorkspace ? 'py-5' : 'min-h-16 border-b border-[var(--border)] px-3 py-2 sm:px-5'}`}>
         <div className="flex min-w-0 flex-1 basis-40 items-center gap-2">
           {backLink}
           <div className="min-w-0">
-            <h1 className="truncate text-[15px] font-medium text-[var(--text)]">{frameTitle}</h1>
-            <p className="truncate text-[12px] text-[var(--text-muted)]">{stateLabel}</p>
+            <h1 className={inWorkspace ? pageHeadingClassName : 'truncate text-[15px] font-medium text-[var(--text)]'}>{frameTitle}</h1>
+            {!readyForFreeRide ? <p className="truncate text-[12px] text-[var(--text-muted)]">{stateLabel}</p> : null}
           </div>
         </div>
         {(active || (recovered && status === 'ready')) ? <RideDeviceStatusButton devices={devices} onOpen={openConnections} /> : null}
@@ -1256,12 +1258,11 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
 
   if (status === 'ready' && freeRiding) {
     return frame('Ready to ride', null, (
-      <div className="mx-auto flex w-full max-w-[1400px] flex-col gap-6 px-4 py-6 sm:px-8 sm:py-8">
-        <div className="grid items-start gap-5 lg:grid-cols-[22rem_minmax(0,1fr)] lg:gap-10">
+      <div className="flex w-full flex-col gap-6 pb-8">
+        <div className="grid items-start gap-5 md:grid-cols-[minmax(16rem,22rem)_minmax(0,1fr)] lg:gap-10">
           <RideDeviceSetup {...deviceControls} onStart={start} startLabel="Start free ride" />
           <div>
-            <h2 className="text-[clamp(1.75rem,1.3rem+1.6vw,3rem)] font-medium leading-tight tracking-[-0.025em] text-[var(--text)]">Free ride</h2>
-            <p className="mt-2 max-w-2xl text-[14px] text-[var(--text-secondary)]">Ride as long as you like. Start a workout from the ride screen at any time, and go back to free riding when it ends. Everything is saved as one activity.</p>
+            <p className="max-w-2xl text-[14px] text-[var(--text-secondary)]">Ride as long as you like. Start a workout from the ride screen at any time, and go back to free riding when it ends. Everything is saved as one activity.</p>
             <fieldset className="mt-6">
               <legend className="mb-1.5 text-[11px] font-medium uppercase tracking-[0.08em] text-[var(--text-muted)]">Trainer</legend>
               {/* The remembered setting is read on the client only. */}
@@ -1586,8 +1587,8 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
       : freeRideDetail;
 
     return (
-      <div className={`ride-mode flex ${rideHeight} flex-col overflow-hidden`}>
-        <header className={`flex h-14 shrink-0 items-center border-b border-[var(--border)] px-2 ${freeRiding ? 'gap-1 sm:gap-2' : 'gap-2'}`}>
+      <div className={`ride-mode flex ${rideHeight} flex-col overflow-hidden ${inWorkspace ? 'workspace-container' : ''}`}>
+        <header className={`flex h-14 shrink-0 items-center border-b border-[var(--border)] ${inWorkspace ? '' : 'px-2'} ${freeRiding ? 'gap-1 sm:gap-2' : 'gap-2'}`}>
           {backLink}
           <div className="min-w-0 flex-1">
             <h1 className="truncate text-[15px] font-medium text-[var(--text)]">{sessionTitle}</h1>
@@ -1845,7 +1846,7 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
     return frame(stateLabel, desktopControls, (
       <>
         {banners}
-        <div className="mx-auto flex min-h-0 w-full flex-1 flex-col gap-2 px-4 pb-2 pt-2 sm:px-6">
+        <div className={`flex min-h-0 w-full flex-1 flex-col gap-2 py-2 ${inWorkspace ? '' : 'px-4 sm:px-6'}`}>
           <section aria-label="Current block" className="shrink-0 space-y-2">
             <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
               <div className="min-w-0 flex-1 basis-40">
@@ -1913,7 +1914,7 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
   return frame(stateLabel, desktopControls, (
     <>
       {banners}
-      <div className="flex w-full flex-1 flex-col px-4 sm:px-8 xl:px-10">
+      <div className={`flex w-full flex-1 flex-col ${inWorkspace ? '' : 'px-4 sm:px-8 xl:px-10'}`}>
         <div id="ride-data" className="grid gap-x-8 gap-y-6 border-b border-[var(--border)] py-5 sm:grid-cols-2 lg:grid-cols-[1.25fr_1fr_1fr] lg:gap-0">
           <section aria-labelledby="ride-now" className="min-w-0 sm:col-span-2 lg:col-span-1 lg:pr-6 xl:pr-9">
             <ColumnHeading id="ride-now" title="Now" />
