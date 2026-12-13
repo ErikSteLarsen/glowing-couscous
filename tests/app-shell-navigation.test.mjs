@@ -81,12 +81,13 @@ test('focused setup and numbered rides keep their own chrome', () => {
 test('the workout editor replaces the list and its header, returning to the list position on Back', async () => {
   const workoutsClientSource = await read('components/WorkoutLibraryClient.tsx');
   const focusSource = await read('components/FocusWorkouts.tsx');
+  const creatorSource = await read('components/workout-creator/WorkoutCreator.tsx');
 
   assert.match(workoutsClientSource, /\{editorOpen \? null : listIntro\(\{ drafts: draftsControl \}\)\}/);
   assert.match(workoutsClientSource, /\{!editorOpen && showMine \? <section/);
-  assert.match(workoutsClientSource, /<BackButton destination="Workouts" onClick=\{\(\) => requestDraftAction\(\{ kind: 'close' \}\)\}/);
+  assert.match(workoutsClientSource, /onBack=\{\(\) => requestDraftAction\(\{ kind: 'close' \}\)\}/);
+  assert.match(creatorSource, /<BackButton destination="Workouts" onClick=\{onBack\}/);
   assert.match(workoutsClientSource, /rememberListPosition/);
-  assert.match(workoutsClientSource, /<MenuItem destructive onSelect=\{\(\) => deleteWorkout\(\)\}>/);
   assert.match(workoutsClientSource, /onDelete=\{\(\) => deleteWorkout\(workout\.id, workout\.title\)\}/);
   assert.match(workoutsClientSource, /window\.confirm\(`Delete "\$\{workoutName\}"/);
   assert.match(focusSource, /listIntro=\{listIntro\}/);
@@ -206,7 +207,7 @@ test('session detail leads with the work or the outcome and keeps secondary acti
   assert.ok(positions.every((position) => position >= 0));
   assert.deepEqual([...positions].sort((left, right) => left - right), positions);
   assert.match(page, /\[grid-template-areas:'overview_side'_'rest_side'\]/);
-  assert.match(page, /has-\[\[data-session-editing\]\]/);
+  assert.doesNotMatch(page, /data-session-editing/);
   assert.doesNotMatch(page, /<TopBar[^>]*description=/);
   assert.match(page, /<LogCompletionLink/);
   assert.match(actions, /Mark as done/);

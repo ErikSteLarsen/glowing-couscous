@@ -231,7 +231,7 @@ always travels with a "Z1" to "Z5" label or accessible text.
 Wherever a list names zones, each row carries its zone color as a small
 vertical swatch beside the label, so easy and hard stretches read at a glance:
 the workout preview's block rows (a full-height stripe plus the tinted Z chip),
-the builder's step list, library block rows, and Profile's heart-rate
+the creator's step list, library block rows, and Profile's heart-rate
 zones. Pauses use a neutral swatch. Keep the color to the swatch, chip or bar;
 rows themselves stay neutral.
 
@@ -411,6 +411,15 @@ Bluetooth, otherwise the desktop app on a computer, otherwise the Block timer.
 Never add a direct Live, Ride or desktop link beside it; completed, skipped and
 stepless sessions show no start.
 
+### Ride cue block
+
+Under the block timer the Ride screen shows a calm cue block, 8 to 12 px below
+the timer: the step's cue in full ink (15 to 16 px) and its cadence target as a
+quiet chip beside it ("90 rpm"). The live Cadence tile adds the target in muted
+text ("target 90") next to the live value. "Next cue" is 13 px in secondary ink
+with room above. A next block that ramps reads "75→175 W", never only its
+starting watts. Steps without a cue or cadence show no block at all.
+
 ### Block timer
 
 `/athlete/live/<id>` is full-bleed like the Ride screen: a slim header (back,
@@ -464,7 +473,7 @@ the compact bar for cards and rows only.
 
 Every full-size workout structure uses `WorkoutProfile`
 (`components/WorkoutProfile.tsx`, model in `lib/workout-profile.ts`): session
-detail, library detail, Live and the builder.
+detail, library detail and Live. The creator plots its tree directly so repeat brackets preserve their exact nesting.
 It is one gap-free profile over time; height is %FTP when every effort has a
 power target, otherwise an even Z1–Z5 scale. Color follows the continuous zone
 ramp in both cases. Repeats are always unrolled so every repetition is drawn in
@@ -480,12 +489,9 @@ with the phase row. The selected-block readout puts watts, a zone-tinted %FTP pi
 duration in large numerals, and each key effort (work in Z3 or harder lasting
 at least a minute, `isKeyEffort`) carries its watts, %FTP and duration above its
 bar where they fit, or just the %FTP when the bar is narrow.
-The builder uses the full profile (with `chartHeight="short"`) as its editing
-canvas. Live outlines the current step instead of offering selection.
+The creator provides direct block and bracket selection. Live outlines the current step.
 `StatusBadge` shows planned, adjusted, or missed as text. Completed work does not
-need a repeated completed badge. `WorkoutBuilder` is the canonical authoring
-surface (profile, step list, step editor); drag reordering must always have
-keyboard and explicit earlier/later alternatives.
+need a repeated completed badge. The creator pairs the profile with the step list and inspector. Drag reordering has keyboard and explicit move actions.
 
 ### Loading and empty
 
@@ -605,7 +611,7 @@ persistence before claiming a save.
 ### Mobile action clearance
 
 Place fixed mobile editor actions above the bottom safe-area inset.
-Full-screen ride controls also use the device inset directly.
+The full-screen creator and ride controls use the device inset directly.
 
 ### Ride device setup
 
@@ -674,20 +680,16 @@ list.
 Both tabs share one query (`useCollectionQuery`) and one toolbar
 (`CollectionControls`): search, Filters and New workout on one row, with New
 workout at the right end. On phones the row stays single: Filters becomes an
-icon button with a count badge and New workout a square **+** opening the same
-menu. The query lives in the URL for both tabs, so search and filters
+icon button with a count badge and New workout a square **+** opening the creator. The query lives in the URL for both tabs, so search and filters
 survive Back, reload and tab switches. Library-only filters (focus, level,
 tags) skip saved workouts.
 
-Show **New workout** on both tabs. On My workouts its menu also includes
-**Start from public library**. Catalog cards open a read-only detail page and offer
+Show **New workout** across collections. Catalog cards open a read-only detail page and offer
 **Customize** in their More options menu. On detail pages keep **Ride now** visible and **Customize** in
 More options. Catalog detail links opened from Workouts return to its
 Public library tab.
 
-Hide the header and tabs while the editor is open. **Customize** prefills an
-unsaved copy of the catalog workout. Name the original and explain that
-Save adds your version to My workouts and the original stays as it is.
+Hide the list header and tabs while the creator is open. On phones also hide workspace navigation. **Customize** opens an unsaved version of a built-in or Community workout. Show the source name and say that Save adds the version to My workouts.
 Workouts are one concept. Both tabs share the `WorkoutCard` grid (the same
 %FTP or zone profile, meta line, TSS, and IF where efforts have power targets), the search, Filters and sort
 toolbar, and the count row. Every card opens a detail page rendered by the
@@ -710,46 +712,37 @@ to Public library. A clean draft closes without confirmation.
 
 ### Editing
 
-`WorkoutBuilder` is the canonical structured authoring surface. Show the
-minimum by default and put advanced fields behind **More options**; a typical
-workout (up to about eight rows) fits a 1440×900 screen with the save bar.
+New workout opens on templates and recent workouts with an optional name
+that follows the prescription. Start empty opens the step list. The profile
+stays above the list with duration, TSS, IF and time in zone.
 
-- **Title row.** Name and an Edit basics link, then **Add block**, undo,
-  redo, total time and TSS, a **Time by zone** toggle, then the host's status
-  and ⋯ (passed as `headerActions`, so a host does not add a second header).
-  New workouts open the basics panel (name, notes) first; it
-  closes with Done.
-- **Profile.** The shared full `WorkoutProfile` is the canvas: click or arrow to
-  a bar to select that step. A missing-profile hint ("Add your FTP to see watts.
-  Open Profile") appears once under the chart, never per step.
-- **Step list.** One line per row: drag handle, zone swatch, name (phase, or the
-  zone for work), duration and target. Repeated sets are stored as consecutive
-  copies but shown as one Set row with a − × N + stepper and its steps indented
-  once; editing a set step changes every repeat. Identical single steps stay
-  separate rows. Row actions (duplicate, repeat with next step, move earlier
-  or later, remove) live in the row ⋯ menu; Alt+↑/↓ moves the focused row and
-  the handle supports keyboard drag. The whole row drags too: with a mouse
-  after 6px of movement (a click still selects), on touch after a short hold
-  (a swipe still scrolls). Buttons, fields, the open step editor and a set's
-  own steps never start a row drag; a set drags from its header row. On
-  desktop the list scrolls inside the page when long.
-- **Step editor.** A side panel from `lg`, otherwise inline under the selected
-  row. By default only duration (free text such as 10, 90s or 1:30; arrow keys
-  nudge) and intensity (Z1–Z5 plus −/+ on the target). More options holds step
-  type, target type and low/high range (warm-up and cool-down power ranges
-  ramp), single-step repeats and the coaching note, which also carries cadence
-  cues.
-- **Adding.** Add block offers Warm-up, Steady, Intervals (a 5 × repeat), Recovery,
-  Cool-down and a few interval presets; new cycling steps start with a %FTP
-  target. Focus and selection move to the new step.
-
-Undo and redo cover every builder change (Ctrl/Cmd+Z, Shift+Ctrl/Cmd+Z outside
-text fields). The workout library shows unsaved status in the builder's title
-row, not inside the chart. While the session adjustment editor is open it
-replaces the read-only overview profile.
-Block type and effort are separate fields. Skipped blocks remain identifiable in
-existing sessions and do not count toward active workout time. New reusable
-workouts require an active block before saving.
+- On desktop, place the palette, tree and inspector below the profile.
+  Selecting a profile block syncs the tree. Enter moves from the profile to
+  the first inspector field. Rows support drag handles and keyboard reorder.
+- On phones, keep the profile compact and show steps on the first screen.
+  Open step and repeat editors as bottom sheets. Reserve space for feedback
+  outside the sheet's scrolling controls and above the persistent Save actions.
+  Start a drag from the grip after a still 400 ms hold. Require a settled drop.
+- Step kinds are Steady, Ramp, Rest and Free ride. Put length and power first,
+  with cadence, cue and trainer control under Ride options. Group repeats up
+  to three levels. Move up and down within a group. Use explicit actions for
+  moving into or out of a repeat.
+- Numeric fields accept units and commit on Enter or blur. Reject unreadable
+  entries with associated inline errors. Show corrections when clamping.
+  Use number fields for each duration, power and repeat count.
+- Drag lifts the row as an elevated copy that follows the pointer (a touch
+  drag holds it clear of the finger). The original slot keeps a faint dashed
+  placeholder, a trace-coloured line marks the drop spot and a pill names it
+  (Reorder, Into Repeat 2×). Nothing covers an add or edit control while it
+  is open to drop on.
+- Toasts and Undo appear in the status strip only while live; the desktop
+  page shows no blank footer otherwise. Dialogs and sheets reserve that row
+  below their form, collapse it while the keyboard is open, and never show a
+  toast from before they opened. Sheets have a grab handle and a sticky
+  full-width **Done** footer with safe-area padding.
+- Save and Save and ride share the same prescription. Save and ride opens the
+  saved workout's start chooser. Undo and redo announce the affected edit in
+  reserved space. Support Ctrl/Cmd+Z, Shift+Ctrl/Cmd+Z and Ctrl/Cmd+S.
 
 Profile uses the shared field controls for heart-rate maximum, FTP and cycling
 threshold heart rate. Show the calculated Olympiatoppen heart-rate BPM bands
@@ -761,7 +754,7 @@ block's readout.
 
 ## Feature feedback contracts
 
-In the workout editor, chart bar height follows the block's numeric target within its zone. Adjacent values within one zone should be distinguishable; a pause remains a short visible mark above the baseline. Keep a step's target adjustment immediately below its zone choice. Resolve FTP and HRmax percentages for the current user, and expose only the current block's relevant power or heart-rate target in its inspector and spoken chart label.
+In the workout creator, chart bar height follows the step's power as a share of FTP; a ramp is drawn as a slope and a free-ride step as a hatched, neutral bar with no target. Saved-workout charts draw free ride the same way, label it Free ride and leave it out of NP, work and effort figures. Resolve FTP and HRmax percentages for the current user, and expose only the current step's relevant target in its inspector and spoken chart label.
 
 Functional repairs must preserve or improve usability. Prefer simpler flows and
 visual feedback at the affected block or session. Keep the

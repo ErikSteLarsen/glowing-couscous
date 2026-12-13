@@ -40,7 +40,7 @@ Use this order for interface work:
 1. Read `DESIGN.md` for durable visual rules and reusable component patterns.
 2. Read `app/globals.css` for the implemented semantic tokens and state colors.
 3. Reuse owners in `components/ui.tsx`, `components/tempobuilder/`, `AppShell`, and
-   `WorkoutBuilder` before adding route-local styles.
+   `components/workout-creator/` before adding route-local styles.
 
 If code and `DESIGN.md` disagree, verify the code and tests first, then update
 the design contract when the difference is a durable system rule.

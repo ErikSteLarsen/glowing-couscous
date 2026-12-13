@@ -7,7 +7,7 @@ import { CollectionControls, CollectionEmpty, type CollectionFilterKind, type Co
 import { CatalogProfile } from '@/components/library/CatalogProfile';
 import { WorkoutCard, WorkoutCardFooter, WorkoutCardGrid, WorkoutCardHeader, WorkoutCardMeta, WorkoutCardProfile, WorkoutCardSummary } from '@/components/library/WorkoutCard';
 import { compactSecondaryButtonClassName, dangerTextClassName, EmptyState, successTextClassName } from '@/components/ui';
-import { communityWorkoutHref, myWorkoutHref } from '@/lib/athlete-workouts-navigation';
+import { customizeCommunityWorkoutHref, communityWorkoutHref, myWorkoutHref } from '@/lib/athlete-workouts-navigation';
 import { expandProfile } from '@/lib/compact-profile';
 import { createCopyRequestKeys } from '@/lib/community-copy-keys';
 import { formatDuration } from '@/lib/format-duration';
@@ -124,9 +124,12 @@ export function CommunityWorkoutsBrowser({ workouts, query, onChange, action }: 
                       ...(workout.intensityFactor === null ? [] : [{ label: 'IF', value: workout.intensityFactor.toFixed(2) }]),
                     ]}
                     actions={
-                      <button type="button" disabled={saver.isPending || saver.isSaved(workout.id)} className={`${compactSecondaryButtonClassName} max-md:min-h-11`} onClick={() => saver.save(workout)}>
-                        {saver.isSaved(workout.id) ? 'Saved' : 'Save copy'}<span className="sr-only">: {workout.title}</span>
-                      </button>
+                      <div className="flex flex-wrap gap-1">
+                        <Link href={customizeCommunityWorkoutHref(workout.id)} className={`${compactSecondaryButtonClassName} max-md:min-h-11`}>Customize<span className="sr-only">: {workout.title}</span></Link>
+                        <button type="button" disabled={saver.isPending || saver.isSaved(workout.id)} className={`${compactSecondaryButtonClassName} max-md:min-h-11`} onClick={() => saver.save(workout)}>
+                          {saver.isSaved(workout.id) ? 'Saved' : 'Save copy'}<span className="sr-only">: {workout.title}</span>
+                        </button>
+                      </div>
                     }
                   />
                 </WorkoutCard>

@@ -77,13 +77,15 @@ export function shortDuration(totalSec: number): string {
  * is a ramp ("150–250 W") or, without watts, the zone ("Z2"); a pause has only its length.
  */
 export function blockLabelLines(
-  step: Pick<RidePlanStep, 'kind' | 'zone' | 'durationSec' | 'startWatts' | 'endWatts'>,
+  step: Pick<RidePlanStep, 'kind' | 'zone' | 'durationSec' | 'startWatts' | 'endWatts' | 'controlMode'>,
   room: { widthPx: number; heightPx: number; fontPx: number },
   biasPct = 0,
 ): string[] {
   const duration = shortDuration(step.durationSec);
   let forms: string[][];
-  if (step.startWatts !== null && step.endWatts !== null) {
+  if (step.controlMode === 'free') {
+    forms = [[`${duration} – Free ride`], [duration, 'Free'], ['Free'], [duration]];
+  } else if (step.startWatts !== null && step.endWatts !== null) {
     const start = applyBias(step.startWatts, biasPct);
     const end = applyBias(step.endWatts, biasPct);
     const watts = start === end ? `${start}` : `${start}–${end}`;

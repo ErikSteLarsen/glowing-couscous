@@ -3,6 +3,9 @@ import { isRideSport, RIDE_SPORT } from './sport.ts';
 import type { TempoBlock, TempoBlockKind, TempoZone } from './tempo-blocks.ts';
 import { readWorkoutTargetShape, serializeDecimal, validateWorkoutTarget, type WorkoutTarget } from './workout-targets.ts';
 
+/** The old builder allowed up to 50 repeats of one step; keep those workouts saveable. */
+export const MAX_STEP_REPS = 50;
+
 export type SessionEditorMode = 'create' | 'planned' | 'actual';
 export type SessionEditorTarget = WorkoutTarget;
 export type SessionEditorSportMetrics = {
@@ -10,7 +13,13 @@ export type SessionEditorSportMetrics = {
   thresholdHr: number | null;
 };
 
-export type SessionEditorBlock = {
+export type WorkoutBlockOptions = {
+  cadenceRpm?: number | null;
+  controlMode?: 'resistance' | 'free' | null;
+  rampDirection?: 'up' | 'down' | null;
+};
+
+export type SessionEditorBlock = WorkoutBlockOptions & {
   clientId: string;
   id: number | null;
   kind: TempoBlockKind;
@@ -58,6 +67,9 @@ export type PersistedSessionBlock = {
   note?: string | null;
   skipped?: boolean | null;
   sortOrder?: number | null;
+  cadenceRpm?: number | null;
+  controlMode?: string | null;
+  rampDirection?: string | null;
 };
 
 export type PersistedSessionRecord = {
@@ -278,6 +290,7 @@ function sessionEditorDraftToTempoBlocks(draft: SessionEditorDraft): TempoBlock[
       durationSec: block.durationSec,
       reps: block.reps,
       target: block.target,
+      ...workoutBlockOptions(block),
     }));
 }
 
@@ -303,6 +316,9 @@ export function validateSessionEditorDraft(draft: SessionEditorDraft): string | 
     }
     if (block.reps !== null && (!Number.isInteger(block.reps) || block.reps <= 0)) {
       return 'Repeats must be a whole number of 1 or more.';
+    }
+    if (block.reps !== null && block.reps > MAX_STEP_REPS) {
+      return `Repeats must be a whole number from 1 to ${MAX_STEP_REPS}.`;
     }
     if (block.kind === 'pause' && (block.target !== null || block.reps !== null)) {
       return 'Pauses can’t have a target or repeats.';
@@ -348,6 +364,7 @@ export function serializeSessionEditorDraft(draft: SessionEditorDraft) {
        targetHigh: block.target?.high ?? null,
        targetLowDecimal: block.target ? serializeDecimal(block.target.low) : null,
        targetHighDecimal: block.target ? serializeDecimal(block.target.high) : null,
+      ...workoutBlockOptions(block),
       note: block.note.trim() || null,
       skipped: block.skipped,
       sortOrder,
@@ -368,6 +385,7 @@ export function createSessionEditorBlockData(blocks: ReadonlyArray<Omit<ReturnTy
     targetHigh: block.targetHigh === null ? null : Math.round(block.targetHigh),
     targetLowDecimal: block.targetLowDecimal,
     targetHighDecimal: block.targetHighDecimal,
+    ...workoutBlockOptions(block),
     note: block.note,
     skipped: block.skipped,
     sortOrder: block.sortOrder,
@@ -405,6 +423,16 @@ function sessionDifferenceIdentity(draft: SessionEditorDraft) {
   };
 }
 
+// Omit unset fields so existing request hashes and pending browser drafts stay compatible.
+export function workoutBlockOptions(value: { cadenceRpm?: unknown; controlMode?: unknown; rampDirection?: unknown }): WorkoutBlockOptions {
+  const { cadenceRpm, controlMode, rampDirection } = value;
+  return {
+    ...(typeof cadenceRpm === 'number' && Number.isInteger(cadenceRpm) && cadenceRpm >= 40 && cadenceRpm <= 140 ? { cadenceRpm } : {}),
+    ...(controlMode === 'resistance' || controlMode === 'free' ? { controlMode } : {}),
+    ...(rampDirection === 'up' || rampDirection === 'down' ? { rampDirection } : {}),
+  };
+}
+
 function normalizeSessionEditorBlock(input: unknown, index: number, fallbackClientId?: string): SessionEditorBlock {
   const value = asRecord(input);
   const rawTarget = value.target;
@@ -421,6 +449,7 @@ function normalizeSessionEditorBlock(input: unknown, index: number, fallbackClie
     durationSec: normalizePositiveInteger(value.durationSec, 900),
     reps: normalizePositiveIntegerOrNull(value.reps),
     target,
+    ...workoutBlockOptions(value),
     note: normalizeText(value.note),
     skipped: value.skipped === true,
   };

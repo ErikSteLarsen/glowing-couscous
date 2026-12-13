@@ -16,10 +16,10 @@ export function deriveSessionMetrics(
   const segments = expandedBlocks.map((block) => {
     const zoneMeta = getTempoZoneMeta(block.zone);
     const intensityFraction = block.kind === 'pause' ? 0 : chartIntensityFraction(block.target ?? null, block.zone, sport, null);
-    if (block.kind !== 'pause') {
+    if (block.kind !== 'pause' && block.controlMode !== 'free') {
       zoneDistributionSec[block.zone - 1] += block.durationSec;
       const powerTss = sport === 'BIKING' && loadBasis === 'planned'
-        ? blockPowerTss(block.kind, block.durationSec, block.target, ftpWatts)
+        ? blockPowerTss(block.kind, block.durationSec, block.target, ftpWatts, block.rampDirection)
         : null;
       rawTss += powerTss ?? (block.durationSec / 3600) * zoneMeta.factor ** 2 * 100;
     }
@@ -28,7 +28,7 @@ export function deriveSessionMetrics(
        key: block.key,
       zone: block.zone,
       durationSec: block.durationSec,
-      label: block.kind === 'pause' ? 'Pause' : `${zoneMeta.label} ${zoneMeta.name}`,
+      label: block.controlMode === 'free' ? 'Free ride' : block.kind === 'pause' ? 'Pause' : `${zoneMeta.label} ${zoneMeta.name}`,
       color: zoneMeta.solid,
       tint: zoneMeta.tint,
       ...(intensityFraction !== 0.5 && block.kind !== 'pause' ? { intensityFraction } : {}),

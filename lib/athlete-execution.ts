@@ -19,6 +19,7 @@ export type ExecutionStep = {
   /** The profile value a relative target needs but the profile lacks (e.g. `ftp`, `max-hr`). */
   missingReference?: string | null;
   note: string;
+  cadenceRpm?: number;
   /** Display parts of `label`: the zone (1–5), the block name and its repeat position. */
   zone?: number;
   kind?: string;
@@ -39,13 +40,14 @@ export function createExecutionSteps(blocks: SessionEditorBlock[], sport: string
   const heartRateZones = calculateOlympiatoppenHeartRateZones(profile?.heartRateMaxBpm);
   return expandExecutableBlocks(blocks).map((block) => {
     const meta = getTempoZoneMeta(block.zone);
+    const free = block.controlMode === 'free';
     const genericTarget = block.target ? formatWorkoutTarget(block.target) : null;
     const resolvedTarget = block.target?.mode === 'relative' ? formatResolvedWorkoutTarget(block.target, profile) : null;
     const resolvedRange = block.target?.mode === 'relative' ? resolveWorkoutTarget(block.target, profile) : null;
     const resolvedMetric = resolvedRange
       ? { value: resolvedRange.high === resolvedRange.low ? String(resolvedRange.low) : `${resolvedRange.low}–${resolvedRange.high}`, unit: resolvedRange.unit }
       : null;
-    const zoneHeartRate = !block.target && block.kind !== 'pause' ? heartRateZones?.[block.zone as TempoZone] : undefined;
+    const zoneHeartRate = !free && !block.target && block.kind !== 'pause' ? heartRateZones?.[block.zone as TempoZone] : undefined;
     const zoneBpm = zoneHeartRate ? `${zoneHeartRate.low}–${zoneHeartRate.high} bpm` : null;
     const zoneTarget = zoneBpm ? `I-${block.zone}\u00A0– ${zoneBpm}` : null;
     const oltLevel = block.target?.metric === 'hr' && block.target.mode === 'relative' && block.target.reference === 'max-hr'
@@ -53,7 +55,7 @@ export function createExecutionSteps(blocks: SessionEditorBlock[], sport: string
       : null;
     return {
       id: block.stepId,
-      label: `${block.kind === 'warmup' ? 'Warm-up' : block.kind === 'cooldown' ? 'Cool-down' : `${meta.label} ${meta.name}`}${block.repetitionCount > 1 ? `\u00A0– Rep ${block.occurrence + 1} of ${block.repetitionCount}` : ''}`,
+      label: `${free ? 'Free ride' : block.kind === 'warmup' ? 'Warm-up' : block.kind === 'cooldown' ? 'Cool-down' : `${meta.label} ${meta.name}`}${block.repetitionCount > 1 ? `\u00A0– Rep ${block.occurrence + 1} of ${block.repetitionCount}` : ''}`,
       durationSec: block.durationSec,
       targetLabel: resolvedTarget ? `${oltLevel ? `I-${oltLevel}` : genericTarget}\u00A0– ${resolvedTarget}` : genericTarget ?? zoneTarget,
       timerTarget: resolvedMetric ? `${resolvedMetric.value}\u00A0${resolvedMetric.unit}` : resolvedTarget ?? genericTarget ?? zoneBpm,
@@ -61,9 +63,10 @@ export function createExecutionSteps(blocks: SessionEditorBlock[], sport: string
       resolvedTarget: resolvedMetric,
       missingReference: block.target?.mode === 'relative' && block.target.metric !== 'rpe' && !resolvedTarget ? block.target.reference : null,
       note: block.note,
-      zone: block.zone,
+      ...(block.cadenceRpm ? { cadenceRpm: block.cadenceRpm } : {}),
+      ...(free ? {} : { zone: block.zone }),
       kind: block.kind,
-      name: block.kind === 'warmup' ? 'Warm-up' : block.kind === 'cooldown' ? 'Cool-down' : block.kind === 'pause' ? 'Pause' : meta.name,
+      name: free ? 'Free ride' : block.kind === 'warmup' ? 'Warm-up' : block.kind === 'cooldown' ? 'Cool-down' : block.kind === 'pause' ? 'Pause' : meta.name,
       rep: block.repetitionCount > 1 ? { index: block.occurrence + 1, count: block.repetitionCount } : null,
     };
   });

@@ -1,6 +1,6 @@
 'use client';
 
-import { useId, useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect, useEffectEvent, useId, useRef, useState, useSyncExternalStore } from 'react';
 import { useRouter } from 'next/navigation';
 import { Bike, Bluetooth, ChevronDown, ChevronRight, Monitor, Play, Timer, X, type LucideIcon } from 'lucide-react';
 import { Dialog, DialogBackdrop, DialogClose, DialogContent, DialogDescription, DialogTitle } from '@ui-sdk/react/dialog';
@@ -41,6 +41,7 @@ type Props = {
   triggerClassName?: string;
   /** Accessible name when the page has another control with the same visible label. */
   triggerAriaLabel?: string;
+  initialOpen?: boolean;
   iconOnly?: boolean;
 };
 
@@ -48,7 +49,7 @@ export function WorkoutStartChooser(props: Props) {
   return canStartWorkout(props.workout) ? <StartControl {...props} /> : null;
 }
 
-function StartControl({ workout, source, triggerClassName, triggerAriaLabel, iconOnly }: Props) {
+function StartControl({ workout, source, triggerClassName, triggerAriaLabel, initialOpen, iconOnly }: Props) {
   const router = useRouter();
   const app = useRideAppLaunch();
   const catalog = useCatalogRide();
@@ -83,6 +84,13 @@ function StartControl({ workout, source, triggerClassName, triggerAriaLabel, ico
     setBluetoothBlocker(workout.sport === 'BIKING' && !inDesktopApp ? blocker ?? currentBluetoothCaution() : null);
     setOpen(true);
   }
+
+  const openInitially = useEffectEvent(openChooser);
+  useEffect(() => {
+    if (!initialOpen) return;
+    const frame = requestAnimationFrame(() => openInitially());
+    return () => cancelAnimationFrame(frame);
+  }, [initialOpen]);
 
   function pauseLiveProgress() {
     if (progressKey && liveSteps) pauseSavedExecutionProgress(progressKey, liveSteps);

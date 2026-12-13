@@ -97,7 +97,7 @@ export function createCommunityService({ db = prisma, now = () => new Date() }: 
     async getWorkout(viewerId: number, workoutId: number) {
       const row = await db.session.findFirst({
         where: { id: workoutId, ...standalone, publishedAt: { not: null }, athleteId: { not: null } },
-        select: publicWorkoutSelect,
+        select: { ...publicWorkoutSelect, structureJson: true },
       });
       return row ? toPublicWorkout(row, viewerId) : null;
     },
@@ -131,6 +131,7 @@ export function createCommunityService({ db = prisma, now = () => new Date() }: 
             athleteId: viewerId, sport: source.sport, title: source.title, summary: source.summary,
             sportMetricsJson: source.sportMetricsJson, status: 'planned', source: 'athlete-library',
             catalogWorkoutSlug: source.catalogWorkoutSlug,
+            structureJson: source.structureJson,
             blocks: { create: sourceBlockCreateData(source.blocks) },
           },
           select: { id: true },

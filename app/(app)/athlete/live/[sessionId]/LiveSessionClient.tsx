@@ -315,6 +315,9 @@ export function LiveSessionClient({ sessionId, blocks, isDone, unsaved = false, 
                 <span className="min-w-0">{currentStep.timerTarget ?? currentStep.targetLabel ?? stepName(currentStep)}</span>
               </h2>
 
+              {currentStep.cadenceRpm || currentStep.note ? <p className="text-sm text-[var(--text-secondary)]">
+                {[currentStep.cadenceRpm ? `Aim for ${currentStep.cadenceRpm} rpm` : '', currentStep.note].filter(Boolean).join(' · ')}
+              </p> : null}
               {openBlock ? (
                 <div className="py-[clamp(1rem,5dvh,3rem)] text-center">
                   <p className="text-[clamp(1.75rem,6dvh,3rem)] font-medium tracking-[-0.02em]">No set time</p>
@@ -345,6 +348,7 @@ export function LiveSessionClient({ sessionId, blocks, isDone, unsaved = false, 
                   </span>
                 ) : null}
               </div>
+              {nextStep?.note ? <p className="text-sm text-[var(--text-secondary)]">Next cue: {nextStep.note}</p> : null}
             </>
           ) : null}
           {error ? <p role="alert" className={`${dangerTextClassName} pb-4`}>{error}</p> : null}
@@ -391,7 +395,7 @@ export function LiveSessionClient({ sessionId, blocks, isDone, unsaved = false, 
                   items={blocks.map((block, index) => ({
                     id: block.id,
                     title: `${block.label} – ${block.durationSec > 0 ? formatDuration(block.durationSec) : 'no set time'}`,
-                    detail: [block.targetLabel, block.note].filter(Boolean).join(' – '),
+                    detail: [block.targetLabel, block.cadenceRpm ? `${block.cadenceRpm} rpm` : null, block.note].filter(Boolean).join(' – '),
                     active: index === currentIndex && !complete && !saved,
                     done: saved || state.completed[index],
                   }))}

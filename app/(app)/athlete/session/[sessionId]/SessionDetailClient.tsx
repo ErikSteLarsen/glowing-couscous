@@ -2,11 +2,8 @@
 
 import { useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
-import { LazyWorkoutBuilder } from '@/components/LazyWorkoutBuilder';
 import {
-  compactSecondaryButtonClassName,
   dangerTextClassName,
-  formFieldClassName,
   formLabelClassName,
   formTextareaClassName,
   primaryButtonClassName,
@@ -15,8 +12,6 @@ import {
   successTextClassName,
   Surface,
 } from '@/components/ui';
-import { updateSessionEditorFields, validateSessionEditorDraft, type SessionEditorDraft } from '@/lib/session-editor';
-import type { PerformanceProfile } from '@/lib/performance-profile';
 
 export function SessionDetailClient({
   sessionId,
@@ -24,9 +19,7 @@ export function SessionDetailClient({
   isSkipped = false,
   unplanned = false,
   initialNotes,
-  initialDraft,
   id,
-  performanceProfile = null,
   isRecorded = false,
   canDeleteActivity = false,
 }: {
@@ -36,9 +29,7 @@ export function SessionDetailClient({
   /** A started copy is hidden once its result is removed. */
   unplanned?: boolean;
   initialNotes: string;
-  initialDraft: SessionEditorDraft;
   id?: string;
-  performanceProfile?: PerformanceProfile | null;
   /** The outcome holds measured data owned by its recording or import; only its note is editable here. */
   isRecorded?: boolean;
   /** The ⋯ menu offers Delete activity. */
@@ -48,10 +39,7 @@ export function SessionDetailClient({
   const [notes, setNotes] = useState(initialNotes);
   const isDone = initialDone;
   const [message, setMessage] = useState('');
-  const [builderInputError, setBuilderInputError] = useState<string | null>(null);
   const [messageTone, setMessageTone] = useState<'success' | 'danger'>('success');
-  const [isEditing, setIsEditing] = useState(false);
-  const [draft, setDraft] = useState(initialDraft);
   const [isPending, startTransition] = useTransition();
 
   function save(nextDone: boolean) {
@@ -92,42 +80,6 @@ export function SessionDetailClient({
     });
   }
 
-  function saveEditor() {
-    const validationError = builderInputError ?? validateSessionEditorDraft(draft);
-    if (validationError) {
-      setMessageTone('danger');
-      setMessage(validationError);
-      return;
-    }
-    setMessage('');
-    setMessageTone('success');
-    startTransition(async () => {
-      try {
-        const response = await fetch(`/api/athlete/sessions/${sessionId}/actual`, {
-          method: 'PATCH',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(draft),
-        });
-
-        if (!response.ok) {
-          const payload = await response.json().catch(() => ({ error: `Could not save ${isDone ? 'your result' : 'your changes'}. Try again.` }));
-          setMessageTone('danger');
-          setMessage(payload.error ?? 'Could not save your changes. Try again.');
-          return;
-        }
-
-        setNotes(draft.athleteNotes.trim());
-        setIsEditing(false);
-        setMessageTone('success');
-        setMessage('Result updated.');
-        router.refresh();
-      } catch {
-        setMessageTone('danger');
-        setMessage('Could not reach TempoBuilder. Check your connection and try again.');
-      }
-    });
-  }
-
   if (isSkipped) {
     return (
       <Surface id={id} className="scroll-mt-20 space-y-3 md:scroll-mt-6">
@@ -141,7 +93,7 @@ export function SessionDetailClient({
 
   return (
     <Surface id={id} className="scroll-mt-20 space-y-4 md:scroll-mt-6">
-      {isEditing ? null : <div>
+      <div>
         <h2 className={sectionHeadingClassName}>{isDone ? 'Result' : 'How did it go?'}</h2>
         <p className="mt-1 text-[13px] text-[var(--text-secondary)]">
           {isRecorded ? (
@@ -149,70 +101,10 @@ export function SessionDetailClient({
               This result comes from a recorded activity. You can edit the note. The recorded data stays as it is.
               {canDeleteActivity ? ' To remove it, choose Delete activity in the ⋯ menu.' : null}
             </>
-          ) : isDone ? 'Check your result, or fix what was logged.' : 'Add a note if you like, then mark the workout as done.'}
+          ) : isDone ? 'You can edit the result note.' : 'Add a note if you like, then mark the workout as done.'}
         </p>
-      </div>}
+      </div>
 
-      {!isEditing && isDone ? (
-        <div className="flex flex-wrap gap-3 empty:hidden max-md:[&>button]:min-h-11">
-          {isRecorded ? null : (
-            <button type="button" className={compactSecondaryButtonClassName} disabled={isPending} onClick={() => {
-              setDraft(updateSessionEditorFields(initialDraft, { athleteNotes: notes }));
-              setIsEditing(true);
-            }}>
-              Fix result
-            </button>
-          )}
-        </div>
-      ) : null}
-
-      {isEditing ? (
-        // Marks the open editor so the page layout gives it the full width.
-        <div data-session-editing="" className="space-y-4 border-t border-[var(--border)] pt-4">
-          <div>
-            <p className="text-xs font-medium text-[var(--text-muted)]">Fix result</p>
-          </div>
-          <LazyWorkoutBuilder
-            draft={draft}
-            onChange={setDraft}
-            summaryPlaceholder="Purpose, or why you changed it"
-            onInputErrorChange={setBuilderInputError}
-            performanceProfile={performanceProfile}
-          />
-          <label className="block space-y-2">
-            <span className={formLabelClassName}>Your note</span>
-            <textarea
-              value={draft.athleteNotes}
-              onChange={(event) => setDraft(updateSessionEditorFields(draft, { athleteNotes: event.target.value }))}
-              className={`${formTextareaClassName} min-h-24`}
-              placeholder="What changed, and how did it feel?"
-            />
-          </label>
-          <label className="block space-y-2">
-            <span className={formLabelClassName}>{isDone ? 'RPE you felt (1–10)' : 'Planned RPE (1–10)'}</span>
-            <input
-              type="number"
-              min="1"
-              max="10"
-              step="1"
-              value={draft.rpe ?? ''}
-              onChange={(event) => setDraft(updateSessionEditorFields(draft, { rpe: event.target.value ? Number(event.target.value) : null }))}
-              className={formFieldClassName}
-            />
-          </label>
-          <div className="flex flex-wrap gap-3 max-md:[&>button]:min-h-11">
-            <button type="button" className={secondaryButtonClassName} onClick={() => { setDraft(initialDraft); setIsEditing(false); }} disabled={isPending}>
-              Cancel
-            </button>
-            <button type="button" className={primaryButtonClassName} onClick={saveEditor} disabled={isPending}>
-              {isPending ? 'Saving…' : isDone ? 'Save result' : 'Save changes'}
-            </button>
-          </div>
-        </div>
-      ) : null}
-
-      {!isEditing ? (
-        <>
           <label className="block space-y-2">
             <span className={formLabelClassName}>Note</span>
             <textarea
@@ -244,8 +136,6 @@ export function SessionDetailClient({
               </button>
             ) : null}
           </div>
-        </>
-      ) : null}
 
       {message ? <p role={messageTone === 'success' ? 'status' : 'alert'} aria-live="polite" className={messageTone === 'success' ? successTextClassName : dangerTextClassName}>{message}</p> : null}
     </Surface>

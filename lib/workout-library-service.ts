@@ -11,7 +11,9 @@ import {
   createSessionEditorBlockData,
   serializeSessionEditorDraft,
   validateSessionEditorDraft,
+  workoutBlockOptions,
 } from './session-editor.ts';
+import { creatorSessionDraft, parseCreatorTree, serializeCreatorTree } from './workout-creator/tree.ts';
 
 type WorkoutLibraryDeps = {
   db?: typeof prisma;
@@ -55,10 +57,28 @@ export function createWorkoutLibraryService({ db = prisma }: WorkoutLibraryDeps 
     },
 
     async saveForOwner(ownerId: number, input: unknown, sessionId?: number, lineage?: CatalogLineage) {
-      const safety = input && typeof input === 'object' ? input as { requestKey?: unknown; expectedUpdatedAt?: unknown; catalogWorkoutSlug?: unknown } : {};
+      const safety = input && typeof input === 'object' ? input as { requestKey?: unknown; expectedUpdatedAt?: unknown; catalogWorkoutSlug?: unknown; structureJson?: unknown; title?: unknown; summary?: unknown } : {};
       if (safety.requestKey !== undefined && (typeof safety.requestKey !== 'string' || !/^[a-zA-Z0-9-]{16,80}$/.test(safety.requestKey))) return { ok: false as const, error: 'Something went wrong. Reload the page and try again.', status: 400 };
       if (safety.expectedUpdatedAt !== undefined && (typeof safety.expectedUpdatedAt !== 'string' || !Number.isFinite(Date.parse(safety.expectedUpdatedAt)))) return { ok: false as const, error: 'Something went wrong. Reload the page and try again.', status: 400 };
-      const normalized = normalizeWorkoutDraft(input);
+      let normalized = normalizeWorkoutDraft(input);
+      let structureJson: string | null = null;
+      if (safety.structureJson !== undefined) {
+        const tree = parseCreatorTree(safety.structureJson);
+        if (!tree) return { ok: false as const, error: 'This workout structure could not be read.', status: 400 };
+        const creator = {
+          title: typeof safety.title === 'string' ? safety.title : '',
+          summary: typeof safety.summary === 'string' ? safety.summary : '',
+          items: tree.items, auto: tree.auto,
+        };
+        try {
+          const draft = creatorSessionDraft(creator);
+          normalized = { draft, error: validateSessionEditorDraft(draft) };
+          structureJson = serializeCreatorTree(creator);
+        } catch (error) {
+          if (!(error instanceof RangeError)) throw error;
+          return { ok: false as const, error: 'This workout has too many blocks.', status: 400 };
+        }
+      }
       if (normalized.error) {
         return { ok: false as const, error: normalized.error, status: 400 };
       }
@@ -68,7 +88,7 @@ export function createWorkoutLibraryService({ db = prisma }: WorkoutLibraryDeps 
       const existing = sessionId
         ? await db.session.findFirst({
             where: { id: sessionId, ...ownedWorkoutWhere(ownerId) },
-            select: { id: true, updatedAt: true, activity: { select: { id: true } } },
+            select: { id: true, updatedAt: true, sportMetricsJson: true, activity: { select: { id: true } } },
           })
         : null;
 
@@ -88,11 +108,12 @@ export function createWorkoutLibraryService({ db = prisma }: WorkoutLibraryDeps 
         sport: serialized.sport,
         title: serialized.title,
         summary: serialized.summary,
-        sportMetricsJson: JSON.stringify(serialized.sportMetrics),
+        sportMetricsJson: structureJson && existing ? existing.sportMetricsJson : JSON.stringify(serialized.sportMetrics),
         status: 'planned',
         source: 'athlete-library',
         adjusted: false,
         blocks: { create: createSessionEditorBlockData(serialized.blocks) },
+        ...(structureJson !== null || sessionId ? { structureJson } : {}),
       };
 
       if (!sessionId) {
@@ -177,6 +198,7 @@ export function sourceBlockCreateData(blocks: Block[]) {
     targetHigh: block.targetHigh,
     targetLowDecimal: block.targetLowDecimal ?? (block.targetLow === null ? null : String(block.targetLow)),
     targetHighDecimal: block.targetHighDecimal ?? (block.targetHigh === null ? null : String(block.targetHigh)),
+    ...workoutBlockOptions(block),
     note: block.note,
     skipped: block.skipped ?? false,
     sortOrder: block.sortOrder,

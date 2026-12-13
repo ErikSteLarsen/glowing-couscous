@@ -2,6 +2,7 @@
 
 const FTMS_OPCODES = {
   requestControl: 0x00,
+  setTargetResistance: 0x04,
   setTargetPower: 0x05,
   startOrResume: 0x07,
   setIndoorBikeSimulation: 0x11,
@@ -71,7 +72,35 @@ export function parseControlPointResponse(input: DataView | ArrayBuffer | Uint8A
 }
 
 /** The trainer mode the rider wants: an ERG target in watts, or free ride on a flat road. */
-export type ErgCommand = { mode: 'erg'; watts: number } | { mode: 'free' } | { mode: 'slope'; gradePercent: number };
+export type ErgCommand = { mode: 'erg'; watts: number } | { mode: 'free' } | { mode: 'slope'; gradePercent: number } | { mode: 'resistance' };
+
+/**
+ * Set Target Resistance Level (0x04): one UINT8 parameter, unitless with 0.1 resolution, so the
+ * wire value is the level the trainer reports in its Supported Resistance Level Range (0x2AD6,
+ * also in 0.1 units): minimum, maximum (SINT8 each) and minimum increment (UINT8), three octets.
+ * Some trainers expose the range as SINT16/SINT16/UINT16 (six octets); both layouts are read.
+ * The target is a quarter of the way up the range, snapped to the increment and kept inside both
+ * the range and what one unsigned byte can carry. Returns null when the range is unusable.
+ */
+export function resistanceTarget(range: DataView): Uint8Array | null {
+  let min: number;
+  let max: number;
+  let increment: number;
+  if (range.byteLength >= 6) {
+    min = range.getInt16(0, true);
+    max = range.getInt16(2, true);
+    increment = range.getUint16(4, true);
+  } else if (range.byteLength >= 3) {
+    min = range.getInt8(0);
+    max = range.getInt8(1);
+    increment = range.getUint8(2);
+  } else return null;
+  if (max < min || max < 0) return null;
+  increment = Math.max(1, increment);
+  const low = Math.max(min, 0);
+  const snapped = low + Math.floor((max - low) / (4 * increment)) * increment;
+  return Uint8Array.of(FTMS_OPCODES.setTargetResistance, clampInt(snapped, low, Math.min(max, 0xff)));
+}
 
 const CONTROL_RESPONSE_TIMEOUT_MS = 5000;
 const RETRY_DELAY_MS = 2000;
@@ -90,11 +119,14 @@ export class FtmsControlSession {
   private readonly characteristic: BluetoothRemoteGATTCharacteristic;
   private readonly signal: AbortSignal;
   private readonly desiredCommand: () => ErgCommand | null;
+  private readonly readResistanceRange?: () => Promise<DataView>;
+  private resistanceBytes: Uint8Array | null | undefined;
 
-  constructor(characteristic: BluetoothRemoteGATTCharacteristic, signal: AbortSignal, desiredCommand: () => ErgCommand | null) {
+  constructor(characteristic: BluetoothRemoteGATTCharacteristic, signal: AbortSignal, desiredCommand: () => ErgCommand | null, readResistanceRange?: () => Promise<DataView>) {
     this.characteristic = characteristic;
     this.signal = signal;
     this.desiredCommand = desiredCommand;
+    this.readResistanceRange = readResistanceRange;
     signal.addEventListener('abort', () => {
       if (this.retryTimer) clearTimeout(this.retryTimer);
       this.retryTimer = null;
@@ -125,10 +157,20 @@ export class FtmsControlSession {
         }
         command = this.desiredCommand();
         if (!command) return;
-        const bytes = command.mode === 'erg'
-          ? encodeSetTargetPower(command.watts)
-          : encodeSetIndoorBikeSimulation({ gradePercent: command.mode === 'slope' ? command.gradePercent : 0 });
-        const result = await this.procedure(bytes);
+        if (command.mode === 'resistance' && this.resistanceBytes === undefined) {
+          const range = await this.readResistanceRange?.().catch(() => null);
+          this.resistanceBytes = range ? resistanceTarget(range) : null;
+          if (this.desiredCommand() !== command) return;
+        }
+        const bytes = command.mode === 'erg' ? encodeSetTargetPower(command.watts)
+          : command.mode === 'resistance' ? this.resistanceBytes ?? encodeSetIndoorBikeSimulation()
+            : encodeSetIndoorBikeSimulation({ gradePercent: command.mode === 'slope' ? command.gradePercent : 0 });
+        let result = await this.procedure(bytes);
+        if (command.mode === 'resistance' && bytes[0] === FTMS_OPCODES.setTargetResistance && (result === 'not-supported' || result === 'invalid-parameter')) {
+          this.resistanceBytes = null;
+          if (this.desiredCommand() !== command) return;
+          result = await this.procedure(encodeSetIndoorBikeSimulation());
+        }
         if (result !== 'success') throw new Error('The trainer didn’t accept the target.');
       } catch {
         this.granted = false;

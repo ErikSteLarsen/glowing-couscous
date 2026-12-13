@@ -28,7 +28,7 @@ export function createStartedWorkoutService({ db = prisma, catalog = workoutCata
       const workout = findCatalogWorkout(catalog, source.slug);
       if (!workout) return null;
       const lineage: CatalogLineage = { catalogWorkoutSlug: workout.slug };
-      return { draft: normalizeSessionEditorDraft({ ...catalogWorkoutToSessionInput(workout), mode: 'create', athleteId }), lineage };
+      return { draft: normalizeSessionEditorDraft({ ...catalogWorkoutToSessionInput(workout), mode: 'create', athleteId }), lineage, structureJson: null };
     }
     if (source.kind === 'community') {
       const workout = await createCommunityService({ db }).getWorkout(athleteId, source.id);
@@ -43,7 +43,7 @@ export function createStartedWorkoutService({ db = prisma, catalog = workoutCata
       },
     });
     return workout
-      ? { draft: createSessionEditorDraftFromPersisted('create', { ...workout, date: null, scheduledDate: null }), lineage: catalogLineageOf(workout) }
+      ? { draft: createSessionEditorDraftFromPersisted('create', { ...workout, date: null, scheduledDate: null }), lineage: catalogLineageOf(workout), structureJson: workout.structureJson }
       : null;
   }
 
@@ -52,7 +52,7 @@ export function createStartedWorkoutService({ db = prisma, catalog = workoutCata
     async start(athleteId: number, source: StartSource): Promise<StartResult> {
       const loaded = await loadContent(athleteId, source);
       if (!loaded) return { ok: false, error: 'Workout not found.', status: 404 };
-      const { draft, lineage } = loaded;
+      const { draft, lineage, structureJson } = loaded;
       const invalid = validateSessionEditorDraft(draft);
       if (invalid) return { ok: false, error: invalid, status: 400 };
 
@@ -92,7 +92,7 @@ export function createStartedWorkoutService({ db = prisma, catalog = workoutCata
           where: { athleteId, source: STARTED_WORKOUT_SOURCE, date: null, activity: { is: null }, rideWorkoutLink: { is: null }, updatedAt: { lt: new Date(now().getTime() - ABANDONED_AFTER_MS) } },
         });
         const created = await tx.session.create({
-          data: { athleteId, date: null, ...content, ...lineage, status: 'planned', source: STARTED_WORKOUT_SOURCE, blocks: { create: blocks } },
+          data: { athleteId, date: null, ...content, ...lineage, structureJson, status: 'planned', source: STARTED_WORKOUT_SOURCE, blocks: { create: blocks } },
           select: { id: true },
         });
         const pointer = { payloadHash, sessionIdsJson: JSON.stringify([created.id]) };

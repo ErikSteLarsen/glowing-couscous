@@ -72,6 +72,16 @@ The desktop-width fixture starts a workout during a free ride and saves the
 recovered recording to that workout. It also verifies a readable localStorage
 fallback when IndexedDB is blocked, recovery of a save receipt, and backup-only
 access when a browser lacks Web Locks.
+## Workout creator browser regression
+
+Run `node --test tests/workout-creator.browser.acceptance.mjs` against a local
+server started with a disposable database. Set
+`TEMPOBUILDER_CREATOR_ACCEPTANCE_URL`, `TEMPOBUILDER_CREATOR_ACCEPTANCE_EMAIL`
+and `TEMPOBUILDER_CREATOR_ACCEPTANCE_PASSWORD` to the loopback server and its
+seeded test account. Set `TEMPOBUILDER_CREATOR_BROWSER_CHANNEL=chrome` to use
+system Chrome. The test checks both phone widths and simulates a keyboard
+resize through the visual viewport while the sheet input has focus.
+
 ## Accounts and evidence
 
 A dedicated local Athlete account was used on the configured Neon branch.
@@ -122,7 +132,7 @@ workout.
 
 | Area | Required checks |
 |---|---|
-| Guided creator | Pattern choice from recent history, cautious hard choices, authenticated desktop/phone save/reopen |
+| Workout creator | Template and nested interval saves, desktop and phone reopening, field validation, sheet clearance, and Save and ride |
 | Strava | Connect with `activity:write`; return to Settings or the ride; preview, upload, poll, retry and verify the link in My activities and review; disconnect and confirm revocation |
 | Community workouts | Publish, browse, save an independent private copy, make private, and reject unauthorized mutations |
 | Auth | Configured recovery email delivery, expiry/single use/session invalidation and optional Google OAuth |

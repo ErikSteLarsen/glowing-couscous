@@ -17,6 +17,9 @@ export type RidePlanStep = {
   /** Ramp endpoints. Equal for steady steps; null for free ride. */
   startWatts: number | null;
   endWatts: number | null;
+  cadenceRpm?: number;
+  cue?: string;
+  controlMode?: 'resistance' | 'free';
 };
 
 export type RidePlan = { steps: RidePlanStep[]; totalSec: number; ftpWatts: number | null };
@@ -33,10 +36,10 @@ export function planSignature(plan: RidePlan): string {
 export function createRidePlan(blocks: SessionEditorBlock[], profile?: PerformanceProfile | null): RidePlan {
   let startSec = 0;
   const steps = expandExecutableBlocks(blocks).map((block) => {
-    const resolved = block.target?.metric === 'power' ? resolveWorkoutTarget(block.target, profile) : null;
+    const resolved = block.controlMode !== 'free' && block.target?.metric === 'power' ? resolveWorkoutTarget(block.target, profile) : null;
     const low = resolved?.unit === 'W' ? resolved.low : null;
     const high = resolved?.unit === 'W' ? resolved.high : null;
-    const endpoints = low !== null && high !== null ? powerTargetEndpoints(block.kind, low, high) : null;
+    const endpoints = low !== null && high !== null ? powerTargetEndpoints(block.kind, low, high, block.rampDirection) : null;
     const steadyWatts = endpoints && endpoints.start === endpoints.end ? Math.round(endpoints.start) : null;
     const step: RidePlanStep = {
       id: block.stepId,
@@ -48,6 +51,9 @@ export function createRidePlan(blocks: SessionEditorBlock[], profile?: Performan
       highWatts: high,
       startWatts: steadyWatts ?? endpoints?.start ?? null,
       endWatts: steadyWatts ?? endpoints?.end ?? null,
+      ...(block.cadenceRpm ? { cadenceRpm: block.cadenceRpm } : {}),
+      ...(block.note ? { cue: block.note } : {}),
+      ...(block.controlMode ? { controlMode: block.controlMode } : {}),
     };
     startSec += step.durationSec;
     return step;
@@ -74,4 +80,22 @@ export function ergTargetChanged(previous: number | null, next: number | null, s
 
 export function planHasPowerTargets(plan: RidePlan): boolean {
   return plan.steps.some((step) => step.startWatts !== null);
+}
+
+/** "75→175" for a ramp, "75" for a steady target, after the rider's bias; null when the step has no watts. */
+export function stepWattsText(step: RidePlanStep | undefined, biasPct = 0): string | null {
+  if (!step || step.startWatts === null || step.endWatts === null) return null;
+  const start = applyBias(step.startWatts, biasPct);
+  const end = applyBias(step.endWatts, biasPct);
+  return start === end ? String(start) : `${start}→${end}`;
+}
+
+/** The quiet chip under the ride cue, "90 rpm"; null when the step has no cadence target. */
+export function cadenceTargetChip(step: RidePlanStep | undefined): string | null {
+  return step?.cadenceRpm ? `${step.cadenceRpm} rpm` : null;
+}
+
+/** Muted hint beside the live cadence value, "target 90". */
+export function cadenceTargetHint(step: RidePlanStep | undefined): string | null {
+  return step?.cadenceRpm ? `target ${step.cadenceRpm}` : null;
 }
