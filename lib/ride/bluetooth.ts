@@ -344,7 +344,10 @@ export class RideDeviceManager {
       }, previousSession);
       const control = await ftms.getCharacteristic(BLE_UUIDS.fitnessMachineControlPoint).catch(() => null);
       if (control) {
-        const session = new FtmsControlSession(control, signal, () => this.desiredCommand);
+        const session = new FtmsControlSession(control, signal, () => this.desiredCommand, async () => {
+          const range = await ftms.getCharacteristic(0x2ad6);
+          return range.readValue();
+        });
         await this.listen(control, signal, (value) => session.handleIndication(value), previousSession, false);
         signal.throwIfAborted();
         this.control = session;

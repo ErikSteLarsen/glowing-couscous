@@ -2,6 +2,7 @@
 
 const FTMS_OPCODES = {
   requestControl: 0x00,
+  setTargetResistance: 0x04,
   setTargetPower: 0x05,
   startOrResume: 0x07,
   setIndoorBikeSimulation: 0x11,
@@ -71,7 +72,17 @@ export function parseControlPointResponse(input: DataView | ArrayBuffer | Uint8A
 }
 
 /** The trainer mode the rider wants: an ERG target in watts, or free ride on a flat road. */
-export type ErgCommand = { mode: 'erg'; watts: number } | { mode: 'free' } | { mode: 'slope'; gradePercent: number };
+export type ErgCommand = { mode: 'erg'; watts: number } | { mode: 'free' } | { mode: 'slope'; gradePercent: number } | { mode: 'resistance' };
+
+export function resistanceTarget(range: DataView): Uint8Array | null {
+  if (range.byteLength < 6) return null;
+  const min = range.getInt16(0, true);
+  const max = range.getInt16(2, true);
+  const increment = range.getUint16(4, true) || 1;
+  if (max < min) return null;
+  const level = min + Math.floor((max - min) / (4 * increment)) * increment;
+  return encodeSignedTarget(FTMS_OPCODES.setTargetResistance, level);
+}
 
 const CONTROL_RESPONSE_TIMEOUT_MS = 5000;
 const RETRY_DELAY_MS = 2000;
@@ -90,11 +101,14 @@ export class FtmsControlSession {
   private readonly characteristic: BluetoothRemoteGATTCharacteristic;
   private readonly signal: AbortSignal;
   private readonly desiredCommand: () => ErgCommand | null;
+  private readonly readResistanceRange?: () => Promise<DataView>;
+  private resistanceBytes: Uint8Array | null | undefined;
 
-  constructor(characteristic: BluetoothRemoteGATTCharacteristic, signal: AbortSignal, desiredCommand: () => ErgCommand | null) {
+  constructor(characteristic: BluetoothRemoteGATTCharacteristic, signal: AbortSignal, desiredCommand: () => ErgCommand | null, readResistanceRange?: () => Promise<DataView>) {
     this.characteristic = characteristic;
     this.signal = signal;
     this.desiredCommand = desiredCommand;
+    this.readResistanceRange = readResistanceRange;
     signal.addEventListener('abort', () => {
       if (this.retryTimer) clearTimeout(this.retryTimer);
       this.retryTimer = null;
@@ -125,10 +139,20 @@ export class FtmsControlSession {
         }
         command = this.desiredCommand();
         if (!command) return;
-        const bytes = command.mode === 'erg'
-          ? encodeSetTargetPower(command.watts)
-          : encodeSetIndoorBikeSimulation({ gradePercent: command.mode === 'slope' ? command.gradePercent : 0 });
-        const result = await this.procedure(bytes);
+        if (command.mode === 'resistance' && this.resistanceBytes === undefined) {
+          const range = await this.readResistanceRange?.().catch(() => null);
+          this.resistanceBytes = range ? resistanceTarget(range) : null;
+          if (this.desiredCommand() !== command) return;
+        }
+        const bytes = command.mode === 'erg' ? encodeSetTargetPower(command.watts)
+          : command.mode === 'resistance' ? this.resistanceBytes ?? encodeSetIndoorBikeSimulation()
+            : encodeSetIndoorBikeSimulation({ gradePercent: command.mode === 'slope' ? command.gradePercent : 0 });
+        let result = await this.procedure(bytes);
+        if (command.mode === 'resistance' && bytes[0] === FTMS_OPCODES.setTargetResistance && (result === 'not-supported' || result === 'invalid-parameter')) {
+          this.resistanceBytes = null;
+          if (this.desiredCommand() !== command) return;
+          result = await this.procedure(encodeSetIndoorBikeSimulation());
+        }
         if (result !== 'success') throw new Error('The trainer didn’t accept the target.');
       } catch {
         this.granted = false;

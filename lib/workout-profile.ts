@@ -16,6 +16,7 @@ export type WorkoutProfileBlock = {
   durationSec: number;
   reps: number | null;
   target: WorkoutTarget | null;
+  rampDirection?: 'up' | 'down' | null;
   skipped?: boolean;
   /** Display-only: the target as the athlete should read it, e.g. "95% FTP – 238 W". */
   targetLabel?: string | null;
@@ -135,7 +136,7 @@ function stepEndpoints(block: WorkoutProfileBlock, kind: TempoBlockKind, zone: T
   if (kind === 'pause') return { startPct: PAUSE_PCT, endPct: PAUSE_PCT, startLevel: PAUSE_LEVEL, endLevel: PAUSE_LEVEL, power: true };
   const power = powerPct(block.target, ftpWatts);
   if (power) {
-    const { start, end } = powerTargetEndpoints(kind, power.low, power.high);
+    const { start, end } = powerTargetEndpoints(kind, power.low, power.high, block.rampDirection);
     return { startPct: start, endPct: end, startLevel: levelForPct(start), endLevel: levelForPct(end), power: true };
   }
   const band = ZONE_BANDS.power[zone];

@@ -17,6 +17,9 @@ export type RidePlanStep = {
   /** Ramp endpoints. Equal for steady steps; null for free ride. */
   startWatts: number | null;
   endWatts: number | null;
+  cadenceRpm?: number;
+  cue?: string;
+  controlMode?: 'resistance' | 'free';
 };
 
 export type RidePlan = { steps: RidePlanStep[]; totalSec: number; ftpWatts: number | null };
@@ -33,10 +36,10 @@ export function planSignature(plan: RidePlan): string {
 export function createRidePlan(blocks: SessionEditorBlock[], profile?: PerformanceProfile | null): RidePlan {
   let startSec = 0;
   const steps = expandExecutableBlocks(blocks).map((block) => {
-    const resolved = block.target?.metric === 'power' ? resolveWorkoutTarget(block.target, profile) : null;
+    const resolved = block.controlMode !== 'free' && block.target?.metric === 'power' ? resolveWorkoutTarget(block.target, profile) : null;
     const low = resolved?.unit === 'W' ? resolved.low : null;
     const high = resolved?.unit === 'W' ? resolved.high : null;
-    const endpoints = low !== null && high !== null ? powerTargetEndpoints(block.kind, low, high) : null;
+    const endpoints = low !== null && high !== null ? powerTargetEndpoints(block.kind, low, high, block.rampDirection) : null;
     const steadyWatts = endpoints && endpoints.start === endpoints.end ? Math.round(endpoints.start) : null;
     const step: RidePlanStep = {
       id: block.stepId,
@@ -48,6 +51,9 @@ export function createRidePlan(blocks: SessionEditorBlock[], profile?: Performan
       highWatts: high,
       startWatts: steadyWatts ?? endpoints?.start ?? null,
       endWatts: steadyWatts ?? endpoints?.end ?? null,
+      ...(block.cadenceRpm ? { cadenceRpm: block.cadenceRpm } : {}),
+      ...(block.note ? { cue: block.note } : {}),
+      ...(block.controlMode ? { controlMode: block.controlMode } : {}),
     };
     startSec += step.durationSec;
     return step;

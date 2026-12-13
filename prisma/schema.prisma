@@ -130,6 +130,7 @@ model Session {
   status            String        @default("planned")
   source            String
   catalogWorkoutSlug String?
+  structureJson      String?
   adjusted          Boolean       @default(false)
   /// Set while a saved (undated) workout is shared with every athlete in Community.
   publishedAt       DateTime?     @db.Timestamptz(3)
@@ -160,6 +161,9 @@ model Block {
   targetLowDecimal  String?
   targetHighDecimal String?
   note              String?
+  cadenceRpm        Int?
+  controlMode       String?
+  rampDirection     String?
   skipped           Boolean   @default(false)
   sortOrder         Int
   session           Session?  @relation(fields: [sessionId], references: [id], onDelete: Cascade)
