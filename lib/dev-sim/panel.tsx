@@ -52,16 +52,14 @@ function Slider({ label, value, min, max, step = 1, unit, onChange }: { label: s
 export function SimPanel({ world }: { world: SimWorld }) {
   useSyncExternalStore(world.subscribe, () => world.version, () => 0);
   const [, tick] = useReducer((count: number) => count + 1, 0);
-  const [placement, setPlacement] = useState<PanelPlacement>({ open: false, x: null, y: null });
-  const [ready, setReady] = useState(false);
+  // The panel only mounts in the browser after the simulator installs, so storage can be read directly.
+  const [placement, setPlacement] = useState<PanelPlacement>(loadPlacement);
   const [copied, setCopied] = useState(false);
   const drag = useRef<{ dx: number; dy: number } | null>(null);
   const root = useRef<HTMLDivElement>(null);
   const chooser = useSyncExternalStore((listener) => world.bluetooth.onChooserChange(listener), () => world.bluetooth.chooser, () => null);
 
   useEffect(() => {
-    setPlacement(loadPlacement());
-    setReady(true);
     const timer = setInterval(tick, 500);
     return () => clearInterval(timer);
   }, []);
@@ -89,12 +87,11 @@ export function SimPanel({ world }: { world: SimWorld }) {
     save(placement);
   }
 
-  if (!ready) return null;
   const open = placement.open || chooser !== null;
   const state = world.state();
   const { config, faults } = world;
-  const set = (patch: Partial<WorldConfig>) => { Object.assign(config, patch); world.applyConfig(); };
-  const setDevice = (key: DeviceKey, on: boolean) => { config.enabled[key] = on; world.applyConfig(); };
+  const set = (patch: Partial<Omit<WorldConfig, 'enabled'>>) => world.configure(patch);
+  const setDevice = (key: DeviceKey, on: boolean) => world.configure({ enabled: { [key]: on } });
   const placed = placement.x !== null && placement.y !== null;
   const style = placed ? { left: placement.x!, top: placement.y! } : { left: 8, bottom: 'max(8px, env(safe-area-inset-bottom))' };
 
@@ -160,12 +157,7 @@ export function SimPanel({ world }: { world: SimWorld }) {
                   </select>
                 </label>
                 <label className="col-span-2 flex items-center gap-1.5 text-xs text-[var(--text-secondary)]">Chooser
-                  <select aria-label="Chooser behaviour" className={field} value={world.bluetooth.globallyDisabled ? 'disabled' : world.bluetooth.chooserMode} onChange={(event) => {
-                    const value = event.target.value;
-                    world.bluetooth.globallyDisabled = value === 'disabled';
-                    if (value !== 'disabled') world.bluetooth.chooserMode = value as 'auto' | 'ask' | 'cancel';
-                    world.changed();
-                  }}>
+                  <select aria-label="Chooser behaviour" className={field} value={world.bluetooth.globallyDisabled ? 'disabled' : world.bluetooth.chooserMode} onChange={(event) => world.configure({ chooser: event.target.value as 'auto' | 'ask' | 'cancel' | 'disabled' })}>
                     <option value="auto">Auto-pick first match</option>
                     <option value="ask">Ask me</option>
                     <option value="cancel">Cancel</option>

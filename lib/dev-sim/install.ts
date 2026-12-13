@@ -29,13 +29,7 @@ function publicApi(world: SimWorld) {
     state: () => world.state(),
     reset: () => world.reset(),
     /** Change a device toggle or chooser behaviour from a script. */
-    configure(patch: Partial<SimWorld['config']> & { chooser?: 'auto' | 'ask' | 'cancel'; bluetoothDisabled?: boolean }) {
-      const { chooser, bluetoothDisabled, ...config } = patch;
-      Object.assign(world.config, config);
-      if (chooser) world.bluetooth.chooserMode = chooser;
-      if (bluetoothDisabled !== undefined) world.bluetooth.globallyDisabled = bluetoothDisabled;
-      world.applyConfig();
-    },
+    configure: (patch: Parameters<SimWorld['configure']>[0]) => world.configure(patch),
   };
 }
 

@@ -39,11 +39,11 @@ async function saveAndVerifyActivity(page, label) {
   await screenshot(page, args.out, `${label.replace(/\W+/g, '-')}-saved`);
   await page.getByRole('link', { name: 'Open saved ride' }).click();
   await page.waitForURL(/\/athlete\/session\/\d+/);
-  await page.waitForLoadState('networkidle');
+  await page.getByText(/Avg power/i).first().waitFor({ timeout: 20_000 }).catch(() => undefined);
   const saved = await bodyText(page);
-  const savedPower = shownNumber(saved, /Avg power\s*(\d+)\s*W/);
-  const savedHeart = shownNumber(saved, /Heart rate\s*(\d+)\s*bpm/);
-  const savedCadence = shownNumber(saved, /Cadence\s*(\d+)\s*rpm/);
+  const savedPower = shownNumber(saved, /Avg power\s*(\d+)\s*W/i);
+  const savedHeart = shownNumber(saved, /Heart rate\s*(\d+)\s*bpm/i);
+  const savedCadence = shownNumber(saved, /Cadence\s*(\d+)\s*rpm/i);
   report.check(`${label}: the saved ride has the same average power`, savedPower !== null && avgPower !== null && Math.abs(savedPower - avgPower) <= 1, `${savedPower} W saved, ${avgPower} W shown`);
   report.check(`${label}: the saved ride has heart rate and cadence`, savedHeart !== null && savedCadence !== null, `${savedHeart} bpm, ${savedCadence} rpm`);
   await screenshot(page, args.out, `${label.replace(/\W+/g, '-')}-activity`);

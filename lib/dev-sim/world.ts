@@ -384,8 +384,18 @@ export class SimWorld {
     this.changed();
   }
 
-  /** Call after editing `config` so the devices pick the change up. */
-  applyConfig() {
+  /** Changes settings and lets the devices pick them up. */
+  configure(patch: Partial<Omit<WorldConfig, 'enabled'>> & { enabled?: Partial<WorldConfig['enabled']>; chooser?: 'auto' | 'ask' | 'cancel' | 'disabled'; bluetoothDisabled?: boolean }) {
+    const { enabled, chooser, bluetoothDisabled, ...rest } = patch;
+    Object.assign(this.config, rest);
+    if (enabled) Object.assign(this.config.enabled, enabled);
+    if (chooser === 'disabled') this.bluetooth.globallyDisabled = true;
+    else if (chooser) { this.bluetooth.globallyDisabled = false; this.bluetooth.chooserMode = chooser; }
+    if (bluetoothDisabled !== undefined) this.bluetooth.globallyDisabled = bluetoothDisabled;
+    this.applyConfig();
+  }
+
+  private applyConfig() {
     this.controlPoint.config.resistanceLayout = this.config.resistanceLayout;
     this.refreshStreams();
     this.applyEnabled();
