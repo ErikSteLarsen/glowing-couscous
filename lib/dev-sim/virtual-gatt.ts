@@ -76,8 +76,8 @@ export class SimCharacteristic extends EventTarget {
     const peripheral = this.service.device.peripheral;
     const session = this.service.session;
     await peripheral.stack.gattDelay();
+    if (peripheral.session !== session && peripheral.connected) throw new DOMException('Characteristic is no longer valid. Remember to retrieve the characteristic again after reconnecting.', 'InvalidStateError');
     if (!session.alive) throw disconnected();
-    if (peripheral.session !== session) throw new DOMException('Characteristic is no longer valid. Remember to retrieve the characteristic again after reconnecting.', 'InvalidStateError');
     return run(session);
   }
 
