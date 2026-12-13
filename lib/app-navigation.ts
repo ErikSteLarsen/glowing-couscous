@@ -5,7 +5,6 @@ export type NavItem = {
   matchPrefix: string;
   /** A trailing slash matches descendants only. */
   activeMatchPrefixes?: readonly string[];
-  exact?: boolean;
 };
 
 function getMatchPrefixes(item: NavItem) {
@@ -13,7 +12,6 @@ function getMatchPrefixes(item: NavItem) {
 }
 
 function matchesPath(pathname: string, item: NavItem) {
-  if (item.exact) return pathname === item.href;
   return pathname === item.href || getMatchPrefixes(item).some((prefix) => (
     prefix.endsWith('/')
       ? pathname.length > prefix.length && pathname.startsWith(prefix)
@@ -27,14 +25,13 @@ function getMatchSpecificity(item: NavItem) {
 
 export function getPrimaryNavigation() {
   return [
-    { label: 'Ride', href: '/athlete', matchPrefix: '/athlete', exact: true },
     { label: 'Workouts', href: '/athlete/workouts', matchPrefix: '/athlete/workouts', activeMatchPrefixes: ['/athlete/library/'] },
     { label: 'Activities', href: '/athlete/activity', matchPrefix: '/athlete/activity' },
   ] as const satisfies readonly NavItem[];
 }
 
 export function isFullScreenAthleteRoute(pathname: string) {
-  return /^\/athlete\/(?:ride\/(?:\d+|send)|live\/\d+)\/?$/.test(pathname);
+  return /^\/athlete\/(?:ride\/(?:\d+|send)|live\/\d+|setup\/[^/]+)\/?$/.test(pathname);
 }
 
 export const profileActions = [

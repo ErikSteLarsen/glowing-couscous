@@ -1,8 +1,10 @@
 import type { Metadata, Viewport } from 'next';
 import localFont from 'next/font/local';
 import './globals.css';
+import { pairedTrainerBootScript } from '@/lib/ride/paired-trainer-key';
 import { workspaceThemeScript } from '@/lib/workspace-theme';
 import './monolith.css';
+import './ride-landing.css';
 import { SessionProviderWrapper } from '@/components/SessionProviderWrapper';
 
 // Self-hosted so builds never depend on reaching Google Fonts (SIL Open Font License).
@@ -32,7 +34,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="en" suppressHydrationWarning>
       <head>
-        <script dangerouslySetInnerHTML={{ __html: workspaceThemeScript }} />
+        <script dangerouslySetInnerHTML={{ __html: `${workspaceThemeScript};${pairedTrainerBootScript}` }} />
       </head>
       <body className={instrumentSans.variable}>
         <SessionProviderWrapper>{children}</SessionProviderWrapper>

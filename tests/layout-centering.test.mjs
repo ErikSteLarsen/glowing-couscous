@@ -35,16 +35,16 @@ test('production routes do not override page width and auth uses its own frame',
   }
 });
 
-test('Ride home uses the shared treatments within its centered layout', async () => {
-  const athletePage = await read('app/(app)/athlete/page.tsx');
-  const home = await read('components/ride-home/RideHome.tsx');
-  const css = await read('app/monolith.css');
+test('Ride home centers the choices and recent rides within the full-width terrain composition', async () => {
+  const [athletePage, home, css] = await Promise.all([
+    read('app/(app)/athlete/page.tsx'), read('components/ride-home/RideHome.tsx'), read('app/ride-landing.css'),
+  ]);
 
   assert.match(athletePage, /<RideHome dashboard=\{dashboard\}/);
-  assert.match(home, /<main className="ride-home">/);
-  assert.match(home, /<h1 className="sr-only">Ride<\/h1>/);
-  assert.match(home, /<Surface/);
-  assert.match(css, /\.ride-home \{[\s\S]*?width: min\(100%, 1068px\);\s*margin-inline: auto;/);
+  assert.match(home, /<h1 id="ride-home-title">/);
+  assert.match(home, /<RidgeField placement="hero"/);
+  assert.match(home, /className="workspace-container ride-home__choices"/);
+  assert.match(css, /\.ride-home__choices/);
 });
 
 test('session block bars show colored zones without a gray track', async () => {

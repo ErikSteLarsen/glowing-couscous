@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { noticeBoxClassNames, primaryButtonClassName } from '@/components/ui';
+import { ghostButtonClassName, noticeBoxClassNames, primaryButtonClassName } from '@/components/ui';
 import { DiscardRideDialog } from '@/components/ride/DiscardRideDialog';
 import { clearExecutionProgress, executionProgressKey, listExecutionProgressSessions } from '@/lib/athlete-execution-progress-store';
 import {
@@ -27,10 +27,9 @@ import {
 import { formatDuration } from '@/lib/format-duration';
 
 const MAX_SHOWN = 5;
-const textActionClassName = 'inline-flex items-center underline underline-offset-2 max-md:min-h-11 max-md:min-w-11';
-const actionClassName = `${textActionClassName} control-hover:text-[var(--text)] disabled:opacity-50`;
-const mainActionClassName = `${textActionClassName} font-medium text-[var(--text)] control-hover:text-[var(--brand)] disabled:no-underline disabled:opacity-70`;
-const homePrimaryClassName = `${primaryButtonClassName} max-md:min-h-11 max-md:grow`;
+const actionClassName = `${ghostButtonClassName('compact')} max-md:min-h-11 max-md:min-w-11`;
+const mainActionClassName = `${actionClassName} text-[var(--text)]`;
+const homePrimaryClassName = `${primaryButtonClassName} ride-home__recovery-primary min-h-11 max-md:grow`;
 
 type OwnedSession = { id: number; title: string; status: RideSessionStatus };
 type RideNotice = ClassifiedRide & { reason: string | null; complete: boolean };
@@ -201,11 +200,12 @@ export function UnsavedRidesNotice({ userId, excludeSessionId, home = false }: {
           const primary = notice === priorityRide ? (resumable ? 'open' : canUseLock ? 'save' : 'backup') : null;
           return (
             <li key={key} className={row}>
+              {singleHomeRecovery && notice === priorityRide ? <span className="ride-home__recovery-dot" aria-hidden="true" /> : null}
               <div className={home ? 'min-w-0' : undefined}>
                 <span className={home ? 'block font-medium text-[var(--text)]' : 'text-[var(--text)]'}>
                   {recording.sessionTitle || 'Indoor ride'}{singleHomeRecovery && notice === priorityRide ? ' isn’t saved yet' : ''}
                 </span>
-                <span className={home ? 'data block text-xs' : 'data'}>{home ? '' : ' – '}{formatDuration(recording.timerSec)} recorded · Last checkpoint {new Date(savedAtMs).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}</span>
+                <span className={home ? 'data block text-xs' : 'data'}>{home ? '' : ' – '}{formatDuration(recording.timerSec)} recorded · Last checkpoint <span className="whitespace-nowrap">{new Date(savedAtMs).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}</span></span>
                 {reason ? <p>{reason}.</p> : null}
                 {!complete && canUseLock ? <p>{RIDE_STORAGE_UNAVAILABLE}</p> : null}
               </div>

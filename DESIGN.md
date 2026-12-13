@@ -180,7 +180,7 @@ lift. Color is scarce and always means something.
 
 ### Neutrals
 
-- **Ground** `{colors.ground}`: page canvas and sidebar.
+- **Ground** `{colors.ground}`: page canvas.
 - **Raised** `{colors.raised}`: hover fill, switch track, skeletons, avatars.
 - **Surface** (`{colors.surface}`, raised mixed 55% into ground): tile fill.
 - **Field surface** `{colors.field-surface}`: input fill, slightly below ground.
@@ -265,23 +265,31 @@ columns keep `min-width: 0`. Weeks always start on Monday.
 
 ### Shell
 
-- **Desktop (from 768px)** uses a fixed 72px rail with the TempoBuilder mark at
-  the top, Ride, Workouts and Activities in order, and the account avatar at
-  the bottom. Keep the content inset aligned to `--app-rail-width`.
-- **Phone (below 768px)** uses three equal-width tabs in a fixed bottom bar,
-  with room for the device safe area. The mark and account avatar sit above the
-  page. Leave space below page content and fixed page actions for the bar.
+- Use the floating glass top bar across the workspace. It caps at 1180 px and
+  sticks at a safe-area inset above scrolling content. The TempoBuilder mark
+  and wordmark link to Ride. Workouts and Activities are raised pills and the
+  account menu opens below its avatar.
+- Below 768 px, use the mark and named 44 × 44 px navigation icons. Keep the
+  account button the same size.
 - The Skip to content link moves focus to the page content. Numbered workout
   rides, Send to TempoBuilder and the Block timer use the full viewport.
-  Free ride retains the workspace navigation.
+  Free ride retains the workspace bar. Focused setup replaces the workspace
+  pills with step progress and a close button.
 - Use the existing TempoBuilder mark from `brand/kit`.
 
 ## Elevation & Depth
 
-Depth is tonal, not shadowed. Tiles are surface plus a one-pixel rule. Interactive
-tiles lift to raised plus rule-strong with `--shadow-raised` on hover.
-`--shadow-overlay` is for menus, dialogs, and drawers. `--shadow-inset` is a faint
-top highlight only. Do not add a shadow to make a repeated row feel important.
+Tiles use a surface and a one-pixel rule. Interactive tiles lift to raised plus
+rule-strong with `--shadow-raised` on hover. The floating bar uses
+`--app-glass`, `--shadow-inset` and `--shadow-raised`.
+`--shadow-overlay` is for menus, dialogs and drawers.
+
+Ride home and its focused setup pages use a terrain hero with sky gradients,
+layered ridges and a perspective floor. `--ride-sky-glow`,
+`--ride-sky-middle` and `--ride-sky-horizon` define the sky in each theme.
+`--ride-glass` and `--shadow-ride-glass` define the hero cards and setup guide.
+`--shadow-ride-sheet` lifts the Recent rides sheet where it overlaps the terrain.
+Keep this treatment within the Ride and setup composition.
 
 ## Shapes
 
@@ -357,8 +365,8 @@ actions reachable.
 
 ### Navigation
 
-`AppShell` and `AppProfileMenu` own authenticated navigation. Every destination
-has an icon and a visible label. The current destination uses `aria-current`,
+`AppShell` and `AppProfileMenu` own authenticated navigation. Workouts and Activities have icons and desktop labels. Their accessible
+names stay available when the phone bar shows only icons. The current destination uses `aria-current`,
 a tinted surface and the trace color. The account popover groups Profile,
 Settings, feedback, Admin for admins, theme and sign-out. Auto follows the
 system theme. Light and Dark are saved for the current browser.
@@ -369,9 +377,9 @@ system theme. Light and Dark are saved for the current browser.
   Profile and Settings.
 - **Every page below them has exactly one**, the shared `BackLink`
   (`components/ui.tsx`), passed as `TopBar`'s `back`. It sits on its own row
-  above the title, pinned to the content area's left edge next to the rail
-  (the `.page-back` wrapper in `app/globals.css`), not to the centered column, so
-  it is in the same place on every page (on full-bleed pages without a rail,
+  above the title, pinned to the shared page container's left edge
+  (the `.page-back` wrapper in `app/globals.css`), so
+  it is in the same place on every page (on full-bleed pages,
   such as a ride that can't open, it stays in flow above the title): a 16px arrow and the destination name ("Workouts"),
   with "Back to Workouts" as its accessible name. It is 40px tall, 44px on
   mobile, and uses the shared focus ring.
@@ -580,7 +588,7 @@ Put a non-breaking space before the separator dash when it must not start a line
 - **Don't** turn every region into a floating card; prefer rules and spacing.
 - **Don't** color neutral metrics, or use green and amber without meaning.
 - **Don't** add gradients, decorative shadows, oversized hero metrics, charting
-  libraries, or extra accent roles.
+  libraries, or extra accent roles. See Elevation & Depth for the terrain hero.
 - **Don't** use color alone for planned, completed, adjusted, missed, loading,
   error, or success states.
 
@@ -596,9 +604,8 @@ persistence before claiming a save.
 
 ### Mobile action clearance
 
-On workspace pages, place fixed mobile editor actions above the bottom bar.
-The bar owns the bottom safe-area inset. Full-screen ride controls use the
-device inset directly.
+Place fixed mobile editor actions above the bottom safe-area inset.
+Full-screen ride controls also use the device inset directly.
 
 ### Ride device setup
 
@@ -621,7 +628,7 @@ device inset directly.
 - During free riding, the desktop **Free ride** panel shows the mode beside
   its heading, with the segmented control, the relevant stepper, and one
   muted line about how the trainer responds. The header has room for ride
-  actions on one row at 1440 px with the workspace rail visible.
+  actions on one row at 1440 px with the floating workspace bar.
 - Below 768 px, the mode choices sit in the ride header and the adjustment
   sits by **Pause** in the bottom bar. Mode choices and stepper buttons have
   44 px touch targets. **No ERG** has no stepper.
@@ -658,7 +665,7 @@ Keep **My workouts** and **Public library** visible together as a keyboard
 operable tablist with counts and 44px minimum touch targets. Describe the
 active collection in one line. Default to **My workouts** when the athlete
 has saved workouts and **Public library** otherwise. The URL carries the
-explicit tab and any catalog filters. The mobile bottom bar links to
+explicit tab and any catalog filters.
 
 Every workout is a ride, so Workouts has no sport control and cards and detail
 pages carry no sport badge. Older links with a `sport` parameter open the same
@@ -797,7 +804,7 @@ Profile save actions; sync errors do not overlap notices.
 
 The DOM order is the phone order: header, Workout overview, the logging or
 result card (How did it go?, Result or Skipped), Steps and Description. Recorded activities open with the review below. When the
-content area is at least 56rem wide (a container query, so the rail counts),
+content area is at least 56rem wide,
 the logging card moves to a 320px side column beside the overview; it is
 sticky on tall viewports unless it holds a recorded outcome. Opening the
 planned adjustment or outcome correction editor returns the page to one column.
@@ -841,14 +848,22 @@ The setup previews show a short block change and pause in hidden tabs.
 
 ### Ride home
 
-Show **Ride again** for the last repeatable recorded workout. Keep the layered
-ridge clear of the title and show the planned workout profile above **Start
-workout**. **Free ride** goes underneath, or becomes the main action when
-there is no repeatable workout. For a rider without any workouts or recordings,
-show **Get on the bike.**, optional setup links, and public Community workouts.
+Lead with **Ready to ride?** and two glass cards over the terrain. **Free ride**
+has the road ridge and the filled **Start free ride** action. **Workout** shows
+the three most recently saved or edited workouts, their profiles and round
+start controls, with **Browse workouts** as a secondary action. A rider with
+no saved workouts or rides sees **Get on the bike.** and recent Community
+workouts in the Workout card.
 
-Show the most recently saved or edited library workouts with profiles, four on
-desktop and three on phones. The three latest rides use recorded traces and
-measurements when available. Connected riders see the Strava upload action or
-status on each eligible row. Keep recovery above the hero and give its leading
-action the filled treatment while there is an unfinished ride or workout.
+Put the setup guide below the cards. Its three chips link to focused Trainer,
+FTP and Strava pages. Complete Trainer from a successful pairing on this
+device, FTP from the Profile value and Strava from the connection. Hide the
+guide once all three are complete. Setup pages use the same terrain, one
+focused panel and the relevant primary action. Keep a way to skip a step and
+close the flow. Use the official Connect with Strava assets in the two themes.
+Floor motion follows scroll and stays still with reduced motion.
+
+Show up to three recent rides on the sheet below the hero, with the recorded
+trace and measurements where available. Connected riders see upload or status
+actions. Put recovery at the top of the hero. While recovery offers a primary
+action, give **Start free ride** the secondary treatment.

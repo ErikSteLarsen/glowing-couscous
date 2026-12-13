@@ -1,26 +1,26 @@
 'use client';
 
 import { useState } from 'react';
+import type { StartSource } from '@/lib/started-workout-service';
 
 type Preparation =
   | { kind: 'idle' | 'pending' }
   | { kind: 'ready'; sessionId: number }
   | { kind: 'error'; message: string };
 
-/** A public workout by slug or a saved workout by ID. */
-export type StartableSource = { kind: 'catalog'; slug: string } | { kind: 'workout' | 'replay'; id: number };
+/** Routes a start request to the catalog or workout service. */
 
-function startUrl(source: StartableSource) {
+function startUrl(source: StartSource) {
   return source.kind === 'catalog'
     ? `/api/athlete/library/${encodeURIComponent(source.slug)}/ride`
-    : `/api/athlete/workouts/${source.id}/start${source.kind === 'replay' ? '?replay=1' : ''}`;
+    : `/api/athlete/workouts/${source.id}/start${source.kind === 'community' ? '?source=community' : ''}`;
 }
 
 /** Opens the workout copy to ride or follow. */
 export function useCatalogRide() {
   const [preparation, setPreparation] = useState<Preparation>({ kind: 'idle' });
 
-  async function prepare(source: StartableSource): Promise<number | null> {
+  async function prepare(source: StartSource): Promise<number | null> {
     if (preparation.kind === 'ready') return preparation.sessionId;
     if (preparation.kind === 'pending') return null;
 
