@@ -314,7 +314,10 @@ export function validateSessionEditorDraft(draft: SessionEditorDraft): string | 
     if (!Number.isInteger(block.durationSec) || block.durationSec <= 0) {
       return 'Every block needs a duration.';
     }
-    if (block.reps !== null && (!Number.isInteger(block.reps) || block.reps <= 0 || block.reps > MAX_STEP_REPS)) {
+    if (block.reps !== null && (!Number.isInteger(block.reps) || block.reps <= 0)) {
+      return 'Repeats must be a whole number of 1 or more.';
+    }
+    if (block.reps !== null && block.reps > MAX_STEP_REPS) {
       return `Repeats must be a whole number from 1 to ${MAX_STEP_REPS}.`;
     }
     if (block.kind === 'pause' && (block.target !== null || block.reps !== null)) {
