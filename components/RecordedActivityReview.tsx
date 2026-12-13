@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
+import { PowerValue } from '@/components/PowerValue';
 import { RideWorkoutStatus } from '@/components/RideParts';
 import { dangerTextClassName, sectionHeadingClassName, Surface } from '@/components/ui';
 import type { ActivitySeriesPoint } from '@/lib/activity-series';
@@ -18,6 +19,7 @@ import {
 } from '@/lib/activity-review';
 import type { RideExecution } from '@/lib/ride/ride-execution';
 import { formatDuration, formatDurationExact } from '@/lib/format-duration';
+import { wattColor, wattZone } from '@/lib/power-zone';
 import { pctColor } from '@/lib/workout-profile';
 
 type Telemetry = { distanceMeters: number | null; elevationGainMeters: number | null; points: ActivitySeriesPoint[] };
@@ -109,7 +111,7 @@ export function RecordedActivityReview({
               <Surface aria-labelledby="step-results-heading" className="min-w-0 space-y-4">
                 <h2 id="step-results-heading" className={sectionHeadingClassName}>Block by block</h2>
                 {derived.ride.groups.map((group) => (
-                  <StepTable key={group.startSec} group={group} workout={group.sessionId === null ? undefined : rideWorkouts.get(group.sessionId)} hasPower={Boolean(derived.series.metrics.power)} />
+                  <StepTable key={group.startSec} group={group} ftpWatts={ftpWatts} workout={group.sessionId === null ? undefined : rideWorkouts.get(group.sessionId)} hasPower={Boolean(derived.series.metrics.power)} />
                 ))}
               </Surface>
             ) : null}
@@ -133,7 +135,7 @@ function RecordedStats({ durationSec, timeDetail, distanceMeters, elevationGainM
   ftpWatts: number | null;
   loading: boolean;
 }) {
-  const stats: Array<{ label: string; value: string; unit?: string; detail?: string | null }> = [
+  const stats: Array<{ label: string; value: ReactNode; unit?: string; detail?: ReactNode }> = [
     {
       label: 'Time',
       value: formatDuration(durationSec),
@@ -152,9 +154,9 @@ function RecordedStats({ durationSec, timeDetail, distanceMeters, elevationGainM
   if (summary?.averagePowerWatts != null) {
     stats.push({
       label: 'Avg power',
-      value: String(Math.round(summary.averagePowerWatts)),
+      value: <PowerValue watts={summary.averagePowerWatts} ftp={ftpWatts} />,
       unit: 'W',
-      detail: summary.normalizedPowerWatts === null ? null : `NP ${Math.round(summary.normalizedPowerWatts)} W`,
+      detail: summary.normalizedPowerWatts === null ? null : <>NP <PowerValue watts={summary.normalizedPowerWatts} ftp={ftpWatts} />&nbsp;W</>,
     });
   }
   const [tssValue, tssUnit] = tss.endsWith('TSS') && tss !== 'No TSS' ? [tss.replace(/\s*TSS$/, ''), 'TSS'] : [tss, undefined];
@@ -318,7 +320,9 @@ function Timeline({ series, ride, focusId, ftpWatts }: {
     const time = [formatClock(seconds), partAt(ride, seconds)].filter(Boolean).join(' · ');
     const parts = charts.flatMap((chart) => {
       const value = series.metrics[chart.metric]?.[index];
-      return value === null || value === undefined ? [] : [`${chart.label} ${chart.format(value)}`];
+      if (value == null) return [];
+      const zone = chart.metric === 'power' ? wattZone(Math.round(value), ftpWatts) : null;
+      return [`${chart.label} ${chart.format(value)}${zone ? `, zone ${zone}` : ''}`];
     });
     return `${time}: ${parts.join(', ') || 'no data'}`;
   }
@@ -365,6 +369,7 @@ function Timeline({ series, ride, focusId, ftpWatts }: {
         tabIndex={0}
         aria-label="Recorded data over time"
         aria-describedby={descriptionId}
+        onKeyDown={onKeyDown}
         onPointerMove={onPointer}
         onPointerDown={onPointer}
         onPointerLeave={(event) => { if (event.pointerType === 'mouse') setCursor(null); }}
@@ -435,21 +440,6 @@ function Timeline({ series, ride, focusId, ftpWatts }: {
   );
 }
 
-function rolling(values: Array<number | null>, window: number) {
-  if (window <= 1) return values;
-  return values.map((_, index) => {
-    let sum = 0;
-    let count = 0;
-    for (let offset = index - window + 1; offset <= index; offset += 1) {
-      const value = values[offset];
-      if (value === null || value === undefined) continue;
-      sum += value;
-      count += 1;
-    }
-    return count ? sum / count : null;
-  });
-}
-
 /** The focused workout stands out, free riding stays visible, other workouts recede. */
 function bandFillOpacity(sessionId: number | null, focusId: number | null) {
   if (sessionId !== null && sessionId === focusId) return 0.18;
@@ -484,7 +474,7 @@ function MetricChart({ chart, values, series, spanSec, primary, bands, focusId, 
     return height - bounded * height;
   };
   const columnWidth = x(series.bucketSec);
-  const smooth = chart.metric === 'power' && ftpWatts ? rolling(values, Math.max(1, Math.round(30 / series.bucketSec))) : null;
+  const zoned = chart.metric === 'power' && Boolean(ftpWatts);
 
   // One path per recorded stretch; a gap longer than a reading's hold breaks the line.
   const lines: string[] = [];
@@ -541,19 +531,22 @@ function MetricChart({ chart, values, series, spanSec, primary, bands, focusId, 
               fillOpacity={bandFillOpacity(band.sessionId, focusId)}
               stroke="var(--surface)" strokeWidth="1" vectorEffect="non-scaling-stroke" />
           ))}
-          {smooth && ftpWatts ? values.map((entry, index) => entry === null ? null : (
-            <rect
-              key={index}
-              x={x(index * series.bucketSec)}
-              y={y(entry)}
-              width={columnWidth + 0.6}
-              height={height - y(entry)}
-              fill={pctColor(((smooth[index] ?? entry) / ftpWatts) * 100)}
-              fillOpacity="0.85"
-              shapeRendering="crispEdges"
-            />
-          )) : null}
-          {chart.fill || (chart.metric === 'power' && !smooth) ? lines.map((line, index) => (
+          {zoned && ftpWatts ? (
+            <g opacity="0.42">
+              {values.map((entry, index) => entry === null ? null : (
+                <rect
+                  key={index}
+                  x={x(index * series.bucketSec)}
+                  y={y(entry)}
+                  width={columnWidth + 0.6}
+                  height={height - y(entry)}
+                  fill={wattColor(entry, ftpWatts)}
+                  shapeRendering="crispEdges"
+                />
+              ))}
+            </g>
+          ) : null}
+          {chart.fill || (chart.metric === 'power' && !zoned) ? lines.map((line, index) => (
             <path key={`fill-${index}`} d={`${line} V${height} H${line.slice(1).split(',')[0]} Z`} fill={chart.metric === 'power' ? 'var(--brand)' : 'var(--text-muted)'} fillOpacity="0.16" />
           )) : null}
           {lines.map((line, index) => (
@@ -561,8 +554,8 @@ function MetricChart({ chart, values, series, spanSec, primary, bands, focusId, 
               key={index}
               d={line}
               fill="none"
-              stroke={smooth ? 'color-mix(in srgb, var(--text) 55%, transparent)' : chart.metric === 'power' ? 'var(--brand)' : 'var(--text-secondary)'}
-              strokeWidth={smooth ? 1 : 1.5}
+              stroke={zoned ? 'color-mix(in srgb, var(--text) 55%, transparent)' : chart.metric === 'power' ? 'var(--brand)' : 'var(--text-secondary)'}
+              strokeWidth={zoned ? 1 : 1.5}
               vectorEffect="non-scaling-stroke"
               strokeLinejoin="round"
             />
@@ -590,8 +583,8 @@ function MetricChart({ chart, values, series, spanSec, primary, bands, focusId, 
                 transform: `translate(${(cursor ?? 0) * series.bucketSec / spanSec > 0.8 ? 'calc(-100% - 8px)' : '8px'}, -50%)`,
               }}
             >
-              {chart.format(value)}
-              {primary && chart.metric === 'power' && ftpWatts ? <span className="ml-1 font-normal text-[var(--text-muted)]">{Math.round(value / ftpWatts * 100)}%&nbsp;FTP</span> : null}
+              {chart.metric === 'power' ? <><PowerValue watts={value} ftp={ftpWatts} />&nbsp;W</> : chart.format(value)}
+              {primary && chart.metric === 'power' && ftpWatts ? <span className="block text-right font-normal text-[var(--text-muted)]">{Math.round(Math.round(value) / ftpWatts * 100)}%&nbsp;FTP</span> : null}
             </span>
           </>
         ) : null}
@@ -612,8 +605,8 @@ function TimelineSkeleton() {
 
 // ---------------------------------------------------------------- blocks
 
-/** A ramp reads low to high, whichever way it runs: "117–156 W". */
-function StepTable({ group, workout, hasPower }: { group: RideReview['groups'][number]; workout?: RideWorkoutReview; hasPower: boolean }) {
+/** The block label describes the plan. Its power cell describes the recorded effort. */
+function StepTable({ group, workout, hasPower, ftpWatts }: { ftpWatts: number | null; group: RideReview['groups'][number]; workout?: RideWorkoutReview; hasPower: boolean }) {
   const { rows } = group;
   const hasHeartRate = rows.some((row) => row.averageHeartRateBpm !== null);
   return (
@@ -648,7 +641,9 @@ function StepTable({ group, workout, hasPower }: { group: RideReview['groups'][n
                       {row.zone === null ? (
                         <span className="inline-flex h-5 min-w-[1.75rem] items-center justify-center rounded-md border border-dashed border-[var(--border-strong)] text-[11px] font-medium text-[var(--text-secondary)]">{row.kind === 'free' ? 'Free' : 'Lap'}</span>
                       ) : (
-                        <span className={`metric-text inline-flex h-5 min-w-[1.75rem] items-center justify-center rounded-md text-[11px] font-semibold text-[var(--background)]`} style={{ background: `var(--color-zone-${row.zone})` }}>Z{row.zone}</span>
+                        <span className="metric-text inline-flex h-5 min-w-[1.75rem] items-center justify-center rounded-md text-[12px] font-medium text-[var(--text)]" style={{ background: `var(--color-zone-${row.zone}-tint)` }}>
+                          <span className="sr-only">Planned </span>Z{row.zone}
+                        </span>
                       )}
                       <span className="text-[var(--text)]">{row.title}</span>
                     </span>
@@ -658,7 +653,7 @@ function StepTable({ group, workout, hasPower }: { group: RideReview['groups'][n
                   </td>
                   {hasPower ? (
                     <td className="metric-text py-2.5 pr-3 text-right text-[var(--text)]">
-                      {row.averagePowerWatts === null ? '–' : `${Math.round(row.averagePowerWatts)}\u00A0W`}
+                      {row.averagePowerWatts === null ? '–' : <><PowerValue watts={row.averagePowerWatts} ftp={ftpWatts} />&nbsp;W</>}
                       {/* …and heart rate under power, so four columns fit a phone. */}
                       {hasHeartRate && row.averageHeartRateBpm !== null ? <span className="block text-[12px] text-[var(--text-secondary)] sm:hidden">{Math.round(row.averageHeartRateBpm)}&nbsp;bpm</span> : null}
                     </td>

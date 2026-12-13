@@ -2,27 +2,22 @@
 
 - **Status:** `in-progress`
 - **Owner:** Erik and Codex
-- **Started / updated:** 2026-11-23 / 2026-11-23
+- **Started / updated:** 2026-11-23 / 2026-12-13
 - **Capabilities:** `RIDE-001`
 
 ## Goal and scope
 
-Try the Focus concept in the active ride route locally. Prioritize live power,
-cadence and current-interval averages, with the countdown, profile and controls
-within reach. Keep Course and YouTube in the standalone concept preview.
-Production and release workflows are out of scope.
+Center is selected. Verify the active ride on a physical trainer, including
+the display choices, ERG, block navigation, pause and recovery.
 
 ## Next steps
 
-- [x] Implement the Focus candidate in the active ride view.
-- [x] Verify on a local test database and record the checks.
-- [ ] Review the candidate with Erik before choosing a direction.
+- [x] Implement Center and verify locally with simulated devices.
+- [ ] Check pairing, reconnect and ride controls from the bike.
 
 ## Current evidence
 
-Local checks and browser results are recorded in [Current status](../CURRENT-STATUS.md).
-The candidate is ready for Erik to try at `http://localhost:3217/athlete/ride/4`
-using the demo Athlete credentials. Physical Bluetooth testing is open.
+See [Current status](../CURRENT-STATUS.md) for local acceptance and open gates.
 
 ## Revision 2 (2026-11-23)
 

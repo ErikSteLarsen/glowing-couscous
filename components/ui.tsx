@@ -276,7 +276,7 @@ export function StatTile({
   tone,
 }: {
   label: string;
-  value: string;
+  value: ReactNode;
   unit?: string;
   detail?: ReactNode;
   tone?: 'good' | 'watch' | 'neutral';

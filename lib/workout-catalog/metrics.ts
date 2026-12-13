@@ -98,11 +98,21 @@ export function catalogStepZone(step: Pick<CatalogStep, 'kind' | 'lowPct' | 'hig
 /** Seconds of a linear ramp that fall within [low, high). */
 function rampSecondsWithin(step: Pick<CatalogFlatStep, 'startPct' | 'endPct' | 'durationSec'>, low: number, high: number): number {
   const { startPct: a, endPct: b, durationSec } = step;
-  if (a === b) return a >= low && a < high ? durationSec : 0;
   const min = Math.min(a, b);
   const max = Math.max(a, b);
   const overlap = Math.max(0, Math.min(max, high) - Math.max(min, low));
   return (overlap / (max - min)) * durationSec;
+}
+
+/** Keep ramp time and the displayed zone on the same boundaries in the creator and library. */
+export function addPowerZoneSeconds(zoneSec: number[], step: Pick<CatalogFlatStep, 'startPct' | 'endPct' | 'durationSec'>) {
+  if (step.startPct === step.endPct) {
+    zoneSec[zoneForPct(step.startPct) - 1] += step.durationSec;
+    return;
+  }
+  const bands = ZONE_BANDS.power;
+  const edges = [0, bands[2].low, bands[3].low, bands[4].low, bands[5].low, Number.POSITIVE_INFINITY];
+  for (let zone = 0; zone < 5; zone += 1) zoneSec[zone] += rampSecondsWithin(step, edges[zone], edges[zone + 1]);
 }
 
 export function computeCatalogMetrics(items: readonly CatalogItem[]): CatalogMetrics {
@@ -113,8 +123,6 @@ export function computeCatalogMetrics(items: readonly CatalogItem[]): CatalogMet
   let tss = 0;
   let maxPct = 0;
   const zoneSec: CatalogMetrics['zoneSec'] = [0, 0, 0, 0, 0];
-  const bands = ZONE_BANDS.power;
-  const edges = [0, bands[2].low, bands[3].low, bands[4].low, bands[5].low, Number.POSITIVE_INFINITY];
   for (const step of steps) {
     const a = step.startPct / 100;
     const b = step.endPct / 100;
@@ -122,7 +130,7 @@ export function computeCatalogMetrics(items: readonly CatalogItem[]): CatalogMet
     fourth += rampPowerMean(a, b, 4) * step.durationSec;
     linear += rampPowerMean(a, b, 1) * step.durationSec;
     maxPct = Math.max(maxPct, step.startPct, step.endPct);
-    if (step.kind !== 'pause') for (let zone = 0; zone < 5; zone += 1) zoneSec[zone] += rampSecondsWithin(step, edges[zone], edges[zone + 1]);
+    if (step.kind !== 'pause') addPowerZoneSeconds(zoneSec, step);
   }
   const np = durationSec > 0 ? (fourth / durationSec) ** 0.25 : 0;
   const workSteps = steps.filter((step) => step.kind === 'work');

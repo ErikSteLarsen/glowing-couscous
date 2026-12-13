@@ -1,5 +1,6 @@
 'use client';
 
+import { PowerValue } from '@/components/PowerValue';
 import { useEffect, useMemo, useRef } from 'react';
 
 import { COURSES, cadenceFromSpeed, courseProfile, gradientAt, lapDistance } from '@/lib/ride/virtual-course';
@@ -37,7 +38,6 @@ function gradientColor(gradient: number) {
   return 'var(--text-secondary)';
 }
 
-const toneColor = { on: 'var(--ride-on)', under: 'var(--ride-under)', over: 'var(--ride-over)', none: 'var(--text)' } as const;
 
 /** Riding this far since the view opened counts as being in the middle of the course. */
 const UNDER_WAY_M = 50;
@@ -239,27 +239,27 @@ export function CourseView({ ride, trackActivity }: { ride: EntertainmentRide; t
               <dl className="-mx-3 -mb-2 hidden rounded-lg bg-[rgb(11_15_21/0.55)] px-3 py-2 @md:block">
                 <dt className="text-[11px] font-medium uppercase tracking-[0.08em] text-[var(--text-muted)]">Power</dt>
                 <dd className="mt-1.5 flex items-baseline gap-1.5">
-                  <span className="ride-numeral !leading-none text-[2.75rem]" style={{ color: power !== null ? toneColor[ride.tone] : undefined }}>{power ?? '--'}</span>
-                  {ride.targetWatts !== null ? <span className="data text-sm text-[var(--text-secondary)]">/ {ride.targetWatts} W</span> : power !== null ? <span className="text-[12px] text-[var(--text-muted)]">W</span> : null}
+                  <span className="ride-numeral !leading-none text-[2.75rem]"><PowerValue watts={power} ftp={ride.status === 'paused' ? null : ride.ftpWatts} live /></span>
+                  {ride.targetWatts !== null ? <span className="data text-sm text-[var(--text-secondary)]">/ <PowerValue watts={ride.targetWatts} ftp={ride.ftpWatts} /> W</span> : power !== null ? <span className="text-[12px] text-[var(--text-muted)]">W</span> : null}
                 </dd>
               </dl>
               {note ? <p className="mt-1 text-[12px] text-[var(--text-secondary)]">{note}</p> : null}
             </div>
             <dl className="-mx-3 -mb-2 hidden items-end gap-5 rounded-lg bg-[rgb(11_15_21/0.55)] px-3 py-2 text-right @md:flex">
-              <div>
+              {ride.showHeart && <div>
                 <dt className="text-[11px] font-medium uppercase tracking-[0.08em] text-[var(--text-muted)]">Heart rate</dt>
                 <dd className="mt-1.5 flex items-baseline justify-end gap-1">
                   <span className="ride-numeral !leading-none text-[2rem]" style={{ color: ride.reading.heartRateBpm !== null ? 'var(--ride-hr)' : undefined }}>{ride.reading.heartRateBpm ?? '--'}</span>
                   {ride.reading.heartRateBpm !== null ? <span className="text-[12px] text-[var(--text-muted)]">bpm</span> : null}
                 </dd>
-              </div>
-              <div>
+              </div>}
+              {ride.showCadence && <div>
                 <dt className="text-[11px] font-medium uppercase tracking-[0.08em] text-[var(--text-muted)]">Cadence</dt>
                 <dd className="mt-1.5 flex items-baseline justify-end gap-1">
                   <span className="ride-numeral !leading-none text-[1.75rem]">{ride.reading.cadenceRpm !== null ? Math.round(ride.reading.cadenceRpm) : '--'}</span>
                   {ride.reading.cadenceRpm !== null ? <span className="text-[12px] text-[var(--text-muted)]">rpm</span> : null}
                 </dd>
-              </div>
+              </div>}
             </dl>
           </div>
 

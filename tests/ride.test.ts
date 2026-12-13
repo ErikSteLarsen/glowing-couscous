@@ -276,6 +276,9 @@ test('chart maps recorded power onto the plan timeline after a skip', async () =
 
 test('step intensity zone follows %FTP and falls back to the authored zone', async () => {
   const { stepIntensityZone } = await import('../lib/ride/ride-chart.ts');
+  const easy = { startWatts: 120, endWatts: 120, zone: 2 };
+  assert.equal(stepIntensityZone(easy, 200), 1);
+  assert.equal(stepIntensityZone(easy, 200, 10), 2);
   assert.equal(stepIntensityZone({ startWatts: 100, endWatts: 100, zone: 3 }, 250), 1);
   assert.equal(stepIntensityZone({ startWatts: 150, endWatts: 200, zone: 1 }, 250), 2);
   assert.equal(stepIntensityZone({ startWatts: 250, endWatts: 250, zone: 1 }, 250), 4);

@@ -9,6 +9,14 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
 
 ## Latest change
 
+- Center and FTP zones (2026-12-13). Local `pnpm verify` passed with 615
+  tests on disposable PostgreSQL, including the bundle and simulator exclusion
+  checks. The eight UI checks and two creator browser checks passed. In
+  authenticated Chromium, a simulated trainer ride covered block navigation,
+  presets, pause, resume, Course, the YouTube picker, saving and My activities.
+  The default layout fit 1024 × 720. The media controls stayed visible at
+  844 × 390 while riding and paused. Live video and physical devices remain open.
+
 - Floating workspace bar, Ride home and focused setup (2026-12-13). Typecheck,
   lint, dead-code and bundle-only `pnpm exec next build` passed. Unit tests
   passed 532 with 29 database skips and zero failures. Database tests passed
@@ -207,6 +215,12 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
 
 ### Indoor ride (`RIDE-001`, `RIDE-ENT-001`)
 
+- Center groups live watts, block navigation and optional averages separately.
+  Display preferences persist per browser. Missing FTP and paused live power
+  stay neutral. Workout details, the creator, ride charts and activity review
+  share the five FTP bands. Historical activity colors use the current profile
+  FTP because no ride-time FTP snapshot is available.
+
 - Web Bluetooth FTMS/Cycling Power/HR/CSC with ERG records at 1 Hz from
   notifications and keeps gaps for missing telemetry. Orphaned recordings can
   be saved as activities.
@@ -282,8 +296,7 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
   agreement and a video eligibility check. Phones offer the course. A stubbed
   Data API and a simulated trainer covered local verification.
 - Open: physical trainer acceptance (discovery, reconnect, ERG, FTMS Free Ride,
-  wake lock); ride browser checks after the power-based distance change;
-  design feedback on the [Focus redesign](tasks/2026-11-23-ride-screen-redesign.md);
+  wake lock), installed desktop checks,
   a real `YOUTUBE_API_KEY` (waits for terms, privacy and branding), real drag,
   the bookmark in a real bookmarks bar, iOS Safari and YouTube logo attribution.
 

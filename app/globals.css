@@ -681,6 +681,13 @@ button.tile:where(:not(:disabled, [aria-disabled="true"], [data-disabled])):hove
   color: var(--text);
 }
 
+.ride-meter::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(to right, transparent 0 calc(4% - 2px), var(--background) calc(4% - 2px) 4%);
+}
+
 .ride-state-bar {
   transition: background-color 200ms ease-out, width 400ms var(--ease-out-expo);
 }

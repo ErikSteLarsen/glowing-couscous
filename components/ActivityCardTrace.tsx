@@ -1,4 +1,4 @@
-import { pctColor } from '@/lib/workout-profile';
+import { wattColor } from '@/lib/power-zone';
 import { formatDuration } from '@/lib/format-duration';
 import type { ActivityTrace, RideReviewBand } from '@/lib/activity-review';
 
@@ -53,7 +53,7 @@ export function ActivityCardTrace({ trace, bands, ftpWatts, label, recordedZone 
       ))}
       {trace.power && ftpWatts ? values.map((value, index) => value === null ? null : (
         <rect key={index} x={x(index * trace.bucketSec)} y={y(value)} width={x(Math.min(trace.bucketSec, trace.durationSec - index * trace.bucketSec))} height={HEIGHT - y(value)}
-          fill={pctColor(value / ftpWatts * 100)} shapeRendering="crispEdges" />
+          fill={wattColor(value, ftpWatts)} fillOpacity="0.42" shapeRendering="crispEdges" />
       )) : null}
       {lines.map((path) => (
         <path key={path} d={path} fill="none" stroke={recordedZone == null || (trace.power && ftpWatts) ? 'var(--text-secondary)' : `var(--color-zone-${recordedZone})`} strokeWidth="1" vectorEffect="non-scaling-stroke" />

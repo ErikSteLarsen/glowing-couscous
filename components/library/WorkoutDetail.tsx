@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { type ReactNode } from 'react';
+import { PowerValue } from '@/components/PowerValue';
 import { WorkoutProfileExplorer } from '@/components/WorkoutProfile';
 import { Badge, PageShell, StatTile, Surface, TopBar, sectionHeadingClassName } from '@/components/ui';
 import type { BackTarget } from '@/lib/app-navigation';
@@ -74,7 +75,16 @@ export function WorkoutDetail({
       <section aria-labelledby="workout-details" className="min-w-0">
         <h2 id="workout-details" className="sr-only">Workout details</h2>
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5 max-sm:[&>:last-child:nth-child(odd)]:col-span-2">
-          {stats.map((stat) => <StatTile key={stat.label} label={stat.label} value={stat.value} unit={stat.unit} />)}
+          {stats.map((stat) => (
+            <StatTile
+              key={stat.label}
+              label={stat.label}
+              value={stat.unit === 'W' && ftpWatts && Number.isFinite(Number(stat.value))
+                ? <PowerValue watts={Number(stat.value)} ftp={ftpWatts} />
+                : stat.value}
+              unit={stat.unit}
+            />
+          ))}
         </div>
       </section>
 
