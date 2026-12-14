@@ -5,7 +5,7 @@ import { ViewTransition } from 'react';
 import { ActivityCardTrace } from '@/components/ActivityCardTrace';
 import { StravaPostAction } from '@/components/StravaPostAction';
 import { UnsavedRidesNotice } from '@/components/UnsavedRidesNotice';
-import { buttonFocusClassName, ghostButtonClassName, primaryButtonClassName } from '@/components/ui';
+import { compactSecondaryButtonClassName, ghostButtonClassName, primaryButtonClassName } from '@/components/ui';
 import { RidgeField, RidgeStrip } from '@/components/welcome/RidgeField';
 import { SetupGuide } from '@/components/ride-home/SetupGuide';
 import { TrainerHint } from '@/components/ride-home/TrainerHint';
@@ -79,7 +79,7 @@ function RecentRides({ recentActivities, ftpWatts }: Pick<HomeDashboard, 'recent
             const strava = ride.strava;
             return (
               <li key={ride.id} className="ride-home__ride">
-                <Link href={href} className={`ride-home__ride-link rounded-lg ${buttonFocusClassName}`}>
+                <Link href={href} className="ride-home__ride-link">
                   <span className="ride-home__ride-icon"><Bike size={15} aria-hidden="true" /></span>
                   <span className="min-w-0">
                     <ViewTransition name={`activity-title-${ride.sessionId}`} default="none" share="activity-title">
@@ -97,7 +97,7 @@ function RecentRides({ recentActivities, ftpWatts }: Pick<HomeDashboard, 'recent
                 </div>
                 <div className="ride-home__strava" data-processing={strava?.kind === 'processing' || undefined}>
                   {strava?.kind === 'posted' ? (
-                    <a href={strava.url} target="_blank" rel="noreferrer" aria-label={`${ride.title} on Strava, opens in a new tab`} className={`inline-flex min-h-11 items-center gap-0.5 rounded-lg px-1 text-xs text-[var(--text-muted)] hover:text-[var(--text)] ${buttonFocusClassName}`}>
+                    <a href={strava.url} target="_blank" rel="noreferrer" aria-label={`On Strava: ${ride.title}, opens in a new tab`} className={compactSecondaryButtonClassName}>
                       On Strava <ArrowUpRight size={12} aria-hidden="true" />
                     </a>
                   ) : strava ? (
