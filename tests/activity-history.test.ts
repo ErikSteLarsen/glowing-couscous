@@ -1,5 +1,6 @@
 import test, { type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
+import { toDayKey } from '../lib/day-key.ts';
 import { createAthleteService } from '../lib/athlete-service.ts';
 import { createActivitySearch, getActivityHref, parseActivityFilters } from '../lib/activity-navigation.ts';
 import { disposableDatabaseSkip, withDisposableDatabase } from './disposable-postgres.ts';
@@ -180,6 +181,25 @@ test('activity history pages and filtered totals retain outcomes and athlete iso
       const byPlanName = await service.loadActivityFeed(athlete.id, parseActivityFilters({ q: 'Ride 1' }));
       assert.ok(byPlanName?.activities.some((item) => item.id === matched.id));
       await db.activity.update({ where: { id: matched.id }, data: { importTitle: null } });
+    });
+
+    await t.test('home, history and review share the local start day across midnight and a month boundary', async () => {
+      const ride = await db.activity.findFirstOrThrow({ where: { athleteId: athlete.id, session: { title: 'Ride 25' } } });
+      await db.activity.update({ where: { id: ride.id }, data: {
+        startedAt: new Date('2026-12-01T07:55:00Z'), completedAt: new Date('2026-12-01T08:15:00Z'),
+      } });
+      for (const [timeZone, expected] of [['America/Los_Angeles', '2026-11-30'], ['Europe/Oslo', '2026-12-01']]) {
+        const home = await service.loadHomeDashboard(athlete.id, { timeZone });
+        const history = await service.loadActivityFeed(athlete.id, undefined, timeZone);
+        const detail = await service.loadSessionDetail(athlete.id, ride.sessionId, { timeZone });
+        assert.equal(home?.recentActivities[0].day, expected);
+        assert.equal(history?.activities[0].day, expected);
+        assert.ok(detail?.session.rideDate);
+        assert.equal(toDayKey(detail.session.rideDate), expected);
+      }
+      await db.activity.update({ where: { id: ride.id }, data: { startedAt: null } });
+      const history = await service.loadActivityFeed(athlete.id, undefined, 'America/Los_Angeles');
+      assert.equal(history?.activities[0].day, '2026-12-01');
     });
   });
 });

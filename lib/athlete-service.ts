@@ -21,6 +21,10 @@ import { freeRideSeconds, readRideExecution, rideWorkoutResults, summarizeRideSt
 
 import { activityDisplayTitle, buildActivityTrace, isFreeRideRecording, dominantRecordedZone, parseActivityTrace, rideReviewBands, type RideOverview } from './activity-review.ts';
 
+function recordingDay(activity: { startedAt?: Date | null; completedAt: Date }, timeZone: string) {
+  return dayKeyInZone(activity.startedAt ?? activity.completedAt, timeZone);
+}
+
 const activityRecorders = ['ride', 'live'];
 
 const detailActivity = {
@@ -28,7 +32,7 @@ const detailActivity = {
   tss: true, durationSec: true, distanceMeters: true, rpe: true, notes: true, metricsSource: true,
   zoneDistributionJson: true, rideExecutionJson: true, traceJson: true,
   workoutLinks: { select: { sessionId: true } },
-  _count: { select: { workoutLinks: true } }, startedAt: true,
+  _count: { select: { workoutLinks: true } }, startedAt: true, completedAt: true,
 } satisfies Prisma.ActivitySelect;
 
 type AthleteServiceDeps = {
@@ -117,6 +121,7 @@ export function createAthleteService({ db = prisma, now = () => new Date() }: At
       importTitle?: string | null;
       recordedWith?: string | null;
       startedAt?: Date | null;
+      completedAt: Date;
       tss: number | null;
       durationSec?: number;
       distanceMeters?: number | null;
@@ -154,8 +159,8 @@ export function createAthleteService({ db = prisma, now = () => new Date() }: At
     const startTime = ride?.recordedWith === 'ride' && ride.startedAt
       ? new Intl.DateTimeFormat('en-GB', { timeZone: options.timeZone ?? 'UTC', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(ride.startedAt)
       : session.timeLabel;
-    const rideDate = ride?.recordedWith === 'ride' && ride.startedAt
-      ? fromDayKey(dayKeyInZone(ride.startedAt, options.timeZone ?? 'UTC'))
+    const rideDate = ride
+      ? fromDayKey(recordingDay(ride, options.timeZone ?? 'UTC'))
       : null;
     // Done: the load it recorded, or none. Not done: the plan's load.
     const shownTss = activity ? link ? null : recordedTss(activity) : metrics.tss;
@@ -209,7 +214,7 @@ export function createAthleteService({ db = prisma, now = () => new Date() }: At
             orderBy: [{ completedAt: 'desc' }, { id: 'desc' }],
             take: 3,
             select: {
-              id: true, sessionId: true, importTitle: true, completedAt: true, durationSec: true,
+              id: true, sessionId: true, importTitle: true, startedAt: true, completedAt: true, durationSec: true,
               traceJson: true, rideExecutionJson: true, recordedWith: true, stravaPostActivityId: true, stravaPostUploadId: true,
               session: { select: { title: true } },
             },
@@ -251,7 +256,7 @@ export function createAthleteService({ db = prisma, now = () => new Date() }: At
             id: activity.id,
             sessionId: activity.sessionId,
             title: activityDisplayTitle(activity, execution, activity.session.title),
-            day: dayKeyInZone(activity.completedAt, timeZone),
+            day: recordingDay(activity, timeZone),
             durationSec: activity.durationSec,
             trace: parseActivityTrace(activity.traceJson) ?? backfilled.get(activity.id) ?? null,
             bands: execution ? rideReviewBands(execution) : [],
@@ -261,7 +266,7 @@ export function createAthleteService({ db = prisma, now = () => new Date() }: At
       };
     },
 
-    async loadActivityFeed(userId: number, filters: ActivityFilters = parseActivityFilters({})) {
+    async loadActivityFeed(userId: number, filters: ActivityFilters = parseActivityFilters({}), timeZone = 'UTC') {
       const athlete = await loadAthleteIdentity(userId);
       if (!athlete) {
         return null;
@@ -310,6 +315,7 @@ export function createAthleteService({ db = prisma, now = () => new Date() }: At
             id: true,
             sessionId: true,
             importTitle: true,
+            startedAt: true,
             completedAt: true,
             durationSec: true,
             distanceMeters: true,
@@ -342,7 +348,7 @@ export function createAthleteService({ db = prisma, now = () => new Date() }: At
               id: activity.id,
               sessionId: activity.sessionId,
               title: activityDisplayTitle(activity, execution, activity.session.title),
-              completedAt: activity.completedAt,
+              day: recordingDay(activity, timeZone),
               durationSec: activity.durationSec,
               distanceMeters: activity.distanceMeters,
               tss: recordedTss(activity),
