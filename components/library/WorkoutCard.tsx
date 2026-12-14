@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { LinkProgress } from '@/components/LinkProgress';
 import type { ComponentProps, ReactNode } from 'react';
 
 /**
@@ -26,7 +27,7 @@ export function WorkoutCardHeader({ aside, children, level: Heading = 'h3', ...t
     <div className="flex items-baseline justify-between gap-3">
       <Heading className="min-w-0 text-base font-medium leading-snug text-[var(--text)] [overflow-wrap:anywhere]">
         {target.href !== undefined
-          ? <Link {...target} data-card-target className={targetClassName}>{children}</Link>
+          ? <Link {...target} data-card-target className={targetClassName}>{children}<LinkProgress /></Link>
           : <button type="button" {...target} data-card-target className={targetClassName}>{children}</button>}
       </Heading>
       {aside ? <span className="data shrink-0 text-[13px] text-[var(--text-secondary)]">{aside}</span> : null}

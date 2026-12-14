@@ -1,6 +1,7 @@
 import { format } from 'date-fns';
 import { ArrowRight, ArrowUpRight, Bike, Play } from 'lucide-react';
 import Link from 'next/link';
+import { LinkProgress } from '@/components/LinkProgress';
 import { ViewTransition } from 'react';
 import { ActivityCardTrace } from '@/components/ActivityCardTrace';
 import { StravaPostAction } from '@/components/StravaPostAction';
@@ -39,8 +40,9 @@ function RideChoices({ serverBluetooth }: { serverBluetooth: BluetoothBlocker | 
               <h2 id="free-ride-heading">Free ride</h2>
               <p>No plan, ride at your own pace</p>
             </div>
-            <Link href={`${FREE_RIDE_PATH}?from=home`} className={`${primaryButtonClassName} ride-action ride-home__cta ride-home__primary`}>
+            <Link href={`${FREE_RIDE_PATH}?from=home`} className={`${primaryButtonClassName} relative ride-action ride-home__cta ride-home__primary`}>
               <Play size={14} fill="currentColor" stroke="none" aria-hidden="true" /> Start free ride
+              <LinkProgress />
             </Link>
           </div>
         </section>
@@ -53,8 +55,9 @@ function RideChoices({ serverBluetooth }: { serverBluetooth: BluetoothBlocker | 
               <h2 id="workout-heading">Workouts</h2>
               <p>Structured intervals, ERG on your trainer</p>
             </div>
-            <Link href={libraryHref} className={`${primaryButtonClassName} ride-action ride-home__cta`}>
+            <Link href={libraryHref} className={`${primaryButtonClassName} relative ride-action ride-home__cta`}>
               Browse workouts <ArrowRight size={14} aria-hidden="true" />
+              <LinkProgress />
             </Link>
           </div>
         </section>
@@ -83,10 +86,11 @@ function RecentRides({ recentActivities, ftpWatts }: Pick<HomeDashboard, 'recent
                   <span className="ride-home__ride-icon"><Bike size={15} aria-hidden="true" /></span>
                   <span className="min-w-0">
                     <ViewTransition name={`activity-title-${ride.sessionId}`} default="none" share="activity-title">
-                      <span className="block break-words text-sm font-medium text-[var(--text)]">{ride.title}</span>
+                      <span className="block [overflow-wrap:anywhere] text-sm font-medium text-[var(--text)]">{ride.title}</span>
                     </ViewTransition>
                     <time className="block text-xs text-[var(--text-muted)]" dateTime={ride.day}>{shortDate(ride.day, 'EEE d MMM')}</time>
                   </span>
+                  <LinkProgress />
                 </Link>
                 <div className="ride-home__trace min-w-0">
                   {ride.trace ? <ActivityCardTrace trace={ride.trace} bands={ride.bands} ftpWatts={ftpWatts} label={ride.title} /> : null}

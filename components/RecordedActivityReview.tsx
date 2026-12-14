@@ -3,7 +3,7 @@
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
 import { PowerValue } from '@/components/PowerValue';
 import { RideWorkoutStatus } from '@/components/RideParts';
-import { dangerTextClassName, sectionHeadingClassName, Surface } from '@/components/ui';
+import { dangerTextClassName, secondaryButtonClassName, sectionHeadingClassName, Surface } from '@/components/ui';
 import type { ActivitySeriesPoint } from '@/lib/activity-series';
 import {
   axisTicks,
@@ -54,22 +54,32 @@ export function RecordedActivityReview({
 }) {
   const [telemetry, setTelemetry] = useState<Telemetry | null>(null);
   const [error, setError] = useState('');
+  const [attempt, setAttempt] = useState(0);
+  const heading = useRef<HTMLHeadingElement>(null);
 
   useEffect(() => {
     const controller = new AbortController();
+    const timeout = setTimeout(() => {
+      controller.abort();
+      setError('Loading the recorded data took too long.');
+    }, 30_000);
     fetch(`/api/activity-imports/${activityId}`, { signal: controller.signal })
       .then(async (response) => {
         const result = await response.json().catch(() => ({})) as { error?: string; telemetry?: Telemetry };
-        if (!response.ok || !result.telemetry) throw new Error(result.error || 'Could not load the recorded data. Reload the page to try again.');
+        if (!response.ok || !Array.isArray(result.telemetry?.points)) throw new Error(result.error || 'Could not load the recorded data.');
         return result.telemetry;
       })
       .then((result) => { if (!controller.signal.aborted) setTelemetry(result); })
       .catch((reason: unknown) => {
         if (controller.signal.aborted) return;
-        setError(reason instanceof Error ? reason.message : 'Could not load the recorded data. Reload the page to try again.');
-      });
-    return () => controller.abort();
-  }, [activityId]);
+        setError(reason instanceof Error ? reason.message : 'Could not load the recorded data.');
+      })
+      .finally(() => clearTimeout(timeout));
+    return () => {
+      clearTimeout(timeout);
+      controller.abort();
+    };
+  }, [activityId, attempt]);
 
   const derived = useMemo(() => {
     if (!telemetry) return null;
@@ -100,10 +110,19 @@ export function RecordedActivityReview({
           <div className="min-w-0 space-y-6">
             <Surface aria-labelledby="recorded-timeline-heading" className="min-w-0 space-y-3">
               <div>
-                <h2 id="recorded-timeline-heading" className={sectionHeadingClassName}>What you rode</h2>
-                <p className="mt-1 text-[13px] text-[var(--text-secondary)]">Hover or use the arrow keys to read every value at one time.</p>
+                <h2 ref={heading} tabIndex={-1} id="recorded-timeline-heading" className={sectionHeadingClassName}>What you rode</h2>
+                <p className="mt-1 text-[13px] text-[var(--text-secondary)]">Tap, drag, hover or use the arrow keys to read all values at the same time.</p>
               </div>
-              {error ? <p role="alert" className={dangerTextClassName}>{error}</p> : null}
+              {error ? (
+                <div className="flex flex-wrap items-center gap-3">
+                  <p role="alert" className={dangerTextClassName}>{error}</p>
+                  <button type="button" className={secondaryButtonClassName} onClick={() => {
+                    heading.current?.focus({ preventScroll: true });
+                    setError('');
+                    setAttempt((value) => value + 1);
+                  }}>Try again</button>
+                </div>
+              ) : null}
               {!derived && !error ? <TimelineSkeleton /> : null}
               {derived ? <Timeline series={derived.series} ride={derived.ride} focusId={focusId} ftpWatts={ftpWatts} /> : null}
             </Surface>
@@ -262,18 +281,13 @@ function partAt(ride: RideReview | null, seconds: number) {
   return band.title;
 }
 
-/** Rough width of a segment label at 11px, with its padding. */
 /** Labels at the edges stay inside the chart: the first starts at its tick, the last ends at it. */
 function tickLabelTransform(tick: number, fraction: number) {
   if (tick === 0) return 'none';
   return fraction > 0.97 ? 'translateX(-100%)' : 'translateX(-50%)';
 }
 
-function readoutShift(fraction: number) {
-  if (fraction > 0.85) return '-100%';
-  return fraction < 0.05 ? '0' : '-50%';
-}
-
+/** Rough width of a segment label at 11px, with its padding. */
 const bandLabelFits = (title: string, widthPx: number) => widthPx >= title.length * 6.2 + 8;
 
 function Timeline({ series, ride, focusId, ftpWatts }: {
@@ -304,8 +318,8 @@ function Timeline({ series, ride, focusId, ftpWatts }: {
   }
 
   const xFraction = (seconds: number) => seconds / spanSec;
-  const cursorSec = cursor === null ? null : Math.min(series.durationSec, (cursor + 0.5) * series.bucketSec);
-  const cursorLeft = cursorSec === null ? null : `calc(${GUTTER_PX}px + (100% - ${GUTTER_PX}px) * ${xFraction(cursorSec)})`;
+  const cursorSec = cursor === null ? null : cursor * series.bucketSec;
+  const cursorLeft = cursorSec === null ? null : `calc(${GUTTER_PX}px + (100% - ${GUTTER_PX}px) * ${xFraction(Math.min(spanSec, cursorSec + series.bucketSec / 2))})`;
 
   function readout(index: number) {
     const seconds = Math.min(series.durationSec, index * series.bucketSec);
@@ -333,8 +347,7 @@ function Timeline({ series, ride, focusId, ftpWatts }: {
   }
 
   function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
-    const minute = Math.max(1, Math.round(60 / series.bucketSec));
-    const step = event.shiftKey ? minute * 5 : minute;
+    const step = event.shiftKey ? Math.max(1, Math.round(60 / series.bucketSec)) : 1;
     let next: number | null = cursor;
     if (event.key === 'ArrowRight') next = cursor === null ? 0 : Math.min(columns - 1, cursor + step);
     else if (event.key === 'ArrowLeft') next = cursor === null ? columns - 1 : Math.max(0, cursor - step);
@@ -368,7 +381,7 @@ function Timeline({ series, ride, focusId, ftpWatts }: {
         onBlur={() => { setCursor(null); setAnnounce(''); }}
         className="relative touch-pan-y select-none rounded-md outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand)] focus-visible:ring-offset-4 focus-visible:ring-offset-[var(--surface)]"
       >
-        <p id={descriptionId} className="sr-only">Use the left and right arrow keys to move through the activity a minute at a time, with Shift for five minutes. Every value at that time is read out.</p>
+        <p id={descriptionId} className="sr-only">Use the left and right arrow keys to move one reading at a time. Hold Shift to move about a minute. Home and End jump to the first and last readings. Escape clears the readout.</p>
         <p className="sr-only" aria-live="polite">{announce}</p>
 
         {ride?.bands.length ? (
@@ -420,8 +433,8 @@ function Timeline({ series, ride, focusId, ftpWatts }: {
             <div aria-hidden="true" className="pointer-events-none absolute bottom-5 top-0 w-px bg-[var(--text)] opacity-70" style={{ left: cursorLeft }} />
             <div
               aria-hidden="true"
-              className="metric-text pointer-events-none absolute -top-1 -translate-y-full whitespace-nowrap rounded-md bg-[var(--text)] px-1.5 py-0.5 text-[11px] font-medium text-[var(--background)]"
-              style={{ left: cursorLeft, top: ride?.bands.length ? 20 : 0, transform: `translate(${readoutShift(xFraction(cursorSec))}, -100%)` }}
+              className="metric-text pointer-events-none absolute -translate-y-full truncate rounded-md bg-[var(--text)] px-1.5 py-0.5 text-[11px] font-medium text-[var(--background)]"
+              style={{ left: cursorLeft, top: ride?.bands.length ? 20 : 0, maxWidth: `calc((100% - ${GUTTER_PX}px) / 2)`, transform: cursorSec + series.bucketSec / 2 > spanSec / 2 ? 'translateX(-100%)' : undefined }}
             >
               {[formatClock(cursorSec), partAt(ride, cursorSec)].filter(Boolean).join(', ')}
             </div>
@@ -438,7 +451,7 @@ function bandFillOpacity(sessionId: number | null, focusId: number | null) {
   return sessionId === null ? 0.16 : 0.05;
 }
 
-function MetricChart({ chart, values, series, spanSec, primary, bands, focusId, ftpWatts, cursor, cursorLeft }: {
+type MetricPlotProps = {
   chart: ChartDefinition;
   values: Array<number | null>;
   series: ReviewSeries;
@@ -447,9 +460,9 @@ function MetricChart({ chart, values, series, spanSec, primary, bands, focusId, 
   bands?: RideReview['bands'];
   focusId: number | null;
   ftpWatts: number | null;
-  cursor: number | null;
-  cursorLeft: string | null;
-}) {
+};
+
+function buildMetricPlot({ chart, values, series, spanSec, primary, bands, focusId, ftpWatts }: MetricPlotProps) {
   const width = 1000;
   const height = primary ? 200 : 64;
   const powerReference = chart.metric === 'power'
@@ -478,91 +491,106 @@ function MetricChart({ chart, values, series, spanSec, primary, bands, focusId, 
   });
   if (current) lines.push(current);
 
-  const value = cursor === null ? null : values[cursor] ?? null;
   const average = (() => {
     const present = values.filter((entry): entry is number => entry !== null);
     return present.length ? present.reduce((sum, entry) => sum + entry, 0) / present.length : null;
   })();
-  const valueTop = value === null ? null : (y(value) / height) * 100;
   const range = (() => {
     const present = values.filter((entry): entry is number => entry !== null);
     return present.length ? { low: Math.min(...present), high: Math.max(...present) } : null;
   })();
 
+  const label = primary && chart.metric === 'power' ? null : (
+    <div className="flex items-baseline justify-between text-[12px]" style={{ marginLeft: GUTTER_PX }}>
+      <span className="font-medium text-[var(--text)]">{chart.label}</span>
+      {chart.metric === 'elevation' && range ? <span className="metric-text text-[var(--text-secondary)]">{chart.tick(range.low)}–{chart.format(range.high)}</span>
+        : average !== null ? <span className="metric-text text-[var(--text-secondary)]">{chart.format(average)} avg</span> : null}
+    </div>
+  );
+  const plot = (
+    <>
+      {/* Vertical axis: a few round values so a reading has a scale. */}
+      <div aria-hidden="true" className="absolute inset-y-0 left-0 text-[11px] text-[var(--text-muted)]" style={{ width: GUTTER_PX - 8 }}>
+        {scale.ticks.map((tick) => (
+          <span key={tick} className="metric-text absolute right-0 -translate-y-1/2 leading-none" style={{ top: `${(y(tick) / height) * 100}%` }}>
+            {chart.tick(tick)}
+          </span>
+        ))}
+      </div>
+      <svg
+        aria-hidden="true"
+        viewBox={`0 0 ${width} ${height}`}
+        preserveAspectRatio="none"
+        className="chart-reveal absolute inset-y-0 right-0 block h-full overflow-visible"
+        style={{ left: GUTTER_PX, width: `calc(100% - ${GUTTER_PX}px)` }}
+      >
+        {scale.ticks.map((tick) => (
+          <line key={tick} x1="0" x2={width} y1={y(tick)} y2={y(tick)} stroke="var(--border)" vectorEffect="non-scaling-stroke" />
+        ))}
+        {bands?.map((band) => (
+          <rect key={band.startSec} x={x(band.startSec)} y="0" width={x(band.endSec) - x(band.startSec)} height={height}
+            fill={band.sessionId !== null && band.sessionId === focusId ? 'var(--brand)' : 'var(--border-strong)'}
+            fillOpacity={bandFillOpacity(band.sessionId, focusId)}
+            stroke="var(--surface)" strokeWidth="1" vectorEffect="non-scaling-stroke" />
+        ))}
+        {zoned && ftpWatts ? (
+          <g opacity="0.42">
+            {values.map((entry, index) => entry === null ? null : (
+              <rect
+                key={index}
+                x={x(index * series.bucketSec)}
+                y={y(entry)}
+                width={columnWidth + 0.6}
+                height={height - y(entry)}
+                fill={wattColor(entry, ftpWatts)}
+                shapeRendering="crispEdges"
+              />
+            ))}
+          </g>
+        ) : null}
+        {chart.fill || (chart.metric === 'power' && !zoned) ? lines.map((line, index) => (
+          <path key={`fill-${index}`} d={`${line} V${height} H${line.slice(1).split(',')[0]} Z`} fill={chart.metric === 'power' ? 'var(--brand)' : 'var(--text-muted)'} fillOpacity="0.16" />
+        )) : null}
+        {lines.map((line, index) => (
+          <path
+            key={index}
+            d={line}
+            fill="none"
+            stroke={zoned ? 'color-mix(in srgb, var(--text) 55%, transparent)' : chart.metric === 'power' ? 'var(--brand)' : 'var(--text-secondary)'}
+            strokeWidth={zoned ? 1 : 1.5}
+            vectorEffect="non-scaling-stroke"
+            strokeLinejoin="round"
+          />
+        ))}
+        {chart.metric === 'power' && ftpWatts && ftpWatts < scale.max ? (
+          <line x1="0" x2={width} y1={y(ftpWatts)} y2={y(ftpWatts)} stroke="var(--text-muted)" strokeDasharray="4 4" vectorEffect="non-scaling-stroke" />
+        ) : null}
+      </svg>
+      {chart.metric === 'power' && ftpWatts && ftpWatts < scale.max ? (
+        <span aria-hidden="true" className="metric-text pointer-events-none absolute right-0 -translate-y-full rounded-sm bg-[var(--surface)] px-1 text-[11px] leading-[14px] text-[var(--text-muted)] shadow-[0_0_0_1px_var(--border)]" style={{ top: `calc(${(y(ftpWatts) / height) * 100}% - 2px)` }}>FTP {ftpWatts}&nbsp;W</span>
+      ) : null}
+    </>
+  );
+  return { label, plot, height, y };
+}
+
+function MetricChart({ chart, values, series, spanSec, primary, bands, focusId, ftpWatts, cursor, cursorLeft }: MetricPlotProps & {
+  cursor: number | null;
+  cursorLeft: string | null;
+}) {
+  // Moving the cursor changes only the marker and readout, never the SVG or scale.
+  const { label, plot, height, y } = useMemo(
+    () => buildMetricPlot({ chart, values, series, spanSec, primary, bands, focusId, ftpWatts }),
+    [chart, values, series, spanSec, primary, bands, focusId, ftpWatts],
+  );
+  const value = cursor === null ? null : values[cursor] ?? null;
+  const valueTop = value === null ? null : (y(value) / height) * 100;
+
   return (
     <div className={primary ? '' : 'mt-2 border-t border-[var(--border)] pt-2'}>
-      {primary && chart.metric === 'power' ? null : (
-        <div className="flex items-baseline justify-between text-[12px]" style={{ marginLeft: GUTTER_PX }}>
-          <span className="font-medium text-[var(--text)]">{chart.label}</span>
-          {chart.metric === 'elevation' && range ? <span className="metric-text text-[var(--text-secondary)]">{chart.tick(range.low)}–{chart.format(range.high)}</span>
-            : average !== null ? <span className="metric-text text-[var(--text-secondary)]">{chart.format(average)} avg</span> : null}
-        </div>
-      )}
+      {label}
       <div className="relative mt-1" style={{ height }}>
-        {/* Vertical axis: a few round values so a reading has a scale. */}
-        <div aria-hidden="true" className="absolute inset-y-0 left-0 text-[11px] text-[var(--text-muted)]" style={{ width: GUTTER_PX - 8 }}>
-          {scale.ticks.map((tick) => (
-            <span key={tick} className="metric-text absolute right-0 -translate-y-1/2 leading-none" style={{ top: `${(y(tick) / height) * 100}%` }}>
-              {chart.tick(tick)}
-            </span>
-          ))}
-        </div>
-        <svg
-          aria-hidden="true"
-          viewBox={`0 0 ${width} ${height}`}
-          preserveAspectRatio="none"
-          className="chart-reveal absolute inset-y-0 right-0 block h-full overflow-visible"
-          style={{ left: GUTTER_PX, width: `calc(100% - ${GUTTER_PX}px)` }}
-        >
-          {scale.ticks.map((tick) => (
-            <line key={tick} x1="0" x2={width} y1={y(tick)} y2={y(tick)} stroke="var(--border)" vectorEffect="non-scaling-stroke" />
-          ))}
-          {bands?.map((band) => (
-            <rect key={band.startSec} x={x(band.startSec)} y="0" width={x(band.endSec) - x(band.startSec)} height={height}
-              fill={band.sessionId !== null && band.sessionId === focusId ? 'var(--brand)' : 'var(--border-strong)'}
-              fillOpacity={bandFillOpacity(band.sessionId, focusId)}
-              stroke="var(--surface)" strokeWidth="1" vectorEffect="non-scaling-stroke" />
-          ))}
-          {zoned && ftpWatts ? (
-            <g opacity="0.42">
-              {values.map((entry, index) => entry === null ? null : (
-                <rect
-                  key={index}
-                  x={x(index * series.bucketSec)}
-                  y={y(entry)}
-                  width={columnWidth + 0.6}
-                  height={height - y(entry)}
-                  fill={wattColor(entry, ftpWatts)}
-                  shapeRendering="crispEdges"
-                />
-              ))}
-            </g>
-          ) : null}
-          {chart.fill || (chart.metric === 'power' && !zoned) ? lines.map((line, index) => (
-            <path key={`fill-${index}`} d={`${line} V${height} H${line.slice(1).split(',')[0]} Z`} fill={chart.metric === 'power' ? 'var(--brand)' : 'var(--text-muted)'} fillOpacity="0.16" />
-          )) : null}
-          {lines.map((line, index) => (
-            <path
-              key={index}
-              d={line}
-              fill="none"
-              stroke={zoned ? 'color-mix(in srgb, var(--text) 55%, transparent)' : chart.metric === 'power' ? 'var(--brand)' : 'var(--text-secondary)'}
-              strokeWidth={zoned ? 1 : 1.5}
-              vectorEffect="non-scaling-stroke"
-              strokeLinejoin="round"
-            />
-          ))}
-          {chart.metric === 'power' && ftpWatts && ftpWatts < scale.max ? (
-            <line x1="0" x2={width} y1={y(ftpWatts)} y2={y(ftpWatts)} stroke="var(--text-muted)" strokeDasharray="4 4" vectorEffect="non-scaling-stroke" />
-          ) : null}
-        </svg>
-        {chart.metric === 'power' && ftpWatts && ftpWatts < scale.max ? (
-          <span aria-hidden="true" className="metric-text pointer-events-none absolute right-0 -translate-y-full rounded-sm bg-[var(--surface)] px-1 text-[11px] leading-[14px] text-[var(--text-muted)] shadow-[0_0_0_1px_var(--border)]" style={{ top: `calc(${(y(ftpWatts) / height) * 100}% - 2px)` }}>FTP {ftpWatts}&nbsp;W</span>
-        ) : null}
-        {primary && spanSec > series.durationSec && (spanSec - series.durationSec) / spanSec > 0.08 ? (
-          <span aria-hidden="true" className="pointer-events-none absolute bottom-2 whitespace-nowrap text-[11px] text-[var(--text-secondary)] max-sm:hidden" style={{ left: `calc(${GUTTER_PX}px + (100% - ${GUTTER_PX}px) * ${series.durationSec / spanSec} + 8px)` }}>Not done</span>
-        ) : null}
-
+        {plot}
         {cursorLeft !== null && value !== null && valueTop !== null ? (
           <>
             <span aria-hidden="true" className="pointer-events-none absolute size-2 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-[var(--surface)] bg-[var(--text)]" style={{ left: cursorLeft, top: `${valueTop}%` }} />
@@ -572,7 +600,7 @@ function MetricChart({ chart, values, series, spanSec, primary, bands, focusId, 
               style={{
                 left: cursorLeft,
                 top: primary ? `${Math.min(88, Math.max(4, valueTop - 14))}%` : '50%',
-                transform: `translate(${(cursor ?? 0) * series.bucketSec / spanSec > 0.8 ? 'calc(-100% - 8px)' : '8px'}, -50%)`,
+                transform: `translate(${(cursor ?? 0) * series.bucketSec / spanSec > 0.5 ? 'calc(-100% - 8px)' : '8px'}, -50%)`,
               }}
             >
               {chart.metric === 'power' ? <><PowerValue watts={value} ftp={ftpWatts} />&nbsp;W</> : chart.format(value)}
@@ -604,7 +632,7 @@ function StepTable({ group, workout, hasPower, ftpWatts }: { ftpWatts: number | 
   return (
     <section className="min-w-0 space-y-1">
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-        <h3 className="text-sm font-medium text-[var(--text)]">
+        <h3 className="min-w-0 text-sm font-medium text-[var(--text)] [overflow-wrap:anywhere]">
           {group.title}
           {group.sessionId === null ? <> <span className="ml-1 font-normal tabular-nums text-[var(--text-muted)]">{formatClock(group.startSec)}–{formatClock(group.endSec)}</span></> : null}
         </h3>
