@@ -35,11 +35,19 @@ const EASY_WATTS_PER_KG = 1.5;
 /** A surge on a climb: this much above the recent average power. */
 const SURGE_RATIO = 1.3;
 const SURGE_MIN_WATTS_PER_KG = 3;
-/** Pulling away from walking pace under real power happens out of the saddle. */
+/** Pulling away under real power happens out of the saddle: from a standstill anywhere, or below this on flatter roads. */
 const PULL_AWAY_SPEED_MPS = 3;
+const STANDSTILL_MPS = 1;
 const PULL_AWAY_WATTS_PER_KG = 3;
 /** The average that surges are measured against follows power over about this many seconds. */
 const AVERAGE_WINDOW_SEC = 20;
+/**
+ * Dead band around every threshold: a new position counts only when it would still be chosen with
+ * speed, power and gradient nudged by these margins either way. A rider hovering at 38 km/h or
+ * 4.5 W/kg keeps their position instead of switching back and forth.
+ */
+const MARGIN = { speedMps: 1 / 3.6, powerShare: 0.07, powerWatts: 3, gradient: 0.003 } as const;
+
 /** A new position must hold this long before the rider moves; standing up is quicker. */
 const HOLD_SEC = 0.6;
 const STAND_HOLD_SEC = 0.3;
@@ -90,11 +98,29 @@ export function positionFor(input: PoseInput, averageWatts: number | null = null
   }
   const surging = averageWatts !== null && power > averageWatts * SURGE_RATIO && wattsPerKg >= SURGE_MIN_WATTS_PER_KG;
   if (gradient >= T.standGradient && (wattsPerKg >= T.standWattsPerKg || surging)) return 'standing';
-  if (speedMps < PULL_AWAY_SPEED_MPS && wattsPerKg >= PULL_AWAY_WATTS_PER_KG) return 'standing';
+  // A slow, steady climber stays seated; only getting going from a standstill stands them up on a climb.
+  const pullingAway = speedMps < STANDSTILL_MPS || (speedMps < PULL_AWAY_SPEED_MPS && gradient < T.climbGradient);
+  if (pullingAway && wattsPerKg >= PULL_AWAY_WATTS_PER_KG) return 'standing';
   if (gradient >= T.climbGradient && speedMps < T.climbMaxSpeedMps) return 'climbing';
   if (speedMps >= T.dropsSpeedMps) return 'drops';
   if (speedMps < EASY_SPEED_MPS && wattsPerKg < EASY_WATTS_PER_KG) return 'tops';
   return 'hoods';
+}
+
+/** The position for this input, or the current one while the input sits inside a threshold's dead band. */
+function settledPosition(current: RiderPosition, input: PoseInput, averageWatts: number | null): RiderPosition {
+  const wanted = positionFor(input, averageWatts);
+  if (wanted === current) return current;
+  const powerMargin = input.powerWatts * MARGIN.powerShare + MARGIN.powerWatts;
+  const nudged: ReadonlyArray<PoseInput> = [
+    { ...input, speedMps: input.speedMps + MARGIN.speedMps },
+    { ...input, speedMps: Math.max(0, input.speedMps - MARGIN.speedMps) },
+    { ...input, powerWatts: input.powerWatts + powerMargin },
+    { ...input, powerWatts: Math.max(0, input.powerWatts - powerMargin) },
+    { ...input, gradient: input.gradient + MARGIN.gradient },
+    { ...input, gradient: input.gradient - MARGIN.gradient },
+  ];
+  return nudged.every((near) => positionFor(near, averageWatts) === wanted) ? wanted : current;
 }
 
 function closestGear(speedMps: number): number {
@@ -116,7 +142,7 @@ export function updateRiderPose(pose: RiderPose, input: PoseInput, dtSec: number
   const power = Math.max(0, Number.isFinite(input.powerWatts) ? input.powerWatts : 0);
   const speed = Math.max(0, input.speedMps);
 
-  const wanted = positionFor({ ...input, powerWatts: power, speedMps: speed }, pose.averageWatts);
+  const wanted = settledPosition(pose.position, { ...input, powerWatts: power, speedMps: speed }, pose.averageWatts);
   if (wanted === pose.position) {
     pose.pending = wanted;
     pose.pendingSec = 0;

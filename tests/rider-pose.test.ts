@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { GEARS, cadenceInGear, createRiderPose, positionFor, updateRiderPose, type PoseInput } from '../lib/ride/rider-pose.ts';
+import { createCourse, createRiderState, gradientAt, riderPhysics, step } from '../lib/ride/virtual-course.ts';
 
 const kmh = (value: number) => value / 3.6;
 const rider = (speedKmh: number, gradient: number, powerWatts: number): PoseInput => ({ speedMps: kmh(speedKmh), gradient, powerWatts, riderKg: 75 });
@@ -26,6 +27,23 @@ test('positions follow actual speed, gradient and power', () => {
   assert.equal(positionFor(rider(32, 0.045, 300)), 'hoods', 'a fast drag is not a climb');
 });
 
+test('position thresholds: edges and look-alikes', () => {
+  assert.equal(positionFor(rider(55, 0, 0)), 'hoods', 'freewheeling fast on the flat is not a tuck');
+  assert.equal(positionFor(rider(37.5, 0, 300)), 'hoods');
+  assert.equal(positionFor(rider(38.5, 0, 300)), 'drops');
+  assert.equal(positionFor(rider(50, -0.06, 250)), 'drops', 'pedalling down a descent stays on the drops');
+  assert.equal(positionFor(rider(15, 0.045, 330)), 'climbing', 'under 5 % a hard effort stays seated');
+  assert.equal(positionFor(rider(10, 0.1, 240)), 'climbing', 'a slow, steady steep climb stays seated');
+  assert.equal(positionFor(rider(9, 0.08, 240)), 'climbing');
+  assert.equal(positionFor(rider(2, 0.08, 300)), 'standing', 'getting going on a steep climb');
+  assert.equal(positionFor(rider(0, 0, 300)), 'standing', 'pulling away from a standstill');
+  assert.equal(positionFor(rider(0, 0, 100)), 'tops', 'an easy start stays seated');
+  assert.equal(positionFor(rider(15, 0.06, 240), null), 'climbing', 'no average yet: no surge');
+  assert.equal(positionFor(rider(15, 0.06, 200), 100), 'climbing', 'a surge under 3 W/kg stays seated');
+  assert.equal(positionFor(rider(45, 0, 8.9 * 75)), 'drops');
+  assert.equal(positionFor(rider(45, 0, 9.1 * 75)), 'sprint');
+});
+
 test('a new position settles after a moment instead of flickering', () => {
   const pose = hold(rider(34, 0, 210), 2);
   assert.equal(pose.position, 'hoods');
@@ -38,20 +56,60 @@ test('a new position settles after a moment instead of flickering', () => {
   assert.equal(pose.position, 'drops');
 });
 
+test('switching back and forth faster than the settle time never changes position', () => {
+  const pose = hold(rider(15, 0.06, 260), 4);
+  assert.equal(pose.position, 'climbing');
+  for (let i = 0; i < 25; i++) hold(i % 2 ? rider(15, 0.06, 260) : rider(15, 0.06, 400), 0.2, pose);
+  assert.equal(pose.position, 'climbing');
+  hold(rider(15, 0.06, 400), 0.35, pose);
+  assert.equal(pose.position, 'standing', 'standing up takes only 0.3 s');
+});
+
+test('hovering right at a threshold keeps the current position', () => {
+  const pose = hold(rider(37, 0, 300), 3);
+  assert.equal(pose.position, 'hoods');
+  for (let i = 0; i < 40; i++) hold(rider(i % 2 ? 37.9 : 38.2, 0, 300), 0.5, pose);
+  assert.equal(pose.position, 'hoods', 'no switching at 38 ± 0.3 km/h');
+  hold(rider(39.5, 0, 300), 1, pose);
+  assert.equal(pose.position, 'drops');
+});
+
 test('the gears are a 50/34 chainset with an 11–34 cassette, in rising order', () => {
   assert.deepEqual([GEARS[0].chainring, GEARS[0].cog], [34, 34]);
   assert.deepEqual([GEARS.at(-1)?.chainring, GEARS.at(-1)?.cog], [50, 11]);
   for (let i = 1; i < GEARS.length; i++) assert.ok(GEARS[i].ratio > GEARS[i - 1].ratio);
 });
 
+test('accelerating from rest shifts up one gear at a time and keeps cadence realistic', () => {
+  const flat = createCourse('Flat', [[0, 0], [50_000, 0], [100_000, 0]]);
+  const state = createRiderState(1_000, 0);
+  const pose = createRiderPose();
+  let lastGear = -1;
+  let lastShiftAt = -Infinity;
+  for (let frame = 0; frame < 60 * 60; frame++) {
+    const watts = frame < 60 * 20 ? 600 : 350;
+    step(state, watts, 1 / 60, flat, riderPhysics(75));
+    updateRiderPose(pose, { speedMps: state.speedMps, gradient: gradientAt(state.distanceM, flat), powerWatts: watts, riderKg: 75 }, 1 / 60);
+    if (lastGear >= 0 && pose.gear !== lastGear) {
+      assert.equal(pose.gear, lastGear + 1, 'only shifts up while speeding up');
+      assert.ok(frame - lastShiftAt >= 0.35 * 60 - 1, 'one shift at a time');
+      lastShiftAt = frame;
+    }
+    lastGear = pose.gear;
+    assert.ok(pose.cadenceRpm <= 125);
+    if (frame > 60 * 25) assert.ok(pose.cadenceRpm >= 78 && pose.cadenceRpm <= 100, `${pose.cadenceRpm} rpm at ${state.speedMps * 3.6} km/h`);
+  }
+});
+
 test('virtual gears hold a realistic cadence on the flat, on a climb and out of the saddle', () => {
-  for (const [input, low, high] of [
-    [rider(34, 0, 210), 78, 100],
-    [rider(12, 0.06, 230), 78, 100],
-    [rider(25, 0, 150), 78, 100],
-    [rider(14, 0.07, 400), 60, 84],
+  for (const [input, position, low, high] of [
+    [rider(34, 0, 210), 'hoods', 78, 100],
+    [rider(12, 0.06, 230), 'climbing', 78, 100],
+    [rider(22, 0, 90), 'tops', 78, 100],
+    [rider(14, 0.07, 400), 'standing', 60, 84],
   ] as const) {
     const pose = hold(input, 6);
+    assert.equal(pose.position, position);
     assert.ok(pose.cadenceRpm >= low && pose.cadenceRpm <= high, `${pose.cadenceRpm} rpm at ${input.speedMps * 3.6} km/h, ${pose.position}`);
     assert.ok(Math.abs(cadenceInGear(input.speedMps, GEARS[pose.gear]) - pose.cadenceRpm) < 3);
   }
@@ -73,4 +131,11 @@ test('freewheeling stops the pedals and holds the gear', () => {
   assert.equal(pose.cadenceRpm, 0);
   assert.equal(pose.gear, gear);
   assert.equal(pose.position, 'tuck');
+});
+
+test('odd inputs keep cadence finite and never negative', () => {
+  const pose = hold(rider(30, 0, 200), 2);
+  updateRiderPose(pose, { ...rider(30, 0, Number.NaN) }, Number.NaN);
+  updateRiderPose(pose, { ...rider(30, 0, -50) }, -1);
+  assert.ok(Number.isFinite(pose.cadenceRpm) && pose.cadenceRpm >= 0);
 });

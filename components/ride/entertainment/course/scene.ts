@@ -160,6 +160,7 @@ export class CourseScene {
   private wheel = 0;
   private time = 0;
   private pose = { ...POSES.hoods };
+  private stopped = false;
   private nextDropSec = 0;
   private drops = { x: new Float32Array(MAX_DROPS), y: new Float32Array(MAX_DROPS), vx: new Float32Array(MAX_DROPS), vy: new Float32Array(MAX_DROPS), life: new Float32Array(MAX_DROPS) };
   private knee: Point = { x: 0, y: 0 };
@@ -433,7 +434,10 @@ export class CourseScene {
   private drawRider(ctx: CanvasRenderingContext2D, frame: SceneFrame, riderY: number, gradient: number, dt: number, motion: boolean) {
     const u = this.unit;
     const { speedMps, powerWatts, targetWatts, position } = frame;
-    const stopped = speedMps < 0.3;
+    // Stopped (sit up and wave) only when not pedalling, with a little hysteresis so it never flickers at a start.
+    if (this.stopped) this.stopped = speedMps < 0.5 && powerWatts < 15;
+    else this.stopped = speedMps < 0.3 && powerWatts < 15;
+    const stopped = this.stopped;
     const freewheeling = frame.cadenceRpm < 1;
     const effort = targetWatts && targetWatts > 0 ? powerWatts / targetWatts : powerWatts / 230;
     const standing = (position === 'standing' || position === 'sprint') && !stopped;
@@ -450,9 +454,9 @@ export class CourseScene {
       this.crank %= Math.PI * 2;
       this.wheel = (this.wheel + Math.min(14, speedMps / WHEEL_RADIUS_M) * dt) % (Math.PI * 2);
     }
-    // Ease the body toward the position.
+    // Ease the body toward the position; reduced motion draws each still frame in the settled pose.
     const target = POSES[stopped ? 'stopped' : position];
-    const ease = Math.min(1, dt * 4 || 1);
+    const ease = motion ? Math.min(1, dt * 4 || 1) : 1;
     const p = this.pose;
     p.hipX += (target.hipX - p.hipX) * ease;
     p.hipY += (target.hipY - p.hipY) * ease;
@@ -462,7 +466,8 @@ export class CourseScene {
 
     const pedalling = !freewheeling && motion;
     // Standing riders move up and down with each stroke and shift their hips over the pedals.
-    const bob = pedalling ? -Math.abs(Math.sin(this.crank)) * (standing ? 0.12 : climbing ? 0.05 : 0.03) : 0;
+    // Highest with the cranks level, lowest as a pedal passes the bottom, so the leg never over-stretches.
+    const bob = pedalling ? -Math.abs(Math.cos(this.crank)) * (standing ? 0.1 : climbing ? 0.05 : 0.03) : 0;
     const sway = pedalling && standing ? Math.sin(this.crank * 2) * 0.07 : 0;
     const angle = -Math.atan(gradient * VERTICAL_EXAGGERATION);
 
@@ -540,8 +545,9 @@ export class CourseScene {
     ctx.stroke();
 
     // The head stays up to watch the road, lower and further forward the flatter the back.
+    // The neck shortens as the back rises, so the head sits on the shoulders rather than floating above them.
     const headX = shoulderX + Math.cos(lean) * 0.42 + 0.22;
-    const headY = shoulderY - Math.sin(lean) * 0.42 - 0.45 + (position === 'tuck' && !stopped ? 0.12 : 0);
+    const headY = shoulderY - Math.sin(lean) * 0.22 - 0.45 + (position === 'tuck' && !stopped ? 0.12 : 0);
     this.drawHead(ctx, headX, headY, effort, climbing, freewheeling, stopped);
 
     // Near crank, leg and arm.

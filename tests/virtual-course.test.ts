@@ -139,6 +139,34 @@ test('a steady flat ride covers about the same distance as with fixed drag', () 
   assert.ok(Math.abs(ratio - 1) < 0.02, `distance ratio ${ratio}`);
 });
 
+test('a lap of Lakeside Loop at steady power covers about the same distance as with fixed drag', () => {
+  const physics = riderPhysics(75);
+  const fixed = { ...physics, wheelInertiaKg: 0 };
+  const withPositions = createRiderState(0);
+  const reference = createRiderState(0);
+  for (let t = 0; t < 1_500; t++) {
+    step(withPositions, 230, 1, lakesideLoop, physics);
+    // Reference: the same course with drag fixed at the hoods, the model before positions.
+    const g = gradientAt(reference.distanceM);
+    const angle = Math.atan(g);
+    const a = ((0.97 * 230) / Math.max(reference.speedMps, 1) - 0.004 * fixed.massKg * 9.81 * Math.cos(angle) - fixed.massKg * 9.81 * Math.sin(angle) - 0.5 * 1.225 * 0.32 * reference.speedMps ** 2) / fixed.massKg;
+    for (let k = 0; k < 30; k++) {
+      reference.speedMps = Math.max(0, reference.speedMps + a / 30);
+      reference.distanceM += reference.speedMps / 30;
+    }
+  }
+  const ratio = withPositions.distanceM / reference.distanceM;
+  assert.ok(Math.abs(ratio - 1) < 0.03, `distance ratio ${ratio}`);
+});
+
+test('drag factors stay smooth across gradient and power too, and use the rider weight', () => {
+  for (let g = -0.08; g < 0.1; g += 0.001) assert.ok(Math.abs(dragAreaFactor(4, 400, g + 0.001, 75) - dragAreaFactor(4, 400, g, 75)) < 0.01, `jump at ${g}`);
+  for (let w = 0; w < 1_000; w += 2) assert.ok(Math.abs(dragAreaFactor(5, w + 2, 0.06, 75) - dragAreaFactor(5, w, 0.06, 75)) < 0.01, `jump at ${w} W`);
+  assert.ok(Math.abs(dragAreaFactor(14, 0, -0.05, 75) - 0.9) < 0.01, 'tuck');
+  assert.ok(Math.abs(dragAreaFactor(4, 400, 0.07, 75) - 1.07) < 0.01, 'out of the saddle');
+  assert.ok(dragAreaFactor(4, 300, 0.07, 60) > dragAreaFactor(4, 300, 0.07, 95), 'the same watts stand up a lighter rider');
+});
+
 test('wheel inertia makes the same power accelerate a little more slowly', () => {
   const heavyWheels = acceleration(5, 300, 0, riderPhysics(75));
   const noInertia = acceleration(5, 300, 0, { ...riderPhysics(75), wheelInertiaKg: 0 });

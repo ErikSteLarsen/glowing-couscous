@@ -3,8 +3,9 @@
 import { PowerValue } from '@/components/PowerValue';
 import { useEffect, useMemo, useRef } from 'react';
 
+import { followRecorder } from '@/lib/ride/course-follow';
 import { createRiderPose, updateRiderPose } from '@/lib/ride/rider-pose';
-import { BIKE_MASS_KG, COURSES, courseProfile, createRiderState, gradientAt, lapDistance, riderPhysics, step } from '@/lib/ride/virtual-course';
+import { BIKE_MASS_KG, COURSES, courseProfile, createRiderState, gradientAt, lapDistance, riderPhysics } from '@/lib/ride/virtual-course';
 import { CourseScene } from './course/scene';
 import type { EntertainmentRide, TrackActivity } from './types';
 
@@ -39,11 +40,6 @@ function gradientColor(gradient: number) {
   return 'var(--text-secondary)';
 }
 
-
-/** The view's own rider drifts back to the recorder's position over about this many seconds. */
-const CATCH_UP_SEC = 2;
-/** Further apart than this (a resume, a changed route) the view jumps to the recorder's position. */
-const SNAP_M = 25;
 
 /** Riding this far since the view opened counts as being in the middle of the course. */
 const UNDER_WAY_M = 50;
@@ -93,33 +89,18 @@ export function CourseView({ ride, trackActivity }: { ride: EntertainmentRide; t
     let lastDraw = 0;
     let lastStats = 0;
 
-    // Paused (or between ride updates with no clock), the rider sits exactly where the recorder has them.
+    // Paused (or before the clock runs), the rider sits exactly where the recorder has them.
     // Without power (trainer speed only), the recorder's speed carries the rider as before.
     const advance = (dtSec: number) => {
       const ride = rideRef.current;
-      const position = positionNow(ride, Date.now());
-      const power = livePower(ride);
-      if (ride.status === 'paused' || ride.course.atMs === null) {
-        state.distanceM = position;
-        state.speedMps = ride.status === 'paused' ? 0 : ride.course.speedMps;
-        return;
-      }
-      if (Math.abs(position - state.distanceM) > SNAP_M) {
-        state.distanceM = position;
-        state.speedMps = ride.course.speedMps;
-        return;
-      }
-      // No power to ride on, or no frame time (the animation is stopped): follow the recorder.
-      if (power === null || dtSec === 0) {
-        state.distanceM = Math.max(state.distanceM, position);
-        state.speedMps = ride.course.speedMps;
-        return;
-      }
-      const before = state.distanceM;
-      step(state, power, dtSec, course, riderPhysics(ride.course.riderKg));
-      const pull = Math.min(1, dtSec / CATCH_UP_SEC);
-      state.distanceM = Math.max(before, state.distanceM + (position - state.distanceM) * pull);
-      state.speedMps += (ride.course.speedMps - state.speedMps) * pull * 0.5;
+      followRecorder(state, {
+        distanceM: positionNow(ride, Date.now()),
+        speedMps: ride.course.speedMps,
+        holding: ride.status === 'paused' || ride.course.atMs === null,
+        paused: ride.status === 'paused',
+        powerWatts: livePower(ride),
+        riderKg: ride.course.riderKg,
+      }, dtSec, course);
     };
     const shownSpeed = () => (rideRef.current.status === 'paused' ? 0 : state.speedMps);
 
@@ -171,7 +152,7 @@ export function CourseView({ ride, trackActivity }: { ride: EntertainmentRide; t
       const current = rideRef.current;
       const riderKg = riderPhysics(current.course.riderKg).massKg - BIKE_MASS_KG;
       updateRiderPose(pose, { speedMps: shownSpeed(), gradient: gradientAt(state.distanceM, course), powerWatts: livePower(current) ?? 0, riderKg }, dt);
-      if (!reducedMotion || now - lastDraw >= 1000) render(now, dt);
+      if (!reducedMotion || now - lastDraw >= 1000) render(now, reducedMotion ? (now - lastDraw) / 1000 : dt);
       writeStats(now);
     };
     const running = () => onScreen && !document.hidden;
