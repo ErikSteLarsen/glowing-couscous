@@ -876,6 +876,8 @@ close the flow. Use the official Connect with Strava assets in the two themes.
 Floor motion follows scroll and stays still with reduced motion.
 
 Show up to three recent rides on the sheet below the hero, with the recorded
-trace and measurements where available. Connected riders see upload or status
-actions. Put recovery at the top of the hero. While recovery offers a primary
+trace and measurements where available. The full row highlights on hover and
+opens the ride review. Connected riders see independent Strava actions, with
+**On Strava** as a compact secondary link that opens a new tab.
+Put recovery at the top of the hero. While recovery offers a primary
 action, give **Start free ride** the secondary treatment.

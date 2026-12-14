@@ -164,8 +164,11 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
 
 - Ride home offers Free ride and the three most recently saved or edited
   workouts, with recent Community workouts for a new rider. Recovery appears
-  first when a checkpoint exists and gets the filled action. Recent rides
-  retain measured traces and Strava upload states.
+  first when a checkpoint exists and gets the filled action. Recent rides open
+  the review from the whole row, with independent Strava actions. A Chromium
+  fixture checked hover, keyboard focus, navigation and the separate Strava tab
+  in both themes at 390, 768 and 1280 px, plus the existing upload dialog.
+  `pnpm verify` passed with 603 tests on disposable PostgreSQL and zero skips.
 - The setup guide reflects trainer pairing on this device, FTP in Profile
   and a Strava connection. The FTP, Strava, Trainer and Done pages open from
   the guide with a focused bar. FTP saves through the existing Profile API.

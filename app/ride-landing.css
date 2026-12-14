@@ -285,14 +285,27 @@
 .ride-home__empty { padding: 22px; border: 1px dashed var(--border-strong); border-radius: 16px; color: var(--text-muted); }
 .ride-home__rides { border-top: 1px solid var(--border); }
 .ride-home__ride {
+  position: relative;
+  isolation: isolate;
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(160px, min(30vw, 380px)) 88px 96px;
   align-items: center;
   gap: 20px;
-  padding-block: 10px;
+  padding: 10px 8px;
   border-bottom: 1px solid var(--border);
 }
 .ride-home__ride-link { display: flex; align-items: center; gap: 12px; min-height: 48px; min-width: 0; }
+.ride-home__ride-link::after { content: ""; position: absolute; inset: 0; z-index: 1; }
+.ride-home__ride-link:focus-visible { outline: none; }
+.ride-home__ride:has(.ride-home__ride-link:focus-visible) {
+  background: var(--brand-tint);
+  outline: 2px solid var(--brand);
+  outline-offset: -2px;
+}
+@media (hover: hover) {
+  .ride-home__ride:hover { background: var(--brand-tint); }
+  .ride-home__ride:hover .ride-home__ride-icon { border-color: var(--brand); color: var(--brand); }
+}
 .ride-home__ride-icon {
   display: grid;
   flex: none;
@@ -303,10 +316,15 @@
   border-radius: 10px;
   color: var(--text-secondary);
 }
-.ride-home__ride-link:hover .ride-home__ride-icon { border-color: var(--brand); color: var(--brand); }
 .ride-home__ride-metrics { display: grid; justify-items: end; font-size: 13px; line-height: 1.35; color: var(--text-secondary); }
 .ride-home__strava { display: flex; justify-content: flex-end; }
-.ride-home__strava button { min-height: 36px; }
+.ride-home__strava > :is(a, button),
+.ride-home__strava > p > a {
+  position: relative;
+  z-index: 2;
+  min-height: 36px;
+  @media (max-width: 767px) { min-height: 44px; }
+}
 .ride-home__strava[data-processing] button::before {
   content: "";
   flex: none;
@@ -345,7 +363,6 @@
   }
   .ride-home__ride-link { grid-area: link; }
   .ride-home__strava { grid-area: strava; }
-  .ride-home__strava button { min-height: 44px; }
   .ride-home__trace { grid-area: trace; }
   .ride-home__ride-metrics { grid-area: metrics; display: flex; justify-content: space-between; }
 }
