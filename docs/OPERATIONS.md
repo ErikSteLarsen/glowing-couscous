@@ -203,17 +203,15 @@ existing SQLite data separately before switching a production user base.
 
 #### Remove retired columns after the rollout
 
-The preparation migration sets a cycling default for inserts and captures
-legacy start-receipt hash inputs while both application versions can write.
-The data retirement leaves the old columns and nullable recorder in place
-while `pnpm build` deploys the migrations.
+The preparation migration captured legacy start-receipt hash inputs during the
+rollout. After the data-retirement deployment was live,
+`20261214130000_drop_retired_training_columns` removes the unused Session and
+Activity columns and makes `Activity.recordedWith` required. It preserves rides
+with execution data, removes legacy activities without a recorder, and keeps
+the captured hash inputs on start receipts.
 
-Apply the [column-removal draft](agent-workspace/tasks/2026-12-14-retire-legacy-columns.sql)
-as a new migration in a separate PR only after the data-retirement deployment
-is live and the old app has stopped serving traffic. In that PR, remove the
-ignored fields from `schema.prisma` and make `Activity.recordedWith` required.
-The draft handles null recorder values written during the deployment window
-before adding the constraint. Start receipts keep their captured hash inputs.
+Do not roll back to a deployment that still uses the retired columns without
+first restoring a database with the matching schema.
 
 ### Monitoring and admin
 

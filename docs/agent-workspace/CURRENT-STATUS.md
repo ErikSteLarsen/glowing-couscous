@@ -337,22 +337,18 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
 ### Desktop app (`DESKTOP-001`)
 
 - The website pins downloads to
-  [desktop 0.5.1](https://github.com/ErikSteLarsen/glowing-couscous/releases/tag/desktop-v0.5.1).
-  GitHub published all five installers on 2026-11-30. The app opens the site in
-  its own window, checks GitHub for newer installers, remembers
-  a 24-hour deferral or a skipped version, and waits until the user leaves a
-  ride or Block timer. Google sign-in and Strava linking open the system
-  browser and return an encrypted receipt. Linux AppImage checks used a
-  simulated release and local provider fixtures; `pnpm test` (662), desktop
-  tests (35) and Linux packaging passed.
-- `tempo-ride://`, the app ID, the `Tempo Ride` data folder and session
-  partition are unchanged. Linux deep links work from AppImage and .deb;
-  desktop ride backups are scoped per origin. Published downloads are pinned to
+  [desktop 0.5.2](https://github.com/ErikSteLarsen/glowing-couscous/releases/tag/desktop-v0.5.2),
+  built with Electron 45.6.1. The app blocks idle sleep during an active ride,
+  including when minimized, and releases the blocker when the ride ends.
+  The desktop unit suite passed all 37 tests. Physical trainer and actual
+  sleep and wake acceptance remain open.
+- The app opens the site in its own window and defers update reminders during
+  a ride or Block timer. Google sign-in and Strava linking open the system
+  browser and return an encrypted receipt. Linux AppImage checks for that flow
+  used a simulated release and local provider fixtures.
+- Linux deep links work from AppImage and .deb. Desktop ride backups are
+  scoped per origin. Published downloads are pinned to
   `desktop-v<RIDE_DESKTOP_VERSION>`.
-- Source is on Electron 45.6.1; the published 0.5.1 installers are not. On
-  2026-12-07 the Linux .deb and AppImage built from it launched under a virtual
-  display (sandbox off, in a container) and opened the production sign-in page
-  with Web Bluetooth exposed.
 - Desktop apps before 0.5.0 open Google in the system browser with no hand-off,
   so Auth.js finds no state cookie and shows `error=Configuration` (seen in
   production from 0.2.2 on 2026-12-06). These apps have no update check. The site
@@ -384,11 +380,15 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
   drops `node-gyp` and `electron-winstaller`; restore them before adding a
   native module or a Squirrel target. On 2026-12-07 the Linux and unpacked
   macOS app files matched the previous build, and the Windows installer built
-  under Wine. Native Windows and macOS packaging is unverified until the next
-  release workflow run.
+  under Wine.
 
 ## Release gates
 
 - Only `main` deploys on Vercel (`vercel.json`).
-- Desktop 0.5.1 awaits live provider and device acceptance
+- The retired training columns are removed by
+  `20261214130000_drop_retired_training_columns`. Local PostgreSQL verification
+  covered the full migration chain, ride preservation, receipt replays, and zero
+  Prisma drift. `pnpm verify` passed with 603 tests, including database tests.
+  The migration-bearing `pnpm build` also passed on disposable PostgreSQL.
+- Desktop 0.5.2 awaits live provider and device acceptance
   ([task](tasks/2026-11-30-desktop-updates-oauth.md)).

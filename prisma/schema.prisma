@@ -121,16 +121,10 @@ model Session {
   athleteId         Int?
   date              DateTime?
   timeLabel         String?
-  /// Retired: dropped by the follow-up migration; do not use.
-  sport             String @default("BIKING") @ignore
   title             String
   summary           String?
   athleteNotes      String?
-  /// Retired: dropped by the follow-up migration; do not use.
-  plannedBaselineJson String? @map("coachBaselineJson") @ignore
   rpe               Int?
-  /// Retired: dropped by the follow-up migration; do not use.
-  sportMetricsJson  String? @ignore
   status            String        @default("planned")
   source            String
   catalogWorkoutSlug String?
@@ -188,28 +182,14 @@ model Activity {
   zoneDistributionJson String
   segmentsJson         String
   metricsSource        String   @default("manual-planned")
-  /// Retired: dropped by the follow-up migration; do not use.
-  manualEntryKey       String?  @unique @ignore
   notes                String?
-  /// Retired: dropped by the follow-up migration; do not use.
-  actualSnapshotJson   String? @ignore
   telemetryJson        String?
   rideExecutionJson    String?
   traceJson            String?
   importFingerprint    String?
   importTitle          String?
-  /// Retired: dropped by the follow-up migration; do not use.
-  importedSessionStatus String? @ignore
-  /// Retired: dropped by the follow-up migration; do not use.
-  importedSessionDate   DateTime? @ignore
-  /// Retired: dropped by the follow-up migration; do not use.
-  externalSource        String? @ignore
-  /// Retired: dropped by the follow-up migration; do not use.
-  externalActivityId    String? @ignore
-  /// Retired: dropped by the follow-up migration; do not use.
-  sourceMetadataJson    String? @ignore
-  // 'ride' (Ride recorder) or 'live' (Block timer). Nullable until the follow-up migration.
-  recordedWith          String?
+  // 'ride' (Ride recorder) or 'live' (Block timer).
+  recordedWith          String
   distanceMeters       Float?
   elevationGainMeters  Float?
   rpe                  Int?
@@ -226,7 +206,6 @@ model Activity {
 
   @@index([athleteId, completedAt])
   @@unique([athleteId, importFingerprint])
-  @@unique([athleteId, externalSource, externalActivityId])
 }
 
 /// An additional workout credited to an indoor ride. The primary stays on Activity.sessionId.
