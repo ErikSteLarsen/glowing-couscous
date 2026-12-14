@@ -1,5 +1,8 @@
 'use client';
 
+import { AlertDialog } from '@ui-sdk/react/alert-dialog';
+import { ConfirmationDialogContent } from '@/components/tempobuilder/ConfirmationDialogContent';
+
 import { useEffect, useId, useState, useSyncExternalStore, type FormEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useRouter } from 'next/navigation';
@@ -18,7 +21,7 @@ import { validatePerformanceProfile, type PerformanceProfile } from '@/lib/perfo
 import { calculateOlympiatoppenHeartRateZones, OLYMPIATOPPEN_HEART_RATE_PERCENT_BANDS } from '@/lib/profile-training-zones';
 import type { TempoZone } from '@/lib/tempo-blocks';
 import { useDraftRecovery } from '@/components/useDraftRecovery';
-import { DraftRecoveryNotice } from '@/components/DraftRecoveryNotice';
+import { DraftLeaveConfirmation, DraftRecoveryNotice } from '@/components/DraftRecoveryNotice';
 import type { RecoveryDraft } from '@/lib/draft-recovery';
 import { parseProfileRecovery } from '@/lib/profile-recovery';
 
@@ -42,6 +45,7 @@ export function ProfileClient({ account }: { account: Account }) {
   const [name, setName] = useState(account.name ?? '');
   const [performanceProfile, setPerformanceProfile] = useState(account.performanceProfile);
   const [savedSnapshot, setSavedSnapshot] = useState(() => getDraftSnapshot(name, performanceProfile));
+  const [pendingRestore, setPendingRestore] = useState<RecoveryDraft | null>(null);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
@@ -85,11 +89,13 @@ export function ProfileClient({ account }: { account: Account }) {
     if (location) reveal([location.section], location.advanced);
   }
 
-  function restoreProfile(record: RecoveryDraft) {
+  function restoreProfile(record: RecoveryDraft, confirmed = false) {
     const recovered = parseProfileRecovery(record.payload);
     if (!recovered) { setError('These changes can’t be opened. Discard them and start again.'); return; }
-    if (recoveryPayload !== savedSnapshot && !window.confirm('Replace your current unsaved changes with the restored ones?')) return;
-    if (record.baseline !== revision && !window.confirm('Your Profile was saved again after these changes were made. Restore them anyway? Nothing is saved until you choose Save changes.')) return;
+    if (!confirmed && (recoveryPayload !== savedSnapshot || record.baseline !== revision)) {
+      setPendingRestore(record);
+      return;
+    }
     setName(recovered.name);
     setPerformanceProfile(recovered.profile);
     const changed = changedTargetSections(savedSnapshot, recovered.profile);
@@ -153,8 +159,20 @@ export function ProfileClient({ account }: { account: Account }) {
 
   return (
     <>
+      <DraftLeaveConfirmation {...recovery.leaveConfirmation} />
+      <AlertDialog open={pendingRestore !== null} onOpenChange={(open) => { if (!open) setPendingRestore(null); }}>
+        <ConfirmationDialogContent
+          title={hasUnsavedChanges ? 'Replace your current unsaved changes with the restored ones?' : 'Restore these changes anyway?'}
+          description={pendingRestore?.baseline !== revision
+            ? 'Your Profile was saved again after these changes were made. Nothing is saved until you choose Save changes.'
+            : 'Nothing is saved until you choose Save changes.'}
+          cancelLabel="Cancel"
+          confirmLabel="Restore changes"
+          onConfirm={() => { if (pendingRestore) restoreProfile(pendingRestore, true); setPendingRestore(null); }}
+        />
+      </AlertDialog>
       <Surface>
-        <DraftRecoveryNotice candidates={recovery.candidates} status={recovery.status} disabled={saving} onRestore={restoreProfile} onDiscard={recovery.discard} />
+        <DraftRecoveryNotice candidates={recovery.candidates} status={recovery.status} disabled={saving} onRestore={(record) => restoreProfile(record)} onDiscard={recovery.discard} />
         <form id="profile-form" onSubmit={handleSubmit} onChangeCapture={() => { setError(''); setMessage(''); }} className="space-y-6">
           <div className="grid gap-4 sm:grid-cols-2">
             <label className="block space-y-2">

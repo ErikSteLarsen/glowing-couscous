@@ -21,7 +21,7 @@ export function ConfirmationDialogContent({
     <AlertDialogContent className={`${centeredDialogClassName} max-w-md space-y-4`} finalFocus={finalFocus}>
       <div>
         <AlertDialogTitle className="text-base font-medium text-[var(--text)]">{title}</AlertDialogTitle>
-        <AlertDialogDescription className="mt-2 text-sm text-[var(--text-secondary)]">{description}</AlertDialogDescription>
+        <AlertDialogDescription className="mt-2 whitespace-pre-line text-sm text-[var(--text-secondary)]">{description}</AlertDialogDescription>
       </div>
       {error ? <p role="alert" className={dangerTextClassName}>{error}</p> : null}
       <div className={dialogActionsClassName}>

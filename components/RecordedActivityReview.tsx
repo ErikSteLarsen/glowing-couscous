@@ -249,14 +249,14 @@ function scaleFor(values: Array<number | null>, chart: ChartDefinition, floor?: 
   return { min, max, ticks };
 }
 
-/** "Tempo Trio · Tempo" or "Free ride": the part of the ride, and the block within it, at `seconds`. */
+/** "Tempo Trio / Tempo" or "Free ride": the part of the ride, and the block within it, at `seconds`. */
 function partAt(ride: RideReview | null, seconds: number) {
   const band = ride?.bands.find((candidate) => seconds >= candidate.startSec && seconds < candidate.endSec) ?? ride?.bands.at(-1);
   if (!ride || !band) return null;
   const group = ride.groups.find((candidate) => candidate.startSec === band.startSec);
   let start = band.startSec;
   for (const row of group?.rows ?? []) {
-    if (seconds < start + row.riddenSec) return row.kind === 'step' ? `${band.title} · ${row.title}` : band.title;
+    if (seconds < start + row.riddenSec) return row.kind === 'step' ? `${band.title} / ${row.title}` : band.title;
     start += row.riddenSec;
   }
   return band.title;
@@ -309,7 +309,7 @@ function Timeline({ series, ride, focusId, ftpWatts }: {
 
   function readout(index: number) {
     const seconds = Math.min(series.durationSec, index * series.bucketSec);
-    const time = [formatClock(seconds), partAt(ride, seconds)].filter(Boolean).join(' · ');
+    const time = [formatClock(seconds), partAt(ride, seconds)].filter(Boolean).join(' / ');
     const parts = charts.flatMap((chart) => {
       const value = series.metrics[chart.metric]?.[index];
       if (value == null) return [];
@@ -423,7 +423,7 @@ function Timeline({ series, ride, focusId, ftpWatts }: {
               className="metric-text pointer-events-none absolute -top-1 -translate-y-full whitespace-nowrap rounded-md bg-[var(--text)] px-1.5 py-0.5 text-[11px] font-medium text-[var(--background)]"
               style={{ left: cursorLeft, top: ride?.bands.length ? 20 : 0, transform: `translate(${readoutShift(xFraction(cursorSec))}, -100%)` }}
             >
-              {[formatClock(cursorSec), partAt(ride, cursorSec)].filter(Boolean).join('\u00A0· ')}
+              {[formatClock(cursorSec), partAt(ride, cursorSec)].filter(Boolean).join(', ')}
             </div>
           </>
         ) : null}
@@ -620,7 +620,7 @@ function StepTable({ group, workout, hasPower, ftpWatts }: { ftpWatts: number | 
             <tr className="border-b border-[var(--border)] text-left text-[12px] text-[var(--text-muted)]">
               <th scope="col" className="py-2 pr-3 font-medium">Block</th>
               <th scope="col" className="py-2 pr-3 font-medium">Time</th>
-              {hasPower ? <th scope="col" className="py-2 pr-3 text-right font-medium max-sm:pr-0">Avg power<span className="sm:hidden">{hasHeartRate ? ' · HR' : ''}</span></th> : null}
+              {hasPower ? <th scope="col" className="py-2 pr-3 text-right font-medium max-sm:pr-0">Avg power<span className="sm:hidden">{hasHeartRate ? ' / HR' : ''}</span></th> : null}
               {hasHeartRate ? <th scope="col" className={`py-2 text-right font-medium ${hasPower ? 'max-sm:hidden' : ''}`}>Avg HR</th> : null}
             </tr>
           </thead>

@@ -214,7 +214,7 @@ export function UnsavedRidesNotice({ userId, excludeSessionId, home = false }: {
                 <span className={home ? 'block font-medium text-[var(--text)]' : 'text-[var(--text)]'}>
                   {recording.sessionTitle || 'Indoor ride'}{singleHomeRecovery && notice === priorityRide ? ' isn’t saved yet' : ''}
                 </span>
-                <span className={home ? 'data block text-xs' : 'data'}>{home ? '' : ' – '}{formatDuration(recording.timerSec)} recorded · Last checkpoint <span className="whitespace-nowrap">{new Date(savedAtMs).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}</span></span>
+                <span className={home ? 'data block text-xs' : 'data'}>{home ? '' : ' – '}{formatDuration(recording.timerSec)} recorded, last checkpoint <span className="whitespace-nowrap">{new Date(savedAtMs).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}</span></span>
                 {reason ? <p>{reason}.</p> : null}
                 {!complete && canUseLock ? <p>{RIDE_STORAGE_UNAVAILABLE}</p> : null}
               </div>
@@ -223,7 +223,7 @@ export function UnsavedRidesNotice({ userId, excludeSessionId, home = false }: {
                   <button type="button" className={primary === 'backup' ? homePrimaryClassName : actionClassName} onClick={() => downloadRideBackup(recording)}>Download backup</button>
                 ) : savedSessionId !== undefined ? (
                   <>
-                    <Link href={`/athlete/session/${savedSessionId}`} className={mainActionClassName}>Already saved · Open activity</Link>
+                    <Link href={`/athlete/session/${savedSessionId}`} className={mainActionClassName}>Already saved. Open activity</Link>
                     {canUseLock && complete ? (
                       <button type="button" className={actionClassName} disabled={saving} onClick={() => void saveRide(notice)}>
                         {saving ? 'Removing…' : 'Remove device copy'}
