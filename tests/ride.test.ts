@@ -1320,3 +1320,36 @@ test('forced block, pause, hidden, pagehide and finish checkpoints bypass the ca
   assert.equal(saved.savedAtMs, 3000);
   assert.equal(saved.recording.status, 'finished');
 });
+
+test('the ride lock excludes another tab and releases after the recording writer returns', async (t) => {
+  const { rideStorageKey, withRideLock } = await import('../lib/ride/recording-store.ts');
+  const original = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  const name = rideStorageKey(42, 7);
+  const held = new Set([name]);
+  Object.defineProperty(globalThis, 'navigator', {
+    configurable: true,
+    value: { locks: { async request(key: string, options: { ifAvailable: boolean }, callback: (lock: object | null) => Promise<unknown>) {
+      assert.equal(options.ifAvailable, true);
+      if (held.has(key)) return callback(null);
+      held.add(key);
+      try { return await callback({ name: key }); } finally { held.delete(key); }
+    } } },
+  });
+  t.after(() => { if (original) Object.defineProperty(globalThis, 'navigator', original); else Reflect.deleteProperty(globalThis, 'navigator'); });
+
+  assert.equal(await withRideLock(42, 7, async () => assert.fail('another tab owns the ride')), null);
+  assert.equal(await withRideLock(43, 7, async () => 'other account'), 'other account');
+  assert.equal(await withRideLock(42, 8, async () => 'other session'), 'other session');
+  held.delete(name);
+
+  const release = Promise.withResolvers<void>();
+  const started = Promise.withResolvers<void>();
+  const current = withRideLock(42, 7, async () => { started.resolve(); await release.promise; return 'flushed'; });
+  await started.promise;
+  assert.ok(held.has(name));
+  const remount = withRideLock(42, 7, async () => 'reacquired');
+  release.resolve();
+  assert.equal(await current, 'flushed');
+  assert.equal(await remount, 'reacquired');
+  assert.ok(!held.has(name));
+});

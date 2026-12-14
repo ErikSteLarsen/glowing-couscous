@@ -617,10 +617,11 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
   }, [biasPct, commandStepIndex, controlMode, ergEnabled, freeGradePct, freeTrainerMode, manager, status, targetWatts]);
 
   const start = useCallback(() => {
+    if (checkpointAccess !== 'ready') return;
     const current = recordingRef.current;
     if (current.sessionId === null) rememberFreeSetting(current);
     commit(startRecording(setCourse(current, courseChoice), planFor(current), Date.now()), true);
-  }, [commit, planFor, courseChoice]);
+  }, [checkpointAccess, commit, planFor, courseChoice]);
 
   const togglePause = useCallback(() => {
     const current = recordingRef.current;
