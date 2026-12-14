@@ -154,7 +154,11 @@ export function activityDisplayTitle(
   fallback: string,
 ) {
   if (activity.recordedWith === 'ride' && execution) {
-    return recordedRideTitle([...rideWorkoutVisits(execution).values()].map(([visit]) => visit.title.trim() || 'Workout'));
+    // Every workout started on the ride, the one ridden longest first.
+    const workouts = [...rideWorkoutVisits(execution).values()]
+      .map((visits) => ({ title: visits[0].title.trim() || 'Workout', riddenSec: visits.reduce((sum, visit) => sum + visit.endSec - visit.startSec, 0) }))
+      .sort((a, b) => b.riddenSec - a.riddenSec);
+    return recordedRideTitle(workouts.map(({ title }) => title));
   }
   return activity.importTitle?.trim() || fallback;
 }

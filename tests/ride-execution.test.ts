@@ -336,8 +336,8 @@ test('one activity retains qualified workouts and restores additional started co
     assert.deepEqual(await imports.importForUser(owner.id, payload), { ...saved, duplicate: true });
     const activity = await db.activity.findUniqueOrThrow({ where: { id: saved.activityId }, include: { workoutLinks: { orderBy: { sessionId: 'asc' } } } });
     assert.equal(activity.sessionId, primary.session.id);
-    // "Already complete" qualified but could not be credited: it is shown as ridden, outside the title.
-    assert.equal(activity.importTitle, 'Longest Workout + 2 more workouts');
+    // The title names every workout started, the one ridden longest first.
+    assert.equal(activity.importTitle, 'Longest Workout + 5 more workouts');
     assert.equal(saved.title, activity.importTitle);
     assert.deepEqual(activity.workoutLinks.map(({ sessionId, riddenSec, compliancePct }) => [sessionId, riddenSec, compliancePct]), [
       [linked.session.id, 90, 50], [started.session.id, 60, 50],
