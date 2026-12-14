@@ -19,6 +19,7 @@ import { intensityColor } from '@/lib/intensity-color';
 import { RideDeviceManager } from '@/lib/ride/bluetooth';
 import { rideNow, startRideTicker } from '@/lib/ride/ride-clock';
 import { postRideImport, within } from '@/lib/ride/ride-upload';
+import { StayAwakeHint, useStayAwake } from '@/components/StayAwake';
 import { currentBluetoothBlocker, currentBluetoothCaution, type BluetoothBlocker } from '@/lib/ride/bluetooth-support';
 import { cadenceTargetChip, cadenceTargetHint, planHasPowerTargets, planSignature, stepWattsText, targetWattsAt, type RidePlan } from '@/lib/ride/ride-plan';
 import { decideTrainerCommand, trainerCommandStepIndex, type LastTrainerCommand } from '@/lib/ride/trainer-command';
@@ -569,28 +570,8 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
     };
   }, [active, checkpoint, commit, manager, planFor]);
 
-  // Keep the screen awake while riding; the lock is dropped when the tab hides, so re-acquire.
-  useEffect(() => {
-    if (status !== 'running' || !('wakeLock' in navigator)) return;
-    let lock: WakeLockSentinel | null = null;
-    let cancelled = false;
-    let requesting = false;
-    const acquire = () => {
-      if (document.visibilityState !== 'visible' || requesting || (lock && !lock.released)) return;
-      requesting = true;
-      void navigator.wakeLock.request('screen').then((sentinel) => {
-        if (cancelled || document.visibilityState !== 'visible') return sentinel.release();
-        lock = sentinel;
-      }).catch(() => undefined).finally(() => { requesting = false; });
-    };
-    acquire();
-    document.addEventListener('visibilitychange', acquire);
-    return () => {
-      cancelled = true;
-      document.removeEventListener('visibilitychange', acquire);
-      void lock?.release().catch(() => undefined);
-    };
-  }, [status]);
+  // Awake from the first pedal stroke until the ride is saved or discarded, paused or not.
+  const stayAwake = useStayAwake(status === 'running' || status === 'paused' || (status === 'finished' && saveState.kind !== 'saved'));
 
   // What the screen shows: the open workout and its plan, or free ride over the whole ride's timeline.
   const segment = currentSegment(recording);
@@ -1590,6 +1571,7 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
         {finishedBanner}
         {checkpointWarning}
         {trainerControlWarning}
+        <StayAwakeHint state={stayAwake} className="shrink-0 border-b border-[var(--border)] px-4 py-1.5" />
 
         <main id="ride" aria-label="Ride" className="flex min-h-0 flex-1 flex-col overflow-y-auto px-4">
           <section aria-label="Current block" className="shrink-0 pt-3">
@@ -1787,6 +1769,7 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
   const banners = (
     <>
       {trainerControlWarning}
+      <StayAwakeHint state={stayAwake} className="border-b border-[var(--border)] px-5 py-2 sm:px-7" />
       {lostDevices.length ? (
         <p role="status" className="border-b border-[var(--status-warning-border)] bg-[var(--status-warning-tint)] px-5 py-2 text-[13px] text-[var(--text)] sm:px-7">
           {lostDevices.map((role) => RIDE_DEVICE_LABEL[role]).join(' and ')} disconnected. Still recording. Reconnecting…

@@ -116,29 +116,3 @@ export function useBlockTimerCues({ active, remainingMs, block }: { active: bool
 
   return { unlock };
 }
-
-/** Keeps the screen on while the workout clock runs, where the browser allows it. */
-export function useScreenWakeLock(active: boolean) {
-  useEffect(() => {
-    if (!active || !('wakeLock' in navigator)) return;
-    let lock: WakeLockSentinel | null = null;
-    let cancelled = false;
-    const request = () => {
-      if (document.visibilityState !== 'visible') return;
-      navigator.wakeLock.request('screen')
-        .then((sentinel) => {
-          if (cancelled) void sentinel.release();
-          else lock = sentinel;
-        })
-        .catch(() => undefined);
-    };
-    request();
-    // The browser drops the lock when the page is hidden; take it again on return.
-    document.addEventListener('visibilitychange', request);
-    return () => {
-      cancelled = true;
-      document.removeEventListener('visibilitychange', request);
-      void lock?.release().catch(() => undefined);
-    };
-  }, [active]);
-}

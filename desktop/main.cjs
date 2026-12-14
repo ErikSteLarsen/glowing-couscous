@@ -11,6 +11,7 @@ const { browserStartUrl, createOAuthFlows, parseAuthorizationRequest, parseOAuth
 const { createRecordingStore } = require('./recordings.cjs')
 const { SCHEME, isTrustedWebUrl, isYouTubeEmbedUrl, parseRideLink, parseVideoLink, parseWebUrl } = require('./urls.cjs')
 const { RELEASES_URL, answerReminder, fetchReleases, findUpdate, installerFor, shouldRemind } = require('./updates.cjs')
+const { createRideAwake } = require('./ride-awake.cjs')
 const { createVideoHandOff } = require('./video-hand-off.cjs')
 
 const START_FILE = path.join(__dirname, 'ui', 'start.html')
@@ -303,6 +304,19 @@ function wireIpc(window) {
 
     openChosenSite(window, new URL(HOME_PATH, url.origin))
   })
+  // The ride page reports when a ride runs; leaving or reloading the page ends it.
+  const awake = createRideAwake({ powerSaveBlocker, contents })
+  ipc.on('ride:awake', (event, active) => {
+    try {
+      assertMainPage(event, isTrusted)
+    } catch {
+      return
+    }
+    awake.set(active === true)
+  })
+  contents.on('did-navigate', () => awake.set(false))
+  contents.on('render-process-gone', () => awake.set(false))
+  window.on('closed', () => awake.set(false))
   ipc.handle('recording:save', (event, key, json) => {
     assertMainPage(event, isTrusted)
     return recordings.save(senderOrigin(event), key, json)
@@ -380,9 +394,7 @@ function showMainWindow() {
       if (direction === 'left') navigate('forward')
     })
 
-    const blocker = powerSaveBlocker.start('prevent-display-sleep')
     window.on('closed', () => {
-      powerSaveBlocker.stop(blocker)
       mainWindow = undefined
     })
     // A site that cannot load (offline, server down) returns to the start page instead of a blank window.

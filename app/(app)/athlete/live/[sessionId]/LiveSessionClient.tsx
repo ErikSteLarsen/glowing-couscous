@@ -47,7 +47,8 @@ import {
   saveExecutionProgress,
   subscribeToExecutionProgress,
 } from '@/lib/athlete-execution-progress-store';
-import { useBlockTimerCues, useCuePreference, useScreenWakeLock } from './useBlockTimerCues';
+import { useBlockTimerCues, useCuePreference } from './useBlockTimerCues';
+import { StayAwakeHint, useStayAwake } from '@/components/StayAwake';
 
 /** Event handlers read the wall clock; render uses the `now` state instead. */
 const readClock = () => Date.now();
@@ -139,7 +140,8 @@ export function LiveSessionClient({ sessionId, blocks, isDone, unsaved = false, 
         }
       : null,
   });
-  useScreenWakeLock(active);
+  // Awake from the start until the result is saved, paused or not.
+  const stayAwake = useStayAwake(hasBlocks && started && !saved);
 
   const ticking = timer.kind === 'running' && !saved;
   useEffect(() => {
@@ -271,6 +273,7 @@ export function LiveSessionClient({ sessionId, blocks, isDone, unsaved = false, 
           </MenuContent>
         </Menu>
       </header>
+      <StayAwakeHint state={stayAwake} className="border-b border-[var(--border)] px-3 py-1.5 md:px-5" />
 
       <main
         className={`mx-auto grid w-full max-w-[1140px] flex-1 content-start gap-3 px-4 pt-[clamp(0.75rem,2dvh,1.5rem)] md:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)] md:gap-5 md:px-6 ${showDock ? 'pb-36 [@media(max-height:700px)]:pb-28' : 'pb-8'}`}
