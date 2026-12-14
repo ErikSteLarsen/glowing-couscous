@@ -1,0 +1,42 @@
+name: Verify pull request
+
+on: pull_request
+
+permissions:
+  contents: read
+
+concurrency:
+  group: verify-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_DB: tempo_acceptance
+          POSTGRES_PASSWORD: tempo_ci
+        ports:
+          - 55432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d tempo_acceptance"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      TEMPOBUILDER_TEST_DATABASE_URL: postgresql://postgres:tempo_ci@127.0.0.1:55432/tempo_acceptance
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm run setup
+      - run: pnpm verify
+      - run: pnpm exec playwright install --with-deps chromium
+      - run: pnpm test:ui
+      - run: node --test tests/activity-review.acceptance.mjs tests/workout-creator.component.acceptance.mjs

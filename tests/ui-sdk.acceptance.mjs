@@ -171,6 +171,8 @@ for (const width of [390, 1440]) test(`TempoBuilder controls preserve keyboard, 
     assert.equal(await setting.getAttribute('aria-checked'), 'true');
     assert.equal(await page.getByRole('switch', { name: 'Disabled setting' }).isDisabled(), true);
     await page.addInitScript(installRideBluetooth, { cancelTrainerOnce: true });
+    // Playwright controls page timers only. Exercise the production interval fallback.
+    await context.addInitScript(() => { window.Worker = undefined; });
     const rideUrl = `${origin}/?${width < 640 ? 'ride' : 'free'}`;
     const rideKey = `tempo-ride-v2-1-${width < 640 ? '1' : 'free'}`;
     await page.goto(`${rideUrl}&denyBluetooth`);
@@ -240,10 +242,20 @@ for (const width of [390, 1440]) test(`TempoBuilder controls preserve keyboard, 
       await picker.getByRole('button', { name: 'Start', exact: true }).click();
       await picker.waitFor({ state: 'hidden' });
     }
-    await page.clock.fastForward(60_000);
-    await readCheckpoint(page, 61);
-    await page.clock.fastForward(10_000);
-    await readCheckpoint(page, 61);
+    // The two-second warm-up ends one second later when starting from free ride.
+    // This lap boundary resets the periodic writer's five-second deadline.
+    const lapEnd = width < 640 ? 2 : 3;
+    const recoveredSeconds = lapEnd + 60;
+    await page.clock.runFor((lapEnd - 1) * 1000);
+    await readCheckpoint(page, lapEnd);
+    // Let each asynchronous IndexedDB write finish before advancing the next interval.
+    for (let second = lapEnd + 5; second <= recoveredSeconds; second += 5) {
+      await page.clock.runFor(5000);
+      await readCheckpoint(page, second);
+    }
+    // Crash between snapshots, with four more seconds still in memory.
+    await page.clock.runFor(4000);
+    await readCheckpoint(page, recoveredSeconds);
     // The CDP crash closes the target and rejects its pending command.
     const cdp = await context.newCDPSession(page);
     const crashed = page.waitForEvent('crash');
@@ -255,7 +267,7 @@ for (const width of [390, 1440]) test(`TempoBuilder controls preserve keyboard, 
     page = await context.newPage();
     await page.goto(width < 640 ? rideUrl : `${rideUrl}&edited-workout`);
     await page.getByRole('heading', { name: 'Unfinished ride found' }).waitFor();
-    await page.getByText('1:01', { exact: true }).waitFor();
+    await page.getByText(`1:0${lapEnd}`, { exact: true }).waitFor();
     const discard = page.getByRole('button', { name: 'Discard…', exact: true });
     await discard.click();
     const discardDialog = page.getByRole('alertdialog', { name: 'Discard this unsaved ride?' });
@@ -264,7 +276,7 @@ for (const width of [390, 1440]) test(`TempoBuilder controls preserve keyboard, 
     assert.equal(await keepRide.evaluate((button) => button === document.activeElement), true);
     await keepRide.click();
     await discardDialog.waitFor({ state: 'hidden' });
-    await readCheckpoint(page, 61);
+    await readCheckpoint(page, recoveredSeconds);
 
     await page.evaluate(() => {
       window.fetch = async () => new Response(JSON.stringify({ error: 'Save rejected' }), { status: 409 });
@@ -280,20 +292,20 @@ for (const width of [390, 1440]) test(`TempoBuilder controls preserve keyboard, 
       await page.getByRole('button', { name: 'Save what I have' }).click();
     }
     await page.getByRole('alert').filter({ hasText: 'Save rejected' }).waitFor();
-    await readCheckpoint(page, 61);
+    await readCheckpoint(page, recoveredSeconds);
     if (width >= 640) {
       const { recording } = JSON.parse(await readCheckpointJson(page));
       assert.deepEqual(recording.segments.map(({ kind, startSec, endSec }) => [kind, startSec, endSec]), [
-        ['free', 0, 1], ['workout', 1, 61],
+        ['free', 0, 1], ['workout', 1, recoveredSeconds],
       ]);
     }
-    await page.evaluate(() => {
+    await page.evaluate((seconds) => {
       window.fetch = async (_url, options) => {
         const body = JSON.parse(options.body);
-        if (body.plannedSessionId !== 1 || body.durationSec !== 61) return Response.json({ error: 'Wrong recovered ride' }, { status: 400 });
+        if (body.plannedSessionId !== 1 || body.durationSec !== seconds) return Response.json({ error: 'Wrong recovered ride' }, { status: 400 });
         return Response.json({ sessionId: 42 });
       };
-    });
+    }, recoveredSeconds);
     await page.getByRole('button', { name: 'Try again', exact: true }).click();
     await page.getByText('Saved and added to My activities.').waitFor();
     await expect(page.getByRole('link', { name: 'Open saved ride' })).toHaveAttribute('href', '/athlete/session/42');
