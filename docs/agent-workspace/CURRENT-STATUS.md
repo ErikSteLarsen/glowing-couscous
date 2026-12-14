@@ -15,8 +15,10 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
   gears set cadence without a sensor, and the view's speed is smooth per frame.
   Local `pnpm verify` passed (database cases skipped), including the
   bundle-only build. Every position was rendered from the real scene code at
-  1200 px. The live ride page was not opened in a browser for this change, and
-  the recorded-distance effect was checked only in unit tests.
+  1200 px. The live ride page passed a browser smoke test with a simulated
+  trainer and disposable PostgreSQL. Lakeside Loop rendered while accelerating
+  and coasting, pause held the timer and showed zero speed, and resume restored
+  motion. Finishing saved the ride and showed 219 m of course distance.
 
 - Center and FTP zones (2026-12-13). Local `pnpm verify` passed with 615
   tests on disposable PostgreSQL, including the bundle and simulator exclusion
