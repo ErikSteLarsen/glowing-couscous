@@ -638,8 +638,9 @@ test('FTMS times out after 5 s, retries 2 s later and stops after three attempts
   assert.deepEqual(control.writes, [[0x00], [0x00], [0x00]]);
 });
 
-test('FTMS retries a refused target from control request and a new command resets the attempts', async (t) => {
+test('FTMS retries a refused target from control request, then reports failure until the rider retries', async (t) => {
   const { control, manager } = await connectErgTrainer(t);
+  assert.equal(manager.getSnapshot().trainerControl.kind, 'applying');
   control.notify(0x80, 0x00, 0x01);
   await flushBluetooth();
   control.notify(0x80, 0x07, 0x01);
@@ -647,6 +648,7 @@ test('FTMS retries a refused target from control request and a new command reset
   control.notify(0x80, 0x05, 0x04);
   await flushBluetooth();
   assert.deepEqual(control.writes, [[0x00], [0x07], [0x05, 100, 0]]);
+  assert.equal(manager.getSnapshot().trainerControl.kind, 'applying');
   await advance(t, 2000);
   assert.deepEqual(control.writes.at(-1), [0x00]);
   control.notify(0x80, 0x00, 0x05);
@@ -655,14 +657,42 @@ test('FTMS retries a refused target from control request and a new command reset
   control.notify(0x80, 0x00, 0x05);
   await advance(t, 60_000);
   assert.equal(control.writes.length, 5);
+  assert.deepEqual(manager.getSnapshot().trainerControl, { kind: 'failed' });
+  // A new target does not quietly restart the budget; the failure stays visible.
   manager.setCommand({ mode: 'free' });
+  await advance(t, 60_000);
+  assert.equal(control.writes.length, 5);
+  assert.deepEqual(manager.getSnapshot().trainerControl, { kind: 'failed' });
+  manager.retryControl();
   await flushBluetooth();
   assert.deepEqual(control.writes.at(-1), [0x00]);
+  assert.equal(manager.getSnapshot().trainerControl.kind, 'applying');
   control.notify(0x80, 0x00, 0x01);
   await flushBluetooth();
   control.notify(0x80, 0x07, 0x01);
   await flushBluetooth();
   assert.deepEqual(control.writes.at(-1), [0x11, 0, 0, 0, 0, 40, 51]);
+  control.notify(0x80, 0x11, 0x01);
+  await flushBluetooth();
+  assert.deepEqual(manager.getSnapshot().trainerControl, { kind: 'applied', command: { mode: 'free' } });
+});
+
+test('the acknowledged ERG target stays shown until the trainer accepts a newer one', async (t) => {
+  const { control, manager } = await connectErgTrainer(t);
+  control.notify(0x80, 0x00, 0x01);
+  await flushBluetooth();
+  control.notify(0x80, 0x07, 0x01);
+  await flushBluetooth();
+  control.notify(0x80, 0x05, 0x01);
+  await flushBluetooth();
+  assert.deepEqual(manager.getSnapshot().trainerControl, { kind: 'applied', command: { mode: 'erg', watts: 100 } });
+  manager.setCommand({ mode: 'erg', watts: 200 });
+  await flushBluetooth();
+  assert.deepEqual(control.writes.at(-1), [0x05, 200, 0]);
+  assert.deepEqual(manager.getSnapshot().trainerControl, { kind: 'applied', command: { mode: 'erg', watts: 100 } });
+  control.notify(0x80, 0x05, 0x01);
+  await flushBluetooth();
+  assert.deepEqual(manager.getSnapshot().trainerControl, { kind: 'applied', command: { mode: 'erg', watts: 200 } });
 });
 
 test('FTMS abandons a pending response on disconnect and replays the latest command after reconnect', async (t) => {

@@ -684,7 +684,7 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
   const freeModeControl = (layout: 'setup' | 'desktop' | 'phone') => (
     <div
       role="group"
-      aria-label="Trainer mode"
+      aria-label={layout === 'setup' ? 'Trainer mode' : 'Requested trainer mode'}
       aria-keyshortcuts={layout === 'setup' ? undefined : 'E'}
       className={layout === 'setup' ? 'flex flex-wrap gap-2' : `${switchTrackClassName} ${layout === 'phone' ? 'shrink-0 !flex-nowrap' : ''}`}
     >
@@ -1337,7 +1337,17 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
   const lastLapBefore = recordedLaps.filter((entry) => entry.startSec < segmentStartSec).at(-1);
   const lastStepIndex = finishedWorkout ? finishedWorkout.plan.steps.findLastIndex((step) => step.durationSec > 0) : -1;
   const workoutFinished = finishedWorkout !== undefined && lastLapBefore?.stepIndex === lastStepIndex;
-  const ergOn = recording.ergEnabled && devices.ergAvailable;
+  const appliedTrainer = devices.trainerControl.kind === 'applied' ? devices.trainerControl.command : null;
+  const appliedErgWatts = status === 'running' && appliedTrainer?.mode === 'erg' ? appliedTrainer.watts : null;
+  const ergOn = appliedErgWatts !== null;
+  const shownTargetWatts = appliedErgWatts ?? targetWatts;
+  const targetLabel = ergOn ? 'ERG target' : 'Workout target';
+  const trainerControlWarning = devices.trainerControl.kind === 'failed' ? (
+    <div className="flex shrink-0 flex-wrap items-center gap-x-3 border-b border-[var(--status-warning-border)] bg-[var(--status-warning-tint)] px-4 py-1.5 text-sm text-[var(--text)]">
+      <p role="alert">Trainer control failed. The ride is still recording.</p>
+      <button type="button" className={secondaryButtonClassName} onClick={manager.retryControl}>Retry trainer control</button>
+    </div>
+  ) : null;
   const stepTime = currentStep
     ? currentStep.durationSec - stepElapsedSec
     : timerSec - (recordedLaps.at(-1)?.startSec ?? 0);
@@ -1368,12 +1378,13 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
   const canGoBack = freeRiding
     ? previousSegment?.kind === 'workout' && (workouts.get(previousSegment.sessionId)?.plan.steps.some((step) => step.durationSec > 0) ?? false)
     : plan.steps.slice(0, Math.min(stepIndex, plan.steps.length)).some((step) => step.durationSec > 0);
-  const freeRideDetail = freeTrainerMode === 'erg' ? `ERG at ${powerLabel}`
-    : freeTrainerMode === 'incline' ? `Incline ${gradeLabel}` : 'No ERG';
-  const freeRideHint = freeTrainerMode === 'erg' ? `The trainer holds ${powerLabel} whatever your gear or cadence.`
-    : freeTrainerMode === 'incline' ? freeGradePct === 0 ? 'Flat road: shift gears to change your effort.'
-      : `Like a ${Math.abs(freeGradePct)}% ${freeGradePct > 0 ? 'climb' : 'descent'}: shift gears to change your effort.`
-      : 'Flat road: you set the effort with your gears and cadence.';
+  const freeRideDetail = status === 'paused' ? 'Trainer target paused'
+    : appliedTrainer?.mode === 'erg' ? `ERG at ${appliedTrainer.watts} W`
+      : appliedTrainer?.mode === 'slope' ? `Incline ${appliedTrainer.gradePercent.toFixed(1)}%`
+        : freeTrainerMode === 'free' ? 'Free ride' : `Requested: ${freeTrainerMode === 'erg' ? `ERG at ${powerLabel}` : `incline ${gradeLabel}`}`;
+  const freeRideHint = appliedTrainer?.mode === 'erg' ? 'Shift gears or adjust your cadence to ride comfortably at the trainer target.'
+    : appliedTrainer?.mode === 'slope' ? 'Shift gears to change your effort on the simulated slope.'
+      : freeTrainerMode === 'free' ? 'Set the effort with your gears and cadence.' : null;
   const workoutAdjustment = ergEnabled && hasPowerTargets ? { label: 'Intensity', step: '1%', value: biasText }
     : !ergEnabled && freeTrainerMode === 'incline' ? slopeAdjustment : null;
   const workoutStepper = workoutAdjustment ? (
@@ -1391,12 +1402,12 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
       className={`inline-flex h-11 items-center gap-2 rounded-lg border px-3 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${buttonFocusClassName} ${ergOn ? 'border-[var(--brand)] text-[var(--text)]' : 'border-[var(--border-strong)] text-[var(--text-secondary)] enabled:hover:bg-[var(--raised)] enabled:hover:text-[var(--text)]'}`}
       onClick={toggleErgOrMode}
       disabled={!devices.ergAvailable}
-      aria-pressed={ergOn}
+      aria-pressed={ergEnabled}
       aria-keyshortcuts="E"
-      title={devices.ergAvailable ? `ERG ${ergOn ? 'on' : 'off'} (E)` : CONNECT_TRAINER}
+      title={devices.ergAvailable ? 'Toggle ERG preference (E)' : CONNECT_TRAINER}
     >
       <span aria-hidden="true" className={`size-2 rounded-full ${ergOn ? 'bg-[var(--brand)]' : 'bg-[var(--border-strong)]'}`} />
-      ERG {ergOn ? 'on' : 'off'}
+      ERG {ergOn ? 'on' : ergEnabled ? 'requested' : 'off'}
     </button>
   );
 
@@ -1465,7 +1476,7 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
     ftpWatts: plan.ftpWatts,
     showHeart: show.heart,
     showCadence: show.cadence,
-    targetWatts,
+    targetWatts: shownTargetWatts,
     ergOn,
     tone,
     blockLabel: stepLabel(stepIndex),
@@ -1516,8 +1527,8 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
   ) : null;
   const targetText = shownTarget ? (
     <span className="text-[13px] text-[var(--text-secondary)]">
-      {ergOn && !controlMode && targetWatts !== null ? 'ERG target' : 'Target'}{' '}
-      <span className="ride-numeral text-xl !text-[var(--text-secondary)]">{targetWatts !== null ? <PowerValue watts={targetWatts} ftp={plan.ftpWatts} /> : shownTarget.value}</span>
+      {targetLabel}{' '}
+      <span className="ride-numeral text-xl !text-[var(--text-secondary)]">{shownTargetWatts !== null ? <PowerValue watts={shownTargetWatts} ftp={plan.ftpWatts} /> : shownTarget.value}</span>
       {shownTarget.unit ? <span className="ml-1 text-[12px] text-[var(--text-muted)]">{shownTarget.unit}</span> : null}
     </span>
   ) : null;
@@ -1580,6 +1591,7 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
         {startedNote ? <p role="status" className="shrink-0 border-b border-[var(--border)] bg-[var(--raised)] px-4 py-1.5 text-[12px] text-[var(--text)]">{startedNote}</p> : null}
         {finishedBanner}
         {checkpointWarning}
+        {trainerControlWarning}
 
         <main id="ride" aria-label="Ride" className="flex min-h-0 flex-1 flex-col overflow-y-auto px-4">
           <section aria-label="Current block" className="shrink-0 pt-3">
@@ -1610,8 +1622,8 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
                 <span>3 s power</span>
                 {shownTarget ? (
                   <span>
-                    {ergOn && !controlMode && targetWatts !== null ? 'ERG target' : 'Target'}{' '}
-                    <span className="ride-numeral text-xl !text-[var(--text-secondary)]">{targetWatts !== null ? <PowerValue watts={targetWatts} ftp={plan.ftpWatts} /> : shownTarget.value}</span>
+                    {targetLabel}{' '}
+                    <span className="ride-numeral text-xl !text-[var(--text-secondary)]">{shownTargetWatts !== null ? <PowerValue watts={shownTargetWatts} ftp={plan.ftpWatts} /> : shownTarget.value}</span>
                     {shownTarget.unit ? <span className="ml-0.5 text-[var(--text-muted)]">{shownTarget.unit}</span> : null}
                   </span>
                 ) : null}
@@ -1776,6 +1788,7 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
   );
   const banners = (
     <>
+      {trainerControlWarning}
       {lostDevices.length ? (
         <p role="status" className="border-b border-[var(--status-warning-border)] bg-[var(--status-warning-tint)] px-5 py-2 text-[13px] text-[var(--text)] sm:px-7">
           {lostDevices.map((role) => RIDE_DEVICE_LABEL[role]).join(' and ')} disconnected. Still recording. Reconnecting…
@@ -1936,7 +1949,7 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
               ) : (
                 <>
                   <div className="flex flex-wrap items-center gap-3">{freeModeControl('desktop')}{freeStepper}</div>
-                  <p className="mt-1 text-sm text-[var(--text-secondary)]">{freeRideHint}</p>
+                  {freeRideHint ? <p className="mt-1 text-sm text-[var(--text-secondary)]">{freeRideHint}</p> : null}
                   {noTrainerNote && <p className="text-sm text-[var(--text-secondary)]">{noTrainerNote}</p>}
                 </>
               )}
