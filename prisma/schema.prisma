@@ -35,6 +35,7 @@ model User {
   communityCopyRequests           CommunityCopyRequest[]
   deletionAttempts                AccountDeletionAttempt?
   feedback                        Feedback[]
+  rideDrafts                      RideDraft[]
 }
 
 model AccountDeletionAttempt {
@@ -268,4 +269,55 @@ model Feedback {
 
   @@index([status, createdAt])
   @@index([userId])
+}
+
+/// The server copy of a ride still being recorded, kept up to date while the rider rides so the ride survives
+/// a lost device, a closed browser or a crash. Saving the ride removes it. See docs/RIDE-RECOVERY.md.
+model RideDraft {
+  id              Int              @id @default(autoincrement())
+  athleteId       Int
+  /// The ride's start instant (client ms). With the athlete it names the ride, like the import fingerprint.
+  startedAtMs     BigInt
+  /// The workout page the ride was opened from; null for a free ride. Not a relation: the workout may go away.
+  originSessionId Int?
+  title           String
+  /// running, paused or finished; saved or discarded once the ride is closed, to refuse its late writes.
+  status          String
+  /// Recorded seconds held in chunks.
+  sampleCount     Int
+  /// Rolling hash of the rows held, so a writer proves it continues exactly this copy (lib/ride/ride-draft.ts).
+  digest          String
+  /// Seconds the stored state describes: what can be restored. Less than sampleCount while a backlog arrives.
+  stateSec        Int
+  /// The digest at stateSec, so a device restoring this copy may replace the seconds beyond it.
+  stateDigest     String
+  /// The device tab that writes this draft. Another device continuing the ride takes it over.
+  writerId        String
+  /// The writer's own ordering of its writes, so a late retry never replaces newer state.
+  rev             BigInt
+  /// The writer's clock at its last write: the ride's last checkpoint.
+  savedAtMs       BigInt
+  /// The recording without samples, laps and segments.
+  stateJson       String
+  /// Laps and segments, sent only when they change.
+  structureJson   String
+  createdAt       DateTime         @default(now()) @db.Timestamptz(3)
+  updatedAt       DateTime         @updatedAt @db.Timestamptz(3)
+  athlete         User             @relation(fields: [athleteId], references: [id], onDelete: Cascade)
+  chunks          RideDraftChunk[]
+
+  @@unique([athleteId, startedAtMs])
+  @@index([athleteId, updatedAt])
+}
+
+/// Consecutive recorded seconds of a draft, appended as they arrive and never rewritten.
+model RideDraftChunk {
+  draftId  Int
+  startSec Int
+  count    Int
+  /// JSON rows of [power, heartRate, cadence, speed, distance, target, elevation?].
+  data     String
+  draft    RideDraft @relation(fields: [draftId], references: [id], onDelete: Cascade)
+
+  @@id([draftId, startSec])
 }

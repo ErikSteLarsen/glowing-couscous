@@ -27,6 +27,8 @@ import {
   type StoredRideSaveResult,
 } from '@/lib/ride/recording-store';
 import { formatDuration } from '@/lib/format-duration';
+import { discardRideDraft, fetchRideDrafts, rideDraftResumeHref, saveRideDraft } from '@/lib/ride/ride-sync';
+import type { RideDraftSummary } from '@/lib/ride/ride-draft';
 
 const MAX_SHOWN = 5;
 const actionClassName = `${ghostButtonClassName('compact')} max-md:min-h-11 max-md:min-w-11`;
@@ -37,6 +39,9 @@ type OwnedSession = { id: number; title: string; status: RideSessionStatus };
 type RideNotice = ClassifiedRide & { reason: string | null; complete: boolean };
 type FollowedWorkout = { sessionId: number; title: string };
 type SaveState = { kind: 'saving' } | { kind: 'failed'; error: string } | { kind: 'saved'; sessionId: number; title: string; cleanupPending?: true };
+/** A ride kept online that this device has no copy of, or a shorter one: recorded elsewhere, or this device's storage was cleared. */
+type OnlineRide = { draft: RideDraftSummary; resumable: boolean };
+const onlineId = (draft: RideDraftSummary) => `online-${draft.startedAtMs}`;
 
 const closedReason: Record<RideSessionStatus | 'missing', string | null> = {
   planned: null,
@@ -65,6 +70,8 @@ export function UnsavedRidesNotice({ userId, excludeSessionId, home = false }: {
   const router = useRouter();
   const [followed, setFollowed] = useState<FollowedWorkout[]>([]);
   const [rides, setRides] = useState<RideNotice[]>([]);
+  const [online, setOnline] = useState<OnlineRide[]>([]);
+  const [discardOnline, setDiscardOnline] = useState<RideDraftSummary | null>(null);
   const [saves, setSaves] = useState<Record<string, SaveState>>({});
   const savingIds = useRef(new Set<string>());
   const [discardTarget, setDiscardTarget] = useState<RideNotice | null>(null);
@@ -76,11 +83,18 @@ export function UnsavedRidesNotice({ userId, excludeSessionId, home = false }: {
     const refresh = async () => {
       controller.abort();
       const current = (controller = new AbortController());
-      const { rides: allRides, complete } = await readStoredRides(userId);
-      const stored = allRides.filter(({ recording }) => excludeSessionId === undefined || recording.sessionId !== excludeSessionId);
+      const [{ rides: allRides, complete }, drafts] = await Promise.all([readStoredRides(userId), fetchRideDrafts(userId, undefined, { timeoutMs: 8000 })]);
+      if (current.signal.aborted) return;
+      const shown = (origin: number | null) => excludeSessionId === undefined || origin !== excludeSessionId;
+      // An online copy holding more of a ride than this device replaces the device entry; a device copy at least as long hides the online one.
+      const deviceSec = new Map(allRides.map(({ recording }) => [recording.startedAtMs, recording.timerSec]));
+      const onlineDrafts = (drafts ?? []).filter((draft) => shown(draft.originSessionId) && draft.timerSec > (deviceSec.get(draft.startedAtMs) ?? 0));
+      const longerOnline = new Set(onlineDrafts.map((draft) => draft.startedAtMs));
+      const stored = allRides.filter(({ recording }) => shown(recording.sessionId) && !(recording.startedAtMs !== null && longerOnline.has(recording.startedAtMs)));
       const followedIds = listExecutionProgressSessions().filter((id) => id !== excludeSessionId);
       const rideSessionIds = stored.flatMap(({ recording }) => storedRideCheckIds(recording));
-      const ids = [...new Set([...rideSessionIds, ...followedIds])].slice(0, 50);
+      const onlineOrigins = onlineDrafts.flatMap((draft) => (draft.originSessionId === null ? [] : [draft.originSessionId]));
+      const ids = [...new Set([...rideSessionIds, ...onlineOrigins, ...followedIds])].slice(0, 50);
       const owned = await loadOwnedSessions(ids, current.signal);
       if (current.signal.aborted) return;
       // Without a server answer, keep the rider's own rides reachable and hide unowned legacy ones.
@@ -95,6 +109,13 @@ export function UnsavedRidesNotice({ userId, excludeSessionId, home = false }: {
             : closedReason[owned?.get(storedRideSessionId(entry.ride.recording) ?? 0)?.status ?? 'missing'],
       }));
       setRides(notices);
+      // A ride page keeps one ride on this device; continuing an online ride there must not replace another one.
+      const deviceRideOnPage = new Map(allRides.filter(({ savedSessionId }) => savedSessionId === undefined).map(({ recording }) => [recording.sessionId, recording.startedAtMs]));
+      setOnline(onlineDrafts.map((draft) => ({
+        draft,
+        resumable: (draft.originSessionId === null || owned?.get(draft.originSessionId)?.status === 'planned') &&
+          (deviceRideOnPage.get(draft.originSessionId) ?? draft.startedAtMs) === draft.startedAtMs,
+      })));
       setFollowed(followedIds.flatMap((sessionId) => {
         const session = owned?.get(sessionId);
         return session?.status === 'planned' ? [{ sessionId, title: session.title }] : [];
@@ -118,6 +139,9 @@ export function UnsavedRidesNotice({ userId, excludeSessionId, home = false }: {
         return clearRideCheckpoint(userId, recording.sessionId);
       });
       if (!cleared) return RIDE_CLEANUP_FAILED;
+      // Its online copy goes too; offline, that copy is listed here afterwards and can be discarded then.
+      const { startedAtMs } = target.ride.recording;
+      if (startedAtMs !== null) await discardRideDraft(userId, startedAtMs, { upToSec: target.ride.recording.timerSec });
       setRides((previous) => previous.filter(({ ride }) => ride.recording.sessionId !== target.ride.recording.sessionId));
       return null;
     } catch (error) {
@@ -170,25 +194,56 @@ export function UnsavedRidesNotice({ userId, excludeSessionId, home = false }: {
     }
   };
 
+  const saveOnline = async (draft: RideDraftSummary) => {
+    const id = onlineId(draft);
+    if (savingIds.current.has(id)) return;
+    savingIds.current.add(id);
+    setSaves((previous) => ({ ...previous, [id]: { kind: 'saving' } }));
+    try {
+      const response = await saveRideDraft(userId, draft.startedAtMs);
+      const body = await response.json().catch(() => null) as { sessionId?: unknown; error?: unknown } | null;
+      if (!response.ok || typeof body?.sessionId !== 'number') {
+        setSaves((previous) => ({ ...previous, [id]: { kind: 'failed', error: typeof body?.error === 'string' ? body.error : 'TempoBuilder could not save this ride.' } }));
+        return;
+      }
+      setSaves((previous) => ({ ...previous, [id]: { kind: 'saved', sessionId: body.sessionId as number, title: draft.title || 'Indoor ride' } }));
+      setOnline((previous) => previous.filter((entry) => entry.draft.startedAtMs !== draft.startedAtMs));
+      // A shorter device copy of the same ride is now saved too: the importer answers it as a duplicate.
+      setRefreshCount((count) => count + 1);
+      router.refresh();
+    } catch {
+      setSaves((previous) => ({ ...previous, [id]: { kind: 'failed', error: 'Could not reach TempoBuilder.' } }));
+    } finally {
+      savingIds.current.delete(id);
+    }
+  };
+
+  const discardOnlineRide = async (draft: RideDraftSummary) => {
+    if (!await discardRideDraft(userId, draft.startedAtMs)) return 'Could not discard this ride. Check your connection and try again.';
+    setOnline((previous) => previous.filter((entry) => entry.draft.startedAtMs !== draft.startedAtMs));
+    return null;
+  };
+
   const saved = Object.values(saves).filter((save): save is Extract<SaveState, { kind: 'saved' }> => save.kind === 'saved');
   const canUseLock = rideLocksAvailable();
-  const unsavedCount = rides.filter(({ ride }) => ride.savedSessionId === undefined).length + followed.length;
+  const unsavedCount = rides.filter(({ ride }) => ride.savedSessionId === undefined).length + online.length + followed.length;
   const visibleRides = [
     ...rides.filter(({ state }) => state !== 'backup-only').slice(0, MAX_SHOWN),
     ...rides.filter(({ state }) => state === 'backup-only'),
   ];
   const priorityRide = home ? visibleRides.find(({ ride }) => ride.savedSessionId === undefined) : undefined;
-  const priorityFollowed = home && !priorityRide ? followed[0] : undefined;
+  const priorityOnline = home && !priorityRide ? online[0] : undefined;
+  const priorityFollowed = home && !priorityRide && !priorityOnline ? followed[0] : undefined;
   const singleHomeRecovery = home && unsavedCount === 1;
   const row = home ? 'flex flex-wrap items-center justify-between gap-x-4 gap-y-1' : undefined;
   const actions = home
     ? 'flex flex-wrap items-center gap-x-4 gap-y-1 max-md:w-full'
     : 'mt-0.5 flex flex-wrap items-center gap-x-4 gap-y-1';
-  if (rides.length === 0 && followed.length === 0 && saved.length === 0 && !discardTarget && discardFollowedId === null) return null;
+  if (rides.length === 0 && online.length === 0 && followed.length === 0 && saved.length === 0 && !discardTarget && !discardOnline && discardFollowedId === null) return null;
   return (
     <aside
       aria-label={unsavedCount ? 'Unsaved rides and workouts' : 'Saved rides'}
-      data-home-recovery-primary={priorityRide || priorityFollowed ? '' : undefined}
+      data-home-recovery-primary={priorityRide || priorityOnline || priorityFollowed ? '' : undefined}
       className={`${unsavedCount ? noticeBoxClassNames.warning : noticeBoxClassNames.info}${home ? ' ride-home__recovery' : ''}`}
     >
       {unsavedCount > 0 && !singleHomeRecovery ? <p className="font-medium">{unsavedCount === 1 ? 'One ride or workout is not saved yet' : `${unsavedCount} rides or workouts are not saved yet`}</p> : null}
@@ -249,6 +304,31 @@ export function UnsavedRidesNotice({ userId, excludeSessionId, home = false }: {
             </li>
           );
         })}
+        {online.slice(0, MAX_SHOWN).map((entry) => {
+          const { draft, resumable } = entry;
+          const save = saves[onlineId(draft)];
+          const saving = save?.kind === 'saving';
+          const primary = entry === priorityOnline ? (resumable ? 'open' : 'save') : null;
+          return (
+            <li key={onlineId(draft)} className={row}>
+              {singleHomeRecovery && primary ? <span className="ride-home__recovery-dot" aria-hidden="true" /> : null}
+              <div className={home ? 'min-w-0' : undefined}>
+                <span className={home ? 'block font-medium text-[var(--text)]' : 'text-[var(--text)]'}>
+                  {draft.title || 'Indoor ride'}{singleHomeRecovery && primary ? ' isn’t saved yet' : ''}
+                </span>
+                <span className={home ? 'data block text-xs' : 'data'}>{home ? '' : ' – '}{formatDuration(draft.timerSec)} recorded, kept online, last checkpoint <span className="whitespace-nowrap">{new Date(draft.savedAtMs).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}</span></span>
+              </div>
+              <div className={actions}>
+                {resumable ? <Link href={rideDraftResumeHref(draft.originSessionId, draft.startedAtMs)} className={primary === 'open' ? homePrimaryClassName : mainActionClassName}>Continue</Link> : null}
+                <button type="button" className={primary === 'save' ? homePrimaryClassName : resumable ? actionClassName : mainActionClassName} disabled={saving} aria-busy={saving} onClick={() => void saveOnline(draft)}>
+                  {saving ? 'Saving…' : 'Save what I have'}
+                </button>
+                <button type="button" className={actionClassName} disabled={saving} onClick={() => setDiscardOnline(draft)}>Discard…</button>
+                {save?.kind === 'failed' ? <span role="alert" className="w-full text-[var(--text)]">{save.error}</span> : null}
+              </div>
+            </li>
+          );
+        })}
         {followed.slice(0, MAX_SHOWN).map(({ sessionId, title }) => (
           <li key={`follow-${sessionId}`} className={row}>
             <div className={home ? 'min-w-0' : undefined}>
@@ -266,6 +346,9 @@ export function UnsavedRidesNotice({ userId, excludeSessionId, home = false }: {
       </ul>
       {discardTarget ? (
         <DiscardRideDialog title={discardTarget.ride.recording.sessionTitle} onClose={() => setDiscardTarget(null)} onDiscard={() => discard(discardTarget)} />
+      ) : null}
+      {discardOnline ? (
+        <DiscardRideDialog title={discardOnline.title} onClose={() => setDiscardOnline(null)} onDiscard={() => discardOnlineRide(discardOnline)} />
       ) : null}
       {discardFollowedId !== null ? (
         <AlertDialog open onOpenChange={(open) => { if (!open) setDiscardFollowedId(null); }}>

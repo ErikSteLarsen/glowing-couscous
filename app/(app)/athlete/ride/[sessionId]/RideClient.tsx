@@ -20,6 +20,7 @@ import { RideDeviceManager } from '@/lib/ride/bluetooth';
 import { rideNow, startRideTicker } from '@/lib/ride/ride-clock';
 import { isRecordId } from '@/lib/route-params';
 import { postRideImport, within } from '@/lib/ride/ride-upload';
+import { chooseRecovery, createRideSync, discardRideDraft, fetchRideDraft, fetchRideDrafts, type RideSyncState } from '@/lib/ride/ride-sync';
 import { StayAwakeHint, useStayAwake } from '@/components/StayAwake';
 import { currentBluetoothBlocker, currentBluetoothCaution, type BluetoothBlocker } from '@/lib/ride/bluetooth-support';
 import { cadenceTargetChip, cadenceTargetHint, planHasPowerTargets, planSignature, stepWattsText, targetWattsAt, type RidePlan } from '@/lib/ride/ride-plan';
@@ -71,6 +72,7 @@ import {
   subscribeToRideCheckpointEvents,
   downloadRideBackup,
   readStoredRides,
+  rideStorageKey,
   RIDE_CLEANUP_FAILED,
   RIDE_IN_USE,
   RIDE_LOCK_UNAVAILABLE,
@@ -175,6 +177,32 @@ type SaveState =
   | { kind: 'saving'; attempt: number }
   | { kind: 'saved'; sessionId: number; note: string | null; activityId: number | null; title: string | null }
   | { kind: 'failed'; error: string };
+
+/** How long writes may fail before the rider is told the ride is only on this device for now. */
+const OFFLINE_NOTICE_SEC = 30;
+
+/**
+ * What the rider needs to know about the online copy while riding; null while all is well. Short dropouts stay
+ * quiet: the device copy holds the ride and the backlog uploads when the connection returns.
+ */
+function rideSyncNotice(state: RideSyncState, deviceFailed: boolean): string | null {
+  if (state.kind === 'offline' && state.behindSec >= OFFLINE_NOTICE_SEC) {
+    return deviceFailed
+      ? 'You’re offline and this device can’t store the ride either. Keep this tab open until the connection returns.'
+      : 'You’re offline. The ride is kept on this device and goes online when the connection returns.';
+  }
+  if (state.kind !== 'stopped') return null;
+  switch (state.reason) {
+    case 'taken-over': return 'This ride continues on another device. What you record here stays on this device.';
+    case 'saved-elsewhere': return 'This ride was saved from another device. What you record here stays on this device.';
+    case 'discarded-elsewhere': return 'This ride was discarded on another device. What you record here stays on this device.';
+    case 'other-account': return 'Another account is signed in now, so this ride is kept on this device only. Sign in to the account it belongs to and reload.';
+    case 'limit': return 'Too many unsaved rides are kept online, so this one is kept on this device only. Save or discard older rides.';
+    case 'signed-out': return 'You’re signed out, so this ride is kept on this device only. Sign in again in another tab to keep it online.';
+    case 'rejected': return 'TempoBuilder couldn’t keep this ride online. It is kept on this device.';
+    default: return null;
+  }
+}
 
 const display = (value: number | null | undefined, digits = 0) => value === null || value === undefined ? '--' : value.toFixed(digits);
 
@@ -328,10 +356,13 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
   const fullscreenSupported = useSyncExternalStore(subscribeNever, () => Boolean(document.fullscreenEnabled), () => false);
   // A free ride reads its remembered trainer setting here; the setup screen shows it only after hydration.
   const [recording, setRecording] = useState<RideRecording>(newRecording);
-  const [recovered, setRecovered] = useState<(StoredRide & { compatible: boolean }) | null>(null);
+  /** `onlineSec`: seconds of this ride kept online; `online`: the copy came from the server, not this device. */
+  const [recovered, setRecovered] = useState<(StoredRide & { compatible: boolean; online: boolean; onlineSec: number | null }) | null>(null);
   const [checkpointAccess, setCheckpointAccess] = useState<'checking' | 'ready' | 'busy' | 'unavailable' | 'degraded' | 'read-only'>('checking');
   const [accessAttempt, setAccessAttempt] = useState(0);
   const [checkpointFailed, setCheckpointFailed] = useState(false);
+  /** Set when a discarded ride's online copy could not be removed; it stays listed with the unsaved rides. */
+  const [onlineCopyKept, setOnlineCopyKept] = useState(false);
   const [discardOpen, setDiscardOpen] = useState(false);
   const [savedCleanupError, setSavedCleanupError] = useState<string>();
   const [cleaningSavedCopy, setCleaningSavedCopy] = useState(false);
@@ -342,6 +373,8 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
   const [startedNote, setStartedNote] = useState<string | null>(null);
   const recordingRef = useRef(recording);
   const checkpointWriter = useMemo(() => createRideCheckpointWriter(userId), [userId]);
+  const [syncState, setSyncState] = useState<RideSyncState>({ kind: 'idle' });
+  const rideSync = useMemo(() => createRideSync({ athleteId: userId, onState: setSyncState }), [userId]);
   const lastCommandRef = useRef<LastTrainerCommand | null>(null);
   const pendingSaveRef = useRef<AbortController | null>(null);
   const savedRef = useRef(false);
@@ -451,10 +484,13 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
     const previous = recordingRef.current;
     recordingRef.current = next;
     setRecording(next);
+    const force = persist || next.laps !== previous.laps || next.status !== previous.status;
     if (persist || next.status === 'running') {
-      checkpoint(next, persist || next.laps !== previous.laps);
+      checkpoint(next, force);
     }
-  }, [checkpoint]);
+    // The server copy is kept whatever this device's storage can do: it matters most when that fails.
+    if (!discarding.current && !savedRef.current) rideSync.update(next, { force });
+  }, [checkpoint, rideSync]);
 
   useEffect(() => {
     let cancelled = false;
@@ -462,7 +498,20 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
     const untilUnmount = new Promise<void>((resolve) => { release = resolve; });
     const loadCheckpoint = async (locked: boolean) => {
       if (cancelled) return;
-      const { rides: [match], complete } = await readStoredRides(userId, initialSessionId);
+      const [{ rides: [local], complete }, drafts] = await Promise.all([readStoredRides(userId, initialSessionId), fetchRideDrafts(userId, initialSessionId)]);
+      // Continue on the ride list names the online ride to open here.
+      const resume = Number(new URLSearchParams(window.location.search).get('resume')) || undefined;
+      const choice = chooseRecovery(local, drafts ?? [], resume);
+      let match: (StoredRide & { online: boolean; onlineSec: number | null }) | undefined = local && choice.use === 'local' ? { ...local, online: false, onlineSec: choice.onlineSec } : undefined;
+      if (choice.use === 'online') {
+        const downloaded = await fetchRideDraft(userId, choice.draft.startedAtMs);
+        // An online copy that can't be downloaded now leaves this device's copy, if any, in charge.
+        match = downloaded
+          ? { key: rideStorageKey(userId, initialSessionId), legacy: false, online: true, onlineSec: downloaded.recording.timerSec, ...downloaded }
+          // The online copy is longer; this device's copy says nothing about what the server holds of it.
+          : local && { ...local, online: false, onlineSec: null };
+      }
+      if (match?.recording.startedAtMs != null && match.onlineSec !== null) rideSync.prime(match.recording.startedAtMs, match.onlineSec);
       const segment = match ? currentSegment(match.recording) : null;
       let compatible = true;
       if (locked && complete && !cancelled && segment?.kind === 'workout' && match?.savedSessionId === undefined && match?.recording.status !== 'finished') {
@@ -493,7 +542,7 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
       cancelled = true;
       release();
     };
-  }, [accessAttempt, addWorkout, checkpointWriter, initialSessionId, userId]);
+  }, [accessAttempt, addWorkout, checkpointWriter, initialSessionId, rideSync, userId]);
 
   useEffect(() => {
     manager.activate();
@@ -558,10 +607,22 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
     };
     const stopTicker = startRideTicker(syncClock, SAMPLE_INTERVAL_MS);
     const unsubscribeFromPage = subscribeToRideCheckpointEvents(syncClock);
+    // After the clock's own page-hide handler has recorded the last second: send it before the page may be gone.
+    const onHide = () => {
+      if (document.visibilityState === 'hidden') rideSync.flushOnHide();
+    };
+    const onPageHide = () => rideSync.flushOnHide();
+    const onOnline = () => rideSync.online();
+    window.addEventListener('pagehide', onPageHide);
+    document.addEventListener('visibilitychange', onHide);
+    window.addEventListener('online', onOnline);
     return () => {
       unsubscribe();
       stopTicker();
       unsubscribeFromPage();
+      window.removeEventListener('pagehide', onPageHide);
+      document.removeEventListener('visibilitychange', onHide);
+      window.removeEventListener('online', onOnline);
       const current = recordingRef.current;
       if (current.status === 'running' || current.status === 'paused') {
         const now = rideNow();
@@ -569,7 +630,7 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
         checkpoint(next, true);
       }
     };
-  }, [active, checkpoint, commit, manager, planFor]);
+  }, [active, checkpoint, commit, manager, planFor, rideSync]);
 
   // Awake from the first pedal stroke until the ride is saved or discarded, paused or not.
   const stayAwake = useStayAwake(status === 'running' || status === 'paused' || (status === 'finished' && saveState.kind !== 'saved'));
@@ -749,6 +810,8 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
         const savedSessionId = isRecordId(payload?.sessionId) ? payload.sessionId : null;
         if (response?.ok && payload && savedSessionId !== null) {
           savedRef.current = true;
+          // The importer removed the server copy along with saving the ride.
+          rideSync.stop('saved');
           setCheckpointFailed(false);
           const cleared = await within(checkpointWriter.acknowledge(current, savedSessionId, checkpointAccess !== 'ready'), CHECKPOINT_WAIT_MS, false);
           setSaveState({
@@ -784,7 +847,7 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
     } finally {
       pendingSaveRef.current = null;
     }
-  }, [checkpointAccess, checkpointWriter]);
+  }, [checkpointAccess, checkpointWriter, rideSync]);
 
   const finish = useCallback(() => {
     const current = recordingRef.current;
@@ -799,7 +862,12 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
     if (pendingSaveRef.current || savedRef.current) return 'This ride is being saved or has already been saved.';
     discarding.current = true;
     try {
+      const discarded = recovered?.recording ?? recordingRef.current;
+      rideSync.stop('discarded');
+      // Offline, the online copy stays and is listed with the unsaved rides, where it can be discarded later.
+      const removedOnline = discarded.startedAtMs === null || await discardRideDraft(userId, discarded.startedAtMs, { upToSec: discarded.timerSec });
       if (!await checkpointWriter.clear(initialSessionId)) return RIDE_CLEANUP_FAILED;
+      setOnlineCopyKept(!removedOnline);
       setRecovered(null);
       setSaveState({ kind: 'idle' });
       setCheckpointFailed(false);
@@ -939,9 +1007,11 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
   const discardDialog = discardOpen ? (
     <DiscardRideDialog title={recovered?.recording.sessionTitle ?? recording.sessionTitle} onClose={() => setDiscardOpen(false)} onDiscard={discard} />
   ) : null;
-  const checkpointWarning = checkpointFailed ? (
+  const syncNotice = active ? rideSyncNotice(syncState, checkpointFailed) : null;
+  const discardNotice = onlineCopyKept && status === 'ready' ? 'The ride was discarded on this device, but its online copy couldn’t be removed. Discard it from your unsaved rides once you’re online.' : null;
+  const checkpointWarning = checkpointFailed || syncNotice || discardNotice ? (
     <p role="alert" className="border-b border-[var(--status-warning-border)] bg-[var(--status-warning-tint)] px-4 py-2 text-sm text-[var(--text)]">
-      TempoBuilder couldn’t keep the latest ride data on this device. Keep this tab open and save or download your ride at the end.
+      {syncNotice ?? discardNotice ?? 'TempoBuilder couldn’t keep the latest ride data on this device. Keep this tab open and save or download your ride at the end.'}
     </p>
   ) : null;
 
@@ -987,7 +1057,7 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
       : 'Could not check this device for an unfinished ride.';
     return frame('Ride', null, (
       <div className="mx-auto w-full max-w-2xl space-y-4 px-5 py-10">
-        <p role={checking ? 'status' : 'alert'}>{checking ? 'Checking this device for an unfinished ride…' : accessText}</p>
+        <p role={checking ? 'status' : 'alert'}>{checking ? 'Checking for an unfinished ride…' : accessText}</p>
         {!checking ? <button type="button" className={secondaryButtonClassName} onClick={() => { setCheckpointAccess('checking'); setAccessAttempt((count) => count + 1); }}>Try again</button> : null}
       </div>
     ), 'Check for an unfinished ride');
@@ -1028,12 +1098,15 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
 
   if (recovered && status === 'ready') {
     const recoveredSummary = summarizeRecording(recovered.recording, ftpWatts);
+    const recoveredWhere = recovered.online ? 'kept online'
+      : recovered.onlineSec === recovered.recording.timerSec ? 'saved on this device and online'
+        : 'saved only on this device';
     const canResume = canChangeRecording && recovered.compatible && recovered.recording.status !== 'finished';
     return frame('Unfinished ride', null, (
       <div className="mx-auto flex w-full max-w-2xl flex-1 flex-col justify-center gap-8 px-5 py-10">
         <div>
           <h2 className="text-[28px] font-medium tracking-[-0.02em] text-[var(--text)]">Unfinished ride found</h2>
-          <p className="mt-2 text-[14px] text-[var(--text-secondary)]">Last checkpoint {new Date(recovered.savedAtMs).toLocaleString()}, saved only on this device</p>
+          <p className="mt-2 text-[14px] text-[var(--text-secondary)]">Last checkpoint {new Date(recovered.savedAtMs).toLocaleString()}, {recoveredWhere}</p>
           {!canChangeRecording ? <p role="alert" className="mt-2 text-[14px] text-[var(--status-warning)]">{storageNotice}</p> : null}
           {canChangeRecording && !recovered.compatible ? <p className="mt-2 text-[14px] text-[var(--status-warning)]">The workout could not be restored. You can still save this recording.</p> : null}
         </div>

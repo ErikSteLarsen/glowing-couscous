@@ -88,6 +88,7 @@ const steps = [
     ['Chromium browser', 'pnpm', ['exec', 'playwright', 'install', 'chromium']],
     ['ride recovery UI', 'pnpm', ['test:ui']],
     ['activity review and creator UI', 'node', ['--test', 'tests/activity-review.acceptance.mjs', 'tests/workout-creator.component.acceptance.mjs']],
+    ['ride recovery from the server', 'node', ['--test', 'tests/ride-recovery.acceptance.mjs']],
     ['desktop tests', 'pnpm', ['--dir', 'desktop', 'test']],
   ] : []),
 ];

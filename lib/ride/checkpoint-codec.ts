@@ -37,6 +37,32 @@ export function parseCheckpoint(serialized: string | null): { savedAtMs: number;
   } catch {
     return null;
   }
+  return parseCheckpointValue(value);
+}
+
+/** One recorded second as the checkpoint stores it. */
+export function isValidSample(sample: unknown, index: number): sample is RideRecording['samples'][number] {
+  return isRecord(sample) && sample.t === index && nullableNumber(sample.p) &&
+    nullableNumber(sample.hr) && nullableNumber(sample.cad) && nullableNumber(sample.spd) && distance(sample.d) && nullableNumber(sample.tgt) &&
+    (sample.e === undefined || (typeof sample.e === 'number' && Number.isFinite(sample.e)));
+}
+
+/**
+ * Checks everything but the samples of a version 2 recording whose `timerSec` seconds are held elsewhere: the server
+ * copy of a ride keeps its seconds in separately validated chunks. Returns the recording without samples, or null.
+ */
+export function parseRecordingWithoutSamples(recording: unknown): Omit<RideRecording, 'samples'> | null {
+  if (!isRecord(recording) || recording.version !== 2) return null;
+  const parsed = parseCheckpointValue(
+    { kind: 'tempo-ride', version: RIDE_CHECKPOINT_VERSION, savedAtMs: 0, recording: { ...recording, samples: [] } },
+    { samplesHeldElsewhere: true },
+  );
+  if (!parsed) return null;
+  const { samples: _samples, ...rest } = parsed.recording;
+  return rest;
+}
+
+function parseCheckpointValue(value: unknown, { samplesHeldElsewhere = false } = {}): { savedAtMs: number; recording: RideRecording } | null {
   if (!isRecord(value) || value.kind !== 'tempo-ride' || value.version !== RIDE_CHECKPOINT_VERSION || !timestamp(value.savedAtMs) || !isRecord(value.recording)) return null;
   const r = value.recording;
   const v1 = r.version === 1;
@@ -52,7 +78,7 @@ export function parseCheckpoint(serialized: string | null): { savedAtMs: number;
     !nonNegativeInt(r.stepIndex) || !nonNegativeInt(r.stepElapsedSec) ||
     typeof r.biasPct !== 'number' || !Number.isInteger(r.biasPct) || r.biasPct < -50 || r.biasPct > 50 ||
     typeof r.ergEnabled !== 'boolean' || !distance(r.distanceMeters) || !Array.isArray(r.samples) || !Array.isArray(r.laps) ||
-    r.samples.length !== r.timerSec || !isRecord(r.pending) || (r.course !== undefined && (!validCourse(r.course) || (r.distanceMeters as number) > MAX_ACTIVITY_IMPORT_DISTANCE_METERS))
+    (!samplesHeldElsewhere && r.samples.length !== r.timerSec) || !isRecord(r.pending) || (r.course !== undefined && (!validCourse(r.course) || (r.distanceMeters as number) > MAX_ACTIVITY_IMPORT_DISTANCE_METERS))
   ) return null;
   let freeTrainerMode: FreeTrainerMode = r.ergEnabled ? 'erg' : 'free';
   let freeGradePct = 0;
@@ -61,9 +87,7 @@ export function parseCheckpoint(serialized: string | null): { savedAtMs: number;
     freeTrainerMode = r.freeTrainerMode;
     freeGradePct = r.freeGradePct;
   }
-  if (!r.samples.every((sample: unknown, index) => isRecord(sample) && sample.t === index && nullableNumber(sample.p) &&
-    nullableNumber(sample.hr) && nullableNumber(sample.cad) && nullableNumber(sample.spd) && distance(sample.d) && nullableNumber(sample.tgt) &&
-    (sample.e === undefined || (typeof sample.e === 'number' && Number.isFinite(sample.e))))) return null;
+  if (!r.samples.every(isValidSample)) return null;
 
   let lapEnd = 0;
   for (const [index, lap] of r.laps.entries()) {

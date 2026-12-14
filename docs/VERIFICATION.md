@@ -16,8 +16,9 @@ the simulator-leak check, stopping at the first failure. With
 `pnpm verify:full` is the pre-push gate; there is no hosted CI. It starts a
 throwaway PostgreSQL 17 container on port 55432 (Docker) unless
 `TEMPOBUILDER_TEST_DATABASE_URL` is set, runs every `pnpm verify` step with
-database cases, then the Chromium ride recovery, activity review and creator
-component checks and the desktop tests. It removes the container afterwards.
+database cases, then the Chromium ride recovery, server ride recovery
+([ride recovery](RIDE-RECOVERY.md)), activity review and creator component checks
+and the desktop tests. It removes the container afterwards.
 The authenticated creator check below needs a running local server and an account.
 
 Run smallest relevant checks during iteration. Use `pnpm typecheck` for

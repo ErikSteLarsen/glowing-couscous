@@ -140,6 +140,14 @@ one recording resolves to the same activity even when the receipt is unreadable
 a copy longer than the saved activity is refused and kept on the device. Upload
 errors preserve the checkpoint and discard requires explicit confirmation.
 
+The server keeps its own copy of a ride in progress (`RideDraft` and append-only
+`RideDraftChunk`, owner `lib/ride-draft-service.ts`, browser side
+`lib/ride/ride-sync.ts`, routes under `/api/athlete/ride-drafts`). Writes append
+only to the exact seconds the server holds, proven by a rolling digest. Saving or
+discarding closes the draft as a marker that refuses late writes. Recovery
+prefers it when it holds more of the ride than the device. See
+[ride recovery](docs/RIDE-RECOVERY.md).
+
 ## Data Ownership
 
 `prisma/schema.prisma` defines users and Auth.js accounts, password reset and
