@@ -204,7 +204,7 @@ export default async function AthleteSessionPage({
       {headerBar}
 
       <div className="-mt-2 flex flex-wrap items-center gap-x-3 gap-y-2 border-y border-[var(--border)] py-3 text-[13px] text-[var(--text-secondary)]">
-        <span>{formatSessionWhen(detail.session.date, detail.session.timeLabel)}</span>
+        <span>{formatSessionWhen(detail.session.rideDate ?? detail.session.date, detail.session.timeLabel)}</span>
         <StatusBadge status={status} />
 
         <MetricText>{formatDuration(detail.session.activityDurationSec ?? detail.session.durationSec)}</MetricText>

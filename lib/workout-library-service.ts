@@ -42,6 +42,8 @@ export function createWorkoutLibraryService({ db = prisma }: WorkoutLibraryDeps 
     async listForOwner(ownerId: number) {
       return db.session.findMany({
         where: ownedWorkoutWhere(ownerId),
+        // Cards and draft fingerprints use the canonical blocks. Only the editor needs the creator tree.
+        omit: { structureJson: true },
         include: { blocks: { orderBy: { sortOrder: 'asc' } } },
         orderBy: [{ title: 'asc' }, { id: 'asc' }],
       });

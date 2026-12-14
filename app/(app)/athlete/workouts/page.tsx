@@ -1,3 +1,4 @@
+import { cache } from 'react';
 import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
 import { getCurrentUser } from '@/lib/auth-session';
@@ -10,8 +11,10 @@ import { createCatalogWorkoutDraft } from '@/lib/workout-catalog/session';
 import { FocusWorkouts } from '@/components/FocusWorkouts';
 import { createSessionEditorDraftFromPersisted } from '@/lib/session-editor';
 import { parsePositiveInteger } from '@/lib/route-params';
-import { toCommunityWorkoutCard, toOwnedWorkoutCard } from '@/lib/workout-card';
+import { toOwnedWorkoutCard } from '@/lib/workout-card';
 
+const getOwnedWorkout = cache(workoutLibraryService.getForOwner);
+const getSharedWorkout = cache(communityService.getWorkout);
 const catalogEntries = createCatalogListEntries(workoutCatalog);
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
@@ -24,11 +27,11 @@ export async function generateMetadata({ searchParams }: { searchParams: SearchP
   const user = await getCurrentUser();
   const communityId = typeof community === 'string' ? parsePositiveInteger(community) : null;
   if (user && communityId) {
-    const shared = await communityService.getWorkout(user.id, communityId);
+    const shared = await getSharedWorkout(user.id, communityId);
     if (shared) return { title: `Customize ${shared.title}` };
   }
-  const workoutId = typeof edit === 'string' && /^[1-9]\d*$/.test(edit) ? Number(edit) : null;
-  const workout = user && workoutId !== null && Number.isSafeInteger(workoutId) ? await workoutLibraryService.getForOwner(user.id, workoutId) : null;
+  const workoutId = parsePositiveInteger(edit);
+  const workout = user && workoutId !== null ? await getOwnedWorkout(user.id, workoutId) : null;
   return { title: workout ? `Edit ${workout.title}` : 'Workouts' };
 }
 
@@ -41,14 +44,14 @@ export default async function AthleteWorkoutsPage({
   if (!user) redirect('/login');
 
   const { edit, customize, community } = await searchParams;
-  const parsedWorkoutId = typeof edit === 'string' && /^[1-9]\d*$/.test(edit) ? Number(edit) : null;
-  const initialWorkoutId = parsedWorkoutId !== null && Number.isSafeInteger(parsedWorkoutId) ? parsedWorkoutId : null;
+  const initialWorkoutId = parsePositiveInteger(edit);
   const communityId = typeof community === 'string' ? parsePositiveInteger(community) : null;
-  const [workouts, account, communityWorkouts, sharedWorkout] = await Promise.all([
+  const [workouts, account, communityCount, sharedWorkout, initialWorkout] = await Promise.all([
     workoutLibraryService.listForOwner(user.id),
     accountService.getAccount(user.id),
-    communityService.listWorkouts(user.id),
-    communityId ? communityService.getWorkout(user.id, communityId) : null,
+    communityService.countWorkouts(user.id),
+    communityId ? getSharedWorkout(user.id, communityId) : null,
+    initialWorkoutId ? getOwnedWorkout(user.id, initialWorkoutId) : null,
   ]);
 
   const catalogWorkout = typeof customize === 'string' ? findCatalogWorkout(workoutCatalog, customize) : null;
@@ -69,9 +72,9 @@ export default async function AthleteWorkoutsPage({
     endpoint="/api/athlete/workouts"
     performanceProfile={performanceProfile}
     initialWorkoutId={customization ? null : initialWorkoutId}
-    initialWorkout={customization ? null : workouts.find((workout) => workout.id === initialWorkoutId) ?? null}
+    initialWorkout={customization ? null : initialWorkout}
     initialCustomization={customization}
     catalogEntries={catalogEntries}
-    communityWorkouts={communityWorkouts.map((workout) => toCommunityWorkoutCard(workout, performanceProfile))}
+    communityCount={communityCount}
   />;
 }

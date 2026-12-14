@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createCommunityService, publicAuthorName } from '../lib/community-service.ts';
+import { createCommunityService, parseCommunityCursor, publicAuthorName } from '../lib/community-service.ts';
 import { createWorkoutLibraryService } from '../lib/workout-library-service.ts';
 import { disposableDatabaseSkip, withDisposableDatabase } from './disposable-postgres.ts';
 
@@ -23,10 +23,9 @@ test('PostgreSQL Community workouts can be published, copied, edited, and made p
     const easy = await db.session.create({ data: { source: 'athlete-library', athleteId: author.id, title: 'Easy spin', updatedAt: new Date('2026-01-01T00:00:00Z'), athleteNotes: 'private note', blocks: { create: [block] } } });
     const hills = await db.session.create({ data: { source: 'athlete-library', athleteId: author.id, title: 'Hills', blocks: { create: [{ ...block, zone: 4, durationSec: 120, reps: 6 }] } } });
     const unrelated = await db.session.create({ data: { source: 'athlete-library', athleteId: author.id, title: 'Private ride', blocks: { create: [block] } } });
-    // Shared before the cycling refocus: stays in the database, never listed or opened.
 
     // Everything starts private.
-    assert.deepEqual(await community.listWorkouts(viewer.id), []);
+    assert.deepEqual((await community.listWorkouts(viewer.id)).workouts, []);
     assert.equal((await community.copyWorkout(viewer.id, easy.id, crypto.randomUUID())).ok, false);
 
     // Only the owner can change visibility.
@@ -37,12 +36,12 @@ test('PostgreSQL Community workouts can be published, copied, edited, and made p
     const published = await db.session.findUniqueOrThrow({ where: { id: easy.id } });
     assert.ok(published.publishedAt);
     assert.deepEqual(published.updatedAt, easy.updatedAt);
-    const workouts = await community.listWorkouts(viewer.id);
+    const { workouts } = await community.listWorkouts(viewer.id);
     assert.deepEqual(workouts.map(workout => workout.title).sort(), ['Easy spin', 'Hills']);
     assert.equal(workouts[0].author, 'Mara B.');
     assert.equal('athleteNotes' in workouts[0], false);
     assert.equal('athlete' in workouts[0], false);
-    assert.deepEqual(await community.listWorkouts(author.id), [], 'your own shared workouts are not listed back to you');
+    assert.deepEqual((await community.listWorkouts(author.id)).workouts, [], 'your own shared workouts are not listed back to you');
     // Copying one workout; later edits to a shared workout are live, while copies keep the original.
     const single = await community.copyWorkout(viewer.id, hills.id, crypto.randomUUID());
     assert.equal(single.ok, true);
@@ -58,7 +57,7 @@ test('PostgreSQL Community workouts can be published, copied, edited, and made p
     const unpublished = await db.session.findUniqueOrThrow({ where: { id: easy.id } });
     assert.equal(unpublished.publishedAt, null);
     assert.deepEqual(unpublished.updatedAt, easy.updatedAt);
-    assert.deepEqual((await community.listWorkouts(viewer.id)).map(workout => workout.title), ['Hill repeats']);
+    assert.deepEqual((await community.listWorkouts(viewer.id)).workouts.map(workout => workout.title), ['Hill repeats']);
     assert.equal(await community.getWorkout(viewer.id, easy.id), null);
     assert.equal((await community.getWorkout(author.id, hills.id))?.mine, true);
     assert.equal(await community.getWorkout(viewer.id, unrelated.id), null);
@@ -105,5 +104,33 @@ test('PostgreSQL retried and double-submitted copies return the first copy inste
     const otherCopy = await community.copyWorkout(other.id, workout.id, retryKey);
     assert.equal(otherCopy.ok, true);
     if (otherCopy.ok && first.ok) assert.notEqual(otherCopy.workoutId, first.workoutId);
+  });
+});
+
+test('Community reaches older workouts through tied publication dates even when the boundary goes private', { skip: disposableDatabaseSkip }, async () => {
+  await withDisposableDatabase(async (db) => {
+    const community = createCommunityService({ db });
+    const author = await db.user.create({ data: { email: 'publisher@example.test' } });
+    const viewer = await db.user.create({ data: { email: 'reader@example.test' } });
+    const shared = { source: 'athlete-library', athleteId: author.id, publishedAt: new Date() };
+    await db.session.createMany({ data: [
+      ...Array.from({ length: 305 }, (_, i) => ({ ...shared, title: 'Shared ' + i })),
+      { ...shared, title: 'Private', publishedAt: null },
+      { ...shared, title: 'My workout', athleteId: viewer.id },
+    ] });
+    assert.equal(await community.countWorkouts(viewer.id), 305);
+    let page = await community.listWorkouts(viewer.id);
+    const cards = [...page.workouts];
+    assert.ok(page.next);
+    await community.setWorkoutPublic(author.id, cards.at(-1)!.id, false);
+    while (page.next) {
+      const cursor = parseCommunityCursor(page.next);
+      assert.ok(cursor);
+      page = await community.listWorkouts(viewer.id, cursor);
+      cards.push(...page.workouts);
+      assert.ok(cards.length <= 305);
+    }
+    assert.deepEqual(cards.map(card => card.title), Array.from({ length: 305 }, (_, i) => 'Shared ' + (304 - i)));
+    assert.ok(cards.every(card => !('blocks' in card) && !('athleteId' in card)));
   });
 });

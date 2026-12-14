@@ -167,6 +167,15 @@ test('workout segments keep their own steps and compliance inside one power reco
   assert.match(draft.description, /^Free ride 0–0:10 min \/ Threshold 0:10–1:10 min, 100% \/ Free ride 1:10–1:20 min \/ Tempo 1:20–1:40 min, 50%\n/);
 });
 
+async function saveConcurrently(imports: ReturnType<typeof createActivityImportService>, ownerId: number, payload: unknown) {
+  const attempts = await Promise.all([imports.importForUser(ownerId, payload), imports.importForUser(ownerId, payload)]);
+  const saved = attempts.find((result) => result.ok && !result.duplicate);
+  assert.ok(saved?.ok, JSON.stringify(attempts));
+  assert.deepEqual(attempts.find((result) => result !== saved), { ...saved, duplicate: true });
+  assert.deepEqual(await imports.importForUser(ownerId, payload), { ...saved, duplicate: true });
+  return saved;
+}
+
 test('the saved extra interval reaches My activities and Strava with measured TSS', { skip: disposableDatabaseSkip }, async () => {
   await withDisposableDatabase(async (db) => {
     const owner = await db.user.create({ data: { email: 'ride-execution@example.test', performanceProfileJson: JSON.stringify(profile) } });
@@ -183,9 +192,8 @@ test('the saved extra interval reaches My activities and Strava with measured TS
       },
     });
     const { payload, execution } = rideExtraInterval(workout.id, workout.blocks);
-    const saved = await rideSaves.importForUser(owner.id, payload);
-    assert.ok(saved.ok, saved.ok ? undefined : saved.error);
-    assert.deepEqual(await rideSaves.importForUser(owner.id, payload), { ...saved, duplicate: true });
+    const saved = await saveConcurrently(rideSaves, owner.id, payload);
+    assert.equal(await db.activity.count({ where: { athleteId: owner.id } }), 1);
     const row = await db.activity.findUniqueOrThrow({ where: { id: saved.activityId } });
     const savedExecution = readRideExecution(row.rideExecutionJson, row.durationSec);
     assert.ok(savedExecution);
@@ -446,12 +454,12 @@ test('a ride belongs to the longest workout it credits, a recovery save still cr
 test('an all-free recording saves as Free ride with no workout claims', { skip: disposableDatabaseSkip }, async () => {
   await withDisposableDatabase(async (db) => {
     const { id } = await db.user.create({ data: { email: 'free-only-ride@example.test', performanceProfileJson: JSON.stringify(profile) } });
-    const saved = await createActivityImportService({ db: db as never }).importForUser(id, {
+    const saved = await saveConcurrently(createActivityImportService({ db: db as never }), id, {
       title: 'Client title', sport: 'BIKING', recorder: 'ride', startedAt: date.toISOString(), durationSec: 60,
       points: [{ elapsedSec: 0, powerWatts: 175 }, { elapsedSec: 59, powerWatts: 175 }],
       rideExecution: { segments: [{ kind: 'free', startSec: 0, endSec: 60, blocks: [{ startSec: 0, endSec: 60, step: null }] }] },
     });
-    assert.ok(saved.ok);
+    assert.equal(await db.session.count({ where: { athleteId: id } }), 1);
     const activity = await db.activity.findUniqueOrThrow({ where: { id: saved.activityId }, include: { workoutLinks: true, session: true } });
     assert.equal(activity.importTitle, 'Free ride');
     assert.equal(activity.session.title, 'Free ride');

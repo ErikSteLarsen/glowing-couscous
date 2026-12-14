@@ -4,6 +4,7 @@ import { createRecording, finishRecording, startRecording, tick } from '../lib/r
 import { createRidePlan } from '../lib/ride/ride-plan.ts';
 import { createEmptyPerformanceProfile } from '../lib/performance-profile.ts';
 import { rideStorageKey, saveStoredRide } from '../lib/ride/recording-store.ts';
+import { SAVE_ATTEMPT_TIMEOUT_MS } from '../lib/ride/ride-upload.ts';
 
 const store = new Map<string, string>();
 Object.assign(globalThis, {
@@ -52,4 +53,32 @@ test('an unsaved ride saves to its own workout, on the day it was ridden', async
   });
   assert.equal(bodies[0].plannedSessionId, 404);
   assert.match(String(bodies[0].localDay), /^2026-11-(19|20|21)$/);
+});
+
+test('a timeout and invalid acknowledgments retain the same recording until a duplicate is confirmed', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const recording = finishedRide();
+  const key = rideStorageKey(3, 404);
+  store.set(key, 'checkpoint');
+  const bodies: unknown[] = [];
+  const pending = saveStoredRide(3, recording, { standalone: true }, async (_url, init) => {
+    bodies.push(init?.body);
+    return new Promise<never>(() => undefined);
+  });
+  t.mock.timers.tick(SAVE_ATTEMPT_TIMEOUT_MS);
+  assert.deepEqual(await pending, { ok: false, error: 'TempoBuilder did not answer in time.' });
+  assert.equal(store.get(key), 'checkpoint');
+
+  for (const sessionId of [0, -1, 1.5, '81', 2_147_483_648, Number.MAX_SAFE_INTEGER + 1]) {
+    const result = await saveStoredRide(3, recording, { standalone: true }, async () => Response.json({ sessionId }));
+    assert.equal(result.ok, false);
+    assert.equal(store.get(key), 'checkpoint');
+  }
+  const retry = await saveStoredRide(3, recording, { standalone: true }, async (_url, init) => {
+    bodies.push(init?.body);
+    return Response.json({ sessionId: 81, duplicate: true });
+  });
+  assert.deepEqual(retry, { ok: true, sessionId: 81, duplicate: true });
+  assert.equal(bodies[0], bodies[1]);
+  assert.equal(store.has(key), false);
 });

@@ -1,6 +1,6 @@
 'use client';
 
-import { useDeferredValue, useRef, useState, useTransition, type ReactNode } from 'react';
+import { useDeferredValue, useEffect, useRef, useState, useTransition, type ReactNode } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { CollectionControls, CollectionEmpty, type CollectionFilterKind, type CollectionQueryUpdate } from '@/components/library/CollectionToolbar';
@@ -9,6 +9,7 @@ import { WorkoutCard, WorkoutCardFooter, WorkoutCardGrid, WorkoutCardHeader, Wor
 import { compactSecondaryButtonClassName, dangerTextClassName, EmptyState, successTextClassName } from '@/components/ui';
 import { customizeCommunityWorkoutHref, communityWorkoutHref, myWorkoutHref } from '@/lib/athlete-workouts-navigation';
 import { expandProfile } from '@/lib/compact-profile';
+import { loadCommunityWorkouts } from '@/lib/community-workouts-client';
 import { createCopyRequestKeys } from '@/lib/community-copy-keys';
 import { formatDuration } from '@/lib/format-duration';
 import { splitWorkoutNotes } from '@/lib/owned-workout-summary';
@@ -66,20 +67,42 @@ export function useSaveCommunityWorkout() {
 }
 
 /** Community tab: workouts other athletes share, filtered by the page's shared search and filters. */
-export function CommunityWorkoutsBrowser({ workouts, query, onChange, action }: {
-  workouts: CommunityWorkoutCard[];
+export function CommunityWorkoutsBrowser({ query, onChange, action }: {
   query: CatalogQuery;
   onChange: CollectionQueryUpdate;
   action?: ReactNode;
 }) {
+  const [workouts, setWorkouts] = useState<CommunityWorkoutCard[] | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const [visible, setVisible] = useState(60);
+  useEffect(() => {
+    const controller = new AbortController();
+    loadCommunityWorkouts(controller.signal).then(
+      (cards) => { if (!controller.signal.aborted) setWorkouts(cards); },
+      () => { if (!controller.signal.aborted) setFailed(true); },
+    );
+    return () => controller.abort();
+  }, [attempt]);
+
   const deferredQuery = useDeferredValue(query);
-  const results = filterCollection(workouts, deferredQuery, describeCommunityWorkout);
   const saver = useSaveCommunityWorkout();
 
+  if (failed) return (
+    <div role="alert" className="flex flex-wrap items-center gap-3">
+      Could not load Community workouts.
+      <button type="button" className={compactSecondaryButtonClassName} onClick={() => {
+        setFailed(false);
+        setAttempt((value) => value + 1);
+      }}>Try again</button>
+    </div>
+  );
+  if (!workouts) return <p role="status">Loading Community workouts…</p>;
   if (workouts.length === 0) {
     return <EmptyState title="Nobody shares a workout yet" description="When athletes make a workout public, it appears here. Share one of yours with Make public in its ⋯ menu." />;
   }
 
+  const results = filterCollection(workouts, deferredQuery, describeCommunityWorkout);
   return (
     <div className="@container flex min-w-0 flex-col gap-5">
       <CollectionControls
@@ -104,7 +127,7 @@ export function CommunityWorkoutsBrowser({ workouts, query, onChange, action }: 
         />
       ) : (
         <WorkoutCardGrid>
-          {results.map((workout) => {
+          {results.slice(0, visible).map((workout) => {
             const peakZone = workout.peakZone ? getTempoZoneMeta(workout.peakZone).name : null;
             const { lead } = splitWorkoutNotes(workout.summary);
             return (
@@ -138,6 +161,9 @@ export function CommunityWorkoutsBrowser({ workouts, query, onChange, action }: 
           })}
         </WorkoutCardGrid>
       )}
+      {results.length > visible ? (
+        <button type="button" className={compactSecondaryButtonClassName} onClick={() => setVisible((count) => count + 60)}>Show more workouts</button>
+      ) : null}
     </div>
   );
 }

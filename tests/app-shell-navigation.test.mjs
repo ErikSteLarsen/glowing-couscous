@@ -227,7 +227,9 @@ test('Workouts lists send card summaries and the editor loads one owner-scoped w
   const route = await read('app/api/athlete/workouts/[sessionId]/route.ts');
 
   assert.match(page, /workouts=\{workouts\.map\(\(workout\) => toOwnedWorkoutCard\(workout, performanceProfile\)\)\}/);
-  assert.match(page, /communityWorkouts=\{communityWorkouts\.map\(\(workout\) => toCommunityWorkoutCard\(workout, performanceProfile\)\)\}/);
+  assert.match(page, /communityService\.countWorkouts\(user\.id\)/);
+  const community = await read('app/api/athlete/community/workouts/route.ts');
+  assert.match(community, /requireSignedInUser\(\)[\s\S]*communityService\.listWorkouts\(user\.id, before\)/);
   assert.match(route, /export async function GET[\s\S]*?requireSignedInUser[\s\S]*?workoutLibraryService\.getForOwner\(user\.id, parsedSessionId\)[\s\S]*?export async function PATCH/);
   assert.match(await read('components/WorkoutLibraryClient.tsx'), /onEdit=\{\(\) => void editWorkout\(workout\.id\)\}/);
 });

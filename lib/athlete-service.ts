@@ -21,6 +21,10 @@ import { freeRideSeconds, readRideExecution, rideWorkoutResults, summarizeRideSt
 
 import { activityDisplayTitle, buildActivityTrace, isFreeRideRecording, dominantRecordedZone, parseActivityTrace, rideReviewBands, type RideOverview } from './activity-review.ts';
 
+function recordingDay(activity: { startedAt?: Date | null; completedAt: Date }, timeZone: string) {
+  return dayKeyInZone(activity.startedAt ?? activity.completedAt, timeZone);
+}
+
 const activityRecorders = ['ride', 'live'];
 
 const detailActivity = {
@@ -28,7 +32,7 @@ const detailActivity = {
   tss: true, durationSec: true, distanceMeters: true, rpe: true, notes: true, metricsSource: true,
   zoneDistributionJson: true, rideExecutionJson: true, traceJson: true,
   workoutLinks: { select: { sessionId: true } },
-  _count: { select: { workoutLinks: true } }, startedAt: true,
+  _count: { select: { workoutLinks: true } }, startedAt: true, completedAt: true,
 } satisfies Prisma.ActivitySelect;
 
 type AthleteServiceDeps = {
@@ -117,6 +121,7 @@ export function createAthleteService({ db = prisma, now = () => new Date() }: At
       importTitle?: string | null;
       recordedWith?: string | null;
       startedAt?: Date | null;
+      completedAt: Date;
       tss: number | null;
       durationSec?: number;
       distanceMeters?: number | null;
@@ -154,8 +159,8 @@ export function createAthleteService({ db = prisma, now = () => new Date() }: At
     const startTime = ride?.recordedWith === 'ride' && ride.startedAt
       ? new Intl.DateTimeFormat('en-GB', { timeZone: options.timeZone ?? 'UTC', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(ride.startedAt)
       : session.timeLabel;
-    const rideDate = ride?.recordedWith === 'ride' && ride.startedAt
-      ? fromDayKey(dayKeyInZone(ride.startedAt, options.timeZone ?? 'UTC'))
+    const rideDate = ride
+      ? fromDayKey(recordingDay(ride, options.timeZone ?? 'UTC'))
       : null;
     // Done: the load it recorded, or none. Not done: the plan's load.
     const shownTss = activity ? link ? null : recordedTss(activity) : metrics.tss;
@@ -209,7 +214,7 @@ export function createAthleteService({ db = prisma, now = () => new Date() }: At
             orderBy: [{ completedAt: 'desc' }, { id: 'desc' }],
             take: 3,
             select: {
-              id: true, sessionId: true, importTitle: true, completedAt: true, durationSec: true,
+              id: true, sessionId: true, importTitle: true, startedAt: true, completedAt: true, durationSec: true,
               traceJson: true, rideExecutionJson: true, recordedWith: true, stravaPostActivityId: true, stravaPostUploadId: true,
               session: { select: { title: true } },
             },
@@ -219,19 +224,18 @@ export function createAthleteService({ db = prisma, now = () => new Date() }: At
       if (!athlete) return null;
 
       const profile = parsePerformanceProfileJson(athlete.performanceProfileJson);
-      const [library, backfilled] = await Promise.all([
-        db.session.findMany({
-          where: ownedWorkoutWhere(userId),
-          include: { blocks: { orderBy: { sortOrder: 'asc' } } },
-          orderBy: [{ updatedAt: 'desc' }, { id: 'desc' }],
-          take: 3,
-        }),
-        backfillActivityTraces(db, userId, athlete.activities.filter(({ traceJson }) => traceJson === null).map(({ id }) => id)),
-      ]);
+      const library = await db.session.findMany({
+        where: ownedWorkoutWhere(userId),
+        omit: { structureJson: true },
+        include: { blocks: { orderBy: { sortOrder: 'asc' } } },
+        orderBy: [{ updatedAt: 'desc' }, { id: 'desc' }],
+        take: 3,
+      });
 
       const newRider = athlete.activities.length === 0 && library.length === 0;
       const stravaConnected = Boolean(athlete.stravaConnection);
       return {
+        missingTraceIds: athlete.activities.filter(({ traceJson }) => traceJson === null).map(({ id }) => id),
         needsOnboarding: athlete.onboardedAt === null,
         newRider,
         ftpWatts: profile.cycling.ftpWatts,
@@ -251,9 +255,9 @@ export function createAthleteService({ db = prisma, now = () => new Date() }: At
             id: activity.id,
             sessionId: activity.sessionId,
             title: activityDisplayTitle(activity, execution, activity.session.title),
-            day: dayKeyInZone(activity.completedAt, timeZone),
+            day: recordingDay(activity, timeZone),
             durationSec: activity.durationSec,
-            trace: parseActivityTrace(activity.traceJson) ?? backfilled.get(activity.id) ?? null,
+            trace: parseActivityTrace(activity.traceJson),
             bands: execution ? rideReviewBands(execution) : [],
             strava,
           };
@@ -261,7 +265,7 @@ export function createAthleteService({ db = prisma, now = () => new Date() }: At
       };
     },
 
-    async loadActivityFeed(userId: number, filters: ActivityFilters = parseActivityFilters({})) {
+    async loadActivityFeed(userId: number, filters: ActivityFilters = parseActivityFilters({}), timeZone = 'UTC') {
       const athlete = await loadAthleteIdentity(userId);
       if (!athlete) {
         return null;
@@ -310,6 +314,7 @@ export function createAthleteService({ db = prisma, now = () => new Date() }: At
             id: true,
             sessionId: true,
             importTitle: true,
+            startedAt: true,
             completedAt: true,
             durationSec: true,
             distanceMeters: true,
@@ -342,7 +347,7 @@ export function createAthleteService({ db = prisma, now = () => new Date() }: At
               id: activity.id,
               sessionId: activity.sessionId,
               title: activityDisplayTitle(activity, execution, activity.session.title),
-              completedAt: activity.completedAt,
+              day: recordingDay(activity, timeZone),
               durationSec: activity.durationSec,
               distanceMeters: activity.distanceMeters,
               tss: recordedTss(activity),
@@ -366,7 +371,7 @@ export function createAthleteService({ db = prisma, now = () => new Date() }: At
 
     /** Saves card traces for activities that have none, off the render path. */
     fillActivityTraces(userId: number, activityIds: number[]) {
-      return backfillActivityTraces(db, userId, activityIds.slice(0, MAX_TRACE_FILLS));
+      return backfillActivityTraces(db, userId, activityIds);
     },
 
     /** The given sessions that are the athlete's own scheduled or started sessions; others are omitted. */
@@ -471,27 +476,24 @@ export const athleteService = createAthleteService();
 const MAX_TRACE_FILLS = 12;
 
 async function backfillActivityTraces(db: typeof prisma, userId: number, activityIds: number[]) {
-  const traces = new Map<number, ReturnType<typeof buildActivityTrace>>();
-  if (!activityIds.length) return traces;
+  if (!activityIds.length) return;
   try {
     const rows = await db.activity.findMany({
       where: { id: { in: activityIds.slice(0, MAX_TRACE_FILLS) }, athleteId: userId, traceJson: null },
       select: { id: true, durationSec: true, telemetryJson: true },
     });
-    if (!rows.length) return traces;
-    for (const row of rows) {
-      const telemetry = parseActivityTelemetry(row.telemetryJson);
-      traces.set(row.id, telemetry ? buildActivityTrace(telemetry.points, row.durationSec) : null);
-    }
+    if (!rows.length) return;
     // One write for the batch. A JSON null marks an activity with no chartable power or HR, or no telemetry at all,
     // so it is never read again. This cached projection does not change the activity's edit version.
-    const ids = [...traces.keys()];
-    const values = ids.map((id) => JSON.stringify(traces.get(id) ?? null));
+    const ids = rows.map(({ id }) => id);
+    const values = rows.map(({ telemetryJson, durationSec }) => {
+      const telemetry = parseActivityTelemetry(telemetryJson);
+      return JSON.stringify(telemetry ? buildActivityTrace(telemetry.points, durationSec) : null);
+    });
     await db.$executeRaw`UPDATE "Activity" AS a SET "traceJson" = v.trace
       FROM unnest(${ids}::int[], ${values}::text[]) AS v(id, trace)
       WHERE a."id" = v.id AND a."athleteId" = ${userId} AND a."traceJson" IS NULL`;
   } catch (error) {
     console.error('Could not fill activity card traces', error);
   }
-  return traces;
 }

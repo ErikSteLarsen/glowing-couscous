@@ -9,6 +9,24 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
 
 ## Latest change
 
+- Cycling hardening (2026-12-14). Local Node 24 verification with disposable
+  PostgreSQL 17 passed 635 tests with zero skips and the bundle-only build.
+  Chromium passed all eight UI tests, both creator checks including authenticated
+  mobile editing, and the chart regression. The desktop suite passed 37 tests.
+  Delayed navigation showed progress only on the clicked Activities link and
+  cleared on arrival. The pull request workflow runs PostgreSQL and Chromium
+  checks. Hosted execution and physical trainer acceptance remain open.
+- Concurrent workout and Free ride saves plus a later retry yielded one activity
+  per recording. Invalid save IDs keep the checkpoint. Tests covered simulated
+  heart-rate loss and reconnect, suspension, cancellation, timeout and quota
+  failure during a three-hour recording. A store that never responds can still
+  stall recovery listing or cleanup.
+- For 120 workouts, omitting creator trees reduced materialized records from
+  687,117 to 631,797 JSON bytes with identical cards and draft fingerprints.
+  Median local reads were 8.11 and 8.01 ms. All client chunks together changed
+  from 1,871,595 to 1,849,339 JS bytes (625,662 to 619,713 gzipped).
+  Home now fills missing activity traces after the response.
+
 - Prisma 7.10.1 (2026-12-14). `pnpm verify` passed all 628 tests on
   Node 24 with disposable PostgreSQL. A fresh database applied all 34
   migrations with zero drift. The migration-bearing build found zero pending
@@ -228,6 +246,11 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
 
 ### Community workouts (`COMMUNITY-001`)
 
+- The Community tab fetches 100 cards per request and keeps all cards in
+  memory for filtering and sorting. Authenticated Chromium found the oldest
+  of 305 workouts at 360 px. My workouts made no card requests. Anonymous
+  access returned 401 and an invalid cursor returned 400.
+
 - Owners can make saved workouts public or private. Others can browse and
   save an independent copy. Requests are idempotent per viewer and request key.
   Changing visibility preserves the workout’s content revision and edited date.
@@ -252,6 +275,12 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
 - Open: Block timer sound and wake lock on a real phone.
 
 ### My activities (`ACTIVITY-001`)
+
+- Local start dates matched on Home, history and review across midnight in
+  Los Angeles and Oslo. Arrow keys move one reading and Shift moves about a
+  minute. Chromium verified touch, retry after a 503, focus and long titles
+  at 320, 390 and 1280 px. On a synthetic two-hour recording, median cursor
+  update time fell from 1.10 to 0.10 ms and p95 from 1.40 to 0.20 ms.
 
 - History, Home and review show Ride recordings and Block timer results.
   Before retiring hidden imports and hand logs, the migration marks older
@@ -283,17 +312,15 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
 - Web Bluetooth FTMS/Cycling Power/HR/CSC with ERG records at 1 Hz from
   notifications and keeps gaps for missing telemetry. Orphaned recordings can
   be saved as activities.
-- Crash recovery (candidate, 2026-12-06) keeps the first recorded second and
-  then about one checkpoint per minute in IndexedDB, with an additional disk
+- Crash recovery (local, 2026-12-14) keeps the first recorded second and
+  then requests a checkpoint every five seconds in IndexedDB, with an additional disk
   copy in the desktop app. It can restore paused, save what was recorded,
   or discard after confirmation. Chromium fixtures at 390 and 1440 px verified
   offline checkpoints, abrupt renderer crash, cross-tab exclusion, failed
   save and retry, and confirmed discard from Ride and the unsaved-rides notice.
   The desktop-width fixture began a workout mid-ride and recovered to that
-  workout. On the stacked branch, `pnpm test` passed 647 tests with 48 DB-only
-  skips. `pnpm test:db` passed 736 tests. Typecheck, lint, dead-code check,
-  `pnpm test:ui`, nine desktop storage tests, and the build against disposable
-  PostgreSQL passed. Installed-app crash recovery remains open.
+  workout. Both fixtures waited for twelve periodic writes and crashed four
+  seconds after the last write. Installed-app crash recovery remains open.
 - Bluetooth reconnect replaces the browser's notification session so the
   current ride resumes heart rate and power recording. Simulated disconnects
   cover heart rate, FTMS and Cycling Power and retain the gap in each recording.

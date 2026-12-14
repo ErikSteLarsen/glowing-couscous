@@ -1036,13 +1036,29 @@ test('CSC wheel event time rolls over, while a decreasing wheel counter is never
   assert.equal(speedFromWheel({ revolutions: 0xffffffff, eventTime: 1024 }, { revolutions: 0, eventTime: 2048 }, 2, 1024), null);
 });
 
-test('three hours of 1 Hz samples survive checkpoint and upload conversion', () => {
+test('a three-hour ride keeps its last checkpoint during a quota failure and retries with all samples', async (t) => {
+  const { createRideCheckpointWriter, readStoredRides } = await import('../lib/ride/recording-store.ts');
+  installStorage(t, new Map());
+  const desktop = window.tempoDesktop;
+  assert.ok(desktop);
+  t.mock.method(desktop, 'saveRecording', async () => { throw new Error('Disk full'); });
+  const writer = createRideCheckpointWriter(1);
   const ride = plan();
   let rec = startRecording(createRecording(7, 'Endurance', ride), ride, 0);
-  for (let second = 1; second <= 10800; second += 1) rec = tick(rec, ride, second * 1000, reading(150));
-  const finished = finishRecording(rec, ride, 10800000);
-  const restored = parseCheckpoint(serializeCheckpoint(finished, 10800000));
-  assert.ok(restored);
+  function rideUntil(endSec: number) {
+    for (let second = rec.timerSec + 1; second <= endSec; second += 1) rec = tick(rec, ride, second * 1000, reading(150));
+  }
+  rideUntil(10790);
+  assert.equal(await writer.write(rec, 10_790_000), true);
+  const quota = t.mock.method(localStorage, 'setItem', () => { throw new DOMException('Storage full', 'QuotaExceededError'); });
+  rideUntil(10795);
+  assert.equal(await writer.write(rec, 10_795_000), false);
+  assert.equal((await readStoredRides(1, 7)).rides[0].recording.timerSec, 10790);
+  quota.mock.restore();
+  rideUntil(10800);
+  const finished = finishRecording(rec, ride, 10_800_000);
+  assert.equal(await writer.write(finished, 10_800_000), true);
+  const restored = (await readStoredRides(1, 7)).rides[0];
   const payload = toImportPayload(restored.recording);
   assert.equal(payload.points.length, 10800);
   assert.equal(payload.points.at(-1)?.elapsedSec, 10799);

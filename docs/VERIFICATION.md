@@ -13,6 +13,10 @@ the simulator-leak check, stopping at the first failure. With
 `TEMPOBUILDER_TEST_DATABASE_URL` set it runs `pnpm test:db` instead of `pnpm test`.
 `pnpm verify:fast` skips the build. It never deploys migrations.
 
+Pull requests run the database gate on a fresh PostgreSQL 17 service and
+the Chromium UI, activity review and creator component checks. The authenticated
+creator check below needs a running local server and an account.
+
 Run smallest relevant checks during iteration. Use `pnpm typecheck` for
 Prisma generation, Next route type generation and TypeScript together.
 `pnpm check:deadcode` checks files, dependencies and import resolution; full
@@ -79,12 +83,28 @@ of the export endpoint. Run using Node's experimental strip-types test mode.
 
 `pnpm test:ui` exercises ride recovery in Chromium at phone and desktop
 widths with stubbed workout and ride-save responses. It advances the ride while
-offline, crashes the renderer, and checks the last IndexedDB snapshot, paused
+offline using the page timer fallback, waits for each five-second IndexedDB
+snapshot for a minute, then crashes the renderer four seconds into the next
+interval without a page hide. It checks the last completed snapshot, paused
 restore, a failed save followed by retry, and confirmation before discard.
 The desktop-width fixture starts a workout during a free ride and saves the
 recovered recording to that workout. It also verifies a readable localStorage
 fallback when IndexedDB is blocked, recovery of a save receipt, and backup-only
 access when a browser lacks Web Locks.
+
+## Repeatable performance checks
+
+- With the same disposable test URL as `pnpm test:db`, run
+  `node scripts/benchmark-workouts.mjs`. It compares full and list reads of
+  120 saved workouts, checks card equality and reports median read time over
+  11 runs and JSON sizes for materialized records.
+- After the production bundle build, run `node scripts/benchmark-bundle.mjs`
+  for raw and gzipped JavaScript across all client chunks. This includes
+  chunks a given route may never request.
+- Run `node --test tests/activity-review.acceptance.mjs` for Chromium chart
+  interaction checks and cursor timings on a synthetic two-hour ride. Compare
+  timings on the same machine under similar load.
+
 ## Device and Strava simulators
 
 [SIMULATORS.md](SIMULATORS.md) describes the virtual trainer, sensors and Strava server. Unit tests in

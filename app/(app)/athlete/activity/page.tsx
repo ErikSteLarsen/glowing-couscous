@@ -3,6 +3,8 @@ import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { after } from 'next/server';
 import { format } from 'date-fns';
+import { fromDayKey } from '@/lib/day-key';
+import { getRequestTimeZone } from '@/lib/request-time-zone';
 
 import { UnsavedRidesNotice } from '@/components/UnsavedRidesNotice';
 import { ActionLink, EmptyState, PageShell, secondaryButtonClassName, TopBar } from '@/components/ui';
@@ -30,7 +32,7 @@ export default async function AthleteActivityPage({ searchParams }: {
   if (!user) redirect('/login');
 
   const filters = parseActivityFilters(await searchParams);
-  const activityFeed = await athleteService.loadActivityFeed(user.id, filters);
+  const activityFeed = await athleteService.loadActivityFeed(user.id, filters, await getRequestTimeZone());
   if (!activityFeed) redirect('/login');
   const { missingTraceIds } = activityFeed;
   if (missingTraceIds.length) after(() => athleteService.fillActivityTraces(user.id, missingTraceIds));
@@ -77,7 +79,7 @@ export default async function AthleteActivityPage({ searchParams }: {
                           {activity.title}
                         </WorkoutCardHeader>
                         <WorkoutCardMeta>
-                          <span>{format(activity.completedAt, 'EEE d MMM')}</span>
+                          <time dateTime={activity.day}>{format(fromDayKey(activity.day), 'EEE d MMM')}</time>
                         </WorkoutCardMeta>
                         <div className="mt-2">
                           <StravaUploadStatus url={activity.stravaPostActivityId ? stravaActivityUrl(activity.stravaPostActivityId) : null} compact />
@@ -138,13 +140,13 @@ function ActivityEmptyState({ isFiltered }: { isFiltered: boolean }) {
   );
 }
 
-function groupByMonth<T extends { completedAt: Date }>(activities: T[]) {
-  const months: Array<{ key: string; label: string; activities: T[] }> = [];
+function groupByMonth<T extends { day: string }>(activities: T[]) {
+  const months = new Map<string, { key: string; label: string; activities: T[] }>();
   for (const activity of activities) {
-    const key = format(activity.completedAt, 'yyyy-MM');
-    const last = months.at(-1);
-    if (last?.key === key) last.activities.push(activity);
-    else months.push({ key, label: format(activity.completedAt, 'MMMM yyyy'), activities: [activity] });
+    const key = activity.day.slice(0, 7);
+    const month = months.get(key);
+    if (month) month.activities.push(activity);
+    else months.set(key, { key, label: format(fromDayKey(activity.day), 'MMMM yyyy'), activities: [activity] });
   }
-  return months;
+  return [...months.values()];
 }

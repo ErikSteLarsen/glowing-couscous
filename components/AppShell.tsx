@@ -2,6 +2,7 @@
 
 import { useEffect, useSyncExternalStore } from 'react';
 import Link from 'next/link';
+import { LinkProgress } from '@/components/LinkProgress';
 import { Activity, ChartNoAxesColumnIncreasing } from 'lucide-react';
 import { usePathname } from 'next/navigation';
 import { AppProfileMenu, type AppProfileUser } from '@/components/AppProfileMenu';
@@ -83,10 +84,11 @@ export function AppShell({ user, children }: { user: AppProfileUser; children: R
               <Link key={item.href} href={item.href}
                 aria-label={item.label}
                 aria-current={isNavigationItemActive(pathname, item, navigation) ? 'page' : undefined}
-                className={`app-navigation__link ${buttonFocusClassName}`}
+                className={`app-navigation__link relative ${buttonFocusClassName}`}
               >
                 <Icon size={17} strokeWidth={1.65} aria-hidden="true" />
                 <span>{item.label}</span>
+                <LinkProgress />
               </Link>
             );
           })}
