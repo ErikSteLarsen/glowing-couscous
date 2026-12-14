@@ -15,7 +15,7 @@ it to Strava if you want.
 The [operations runbook](docs/OPERATIONS.md) covers runtime requirements,
 commands, Neon/Vercel, demo accounts, recovery and Strava.
 `pnpm build` deploys migrations before building; it is not a database-free check.
-Check a change with `pnpm verify` (`pnpm verify:fast` skips the build); see [verification](docs/VERIFICATION.md).
+Check a change with `pnpm verify` (`pnpm verify:fast` skips the build; `pnpm verify:full` is the pre-push gate with database, browser and desktop checks); see [verification](docs/VERIFICATION.md).
 
 ## Documentation map
 
