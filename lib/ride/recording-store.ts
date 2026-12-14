@@ -317,7 +317,7 @@ export async function saveStoredRide(
   }
   const { response } = result;
   const body = result.payload as { sessionId?: unknown; duplicate?: unknown; error?: unknown } | null;
-  if (!response.ok || typeof body?.sessionId !== 'number') {
+  if (!response.ok || typeof body?.sessionId !== 'number' || !Number.isSafeInteger(body.sessionId) || body.sessionId < 1) {
     return { ok: false, error: typeof body?.error === 'string' ? body.error : 'TempoBuilder could not save this ride.' };
   }
   const cleared = await acknowledgeRideSave(userId, finished, body.sessionId, { keepCheckpoint });

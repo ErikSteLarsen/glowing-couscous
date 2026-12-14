@@ -207,6 +207,17 @@ test('heart-rate strap and cadence sensor feed the reading; the power-only varia
   }, 6000, 'all three values');
   const r = manager.getReading();
   assert.ok((r.heartRateBpm ?? 0) >= 50 && (r.heartRateBpm ?? 0) < 120, JSON.stringify(r));
+  assert.deepEqual(manager.getReading(Date.now() + 3001), {
+    powerWatts: null, heartRateBpm: null, cadenceRpm: null, speedMetersPerSecond: null,
+  });
+
+  world.fault('disconnect', { device: 'hrm', reconnectAfterSec: 0.2 });
+  await until(() => manager.getSnapshot().heartRate.status === 'reconnecting', 2000, 'strap disconnected');
+  const duringDrop = manager.getReading();
+  assert.equal(duringDrop.heartRateBpm, null);
+  assert.notEqual(duringDrop.powerWatts, null);
+  assert.notEqual(duringDrop.cadenceRpm, null);
+  await until(() => manager.getSnapshot().heartRate.status === 'connected' && manager.getReading().heartRateBpm !== null, 8000, 'fresh strap reading');
 });
 
 test('Web Bluetooth rules: filters, optionalServices, cancelled chooser and the disabled adapter', async (t) => {

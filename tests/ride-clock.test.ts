@@ -41,6 +41,7 @@ test('a gap longer than the tick limit is not ride time and does not advance blo
   let rec = startRecording(createRecording(7, 'Threshold', ride), ride, 0);
   rec = tick(rec, ride, 5000, reading(150));
   assert.equal(rec.timerSec, 5);
+  rec = recordReading(rec, ride, 5500, reading(350));
   // The computer sleeps for ten minutes.
   rec = tick(rec, ride, 5000 + 600_000, reading(150));
   assert.equal(rec.timerSec, 5);
@@ -50,6 +51,7 @@ test('a gap longer than the tick limit is not ride time and does not advance blo
   assert.equal(rec.elapsedSec, 605);
   rec = tick(rec, ride, 5000 + 600_000 + 2000, reading(150));
   assert.equal(rec.timerSec, 7);
+  assert.deepEqual(rec.samples.slice(-2).map((sample) => sample.p), [null, 150]);
   assert.equal(rec.stepIndex, 0);
   assert.equal(rec.laps.length, 1);
 });

@@ -62,3 +62,19 @@ test('a device store that never answers gives way to the fallback', async (t) =>
   assert.equal(await waited, false);
   assert.equal(await within(Promise.resolve(true), 5000, false), true);
 });
+
+test('cancelling while reading a stalled body releases the caller and does not retry', async () => {
+  const leaving = new AbortController();
+  const reading = Promise.withResolvers<void>();
+  let requests = 0;
+  const fetcher = async () => {
+    requests++;
+    return { json: () => { reading.resolve(); return hanging(); } } as unknown as Response;
+  };
+  const pending = postRideImport('{}', { fetcher, signal: leaving.signal });
+  await reading.promise;
+  leaving.abort();
+  assert.deepEqual(await pending, { kind: 'aborted' });
+  assert.deepEqual(await postRideImport('{}', { fetcher, signal: leaving.signal }), { kind: 'aborted' });
+  assert.equal(requests, 1);
+});
