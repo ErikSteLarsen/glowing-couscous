@@ -36,10 +36,8 @@ with `lib/route-params.ts`, and delegate business behavior to a domain service.
 The signup route is the intentional authentication exception and owns its
 one-time account creation flow directly.
 `readJsonObject` verifies only the transport object shape and returns unknown
-properties. `lib/session-write-input.ts` uses Zod to validate canonical session edits
-at the service boundary before database access. It preserves provided values, optional fields
-and nullable fields without coercion or defaults; unknown keys are stripped.
-Existing domain validators retain title, target, duration and outcome
+properties. Domain services validate session edits before database access:
+`lib/session-editor.ts` and the existing domain validators retain title, target, duration and outcome
 rules, and existing service queries retain ownership and authorization checks.
 
 

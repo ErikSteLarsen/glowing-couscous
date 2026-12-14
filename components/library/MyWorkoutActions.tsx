@@ -44,11 +44,14 @@ export function MyWorkoutMenu({ id, name, disabled = false, onOpen, onEdit, onDe
   onOpen?: () => void;
   /** Opens the editor in place; without it, Edit links to the editor page. */
   onEdit?: () => void;
-  onDelete: () => void;
+  /** Resolves to an error message, or `null` once the workout is deleted. */
+  onDelete: () => Promise<string | null>;
   showEdit?: boolean;
 }) {
   const menuTrigger = useRef<HTMLButtonElement>(null);
   const [deleteOpen, setDeleteOpen] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState('');
   const workoutName = name.trim() || 'this workout';
   return (
     <>
@@ -72,16 +75,22 @@ export function MyWorkoutMenu({ id, name, disabled = false, onOpen, onEdit, onDe
           </MenuItem>
         </MenuContent>
       </Menu>
-      <AlertDialog open={deleteOpen} onOpenChange={setDeleteOpen}>
+      <AlertDialog open={deleteOpen} onOpenChange={(open) => { if (deleting) return; setDeleteOpen(open); if (!open) setDeleteError(''); }}>
         <ConfirmationDialogContent
           title={`Delete "${workoutName}" from My workouts?`}
           description="This can’t be undone."
           finalFocus={() => menuTrigger.current}
           cancelLabel="Cancel"
-          confirmLabel="Delete workout"
-          onConfirm={() => {
+          confirmLabel={deleting ? 'Deleting…' : 'Delete workout'}
+          pending={deleting}
+          error={deleteError}
+          onConfirm={async () => {
+            setDeleting(true);
+            setDeleteError('');
+            const error = await onDelete();
+            setDeleting(false);
+            if (error) { setDeleteError(error); return; }
             setDeleteOpen(false);
-            onDelete();
           }}
         />
       </AlertDialog>
@@ -96,22 +105,18 @@ export function MyWorkoutActions({ id, name, sport, durationSec, hasSteps, isPub
   const [isPending, startTransition] = useTransition();
   const [error, setError] = useState('');
 
-  function deleteWorkout() {
+  async function deleteWorkout(): Promise<string | null> {
     setError('');
-    startTransition(async () => {
-      try {
-        const response = await fetch(`/api/athlete/workouts/${id}`, { method: 'DELETE' });
-        const payload = await response.json().catch(() => ({})) as { error?: string };
-        if (!response.ok) {
-          setError(payload.error ?? 'Could not delete this workout. Try again.');
-          return;
-        }
-        router.replace(myWorkoutsHref());
-        router.refresh();
-      } catch {
-        setError('Could not reach TempoBuilder. Check your connection and try again.');
-      }
-    });
+    try {
+      const response = await fetch(`/api/athlete/workouts/${id}`, { method: 'DELETE' });
+      const payload = await response.json().catch(() => ({})) as { error?: string };
+      if (!response.ok) return payload.error ?? 'Could not delete this workout. Try again.';
+      router.replace(myWorkoutsHref());
+      router.refresh();
+      return null;
+    } catch {
+      return 'Could not reach TempoBuilder. Check your connection and try again.';
+    }
   }
 
   function changeVisibility(makePublic: boolean) {
