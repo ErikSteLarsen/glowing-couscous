@@ -65,15 +65,9 @@ test('auth pages reuse shared accessible form styling', async () => {
   assert.match(signupSource, /primaryButtonClassName/);
 });
 
-test('input-heavy app screens reuse shared form field helpers', async () => {
+test('Profile reuses shared form field helpers', async () => {
   const profileSource = await read('app/(app)/profile/ProfileClient.tsx');
-  const sessionDetailSource = await read('app/(app)/athlete/session/[sessionId]/SessionDetailClient.tsx');
-
-  for (const source of [profileSource]) {
-    assert.match(source, /form(Field|Textarea|Select)ClassName/);
-  }
-  // Session detail owns its editing fields, so it reuses the shared helpers rather than bespoke controls.
-  assert.match(sessionDetailSource, /form(Field|Textarea|Select)ClassName/);
+  assert.match(profileSource, /form(Field|Textarea|Select)ClassName/);
 });
 
 test('high-impact dialogs and execution controls expose complete accessible state', async () => {

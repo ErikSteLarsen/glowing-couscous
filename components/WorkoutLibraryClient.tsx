@@ -351,10 +351,7 @@ export function WorkoutLibraryClient({
     });
   }
 
-  function deleteWorkout(workoutId = selectedWorkoutId, title = draft.title) {
-    if (!workoutId) return;
-    const workoutName = title.trim() || 'this workout';
-    if (!window.confirm(`Delete "${workoutName}" from My workouts? This can’t be undone.`)) return;
+  function deleteWorkout(workoutId: number) {
     startTransition(async () => {
       try {
         const response = await fetch(`${endpoint}/${workoutId}`, { method: 'DELETE' });
@@ -476,7 +473,7 @@ export function WorkoutLibraryClient({
                   disabled={isPending}
                   onMenuOpen={() => preloadWorkout(workout.id)}
                   onEdit={() => void editWorkout(workout.id)}
-                  onDelete={() => deleteWorkout(workout.id, workout.title)}
+                  onDelete={() => deleteWorkout(workout.id)}
                   onVisibility={(makePublic) => setWorkoutVisibility(workout, makePublic)}
                 />
               </li>

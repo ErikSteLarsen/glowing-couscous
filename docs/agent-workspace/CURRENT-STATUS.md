@@ -1,6 +1,6 @@
 # Current status
 
-Last verified locally on **2026-12-13** and in production on **2026-12-03**.
+Last verified locally on **2026-12-14** and in production on **2026-12-03**.
 Source code and tests are authoritative.
 This is a snapshot, not a changelog: the latest evidence per capability and the
 gates that are still open. Ownership is in [WORK-INDEX.md](WORK-INDEX.md),
@@ -8,6 +8,11 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
 [VERIFICATION.md](../VERIFICATION.md).
 
 ## Latest change
+
+- Indoor ride cleanup (2026-12-14). `pnpm verify --fast` passed whitespace,
+  typecheck, lint, dead-code checks and tests (569 passed, 27 database cases
+  skipped, zero failures). Browser acceptance remains open for the Block timer
+  save and discard flows and the saved-workout delete dialog.
 
 - Center and FTP zones (2026-12-13). Local `pnpm verify` passed with 615
   tests on disposable PostgreSQL, including the bundle and simulator exclusion
@@ -100,6 +105,7 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
 
 ### Recovery (`RECOVERY-001`)
 
+- Discarding unsaved Block timer progress asks for confirmation.
 - Browser drafts for Profile and workout authoring restore or discard;
   drafts identical to the saved workout are dropped on load. Live checkpoints
   restore paused. Duplicate-safe creation uses `WorkoutSaveRequest`.
@@ -128,8 +134,8 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
   `hover:` styles never apply there; hover checks must unwrap
   `@media (hover: hover)` rules or run headed.
 - Open: physical iOS/Android, assistive technology, complete authenticated
-  editing journeys and session-correction layout at 1440 px. Component fixture
-  viewports do not establish route layout acceptance.
+  editing journeys. Component fixture viewports do not establish route layout
+  acceptance.
 
 ### Home and focused setup (`HOME-001`, `SETUP-001`)
 
@@ -151,6 +157,7 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
 
 ### Workouts and public library (`LIB-001`, `LIB-CATALOG-001`)
 
+- Deleting a saved workout asks for confirmation from both its card and detail page.
 - New workout, Edit and Customize open the shared creator. Template and recent
   workouts open with an editable prescription. Save and ride opens the saved
   workout's start chooser.
@@ -178,8 +185,8 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
   derives a one-level tree from legacy rows or stale structure data. Cadence,
   cue, explicit ramps, free ride and fixed resistance travel through ride
   copies. Ride and Block timer show the coaching fields from the active block.
-- Recorded outcomes keep their measurements. Session review edits notes.
-  The Block timer runs the workout from one Start with auto-advance.
+- Recorded outcomes keep their measurements and display existing result notes.
+  The Block timer auto-advances from one Start and saves from its final screen.
 
 - Block timer (2026-12-05): Chromium at 320, 390 and 1440 px covered Z5 to Z1,
   light and dark themes, pause and reload, BPM, cycling watts,

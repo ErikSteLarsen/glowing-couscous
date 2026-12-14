@@ -70,7 +70,7 @@ rules, and existing service queries retain ownership and authorization checks.
 - `/athlete/ride/free` - the same ride screen opened without a workout (free ride); a workout can be started from it mid-ride
 - `/athlete/ride/[sessionId]` - indoor bike ride for BIKING sessions: targets-only timer or Web Bluetooth trainer/HR/cadence with ERG targets, 1 Hz recording checkpointed on the device and saved through `POST /api/activity-imports`
 - `/athlete/activity` - recorded ride history, with a URL name filter, pagination, matching totals and Strava upload status
-- `/athlete/profile`, `/profile` - profile surfaces and compatibility alias
+- `/profile` - rider profile
 - `/settings` - Strava connection and desktop app links
 
 ### API areas
@@ -82,7 +82,7 @@ rules, and existing service queries retain ownership and authorization checks.
 - `/api/athlete/community/workouts/[id]/copy` - save your own copy of a public workout
 - `/api/athlete/ride/workouts` and `/api/athlete/ride/workouts/[sessionId]` - saved bike workouts to start mid-ride and one workout’s ERG targets
 - `/api/athlete/library/[slug]/ride` and `/api/athlete/workouts/[sessionId]/start` - open independent workout copies for riding
-- `/api/athlete/sessions/[sessionId]/{completion,actual}` - workout outcomes and notes
+- `PATCH /api/athlete/sessions/[sessionId]/completion` - save Block timer results
 - `POST /api/activity-imports` and `GET /api/activity-imports/[activityId]` - save a ride recording and load its telemetry for review
 - `DELETE /api/athlete/activities/[activityId]` - owner-scoped deletion of a recorded ride
 - `/api/strava/{connect,callback,connection}` - per-user OAuth and disconnect; a connection started from ride review returns there after OAuth
@@ -102,7 +102,7 @@ rules, and existing service queries retain ownership and authorization checks.
 | Activity navigation | `lib/activity-navigation.ts` | Validated history filters, page size, and pagination URLs. `createActivitySearch` owns the search draft, the requested filters and the debounced search; a link or Back/forward cancels a pending one |
 | Workout content | `lib/workout-creator/tree.ts`, `lib/session-editor.ts`, `lib/workout-blocks.ts` | Authoring tree, legacy grouping, executable blocks, normalization and persistence |
 | Targets and metrics | `lib/workout-targets.ts`, `lib/workout-target-resolution.ts`, `lib/workout-zone-intensity.ts`, `lib/profile-training-zones.ts`, `lib/performance-profile.ts`, `lib/account-service.ts`, `lib/session-math.ts`, `lib/planned-power-load.ts`, `lib/tempo-blocks.ts` | Relative target catalogs, profile-backed zone calculations and persistence, zone presets and classification, derived metrics, and timeline segments |
-| Session outcomes | `lib/athlete-completion-service.ts`, `lib/session-snapshot-service.ts`, `lib/session-load.ts`, `lib/activity-source.ts` | Block timer completion, result notes, recorded load and outcome source. |
+| Session outcomes | `lib/athlete-completion-service.ts`, `lib/session-snapshot-service.ts`, `lib/session-load.ts`, `lib/activity-source.ts` | Block timer completion, recorded load and outcome source. |
 | Ride persistence and review | `lib/activity-import-service.ts`, `lib/athlete-service.ts`, `lib/activity-review.ts`, `components/RecordedActivityReview.tsx` | Validate recordings, deduplicate checkpoint saves, persist telemetry and workout visits, and read owner-scoped history and review |
 | Strava posting | `lib/strava-post-service.ts`, `lib/strava-post.ts`, `lib/tcx-writer.ts`, `components/StravaPostAction.tsx`, `components/StravaUploadStatus.tsx` | Preview (editable title and description), TCX from saved recorded data, `POST /uploads` plus polling, duplicate linking, one post per activity (`Activity.stravaPost*`), `activity:write` scope checks |
 | Strava OAuth | `lib/strava-service.ts`, `app/api/strava/{connect,callback,connection}`, `app/(app)/settings/StravaConnectionSettings.tsx` | User-scoped upload permission, encrypted token storage, refresh and disconnect |
@@ -185,7 +185,7 @@ including hidden legacy rows.
 3. Start a ride with a copy of a reusable workout. Keep the library workout available for another ride.
 4. Use the shared creator and preserve executable block order for new workout authoring.
 5. Read and write personal training metrics through `account-service`; keep profile-derived workout targets as relative profile references so copied content resolves per user.
-6. Keep recorded telemetry immutable. Completion and result notes belong to `athlete-completion-service`.
+6. Keep recorded telemetry immutable. Block timer completion belongs to `athlete-completion-service`.
 7. Keep independent started copies in `started-workout-service`. Each copy carries its own blocks.
 8. Keep baseline and actual payloads behind `session-snapshot-service`; do not derive history from mutable current blocks.
 9. Keep Community publishing explicit. Never include Activity, actual/baseline JSON, private notes, RPE, ownership, or relationship data.

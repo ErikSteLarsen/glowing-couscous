@@ -1,19 +1,16 @@
 'use client';
 
-import { useState, useTransition } from 'react';
+import { useRef, useState, useTransition } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import { AlertDialog } from '@ui-sdk/react/alert-dialog';
+import { ConfirmationDialogContent } from '@/components/tempobuilder/ConfirmationDialogContent';
 import { Ellipsis, Globe, Lock, Pencil, Trash2 } from 'lucide-react';
 import { Menu, MenuContent, MenuItem, MenuTrigger } from '@/components/tempobuilder/Menu';
 import { WorkoutStartChooser } from '@/components/WorkoutStartChooser';
 import { dangerTextClassName, iconButtonClassName, secondaryButtonClassName } from '@/components/ui';
 import { startTriggerClassName } from '@/components/library/LibraryWorkoutActions';
 import { editWorkoutHref, myWorkoutsHref } from '@/lib/athlete-workouts-navigation';
-
-function confirmDeleteWorkout(title: string) {
-  const workoutName = title.trim() || 'this workout';
-  return window.confirm(`Delete "${workoutName}" from My workouts? This can’t be undone.`);
-}
 
 /**
  * Shares a saved workout in Community or makes it private, after confirming a share.
@@ -50,27 +47,45 @@ export function MyWorkoutMenu({ id, name, disabled = false, onOpen, onEdit, onDe
   onDelete: () => void;
   showEdit?: boolean;
 }) {
+  const menuTrigger = useRef<HTMLButtonElement>(null);
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const workoutName = name.trim() || 'this workout';
   return (
-    <Menu onOpenChange={(open) => { if (open) onOpen?.(); }}>
-      <MenuTrigger disabled={disabled} aria-label={`More options for ${name}`} className={`${iconButtonClassName} max-md:size-11`}>
-        <Ellipsis aria-hidden="true" size={18} strokeWidth={1.8} />
-      </MenuTrigger>
-      <MenuContent align="end">
-        {showEdit ? (
-          onEdit
-            ? <MenuItem onSelect={onEdit}><Pencil aria-hidden="true" size={16} strokeWidth={1.6} />Edit</MenuItem>
-            : <MenuItem render={<Link href={editWorkoutHref(id)} prefetch={false} />}><Pencil aria-hidden="true" size={16} strokeWidth={1.6} />Edit</MenuItem>
-        ) : null}
-        {onVisibility ? (
-          isPublic
-            ? <MenuItem onSelect={() => onVisibility(false)}><Lock aria-hidden="true" size={16} strokeWidth={1.8} />Make private</MenuItem>
-            : <MenuItem onSelect={() => onVisibility(true)}><Globe aria-hidden="true" size={16} strokeWidth={1.8} />Make public…</MenuItem>
-        ) : null}
-        <MenuItem destructive onSelect={onDelete}>
-          <Trash2 aria-hidden="true" size={16} strokeWidth={1.8} />Delete workout…
-        </MenuItem>
-      </MenuContent>
-    </Menu>
+    <>
+      <Menu onOpenChange={(open) => { if (open) onOpen?.(); }}>
+        <MenuTrigger ref={menuTrigger} disabled={disabled} aria-label={`More options for ${name}`} className={`${iconButtonClassName} max-md:size-11`}>
+          <Ellipsis aria-hidden="true" size={18} strokeWidth={1.8} />
+        </MenuTrigger>
+        <MenuContent align="end">
+          {showEdit ? (
+            onEdit
+              ? <MenuItem onSelect={onEdit}><Pencil aria-hidden="true" size={16} strokeWidth={1.6} />Edit</MenuItem>
+              : <MenuItem render={<Link href={editWorkoutHref(id)} prefetch={false} />}><Pencil aria-hidden="true" size={16} strokeWidth={1.6} />Edit</MenuItem>
+          ) : null}
+          {onVisibility ? (
+            isPublic
+              ? <MenuItem onSelect={() => onVisibility(false)}><Lock aria-hidden="true" size={16} strokeWidth={1.8} />Make private</MenuItem>
+              : <MenuItem onSelect={() => onVisibility(true)}><Globe aria-hidden="true" size={16} strokeWidth={1.8} />Make public…</MenuItem>
+          ) : null}
+          <MenuItem destructive onSelect={() => setDeleteOpen(true)}>
+            <Trash2 aria-hidden="true" size={16} strokeWidth={1.8} />Delete workout…
+          </MenuItem>
+        </MenuContent>
+      </Menu>
+      <AlertDialog open={deleteOpen} onOpenChange={setDeleteOpen}>
+        <ConfirmationDialogContent
+          title={`Delete "${workoutName}" from My workouts?`}
+          description="This can’t be undone."
+          finalFocus={() => menuTrigger.current}
+          cancelLabel="Cancel"
+          confirmLabel="Delete workout"
+          onConfirm={() => {
+            setDeleteOpen(false);
+            onDelete();
+          }}
+        />
+      </AlertDialog>
+    </>
   );
 }
 
@@ -82,7 +97,6 @@ export function MyWorkoutActions({ id, name, sport, durationSec, hasSteps, isPub
   const [error, setError] = useState('');
 
   function deleteWorkout() {
-    if (!confirmDeleteWorkout(name)) return;
     setError('');
     startTransition(async () => {
       try {

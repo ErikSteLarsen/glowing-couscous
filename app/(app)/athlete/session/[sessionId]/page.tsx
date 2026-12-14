@@ -12,9 +12,7 @@ import { formatDuration, formatDurationExact } from '@/lib/format-duration';
 import { formatTss } from '@/lib/session-load';
 import { hasOnlyActivityTotals } from '@/lib/activity-source';
 import { parseBackOrigin, resolveBackTarget, resolveStartedBackTarget, withBackOrigin } from '@/lib/app-navigation';
-import { SessionDetailClient } from './SessionDetailClient';
-import { isRecordedOutcome } from '@/lib/athlete-completion-service';
-import { LogCompletionLink, SessionHeaderActions } from './SessionActions';
+import { SessionHeaderActions } from './SessionActions';
 import { accountService } from '@/lib/account-service';
 import { formatSessionWhen } from '@/lib/session-display';
 import { getRequestTimeZone } from '@/lib/request-time-zone';
@@ -25,7 +23,6 @@ import { SessionBlockDetails, SessionStructureProvider, SessionWorkoutProfileCar
 import { UnsavedRidesNotice } from '@/components/UnsavedRidesNotice';
 import { WorkoutStartChooser } from '@/components/WorkoutStartChooser';
 import { isStartedWorkout } from '@/lib/started-workout';
-import { canStartWorkout } from '@/lib/workout-start';
 import { stravaPostService } from '@/lib/strava-post-service';
 import { StravaPostAction } from '@/components/StravaPostAction';
 import { StravaUploadStatus } from '@/components/StravaUploadStatus';
@@ -87,9 +84,7 @@ export default async function AthleteSessionPage({
   const stravaPost = detail.session.recordedRideId === null ? null : await stravaPostService.loadForUser(user.id, detail.session.recordedRideId);
   const sessionOrigin = parseBackOrigin('session', from);
   const returnTarget = resolveBackTarget({ route: 'session', from });
-  const displayStatus = detail.session.status;
   const { id, workoutTitle: title, sport, status, durationSec, hasSteps } = detail.session;
-  const isSkipped = status === 'skipped';
   const unplanned = isStartedWorkout(detail.session);
   const shownTss = unplanned && detail.session.activityDurationSec === null ? null : detail.session.tss;
   const totalsOnly = hasOnlyActivityTotals(detail.session.metricsSource);
@@ -113,16 +108,11 @@ export default async function AthleteSessionPage({
   );
 
   const isCompleted = status === 'completed';
-  const startable = canStartWorkout({ sport, status, hasSteps });
-  const logCompletion = !totalsOnly && !isCompleted && !isSkipped;
-  const primary = logCompletion ? (
-    <>
-      <WorkoutStartChooser
-        workout={{ title, sport, status, durationSec, hasSteps }}
-        source={{ kind: 'session', id, from: sessionOrigin }}
-      />
-      <LogCompletionLink tone={startable ? 'secondary' : 'primary'} />
-    </>
+  const primary = !totalsOnly && !isCompleted && status !== 'skipped' ? (
+    <WorkoutStartChooser
+      workout={{ title, sport, status, durationSec, hasSteps }}
+      source={{ kind: 'session', id, from: sessionOrigin }}
+    />
   ) : stravaPost?.posted ? (
     <StravaUploadStatus url={stravaPost.posted.url} />
   ) : stravaPost?.availability === 'ready' ? (
@@ -134,25 +124,12 @@ export default async function AthleteSessionPage({
     />
   ) : null;
 
-  const completion = detail.session.isFreeRide ? (
-    <SessionDetailClient
-      id="session-outcome"
-      sessionId={detail.session.id}
-      initialDone
-      initialNotes={detail.session.notes}
-      canDeleteActivity={detail.session.deletableActivity !== null}
-      isRecorded
-    />
-  ) : totalsOnly ? null : <SessionDetailClient
-    id="session-outcome"
-    sessionId={detail.session.id}
-    initialDone={detail.session.status === 'completed'}
-    isSkipped={isSkipped}
-    unplanned={unplanned}
-    initialNotes={detail.session.notes}
-    canDeleteActivity={detail.session.deletableActivity !== null}
-    isRecorded={detail.session.status === 'completed' && isRecordedOutcome(detail.session.metricsSource ? { metricsSource: detail.session.metricsSource } : null)}
-  />;
+  const resultNote = isCompleted && detail.session.notes ? (
+    <Surface className="space-y-2">
+      <h2 className={sectionHeadingClassName}>Result note</h2>
+      <p className="whitespace-pre-wrap text-sm text-[var(--text-secondary)]">{detail.session.notes}</p>
+    </Surface>
+  ) : null;
 
   const ftpWatts = account?.performanceProfile.cycling.ftpWatts ?? null;
   const profile = buildWorkoutProfile(detail.session.blocks, { sport, profile: account?.performanceProfile ?? null, ftpWatts });
@@ -166,7 +143,6 @@ export default async function AthleteSessionPage({
       titleTransitionName={from === 'home' && detail.session.status === 'completed' ? `activity-title-${id}` : undefined}
       actions={
         <SessionHeaderActions
-          sessionId={id}
           title={title}
           primary={primary}
           returnHref={returnTarget.href}
@@ -199,7 +175,7 @@ export default async function AthleteSessionPage({
         {headerBar}
         <div className="-mt-2 flex flex-wrap items-center gap-x-3 gap-y-2 text-[13px] text-[var(--text-secondary)]">
           <span>{formatSessionWhen(detail.session.rideDate ?? detail.session.date, detail.session.timeLabel)}</span>
-          <StatusBadge status={displayStatus} />
+          <StatusBadge status={status} />
           {stravaPost?.posted ? null : <StravaUploadStatus url={null} />}
           {focusId !== null && primaryId !== null ? (
             <p>
@@ -217,7 +193,7 @@ export default async function AthleteSessionPage({
           overview={ride}
           focusId={focusId}
           tss={formatTss(detail.session.wholeRideTss)}
-          side={completion || rideParts ? <>{completion}{rideParts}</> : null}
+          side={resultNote || rideParts ? <>{resultNote}{rideParts}</> : null}
         />
 
         {description}
@@ -231,7 +207,7 @@ export default async function AthleteSessionPage({
 
       <div className="-mt-2 flex flex-wrap items-center gap-x-3 gap-y-2 border-y border-[var(--border)] py-3 text-[13px] text-[var(--text-secondary)]">
         <span>{formatSessionWhen(detail.session.date, detail.session.timeLabel)}</span>
-        <StatusBadge status={displayStatus} />
+        <StatusBadge status={status} />
 
         <MetricText>{formatDuration(detail.session.activityDurationSec ?? detail.session.durationSec)}</MetricText>
         <MetricText>{formatTss(shownTss)}</MetricText>
@@ -239,26 +215,11 @@ export default async function AthleteSessionPage({
         {detail.session.targetLabel ? <span>{detail.session.targetLabel}</span> : null}
       </div>
 
-      {/*
-        The outcome sits below the overview on narrow screens. On wider
-        screens it moves beside the overview and expands when the editor opens.
-      */}
       <SessionStructureProvider>
-        <div className="@container">
-          <div className="group/session flex flex-col gap-6 @4xl:grid @4xl:grid-cols-[minmax(0,1fr)_320px] @4xl:grid-rows-[auto_1fr] @4xl:[grid-template-areas:'overview_side'_'rest_side']">
-            {/* The outcome editor draws its own editable profile, so the read-only one steps aside. */}
-            <div className="min-w-0 @4xl:[grid-area:overview]">{structure}</div>
-
-            <div className={`min-w-0 space-y-4 @4xl:[grid-area:side] @4xl:self-start [@media(min-height:46rem)]:@4xl:sticky [@media(min-height:46rem)]:@4xl:top-6`}>
-              {completion}
-            </div>
-
-            <div className="min-w-0 space-y-6 @4xl:[grid-area:rest]">
-              {hasProfile ? <SessionBlockDetails model={profile} /> : null}
-              {description}
-            </div>
-          </div>
-        </div>
+        {structure}
+        {resultNote}
+        {hasProfile ? <SessionBlockDetails model={profile} /> : null}
+        {description}
       </SessionStructureProvider>
     </PageShell>
   );

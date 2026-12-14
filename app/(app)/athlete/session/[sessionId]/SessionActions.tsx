@@ -4,51 +4,19 @@ import { useState, type ReactNode } from 'react';
 import { Download, Ellipsis, Trash2 } from 'lucide-react';
 import { ActivityDeleteAction } from '@/components/ActivityDeleteAction';
 import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from '@/components/tempobuilder/Menu';
-import { iconButtonClassName, primaryButtonClassName, secondaryButtonClassName } from '@/components/ui';
-
-function scrollBehavior(): ScrollBehavior {
-  return window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth';
-}
-
-/**
- * Header link to the completion form. The form sits beside the overview on wide screens
- * and under it on narrow ones, so this scrolls to it and moves focus into the note.
- * Without JavaScript the hash link still jumps to the section.
- */
-export function LogCompletionLink({ tone }: { tone: 'primary' | 'secondary' }) {
-  return (
-    <a
-      href="#session-outcome"
-      className={tone === 'primary' ? primaryButtonClassName : secondaryButtonClassName}
-      onClick={(event) => {
-        const section = document.getElementById('session-outcome');
-        if (!section) return;
-        event.preventDefault();
-        section.scrollIntoView({ behavior: scrollBehavior(), block: 'start' });
-        const field = section.querySelector<HTMLElement>('#session-notes') ?? section;
-        if (field === section) section.setAttribute('tabindex', '-1');
-        field.focus({ preventScroll: true });
-        window.history.replaceState(null, '', '#session-outcome');
-      }}
-    >
-      Mark as done
-    </a>
-  );
-}
+import { iconButtonClassName } from '@/components/ui';
 
 /**
  * The session's visible main action plus one ⋯ menu for everything else it allows.
  * Each menu entry is passed only when the server's rights rules allow it.
  */
 export function SessionHeaderActions({
-  sessionId,
   title,
   primary,
   returnHref,
   downloadTcxHref = null,
   deleteActivity = null,
 }: {
-  sessionId: number;
   title: string;
   primary?: ReactNode;
   returnHref: string;

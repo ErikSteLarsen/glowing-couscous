@@ -1,6 +1,8 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import { AlertDialog } from '@ui-sdk/react/alert-dialog';
+import { ConfirmationDialogContent } from '@/components/tempobuilder/ConfirmationDialogContent';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { ghostButtonClassName, noticeBoxClassNames, primaryButtonClassName } from '@/components/ui';
@@ -68,6 +70,7 @@ export function UnsavedRidesNotice({ userId, excludeSessionId, home = false }: {
   const [saves, setSaves] = useState<Record<string, SaveState>>({});
   const savingIds = useRef(new Set<string>());
   const [discardTarget, setDiscardTarget] = useState<RideNotice | null>(null);
+  const [discardFollowedId, setDiscardFollowedId] = useState<number | null>(null);
   const [refreshCount, setRefreshCount] = useState(0);
 
   useEffect(() => {
@@ -124,8 +127,8 @@ export function UnsavedRidesNotice({ userId, excludeSessionId, home = false }: {
   };
 
   const discardFollowed = (sessionId: number) => {
-    if (!window.confirm('Discard your progress in this workout? This cannot be undone.')) return;
     clearExecutionProgress(executionProgressKey(sessionId));
+    setDiscardFollowedId(null);
     setFollowed((previous) => previous.filter((entry) => entry.sessionId !== sessionId));
   };
 
@@ -176,7 +179,7 @@ export function UnsavedRidesNotice({ userId, excludeSessionId, home = false }: {
   const actions = home
     ? 'flex flex-wrap items-center gap-x-4 gap-y-1 max-md:w-full'
     : 'mt-0.5 flex flex-wrap items-center gap-x-4 gap-y-1';
-  if (rides.length === 0 && followed.length === 0 && saved.length === 0 && !discardTarget) return null;
+  if (rides.length === 0 && followed.length === 0 && saved.length === 0 && !discardTarget && discardFollowedId === null) return null;
   return (
     <aside
       aria-label={unsavedCount ? 'Unsaved rides and workouts' : 'Saved rides'}
@@ -248,13 +251,24 @@ export function UnsavedRidesNotice({ userId, excludeSessionId, home = false }: {
             </div>
             <div className={actions}>
               <Link href={`/athlete/live/${sessionId}`} className={sessionId === priorityFollowed?.sessionId ? homePrimaryClassName : mainActionClassName}>Continue</Link>
-              <button type="button" className={actionClassName} onClick={() => discardFollowed(sessionId)}>Discard</button>
+              <button type="button" className={actionClassName} onClick={() => setDiscardFollowedId(sessionId)}>Discard</button>
             </div>
           </li>
         ))}
       </ul>
       {discardTarget ? (
         <DiscardRideDialog title={discardTarget.ride.recording.sessionTitle} onClose={() => setDiscardTarget(null)} onDiscard={() => discard(discardTarget)} />
+      ) : null}
+      {discardFollowedId !== null ? (
+        <AlertDialog open onOpenChange={(open) => { if (!open) setDiscardFollowedId(null); }}>
+          <ConfirmationDialogContent
+            title="Discard your progress in this workout?"
+            description="This cannot be undone."
+            cancelLabel="Keep progress"
+            confirmLabel="Discard progress"
+            onConfirm={() => discardFollowed(discardFollowedId)}
+          />
+        </AlertDialog>
       ) : null}
     </aside>
   );
