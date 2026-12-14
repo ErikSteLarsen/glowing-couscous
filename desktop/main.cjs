@@ -470,6 +470,18 @@ function start(startupLink) {
   app.on('activate', () => {
     if (settings) showMainWindow()
   })
+  let flushingRecordings = false
+  let recordingsFlushed = false
+  app.on('will-quit', (event) => {
+    if (!recordings || recordingsFlushed) return
+    event.preventDefault()
+    if (flushingRecordings) return
+    flushingRecordings = true
+    void recordings.flush().then(() => {
+      recordingsFlushed = true
+      app.quit()
+    })
+  })
   app.on('window-all-closed', () => {
     if (process.platform !== 'darwin') app.quit()
   })

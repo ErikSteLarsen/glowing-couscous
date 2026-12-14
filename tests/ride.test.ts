@@ -927,12 +927,12 @@ test('each checkpoint store retains its legacy backup until it saves a scoped re
   assert.ok(desktop);
   const desktopWrite = t.mock.method(desktop, 'saveRecording', async () => { throw new Error('Disk full'); });
 
-  await saveRideCheckpoint(1, recording);
+  assert.equal(await saveRideCheckpoint(1, recording), false);
   assert.ok(local.has(legacyKey));
   assert.deepEqual(deleted, []);
 
   localWrite.mock.restore();
-  await saveRideCheckpoint(1, recording);
+  assert.equal(await saveRideCheckpoint(1, recording), true);
   assert.ok(local.has(scopedKey));
   assert.ok(!local.has(legacyKey));
   assert.deepEqual(deleted, []);
@@ -1167,31 +1167,31 @@ test('a picked device without the role service explains what it lacks', async (t
   assert.equal(manager.getSnapshot().heartRate.message, 'This device doesn’t send heart rate.');
 });
 
-test('checkpoints the first second and every minute, and restores only the committed samples after interruption', async (t) => {
+test('checkpoints the first second and every five seconds, and restores only the committed samples after interruption', async (t) => {
   const { createRideCheckpointWriter, readStoredRides } = await import('../lib/ride/recording-store.ts');
   installStorage(t, new Map());
   const writer = createRideCheckpointWriter(1);
   const ride = plan();
   const started = startRecording(createRecording(23, 'Recovery', ride), ride, 10_000);
   const first = tick(started, ride, 11_000, reading(180));
-  const minute = tick(first, ride, 71_000, reading(225));
-  const interrupted = tick(minute, ride, 119_000);
+  const recent = tick(first, ride, 16_000, reading(225));
+  const interrupted = tick(recent, ride, 19_000);
 
   assert.equal(await writer.write(first, 11_000), true);
-  assert.equal(writer.write(tick(first, ride, 70_000), 70_000), undefined);
-  assert.equal(await writer.write(minute, 71_000), true);
-  assert.equal(writer.write(interrupted, 119_000), undefined);
+  assert.equal(writer.write(tick(first, ride, 15_000), 15_000), undefined);
+  assert.equal(await writer.write(recent, 16_000), true);
+  assert.equal(writer.write(interrupted, 19_000), undefined);
 
   const { rides: [checkpoint] } = await readStoredRides(1, 23);
-  assert.equal(checkpoint.savedAtMs, 71_000);
-  assert.deepEqual(checkpoint.recording.samples, minute.samples);
-  assert.deepEqual(checkpoint.recording.laps, minute.laps);
+  assert.equal(checkpoint.savedAtMs, 16_000);
+  assert.deepEqual(checkpoint.recording.samples, recent.samples);
+  assert.deepEqual(checkpoint.recording.laps, recent.laps);
   const restored = restoreRecording(checkpoint.recording);
   assert.equal(restored.status, 'paused');
   const restarted = resumeRecording(restored, ride, 500_000);
   const resumed = tick(restarted, ride, 501_000, reading(212));
-  assert.equal(resumed.elapsedSec, minute.elapsedSec + 1);
-  assert.deepEqual(resumed.samples.slice(0, -1), minute.samples);
+  assert.equal(resumed.elapsedSec, recent.elapsedSec + 1);
+  assert.deepEqual(resumed.samples.slice(0, -1), recent.samples);
   assert.equal(resumed.samples.at(-1)?.p, 212);
 });
 
@@ -1279,4 +1279,44 @@ test('an unreadable store leaves a fallback available and a partial save keeps e
   const { rides: [discovered] } = await readStoredRides(1, 26);
   assert.equal(discovered.recording.timerSec, 2);
   assert.equal(discovered.savedSessionId, undefined);
+});
+
+test('forced block, pause, hidden, pagehide and finish checkpoints bypass the cadence', async (t) => {
+  const { createRideCheckpointWriter, readStoredRides, subscribeToRideCheckpointEvents } = await import('../lib/ride/recording-store.ts');
+  installStorage(t, new Map());
+  const lifecycle = new EventTarget();
+  const document = Object.assign(new EventTarget(), { visibilityState: 'visible' });
+  t.mock.property(globalThis, 'window', Object.assign(lifecycle, window));
+  Object.defineProperty(globalThis, 'document', { configurable: true, value: document });
+  t.after(() => Reflect.deleteProperty(globalThis, 'document'));
+  const writer = createRideCheckpointWriter(1);
+  const first = recordedRide(23);
+  let current = first;
+  let now = 1000;
+  const unsubscribe = subscribeToRideCheckpointEvents((persist) => { writer.write(current, now, persist); });
+  assert.equal(await writer.write(first, now), true);
+
+  now = 2000;
+  current = advanceStep(tick(current, plan(), now), plan());
+  assert.equal(await writer.write(current, now, true), true);
+  now = 2500;
+  current = pauseRecording(current, plan(), now);
+  assert.equal(await writer.write(current, now, true), true);
+  now = 2700;
+  document.visibilityState = 'hidden';
+  document.dispatchEvent(new Event('visibilitychange'));
+  await writer.flush();
+  assert.equal((await readStoredRides(1, 23)).rides[0].savedAtMs, 2700);
+  now = 2900;
+  lifecycle.dispatchEvent(new Event('pagehide'));
+  await writer.flush();
+  assert.equal((await readStoredRides(1, 23)).rides[0].savedAtMs, 2900);
+  now = 3000;
+  assert.equal(await writer.write(finishRecording(current, plan(), now), now, true), true);
+  unsubscribe();
+  now = 3500;
+  lifecycle.dispatchEvent(new Event('pagehide'));
+  const { rides: [saved] } = await readStoredRides(1, 23);
+  assert.equal(saved.savedAtMs, 3000);
+  assert.equal(saved.recording.status, 'finished');
 });

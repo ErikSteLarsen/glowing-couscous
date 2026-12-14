@@ -85,7 +85,8 @@ export async function saveRideCheckpoint(userId: number, recording: RideRecordin
   const [browser, disk] = await Promise.allSettled([
     (async () => {
       const inDatabase = await writeBrowserCheckpoint(key, json).catch(() => false);
-      if (!inDatabase) localStorage.setItem(key, json);
+      if (inDatabase) await retireLegacy(() => localStorage.removeItem(key));
+      else localStorage.setItem(key, json);
       if (legacyKey) await retireLegacy(() => localStorage.removeItem(legacyKey));
     })(),
     desktop?.saveRecording(key, json).then(() => legacyKey ? retireLegacy(() => desktop.deleteRecording(legacyKey)) : undefined),
@@ -144,9 +145,21 @@ function parseReceipt(json: string): SaveReceipt | null {
   }
 }
 
+/** Save before the document freezes or leaves. A visibility restore still refreshes the live clock. */
+export function subscribeToRideCheckpointEvents(syncClock: (persist: boolean) => void) {
+  const onPageHide = () => syncClock(true);
+  const onVisibility = () => syncClock(document.visibilityState === 'hidden');
+  window.addEventListener('pagehide', onPageHide);
+  document.addEventListener('visibilitychange', onVisibility);
+  return () => {
+    window.removeEventListener('pagehide', onPageHide);
+    document.removeEventListener('visibilitychange', onVisibility);
+  };
+}
+
 /**
- * A minute between committed snapshots, with an early first write and a short
- * retry after failure. Forced writes (pause, finish, page hide) share the queue
+ * Five seconds between snapshots, with an early first write. Forced writes
+ * (block change, pause, finish, page hide) share the queue
  * so an older snapshot can't replace one taken later.
  */
 export function createRideCheckpointWriter(userId: number) {
@@ -154,15 +167,15 @@ export function createRideCheckpointWriter(userId: number) {
   let busy = false;
   let nextWriteAt = 0;
   return {
-    write(recording: RideRecording, now: number, force = false): Promise<boolean> | undefined {
-      if (!hasRecordedData(recording) || (!force && (busy || now < nextWriteAt))) return;
+    write(recording: RideRecording, now: number, force = false, clock = now): Promise<boolean> | undefined {
+      if (!hasRecordedData(recording) || (!force && (busy || clock < nextWriteAt))) return;
       busy = true;
       const write = pending.then(() => saveRideCheckpoint(userId, recording, now)).catch(() => false);
       pending = write;
-      void write.then((saved) => {
+      void write.then(() => {
         if (pending !== write) return;
         busy = false;
-        nextWriteAt = now + (saved ? 60_000 : 5_000);
+        nextWriteAt = clock + 5_000;
       });
       return write;
     },

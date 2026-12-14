@@ -64,6 +64,7 @@ import {
 } from '@/lib/ride/recorder';
 import {
   createRideCheckpointWriter,
+  subscribeToRideCheckpointEvents,
   downloadRideBackup,
   readStoredRides,
   RIDE_CLEANUP_FAILED,
@@ -437,13 +438,16 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
 
   const checkpoint = useCallback((next: RideRecording, force = false) => {
     if (discarding.current || checkpointAccess !== 'ready') return;
-    void checkpointWriter.write(next, Date.now(), force)?.then((saved) => setCheckpointFailed(!saved));
+    void checkpointWriter.write(next, Date.now(), force, performance.now())?.then((saved) => setCheckpointFailed(!saved));
   }, [checkpointAccess, checkpointWriter]);
 
   const commit = useCallback((next: RideRecording, persist = false) => {
+    const previous = recordingRef.current;
     recordingRef.current = next;
     setRecording(next);
-    checkpoint(next, persist);
+    if (persist || next.status === 'running') {
+      checkpoint(next, persist || next.laps !== previous.laps);
+    }
   }, [checkpoint]);
 
   useEffect(() => {
@@ -547,15 +551,11 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
       if (next !== current || persist) commit(next, persist || next.status === 'finished');
     };
     const interval = window.setInterval(syncClock, SAMPLE_INTERVAL_MS);
-    const onPageHide = () => syncClock(true);
-    const onVisibility = () => syncClock(document.visibilityState === 'hidden');
-    document.addEventListener('visibilitychange', onVisibility);
-    window.addEventListener('pagehide', onPageHide);
+    const unsubscribeFromPage = subscribeToRideCheckpointEvents(syncClock);
     return () => {
       unsubscribe();
       window.clearInterval(interval);
-      document.removeEventListener('visibilitychange', onVisibility);
-      window.removeEventListener('pagehide', onPageHide);
+      unsubscribeFromPage();
       const current = recordingRef.current;
       if (current.status === 'running' || current.status === 'paused') {
         const now = Date.now();

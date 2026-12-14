@@ -36,6 +36,7 @@ means compatibility code, not the extension point for new work.
 
 
 ## Active work
+- [Ride robustness](tasks/2026-12-14-ride-robustness.md)
 
 - [Front page review](tasks/2026-12-13-front-page-review.md) — workspace alignment and Ride setup fixes.
 
