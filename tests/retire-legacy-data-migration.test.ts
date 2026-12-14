@@ -162,10 +162,19 @@ test('retiring legacy data preserves indoor workouts and results with no Prisma 
                                 "zoneDistributionJson", "segmentsJson", "metricsSource", "updatedAt")
         VALUES (30, 30, 1, NOW(), 60, '[]', '[]', 'manual-actual', NOW())
       `;
-      assert.equal((await db.activity.findUniqueOrThrow({ where: { id: 30 } })).recordedWith, null);
+      assert.deepEqual(await db.$queryRaw`SELECT "recordedWith" FROM "Activity" WHERE id = 30`, [{ recordedWith: null }]);
       const athlete = createAthleteService({ db });
-      assert.equal(await athlete.loadSessionDetail(1, 30), null);
       assert.equal((await athlete.loadActivityFeed(1))?.activities.some(({ sessionId }) => sessionId === 30), false);
+
+      // A ride recorded by the old app in the same window still has its execution data.
+      await db.session.create({
+        data: { id: 31, athleteId: 1, title: 'Late ride', source: 'activity-import', date: new Date(), status: 'completed' },
+      });
+      await db.$executeRaw`
+        INSERT INTO "Activity" ("id", "sessionId", "athleteId", "completedAt", "durationSec",
+                                "zoneDistributionJson", "segmentsJson", "rideExecutionJson", "updatedAt")
+        VALUES (31, 31, 1, NOW(), 60, '[]', '[]', '{"segments":[]}', NOW())
+      `;
 
       // Compare against the current model after applying any later migrations.
       const migrationSource = path.join(source, 'migrations');
@@ -180,19 +189,14 @@ test('retiring legacy data preserves indoor workouts and results with no Prisma 
         prisma, 'migrate', 'diff', '--from-schema-datasource', schema, '--to-schema-datamodel', schema, '--exit-code',
       ], { stdio: 'inherit' });
 
-      if (laterMigrations.length === 0) {
-        execFileSync(process.execPath, [
-          prisma, 'db', 'execute', '--schema', schema, '--file',
-          'docs/agent-workspace/tasks/2026-12-14-retire-legacy-columns.sql',
-        ], { stdio: 'inherit' });
-        assert.equal(await db.activity.findUnique({ where: { id: 30 } }), null);
-        assert.equal(await db.activity.count({ where: { id: { in: [5, 6] } } }), 2);
-        assert.deepEqual(await started.start(1, sourceWorkout), { ok: true, sessionId: 4 });
-        const afterContract = await db.session.create({
-          data: { id: 31, athleteId: 1, title: 'After contract', source: 'athlete-started' },
-        });
-        assert.equal(afterContract.id, 31);
-      }
+      assert.equal(await db.activity.findUnique({ where: { id: 30 } }), null);
+      assert.equal(await db.activity.count({ where: { id: { in: [5, 6] } } }), 2);
+      assert.equal((await db.activity.findUniqueOrThrow({ where: { id: 31 } })).recordedWith, 'ride');
+      assert.deepEqual(await started.start(1, sourceWorkout), { ok: true, sessionId: 4 });
+      const afterContract = await db.session.create({
+        data: { id: 32, athleteId: 1, title: 'After column removal', source: 'athlete-started' },
+      });
+      assert.equal(afterContract.id, 32);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
