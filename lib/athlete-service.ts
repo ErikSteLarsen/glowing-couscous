@@ -224,19 +224,18 @@ export function createAthleteService({ db = prisma, now = () => new Date() }: At
       if (!athlete) return null;
 
       const profile = parsePerformanceProfileJson(athlete.performanceProfileJson);
-      const [library, backfilled] = await Promise.all([
-        db.session.findMany({
-          where: ownedWorkoutWhere(userId),
-          include: { blocks: { orderBy: { sortOrder: 'asc' } } },
-          orderBy: [{ updatedAt: 'desc' }, { id: 'desc' }],
-          take: 3,
-        }),
-        backfillActivityTraces(db, userId, athlete.activities.filter(({ traceJson }) => traceJson === null).map(({ id }) => id)),
-      ]);
+      const library = await db.session.findMany({
+        where: ownedWorkoutWhere(userId),
+        omit: { structureJson: true },
+        include: { blocks: { orderBy: { sortOrder: 'asc' } } },
+        orderBy: [{ updatedAt: 'desc' }, { id: 'desc' }],
+        take: 3,
+      });
 
       const newRider = athlete.activities.length === 0 && library.length === 0;
       const stravaConnected = Boolean(athlete.stravaConnection);
       return {
+        missingTraceIds: athlete.activities.filter(({ traceJson }) => traceJson === null).map(({ id }) => id),
         needsOnboarding: athlete.onboardedAt === null,
         newRider,
         ftpWatts: profile.cycling.ftpWatts,
@@ -258,7 +257,7 @@ export function createAthleteService({ db = prisma, now = () => new Date() }: At
             title: activityDisplayTitle(activity, execution, activity.session.title),
             day: recordingDay(activity, timeZone),
             durationSec: activity.durationSec,
-            trace: parseActivityTrace(activity.traceJson) ?? backfilled.get(activity.id) ?? null,
+            trace: parseActivityTrace(activity.traceJson),
             bands: execution ? rideReviewBands(execution) : [],
             strava,
           };

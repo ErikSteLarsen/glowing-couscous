@@ -69,6 +69,15 @@ test('Home lists the three newest owned workouts and rides',
       assert.deepEqual(ridesOnly?.workouts, []);
       assert.equal(ridesOnly?.recentActivities.length, 3);
 
+      const missing = await db.activity.update({ where: { sessionId: freeIds[3] }, data: { traceJson: null } });
+      const firstRead = await athlete.loadHomeDashboard(rider.id);
+      assert.deepEqual(firstRead?.missingTraceIds, [missing.id]);
+      assert.equal(firstRead?.recentActivities[0].trace, null);
+      assert.equal((await db.activity.findUniqueOrThrow({ where: { id: missing.id } })).traceJson, null);
+      await athlete.fillActivityTraces(rider.id, [missing.id]);
+      assert.deepEqual((await athlete.loadHomeDashboard(rider.id))?.missingTraceIds, []);
+      await db.activity.update({ where: { id: missing.id }, data: { traceJson: JSON.stringify(trace) } });
+
       const original = await makeWorkout(rider.id, 'Tempo intervals', when(10));
       const start = await starter.start(rider.id, { id: original.id, kind: 'workout' });
       assert.ok(start.ok);
