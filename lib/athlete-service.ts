@@ -19,7 +19,7 @@ import { ACTIVITY_PAGE_SIZE, parseActivityFilters, type ActivityFilters } from '
 import { getSessionDisplayStatus } from './athlete-session-status-service.ts';
 import { freeRideSeconds, readRideExecution, rideWorkoutResults, summarizeRideStructure, type RideExecution } from './ride/ride-execution.ts';
 
-import { buildActivityTrace, isFreeRideRecording, dominantRecordedZone, parseActivityTrace, rideReviewBands, type RideOverview } from './activity-review.ts';
+import { activityDisplayTitle, buildActivityTrace, isFreeRideRecording, dominantRecordedZone, parseActivityTrace, rideReviewBands, type RideOverview } from './activity-review.ts';
 
 const activityRecorders = ['ride', 'live'];
 
@@ -162,7 +162,7 @@ export function createAthleteService({ db = prisma, now = () => new Date() }: At
 
     return {
       id: session.id,
-      title: !link && ride?.recordedWith === 'ride' ? ride.importTitle || session.title : session.title,
+      title: !link && ride?.recordedWith === 'ride' ? activityDisplayTitle(ride, execution, session.title) : session.title,
       summary: session.summary,
       date: session.date,
       rideDate,
@@ -250,7 +250,7 @@ export function createAthleteService({ db = prisma, now = () => new Date() }: At
           return {
             id: activity.id,
             sessionId: activity.sessionId,
-            title: activity.importTitle || activity.session.title,
+            title: activityDisplayTitle(activity, execution, activity.session.title),
             day: dayKeyInZone(activity.completedAt, timeZone),
             durationSec: activity.durationSec,
             trace: parseActivityTrace(activity.traceJson) ?? backfilled.get(activity.id) ?? null,
@@ -341,7 +341,7 @@ export function createAthleteService({ db = prisma, now = () => new Date() }: At
             return {
               id: activity.id,
               sessionId: activity.sessionId,
-              title: activity.importTitle || activity.session.title,
+              title: activityDisplayTitle(activity, execution, activity.session.title),
               completedAt: activity.completedAt,
               durationSec: activity.durationSec,
               distanceMeters: activity.distanceMeters,
@@ -352,10 +352,7 @@ export function createAthleteService({ db = prisma, now = () => new Date() }: At
               needsTrace: activity.traceJson === null,
               recordedZone: activity.session.source === 'activity-import' && isFreeRideRecording(activity, execution, true)
                 ? dominantRecordedZone(parseActivitySegments(activity.segmentsJson)) : null,
-              rideBands: execution ? rideReviewBands(execution).map((band, index) => {
-                const segment = execution.segments[index];
-                return segment.kind === 'workout' && segment.counted === false ? { ...band, title: 'Workout segment' } : band;
-              }) : [],
+              rideBands: execution ? rideReviewBands(execution) : [],
               segments: rideStructure?.segments ?? parseActivitySegments(activity.segmentsJson),
             };
           }),
@@ -440,7 +437,7 @@ export function createAthleteService({ db = prisma, now = () => new Date() }: At
         session: {
           ...summary,
           workoutTitle: session.title,
-          activityTitle: activity?.importTitle || session.title,
+          activityTitle: activity ? activityDisplayTitle(activity, execution, session.title) : session.title,
           activitySessionId: activity?.sessionId ?? null,
           wholeRideDurationSec: activity?.durationSec ?? null,
           wholeRideTss: activity ? recordedTss(activity) : null,
@@ -453,7 +450,7 @@ export function createAthleteService({ db = prisma, now = () => new Date() }: At
           deletableActivity: activity
             ? {
                 id: activity.id,
-                ...(activity._count?.workoutLinks > 0 ? { rideTitle: activity.importTitle || session.title } : {}),
+                ...(activity._count?.workoutLinks > 0 ? { rideTitle: activityDisplayTitle(activity, execution, session.title) } : {}),
               }
             : null,
           /** Only trainer rides have a recording to review; Block timer results show the workout. */

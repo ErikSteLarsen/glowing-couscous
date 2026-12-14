@@ -1,3 +1,4 @@
+import { activityDisplayTitle } from './activity-review.ts';
 import { prisma } from './prisma.ts';
 import { parseActivityTelemetry } from './activity-metrics.ts';
 import { describeRideDistance } from './ride/distance-model.ts';
@@ -53,8 +54,8 @@ type LoadedActivity = NonNullable<Awaited<ReturnType<typeof loadActivity>>>;
 function prepare(activity: LoadedActivity) {
   const telemetry = parseActivityTelemetry(activity.telemetryJson);
   const points = telemetry?.points ?? [];
-  const title = activity.importTitle?.trim() || activity.session.title.trim() || 'TempoBuilder ride';
   const execution = readRideExecution(activity.rideExecutionJson, activity.durationSec);
+  const title = activityDisplayTitle(activity, execution, activity.session.title.trim() || 'TempoBuilder ride');
   const draft = buildStravaPostDraft({
     title,
     stats: statsFromPoints(points, activity.durationSec, activity.tss),
