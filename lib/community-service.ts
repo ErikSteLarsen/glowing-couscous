@@ -1,9 +1,18 @@
 import { prisma } from './prisma.ts';
 import { STARTED_WORKOUT_SOURCE } from './started-workout.ts';
 import { sourceBlockCreateData } from './workout-library-service.ts';
+import { parsePositiveInteger } from './route-params.ts';
+import { parsePerformanceProfileJson } from './performance-profile.ts';
+import { toCommunityWorkoutCard } from './workout-card.ts';
 
-/** How many shared items one Community list loads, newest first. */
-const COMMUNITY_LIST_LIMIT = 300;
+const PAGE_SIZE = 100;
+
+export function parseCommunityCursor(value: string) {
+  const match = /^(\d{1,15})\.(\d+)$/.exec(value);
+  if (!match) return null;
+  const id = parsePositiveInteger(match[2]);
+  return id ? { publishedAt: new Date(Number(match[1])), id } : null;
+}
 
 type Failure = { ok: false; error: string; status: number };
 /** Client-generated key for one "Save a copy" intent; retries reuse it. */
@@ -20,8 +29,11 @@ export function publicAuthorName(name: string | null | undefined) {
 type Transaction = Parameters<Parameters<typeof prisma.$transaction>[0]>[0];
 
 /** Saved workouts only: undated and reusable. */
-// Rides only: shared workouts in other sports from before the cycling refocus are hidden.
 const standalone = { date: null, source: { not: STARTED_WORKOUT_SOURCE } } as const;
+
+function visibleTo(viewerId: number) {
+  return { ...standalone, publishedAt: { not: null }, athleteId: { not: viewerId } };
+}
 
 const publicWorkoutSelect = {
   id: true, athleteId: true, title: true, summary: true,
@@ -81,15 +93,33 @@ export function createCommunityService({ db = prisma, now = () => new Date() }: 
   }
 
   return {
-    /** Workouts other athletes share, newest first. */
-    async listWorkouts(viewerId: number, limit = COMMUNITY_LIST_LIMIT) {
-      const rows = await db.session.findMany({
-        where: { ...standalone, publishedAt: { not: null }, athleteId: { not: viewerId } },
-        select: publicWorkoutSelect,
-        orderBy: [{ publishedAt: 'desc' }, { id: 'desc' }],
-        take: limit,
-      });
-      return rows.map(row => toPublicWorkout(row, viewerId));
+    countWorkouts(viewerId: number) {
+      return db.session.count({ where: visibleTo(viewerId) });
+    },
+
+    /** Seek by both fields so equal timestamps and unpublished boundary rows cannot hide older cards. */
+    async listWorkouts(viewerId: number, before: ReturnType<typeof parseCommunityCursor> = null) {
+      const [viewer, rows] = await Promise.all([
+        db.user.findUniqueOrThrow({ where: { id: viewerId }, select: { performanceProfileJson: true } }),
+        db.session.findMany({
+          where: {
+            ...visibleTo(viewerId),
+            ...(before ? { OR: [
+              { publishedAt: { lt: before.publishedAt } },
+              { publishedAt: before.publishedAt, id: { lt: before.id } },
+            ] } : {}),
+          },
+          select: publicWorkoutSelect,
+          orderBy: [{ publishedAt: 'desc' }, { id: 'desc' }],
+          take: PAGE_SIZE + 1,
+        }),
+      ]);
+      const profile = parsePerformanceProfileJson(viewer.performanceProfileJson);
+      const last = rows.length > PAGE_SIZE ? rows[PAGE_SIZE - 1] : null;
+      return {
+        workouts: rows.slice(0, PAGE_SIZE).map(row => toCommunityWorkoutCard(toPublicWorkout(row, viewerId), profile)),
+        next: last?.publishedAt ? `${last.publishedAt.getTime()}.${last.id}` : null,
+      };
     },
 
     /** One shared workout, including the viewer's own. */

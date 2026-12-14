@@ -11,7 +11,7 @@ import { createCatalogWorkoutDraft } from '@/lib/workout-catalog/session';
 import { FocusWorkouts } from '@/components/FocusWorkouts';
 import { createSessionEditorDraftFromPersisted } from '@/lib/session-editor';
 import { parsePositiveInteger } from '@/lib/route-params';
-import { toCommunityWorkoutCard, toOwnedWorkoutCard } from '@/lib/workout-card';
+import { toOwnedWorkoutCard } from '@/lib/workout-card';
 
 const getOwnedWorkout = cache(workoutLibraryService.getForOwner);
 const getSharedWorkout = cache(communityService.getWorkout);
@@ -46,10 +46,10 @@ export default async function AthleteWorkoutsPage({
   const { edit, customize, community } = await searchParams;
   const initialWorkoutId = parsePositiveInteger(edit);
   const communityId = typeof community === 'string' ? parsePositiveInteger(community) : null;
-  const [workouts, account, communityWorkouts, sharedWorkout, initialWorkout] = await Promise.all([
+  const [workouts, account, communityCount, sharedWorkout, initialWorkout] = await Promise.all([
     workoutLibraryService.listForOwner(user.id),
     accountService.getAccount(user.id),
-    communityService.listWorkouts(user.id),
+    communityService.countWorkouts(user.id),
     communityId ? getSharedWorkout(user.id, communityId) : null,
     initialWorkoutId ? getOwnedWorkout(user.id, initialWorkoutId) : null,
   ]);
@@ -75,6 +75,6 @@ export default async function AthleteWorkoutsPage({
     initialWorkout={customization ? null : initialWorkout}
     initialCustomization={customization}
     catalogEntries={catalogEntries}
-    communityWorkouts={communityWorkouts.map((workout) => toCommunityWorkoutCard(workout, performanceProfile))}
+    communityCount={communityCount}
   />;
 }

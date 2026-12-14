@@ -12,7 +12,6 @@ import { WorkoutLibraryClient } from '@/components/WorkoutLibraryClient';
 import { secondaryButtonClassName, TopBar } from '@/components/ui';
 import { FREE_RIDE_PATH } from '@/lib/ride/launch';
 import { athleteWorkoutsHref, myWorkoutHref, resolveWorkoutTab, type WorkoutTab } from '@/lib/athlete-workouts-navigation';
-import type { CommunityWorkoutCard } from '@/lib/workout-card';
 import { parseCatalogQuery, type CatalogEntry } from '@/lib/workout-catalog/query';
 
 const labels = {
@@ -23,18 +22,17 @@ const labels = {
 
 type Props = Omit<ComponentProps<typeof WorkoutLibraryClient>, 'listIntro' | 'collections' | 'bodyClassName' | 'workoutHref'> & {
   catalogEntries: CatalogEntry[];
-  /** Workouts other athletes share; shown with the library. */
-  communityWorkouts: CommunityWorkoutCard[];
+  communityCount: number;
 };
 
-export function FocusWorkouts({ catalogEntries, communityWorkouts, ...libraryProps }: Props) {
+export function FocusWorkouts({ catalogEntries, communityCount, ...libraryProps }: Props) {
   const searchParams = useSearchParams();
   const tab = resolveWorkoutTab(searchParams.get('tab'));
   const [query, updateQuery] = useCollectionQuery(parseCatalogQuery(new URLSearchParams(searchParams)), tab);
   const counts: Record<WorkoutTab, number> = {
     mine: libraryProps.workouts.length,
     library: catalogEntries.length,
-    community: communityWorkouts.length,
+    community: communityCount,
   };
   const tabs = (['library', 'mine', 'community'] satisfies WorkoutTab[]).map((id) => ({
     id,
@@ -103,7 +101,7 @@ export function FocusWorkouts({ catalogEntries, communityWorkouts, ...libraryPro
             content: ({ newWorkout }) => <LibraryBrowser entries={catalogEntries} query={query} onChange={updateQuery} action={newWorkout} />,
           }, {
             id: 'community',
-            content: ({ newWorkout }) => <CommunityWorkoutsBrowser workouts={communityWorkouts} query={query} onChange={updateQuery} action={newWorkout} />,
+            content: ({ newWorkout }) => <CommunityWorkoutsBrowser key={libraryProps.ownerId} query={query} onChange={updateQuery} action={newWorkout} />,
           }],
         }}
       />
