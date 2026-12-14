@@ -9,6 +9,15 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
 
 ## Latest change
 
+- Realistic course riding (2026-12-14). Rider position (tops, hoods, drops,
+  tuck, seated climb, standing, sprint) follows actual speed, gradient and
+  power. Drag varies slightly by position, wheel inertia is added, virtual
+  gears set cadence without a sensor, and the view's speed is smooth per frame.
+  Local `pnpm verify` passed (database cases skipped), including the
+  bundle-only build. Every position was rendered from the real scene code at
+  1200 px. The live ride page was not opened in a browser for this change, and
+  the recorded-distance effect was checked only in unit tests.
+
 - Center and FTP zones (2026-12-13). Local `pnpm verify` passed with 615
   tests on disposable PostgreSQL, including the bundle and simulator exclusion
   checks. The eight UI checks and two creator browser checks passed. In

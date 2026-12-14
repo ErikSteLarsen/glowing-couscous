@@ -1482,6 +1482,7 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
       id: recording.course?.id ?? courseChoice,
       distanceM: recording.distanceMeters,
       speedMps: recording.course?.speedMps ?? recording.samples.at(-1)?.spd ?? 0,
+      riderKg: recording.course?.riderKg ?? null,
       atMs: status === 'running' ? recording.lastTickAtMs : null,
     },
   };
