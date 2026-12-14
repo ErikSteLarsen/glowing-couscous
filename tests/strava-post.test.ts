@@ -30,7 +30,6 @@ function ridePoints(durationSec: number): ActivitySeriesPoint[] {
 test('TCX export preserves laps and recorded measurements', () => {
   const points = ridePoints(1200);
   const xml = buildActivityTcx({
-    sport: 'BIKING',
     title: 'VO2 max <4 × 4>',
     startedAt,
     durationSec: 1200,
@@ -52,7 +51,7 @@ test('TCX export preserves laps and recorded measurements', () => {
 
 test('TCX writer keeps activities without power or distance readable', () => {
   const xml = buildActivityTcx({
-    sport: 'BIKING', title: 'Recovery spin', startedAt, durationSec: 60, distanceMeters: null,
+    title: 'Recovery spin', startedAt, durationSec: 60, distanceMeters: null,
     points: [{ elapsedSec: 0, heartRateBpm: 110 }, { elapsedSec: 60, heartRateBpm: 115 }],
   });
   assert.match(xml, /<HeartRateBpm><Value>115<\/Value><\/HeartRateBpm>/);

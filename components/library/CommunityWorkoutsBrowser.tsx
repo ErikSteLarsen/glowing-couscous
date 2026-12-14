@@ -65,7 +65,7 @@ export function useSaveCommunityWorkout() {
   return { save, isPending, message, isSaved: (id: number) => savedIds.has(id) };
 }
 
-/** Community tab: workouts other athletes share, filtered by the page's shared sport, search and filters. */
+/** Community tab: workouts other athletes share, filtered by the page's shared search and filters. */
 export function CommunityWorkoutsBrowser({ workouts, query, onChange, action }: {
   workouts: CommunityWorkoutCard[];
   query: CatalogQuery;

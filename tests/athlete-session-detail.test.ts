@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { addDays, startOfDay } from 'date-fns';
 import { createAthleteService } from '../lib/athlete-service.ts';
 
-function createDetailService(blockOverrides: Record<string, unknown> = {}, performanceProfileJson: string | null = null, sport = 'BIKING') {
+function createDetailService(blockOverrides: Record<string, unknown> = {}, performanceProfileJson: string | null = null) {
   const session = {
     id: 42,
     athleteId: 7,
@@ -11,7 +11,6 @@ function createDetailService(blockOverrides: Record<string, unknown> = {}, perfo
     timeLabel: '07:00',
     title: 'Threshold repeats',
     summary: 'Steady and controlled.',
-    sport,
     status: 'planned',
     adjusted: false,
     activity: null,
@@ -65,11 +64,6 @@ test('session inspector formats watts and relative HR with the athlete profile',
   assert.equal(missing?.session.blocks[0].targetLabel, '82-87% Olympiatoppen HRmax');
 });
 
-test('a session in another sport from before the cycling refocus is not shown', async () => {
-  assert.equal(await createDetailService({}, null, 'RUNNING').loadSessionDetail(7, 42), null);
-  assert.equal(await createDetailService({}, null, 'STRENGTH').loadSessionDetail(7, 42), null);
-});
-
 function service(
   activityNotes: string | null = null,
   timeLabel: string | null = '08:00',
@@ -78,7 +72,7 @@ function service(
   return createAthleteService({ db: {
     user: { async findUnique() { return { id: 7 }; } },
     session: { async findUnique() { return {
-      id: 42, athleteId: 7, date, title: 'Personal repeats', sport: 'BIKING',
+      id: 42, athleteId: 7, date, title: 'Personal repeats',
       summary: null, status: 'planned', adjusted: false, timeLabel, athleteNotes: 'Bring water',
       athlete: { id: 7, name: 'Mara' },
       activity: activityNotes === null ? null : { notes: activityNotes, tss: 30, durationSec: 1200, metricsSource: 'manual-actual', recordedWith: 'live', externalSource: null },
@@ -125,7 +119,7 @@ function completedRideService(activity: Record<string, unknown>) {
     db: {
       user: { async findUnique() { return { id: 7, name: 'Mara', performanceProfileJson: JSON.stringify({ cycling: { ftpWatts: 250 } }) }; } },
       session: { async findUnique() { return {
-        id: 42, athleteId: 7, date: new Date('2026-11-20T00:00:00.000Z'), timeLabel: null, title: 'Tempo', summary: null, sport: 'BIKING',
+        id: 42, athleteId: 7, date: new Date('2026-11-20T00:00:00.000Z'), timeLabel: null, title: 'Tempo', summary: null,
         status: 'completed', adjusted: false, athleteNotes: '', athlete: { id: 7, name: 'Mara' },
         blocks: [{ id: 1, kind: 'work', zone: 3, durationSec: 3600, reps: null, targetType: 'power', targetMode: 'relative', targetReference: 'ftp', targetLow: 80, targetHigh: 80, note: '', skipped: false, sortOrder: 0 }],
         activity: {

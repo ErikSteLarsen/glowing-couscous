@@ -5,7 +5,6 @@ import { chartIntensityFraction } from './workout-zone-intensity.ts';
 
 export function deriveSessionMetrics(
   blocks: TempoBlock[],
-  sport = 'BIKING',
   { ftpWatts, loadBasis = 'planned' }: { ftpWatts?: number | null; loadBasis?: 'planned' | 'zones' } = {},
 ) {
   const expandedBlocks = expandRepeatedBlocks(blocks);
@@ -15,10 +14,10 @@ export function deriveSessionMetrics(
   let rawTss = 0;
   const segments = expandedBlocks.map((block) => {
     const zoneMeta = getTempoZoneMeta(block.zone);
-    const intensityFraction = block.kind === 'pause' ? 0 : chartIntensityFraction(block.target ?? null, block.zone, sport, null);
+    const intensityFraction = block.kind === 'pause' ? 0 : chartIntensityFraction(block.target ?? null, block.zone, null);
     if (block.kind !== 'pause' && block.controlMode !== 'free') {
       zoneDistributionSec[block.zone - 1] += block.durationSec;
-      const powerTss = sport === 'BIKING' && loadBasis === 'planned'
+      const powerTss = loadBasis === 'planned'
         ? blockPowerTss(block.kind, block.durationSec, block.target, ftpWatts, block.rampDirection)
         : null;
       rawTss += powerTss ?? (block.durationSec / 3600) * zoneMeta.factor ** 2 * 100;

@@ -32,7 +32,7 @@ const plannedBlocks = [
 ].map((block, sortOrder) => ({ ...block, sortOrder }));
 
 function rideExtraInterval(id: number, blocks = plannedBlocks.map((block, index) => ({ ...block, id: index + 1 }))) {
-  const plan = createRidePlan(createSessionEditorDraftFromPersisted('planned', { id, sport: 'BIKING', blocks }).blocks, profile);
+  const plan = createRidePlan(createSessionEditorDraftFromPersisted('planned', { id, blocks }).blocks, profile);
   let recording = startRecording(createRecording(id, 'Threshold ride', plan), plan, start);
   let now = start;
   function rideSeconds(seconds: number) {
@@ -92,7 +92,7 @@ test('a repeated 15-minute interval stays in the ride after restoring a checkpoi
 
 test('jumping over one effort and repeating another cannot replace it in compliance', () => {
   const blocks = [0, 1].map((id) => ({ id: id + 1, kind: 'work', zone: 4, durationSec: 60 }));
-  const plan = createRidePlan(createSessionEditorDraftFromPersisted('planned', { id: 7, sport: 'BIKING', blocks }).blocks, profile);
+  const plan = createRidePlan(createSessionEditorDraftFromPersisted('planned', { id: 7, blocks }).blocks, profile);
   let recording = startRecording(createRecording(7, 'Two efforts', plan), plan, start);
   recording = tick(recording, plan, start + 60_000);
   recording = advanceStep(recording, plan); // zero seconds in the second effort
@@ -111,7 +111,7 @@ test('labels repeated sets by their ridden efforts and keeps the longer recoveri
   const long = { kind: 'recovery', zone: 1, durationSec: 180 };
   const set = Array.from({ length: 10 }, () => [interval, short]).flat();
   const blocks = [...set, long, ...set, long, ...set.slice(0, -1)];
-  const plan = createRidePlan(createSessionEditorDraftFromPersisted('planned', { id: 7, sport: 'BIKING', blocks }).blocks);
+  const plan = createRidePlan(createSessionEditorDraftFromPersisted('planned', { id: 7, blocks }).blocks);
   const started = startRecording(createRecording(7, 'Sets', plan), plan, start);
   const execution = toImportPayload(finishRecording(started, plan, start + plan.totalSec * 1000)).rideExecution;
   assert.ok(execution);
@@ -167,7 +167,7 @@ test('the saved extra interval reaches My activities and Strava with measured TS
   await withDisposableDatabase(async (db) => {
     const owner = await db.user.create({ data: { email: 'ride-execution@example.test', performanceProfileJson: JSON.stringify(profile) } });
     const workout = await db.session.create({
-      data: { athleteId: owner.id, title: 'Threshold ride', sport: 'BIKING', source: 'athlete', date, blocks: { create: plannedBlocks } },
+      data: { athleteId: owner.id, title: 'Threshold ride', source: 'athlete-started', blocks: { create: plannedBlocks } },
       include: { blocks: { orderBy: { sortOrder: 'asc' } } },
     });
     const rideSaves = createActivityImportService({ db: db as never });
@@ -287,22 +287,22 @@ test('workout credit uses every timed step and the exact 50% threshold, capping 
   assert.equal(rounded.qualifies, false);
 });
 
-test('one activity retains qualified workouts and restores each claim on removal', { skip: disposableDatabaseSkip }, async () => {
+test('one activity retains qualified workouts and restores additional started copies on removal', { skip: disposableDatabaseSkip }, async () => {
   await withDisposableDatabase(async (db) => {
     const imports = createActivityImportService({ db: db as never });
     const owner = await db.user.create({ data: { email: 'multi-ride@example.test', performanceProfileJson: JSON.stringify(profile) } });
     const stranger = await db.user.create({ data: { email: 'outside-ride@example.test' } });
     const originalDay = new Date('2026-12-02T07:30:00Z');
     const rideDay = new Date('2026-12-06T12:00:00Z');
-    async function workout(title: string, durationSec: number, athleteId = owner.id, status = 'planned', started = false) {
+    async function workout(title: string, durationSec: number, athleteId = owner.id, status = 'planned', started = true) {
       const session = await db.session.create({ data: {
         athleteId, title, status, date: started ? null : originalDay,
-        source: started ? 'athlete-started' : 'athlete', sport: 'BIKING',
+        source: started ? 'athlete-started' : 'athlete',
         blocks: { create: [{ kind: 'work', durationSec, zone: 4, sortOrder: 0 }, { kind: 'cooldown', durationSec, zone: 1, sortOrder: 1 }] },
       }, include: { blocks: { orderBy: { sortOrder: 'asc' } } } });
       return { session, plan: createRidePlan(createSessionEditorDraftFromPersisted('planned', session).blocks, profile) };
     }
-    const linked = await workout('Tempo Trio', 60, owner.id, 'adjusted');
+    const linked = await workout('Tempo Trio', 60);
     const primary = await workout('Longest Workout', 180);
     const partial = await workout('Uncredited “Spin”', 90);
     const foreign = await workout('Someone else', 60, stranger.id);
@@ -310,7 +310,7 @@ test('one activity retains qualified workouts and restores each claim on removal
     const started = await workout('Saved from Workouts', 60, owner.id, 'planned', true);
     await db.activity.create({ data: {
       athleteId: owner.id, sessionId: completed.session.id, completedAt: originalDay,
-      durationSec: 60, metricsSource: 'manual-paired', zoneDistributionJson: '{}', segmentsJson: '[]',
+      durationSec: 60, metricsSource: 'manual-actual', recordedWith: 'live', zoneDistributionJson: '{}', segmentsJson: '[]',
     } });
     let clockSec = 20;
     const append = (source: typeof linked, seconds: number, stepIndex = 0) => {
@@ -371,7 +371,8 @@ test('one activity retains qualified workouts and restores each claim on removal
     assert.equal((await imports.deleteActivityForUser(stranger.id, activity.id)).ok, false);
     assert.equal((await imports.deleteActivityForUser(owner.id, activity.id)).ok, true);
     assert.equal(await db.activityWorkoutLink.count({ where: { activityId: activity.id } }), 0);
-    for (const { session } of [primary, linked, started]) {
+    assert.equal(await db.session.findUnique({ where: { id: primary.session.id } }), null);
+    for (const { session } of [linked, started]) {
       const restored = await db.session.findUniqueOrThrow({ where: { id: session.id } });
       assert.equal(restored.status, session.status);
       assert.deepEqual(restored.date, session.date);
@@ -379,14 +380,14 @@ test('one activity retains qualified workouts and restores each claim on removal
   });
 });
 
-test('a ride belongs to the longest workout it credits, a recovery save still credits planned workouts, and an older ride claims its one workout', { skip: disposableDatabaseSkip }, async () => {
+test('a ride belongs to the longest workout it credits, a recovery save still credits started workouts, and an older ride claims its one workout', { skip: disposableDatabaseSkip }, async () => {
   await withDisposableDatabase(async (db) => {
     const imports = createActivityImportService({ db: db as never });
     const owner = await db.user.create({ data: { email: 'credited-owner@example.test', performanceProfileJson: JSON.stringify(profile) } });
     const day = new Date('2026-12-06T00:00:00Z');
-    async function workout(title: string, durationSec: number, status = 'planned') {
+    async function workout(title: string, durationSec: number, status = 'planned', started = true) {
       const session = await db.session.create({ data: {
-        athleteId: owner.id, title, status, date: day, source: 'athlete', sport: 'BIKING',
+        athleteId: owner.id, title, status, date: started && status !== 'completed' ? null : day, source: started ? 'athlete-started' : 'athlete',
         blocks: { create: [{ kind: 'work', durationSec, zone: 4, sortOrder: 0 }] },
       }, include: { blocks: true } });
       return { session, plan: createRidePlan(createSessionEditorDraftFromPersisted('planned', session).blocks, profile) };
@@ -402,7 +403,7 @@ test('a ride belongs to the longest workout it credits, a recovery save still cr
 
     // The longest workout was already done elsewhere: the entry is the shorter one it credits, under that one's name.
     const done = await workout('Done A', 180, 'completed');
-    await db.activity.create({ data: { athleteId: owner.id, sessionId: done.session.id, completedAt: day, durationSec: 180, metricsSource: 'manual-paired', zoneDistributionJson: '{}', segmentsJson: '[]' } });
+    await db.activity.create({ data: { athleteId: owner.id, sessionId: done.session.id, completedAt: day, durationSec: 180, metricsSource: 'manual-actual', recordedWith: 'live', zoneDistributionJson: '{}', segmentsJson: '[]' } });
     const b = await workout('Short B', 60);
     const first = await imports.importForUser(owner.id, ride('2026-12-06T06:00:00Z', [
       workoutVisit(done.session.id, 'Done A', done.plan, 0, 180), workoutVisit(b.session.id, 'Short B', b.plan, 180, 60),
@@ -416,16 +417,16 @@ test('a ride belongs to the longest workout it credits, a recovery save still cr
     assert.deepEqual(readRideExecution(firstActivity.rideExecutionJson, 240)?.segments.map((segment) => segment.kind === 'workout' ? segment.counted : null), [false, true]);
     assert.equal(await db.activity.count({ where: { sessionId: done.session.id } }), 1);
 
-    // A recovery save of a ride opened for a workout skipped since still credits the planned one ridden in full.
-    const skipped = await workout('Skipped A', 60, 'skipped');
+    // A recovery save of a ride opened for a retired Calendar workout still credits the started copy ridden in full.
+    const dated = await workout('Dated A', 60, 'planned', false);
     const c = await workout('Planned C', 60);
     const recovered = await imports.importForUser(owner.id, ride('2026-12-06T08:00:00Z', [
-      workoutVisit(skipped.session.id, 'Skipped A', skipped.plan, 0, 60), workoutVisit(c.session.id, 'Planned C', c.plan, 60, 60),
+      workoutVisit(dated.session.id, 'Dated A', dated.plan, 0, 60), workoutVisit(c.session.id, 'Planned C', c.plan, 60, 60),
     ], { standalone: true }));
     assert.ok(recovered.ok);
     assert.equal(recovered.sessionId, c.session.id);
     assert.equal((await db.session.findUniqueOrThrow({ where: { id: c.session.id } })).status, 'completed');
-    assert.equal((await db.session.findUniqueOrThrow({ where: { id: skipped.session.id } })).status, 'skipped');
+    assert.equal((await db.session.findUniqueOrThrow({ where: { id: dated.session.id } })).status, 'planned');
 
     // A ride from an older client or checkpoint has no ridden timeline: it claims the workout it names.
     const d = await workout('Older D', 60);
@@ -464,7 +465,7 @@ test('a longer unfinished workout stays planned, and a ride with zero qualifying
     const today = '2026-12-06';
     async function workout(title: string, durationSec: number) {
       const session = await db.session.create({ data: {
-        athleteId: id, title, date, source: 'athlete', sport: 'BIKING',
+        athleteId: id, title, source: 'athlete-started',
         blocks: { create: [{ durationSec, kind: 'work', zone: 3, sortOrder: 0 }] },
       }, include: { blocks: true } });
       return { id: session.id, plan: createRidePlan(createSessionEditorDraftFromPersisted('planned', session).blocks, profile) };

@@ -59,12 +59,13 @@ export function createStartedWorkoutService({ db = prisma, catalog = workoutCata
       const serialized = serializeSessionEditorDraft(draft);
       const blocks = createSessionEditorBlockData(serialized.blocks);
       const content = {
-        sport: serialized.sport,
         title: serialized.title,
         summary: serialized.summary,
-        sportMetricsJson: JSON.stringify(serialized.sportMetrics),
       };
-      const hashWithTitle = (title: string) => createHash('sha256').update(JSON.stringify({ ...content, title, blocks })).digest('hex');
+      const hashWithTitle = (title: string) => createHash('sha256').update(JSON.stringify({
+        // Preserve existing PlacementRequest receipts when a start is retried.
+        sport: 'BIKING', title, summary: content.summary, sportMetricsJson: '{"ftp":null,"thresholdHr":null}', blocks,
+      })).digest('hex');
       const payloadHash = hashWithTitle(content.title);
       const requestKey = `start:${source.kind}:${source.kind === 'catalog' ? source.slug : source.id}`;
       const identity = { userId_requestKey: { userId: athleteId, requestKey } };

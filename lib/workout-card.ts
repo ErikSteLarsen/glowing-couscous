@@ -8,7 +8,6 @@ import { workoutContentKey } from './workout-recovery.ts';
 /** What a workout card shows, searches and sorts by. Blocks stay on the server until a workout is opened. */
 export type WorkoutCardRecord = {
   id: number;
-  sport: string;
   title: string;
   /** The whole notes: search reads all of them, the card shows the first paragraph. */
   summary: string | null;
@@ -34,7 +33,6 @@ export type CommunityWorkoutCard = WorkoutCardRecord & { author: string };
 function cardRecord(workout: OwnedWorkoutRecord, summary: OwnedWorkoutSummary): WorkoutCardRecord {
   return {
     id: workout.id,
-    sport: workout.sport,
     title: workout.title,
     summary: workout.summary,
     durationSec: summary.durationSec,

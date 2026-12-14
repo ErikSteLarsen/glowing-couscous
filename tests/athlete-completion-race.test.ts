@@ -21,14 +21,12 @@ const rideInput = {
 
 type Db = Parameters<Parameters<typeof withDisposableDatabase>[0]>[0];
 
-async function createPlannedSession(db: Db, email: string) {
+async function createStartedSession(db: Db, email: string) {
   const athlete = await db.user.create({ data: { email } });
   const session = await db.session.create({ data: {
     athleteId: athlete.id,
-    date: new Date('2026-09-25T00:00:00.000Z'),
-    sport: 'BIKING',
     title: 'Easy ride',
-    source: 'athlete',
+    source: 'athlete-started',
     blocks: { create: [{ kind: 'work', zone: 2, durationSec: 1800, sortOrder: 0 }] },
   } });
   return { athlete, session };
@@ -62,13 +60,13 @@ function pauseAfterSessionRead(db: Db) {
 
 test('a Block timer completion that read the session before a ride upload committed keeps the recorded activity', { skip: disposableDatabaseSkip }, async () => {
   await withDisposableDatabase(async (db) => {
-    const { athlete, session } = await createPlannedSession(db, 'complete-vs-ride@example.test');
+    const { athlete, session } = await createStartedSession(db, 'complete-vs-ride@example.test');
     const { pausedDb, read, release } = pauseAfterSessionRead(db);
     const completion = createAthleteCompletionService({ db: pausedDb as never });
     const imports = createActivityImportService({ db: db as never });
 
     const [completed, imported] = await Promise.all([
-      completion.completeSession(athlete.id, session.id, {}),
+      completion.completeSession(athlete.id, session.id, { localDay: '2026-09-25' }),
       (async () => {
         await read;
         const result = await imports.importForUser(athlete.id, { ...rideInput, plannedSessionId: session.id });
@@ -88,16 +86,16 @@ test('a Block timer completion that read the session before a ride upload commit
 
 test('two completions that read the same session cannot both apply', { skip: disposableDatabaseSkip }, async () => {
   await withDisposableDatabase(async (db) => {
-    const { athlete, session } = await createPlannedSession(db, 'complete-twice@example.test');
+    const { athlete, session } = await createStartedSession(db, 'complete-twice@example.test');
     const { pausedDb, read, release } = pauseAfterSessionRead(db);
     const slow = createAthleteCompletionService({ db: pausedDb as never });
     const fast = createAthleteCompletionService({ db: db as never });
 
     const [first, second] = await Promise.all([
-      slow.completeSession(athlete.id, session.id, {}),
+      slow.completeSession(athlete.id, session.id, { localDay: '2026-09-25' }),
       (async () => {
         await read;
-        const result = await fast.completeSession(athlete.id, session.id, {});
+        const result = await fast.completeSession(athlete.id, session.id, { localDay: '2026-09-25' });
         release();
         return result;
       })(),
@@ -113,7 +111,7 @@ test('two completions that read the same session cannot both apply', { skip: dis
 
 test('a ride upload cannot attach to a session completed by the Block timer while it was in flight', { skip: disposableDatabaseSkip }, async () => {
   await withDisposableDatabase(async (db) => {
-    const { athlete, session } = await createPlannedSession(db, 'ride-vs-complete@example.test');
+    const { athlete, session } = await createStartedSession(db, 'ride-vs-complete@example.test');
     // Pause the import inside its transaction, after its availability check.
     let release!: () => void;
     const mayWrite = new Promise<void>((resolve) => { release = resolve; });
@@ -147,7 +145,7 @@ test('a ride upload cannot attach to a session completed by the Block timer whil
       imports.importForUser(athlete.id, { ...rideInput, plannedSessionId: session.id }),
       (async () => {
         await read;
-        const result = await completion.completeSession(athlete.id, session.id, {});
+        const result = await completion.completeSession(athlete.id, session.id, { localDay: '2026-09-25' });
         release();
         return result;
       })(),

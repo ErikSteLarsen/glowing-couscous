@@ -10,7 +10,6 @@ import { getCurrentUser } from '@/lib/auth-session';
 import { athleteService } from '@/lib/athlete-service';
 import { formatDuration, formatDurationExact } from '@/lib/format-duration';
 import { formatTss } from '@/lib/session-load';
-import { hasOnlyActivityTotals } from '@/lib/activity-source';
 import { parseBackOrigin, resolveBackTarget, resolveStartedBackTarget, withBackOrigin } from '@/lib/app-navigation';
 import { SessionHeaderActions } from './SessionActions';
 import { accountService } from '@/lib/account-service';
@@ -64,7 +63,7 @@ export default async function AthleteSessionPage({
   const [loaded, account] = await Promise.all([loadOwnSession(user.id, sessionId), accountService.getAccount(user.id)]);
   if (!loaded) notFound();
   if (loaded.detail === null) {
-    const { id, title, sport, status, durationSec, hasSteps } = loaded.started.session;
+    const { id, title, status, durationSec, hasSteps } = loaded.started.session;
     return (
       <PageShell size="wide">
         <TopBar back={resolveStartedBackTarget(from)} title={title} />
@@ -72,7 +71,7 @@ export default async function AthleteSessionPage({
         <EmptyState
           title="Workout in progress"
           description="Resume your workout or recover the recording here. Saved rides appear in My activities."
-          action={<WorkoutStartChooser workout={{ title, sport, status, durationSec, hasSteps }} source={{ kind: 'session', id, from: parseBackOrigin('session', from) }} />}
+          action={<WorkoutStartChooser workout={{ title, status, durationSec, hasSteps }} source={{ kind: 'session', id, from: parseBackOrigin('session', from) }} />}
         />
       </PageShell>
     );
@@ -84,10 +83,9 @@ export default async function AthleteSessionPage({
   const stravaPost = detail.session.recordedRideId === null ? null : await stravaPostService.loadForUser(user.id, detail.session.recordedRideId);
   const sessionOrigin = parseBackOrigin('session', from);
   const returnTarget = resolveBackTarget({ route: 'session', from });
-  const { id, workoutTitle: title, sport, status, durationSec, hasSteps } = detail.session;
+  const { id, workoutTitle: title, status, durationSec, hasSteps } = detail.session;
   const unplanned = isStartedWorkout(detail.session);
   const shownTss = unplanned && detail.session.activityDurationSec === null ? null : detail.session.tss;
-  const totalsOnly = hasOnlyActivityTotals(detail.session.metricsSource);
 
   const overviewHeader = (
     <div className="flex flex-wrap items-end justify-between gap-4 border-b border-[var(--border)] pb-4">
@@ -108,9 +106,9 @@ export default async function AthleteSessionPage({
   );
 
   const isCompleted = status === 'completed';
-  const primary = !totalsOnly && !isCompleted && status !== 'skipped' ? (
+  const primary = !isCompleted ? (
     <WorkoutStartChooser
-      workout={{ title, sport, status, durationSec, hasSteps }}
+      workout={{ title, status, durationSec, hasSteps }}
       source={{ kind: 'session', id, from: sessionOrigin }}
     />
   ) : stravaPost?.posted ? (
@@ -132,7 +130,7 @@ export default async function AthleteSessionPage({
   ) : null;
 
   const ftpWatts = account?.performanceProfile.cycling.ftpWatts ?? null;
-  const profile = buildWorkoutProfile(detail.session.blocks, { sport, profile: account?.performanceProfile ?? null, ftpWatts });
+  const profile = buildWorkoutProfile(detail.session.blocks, { profile: account?.performanceProfile ?? null, ftpWatts });
   const hasProfile = profile.steps.length > 0;
   const structure = <SessionWorkoutProfileCard model={profile} header={overviewHeader} ftpWatts={ftpWatts} title={title} />;
 
@@ -160,7 +158,7 @@ export default async function AthleteSessionPage({
   ) : null;
 
   if (detail.session.recordedRideId !== null && isCompleted) {
-    const recordedSec = detail.session.wholeRideDurationSec ?? detail.session.recordedDurationSec ?? durationSec;
+    const recordedSec = detail.session.wholeRideDurationSec ?? durationSec;
     const primaryId = detail.session.activitySessionId;
     const focusId = primaryId !== null && primaryId !== id ? id : null;
     const ride = detail.session.rideOverview;
@@ -211,7 +209,6 @@ export default async function AthleteSessionPage({
 
         <MetricText>{formatDuration(detail.session.activityDurationSec ?? detail.session.durationSec)}</MetricText>
         <MetricText>{formatTss(shownTss)}</MetricText>
-        {detail.session.metricsSource === 'manual-planned' ? <span className="text-[12px]">Estimated</span> : null}
         {detail.session.targetLabel ? <span>{detail.session.targetLabel}</span> : null}
       </div>
 

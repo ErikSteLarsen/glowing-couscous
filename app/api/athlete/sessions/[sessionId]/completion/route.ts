@@ -34,14 +34,7 @@ export async function PATCH(
       return NextResponse.json({ error: result.error }, { status: result.status });
     }
 
-    return NextResponse.json({
-      sessionId: result.sessionId,
-      completion: {
-        isDone: result.isDone,
-        notes: result.notes,
-        completedAt: result.completedAt?.toISOString() ?? null,
-      },
-    });
+    return new NextResponse(null, { status: 204 });
   } catch (error) {
     console.error(error);
     return NextResponse.json({ error: 'Could not save. Try again.' }, { status: 500 });

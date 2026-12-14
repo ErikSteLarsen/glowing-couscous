@@ -33,7 +33,7 @@ const profile = { cycling: { ftpWatts: 250 } } as Parameters<typeof summarizeOwn
 
 test('a saved bike workout summarizes like a public one: %FTP profile, IF and folded repeats', () => {
   const summary = summarizeOwnedWorkout({
-    id: 1, sport: 'BIKING', title: 'Threshold 3x8', summary: 'Three threshold efforts.\n\nKeep cadence high.',
+    id: 1, title: 'Threshold 3x8', summary: 'Three threshold efforts.\n\nKeep cadence high.',
     blocks: [
       { kind: 'warmup', zone: 2, durationSec: 600, target: power(55, 75) },
       ...[1, 2, 3].flatMap(() => [
@@ -66,7 +66,7 @@ test('a saved bike workout summarizes like a public one: %FTP profile, IF and fo
 
 test('a repeat without its last recovery keeps the list honest', () => {
   const summary = summarizeOwnedWorkout({
-    id: 2, sport: 'BIKING', title: 'Short', summary: null,
+    id: 2, title: 'Short', summary: null,
     blocks: [
       { kind: 'work', zone: 5, durationSec: 120, target: power(115) },
       { kind: 'recovery', zone: 1, durationSec: 120, target: power(50) },
@@ -82,7 +82,7 @@ test('a repeat without its last recovery keeps the list honest', () => {
 
 test('a ride without power targets falls back to the zone scale and has no IF', () => {
   const summary = summarizeOwnedWorkout({
-    id: 3, sport: 'BIKING', title: 'Easy spin', summary: null,
+    id: 3, title: 'Easy spin', summary: null,
     blocks: [{ kind: 'work', zone: 2, durationSec: 2400, target: null }],
   }, profile);
   assert.equal(summary.axis, 'zone');
@@ -93,7 +93,7 @@ test('a ride without power targets falls back to the zone scale and has no IF', 
 
 test('saved power blocks list watts like public ones, ramps as start → end', () => {
   const summary = summarizeOwnedWorkout({
-    id: 4, sport: 'BIKING', title: 'Ramp', summary: null,
+    id: 4, title: 'Ramp', summary: null,
     blocks: [
       { kind: 'warmup', zone: 2, durationSec: 600, target: power(50, 70) },
       { kind: 'work', zone: 4, durationSec: 600, target: power(95, 100) },
@@ -106,7 +106,7 @@ test('saved power blocks list watts like public ones, ramps as start → end', (
 
 test('a power block keeps its %FTP and range when a heart-rate block puts the chart on the zone scale', () => {
   const summary = summarizeOwnedWorkout({
-    id: 5, sport: 'BIKING', title: 'Mixed', summary: null,
+    id: 5, title: 'Mixed', summary: null,
     blocks: [
       { kind: 'warmup', zone: 2, durationSec: 600, target: { metric: 'hr', mode: 'absolute', reference: null, low: 120, high: 135 } },
       { kind: 'work', zone: 4, durationSec: 240, target: { metric: 'power', mode: 'absolute', reference: null, low: 245, high: 255 } },
@@ -123,7 +123,7 @@ test('a power block keeps its %FTP and range when a heart-rate block puts the ch
 
 test('sets stored as reps on one block list every rep', () => {
   const summary = summarizeOwnedWorkout({
-    id: 3, sport: 'BIKING', title: 'Sets', summary: null,
+    id: 3, title: 'Sets', summary: null,
     blocks: [1, 2, 3].flatMap((set) => [
       { kind: 'work', zone: 5, durationSec: 60, reps: 10, target: power(120) },
       ...(set < 3 ? [{ kind: 'recovery', zone: 1, durationSec: 180, target: power(50) }] : []),

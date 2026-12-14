@@ -4,7 +4,7 @@ import type { RecoveryDraft } from './draft-recovery.ts';
 export function parseWorkoutRecovery(payload: string) {
   try {
     const value = JSON.parse(payload);
-    if (!value || !value.draft || typeof value.draft.title !== 'string' || typeof value.draft.sport !== 'string' || !Array.isArray(value.draft.blocks) || value.draft.blocks.length > (value.structureJson ? 4000 : 1000) || typeof value.requestKey !== 'string' || (value.requestKey !== '' && !/^[a-zA-Z0-9-]{16,80}$/.test(value.requestKey))) return null;
+    if (!value || !value.draft || typeof value.draft.title !== 'string' || !Array.isArray(value.draft.blocks) || value.draft.blocks.length > (value.structureJson ? 4000 : 1000) || typeof value.requestKey !== 'string' || (value.requestKey !== '' && !/^[a-zA-Z0-9-]{16,80}$/.test(value.requestKey))) return null;
     const source = value.catalogSource;
     const catalogSource = typeof source?.slug === 'string' && typeof source.name === 'string' ? { slug: source.slug as string, name: source.name as string } : null;
     return { draft: normalizeSessionEditorDraft(value.draft), requestKey: value.requestKey, catalogSource, ...(typeof value.structureJson === 'string' ? { structureJson: value.structureJson } : {}) };

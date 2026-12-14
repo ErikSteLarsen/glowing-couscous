@@ -13,10 +13,8 @@ import { formatResolvedWorkoutTarget, formatWorkoutTarget } from './workout-targ
 
 export type OwnedWorkoutRecord = {
   id: number;
-  sport: string;
   title: string;
   summary: string | null;
-  sportMetricsJson?: string | null;
   updatedAt?: string | Date;
   blocks: PersistedSessionBlock[];
 };
@@ -64,7 +62,7 @@ export function summarizeOwnedWorkout(workout: OwnedWorkoutRecord, performancePr
     const written = block.target ? formatWorkoutTarget(block.target) : null;
     const resolved = block.target ? formatResolvedWorkoutTarget(block.target, performanceProfile) : null;
     return { ...block, id: block.clientId, targetLabel: [written, resolved].filter(Boolean).join('\u00A0– ') || null, shortTarget: resolved ?? written };
-  }), { sport: draft.sport, profile: performanceProfile, ftpWatts });
+  }), { profile: performanceProfile, ftpWatts });
 
   const active = profile.steps.filter((step) => step.kind !== 'pause' && !step.free);
   const efforts = active.filter((step) => step.kind !== 'warmup' && step.kind !== 'cooldown' && step.kind !== 'recovery');

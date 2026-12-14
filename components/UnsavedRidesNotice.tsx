@@ -40,7 +40,6 @@ type SaveState = { kind: 'saving' } | { kind: 'failed'; error: string } | { kind
 
 const closedReason: Record<RideSessionStatus | 'missing', string | null> = {
   planned: null,
-  skipped: 'Workout skipped',
   completed: 'Workout already done',
   missing: 'Workout no longer in My activities',
 };
@@ -59,7 +58,7 @@ async function loadOwnedSessions(sessionIds: number[], signal: AbortSignal): Pro
 
 /**
  * Lists what the signed-in athlete started but hasn't saved: rides recorded on this device and Follow along progress.
- * Rides whose session is gone, skipped or completed get a backup and a
+ * Rides whose session is gone or completed get a backup and a
  * discard control instead of a link. Legacy checkpoints without an owner appear only once the server confirms them.
  */
 /** `excludeSessionId` hides the ride open on this page: a workout's id, or null on the free-ride screen. */

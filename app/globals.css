@@ -83,11 +83,8 @@
   --status-adjusted: #F0A84A;
   --status-adjusted-tint: color-mix(in srgb, #F0A84A 13%, transparent);
   --status-adjusted-border: color-mix(in srgb, #F0A84A 40%, transparent);
-  --status-missed: #E3818F;
-  --status-missed-tint: color-mix(in srgb, #E3818F 13%, transparent);
-  --status-missed-border: color-mix(in srgb, #E3818F 40%, transparent);
 
-  /* Compliance: completed close to plan, partly, far off, or missed. */
+  /* Compliance: completed close to target, partly, or far off. */
 
   /* Fitness, fatigue, form. */
   --metric-fitness: var(--color-trace);
@@ -191,9 +188,6 @@
   --status-adjusted: #9A5E0E;
   --status-adjusted-tint: color-mix(in srgb, #D98A1F 12%, transparent);
   --status-adjusted-border: color-mix(in srgb, #D98A1F 40%, transparent);
-  --status-missed: #B2445A;
-  --status-missed-tint: color-mix(in srgb, #B2445A 10%, transparent);
-  --status-missed-border: color-mix(in srgb, #B2445A 35%, transparent);
 
 
   --metric-fitness: #1C7BA2;

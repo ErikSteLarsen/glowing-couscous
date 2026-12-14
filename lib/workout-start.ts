@@ -1,7 +1,6 @@
-import { isRideSport } from './sport.ts';
 import type { RideOs } from './ride/launch.ts';
 
-export type WorkoutStartEligibility = { sport: string; status: string; hasSteps: boolean };
+export type WorkoutStartEligibility = { status: string; hasSteps: boolean };
 export type WorkoutStartRuntime = { os: RideOs; webBluetooth: boolean; inDesktopApp: boolean };
 
 export type WorkoutStartMode = 'live' | 'ride' | 'app';
@@ -57,8 +56,8 @@ const withoutDevices = {
 } as const;
 
 
-export function canStartWorkout({ sport, status, hasSteps }: WorkoutStartEligibility): boolean {
-  return hasSteps && isRideSport(sport) && status !== 'completed' && status !== 'skipped';
+export function canStartWorkout({ status, hasSteps }: WorkoutStartEligibility): boolean {
+  return hasSteps && status !== 'completed';
 }
 
 function recommend([first, ...others]: WorkoutStartOption[], reason: string): WorkoutStartChoices {

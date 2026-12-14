@@ -47,10 +47,8 @@ const ownedFilters: readonly CollectionFilterKind[] = ['duration', 'tss', 'if'];
 /** A saved workout with its blocks, as the editor needs it. */
 type WorkoutRecord = {
   id: number;
-  sport: string;
   title: string;
   summary: string | null;
-  sportMetricsJson: string | null;
   structureJson?: string | null;
   date?: string | Date | null;
   updatedAt?: string | Date;
@@ -103,7 +101,7 @@ export function WorkoutLibraryClient({
     tab: WorkoutTab;
     onBrowse: () => void;
     onShowMine: () => void;
-    /** The page's shared search, sport and filters; both tabs read and change it. */
+    /** The page's shared search and filters; both tabs read and change it. */
     query: CatalogQuery;
     onQueryChange: CollectionQueryUpdate;
     /** Other tabs' panels; `newWorkout` is the same New workout control for their toolbars. */

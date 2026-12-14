@@ -35,10 +35,8 @@ test('workout library only lists truly standalone sessions', async () => {
 
   await service.listForOwner(2);
 
-  // Saved workouts in other sports from before the cycling refocus never reach the list.
   assert.deepEqual(where, {
     athleteId: 2,
-    sport: 'BIKING',
     date: null,
     source: { not: 'athlete-started' },
   });
@@ -110,5 +108,4 @@ test('workout library cannot edit a scheduled session as a standalone source', a
   assert.deepEqual(result, { ok: false, error: 'Workout not found.', status: 404 });
   assert.equal(lookup?.date, null);
   assert.equal(lookup?.athleteId, 2);
-  assert.equal(lookup?.sport, 'BIKING');
 });

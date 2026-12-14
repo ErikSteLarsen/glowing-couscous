@@ -23,7 +23,7 @@ export function SessionHeaderActions({
   /** The recorded data as a .tcx file, for uploading to Strava or another app by hand. */
   downloadTcxHref?: string | null;
   /** A recorded ride the athlete can delete. */
-  deleteActivity?: { id: number; restoresWorkout: boolean; rideTitle?: string; leavesSession?: boolean } | null;
+  deleteActivity?: { id: number; rideTitle?: string; leavesSession?: boolean } | null;
 }) {
   const [deleteActivityOpen, setDeleteActivityOpen] = useState(false);
   const hasMenu = Boolean(downloadTcxHref) || deleteActivity !== null;
@@ -56,7 +56,7 @@ export function SessionHeaderActions({
         ) : null}
       </div>
       {deleteActivity ? (
-        <ActivityDeleteAction activityId={deleteActivity.id} title={title} restoresWorkout={deleteActivity.restoresWorkout} rideTitle={deleteActivity.rideTitle} leavesSession={deleteActivity.leavesSession} returnHref={returnHref} open={deleteActivityOpen} onOpenChange={setDeleteActivityOpen} />
+        <ActivityDeleteAction activityId={deleteActivity.id} title={title} rideTitle={deleteActivity.rideTitle} returnHref={returnHref} open={deleteActivityOpen} onOpenChange={setDeleteActivityOpen} />
       ) : null}
     </div>
   );

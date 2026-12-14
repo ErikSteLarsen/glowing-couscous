@@ -68,7 +68,7 @@ function StartControl({ workout, source, triggerClassName, triggerAriaLabel, ini
   );
   const hasProgress = liveSteps ? decodeExecutionProgress(savedProgress, liveSteps).state !== null : false;
 
-  const label = liveSteps ? 'Change workout mode' : workout.sport === 'BIKING' && (source.kind === 'workout' || source.kind === 'catalog' || source.kind === 'community') ? 'Ride now' : 'Start workout';
+  const label = liveSteps ? 'Change workout mode' : (source.kind === 'workout' || source.kind === 'catalog' || source.kind === 'community') ? 'Ride now' : 'Start workout';
   const choices = runtime ? getWorkoutStartChoices(workout, runtime) : { recommended: null, others: [] };
   const options = choices.recommended ? [choices.recommended, ...choices.others] : choices.others;
   const busy = catalog.preparation.kind === 'pending';
@@ -81,7 +81,7 @@ function StartControl({ workout, source, triggerClassName, triggerAriaLabel, ini
     const blocker = currentBluetoothBlocker();
     const inDesktopApp = window.tempoDesktop?.isDesktop === true;
     setRuntime({ os: getRideOs(), webBluetooth: blocker === null, inDesktopApp });
-    setBluetoothBlocker(workout.sport === 'BIKING' && !inDesktopApp ? blocker ?? currentBluetoothCaution() : null);
+    setBluetoothBlocker(!inDesktopApp ? blocker ?? currentBluetoothCaution() : null);
     setOpen(true);
   }
 

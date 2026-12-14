@@ -254,7 +254,7 @@ export async function withStoredRide<T>(userId: number, expected: StoredRide, wo
   return result.value;
 }
 
-export type RideSessionStatus = 'planned' | 'skipped' | 'completed';
+export type RideSessionStatus = 'planned' | 'completed';
 /** `resumable`: the page the ride was opened from can still continue it (its own workout is still planned). */
 export type ClassifiedRide = { ride: StoredRide; state: 'open' | 'closed'; resumable: boolean };
 
@@ -266,7 +266,7 @@ export function storedRideCheckIds(recording: Pick<RideRecording, 'sessionId' | 
 /**
  * Decides what the rider may do with each stored ride given the statuses of sessions the server confirmed they own.
  * Legacy rides without a confirmed owner stay hidden (and are never deleted); the rider's own rides whose session is
- * gone, skipped or completed are `closed`, so only a backup or discard is offered.
+ * gone or completed are `closed`, so only a backup or discard is offered.
  */
 export function classifyStoredRides(rides: StoredRide[], ownedStatuses: ReadonlyMap<number, RideSessionStatus>): ClassifiedRide[] {
   return rides.flatMap((ride) => {
@@ -286,7 +286,7 @@ export function classifyStoredRides(rides: StoredRide[], ownedStatuses: Readonly
 export type StoredRideSaveResult = { ok: true; sessionId: number; duplicate: boolean; cleanupPending?: true } | { ok: false; error: string };
 
 /**
- * Saves an unsaved ride and clears its checkpoint: to its workout, or (`standalone`, when that is gone, skipped or
+ * Saves an unsaved ride and clears its checkpoint: to its workout, or (`standalone`, when that is gone or
  * completed) as its own completed activity.
  * Retries are safe: the importer returns the existing activity for the same recording.
  */

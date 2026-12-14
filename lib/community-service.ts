@@ -1,5 +1,4 @@
 import { prisma } from './prisma.ts';
-import { RIDE_SPORT } from './sport.ts';
 import { STARTED_WORKOUT_SOURCE } from './started-workout.ts';
 import { sourceBlockCreateData } from './workout-library-service.ts';
 
@@ -22,10 +21,10 @@ type Transaction = Parameters<Parameters<typeof prisma.$transaction>[0]>[0];
 
 /** Saved workouts only: undated and reusable. */
 // Rides only: shared workouts in other sports from before the cycling refocus are hidden.
-const standalone = { date: null, sport: RIDE_SPORT, source: { not: STARTED_WORKOUT_SOURCE } } as const;
+const standalone = { date: null, source: { not: STARTED_WORKOUT_SOURCE } } as const;
 
 const publicWorkoutSelect = {
-  id: true, athleteId: true, sport: true, title: true, summary: true, sportMetricsJson: true,
+  id: true, athleteId: true, title: true, summary: true,
   catalogWorkoutSlug: true, publishedAt: true, updatedAt: true,
   blocks: { orderBy: { sortOrder: 'asc' as const } },
   athlete: { select: { name: true } },
@@ -128,8 +127,8 @@ export function createCommunityService({ db = prisma, now = () => new Date() }: 
         if (!source) return fail('This workout is no longer shared.', 404);
         const created = await tx.session.create({
           data: {
-            athleteId: viewerId, sport: source.sport, title: source.title, summary: source.summary,
-            sportMetricsJson: source.sportMetricsJson, status: 'planned', source: 'athlete-library',
+            athleteId: viewerId, title: source.title, summary: source.summary,
+            status: 'planned', source: 'athlete-library',
             catalogWorkoutSlug: source.catalogWorkoutSlug,
             structureJson: source.structureJson,
             blocks: { create: sourceBlockCreateData(source.blocks) },

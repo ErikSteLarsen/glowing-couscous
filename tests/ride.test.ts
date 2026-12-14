@@ -981,15 +981,14 @@ test('ride session states only include sessions owned by the signed-in athlete',
     where = args.where;
     return [
       { id: 3, title: 'Ride', status: 'planned', activity: null },
-      { id: 4, title: 'Ride', status: 'skipped', activity: null },
       { id: 5, title: 'Ride', status: 'planned', activity: { id: 1 } },
     ];
   } } };
   const service = createAthleteService({ db: db as never });
-  assert.deepEqual(await service.listRideSessionStates(1, [3, 4, 5, 6]), [
-    { id: 3, title: 'Ride', status: 'planned' }, { id: 4, title: 'Ride', status: 'skipped' }, { id: 5, title: 'Ride', status: 'completed' },
+  assert.deepEqual(await service.listRideSessionStates(1, [3, 5, 6]), [
+    { id: 3, title: 'Ride', status: 'planned' }, { id: 5, title: 'Ride', status: 'completed' },
   ]);
-  assert.deepEqual(where, { id: { in: [3, 4, 5, 6] }, athleteId: 1, OR: [{ date: { not: null } }, { source: 'athlete-started' }] });
+  assert.deepEqual(where, { id: { in: [3, 5, 6] }, athleteId: 1, OR: [{ date: { not: null } }, { source: 'athlete-started' }] });
   assert.deepEqual(await service.listRideSessionStates(1, []), []);
 });
 
