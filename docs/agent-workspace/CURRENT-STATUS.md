@@ -161,6 +161,12 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
 
 ### Workouts and public library (`LIB-001`, `LIB-CATALOG-001`)
 
+- Foundation and threshold catalog data is grouped by category (2026-12-14).
+  The serialized catalog matched byte for byte before and after the split.
+  `pnpm verify --fast` and `pnpm verify` passed. Both ran 571 tests with
+  27 database cases skipped. The full gate also verified the bundle and
+  simulator exclusion.
+
 - Deleting a saved workout asks for confirmation from both its card and detail page.
 - New workout, Edit and Customize open the shared creator. Template and recent
   workouts open with an editable prescription. Save and ride opens the saved
