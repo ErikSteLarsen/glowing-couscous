@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from 'next';
+import Script from 'next/script';
 import localFont from 'next/font/local';
 import './globals.css';
 import { pairedTrainerBootScript } from '@/lib/ride/paired-trainer-key';
@@ -34,9 +35,9 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en" suppressHydrationWarning>
-      <head>
-        <script dangerouslySetInnerHTML={{ __html: `${workspaceThemeScript};${pairedTrainerBootScript}` }} />
-      </head>
+      <Script id="workspace-boot" strategy="beforeInteractive">
+        {`${workspaceThemeScript};${pairedTrainerBootScript}`}
+      </Script>
       <body className={instrumentSans.variable}>
         <DevSimGate><SessionProviderWrapper>{children}</SessionProviderWrapper></DevSimGate>
       </body>
