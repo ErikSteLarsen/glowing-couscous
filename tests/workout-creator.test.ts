@@ -126,7 +126,7 @@ test('explicit ramps, free ride and fixed resistance produce the right per-step 
   assert.deepEqual([0, 30, 60].map((offset) => targetWattsAt(steps[2], offset)), [175, 125, 75]);
   assert.equal(steps[1].cadenceRpm, 95);
   assert.equal(steps[1].cue, 'Pedal smoothly');
-  assert.equal(createExecutionSteps(draft.blocks, 'BIKING', profile)[1].cadenceRpm, 95);
+  assert.equal(createExecutionSteps(draft.blocks, profile)[1].cadenceRpm, 95);
   assert.equal(targetWattsAt(steps[3], 0), null);
   const decide = (index: number) => decideTrainerCommand({
     status: 'running', biasPct: 0, ergEnabled: true, freeTrainerMode: 'incline', freeGradePct: 4,
@@ -193,13 +193,13 @@ const mixed = creatorSessionDraft({ title: 'Mixed', summary: '', items: [
 ] });
 
 test('saved-workout views draw free ride apart and leave it out of load figures', () => {
-  const owned = summarizeOwnedWorkout({ id: 1, sport: 'BIKING', title: 'Mixed', summary: null, blocks: mixed.blocks });
+  const owned = summarizeOwnedWorkout({ id: 1, title: 'Mixed', summary: null, blocks: mixed.blocks });
   const free = owned.profile.steps.filter((step) => step.free);
   assert.equal(free.length, 1);
   assert.equal(stepTitle(free[0]), 'Free ride');
   assert.equal(free[0].label, '5m free ride');
   assert.equal(owned.profile.phases.some((phase) => phase.title === 'Free ride'), true);
-  const withoutFree = summarizeOwnedWorkout({ id: 1, sport: 'BIKING', title: 'Mixed', summary: null, blocks: mixed.blocks.filter((block) => block.controlMode !== 'free') });
+  const withoutFree = summarizeOwnedWorkout({ id: 1, title: 'Mixed', summary: null, blocks: mixed.blocks.filter((block) => block.controlMode !== 'free') });
   assert.equal(owned.npPct, withoutFree.npPct);
   assert.equal(owned.tss, withoutFree.tss);
   assert.equal(owned.workSec, withoutFree.workSec);
@@ -224,14 +224,14 @@ test('persisted metrics, editor metrics, the creator and the saved card agree on
     targetLow: block.target?.low ?? null, targetHigh: block.target?.high ?? null,
     controlMode: block.controlMode ?? null, rampDirection: block.rampDirection ?? null,
   }));
-  const fromPersisted = derivePersistedWorkoutMetrics(persisted, 'BIKING', { ftpWatts: 250 });
+  const fromPersisted = derivePersistedWorkoutMetrics(persisted, { ftpWatts: 250 });
   assert.equal(fromPersisted.tss, deriveSessionEditorMetrics(mixed, 250).tss);
-  const reverse = derivePersistedWorkoutMetrics(persisted.filter((block) => block.kind === 'work' && block.rampDirection === 'down'), 'BIKING', { ftpWatts: 250 });
+  const reverse = derivePersistedWorkoutMetrics(persisted.filter((block) => block.kind === 'work' && block.rampDirection === 'down'), { ftpWatts: 250 });
   assert.equal(reverse.tss, Math.round(300 / 3600 * ((90 ** 2 + 90 * 60 + 60 ** 2) / 3) / 100));
   const items = [pieces.warmup.make(), short, pieces.rest.make(), threshold, pieces.cooldown.make(), createStep('ramp', 300, 90, 60), { ...createStep('free', 300, 60), mode: 'free' as const }];
   for (const set of [benchmark.items, items]) {
     const saved = creatorSessionDraft({ title: 'x', summary: '', items: set });
-    const card = summarizeOwnedWorkout({ id: 1, sport: 'BIKING', title: 'x', summary: null, blocks: saved.blocks });
+    const card = summarizeOwnedWorkout({ id: 1, title: 'x', summary: null, blocks: saved.blocks });
     const creator = creatorMetrics(creatorProfile(set));
     assert.equal(creator.tss, card.tss);
     assert.equal(creator.intensity, card.intensityFactor);

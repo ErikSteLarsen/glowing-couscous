@@ -12,7 +12,7 @@ export function selectionId(selection: Selection | null) {
 }
 
 export function powerText(step: CreatorStep, ftp: number | null) {
-  if (step.type === 'free') return 'By feel · no ERG';
+  if (step.type === 'free') return 'By feel, no ERG';
   if (step.legacy && step.legacy.target?.metric !== 'power') {
     const target = step.legacy.target;
     return target?.metric === 'hr' ? `${target.low}–${target.high} ${target.mode === 'absolute' ? 'bpm' : '% HR'}`
@@ -22,7 +22,7 @@ export function powerText(step: CreatorStep, ftp: number | null) {
   const pct = ramp ? `${step.start}→${step.end}%` : `${step.start}%`;
   if (!ftp) return pct;
   const watts = (value: number) => Math.round(value / 100 * ftp);
-  return `${pct} · ${ramp ? `${watts(step.start)}→${watts(step.end)}` : watts(step.start)} W`;
+  return `${pct}, ${ramp ? `${watts(step.start)}→${watts(step.end)}` : watts(step.start)} W`;
 }
 
 function segmentLabel(segment: CreatorSegment, ftp: number | null) {

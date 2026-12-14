@@ -1,5 +1,8 @@
 'use client';
 
+import { AlertDialog } from '@ui-sdk/react/alert-dialog';
+import { ConfirmationDialogContent } from '@/components/tempobuilder/ConfirmationDialogContent';
+
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, useTransition, type ReactNode } from 'react';
 import { Plus } from 'lucide-react';
 import { useRouter } from 'next/navigation';
@@ -26,7 +29,7 @@ import {
 } from '@/lib/session-editor';
 import type { PerformanceProfile } from '@/lib/performance-profile';
 import { useDraftRecovery } from '@/components/useDraftRecovery';
-import { DraftRecoveryStatus } from '@/components/DraftRecoveryNotice';
+import { DraftLeaveConfirmation, DraftRecoveryStatus } from '@/components/DraftRecoveryNotice';
 import { DraftsPopover } from '@/components/DraftsPopover';
 import { CollectionControls, CollectionEmpty, type CollectionFilterKind, type CollectionQueryUpdate } from '@/components/library/CollectionToolbar';
 import { WorkoutCard, WorkoutCardFooter, WorkoutCardGrid, WorkoutCardHeader, WorkoutCardMeta, WorkoutCardProfile, WorkoutCardSummary } from '@/components/library/WorkoutCard';
@@ -47,10 +50,8 @@ const ownedFilters: readonly CollectionFilterKind[] = ['duration', 'tss', 'if'];
 /** A saved workout with its blocks, as the editor needs it. */
 type WorkoutRecord = {
   id: number;
-  sport: string;
   title: string;
   summary: string | null;
-  sportMetricsJson: string | null;
   structureJson?: string | null;
   date?: string | Date | null;
   updatedAt?: string | Date;
@@ -103,7 +104,7 @@ export function WorkoutLibraryClient({
     tab: WorkoutTab;
     onBrowse: () => void;
     onShowMine: () => void;
-    /** The page's shared search, sport and filters; both tabs read and change it. */
+    /** The page's shared search and filters; both tabs read and change it. */
     query: CatalogQuery;
     onQueryChange: CollectionQueryUpdate;
     /** Other tabs' panels; `newWorkout` is the same New workout control for their toolbars. */
@@ -125,6 +126,7 @@ export function WorkoutLibraryClient({
   const [catalogSource, setCatalogSource] = useState(() => catalogSourceOf(initialCustomization));
   const [editorOpen, setEditorOpen] = useState(() => entry !== null);
   const [isDirty, setIsDirty] = useState(false);
+  const [pendingRestore, setPendingRestore] = useState<RecoveryDraft | null>(null);
   const [pendingDraftAction, setPendingDraftAction] = useState<PendingDraftAction | null>(null);
   const [message, setMessage] = useState('');
   const [messageTone, setMessageTone] = useState<'success' | 'danger'>('success');
@@ -184,10 +186,10 @@ export function WorkoutLibraryClient({
     if (!editorOpen) listScroll.current = { top: window.scrollY, workoutId };
   }
 
-  function restoreWorkout(record: RecoveryDraft) {
+  function restoreWorkout(record: RecoveryDraft, confirmed = false) {
     const recovered = parseWorkoutRecovery(record.payload);
     if (!recovered) { setMessageTone('danger'); setMessage('These changes can’t be opened. Discard them and start again.'); return; }
-    if (editorOpen && isDirty && !window.confirm('Replace the workout you’re editing with these restored changes?')) return;
+    if (editorOpen && isDirty && !confirmed) { setPendingRestore(record); return; }
     const original = record.resource === 'new' ? null : workouts.find((workout) => String(workout.id) === record.resource);
     const currentRevision = original?.updatedAt ? new Date(original.updatedAt).toISOString() : '';
     const asCopy = record.resource !== 'new' && (!original || currentRevision !== record.baseline);
@@ -351,34 +353,24 @@ export function WorkoutLibraryClient({
     });
   }
 
-  function deleteWorkout(workoutId = selectedWorkoutId, title = draft.title) {
-    if (!workoutId) return;
-    const workoutName = title.trim() || 'this workout';
-    if (!window.confirm(`Delete "${workoutName}" from My workouts? This can’t be undone.`)) return;
-    startTransition(async () => {
-      try {
-        const response = await fetch(`${endpoint}/${workoutId}`, { method: 'DELETE' });
-        const payload = await response.json().catch(() => ({})) as { error?: string };
-        if (!response.ok) {
-          setMessageTone('danger');
-          setMessage(payload.error ?? 'Could not delete this workout. Try again.');
-          return;
-        }
-        if (workoutId === selectedWorkoutId) applyDraftAction({ kind: 'close' });
-        setMessageTone('success');
-        setMessage('Workout deleted.');
-        router.refresh();
-      } catch {
-        setMessageTone('danger');
-        setMessage('Could not reach TempoBuilder. Check your connection and try again.');
-      }
-    });
+  async function deleteWorkout(workoutId: number): Promise<string | null> {
+    try {
+      const response = await fetch(`${endpoint}/${workoutId}`, { method: 'DELETE' });
+      const payload = await response.json().catch(() => ({})) as { error?: string };
+      if (!response.ok) return payload.error ?? 'Could not delete this workout. Try again.';
+      if (workoutId === selectedWorkoutId) applyDraftAction({ kind: 'close' });
+      setMessageTone('success');
+      setMessage('Workout deleted.');
+      router.refresh();
+      return null;
+    } catch {
+      return 'Could not reach TempoBuilder. Check your connection and try again.';
+    }
   }
 
   function setWorkoutVisibility(workout: OwnedWorkoutCard, makePublic: boolean) {
     startTransition(async () => {
-      const result = await changeWorkoutVisibility(workout.id, workout.title, makePublic);
-      if (result === 'cancelled') return;
+      const result = await changeWorkoutVisibility(workout.id, makePublic);
       setMessageTone(result ? 'danger' : 'success');
       setMessage(result ?? (makePublic ? `“${workout.title}” is public. Other athletes can find it in Community.` : `“${workout.title}” is private again. Copies others saved stay theirs.`));
       if (!result) router.refresh();
@@ -417,6 +409,16 @@ export function WorkoutLibraryClient({
 
   return (
     <>
+    <DraftLeaveConfirmation {...recovery.leaveConfirmation} />
+      <AlertDialog open={pendingRestore !== null} onOpenChange={(open) => { if (!open) setPendingRestore(null); }}>
+      <ConfirmationDialogContent
+        title="Replace the workout you’re editing with these restored changes?"
+        description="Your current unsaved changes will be replaced."
+        cancelLabel="Cancel"
+        confirmLabel="Restore changes"
+        onConfirm={() => { if (pendingRestore) restoreWorkout(pendingRestore, true); setPendingRestore(null); }}
+      />
+    </AlertDialog>
     {editorOpen ? null : listIntro({ drafts: draftsControl })}
     <div className={bodyClassName}>
       {!editorOpen && collections.otherPanels.map(({ id, content }) => (
@@ -476,7 +478,7 @@ export function WorkoutLibraryClient({
                   disabled={isPending}
                   onMenuOpen={() => preloadWorkout(workout.id)}
                   onEdit={() => void editWorkout(workout.id)}
-                  onDelete={() => deleteWorkout(workout.id, workout.title)}
+                  onDelete={() => deleteWorkout(workout.id)}
                   onVisibility={(makePublic) => setWorkoutVisibility(workout, makePublic)}
                 />
               </li>
@@ -567,7 +569,7 @@ function SaveMessage({ message, tone }: { message: string; tone: string }) {
 
 function MyWorkoutCard({ workout, href, hasDraft, disabled, onMenuOpen, onEdit, onDelete, onVisibility }: {
   workout: OwnedWorkoutCard; href: string; hasDraft: boolean;
-  disabled: boolean; onMenuOpen: () => void; onEdit: () => void; onDelete: () => void; onVisibility: (makePublic: boolean) => void;
+  disabled: boolean; onMenuOpen: () => void; onEdit: () => void; onDelete: () => Promise<string | null>; onVisibility: (makePublic: boolean) => void;
 }) {
   const peakZone = workout.peakZone ? getTempoZoneMeta(workout.peakZone).name : null;
   const { lead } = splitWorkoutNotes(workout.summary);

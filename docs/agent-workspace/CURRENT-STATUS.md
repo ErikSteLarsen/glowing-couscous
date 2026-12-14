@@ -1,6 +1,6 @@
 # Current status
 
-Last verified locally on **2026-12-13** and in production on **2026-12-03**.
+Last verified locally on **2026-12-14** and in production on **2026-12-03**.
 Source code and tests are authoritative.
 This is a snapshot, not a changelog: the latest evidence per capability and the
 gates that are still open. Ownership is in [WORK-INDEX.md](WORK-INDEX.md),
@@ -19,6 +19,37 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
   trainer and disposable PostgreSQL. Lakeside Loop rendered while accelerating
   and coasting, pause held the timer and showed zero speed, and resume restored
   motion. Finishing saved the ride and showed 219 m of course distance.
+
+- Ride robustness (2026-12-14). Rides checkpoint every 5 s with forced writes,
+  one tab holds the writer lock, the screen shows ERG and its target only after
+  the trainer acknowledges them (with Retry after control fails), the recorder
+  runs on a monotonic clock and skips gaps over 5 s, a save attempt times out
+  after 30 s, and stay-awake covers the whole ride (desktop power-save blocker
+  only during rides; browser limits in [desktop/README.md](../../desktop/README.md#staying-awake-during-a-ride)).
+  `pnpm verify` passed; `pnpm test:db` passed 603 with zero skips; desktop
+  tests passed 37. In headless Chromium with the device simulator, a workout
+  ride of 22 s reloaded to a 0:24 recovery, a second tab was blocked in-app,
+  and finish and save listed the ride in My activities. Real sleep, wake-lock
+  loss and physical trainers remain open.
+
+- Legacy data retirement (2026-12-14). Compatibility and data migrations
+  preserve the old schema through deployment. Data retirement deletes
+  non-cycling sessions and their results, hidden imports and hand logs, and
+  dated sessions without a surviving recording. Cycling workouts, started
+  copies, Ride and Block timer results, save receipts, and posted and pending
+  Strava uploads survive. Old workout saves and starts can replay, and
+  ownerless orphaned ride checkpoints offer a local backup. `pnpm verify`
+  passed all 592 tests on disposable PostgreSQL with zero skips, including
+  migration survivors, old writes during rollout, the draft contract, and
+  zero Prisma drift. The migration-bearing `pnpm build` applied all 33
+  migrations to a fresh disposable schema and passed. Take a snapshot before
+  deploying. Apply the draft contract in a later PR after this deploy is live.
+  [Operations](../OPERATIONS.md#retire-legacy-training-data)
+
+- Indoor ride cleanup (2026-12-14). `pnpm verify --fast` passed whitespace,
+  typecheck, lint, dead-code checks and tests (569 passed, 27 database cases
+  skipped, zero failures). Browser acceptance remains open for the Block timer
+  save and discard flows and the saved-workout delete dialog.
 
 - Center and FTP zones (2026-12-13). Local `pnpm verify` passed with 615
   tests on disposable PostgreSQL, including the bundle and simulator exclusion
@@ -61,13 +92,6 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
   upload status. The active and recovered ride save still uses
   `POST /api/activity-imports`. Strava import and webhooks, activity-file
   import, hand logging and share links have been removed.
-- Cycling-only (2026-12-12). Running, swimming, strength, stretching, rest and
-  triathlon are gone from sport choices, badges, filters, the creator,
-  Profile and the public library. Pace and CSS targets and
-  run/swim Profile values are removed. Every new workout and ride copy is
-  `BIKING`. Older rows in other sports stay in the database, are filtered out
-  of My workouts, Community, Home and My activities at the query, and their
-  detail and Live links 404. A `sport` URL parameter is ignored.
 - Local verification (2026-12-12) passed typecheck, lint, dead-code checks,
   `pnpm test:db` (570 passed, 0 failed, 0 skipped on disposable PostgreSQL),
   and the bundle-only `pnpm exec next build`.
@@ -75,6 +99,10 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
 ## Capabilities
 
 ### Authentication, privacy and admin (`AUTH-001`, `FEEDBACK-001`, `ADMIN-USAGE-001`)
+
+- Shared Google sign-in controls and client password rules (2026-12-14).
+  `pnpm verify --fast` passed with 571 tests and 27 database cases skipped.
+  Password rule tests cover the 8-character minimum and 72 UTF-8-byte maximum.
 
 - `/privacy` (linked from every auth screen) and Google sign-in are live;
   Google OAuth is published with basic scopes only. Google never joins an
@@ -111,6 +139,7 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
 
 ### Recovery (`RECOVERY-001`)
 
+- Discarding unsaved Block timer progress asks for confirmation.
 - Browser drafts for Profile and workout authoring restore or discard;
   drafts identical to the saved workout are dropped on load. Live checkpoints
   restore paused. Duplicate-safe creation uses `WorkoutSaveRequest`.
@@ -139,8 +168,8 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
   `hover:` styles never apply there; hover checks must unwrap
   `@media (hover: hover)` rules or run headed.
 - Open: physical iOS/Android, assistive technology, complete authenticated
-  editing journeys and session-correction layout at 1440 px. Component fixture
-  viewports do not establish route layout acceptance.
+  editing journeys. Component fixture viewports do not establish route layout
+  acceptance.
 
 ### Home and focused setup (`HOME-001`, `SETUP-001`)
 
@@ -162,6 +191,13 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
 
 ### Workouts and public library (`LIB-001`, `LIB-CATALOG-001`)
 
+- Foundation and threshold catalog data is grouped by category (2026-12-14).
+  The serialized catalog matched byte for byte before and after the split.
+  `pnpm verify --fast` and `pnpm verify` passed. Both ran 571 tests with
+  27 database cases skipped. The full gate also verified the bundle and
+  simulator exclusion.
+
+- Deleting a saved workout asks for confirmation from both its card and detail page.
 - New workout, Edit and Customize open the shared creator. Template and recent
   workouts open with an editable prescription. Save and ride opens the saved
   workout's start chooser.
@@ -189,8 +225,8 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
   derives a one-level tree from legacy rows or stale structure data. Cadence,
   cue, explicit ramps, free ride and fixed resistance travel through ride
   copies. Ride and Block timer show the coaching fields from the active block.
-- Recorded outcomes keep their measurements. Session review edits notes.
-  The Block timer runs the workout from one Start with auto-advance.
+- Recorded outcomes keep their measurements and display existing result notes.
+  The Block timer auto-advances from one Start and saves from its final screen.
 
 - Block timer (2026-12-05): Chromium at 320, 390 and 1440 px covered Z5 to Z1,
   light and dark themes, pause and reload, BPM, cycling watts,
@@ -203,19 +239,17 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
 
 ### My activities (`ACTIVITY-001`)
 
-- History, Home, review and deletion use the shared recorded-activity rule in
-  `lib/activity-source.ts`. It includes Ride recordings, Live completions and
-  older rows without a recorder marker that store ride execution and have no
-  external source.
-  Retired imports and hand logs are hidden. Review retains telemetry, samples
-  and the workouts ridden.
+- History, Home and review show Ride recordings and Block timer results.
+  Before retiring hidden imports and hand logs, the migration marks older
+  rides whose stored execution identifies them as TempoBuilder recordings.
+  Ride review retains telemetry and the workouts ridden.
 
 ### Strava (`STRAVA-001`, `STRAVA-002`)
 
 - Connect in Settings or from a saved ride. New OAuth requests use
   `activity:write`. The TCX upload polls for completion and links duplicates.
-- Disconnect removes the connection and legacy activities downloaded from
-  Strava in one transaction. Posted rides stay in My activities. A refused
+- Disconnect removes the connection and attempts provider revocation. Posted
+  rides stay in My activities. A refused
   refresh removes the connection and asks the athlete to reconnect when the
   failed token is still current. An in-flight refresh preserves newer credentials
   saved by a reconnect. PostgreSQL tests cover both outcomes with a stub provider.
@@ -314,22 +348,18 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
 ### Desktop app (`DESKTOP-001`)
 
 - The website pins downloads to
-  [desktop 0.5.1](https://github.com/ErikSteLarsen/glowing-couscous/releases/tag/desktop-v0.5.1).
-  GitHub published all five installers on 2026-11-30. The app opens the site in
-  its own window, checks GitHub for newer installers, remembers
-  a 24-hour deferral or a skipped version, and waits until the user leaves a
-  ride or Block timer. Google sign-in and Strava linking open the system
-  browser and return an encrypted receipt. Linux AppImage checks used a
-  simulated release and local provider fixtures; `pnpm test` (662), desktop
-  tests (35) and Linux packaging passed.
-- `tempo-ride://`, the app ID, the `Tempo Ride` data folder and session
-  partition are unchanged. Linux deep links work from AppImage and .deb;
-  desktop ride backups are scoped per origin. Published downloads are pinned to
+  [desktop 0.5.2](https://github.com/ErikSteLarsen/glowing-couscous/releases/tag/desktop-v0.5.2),
+  built with Electron 45.6.1. The app blocks idle sleep during an active ride,
+  including when minimized, and releases the blocker when the ride ends.
+  The desktop unit suite passed all 37 tests. Physical trainer and actual
+  sleep and wake acceptance remain open.
+- The app opens the site in its own window and defers update reminders during
+  a ride or Block timer. Google sign-in and Strava linking open the system
+  browser and return an encrypted receipt. Linux AppImage checks for that flow
+  used a simulated release and local provider fixtures.
+- Linux deep links work from AppImage and .deb. Desktop ride backups are
+  scoped per origin. Published downloads are pinned to
   `desktop-v<RIDE_DESKTOP_VERSION>`.
-- Source is on Electron 45.6.1; the published 0.5.1 installers are not. On
-  2026-12-07 the Linux .deb and AppImage built from it launched under a virtual
-  display (sandbox off, in a container) and opened the production sign-in page
-  with Web Bluetooth exposed.
 - Desktop apps before 0.5.0 open Google in the system browser with no hand-off,
   so Auth.js finds no state cookie and shows `error=Configuration` (seen in
   production from 0.2.2 on 2026-12-06). These apps have no update check. The site
@@ -361,11 +391,15 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
   drops `node-gyp` and `electron-winstaller`; restore them before adding a
   native module or a Squirrel target. On 2026-12-07 the Linux and unpacked
   macOS app files matched the previous build, and the Windows installer built
-  under Wine. Native Windows and macOS packaging is unverified until the next
-  release workflow run.
+  under Wine.
 
 ## Release gates
 
 - Only `main` deploys on Vercel (`vercel.json`).
-- Desktop 0.5.1 awaits live provider and device acceptance
+- The retired training columns are removed by
+  `20261214130000_drop_retired_training_columns`. Local PostgreSQL verification
+  covered the full migration chain, ride preservation, receipt replays, and zero
+  Prisma drift. `pnpm verify` passed with 603 tests, including database tests.
+  The migration-bearing `pnpm build` also passed on disposable PostgreSQL.
+- Desktop 0.5.2 awaits live provider and device acceptance
   ([task](tasks/2026-11-30-desktop-updates-oauth.md)).

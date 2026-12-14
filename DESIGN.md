@@ -22,7 +22,6 @@ colors:
   success: "#5FCFA2"
   warning: "#F0A84A"
   danger: "#F3877A"
-  missed: "#E3818F"
   metric-fitness: "#5EB6D8"
   metric-fatigue: "#C08AE8"
   metric-form: "#F0A84A"
@@ -205,7 +204,6 @@ semantic aliases consumed by shared classes; preserve them. `--band` (trace at
 - **Green** `{colors.success}`: better than usual, on plan, completed, saved.
 - **Amber** `{colors.warning}`: worse than usual, needs attention, adjusted plan.
 - **Danger** `{colors.danger}`: destructive actions and destructive feedback only.
-- **Missed** `{colors.missed}`: missed work, kept distinct from danger.
 - Each has a 13% tint and 40% border derived with `color-mix`
   (`--status-*-tint`, `--status-*-border`).
 
@@ -375,7 +373,7 @@ Use the exports in `components/ui.tsx`; do not restyle buttons in a route.
   covers the card; a mini profile, a meta line, an optional summary and a footer
   of metrics with tab-specific actions follow. It raises on hover and takes a
   trace border on keyboard focus. Grids are 1 column on phones, then 2–4.
-- **`SessionRow`:** Home uses the compact row for completed and skipped
+- **`SessionRow`:** Home uses the compact row for completed
   sessions and the month variant in its week strip. The whole row is a link
   with a trace on hover and focus.
 
@@ -432,7 +430,7 @@ single option). When a workout has more than one option, the best one for
 this device stands alone as **Recommended**, with the reason in place of its
 hint, above **Other ways to start**: riding in this browser when it has
 Bluetooth, otherwise the desktop app on a computer, otherwise the Block timer.
-Never add a direct Live, Ride or desktop link beside it; completed, skipped and
+Never add a direct Live, Ride or desktop link beside it; completed and
 stepless sessions show no start.
 
 ### Ride cue block
@@ -514,8 +512,7 @@ duration in large numerals, and each key effort (work in Z3 or harder lasting
 at least a minute, `isKeyEffort`) carries its watts, %FTP and duration above its
 bar where they fit, or just the %FTP when the bar is narrow.
 The creator provides direct block and bracket selection. Live outlines the current step.
-`StatusBadge` shows planned, adjusted, or missed as text. Completed work does not
-need a repeated completed badge. The creator pairs the profile with the step list and inspector. Drag reordering has keyboard and explicit move actions.
+`StatusBadge` presents the session status as text. The creator pairs the profile with the step list and inspector. Drag reordering has keyboard and explicit move actions.
 
 ### Loading and empty
 
@@ -619,7 +616,7 @@ Put a non-breaking space before the separator dash when it must not start a line
 - **Don't** color neutral metrics, or use green and amber without meaning.
 - **Don't** add gradients, decorative shadows, oversized hero metrics, charting
   libraries, or extra accent roles. See Elevation & Depth for the terrain hero.
-- **Don't** use color alone for planned, completed, adjusted, missed, loading,
+- **Don't** use color alone for planned, completed, adjusted, loading,
   error, or success states.
 
 ## Interaction Feedback
@@ -821,13 +818,9 @@ Profile save actions; sync errors do not overlap notices.
 
 ### Session detail
 
-The DOM order is the phone order: header, Workout overview, the logging or
-result card (How did it go?, Result or Skipped), Steps and Description. Recorded activities open with the review below. When the
-content area is at least 56rem wide,
-the logging card moves to a 320px side column beside the overview; it is
-sticky on tall viewports unless it holds a recorded outcome. Opening the
-planned adjustment or outcome correction editor returns the page to one column.
-The header Mark as done link scrolls to the card and focuses the note.
+Show the workout overview, prescribed blocks and description with a start
+action when available. Open recorded activities on the measured review and
+show an existing result note when present.
 A saved ride with recorded data puts **Post to Strava** (secondary) in the
 header. Until uploaded, review shows **Not uploaded to Strava**. Once posted it
 reads **Posted to Strava** with a **View on Strava** link. The post sheet

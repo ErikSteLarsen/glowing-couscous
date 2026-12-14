@@ -17,10 +17,9 @@ test('target normalization preserves legacy absolute targets and validates decim
 });
 
 test('ride targets offer power and heart-rate references; legacy pace targets are rejected', () => {
-  assert.ok(getAvailableWorkoutTargets('BIKING').some((target) => target.reference === 'ftp'));
-  assert.ok(getAvailableWorkoutTargets('BIKING').some((target) => target.reference === 'threshold-hr'));
-  assert.ok(getAvailableWorkoutTargets('BIKING').some((target) => target.reference === 'max-hr'));
-  assert.equal(getAvailableWorkoutTargets('RUNNING').some((target) => target.mode === 'relative'), false);
+  assert.ok(getAvailableWorkoutTargets().some((target) => target.reference === 'ftp'));
+  assert.ok(getAvailableWorkoutTargets().some((target) => target.reference === 'threshold-hr'));
+  assert.ok(getAvailableWorkoutTargets().some((target) => target.reference === 'max-hr'));
   assert.equal(normalizeWorkoutTarget({ metric: 'pace', mode: 'relative', reference: 'threshold-pace', low: 95, high: 100 }), null);
 });
 
@@ -45,7 +44,7 @@ test('missing values never resolve to zero and live profile updates refresh the 
 
 test('heart-rate presets resolve from private profile values', () => {
   const profile = normalizePerformanceProfile({ heartRateMaxBpm: 195 });
-  const heartRate = presetTarget('BIKING', 2, profile, 'hr', 'relative', 'max-hr');
+  const heartRate = presetTarget(2, profile, 'hr', 'relative', 'max-hr');
   assert.deepEqual(heartRate, { metric: 'hr', mode: 'relative', reference: 'max-hr', low: 72, high: 82 });
   assert.equal(formatResolvedWorkoutTarget(heartRate, profile), '141-159\u00A0bpm');
 });

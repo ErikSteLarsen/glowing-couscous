@@ -51,7 +51,7 @@ export function AppProfileMenu({ user, pathname, theme, onThemeChange }: {
                   aria-current={active ? 'page' : undefined} className={`${menuRow} ${active ? activeRow : ''}`}>
                   <Icon aria-hidden="true" size={16} strokeWidth={1.5} className="shrink-0" />
                   <span className="flex-1">{action.label}</span>
-                  {action.label === 'Settings' ? <span className="text-[11px] text-[var(--text-muted)]">Strava · trainer · zones</span> : null}
+                  {action.label === 'Settings' ? <span className="text-[11px] text-[var(--text-muted)]">Strava, trainer and zones</span> : null}
                 </Link>
               );
             })}

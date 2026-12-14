@@ -1,7 +1,6 @@
 import type { Block } from '@prisma/client';
 import { STARTED_WORKOUT_SOURCE } from './started-workout.ts';
 import { prisma } from './prisma.ts';
-import { RIDE_SPORT } from './sport.ts';
 import type { CatalogLineage } from './catalog-lineage.ts';
 import { workoutCatalog } from './workout-catalog/index.ts';
 import { findCatalogWorkout } from './workout-catalog/query.ts';
@@ -19,11 +18,10 @@ type WorkoutLibraryDeps = {
   db?: typeof prisma;
 };
 
-/** Saved rides only: older rows in other sports stay in the database but are never shown. */
+/** Saved workout templates, excluding independent ride copies. */
 export function ownedWorkoutWhere(ownerId: number) {
   return {
     athleteId: ownerId,
-    sport: RIDE_SPORT,
     date: null,
     source: { not: STARTED_WORKOUT_SOURCE },
   };
@@ -57,7 +55,7 @@ export function createWorkoutLibraryService({ db = prisma }: WorkoutLibraryDeps 
     },
 
     async saveForOwner(ownerId: number, input: unknown, sessionId?: number, lineage?: CatalogLineage) {
-      const safety = input && typeof input === 'object' ? input as { requestKey?: unknown; expectedUpdatedAt?: unknown; catalogWorkoutSlug?: unknown; structureJson?: unknown; title?: unknown; summary?: unknown } : {};
+      const safety = input && typeof input === 'object' ? input as { requestKey?: unknown; expectedUpdatedAt?: unknown; catalogWorkoutSlug?: unknown; structureJson?: unknown; title?: unknown; summary?: unknown; sportMetrics?: { ftp?: unknown; thresholdHr?: unknown } | null } : {};
       if (safety.requestKey !== undefined && (typeof safety.requestKey !== 'string' || !/^[a-zA-Z0-9-]{16,80}$/.test(safety.requestKey))) return { ok: false as const, error: 'Something went wrong. Reload the page and try again.', status: 400 };
       if (safety.expectedUpdatedAt !== undefined && (typeof safety.expectedUpdatedAt !== 'string' || !Number.isFinite(Date.parse(safety.expectedUpdatedAt)))) return { ok: false as const, error: 'Something went wrong. Reload the page and try again.', status: 400 };
       let normalized = normalizeWorkoutDraft(input);
@@ -88,7 +86,7 @@ export function createWorkoutLibraryService({ db = prisma }: WorkoutLibraryDeps 
       const existing = sessionId
         ? await db.session.findFirst({
             where: { id: sessionId, ...ownedWorkoutWhere(ownerId) },
-            select: { id: true, updatedAt: true, sportMetricsJson: true, activity: { select: { id: true } } },
+            select: { id: true, updatedAt: true, activity: { select: { id: true } } },
           })
         : null;
 
@@ -105,10 +103,8 @@ export function createWorkoutLibraryService({ db = prisma }: WorkoutLibraryDeps 
         athleteId: ownerId,
         date: null,
         timeLabel: null,
-        sport: serialized.sport,
         title: serialized.title,
         summary: serialized.summary,
-        sportMetricsJson: structureJson && existing ? existing.sportMetricsJson : JSON.stringify(serialized.sportMetrics),
         status: 'planned',
         source: 'athlete-library',
         adjusted: false,
@@ -123,13 +119,36 @@ export function createWorkoutLibraryService({ db = prisma }: WorkoutLibraryDeps 
         const createData = { ...data, ...(lineage ?? (catalogWorkout ? { catalogWorkoutSlug: catalogWorkout.slug } : {})) };
         if (typeof safety.requestKey === 'string') {
           const identity = { userId: ownerId, owner: 'athlete', requestKey: safety.requestKey };
-          // Preserve the receipt hash format so a save can be retried across the schema change.
-          const { athleteId, date, timeLabel, ...content } = createData;
-          const receiptPayload = { athleteId, planId: null, date, timeLabel, templateId: null, ...content };
-          const payloadHash = createHash('sha256').update(JSON.stringify(receiptPayload)).digest('hex');
+          // Old clients can retry a draft whose receipt included its FTP and threshold HR.
+          const { athleteId, date, timeLabel, title, summary, ...content } = createData;
+          const receiptPayload = {
+            athleteId, planId: null, date, timeLabel, templateId: null, sport: 'BIKING', title, summary,
+            sportMetricsJson: '{"ftp":null,"thresholdHr":null}', ...content,
+          };
+          const hash = (payload: typeof receiptPayload) => createHash('sha256').update(JSON.stringify(payload)).digest('hex');
+          const payloadHash = hash(receiptPayload);
+          const legacyMetrics = structureJson === null ? safety.sportMetrics : null;
+          const legacyHash = () => {
+            const legacyNumber = (value: unknown) => {
+              if (value === null || value === undefined || value === '') return null;
+              try {
+                const parsed = Number(value);
+                return Number.isFinite(parsed) ? parsed : null;
+              } catch {
+                return null;
+              }
+            };
+            return hash({
+              ...receiptPayload,
+              sportMetricsJson: JSON.stringify({
+                ftp: legacyNumber(legacyMetrics?.ftp),
+                thresholdHr: legacyNumber(legacyMetrics?.thresholdHr),
+              }),
+            });
+          };
           const replay = async () => {
             const prior = await db.workoutSaveRequest.findUnique({ where: { userId_owner_requestKey: identity } });
-            if (!prior || prior.payloadHash !== payloadHash || prior.sessionId === null) return { ok: false as const, error: 'TempoBuilder couldn’t confirm your earlier save. Keep your changes and save again.', status: 409 };
+            if (!prior || (prior.payloadHash !== payloadHash && prior.payloadHash !== legacyHash()) || prior.sessionId === null) return { ok: false as const, error: 'TempoBuilder couldn’t confirm your earlier save. Keep your changes and save again.', status: 409 };
             const saved = await db.session.findFirst({ where: { id: prior.sessionId, ...ownedWorkoutWhere(ownerId) }, select: { id: true, updatedAt: true } });
             return saved ? { ok: true as const, sessionId: saved.id, updatedAt: saved.updatedAt.toISOString() } : { ok: false as const, error: 'The workout you saved earlier was deleted.', status: 409 };
           };

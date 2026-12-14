@@ -1,3 +1,4 @@
+import { activityDisplayTitle } from './activity-review.ts';
 import { prisma } from './prisma.ts';
 import { parseActivityTelemetry } from './activity-metrics.ts';
 import { describeRideDistance } from './ride/distance-model.ts';
@@ -13,7 +14,6 @@ import {
   type StravaPostDraft,
 } from './strava-post.ts';
 import { stravaApiBase, stravaService, StravaProviderError, StravaRevokedError, type StravaWriteAccess } from './strava-service.ts';
-import { APP_RECORDED_ACTIVITY_WHERE } from './activity-source.ts';
 
 /** A stale claim (a crashed request) can be taken over after this long. */
 const POST_CLAIM_MS = 90_000;
@@ -41,10 +41,10 @@ export type StravaPostResult =
 async function loadActivity(db: typeof prisma, userId: number, activityId: number) {
   if (!Number.isSafeInteger(activityId) || activityId <= 0) return null;
   return db.activity.findFirst({
-    where: { id: activityId, athleteId: userId, ...APP_RECORDED_ACTIVITY_WHERE, session: { athleteId: userId } },
+    where: { id: activityId, athleteId: userId, session: { athleteId: userId } },
     include: {
       workoutLinks: { select: { sessionId: true } },
-      session: { select: { title: true, sport: true } },
+      session: { select: { title: true } },
     },
   });
 }
@@ -54,8 +54,8 @@ type LoadedActivity = NonNullable<Awaited<ReturnType<typeof loadActivity>>>;
 function prepare(activity: LoadedActivity) {
   const telemetry = parseActivityTelemetry(activity.telemetryJson);
   const points = telemetry?.points ?? [];
-  const title = activity.importTitle?.trim() || activity.session.title.trim() || 'TempoBuilder ride';
   const execution = readRideExecution(activity.rideExecutionJson, activity.durationSec);
+  const title = activityDisplayTitle(activity, execution, activity.session.title.trim() || 'TempoBuilder ride');
   const draft = buildStravaPostDraft({
     title,
     stats: statsFromPoints(points, activity.durationSec, activity.tss),
@@ -79,7 +79,6 @@ function tcxFor(activity: LoadedActivity, prepared: ReturnType<typeof prepare>) 
   return {
     filename: activityTcxFilename(prepared.title, prepared.startedAt),
     xml: buildActivityTcx({
-      sport: activity.session.sport,
       title: prepared.title,
       startedAt: prepared.startedAt,
       durationSec: activity.durationSec,

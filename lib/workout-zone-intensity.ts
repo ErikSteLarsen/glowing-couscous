@@ -13,23 +13,19 @@ export const ZONE_BANDS: Record<WorkoutTargetMetric, Record<TempoZone, ZoneBand>
 /** Starting values for a fixed target when the Profile has nothing to base it on; the rider edits them. */
 const SUGGESTED_REFERENCE = { ftpWatts: 200, heartRateMaxBpm: 190 } as const;
 
-function defaultTargetMetric(sport: string): WorkoutTargetMetric {
-  return sport === 'BIKING' ? 'power' : 'rpe';
-}
-
-function referenceValue(sport: string, metric: WorkoutTargetMetric, profile: PerformanceProfile | null, reference?: WorkoutTargetReference | null): number | null {
+function referenceValue(metric: WorkoutTargetMetric, profile: PerformanceProfile | null, reference?: WorkoutTargetReference | null): number | null {
   if (!profile) return null;
-  if (metric === 'power') return sport === 'BIKING' ? profile.cycling.ftpWatts : null;
+  if (metric === 'power') return profile.cycling.ftpWatts;
   if (metric === 'hr') {
     if (reference === 'max-hr') return profile.heartRateMaxBpm;
-    const thresholdHr = sport === 'BIKING' ? profile.cycling.thresholdHrBpm : null;
+    const thresholdHr = profile.cycling.thresholdHrBpm;
     if (reference === 'threshold-hr') return thresholdHr;
     return profile.heartRateMaxBpm ?? thresholdHr;
   }
   return null;
 }
 
-export function presetTarget(sport: string, zone: TempoZone, profile: PerformanceProfile | null, metric = defaultTargetMetric(sport), mode?: 'absolute' | 'relative', reference?: WorkoutTargetReference | null): WorkoutTarget {
+export function presetTarget(zone: TempoZone, profile: PerformanceProfile | null, metric: WorkoutTargetMetric = 'power', mode?: 'absolute' | 'relative', reference?: WorkoutTargetReference | null): WorkoutTarget {
   const band = ZONE_BANDS[metric][zone];
   const center = (band.low + band.high) / 2;
   if (metric === 'rpe') return { metric, mode: 'absolute', reference: null, low: center, high: center };
@@ -41,7 +37,7 @@ export function presetTarget(sport: string, zone: TempoZone, profile: Performanc
     const hrZone = calculateOlympiatoppenHeartRateZones(profile.heartRateMaxBpm)?.[zone];
     if (hrZone) return { metric, mode: 'absolute', reference: null, low: hrZone.low, high: hrZone.high };
   }
-  const profileValue = referenceValue(sport, metric, profile, reference);
+  const profileValue = referenceValue(metric, profile, reference);
   if (metric === 'hr' && mode === 'absolute' && !profileValue) {
     const hrZone = calculateOlympiatoppenHeartRateZones(SUGGESTED_REFERENCE.heartRateMaxBpm)?.[zone];
     if (hrZone) return { metric, mode, reference: null, low: hrZone.low, high: hrZone.high };
@@ -59,23 +55,23 @@ function suggestedReferenceValue(metric: WorkoutTargetMetric): number | null {
   return metric === 'power' ? SUGGESTED_REFERENCE.ftpWatts : null;
 }
 
-function targetEffortPercent(target: WorkoutTarget, sport: string, profile: PerformanceProfile | null): number | null {
+function targetEffortPercent(target: WorkoutTarget, profile: PerformanceProfile | null): number | null {
   const center = (target.low + target.high) / 2;
   if (target.metric === 'rpe' || target.mode === 'relative') return center;
   if (target.metric === 'hr' && profile?.heartRateMaxBpm) return center / profile.heartRateMaxBpm * 100;
-  const reference = referenceValue(sport, target.metric, profile);
+  const reference = referenceValue(target.metric, profile);
   if (!reference || center <= 0) return null;
   return center / reference * 100;
 }
 
-export function zoneForTarget(target: WorkoutTarget, sport: string, profile: PerformanceProfile | null): TempoZone | null {
+export function zoneForTarget(target: WorkoutTarget, profile: PerformanceProfile | null): TempoZone | null {
   if (target.metric === 'hr' && target.mode === 'relative' && target.reference === 'max-hr' && profile?.heartRateMaxBpm) {
     return heartRateZoneForBpm(profile.heartRateMaxBpm * ((target.low + target.high) / 200), profile.heartRateMaxBpm);
   }
   if (target.metric === 'hr' && target.mode === 'absolute' && profile?.heartRateMaxBpm) {
     return heartRateZoneForBpm((target.low + target.high) / 2, profile.heartRateMaxBpm);
   }
-  const effort = targetEffortPercent(target, sport, profile);
+  const effort = targetEffortPercent(target, profile);
   if (effort === null) return null;
   const bands = ZONE_BANDS[target.metric];
   if (effort < bands[2].low) return 1;
@@ -85,20 +81,20 @@ export function zoneForTarget(target: WorkoutTarget, sport: string, profile: Per
   return 5;
 }
 
-export function chartHeightPercent(target: WorkoutTarget | null, zone: TempoZone, sport: string, profile: PerformanceProfile | null, pause = false): number {
+export function chartHeightPercent(target: WorkoutTarget | null, zone: TempoZone, profile: PerformanceProfile | null, pause = false): number {
   if (pause) return 14;
-  return heightForFraction(chartIntensityFraction(target, zone, sport, profile), zone);
+  return heightForFraction(chartIntensityFraction(target, zone, profile), zone);
 }
 
-export function chartIntensityFraction(target: WorkoutTarget | null, zone: TempoZone, sport: string, profile: PerformanceProfile | null): number {
+export function chartIntensityFraction(target: WorkoutTarget | null, zone: TempoZone, profile: PerformanceProfile | null): number {
   const center = target ? (target.low + target.high) / 2 : null;
   if (center !== null && target?.metric === 'hr' && profile?.heartRateMaxBpm && (target.mode === 'absolute' || target.reference === 'max-hr')) {
     const range = calculateOlympiatoppenHeartRateZones(profile.heartRateMaxBpm)?.[zone];
     const heartRate = target.mode === 'relative' ? profile.heartRateMaxBpm * center / 100 : center;
     if (range) return boundedFraction((heartRate - range.low) / Math.max(1, range.high - range.low));
   }
-  const effort = target ? targetEffortPercent(target, sport, profile) : null;
-  const band = ZONE_BANDS[target?.metric ?? defaultTargetMetric(sport)][zone];
+  const effort = target ? targetEffortPercent(target, profile) : null;
+  const band = ZONE_BANDS[target?.metric ?? 'power'][zone];
   return effort === null ? .5 : boundedFraction((effort - band.low) / (band.high - band.low));
 }
 

@@ -72,12 +72,12 @@ export function CreatorInspector({ node, selection, items, ftp, onEdit, onSelect
         }} />Also rest after the last {sets ? 'set' : 'rep'}</label>
       </> : null}
       <div className="creator-explain">
-        {node.items.length ? `${node.items.map((child) => child.kind === 'repeat' ? pieceName(child) : `${formatLength(child.duration)} ${powerText(child, null)}`).join(' → ')}${node.recovery ? `, with ${formatLength(node.recovery.duration)} easy between ${between}` : ''} · ` : ''}
+        {node.items.length ? `${node.items.map((child) => child.kind === 'repeat' ? pieceName(child) : `${formatLength(child.duration)} ${powerText(child, null)}`).join(' → ')}${node.recovery ? `, with ${formatLength(node.recovery.duration)} easy between ${between}` : ''}, ` : ''}
         {formatWorkoutTime(creatorProfile([node]).duration)} total
       </div>
       {node.items.length ? <div className="creator-sheet-children">{node.items.map((child, index) => <button
         key={index} type="button" className={secondaryButtonClassName} onClick={() => onSelect({ path: [...selection.path, index] })}
-      >{pieceName(child)}{child.kind === 'step' ? ` · ${formatLength(child.duration)}` : ''}</button>)}</div> : null}
+      >{pieceName(child)}{child.kind === 'step' ? `, ${formatLength(child.duration)}` : ''}</button>)}</div> : null}
       <button type="button" className={ghostButtonClassName('compact')} onClick={onAddInside}>+ Add inside</button>
     </> : <>
       <NumberEditor label="Length" kind="duration" value={node.duration} ftp={inputFtp}
@@ -96,7 +96,7 @@ export function CreatorInspector({ node, selection, items, ftp, onEdit, onSelect
           </NumberEditor>
         </div> : <NumberEditor label="Power" kind="power" value={node.start} ftp={inputFtp}
           onChange={(power) => stepEdit('Changed power', (step) => { step.start = step.end = power; step.legacy = undefined; }, 'power')}>
-          <small>{ftp ? `${Math.round(node.start * ftp / 100)} W · ` : ''}{effortName(node.start)}</small>
+          <small>{ftp ? `${Math.round(node.start * ftp / 100)} W, ` : ''}{effortName(node.start)}</small>
         </NumberEditor>}
       <div className="creator-field">
         <span>Kind</span>
@@ -123,7 +123,7 @@ export function CreatorInspector({ node, selection, items, ftp, onEdit, onSelect
         }, node.legacy?.reps ?? 1)} times.
       </p> : null}
       <details className="creator-options" open={node.cadence || node.cue || node.mode === 'resistance' ? true : undefined}>
-        <summary><ChevronDown aria-hidden="true" size={14} /><span className="creator-options-label">Ride options</span> <small>{[node.cadence ? `${node.cadence} rpm` : 'Any cadence', node.type === 'free' ? null : node.mode === 'resistance' ? 'Resistance' : 'ERG', node.cue ? 'Cue set' : null].filter(Boolean).join(' · ')}</small></summary>
+        <summary><ChevronDown aria-hidden="true" size={14} /><span className="creator-options-label">Ride options</span> <small>{[node.cadence ? `${node.cadence} rpm` : 'Any cadence', node.type === 'free' ? null : node.mode === 'resistance' ? 'Resistance' : 'ERG', node.cue ? 'Cue set' : null].filter(Boolean).join(', ')}</small></summary>
         <NumberEditor label="Cadence target" kind="cadence" value={node.cadence ?? 0} ftp={inputFtp}
           onChange={(cadence) => stepEdit('Changed cadence target', (step) => { step.cadence = cadence || undefined; }, 'cadence')} />
         {node.type !== 'free' ? <div className="creator-field">

@@ -36,10 +36,8 @@ with `lib/route-params.ts`, and delegate business behavior to a domain service.
 The signup route is the intentional authentication exception and owns its
 one-time account creation flow directly.
 `readJsonObject` verifies only the transport object shape and returns unknown
-properties. `lib/session-write-input.ts` uses Zod to validate canonical session edits
-at the service boundary before database access. It preserves provided values, optional fields
-and nullable fields without coercion or defaults; unknown keys are stripped.
-Existing domain validators retain title, target, duration and outcome
+properties. Domain services validate session edits before database access:
+`lib/session-editor.ts` and the existing domain validators retain title, target, duration and outcome
 rules, and existing service queries retain ownership and authorization checks.
 
 
@@ -70,7 +68,7 @@ rules, and existing service queries retain ownership and authorization checks.
 - `/athlete/ride/free` - the same ride screen opened without a workout (free ride); a workout can be started from it mid-ride
 - `/athlete/ride/[sessionId]` - indoor bike ride for BIKING sessions: targets-only timer or Web Bluetooth trainer/HR/cadence with ERG targets, 1 Hz recording checkpointed on the device and saved through `POST /api/activity-imports`
 - `/athlete/activity` - recorded ride history, with a URL name filter, pagination, matching totals and Strava upload status
-- `/athlete/profile`, `/profile` - profile surfaces and compatibility alias
+- `/profile` - rider profile
 - `/settings` - Strava connection and desktop app links
 
 ### API areas
@@ -82,7 +80,7 @@ rules, and existing service queries retain ownership and authorization checks.
 - `/api/athlete/community/workouts/[id]/copy` - save your own copy of a public workout
 - `/api/athlete/ride/workouts` and `/api/athlete/ride/workouts/[sessionId]` - saved bike workouts to start mid-ride and one workout’s ERG targets
 - `/api/athlete/library/[slug]/ride` and `/api/athlete/workouts/[sessionId]/start` - open independent workout copies for riding
-- `/api/athlete/sessions/[sessionId]/{completion,actual}` - workout outcomes and notes
+- `PATCH /api/athlete/sessions/[sessionId]/completion` - save Block timer results
 - `POST /api/activity-imports` and `GET /api/activity-imports/[activityId]` - save a ride recording and load its telemetry for review
 - `DELETE /api/athlete/activities/[activityId]` - owner-scoped deletion of a recorded ride
 - `/api/strava/{connect,callback,connection}` - per-user OAuth and disconnect; a connection started from ride review returns there after OAuth
@@ -102,7 +100,7 @@ rules, and existing service queries retain ownership and authorization checks.
 | Activity navigation | `lib/activity-navigation.ts` | Validated history filters, page size, and pagination URLs. `createActivitySearch` owns the search draft, the requested filters and the debounced search; a link or Back/forward cancels a pending one |
 | Workout content | `lib/workout-creator/tree.ts`, `lib/session-editor.ts`, `lib/workout-blocks.ts` | Authoring tree, legacy grouping, executable blocks, normalization and persistence |
 | Targets and metrics | `lib/workout-targets.ts`, `lib/workout-target-resolution.ts`, `lib/workout-zone-intensity.ts`, `lib/profile-training-zones.ts`, `lib/performance-profile.ts`, `lib/account-service.ts`, `lib/session-math.ts`, `lib/planned-power-load.ts`, `lib/tempo-blocks.ts` | Relative target catalogs, profile-backed zone calculations and persistence, zone presets and classification, derived metrics, and timeline segments |
-| Session outcomes | `lib/athlete-completion-service.ts`, `lib/session-snapshot-service.ts`, `lib/session-load.ts`, `lib/activity-source.ts` | Block timer completion, result notes, recorded load and outcome source. |
+| Session outcomes | `lib/athlete-completion-service.ts`, `lib/session-load.ts` | Block timer completion, recorded load and outcome source. |
 | Ride persistence and review | `lib/activity-import-service.ts`, `lib/athlete-service.ts`, `lib/activity-review.ts`, `components/RecordedActivityReview.tsx` | Validate recordings, deduplicate checkpoint saves, persist telemetry and workout visits, and read owner-scoped history and review |
 | Strava posting | `lib/strava-post-service.ts`, `lib/strava-post.ts`, `lib/tcx-writer.ts`, `components/StravaPostAction.tsx`, `components/StravaUploadStatus.tsx` | Preview (editable title and description), TCX from saved recorded data, `POST /uploads` plus polling, duplicate linking, one post per activity (`Activity.stravaPost*`), `activity:write` scope checks |
 | Strava OAuth | `lib/strava-service.ts`, `app/api/strava/{connect,callback,connection}`, `app/(app)/settings/StravaConnectionSettings.tsx` | User-scoped upload permission, encrypted token storage, refresh and disconnect |
@@ -169,12 +167,12 @@ including hidden legacy rows.
 - Planned cycling TSS sums duration-weighted squared FTP fractions across blocks and rounds once. Steady power ranges use their midpoint. Explicit ramps and legacy warm-up and cool-down ranges integrate the squared power of a linear ramp. Free ride contributes elapsed time. Relative targets provide the FTP fraction directly, and absolute targets use the athlete's current FTP when available. Other active blocks use zone factors. Catalog cards and session reads share the power calculation, and ride setup uses the session estimate.
 - `Block.kind = pause` represents a seconds-based rest between efforts. It contributes elapsed duration but no zone distribution or training load; the shared pattern helper inserts it only between blocks or repeats (UI term; code calls them sets).
 - The workout editor's zone presets live in `lib/workout-zone-intensity.ts`. `lib/profile-training-zones.ts` mirrors Olympiatoppen's HRmax calculator for I-1â€“I-5. Targets are power (`ftp`), heart rate (`threshold-hr`, `max-hr`) or RPE; a stored pace target from before the cycling refocus reads as no target. `ftp` and `max-hr` block references remain generic in stored workouts; resolve them against the current user's profile in the workout/session UI. Fine adjustments can reclassify a block's zone. Existing targets change only when their relative profile reference is resolved or a user edits/reapplies a preset.
-- `Activity` stores completion outcomes and the latest actual snapshot. The first planned baseline is stored in `Session.plannedBaselineJson`. Snapshot readers drop unknown fields, so older stored snapshots still load.
-- The Ride recorder snapshots the block at lap start. `Activity.rideExecutionJson` keeps workout and free-ride segments on one timer. At save, the import service checks the athlete's timed prescription and caps credited time per step at its planned length. A workout counts when the capped sum is at least 50% of its timed duration. The workout ridden most among the qualifying workouts supplies the primary `Activity.sessionId` when eligible for a claim. Each other claimed session gets an `ActivityWorkoutLink` with ridden time, completion and its previous scheduling state. A completed or foreign session cannot be re-claimed. The activity title, stored in `importTitle`, follows the qualifying workouts in descending ridden time. Home and My activities show the primary entry, and session detail resolves links to the same recording. Deleting the activity restores linked workouts alongside the primary. Time and measured power TSS count once per activity.
-- The ride save stores normalized samples and laps in `Activity.telemetryJson`. A dated workout stays on its planned day; an undated started copy takes the ride day. When a rider deletes the recording, attached workouts return to their previous status and date. A session created solely to hold the ride is removed. Completed sessions show recorded load when available.
+- `Activity` stores outcomes with `recordedWith` set to `ride` for Ride recordings or `live` for Block timer results.
+- The Ride recorder snapshots the block at lap start. `Activity.rideExecutionJson` keeps workout and free-ride segments on one timer. At save, the import service checks the athlete's timed prescription and caps credited time per step at its planned length. A workout counts when the capped sum is at least 50% of its timed duration. The workout ridden most among the qualifying workouts supplies the primary `Activity.sessionId` when it is an unfinished started copy owned by the rider. Each additional started copy completed in the ride gets an `ActivityWorkoutLink` with ridden time and compliance. The activity title, stored in `importTitle`, follows the qualifying workouts in descending ridden time. Home and My activities show the primary entry, and session detail resolves links to the same recording. Time and measured power TSS count once per activity.
+- The ride save stores normalized samples and laps in `Activity.telemetryJson`. A started copy takes the ride day when saved. Deleting the recording removes its primary session and reopens any additional started copies as undated. Older Calendar workouts linked to the recording are removed with it. Completed sessions show recorded load when available.
 - `lib/activity-review.ts` groups measured ride samples by workout and ridden block. `Activity.traceJson` stores compact power and heart rate traces for My activities and Home, with lazy backfill for older recordings. History search includes the primary title and every workout ridden.
 - Posting to Strava uses the saved activity title and describes each workout and free-ride range on the timer. It writes one TCX using samples from `Activity.telemetryJson`, with a lap per block visit and free-ride span. The service calls Strava’s `POST /uploads` and polls `GET /uploads/{id}`. A claim on `Activity.stravaPostStartedAt` (90 s) stops parallel uploads; `stravaPostUploadId` keeps an upload that was still processing so a retry polls it instead of uploading again; `stravaPostActivityId` marks the activity as posted (a "duplicate of activity N" result links to N). Upload requires recorded samples from a TempoBuilder ride. Strava's public API cannot attach photos, so the chart is offered as a download. `STRAVA_API_BASE_URL` (localhost only, ignored in production) points the Strava client at a local stub.
-- Strava connections belong to one TempoBuilder `User.id` and one Strava athlete ID. OAuth tokens are AES-GCM encrypted with a server-only key. New connections request `activity:write`. Disconnect removes local credentials and activities downloaded from Strava, then attempts provider revocation.
+- Strava connections belong to one TempoBuilder `User.id` and one Strava athlete ID. OAuth tokens are AES-GCM encrypted with a server-only key. New connections request `activity:write`. Disconnect removes local credentials and attempts provider revocation.
 - Desktop OAuth starts in the trusted site in Electron so Auth.js and Strava set their existing flow cookies there. The system browser gets a marker tied to the provider and state, then receives an encrypted, two-minute receipt bound to the callback's site and path. The desktop app accepts the receipt only for its pending flow and returns it to that callback. Google still checks Auth.js state and PKCE. Strava still checks the signed-in user and the state cookie before linking.
 - `PasswordResetToken` stores one hashed, 30-minute reset token per credentials account, plus a per-account email cooldown and hourly send limit. Resend delivery requires `RESEND_API_KEY`, a verified `PASSWORD_RESET_FROM_EMAIL`, and an HTTPS `AUTH_URL` in production. Issuance and redemption lock the user row before modifying its reset token. An email change increments the session version and deletes the reset token in the same transaction, so a reset link sent to the previous address cannot authorize a reset after the change.
 
@@ -185,10 +183,10 @@ including hidden legacy rows.
 3. Start a ride with a copy of a reusable workout. Keep the library workout available for another ride.
 4. Use the shared creator and preserve executable block order for new workout authoring.
 5. Read and write personal training metrics through `account-service`; keep profile-derived workout targets as relative profile references so copied content resolves per user.
-6. Keep recorded telemetry immutable. Completion and result notes belong to `athlete-completion-service`.
+6. Keep recorded telemetry immutable. Block timer completion belongs to `athlete-completion-service`.
 7. Keep independent started copies in `started-workout-service`. Each copy carries its own blocks.
-8. Keep baseline and actual payloads behind `session-snapshot-service`; do not derive history from mutable current blocks.
-9. Keep Community publishing explicit. Never include Activity, actual/baseline JSON, private notes, RPE, ownership, or relationship data.
+8. Read ride history from recorded telemetry and execution.
+9. Keep Community publishing explicit. Never include Activity, private notes, RPE, ownership, or relationship data.
 10. Creator saves validate the tree server-side and derive the flat blocks in the workout service.
 11. Derive the user's "today", week and overdue boundaries from their IANA zone: read it with `getRequestTimeZone()` (`lib/request-time-zone.ts`, the `tempo-tz` cookie kept current by `components/TimeZoneSync.tsx`, UTC until reported) and compute with `lib/user-time.ts`. Never use the server clock's local day; stored session dates keep their UTC-midnight day convention.
 12. The app was called Tempo, then Wattonaut. Code says TempoBuilder, but names that live outside a single deploy keep the old spelling, and new code must keep them unless it migrates them on purpose: the `tempo-ride://` scheme, desktop app ID `app.tempo.ride`, the `Tempo Ride` data folder, the `persist:tempo-ride` session, `tempo-ride.desktop`, and `window.tempoDesktop` (installed apps up to 0.3.0); installer names are `TempoBuilder-*` from 0.4.0 (releases up to 0.3.0 used `Tempo-Ride-*`). The desktop app's product name is TempoBuilder and the website calls it "the desktop app"; browser storage and cookie keys starting `tempo` (theme, menu, time zone, drafts, ride checkpoints and live progress); Strava external IDs `tempo-activity-<id>`; and the local `tempo_dev`/`tempo_acceptance` databases. "Tempo" as a training intensity (zone 3, `TempoZone`, `lib/tempo-blocks.ts`) is a different word. Wattonaut left nothing persisted: its cookies were the 10-minute Strava OAuth cookies, now `tempobuilder_strava_*`, and the YouTube bookmarks people already saved still open the same `/athlete/ride/send` path (only their popup text says Wattonaut until re-dragged).
@@ -214,19 +212,15 @@ from Ride uses `started-workout-service` to make an independent ride copy.
 Profile owns target editing and revision-aware saves. Successful trainer
 connections store the trainer name, ID and pairing timestamp locally.
 
-TempoBuilder is cycling-only. `lib/sport.ts` defines `RIDE_SPORT` (`BIKING`);
-`Session.sport` stays in the schema, every new workout and ride copy writes
-`BIKING`, and the session editor ignores a sport sent by an older client.
-Rows in other sports from before the refocus stay in the database but are
-filtered at the query: `ownedWorkoutWhere`, Community's `standalone` filter,
-Home's recent activities and the My activities scope all require `BIKING`, and
-`loadSessionDetail` returns nothing for another sport, so direct links 404.
+TempoBuilder stores cycling workouts and outcomes. The session editor and ride
+save tolerate obsolete sport fields sent by older clients. The database
+migration removes remaining non-cycling rows and dedicated sport columns.
 `WorkoutSaveRequest` owns user/owner/request uniqueness and normalized-payload
 hashes for transactional workout creation. Keep the identity after workout
 deletion to refuse accidental recreation on retry. Edits claim the expected
 Session revision before replacing blocks inside the same transaction.
 `session-editor.createSessionEditorBlockData` shapes canonical serialized blocks
-for library authoring and outcome corrections. It omits source block IDs, rounds
+for library authoring and workout starts. It omits source block IDs, rounds
 legacy integer target fields and retains decimal targets, repetition, skip state
 and order. Do not create another route or service-specific block serializer.
 

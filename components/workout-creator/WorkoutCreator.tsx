@@ -403,11 +403,11 @@ export function WorkoutCreator({ draft, onChange, onSave, onBack, pending, ftp, 
             </div>
             <small className="creator-group-summary">{node.items.length === 1 ? (node.items[0].kind === 'step'
               ? `${formatLength(node.items[0].duration)} ${powerText(node.items[0], null)}` : `sets of ${repeatSummary(node.items[0])}`)
-              : `${node.items.length} pieces`} · {formatWorkoutTime(creatorProfile([node]).duration)} total</small>
+              : `${node.items.length} pieces`}, {formatWorkoutTime(creatorProfile([node]).duration)} total</small>
           </> : <>
             <StepSwatch step={node} />
             <span className="creator-step-name"><b>{node.legacy?.reps && node.legacy.reps > 1 ? `${node.legacy.reps}× ` : ''}{label}</b>
-              <small>{zone ? <span>{zone.label} · </span> : null}<span className="creator-only-desktop">{kinds[node.type]}</span><span className="creator-only-phone">{powerText(node, null)}</span>
+              <small>{zone ? <span>{zone.label}, </span> : null}<span className="creator-only-desktop">{kinds[node.type]}</span><span className="creator-only-phone">{powerText(node, null)}</span>
                 {node.cadence ? <span className="creator-tag">{node.cadence} rpm</span> : null}
                 {node.mode === 'resistance' ? <span className="creator-tag">Resistance</span> : null}
                 {node.cue ? <span className="creator-tag" title={node.cue}>{node.cue}</span> : null}
@@ -426,7 +426,7 @@ export function WorkoutCreator({ draft, onChange, onSave, onBack, pending, ftp, 
             {rows(node.items, path)}
             {node.recovery ? <button type="button" className="creator-recovery" data-selected={selectionId(selection) === `${id}:rest`}
               onClick={() => select({ path, recovery: true }, true)}>
-              <b>Rest between {noun}s</b> · {formatLength(node.recovery.duration)} @ {node.recovery.power}%
+              <b>Rest between {noun}s</b>, {formatLength(node.recovery.duration)} @ {node.recovery.power}%
               <small>{node.recovery.afterLast ? 'also after' : 'not after'} the last {noun}</small>
             </button> : <button type="button" className="creator-recovery" onClick={() => {
               editNode(path, `Added rest between ${noun}s`, (group) => {
@@ -493,9 +493,9 @@ export function WorkoutCreator({ draft, onChange, onSave, onBack, pending, ftp, 
       <section className="creator-panel creator-profile" aria-label="Intensity profile">
         <CreatorChart profile={profile} ftp={ftp} phone={phone} selection={selection} onSelect={select} onEdit={chartEdit} />
         <div className="creator-caption">
-          {selected ? <span><b>{selection?.recovery ? 'Recovery' : pieceName(selected)}</b> · {selected.kind === 'step'
-            ? `${formatLength(selected.duration)} · ${powerText(selected, phone ? null : ftp)}`
-            : `${repeatSummary(selected)} · ${formatWorkoutTime(creatorProfile([selected]).duration)} total`}</span>
+          {selected ? <span><b>{selection?.recovery ? 'Recovery' : pieceName(selected)}</b>, {selected.kind === 'step'
+            ? `${formatLength(selected.duration)}, ${powerText(selected, phone ? null : ftp)}`
+            : `${repeatSummary(selected)}, ${formatWorkoutTime(creatorProfile([selected]).duration)} total`}</span>
             : <span>{phone ? 'Tap a block to select it' : 'Click a block or bracket to select it'}</span>}
           {selected && phone && selection ? <button className={ghostButtonClassName('compact')} type="button" onClick={() => chartEdit(selection)}>Edit</button> : null}
           {selected ? <button type="button" className={ghostButtonClassName('compact')} onClick={() => select(null)}>Clear</button> : null}
@@ -640,7 +640,7 @@ function Tune({ draft, ftp, onEdit }: {
   ];
   return <><h2>Tune</h2>
     {controls.map(({ key, label, value, disabled }) => <div className="creator-dial" key={key}>
-      <span>{label}<small>{key === 'effort' && ftp && power ? `${Math.round(power * ftp / 100)} W` : main ? `Main set · ${repeatSummary(main.node)}` : key === 'length' ? 'Longest effort' : 'All efforts'}</small></span>
+      <span>{label}<small>{key === 'effort' && ftp && power ? `${Math.round(power * ftp / 100)} W` : main ? `Main set: ${repeatSummary(main.node)}` : key === 'length' ? 'Longest effort' : 'All efforts'}</small></span>
       <div className="creator-stepper">{[-1, 1].map((dir) => <button type="button" key={dir} disabled={disabled}
         aria-label={`${dir < 0 ? 'Less' : 'More'} ${label}`}
         onClick={() => onEdit(`Changed ${label.toLowerCase()}`, (next) => {

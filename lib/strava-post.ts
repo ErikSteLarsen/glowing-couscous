@@ -69,7 +69,7 @@ function recordedWorkDescription(execution: RideExecution, countedDone?: Readonl
     const title = segment.kind === 'free' ? 'Free ride' : segment.title.trim() || 'Workout';
     const result = segment.kind === 'workout' ? completion.get(segment.sessionId) : null;
     return `${title} ${clock(segment.startSec)}–${clock(segment.endSec)} min${result?.completionPct == null ? '' : `, ${result.completionPct}%${countedDone?.has(result.sessionId) ? ' (counted as done)' : ''}`}`;
-  }).join(' · ');
+  }).join(' / ');
 }
 
 /**

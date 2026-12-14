@@ -1,6 +1,8 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import { AlertDialog } from '@ui-sdk/react/alert-dialog';
+import { ConfirmationDialogContent } from '@/components/tempobuilder/ConfirmationDialogContent';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { ghostButtonClassName, noticeBoxClassNames, primaryButtonClassName } from '@/components/ui';
@@ -38,7 +40,6 @@ type SaveState = { kind: 'saving' } | { kind: 'failed'; error: string } | { kind
 
 const closedReason: Record<RideSessionStatus | 'missing', string | null> = {
   planned: null,
-  skipped: 'Workout skipped',
   completed: 'Workout already done',
   missing: 'Workout no longer in My activities',
 };
@@ -57,8 +58,7 @@ async function loadOwnedSessions(sessionIds: number[], signal: AbortSignal): Pro
 
 /**
  * Lists what the signed-in athlete started but hasn't saved: rides recorded on this device and Follow along progress.
- * Rides whose session is gone, skipped or completed get a backup and a
- * discard control instead of a link. Legacy checkpoints without an owner appear only once the server confirms them.
+ * Unverified legacy checkpoints are available for local backup.
  */
 /** `excludeSessionId` hides the ride open on this page: a workout's id, or null on the free-ride screen. */
 export function UnsavedRidesNotice({ userId, excludeSessionId, home = false }: { userId: number; excludeSessionId?: number | null; home?: boolean }) {
@@ -68,6 +68,7 @@ export function UnsavedRidesNotice({ userId, excludeSessionId, home = false }: {
   const [saves, setSaves] = useState<Record<string, SaveState>>({});
   const savingIds = useRef(new Set<string>());
   const [discardTarget, setDiscardTarget] = useState<RideNotice | null>(null);
+  const [discardFollowedId, setDiscardFollowedId] = useState<number | null>(null);
   const [refreshCount, setRefreshCount] = useState(0);
 
   useEffect(() => {
@@ -89,7 +90,9 @@ export function UnsavedRidesNotice({ userId, excludeSessionId, home = false }: {
       const notices = classified.map((entry) => ({
         ...entry,
         complete,
-        reason: entry.state === 'open' ? null : closedReason[owned?.get(storedRideSessionId(entry.ride.recording) ?? 0)?.status ?? 'missing'],
+        reason: entry.state === 'backup-only' ? 'Workout ownership could not be verified'
+          : entry.state === 'open' ? null
+            : closedReason[owned?.get(storedRideSessionId(entry.ride.recording) ?? 0)?.status ?? 'missing'],
       }));
       setRides(notices);
       setFollowed(followedIds.flatMap((sessionId) => {
@@ -124,12 +127,13 @@ export function UnsavedRidesNotice({ userId, excludeSessionId, home = false }: {
   };
 
   const discardFollowed = (sessionId: number) => {
-    if (!window.confirm('Discard your progress in this workout? This cannot be undone.')) return;
     clearExecutionProgress(executionProgressKey(sessionId));
+    setDiscardFollowedId(null);
     setFollowed((previous) => previous.filter((entry) => entry.sessionId !== sessionId));
   };
 
   const saveRide = async ({ ride, state }: RideNotice) => {
+    if (state === 'backup-only') return;
     const { recording } = ride;
     const id = storedRideId(recording);
     if (savingIds.current.has(id)) return;
@@ -169,14 +173,18 @@ export function UnsavedRidesNotice({ userId, excludeSessionId, home = false }: {
   const saved = Object.values(saves).filter((save): save is Extract<SaveState, { kind: 'saved' }> => save.kind === 'saved');
   const canUseLock = rideLocksAvailable();
   const unsavedCount = rides.filter(({ ride }) => ride.savedSessionId === undefined).length + followed.length;
-  const priorityRide = home ? rides.slice(0, MAX_SHOWN).find(({ ride }) => ride.savedSessionId === undefined) : undefined;
+  const visibleRides = [
+    ...rides.filter(({ state }) => state !== 'backup-only').slice(0, MAX_SHOWN),
+    ...rides.filter(({ state }) => state === 'backup-only'),
+  ];
+  const priorityRide = home ? visibleRides.find(({ ride }) => ride.savedSessionId === undefined) : undefined;
   const priorityFollowed = home && !priorityRide ? followed[0] : undefined;
   const singleHomeRecovery = home && unsavedCount === 1;
   const row = home ? 'flex flex-wrap items-center justify-between gap-x-4 gap-y-1' : undefined;
   const actions = home
     ? 'flex flex-wrap items-center gap-x-4 gap-y-1 max-md:w-full'
     : 'mt-0.5 flex flex-wrap items-center gap-x-4 gap-y-1';
-  if (rides.length === 0 && followed.length === 0 && saved.length === 0 && !discardTarget) return null;
+  if (rides.length === 0 && followed.length === 0 && saved.length === 0 && !discardTarget && discardFollowedId === null) return null;
   return (
     <aside
       aria-label={unsavedCount ? 'Unsaved rides and workouts' : 'Saved rides'}
@@ -192,12 +200,13 @@ export function UnsavedRidesNotice({ userId, excludeSessionId, home = false }: {
             {cleanupPending ? <span> A device copy may still appear below.</span> : null}
           </li>
         ))}
-        {rides.slice(0, MAX_SHOWN).map((notice) => {
+        {visibleRides.map((notice) => {
           const { ride: { key, savedAtMs, recording, savedSessionId }, state, resumable, reason, complete } = notice;
           const rideHref = storedRidePath(recording);
           const save = saves[storedRideId(recording)];
           const saving = save?.kind === 'saving';
-          const primary = notice === priorityRide ? (resumable ? 'open' : canUseLock ? 'save' : 'backup') : null;
+          const backupOnly = state === 'backup-only';
+          const primary = notice === priorityRide ? (resumable ? 'open' : canUseLock && !backupOnly ? 'save' : 'backup') : null;
           return (
             <li key={key} className={row}>
               {singleHomeRecovery && notice === priorityRide ? <span className="ride-home__recovery-dot" aria-hidden="true" /> : null}
@@ -205,14 +214,16 @@ export function UnsavedRidesNotice({ userId, excludeSessionId, home = false }: {
                 <span className={home ? 'block font-medium text-[var(--text)]' : 'text-[var(--text)]'}>
                   {recording.sessionTitle || 'Indoor ride'}{singleHomeRecovery && notice === priorityRide ? ' isn’t saved yet' : ''}
                 </span>
-                <span className={home ? 'data block text-xs' : 'data'}>{home ? '' : ' – '}{formatDuration(recording.timerSec)} recorded · Last checkpoint <span className="whitespace-nowrap">{new Date(savedAtMs).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}</span></span>
+                <span className={home ? 'data block text-xs' : 'data'}>{home ? '' : ' – '}{formatDuration(recording.timerSec)} recorded, last checkpoint <span className="whitespace-nowrap">{new Date(savedAtMs).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}</span></span>
                 {reason ? <p>{reason}.</p> : null}
                 {!complete && canUseLock ? <p>{RIDE_STORAGE_UNAVAILABLE}</p> : null}
               </div>
               <div className={actions}>
-                {savedSessionId !== undefined ? (
+                {backupOnly ? (
+                  <button type="button" className={primary === 'backup' ? homePrimaryClassName : actionClassName} onClick={() => downloadRideBackup(recording)}>Download backup</button>
+                ) : savedSessionId !== undefined ? (
                   <>
-                    <Link href={`/athlete/session/${savedSessionId}`} className={mainActionClassName}>Already saved · Open activity</Link>
+                    <Link href={`/athlete/session/${savedSessionId}`} className={mainActionClassName}>Already saved. Open activity</Link>
                     {canUseLock && complete ? (
                       <button type="button" className={actionClassName} disabled={saving} onClick={() => void saveRide(notice)}>
                         {saving ? 'Removing…' : 'Remove device copy'}
@@ -248,13 +259,24 @@ export function UnsavedRidesNotice({ userId, excludeSessionId, home = false }: {
             </div>
             <div className={actions}>
               <Link href={`/athlete/live/${sessionId}`} className={sessionId === priorityFollowed?.sessionId ? homePrimaryClassName : mainActionClassName}>Continue</Link>
-              <button type="button" className={actionClassName} onClick={() => discardFollowed(sessionId)}>Discard</button>
+              <button type="button" className={actionClassName} onClick={() => setDiscardFollowedId(sessionId)}>Discard</button>
             </div>
           </li>
         ))}
       </ul>
       {discardTarget ? (
         <DiscardRideDialog title={discardTarget.ride.recording.sessionTitle} onClose={() => setDiscardTarget(null)} onDiscard={() => discard(discardTarget)} />
+      ) : null}
+      {discardFollowedId !== null ? (
+        <AlertDialog open onOpenChange={(open) => { if (!open) setDiscardFollowedId(null); }}>
+          <ConfirmationDialogContent
+            title="Discard your progress in this workout?"
+            description="This cannot be undone."
+            cancelLabel="Keep progress"
+            confirmLabel="Discard progress"
+            onConfirm={() => discardFollowed(discardFollowedId)}
+          />
+        </AlertDialog>
       ) : null}
     </aside>
   );

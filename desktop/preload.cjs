@@ -9,6 +9,7 @@ if (process.isMainFrame) {
       saveRecording: (key, json) => ipcRenderer.invoke('recording:save', key, json),
       listRecordings: () => ipcRenderer.invoke('recording:list'),
       deleteRecording: (key) => ipcRenderer.invoke('recording:delete', key),
+      setRideAwake: (active) => ipcRenderer.send('ride:awake', active === true),
       youtube: {
         openBookmarkPage: () => ipcRenderer.invoke('youtube:open-bookmark-page'),
         onVideo: (callback) => {

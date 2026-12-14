@@ -5,13 +5,12 @@ import { Ellipsis } from 'lucide-react';
 import { overlayPanelClassName, buttonFocusClassName } from '@/components/ui';
 import {
   MenuContent as SdkContent,
-  MenuGroupLabel as SdkGroupLabel,
   MenuItem as SdkItem,
   MenuSeparator as SdkSeparator,
   MenuTrigger as SdkTrigger,
 } from '@ui-sdk/react/menu';
 
-export { Menu, MenuGroup, MenuTrigger } from '@ui-sdk/react/menu';
+export { Menu, MenuTrigger } from '@ui-sdk/react/menu';
 
 export function OverflowMenuTrigger({ compact = false, className = '', ...props }: Omit<ComponentProps<typeof SdkTrigger>, 'children'> & { compact?: boolean }) {
   return (
@@ -44,10 +43,6 @@ export function MenuContent({ className = '', ...props }: ComponentProps<typeof 
 
 export function MenuItem({ className = '', ...props }: ComponentProps<typeof SdkItem>) {
   return <SdkItem className={`${itemClassName} ${className}`} {...props} />;
-}
-
-export function MenuGroupLabel({ className = '', ...props }: ComponentProps<typeof SdkGroupLabel>) {
-  return <SdkGroupLabel className={`px-2.5 pb-1 pt-2 text-xs font-medium text-[var(--text-muted)] ${className}`} {...props} />;
 }
 
 export function MenuSeparator({ className = '', ...props }: ComponentProps<typeof SdkSeparator>) {

@@ -105,7 +105,7 @@ export type RideRecording = {
   elapsedSec: number;
   /** Unpaused seconds; equals the number of samples. */
   timerSec: number;
-  /** Unpaused seconds with pedalling, or every unpaused second when no sensor reported. */
+  /** Unpaused seconds with pedalling. A ride with no sensor at all counts every second; once a sensor reported, a second without readings is a dropout and not moving. */
   movingSec: number;
   stepIndex: number;
   stepElapsedSec: number;
@@ -486,7 +486,22 @@ function settleAfterPlan(recording: RideRecording, plan: RidePlan): RideRecordin
   };
 }
 
-/** Advances the recording to `nowMs`, writing one sample per whole elapsed second. */
+/**
+ * Ticks arrive every second while riding. A longer silence means the computer slept or the page was frozen:
+ * that stretch is not ride time, so no samples are written and no block advances through it.
+ */
+export const MAX_TICK_GAP_MS = 5000;
+
+/** Power or cadence was measured. Speed cannot tell: on a course it is the bike model's, which coasts on. */
+function hasTelemetry(sample: RideSample) {
+  return sample.p !== null || sample.cad !== null;
+}
+
+/**
+ * Advances the recording to `nowMs`, writing one sample per whole elapsed second. `nowMs` should come from a
+ * monotonic clock (see `ride-clock.ts`). A gap longer than `MAX_TICK_GAP_MS` since the last tick is skipped like a
+ * pause: elapsed time still counts it, the ride timer does not.
+ */
 export function tick(recording: RideRecording, plan: RidePlan, nowMs: number, latest: RideReading = emptyReading): RideRecording {
   if (recording.status === 'ready' || recording.status === 'finished') return recording;
   recording = settleAfterPlan(recording, plan);
@@ -505,6 +520,9 @@ export function tick(recording: RideRecording, plan: RidePlan, nowMs: number, la
     return elapsedUpdate ? { ...recording, ...elapsedUpdate } : recording;
   }
 
+  if (clockNow - recording.lastTickAtMs > MAX_TICK_GAP_MS) {
+    return { ...recording, ...elapsedUpdate, lastTickAtMs: clockNow, pending: emptyAccumulator() };
+  }
   const whole = Math.floor((clockNow - recording.lastTickAtMs) / 1000);
   if (whole <= 0) return elapsedUpdate ? { ...recording, ...elapsedUpdate } : recording;
   const lastReading = clockNow === nowMs ? latest : emptyReading;
@@ -522,13 +540,15 @@ export function tick(recording: RideRecording, plan: RidePlan, nowMs: number, la
     pending: emptyAccumulator(),
   };
   const samples = [...recording.samples];
+  let sensed = samples.some(hasTelemetry);
   for (let second = 0; second < whole; second += 1) {
     const reading = second === 0 ? first : second === whole - 1 ? lastReading : emptyReading;
     const step = isFreeRiding(next) ? undefined : plan.steps[next.stepIndex];
     const target = ergTarget(next, step);
     const trainerSpeed = reading.speedMetersPerSecond;
     const anySensor = reading.powerWatts !== null || reading.cadenceRpm !== null || trainerSpeed !== null;
-    const moving = !anySensor || (reading.powerWatts ?? 0) > 0 || (reading.cadenceRpm ?? 0) > 0 || (trainerSpeed ?? 0) > 0.3;
+    sensed ||= anySensor;
+    const moving = !sensed || (reading.powerWatts ?? 0) > 0 || (reading.cadenceRpm ?? 0) > 0 || (trainerSpeed ?? 0) > 0.3;
     const moved = next.course ? rideCourseSecond(next.course, next.distanceMeters, reading) : null;
     // Capped at the importer's limit, so the saved total, every point and the TCX keep the same distance.
     const distanceMeters = Math.min(MAX_ACTIVITY_IMPORT_DISTANCE_METERS, moved ? moved.distanceMeters : next.distanceMeters + (trainerSpeed ?? 0));

@@ -1,15 +1,14 @@
 import { createHash } from 'node:crypto';
-import type { Prisma, Session } from '@prisma/client';
+import type { Session } from '@prisma/client';
 import { format } from 'date-fns';
-import { parseDateKey } from './user-time.ts';
-import { STARTED_WORKOUT_SOURCE } from './started-workout.ts';
-import { sameTimeOnDay } from './activity-session-date.ts';
-import { dayKeyInZone } from './user-time.ts';
+import { isUnsavedStartedWorkout, STARTED_WORKOUT_SOURCE } from './started-workout.ts';
+import { dayKeyInZone, parseDateKey } from './user-time.ts';
 import { prisma } from './prisma.ts';
 import { getTempoZoneMeta } from './tempo-blocks.ts';
 import { calculateOlympiatoppenHeartRateZones } from './profile-training-zones.ts';
 import { parseActivityTelemetry } from './activity-metrics.ts';
 import { parsePerformanceProfileJson } from './performance-profile.ts';
+import { activityDisplayTitle } from './activity-review.ts';
 import type { ActivitySeriesPoint } from './activity-series.ts';
 import { validateActivityLaps, type ActivityLap } from './activity-laps.ts';
 import {
@@ -20,9 +19,8 @@ import {
   MAX_ACTIVITY_IMPORT_SPAN_SEC,
 } from './activity-import-limits.ts';
 import { measuredPowerTssFromPoints } from './measured-power-load.ts';
-import { APP_RECORDED_ACTIVITY_WHERE, isActivityOnlySession } from './activity-source.ts';
 import { parseRideDistanceModel, type RideDistanceModel } from './ride/distance-model.ts';
-import { parseRideExecution, recordedRideTitle, ridePlanSnapshot, rideWorkoutVisits, workoutCompletion, type RideExecution } from './ride/ride-execution.ts';
+import { parseRideExecution, readRideExecution, ridePlanSnapshot, rideWorkoutVisits, workoutCompletion, type RideExecution } from './ride/ride-execution.ts';
 import { zoneForPct } from './workout-catalog/metrics.ts';
 import { createRidePlan, planSignature, type RidePlan } from './ride/ride-plan.ts';
 import { buildActivityTrace } from './activity-review.ts';
@@ -33,7 +31,6 @@ export const RIDE_SAVED_SHORTER = 'A shorter copy of this ride is already saved.
 
 export type ActivityImportInput = {
   title: string;
-  sport: 'BIKING';
   recorder: 'ride';
   startedAt: string;
   /** Wall-clock finish when the recorder knows it; otherwise completion is start + duration. */
@@ -46,14 +43,14 @@ export type ActivityImportInput = {
   /** The athlete's local day, for a started workout that gets its date from this activity. */
   localDay?: string;
   laps?: ActivityLap[];
-  /** A recovery save explicitly filed outside the athlete’s plan. */
+  /** A recovery save without claiming the original workout. */
   standalone?: true;
   /** How distance and elevation were worked out. */
   distanceModel?: RideDistanceModel;
   rideExecution?: RideExecution;
 };
 
-type WorkoutCandidate = Pick<Session, 'id' | 'status' | 'sport' | 'source' | 'date'> & {
+type WorkoutCandidate = Pick<Session, 'id' | 'status' | 'source' | 'date'> & {
   title?: string;
   updatedAt?: Date;
   blocks?: PersistedSessionBlock[];
@@ -68,21 +65,18 @@ type ImportDatabase = {
     findMany(args: unknown): Promise<Array<WorkoutCandidate & { title: string }>>;
     findFirst(args: unknown): Promise<WorkoutCandidate | null>;
     create(args: unknown): Promise<{ id: number; activity: { id: number } }>;
-    update(args: unknown): Promise<unknown>;
     updateMany(args: unknown): Promise<{ count: number }>;
     delete(args: unknown): Promise<unknown>;
     deleteMany(args: unknown): Promise<{ count: number }>;
   };
   activity: {
     findFirst(args: unknown): Promise<Record<string, unknown> | null>;
-    findMany(args: unknown): Promise<Array<Record<string, unknown>>>;
     create(args: unknown): Promise<{ id: number }>;
-    delete(args: unknown): Promise<unknown>;
   };
   $transaction<T>(operation: (transaction: Omit<ImportDatabase, 'user' | '$transaction'>) => Promise<T>): Promise<T>;
 };
 
-export type ActivityImportTransaction = Omit<ImportDatabase, 'user' | '$transaction'>;
+type ActivityImportTransaction = Omit<ImportDatabase, 'user' | '$transaction'>;
 
 /** `title`: the saved entry's name, e.g. "Short A + Short B" for a ride that credited two workouts. */
 export type ActivityImportResult =
@@ -95,13 +89,12 @@ export function validateActivityImport(input: unknown): { ok: true; value: Activ
   if (!input || typeof input !== 'object') return { ok: false, error: 'Activity data is missing.' };
   const value = input as Record<string, unknown>;
   const title = typeof value.title === 'string' ? value.title.trim() : '';
-  const sport = typeof value.sport === 'string' ? value.sport : '';
   const startedAt = typeof value.startedAt === 'string' ? value.startedAt : '';
   const startedAtDate = new Date(startedAt);
   const durationSec = value.durationSec;
   const points = value.points;
   if (!title || title.length > MAX_TITLE_LENGTH) return { ok: false, error: 'Enter a title up to 140 characters.' };
-  if (value.recorder !== 'ride' || sport !== 'BIKING') return { ok: false, error: 'This ride can’t be read.' };
+  if (value.recorder !== 'ride') return { ok: false, error: 'This ride can’t be read.' };
   if (!Number.isFinite(startedAtDate.getTime())) return { ok: false, error: 'This activity’s start time can’t be read.' };
   if (!Number.isInteger(durationSec) || (durationSec as number) < 1 || (durationSec as number) > MAX_ACTIVITY_IMPORT_DURATION_SEC) {
     return { ok: false, error: 'Activities must last between 1 second and 36 hours.' };
@@ -173,7 +166,6 @@ export function validateActivityImport(input: unknown): { ok: true; value: Activ
     ok: true,
     value: {
       title,
-      sport,
       recorder: value.recorder,
       startedAt: startedAtDate.toISOString(),
       ...(finishedAt ? { finishedAt } : {}),
@@ -244,7 +236,6 @@ export function createActivityImportService({ db = prisma as unknown as ImportDa
         // Ride recordings use the existing recorded-outcome metrics source.
         metricsSource: 'file-import',
         notes: null,
-        actualSnapshotJson: null,
         traceJson: JSON.stringify(trace),
         distanceMeters: value.distanceMeters,
         elevationGainMeters: value.elevationGainMeters,
@@ -261,7 +252,7 @@ export function createActivityImportService({ db = prisma as unknown as ImportDa
       };
 
       const findDuplicate = async (): Promise<ActivityImportResult | null> => {
-        const select = { id: true, sessionId: true, durationSec: true, importTitle: true };
+        const select = { id: true, sessionId: true, durationSec: true, importTitle: true, rideExecutionJson: true };
         const existing = await db.activity.findFirst({ where: { athleteId: userId, recordedWith: 'ride', importFingerprint: fingerprint }, select })
           // Rides saved before Ride imports had a start-instant fingerprint carry a sample-based one; match them by start.
           ?? await db.activity.findFirst({
@@ -275,7 +266,7 @@ export function createActivityImportService({ db = prisma as unknown as ImportDa
         }
         return {
           ok: true, activityId: existing.id as number, sessionId: existing.sessionId as number, duplicate: true,
-          ...(typeof existing.importTitle === 'string' ? { title: existing.importTitle } : {}),
+          ...(typeof existing.importTitle === 'string' ? { title: activityDisplayTitle({ recordedWith: 'ride', importTitle: existing.importTitle }, readRideExecution(typeof existing.rideExecutionJson === 'string' ? existing.rideExecutionJson : null, typeof existing.durationSec === 'number' ? existing.durationSec : undefined), value.title) } : {}),
         };
       };
       const existing = await findDuplicate();
@@ -286,9 +277,9 @@ export function createActivityImportService({ db = prisma as unknown as ImportDa
           // Recovered recordings without a ridden timeline can still claim the workout they were opened for.
           const singleClaim = !rideExecution && !value.standalone;
           const planned = singleClaim && value.plannedSessionId ? await transaction.session.findFirst({
-            where: { id: value.plannedSessionId, athleteId: userId, sport: value.sport, OR: [{ date: { not: null } }, { source: STARTED_WORKOUT_SOURCE }], status: { not: 'completed' }, activity: { is: null }, rideWorkoutLink: { is: null } },
+            where: { id: value.plannedSessionId, athleteId: userId, date: null, source: STARTED_WORKOUT_SOURCE, status: 'planned', activity: { is: null }, rideWorkoutLink: { is: null } },
             select: {
-              id: true, title: true, status: true, sport: true, source: true, date: true, updatedAt: true,
+              id: true, title: true, status: true, source: true, date: true, updatedAt: true,
             },
           }) : null;
           if (singleClaim && value.plannedSessionId && !planned) {
@@ -296,9 +287,9 @@ export function createActivityImportService({ db = prisma as unknown as ImportDa
           }
           const workouts = rideWorkoutVisits(rideExecution ?? { segments: [] });
           const candidates = workouts.size ? await transaction.session.findMany({
-            where: { id: { in: [...workouts.keys()] }, athleteId: userId, sport: value.sport },
+            where: { id: { in: [...workouts.keys()] }, athleteId: userId },
             select: {
-              id: true, title: true, status: true, sport: true, source: true, date: true, updatedAt: true,
+              id: true, title: true, status: true, source: true, date: true, updatedAt: true,
               blocks: { orderBy: { sortOrder: 'asc' } }, activity: { select: { id: true } }, rideWorkoutLink: { select: { sessionId: true } },
             },
           }) : [];
@@ -312,38 +303,26 @@ export function createActivityImportService({ db = prisma as unknown as ImportDa
             ridePlans.set(id, plan);
             const result = workoutCompletion(visits, plan);
             if (result.qualifies && result.completionPct !== null) {
-              counting.push({ candidate, title: candidate.title || visits[0].title, riddenSec: result.riddenSec, compliancePct: result.completionPct });
+              counting.push({ candidate, riddenSec: result.riddenSec, compliancePct: result.completionPct });
             }
           }
-          let primaryPlacement: { date?: Date } | null = null;
-          let primary = planned;
-          if (planned) {
-            primaryPlacement = await claimWorkout(transaction, userId, planned, planned.date ? null : rideDay);
-            if (!primaryPlacement) throw new PlannedWorkoutChanged();
+          if (planned && !await claimStartedWorkout(transaction, userId, planned, rideDay)) {
+            throw new PlannedWorkoutChanged();
           }
           const credited = [];
-          // Claim in session order when two recordings contain the same workouts. A qualifying workout that can't be
-          // claimed (already done, skipped in a recovery save, or changed meanwhile) is shown as ridden, without credit.
+          // Claim in session order when two recordings contain the same workouts.
           for (const result of [...counting].sort((a, b) => a.candidate.id - b.candidate.id)) {
             const started = result.candidate;
-            if (started.status === 'completed' || started.activity || started.rideWorkoutLink
-              || (!started.date && started.source !== STARTED_WORKOUT_SOURCE)
-              // A recovery save is filed outside the plan the ride was opened for, so a workout skipped since stays skipped.
-              || (value.standalone && started.status === 'skipped')) continue;
-            const placement = await claimWorkout(transaction, userId, started, started.date ? null : rideDay);
-            if (!placement) continue;
-            credited.push({ ...result, candidate: started, placement });
+            if (!isUnsavedStartedWorkout(started) || started.status !== 'planned' || started.activity || started.rideWorkoutLink) continue;
+            if (await claimStartedWorkout(transaction, userId, started, rideDay)) credited.push(result);
           }
-          // The entry belongs to the longest workout that was credited; the others link to it.
+          // The longest completed workout owns the activity; additional workouts link to it.
           credited.sort((a, b) => b.riddenSec - a.riddenSec);
           const [lead, ...linked] = credited;
-          if (lead) {
-            primary = lead.candidate;
-            primaryPlacement = lead.placement;
-          }
+          const primary = lead?.candidate ?? planned;
           const workoutLinks = linked.map(({ candidate, riddenSec, compliancePct }) => ({
             sessionId: candidate.id, riddenSec, compliancePct,
-            previousStatus: candidate.status, previousDate: candidate.date,
+            previousStatus: candidate.status,
           }));
           const countedIds = new Set(credited.map(({ candidate }) => candidate.id));
           const snapshots = new Set<number>();
@@ -362,18 +341,15 @@ export function createActivityImportService({ db = prisma as unknown as ImportDa
             }
             return { ...visit, counted, plannedSteps: undefined };
           }) };
-          const title = rideExecution ? recordedRideTitle(credited.map(({ title }) => title)) : value.title;
+          const title = activityDisplayTitle({ recordedWith: 'ride' }, execution || null, planned?.title || value.title);
           const storedActivity = {
             ...activityData, importTitle: title, rideExecutionJson: execution ? JSON.stringify(execution) : null,
             ...(workoutLinks.length ? { workoutLinks: { create: workoutLinks } } : {}),
           };
           if (primary) {
-            const moved = primaryPlacement?.date;
             const activity = await transaction.activity.create({
               data: {
                 ...storedActivity, sessionId: primary.id, compliancePct: lead?.compliancePct ?? null,
-                importedSessionStatus: primary.status,
-                importedSessionDate: moved ? primary.date : null,
               },
             });
             return { ok: true as const, activityId: activity.id, sessionId: primary.id, title };
@@ -382,9 +358,8 @@ export function createActivityImportService({ db = prisma as unknown as ImportDa
           const session = await transaction.session.create({
             data: {
               athleteId: userId,
-              date: sameTimeOnDay(null, rideDay),
+              date: new Date(`${rideDay}T00:00:00.000Z`),
               timeLabel: format(startedAt, 'HH:mm'),
-              sport: value.sport,
               title,
               status: 'completed',
               source: 'activity-import',
@@ -412,19 +387,17 @@ export function createActivityImportService({ db = prisma as unknown as ImportDa
   };
 }
 
-async function claimWorkout(transaction: ActivityImportTransaction, userId: number, workout: WorkoutCandidate, day: string | null) {
-  const placementDay = day === workout.date?.toISOString().slice(0, 10) ? null : day;
-  const placement = placementDay ? { date: sameTimeOnDay(workout.date, placementDay) } : {};
+async function claimStartedWorkout(transaction: ActivityImportTransaction, userId: number, workout: WorkoutCandidate, day: string) {
   const claim = await transaction.session.updateMany({
     where: {
-      id: workout.id, athleteId: userId, sport: workout.sport, source: workout.source,
-      status: workout.status, date: workout.date,
+      id: workout.id, athleteId: userId, source: STARTED_WORKOUT_SOURCE,
+      status: 'planned', date: null,
       ...(workout.updatedAt ? { updatedAt: workout.updatedAt } : {}),
       activity: { is: null }, rideWorkoutLink: { is: null },
     },
-    data: { status: 'completed', ...placement },
+    data: { status: 'completed', date: new Date(`${day}T00:00:00.000Z`) },
   });
-  return claim.count === 1 ? placement : null;
+  return claim.count === 1;
 }
 
 function telemetrySegments(points: ActivitySeriesPoint[], durationSec: number, zoneFor: (point: ActivitySeriesPoint) => number | null) {
@@ -463,7 +436,8 @@ function summarizeTelemetry(points: ActivitySeriesPoint[], durationSec: number, 
  * partial copy resolves to the activity already saved instead of creating another.
  */
 function createImportFingerprint(value: ActivityImportInput) {
-  return createHash('sha256').update(JSON.stringify({ recorder: value.recorder, sport: value.sport, startedAt: value.startedAt })).digest('hex');
+  // Keep the fingerprint used by existing ride receipts.
+  return createHash('sha256').update(JSON.stringify({ recorder: value.recorder, sport: 'BIKING', startedAt: value.startedAt })).digest('hex');
 }
 
 function recordValue(value: unknown) {
@@ -472,14 +446,6 @@ function recordValue(value: unknown) {
 
 function numberValue(value: unknown) {
   return typeof value === 'number' && Number.isFinite(value) ? value : 0;
-}
-
-function stringValue(value: unknown) {
-  return typeof value === 'string' ? value : '';
-}
-
-function dateValue(value: unknown) {
-  return value instanceof Date && Number.isFinite(value.getTime()) ? value : null;
 }
 
 function optionalBoundedNumber(value: unknown, min: number, max: number): number | null | 'invalid' {
@@ -493,72 +459,38 @@ function hasPrismaErrorCode(error: unknown, code: string) {
 
 export const activityImportService = createActivityImportService();
 
-/**
- * Deletes every activity downloaded from Strava, restoring the sessions they completed. Used when
- * Strava is disconnected. Rides recorded here and only posted to Strava are kept.
- */
-export async function deleteAllStravaImportsInTransaction(transaction: ActivityImportTransaction, userId: number) {
-  const activities = await transaction.activity.findMany({
-    where: { athleteId: userId, externalSource: 'STRAVA', metricsSource: 'strava-import' },
-    select: { id: true },
-  });
-  for (const activity of activities) {
-    await deleteActivityInTransaction(transaction, userId, numberValue(activity.id), { externalSource: 'STRAVA' });
-  }
-  return activities.length;
-}
-
 async function deleteActivityInTransaction(
   transaction: ActivityImportTransaction,
   userId: number,
   activityId: number,
-  scope: Prisma.ActivityWhereInput = APP_RECORDED_ACTIVITY_WHERE,
 ) {
   const activity = await transaction.activity.findFirst({
-    where: { id: activityId, athleteId: userId, ...scope },
+    where: { id: activityId, athleteId: userId, session: { athleteId: userId } },
     select: {
-      id: true,
       sessionId: true,
-      importedSessionStatus: true,
-      importedSessionDate: true,
-      session: { select: { athleteId: true, source: true } },
+      session: { select: { athleteId: true } },
       workoutLinks: {
         where: { session: { athleteId: userId } },
-        select: { sessionId: true, previousStatus: true, previousDate: true },
+        select: { sessionId: true },
       },
     },
   });
-  if (!activity) return { ok: false as const, status: 404 as const, error: 'Activity not found.' };
-
-  const session = recordValue(activity.session);
-  if (numberValue(session.athleteId) !== userId) {
+  if (!activity || recordValue(activity.session).athleteId !== userId) {
     return { ok: false as const, status: 404 as const, error: 'Activity not found.' };
   }
-  const sessionId = numberValue(activity.sessionId);
-  const priorStatus = stringValue(activity.importedSessionStatus) || null;
-  const activityOnly = isActivityOnlySession({ source: stringValue(session.source) }, priorStatus);
+
+  // The primary session is removed with its result. Additional started copies can be ridden again.
+  await transaction.session.delete({ where: { id: numberValue(activity.sessionId), athleteId: userId } });
   const links = Array.isArray(activity.workoutLinks) ? activity.workoutLinks : [];
-  // Deleting the recording cascades its links. Restore each claimed session in the same transaction.
-  if (!activityOnly || links.length) await transaction.activity.delete({ where: { id: activityId } });
-  for (const link of links) {
-    const previousDate = dateValue(link.previousDate);
-    await transaction.session.update({
-      where: { id: link.sessionId, athleteId: userId },
-      data: { status: link.previousStatus, date: previousDate },
+  if (links.length) {
+    const linked = { id: { in: links.map(({ sessionId }) => sessionId) }, athleteId: userId };
+    await transaction.session.updateMany({
+      where: { ...linked, source: STARTED_WORKOUT_SOURCE },
+      data: { status: 'planned', date: null },
+    });
+    await transaction.session.deleteMany({
+      where: { ...linked, source: { not: STARTED_WORKOUT_SOURCE }, date: { not: null } },
     });
   }
-  if (activityOnly) {
-    await transaction.session.delete({ where: { id: sessionId } });
-    return { ok: true as const, deletedSession: true };
-  }
-
-  const plannedDate = dateValue(activity.importedSessionDate);
-  await transaction.session.update({
-    where: { id: sessionId },
-    data: {
-      status: priorStatus ?? 'planned',
-      ...(plannedDate ? { date: plannedDate } : {}),
-    },
-  });
-  return { ok: true as const, deletedSession: false };
+  return { ok: true as const, deletedSession: true };
 }

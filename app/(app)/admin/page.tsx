@@ -50,8 +50,8 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
                 <Surface className="space-y-3">
                   <div className="flex flex-wrap items-start justify-between gap-3">
                     <div className="min-w-0 text-[13px] text-[var(--text-muted)]">
-                      <p className="truncate"><span className="text-[var(--text)]">{item.user.name ?? 'No name'}</span> · <a href={`mailto:${item.user.email}`} className="hover:text-[var(--text)] hover:underline">{item.user.email}</a></p>
-                      <p className="data">{formatDateTimeInZone(item.createdAt, timeZone)}{item.pagePath ? <> · {item.pagePath}</> : null}</p>
+                      <p className="flex min-w-0 gap-x-2"><span className="truncate text-[var(--text)]">{item.user.name ?? 'No name'}</span><a href={`mailto:${item.user.email}`} className="truncate hover:text-[var(--text)] hover:underline">{item.user.email}</a></p>
+                      <p className="data flex flex-wrap gap-x-2"><span>{formatDateTimeInZone(item.createdAt, timeZone)}</span>{item.pagePath ? <span>{item.pagePath}</span> : null}</p>
                     </div>
                     <FeedbackStatusControl id={item.id} status={item.status} />
                   </div>

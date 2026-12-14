@@ -16,7 +16,7 @@ import {
 import { Menu, MenuContent, MenuItem, MenuTrigger } from '@/components/tempobuilder/Menu';
 import { Stepper } from '@/components/tempobuilder/Stepper';
 import type { BackTarget } from '@/lib/app-navigation';
-import { formatDuration } from '@/lib/format-duration';
+import { formatClock, formatDuration } from '@/lib/format-duration';
 import { intensityColor } from '@/lib/intensity-color';
 import { toDayKey } from '@/lib/day-key';
 import {
@@ -47,20 +47,11 @@ import {
   saveExecutionProgress,
   subscribeToExecutionProgress,
 } from '@/lib/athlete-execution-progress-store';
-import { useBlockTimerCues, useCuePreference, useScreenWakeLock } from './useBlockTimerCues';
+import { useBlockTimerCues, useCuePreference } from './useBlockTimerCues';
+import { StayAwakeHint, useStayAwake } from '@/components/StayAwake';
 
 /** Event handlers read the wall clock; render uses the `now` state instead. */
 const readClock = () => Date.now();
-
-function formatClock(totalSeconds: number): string {
-  const seconds = Math.max(0, Math.ceil(totalSeconds));
-  const hours = Math.floor(seconds / 3600);
-  const minutes = Math.floor(seconds / 60) % 60;
-  const rest = seconds % 60;
-  return hours > 0
-    ? `${hours}:${String(minutes).padStart(2, '0')}:${String(rest).padStart(2, '0')}`
-    : `${Math.floor(seconds / 60)}:${String(rest).padStart(2, '0')}`;
-}
 
 function spokenDuration(seconds: number): string {
   if (seconds <= 0) return 'no set time';
@@ -149,7 +140,8 @@ export function LiveSessionClient({ sessionId, blocks, isDone, unsaved = false, 
         }
       : null,
   });
-  useScreenWakeLock(active);
+  // Awake from the start until the result is saved, paused or not.
+  const stayAwake = useStayAwake(hasBlocks && started && !saved);
 
   const ticking = timer.kind === 'running' && !saved;
   useEffect(() => {
@@ -281,6 +273,7 @@ export function LiveSessionClient({ sessionId, blocks, isDone, unsaved = false, 
           </MenuContent>
         </Menu>
       </header>
+      <StayAwakeHint state={stayAwake} className="border-b border-[var(--border)] px-3 py-1.5 md:px-5" />
 
       <main
         className={`mx-auto grid w-full max-w-[1140px] flex-1 content-start gap-3 px-4 pt-[clamp(0.75rem,2dvh,1.5rem)] md:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)] md:gap-5 md:px-6 ${showDock ? 'pb-36 [@media(max-height:700px)]:pb-28' : 'pb-8'}`}
@@ -316,7 +309,7 @@ export function LiveSessionClient({ sessionId, blocks, isDone, unsaved = false, 
               </h2>
 
               {currentStep.cadenceRpm || currentStep.note ? <p className="text-sm text-[var(--text-secondary)]">
-                {[currentStep.cadenceRpm ? `Aim for ${currentStep.cadenceRpm} rpm` : '', currentStep.note].filter(Boolean).join(' · ')}
+                {[currentStep.cadenceRpm ? `Aim for ${currentStep.cadenceRpm} rpm` : '', currentStep.note].filter(Boolean).join('. ')}
               </p> : null}
               {openBlock ? (
                 <div className="py-[clamp(1rem,5dvh,3rem)] text-center">
@@ -327,10 +320,10 @@ export function LiveSessionClient({ sessionId, blocks, isDone, unsaved = false, 
                 <>
                   <p
                     role="timer"
-                    aria-label={`Time left in this block ${formatClock(remainingSec)}${active ? '' : ', stopped'}`}
+                    aria-label={`Time left in this block ${formatClock(Math.ceil(remainingSec))}${active ? '' : ', stopped'}`}
                     className="data py-[clamp(0.75rem,2.5dvh,2.25rem)] text-center text-[clamp(3.5rem,min(13.3dvh,23vw),6rem)] font-semibold leading-none tracking-[-0.04em] md:text-[clamp(4.5rem,17dvh,9.5rem)]"
                   >
-                    {now === null ? '--:--' : formatClock(remainingSec)}
+                    {now === null ? '--:--' : formatClock(Math.ceil(remainingSec))}
                   </p>
                   <div aria-hidden="true" className="h-1.5 overflow-hidden rounded-full bg-[color-mix(in_srgb,var(--timer-zone,var(--border))_20%,var(--sunken))]">
                     <div className="h-full rounded-full bg-[color-mix(in_srgb,var(--timer-zone,var(--text-muted))_74%,var(--text))]" style={{ width: `${blockProgress * 100}%` }} />
@@ -344,7 +337,7 @@ export function LiveSessionClient({ sessionId, blocks, isDone, unsaved = false, 
                   <span className="data inline-flex items-center gap-2 text-right font-medium">
                     <span aria-hidden="true" className="size-2 shrink-0 rounded-full" style={{ backgroundColor: zoneColor(nextStep) }} />
                     <span>{nextZone === undefined ? stepName(nextStep) : `Z${nextZone}`}</span>
-                    <span>{nextStep.durationSec > 0 ? formatClock(nextStep.durationSec) : 'No set time'}</span>
+                    <span>{nextStep.durationSec > 0 ? formatClock(Math.ceil(nextStep.durationSec)) : 'No set time'}</span>
                   </span>
                 ) : null}
               </div>
@@ -359,7 +352,7 @@ export function LiveSessionClient({ sessionId, blocks, isDone, unsaved = false, 
             <div className="border-b border-[var(--border)] px-3 pb-3 pt-1.5 md:rounded-2xl md:border md:p-4">
               <p className="data flex justify-between gap-3 text-xs text-[var(--text-muted)] md:text-sm">
                 <span>Block {Math.min(currentIndex + 1, blocks.length)} of {blocks.length}</span>
-                <span className="font-semibold text-[var(--text-secondary)]">{formatClock(leftSec)} left</span>
+                <span className="font-semibold text-[var(--text-secondary)]">{formatClock(Math.ceil(leftSec))} left</span>
               </p>
               <div
                 aria-hidden="true"

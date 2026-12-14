@@ -8,7 +8,7 @@ import {
 import { intervalPresets } from '@/lib/workout-creator/presets';
 import { creatorProfile, formatLength, formatWorkoutTime, type CreatorGroup } from '@/lib/workout-creator/tree';
 
-export function Stepper({ label, kind, value, raw, error, note, onRaw, onCommit, onBump, id }: {
+function Stepper({ label, kind, value, raw, error, note, onRaw, onCommit, onBump, id }: {
   label: string;
   kind: FieldKind;
   value: number;
@@ -205,7 +205,7 @@ export function IntervalForm({ ftp, initialPreset, destination, onAdd, onClose }
       {visibleValues.reps} × {formatLength(visibleValues.workLength)} @ {visibleValues.workPower}%
       {visibleValues.restLength ? ` / ${formatLength(visibleValues.restLength)} @ ${visibleValues.restPower}%` : ''}
       {visibleValues.nested && visibleValues.betweenLength ? `, ${formatLength(visibleValues.betweenLength)} @ ${visibleValues.betweenPower}% between sets` : ''}
-      {' · '}{formatWorkoutTime(creatorProfile([preview]).duration)}
+      {', '}{formatWorkoutTime(creatorProfile([preview]).duration)}
     </div>
     {structureError ? <p className="creator-error" role="alert">{structureError}</p> : null}
     <div className="creator-dialog-actions">

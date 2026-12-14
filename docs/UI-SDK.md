@@ -28,7 +28,7 @@ global SDK stylesheet, or agent access to private account actions is needed.
   row and scrolling fields occupy separate grid rows.
 
 Native Library filters keep their
-existing focus and dismissal behavior. Account actions, workout deletion and
+existing focus and dismissal behavior. Workout deletion uses the shared alert dialog. Account actions,
 draft replacement, Profile recovery, ride removal, Strava
 disconnect, and Ride retain their native confirmations. Domain writes, ownership checks, and validation
 remain in their existing services.

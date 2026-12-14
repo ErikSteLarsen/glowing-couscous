@@ -261,7 +261,7 @@ export function OnboardingFlow({ initialFtp, workout, destination }: {
                 const meta = getTempoZoneMeta(zone);
                 return (
                   <div key={zone} className={styles.zone} style={{ '--c': meta.solid } as React.CSSProperties}>
-                    <div className={styles.zoneName}>{meta.label} · {meta.name}</div>
+                    <div className={styles.zoneName}>{meta.label} {meta.name}</div>
                     <div className={styles.zoneWatts}>
                       {zoneRange(zone, shownFtp)}<small> W</small>
                     </div>
@@ -329,11 +329,11 @@ function TimerPreview({ workout, ftp }: { workout: OnboardingWorkout; ftp: numbe
     <div className={`${styles.card} ${styles.timer}`}>
       <div className={styles.phone} aria-hidden="true">
         <div className={styles.phoneTop}><span>‹ Back</span><span>Beeps on</span></div>
-        <div className={styles.phoneBlock}>Block {index + 1} of {workout.steps.length} · {step ? stepLabel(step.kind) : ''}</div>
+        <div className={styles.phoneBlock}>Block {index + 1} of {workout.steps.length}{step ? `: ${stepLabel(step.kind)}` : ''}</div>
         <div className={styles.phoneClock}>{clock(left)}</div>
         <div className={styles.phoneTarget}>Target <b>{targetText(pct, ftp)}</b></div>
         <div className={styles.phoneBar}><i key={index} style={{ transform: `scaleX(${progress})` }} /></div>
-        <div className={styles.phoneNext}>{next ? `Next: ${stepLabel(next.kind)} · ${clock(next.durationSec)}` : 'Last block'}</div>
+        <div className={styles.phoneNext}>{next ? `Next: ${stepLabel(next.kind)}, ${clock(next.durationSec)}` : 'Last block'}</div>
         <div className={styles.phoneButtons}><span>Pause</span><span>Next block</span></div>
       </div>
       <div className={styles.explainColumn}>

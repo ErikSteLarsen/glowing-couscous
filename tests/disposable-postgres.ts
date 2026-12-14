@@ -11,7 +11,7 @@ export const disposableDatabaseSkip = process.env.TEMPOBUILDER_TEST_DATABASE_URL
   ? undefined
   : 'set TEMPOBUILDER_TEST_DATABASE_URL to the disposable local PostgreSQL database (127.0.0.1:55432/tempo_acceptance)';
 
-export async function withDisposableDatabase<T>(run: (db: PrismaClient) => Promise<T>): Promise<T> {
+export async function withDisposableDatabase<T>(run: (db: PrismaClient) => Promise<T>, { empty = false } = {}): Promise<T> {
   const base = process.env.TEMPOBUILDER_TEST_DATABASE_URL;
   if (!base) throw new Error('TEMPOBUILDER_TEST_DATABASE_URL is not set.');
   const target = new URL(base);
@@ -30,7 +30,7 @@ export async function withDisposableDatabase<T>(run: (db: PrismaClient) => Promi
   };
   const db = new PrismaClient({ datasources: { db: { url } } });
   try {
-    execFileSync(process.execPath, [
+    if (!empty) execFileSync(process.execPath, [
       path.join(process.cwd(), 'node_modules/prisma/build/index.js'),
       'db', 'push', '--skip-generate', '--schema', path.join(process.cwd(), 'prisma/schema.prisma'),
     ], { env: { ...process.env, DATABASE_URL: url, DIRECT_URL: url }, stdio: 'pipe' });

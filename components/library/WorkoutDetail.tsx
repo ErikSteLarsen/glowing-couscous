@@ -142,7 +142,7 @@ export function WorkoutDetail({
 export function FtpProfileNote({ ftpWatts }: { ftpWatts: number | null }) {
   return ftpWatts
     ? <>Watts based on your FTP of <span className="data text-[var(--text-secondary)]">{ftpWatts}&nbsp;W</span></>
-    : <>Targets in % of FTP. <Link href="/athlete/profile" className="text-[var(--brand)] underline-offset-4 hover:underline">Add your FTP</Link> to see watts.</>;
+    : <>Targets in % of FTP. <Link href="/profile" className="text-[var(--brand)] underline-offset-4 hover:underline">Add your FTP</Link> to see watts.</>;
 }
 
 /** "50m in total". */

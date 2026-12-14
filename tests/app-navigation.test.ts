@@ -73,5 +73,5 @@ test('origins are parsed against the route allowlist only', () => {
 test('withBackOrigin appends from only when an origin is present', () => {
   assert.equal(withBackOrigin('/athlete/session/4', 'home'), '/athlete/session/4?from=home');
   assert.equal(withBackOrigin('/athlete/session/4', null), '/athlete/session/4');
-  assert.equal(withBackOrigin('/athlete/session/4#session-outcome', 'activity'), '/athlete/session/4?from=activity#session-outcome');
+  assert.equal(withBackOrigin('/athlete/session/4#session-description', 'activity'), '/athlete/session/4?from=activity#session-description');
 });

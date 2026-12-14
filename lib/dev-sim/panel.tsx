@@ -228,7 +228,7 @@ export function SimPanel({ world }: { world: SimWorld }) {
                   {log.map((entry, index) => (
                     <li key={`${entry.at}-${index}`} className="flex gap-1.5">
                       <span className="shrink-0 text-[var(--text-muted)]">{new Date(entry.at).toISOString().slice(14, 23)}</span>
-                      <span className="shrink-0 text-[var(--text-muted)]">{entry.kind === 'request' ? '→' : entry.kind === 'response' ? '←' : '·'}</span>
+                      <span className="shrink-0 text-[var(--text-muted)]">{entry.kind === 'request' ? '→' : entry.kind === 'response' ? '←' : '–'}</span>
                       <span className="shrink-0">{entry.hex}</span>
                       <span className="min-w-0 break-words text-[var(--text-secondary)]">{entry.text}{entry.delivered ? '' : ' (not delivered)'}</span>
                     </li>

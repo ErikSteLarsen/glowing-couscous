@@ -89,7 +89,7 @@ test('Strava refresh and disconnect in PostgreSQL', { skip: disposableDatabaseSk
       assert.equal((await stravaService.connectionForUser(user.id)).connected, false);
     });
 
-    await context.test('disconnecting deletes Strava imports and keeps rides recorded here', async (t) => {
+    await context.test('disconnecting revokes the connection and keeps uploaded rides', async (t) => {
       const fetch = t.mock.method(globalThis, 'fetch', async (url: string, options: RequestInit) => {
         if (String(url).endsWith('/oauth/revoke')) {
           assert.ok(options.body instanceof URLSearchParams);
@@ -104,21 +104,17 @@ test('Strava refresh and disconnect in PostgreSQL', { skip: disposableDatabaseSk
       await stravaService.connectAccount(user.id, 'code', 'activity:write');
       const save = async (data: {
         metricsSource: string;
-        externalSource?: string;
-        externalActivityId?: string;
-        recordedWith?: string;
+        recordedWith: string;
         stravaPostActivityId?: string;
       }) => {
-        const session = await db.session.create({ data: { athleteId: user.id, status: 'completed', source: 'activity-import', title: 'Ride', sport: 'BIKING', date: new Date() } });
+        const session = await db.session.create({ data: { athleteId: user.id, status: 'completed', source: 'activity-import', title: 'Ride', date: new Date() } });
         return db.activity.create({ data: { athleteId: user.id, sessionId: session.id, durationSec: 600, completedAt: new Date(), zoneDistributionJson: '{}', segmentsJson: '[]', ...data } });
       };
-      const imported = await save({ metricsSource: 'strava-import', externalSource: 'STRAVA', externalActivityId: '1' });
       const recorded = await save({ metricsSource: 'file-import', recordedWith: 'ride', stravaPostActivityId: '77' });
-      assert.deepEqual(await stravaService.disconnectForUser(user.id), { disconnected: true, removedActivities: 1, providerRevoked: true });
+      assert.deepEqual(await stravaService.disconnectForUser(user.id), { disconnected: true, providerRevoked: true });
       assert.equal(fetch.mock.callCount(), 2);
       const left = await db.activity.findMany({ where: { athleteId: user.id }, select: { id: true, stravaPostActivityId: true } });
       assert.deepEqual(left, [{ id: recorded.id, stravaPostActivityId: '77' }]);
-      assert.equal(await db.session.count({ where: { id: imported.sessionId } }), 0);
       assert.equal(await db.stravaConnection.count({ where: { userId: user.id } }), 0);
     });
   });

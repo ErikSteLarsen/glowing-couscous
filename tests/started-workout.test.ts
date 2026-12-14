@@ -13,7 +13,7 @@ const SLUG = 'falling-ridgeline';
 const DAY = '2026-11-19';
 const now = () => new Date(2026, 10, 19, 12);
 const ride = (plannedSessionId: number) => ({
-  title: 'Ride', recorder: 'ride', sport: 'BIKING', startedAt: '2026-11-19T10:00:00.000Z', localDay: DAY, durationSec: 600,
+  title: 'Ride', recorder: 'ride', startedAt: '2026-11-19T10:00:00.000Z', localDay: DAY, durationSec: 600,
   distanceMeters: null, elevationGainMeters: null, points: [{ elapsedSec: 0, powerWatts: 200 }], plannedSessionId,
 });
 
@@ -24,7 +24,7 @@ test('a started workout stays outside the library until the ride is saved to act
     const athletes = createAthleteService({ db, now });
     const imports = createActivityImportService({ db: db as never });
     const previousSchedule = await db.session.create({ data: {
-      athleteId: athlete.id, sport: 'BIKING', title: 'A dated copy', date: new Date(DAY),
+      athleteId: athlete.id, title: 'A dated copy', date: new Date(DAY),
       catalogWorkoutSlug: SLUG, source: 'athlete-library-copy',
     } });
 
@@ -71,7 +71,7 @@ test('starting a public workout again resumes the unfinished session after a tit
   });
 });
 
-test('marking a started workout as done puts it on the athlete\u2019s day', { skip: disposableDatabaseSkip }, async () => {
+test('saving the Block timer puts a started workout on the athlete\u2019s day', { skip: disposableDatabaseSkip }, async () => {
   await withDisposableDatabase(async (db) => {
     const athlete = await db.user.create({ data: { email: 'done@example.test' } });
     const result = await createStartedWorkoutService({ db, now }).start(athlete.id, { kind: 'catalog', slug: SLUG });

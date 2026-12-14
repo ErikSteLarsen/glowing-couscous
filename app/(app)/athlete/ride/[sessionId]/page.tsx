@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import { notFound, redirect } from 'next/navigation';
-import { ActionLink, EmptyState, PageShell, TopBar } from '@/components/ui';
+import { EmptyState, PageShell, TopBar } from '@/components/ui';
 import { SignOutButton } from '@/components/SignOutButton';
 import { UnsavedRidesNotice } from '@/components/UnsavedRidesNotice';
 import { getCurrentUser } from '@/lib/auth-session';
@@ -48,30 +48,14 @@ export default async function AthleteRidePage({
 
   if (!loaded.ok) {
     const back = resolveBackTarget({ route: 'session-ride', sessionId: parsedSessionId, from });
-    if (loaded.reason === 'not-biking') {
-      const { canFollowAlong } = loaded;
-      return (
-        <PageShell size="wide">
-          <TopBar back={back} title={`Ride ${loaded.title}`} />
-          <EmptyState
-            title="Trainer rides are for bike workouts"
-            description={canFollowAlong ? 'Time this workout block by block.' : 'Open the workout page for details.'}
-            action={(
-              <ActionLink href={withBackOrigin(`/athlete/${canFollowAlong ? 'live' : 'session'}/${parsedSessionId}`, parseBackOrigin('session-live', from))}>
-                {canFollowAlong ? 'Use the block timer' : 'Open workout'}
-              </ActionLink>
-            )}
-          />
-        </PageShell>
-      );
-    }
+
     return (
       <PageShell size="wide">
         <TopBar back={back} title={`Ride ${loaded.title}`} />
         <UnsavedRidesNotice userId={user.id} />
         <EmptyState
-          title={loaded.reason === 'skipped' ? 'Workout skipped' : 'Workout already done'}
-          description={loaded.reason === 'skipped' ? 'Choose another workout from Workouts.' : 'This workout already has a saved result.'}
+          title="Workout already done"
+          description="This workout already has a saved result."
         />
       </PageShell>
     );

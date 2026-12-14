@@ -93,8 +93,7 @@ test('the workout editor replaces the list and its header, returning to the list
   assert.match(workoutsClientSource, /onBack=\{\(\) => requestDraftAction\(\{ kind: 'close' \}\)\}/);
   assert.match(creatorSource, /<BackButton destination="Workouts" onClick=\{onBack\}/);
   assert.match(workoutsClientSource, /rememberListPosition/);
-  assert.match(workoutsClientSource, /onDelete=\{\(\) => deleteWorkout\(workout\.id, workout\.title\)\}/);
-  assert.match(workoutsClientSource, /window\.confirm\(`Delete "\$\{workoutName\}"/);
+  assert.match(workoutsClientSource, /onDelete=\{\(\) => deleteWorkout\(workout\.id\)\}/);
   assert.match(focusSource, /listIntro=\{listIntro\}/);
 });
 
@@ -113,6 +112,8 @@ test('saved workouts open a detail page in the same layout as public workouts, w
   assert.match(actionsSource, /<WorkoutStartChooser/);
   assert.match(actionsSource, /source=\{\{ kind: 'workout', id, from: null \}\}/);
   assert.match(actionsSource, /href=\{editWorkoutHref\(id, 'detail'\)\}/);
+  assert.match(actionsSource, /<ConfirmationDialogContent/);
+  assert.match(actionsSource, /from My workouts\?/);
 });
 
 test('workspace pages keep shared navigation without adding secondary entry points to Activity', async () => {
@@ -127,16 +128,6 @@ test('workspace pages keep shared navigation without adding secondary entry poin
   }
 });
 
-test('summary-only activity outcomes do not offer workout editing', async () => {
-  const activityPage = await read('app/(app)/athlete/activity/page.tsx');
-  const athleteSession = await read('app/(app)/athlete/session/[sessionId]/page.tsx');
-
-  // Which sources are summary-only is pinned in tests/activity-source-rules.test.ts.
-  assert.doesNotMatch(activityPage, /label: .Compliance./);
-  assert.match(athleteSession, /const totalsOnly = hasOnlyActivityTotals\(detail\.session\.metricsSource\);/);
-  assert.match(athleteSession, /totalsOnly \? null : <SessionDetailClient/);
-});
-
 test('moved athlete pages still avoid direct prisma access', async () => {
   for (const relativePath of [
     'app/(app)/athlete/page.tsx',
@@ -147,7 +138,7 @@ test('moved athlete pages still avoid direct prisma access', async () => {
   }
 });
 
-test('profile and settings routes use shared account service and profile alias redirect', async () => {
+test('profile and settings routes use shared account service', async () => {
   const accountServiceSource = await read('lib/account-service.ts');
   const apiAuthSource = await read('lib/api-auth.ts');
   const authSessionSource = await read('lib/auth-session.ts');
@@ -156,7 +147,6 @@ test('profile and settings routes use shared account service and profile alias r
   const profileClientSource = await read('app/(app)/profile/ProfileClient.tsx');
   const settingsPageSource = await read('app/(app)/settings/page.tsx');
   const settingsClientSource = await read('app/(app)/settings/SettingsClient.tsx');
-  const profileAliasSource = await read('app/(app)/athlete/profile/page.tsx');
   const authIdentity = await read('lib/auth-session-identity.ts');
 
   assert.match(accountServiceSource, /export function createAccountService/);
@@ -169,7 +159,6 @@ test('profile and settings routes use shared account service and profile alias r
   assert.match(profileClientSource, /useSession\(\)/);
   assert.match(settingsPageSource, /SettingsClient/);
   assert.match(settingsClientSource, /metric|notification|overview/i);
-  assert.match(profileAliasSource, /redirect\('\/profile'\)/);
   assert.match(authIdentity, /select: \{ name: true, email: true, sessionVersion: true \}/);
 });
 
@@ -207,16 +196,12 @@ test('session detail leads with the work or the outcome and keeps secondary acti
   assert.ok(recorded.indexOf('<RecordedActivityReview') > 0);
   assert.match(recorded, /Part of the ride/);
   const planned = page.slice(page.indexOf('{structure}'));
-  const order = ['{structure}', '{completion}', '<SessionBlockDetails', '{description}'];
+  const order = ['{structure}', '{resultNote}', '<SessionBlockDetails', '{description}'];
   const positions = order.map((marker) => planned.indexOf(marker));
   assert.ok(positions.every((position) => position >= 0));
   assert.deepEqual([...positions].sort((left, right) => left - right), positions);
-  assert.match(page, /\[grid-template-areas:'overview_side'_'rest_side'\]/);
-  assert.doesNotMatch(page, /data-session-editing/);
+  assert.doesNotMatch(page, /Mark as done|SessionDetailClient/);
   assert.doesNotMatch(page, /<TopBar[^>]*description=/);
-  assert.match(page, /<LogCompletionLink/);
-  assert.match(actions, /Mark as done/);
-  assert.match(actions, /querySelector<HTMLElement>\('#session-notes'\)/);
   for (const label of ['Download .tcx file', 'Delete activity']) {
     assert.ok(actions.includes(label), label);
   }

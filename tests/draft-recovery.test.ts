@@ -70,8 +70,7 @@ test('a corrupt resource key does not hide other recoverable drafts', () => {
 
 test('profile recovery keeps name and cycling values but rejects malformed objects', () => {
   const profile = { ...createEmptyPerformanceProfile(), cycling: { ftpWatts: 250, thresholdHrBpm: null } };
-  // Drafts saved before the cycling refocus also carried running and swimming fields.
-  const payload = JSON.stringify({ name: 'Rider', profile: { ...profile, running: {}, swimming: {} }, raceTimeDraft: '1:' });
+  const payload = JSON.stringify({ name: 'Rider', profile: profile });
   assert.deepEqual(parseProfileRecovery(payload), { name: 'Rider', profile });
   assert.equal(parseProfileRecovery('{"profile":{}}'), null);
   assert.equal(parseProfileRecovery('null'), null);

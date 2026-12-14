@@ -13,7 +13,7 @@ const linkClassName = 'font-medium text-[var(--brand)] underline-offset-4 hover:
 export default function PrivacyPage() {
   return (
     <PageShell size="narrow">
-      <TopBar title="Privacy" description="TempoBuilder is a small training app. This page explains what it stores and why. Last updated 12 December 2026." />
+      <TopBar title="Privacy" description="TempoBuilder is a small training app. This page explains what it stores and why. Last updated 14 December 2026." />
       <div className="space-y-7 text-sm leading-relaxed text-[var(--text-secondary)]">
         <section className="space-y-2">
           <h2 className={sectionHeadingClassName}>What we store</h2>
@@ -22,8 +22,7 @@ export default function PrivacyPage() {
             <li><strong className="text-[var(--text)]">Your latest sign-in:</strong> we keep the time of your most recent sign-in and use it with account and workout totals to report overall usage to the app administrator.</li>
             <li><strong className="text-[var(--text)]">Your profile:</strong> FTP, threshold heart rate and max heart rate.</li>
             <li><strong className="text-[var(--text)]">Your workouts:</strong> workouts you save or make public, with their notes.</li>
-            <li><strong className="text-[var(--text)]">Your rides:</strong> rides recorded in TempoBuilder, including power, heart rate, cadence, speed, and time.</li>
-            <li><strong className="text-[var(--text)]">Older records:</strong> accounts from before TempoBuilder became a trainer app may still hold imported files, activities downloaded from Strava, hand-logged activities, and dated workouts. Hidden records stay stored until they are deleted or you delete your account. Disconnecting Strava deletes the activities downloaded from it.</li>
+            <li><strong className="text-[var(--text)]">Your rides:</strong> Ride recordings may include power, heart rate, cadence, speed, and time. Block timer results include completion and workout duration.</li>
             <li><strong className="text-[var(--text)]">Feedback you send:</strong> your message and the page you sent it from, with your name and email.</li>
             <li><strong className="text-[var(--text)]">Strava, if you connect it:</strong> access tokens, which are stored encrypted. We use them only to upload the rides you choose.</li>
           </ul>

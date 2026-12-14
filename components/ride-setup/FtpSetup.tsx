@@ -99,7 +99,7 @@ export function FtpSetup({ profile, revision, rampHref, skip }: {
           </div>
         ) : null}
         <div className="ride-setup__option">
-          <label htmlFor="setup-hr"><strong>Maximum heart rate</strong><small>Optional · for heart-rate zones</small></label>
+          <label htmlFor="setup-hr"><strong>Maximum heart rate</strong><small>Optional, for heart-rate zones</small></label>
           <input id="setup-hr" className={buttonFocusClassName} inputMode="numeric" placeholder="bpm" value={heartRate}
             onChange={(event) => setHeartRate(event.target.value)} />
         </div>

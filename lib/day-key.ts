@@ -7,14 +7,6 @@ export function toDayKey(date: Date): DayKey {
   return `${year}-${month}-${day}`;
 }
 
-export function toDayKeyAtOffset(date: Date, offsetMinutes: number): DayKey {
-  const sourceLocalTime = new Date(date.getTime() + offsetMinutes * 60_000);
-  const year = sourceLocalTime.getUTCFullYear();
-  const month = String(sourceLocalTime.getUTCMonth() + 1).padStart(2, '0');
-  const day = String(sourceLocalTime.getUTCDate()).padStart(2, '0');
-  return `${year}-${month}-${day}`;
-}
-
 /** Parses a day key as a local calendar date at midnight. */
 export function fromDayKey(day: DayKey): Date {
   const [year, month, date] = day.split('-').map(Number);

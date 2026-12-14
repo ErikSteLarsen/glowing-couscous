@@ -22,15 +22,14 @@ test('Home lists the three newest owned workouts and rides',
       const athlete = createAthleteService({ db });
       const starter = createStartedWorkoutService({ db, now: () => when(12) });
 
-      const makeWorkout = (athleteId: number, title: string, updatedAt: Date, publishedAt?: Date, sport = 'BIKING') => db.session.create({
-        data: { athleteId, title, sport, source: 'athlete-library', createdAt: updatedAt, updatedAt, publishedAt, blocks: { create: blocks } },
+      const makeWorkout = (athleteId: number, title: string, updatedAt: Date, publishedAt?: Date) => db.session.create({
+        data: { athleteId, title, source: 'athlete-library', createdAt: updatedAt, updatedAt, publishedAt, blocks: { create: blocks } },
       });
       const shared = await makeWorkout(other.id, 'Newest shared cycling workout', when(4), when(4));
       await makeWorkout(other.id, 'Older shared cycling workout', when(3), when(3));
       await makeWorkout(other.id, 'Third shared cycling workout', when(2), when(2));
       await makeWorkout(other.id, 'Fourth shared cycling workout', when(1), when(1));
       const privateWorkout = await makeWorkout(other.id, 'Unpublished', when(10));
-      await makeWorkout(other.id, 'Retired shared run', when(5), when(5), 'RUNNING');
       const welcome = await athlete.loadHomeDashboard(rider.id);
       assert.equal(welcome?.newRider, true);
       assert.equal(welcome?.ftpWatts, null);
@@ -57,7 +56,7 @@ test('Home lists the three newest owned workouts and rides',
       });
       const freeIds: number[] = [];
       for (const day of [4, 5, 6, 7]) {
-        const session = await db.session.create({ data: { athleteId: rider.id, title: 'Free ride', sport: 'BIKING', source: 'activity-import', date: when(day) } });
+        const session = await db.session.create({ data: { athleteId: rider.id, title: 'Free ride', source: 'activity-import', date: when(day) } });
         freeIds.push(session.id);
         await record(session.id, when(day), {
           rideExecutionJson: JSON.stringify({ segments: [free] }),
@@ -74,12 +73,7 @@ test('Home lists the three newest owned workouts and rides',
       const start = await starter.start(rider.id, { id: original.id, kind: 'workout' });
       assert.ok(start.ok);
       const ridden = await db.session.update({ where: { id: start.sessionId }, data: { status: 'completed', date: when(3) } });
-      await record(ridden.id, when(3), { importedSessionStatus: 'planned', importTitle: 'Recorded ride title' });
-      const manual = await makeWorkout(rider.id, 'Old hand log', when(11));
-      await db.session.update({ where: { id: manual.id }, data: { date: when(11) } });
-      await record(manual.id, when(11), { recordedWith: null });
-      const retired = await makeWorkout(rider.id, 'Old run', when(12), undefined, 'RUNNING');
-      await record(retired.id, when(12));
+      await record(ridden.id, when(3), { importTitle: 'Recorded ride title' });
       for (const day of [4, 8, 6, 7, 5]) await makeWorkout(rider.id, `Saved ${day}`, when(day));
 
       const home = await athlete.loadHomeDashboard(rider.id, { timeZone: 'Europe/Oslo' });

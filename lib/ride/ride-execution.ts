@@ -157,7 +157,7 @@ export function describeRideWork(blocks: RiddenBlock[]): string | null {
   if (labels.length === 0) return null;
   const shown = labels.slice(0, 3).map(({ text }) => text);
   if (labels.length > shown.length || relevant.length > limit) shown.push('…');
-  return shown.join(' · ');
+  return shown.join(', ');
 }
 
 /** A workout may be visited more than once. The map retains the order it was first ridden. */

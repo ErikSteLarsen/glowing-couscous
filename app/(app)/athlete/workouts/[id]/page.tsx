@@ -50,7 +50,7 @@ export default async function MyWorkoutPage({ params, searchParams }: Params & {
       description={summary.lead}
       badges={[...(peakZone ? [{ label: peakZone.name, tone: 'brand' as const }] : []), ...(workout.publishedAt ? [{ label: 'Public' }] : [])]}
       durationSec={summary.durationSec}
-      actions={<MyWorkoutActions id={workout.id} name={workout.title} sport={workout.sport} durationSec={summary.durationSec} hasSteps={blocks > 0} isPublic={workout.publishedAt !== null} startImmediately={startImmediately} />}
+      actions={<MyWorkoutActions id={workout.id} name={workout.title} durationSec={summary.durationSec} hasSteps={blocks > 0} isPublic={workout.publishedAt !== null} startImmediately={startImmediately} />}
       profile={summary.profile}
       profileNote={power ? <FtpProfileNote ftpWatts={ftp} /> : 'Height shows each block’s zone.'}
       profileLabel={`${workout.title} intensity profile: ${formatDuration(summary.durationSec)}, ${blocks} blocks${power ? `, peak ${Math.round(summary.maxPct)}% of FTP` : ''}. Every block is listed under Blocks below.`}
