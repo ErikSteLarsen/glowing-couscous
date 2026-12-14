@@ -30,7 +30,7 @@ without a database, with persistence cases explicitly skipped. Before finishing 
 run `pnpm test`, `pnpm lint` and `pnpm build` when allowed by the environment.
 The build **deploys migrations**: confirm the target database first.
 `pnpm exec next build` is a bundle-only check and must be labeled that
-way. See [operations](OPERATIONS.md) for dependency preflight, client generation and DLL locks.
+way. See [operations](OPERATIONS.md) for dependency preflight and client generation.
 Prose-only edits need reference/source checks and `git diff --check`, not a
 migration-bearing build or application tests.
 
@@ -46,6 +46,13 @@ Use an isolated disposable **PostgreSQL** database with current migrations for
 persistence, missing-record, rollback, uniqueness and concurrency checks.
 Historical SQLite evidence does not certify current PostgreSQL behavior;
 permissive mocks and source regex checks alone cannot prove transactional behavior.
+
+When changing the database driver or Prisma CLI, run the migration-bearing
+build against disposable PostgreSQL and check schema drift with
+`pnpm exec prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma --exit-code`.
+Exercise credentials sign-in and ride save and review against that build. For
+runtime connection changes, also exercise a transaction pooler with TLS and
+check that timestamp values survive backend reconnection.
 
 `tests/postgres-recovery.acceptance.ts` is an explicit integration check, outside
 the unit-test glob. It requires the disposable local database named

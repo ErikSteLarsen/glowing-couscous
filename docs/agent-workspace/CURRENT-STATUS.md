@@ -9,6 +9,17 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
 
 ## Latest change
 
+- Prisma 7.10.1 (2026-12-14). `pnpm verify` passed all 628 tests on
+  Node 24 with disposable PostgreSQL. A fresh database applied all 34
+  migrations with zero drift. The migration-bearing build found zero pending
+  migrations. The seed and Auth.js adapter operations passed via TLS
+  PgBouncer, and 120 pooled queries and transactions preserved UTC across
+  backend reconnects. Chromium signed in to the local production build,
+  opened Home, Workouts, My activities, Profile and Settings, then recorded
+  a ride with simulated Bluetooth, saved it, and opened the review from
+  My activities. Both workout creator checks and all six standalone recovery
+  and account-deletion acceptance checks passed.
+
 - Realistic course riding (2026-12-14). Rider position (tops, hoods, drops,
   tuck, seated climb, standing, sprint) follows actual speed, gradient and
   power. Drag varies slightly by position, wheel inertia is added, virtual
@@ -388,6 +399,9 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
   and import resolution. Full Knip lists unused exports for case-by-case review.
 - The Prisma 7 configuration keeps a scoped `effect` override for
   GHSA-7589-6fvf-x4pw. Prisma ships the fixed deepmerge-ts version.
+- node-postgres 8 can emit a concurrent-query deprecation warning for Prisma
+  relation queries. Keep this in the driver compatibility checks before
+  upgrading to node-postgres 9.
 - `pnpm audit` in `desktop/` reports no known vulnerabilities. Its
   `pnpm-workspace.yaml` overrides electron-builder 26's packaging tools and
   drops `node-gyp` and `electron-winstaller`; restore them before adding a

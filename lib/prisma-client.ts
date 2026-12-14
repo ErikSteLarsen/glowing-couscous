@@ -13,12 +13,12 @@ export function createPrismaClient(
   // pg ignores Prisma's `?schema=`: the adapter qualifies model queries and
   // search_path covers raw SQL. `public` is already on that path, and Neon's
   // pooler rejects the startup option, so only other schemas send it.
-  const requested = URL.canParse(connectionString)
-    ? new URL(connectionString).searchParams.get('schema')
-    : null;
-  const schema = requested || 'public';
+  const params = URL.canParse(connectionString) ? new URL(connectionString).searchParams : null;
+  const schema = params?.get('schema') || 'public';
+  const channelBinding = params?.get('channel_binding');
   const adapter = new PrismaPg({
     connectionString,
+    enableChannelBinding: channelBinding === 'require' || channelBinding === 'prefer',
     // Prisma 6 sized the pool as CPUs * 2 + 1, which is 5 on Vercel.
     max: 5,
     // Prisma 6 limits. pg alone waits forever to connect and drops idle connections after 10s.

@@ -7,9 +7,9 @@ names. Never copy real secrets into tracked documentation.
 ## Install and commands
 
 Use Node.js 24 or newer (declared in `package.json`) and the pinned pnpm
-10.26.0. First run `pnpm install --frozen-lockfile`. Installing does not
-generate Prisma Client; the commands that need it generate it into gitignored
-`lib/generated/prisma`, so there is no schema-text cache to invalidate.
+10.26.0. First run `pnpm run setup` to install locked dependencies and generate
+Prisma Client into gitignored `lib/generated/prisma`. Build, test and typecheck
+also generate the client.
 
 | Command | Effect |
 |---|---|
@@ -19,7 +19,7 @@ generate Prisma Client; the commands that need it generate it into gitignored
 | `pnpm typecheck` | Generate Prisma Client and Next route types, then check TypeScript |
 | `pnpm check:deadcode` | Check unused files/dependencies and unresolved/unlisted imports |
 | `pnpm lint` | Run full ESLint |
-| `pnpm build` | Generate Prisma Client, **deploy database migrations**, build Next.js with the verified webpack bundler |
+| `pnpm build` | Generate Prisma Client, **deploy database migrations**, build Next.js with Turbopack |
 | `pnpm start` | Serve existing production output |
 | `pnpm db:migrate` | Apply committed PostgreSQL migrations |
 | `pnpm db:push` | Prototype local schema without creating migrations |
@@ -120,15 +120,21 @@ for Prisma migrations and should not use Neon’s `-pooler` hostname.
 
 ## Database connections
 
-The app connects with node-postgres through `lib/prisma-client.ts`: at most 5
-connections per server instance, 5 seconds to get one, 5 minutes idle. Of
-Prisma's own URL parameters only `schema` still applies (default `public`);
-`connection_limit`, `pool_timeout`, `connect_timeout` and `pgbouncer` are
-ignored. Server certificates are verified, and `sslmode=require` currently means
-`verify-full` (node-postgres warns that version 9 will change this). Each new
-connection runs `SET TIME ZONE 'UTC'`, because the adapter stores and reads
-`timestamptz` columns wrongly under any other zone. Keep the database default
-UTC too, as on Neon.
+The app connects with node-postgres through `lib/prisma-client.ts`. The pool
+opens up to five connections per server instance, waits up to five seconds
+for a connection, and retires idle connections after five minutes. The
+runtime uses `schema` (default `public`) and ignores the old Prisma parameters
+`connection_limit`, `pool_timeout`, `connect_timeout` and `pgbouncer`.
+
+Use `sslmode=verify-full` on the pooled runtime URL to verify the server
+certificate and hostname explicitly. node-postgres 8 also verifies both with
+`sslmode=require` under its default semantics. The app maps URL parameters
+`channel_binding=require` and `channel_binding=prefer` to node-postgres's
+channel binding option, which uses SCRAM-SHA-256-PLUS when the server offers
+it and can fall back to regular SCRAM.
+
+Each connection sets its time zone to UTC to preserve `timestamptz` values
+through the adapter. Keep the database default in UTC as well.
 
 ## Neon and Vercel
 
