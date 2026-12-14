@@ -2,6 +2,7 @@
 
 import { FormEvent, useState } from 'react';
 import Link from 'next/link';
+import { NEW_PASSWORD_HINT, NEW_PASSWORD_MIN_LENGTH, newPasswordProblem } from '@/lib/password-rules';
 import { AuthPageShell, Surface, TopBar, formFieldClassName, formLabelClassName, primaryButtonClassName, dangerTextClassName, successTextClassName } from '@/components/ui';
 
 export function PasswordResetClient({ token }: { token: string | null }) {
@@ -20,6 +21,11 @@ export function PasswordResetClient({ token }: { token: string | null }) {
     }
     if (password !== confirmation) {
       setError('The passwords don’t match. Check them and try again.');
+      return;
+    }
+    const problem = newPasswordProblem(password);
+    if (problem) {
+      setError(problem);
       return;
     }
     setLoading(true);
@@ -45,7 +51,7 @@ export function PasswordResetClient({ token }: { token: string | null }) {
 
   return (
     <AuthPageShell>
-      <TopBar title="Choose a new password" description="Use at least 8 characters. This one-time link expires after 30 minutes." align="center" />
+      <TopBar title="Choose a new password" description={`${NEW_PASSWORD_HINT} This one-time link expires after 30 minutes.`} align="center" />
       <Surface className="mx-auto w-full max-w-md">
         {complete ? (
           <div className="space-y-4">
@@ -65,7 +71,7 @@ export function PasswordResetClient({ token }: { token: string | null }) {
                 id="reset-password"
                 type="password"
                 autoComplete="new-password"
-                minLength={8}
+                minLength={NEW_PASSWORD_MIN_LENGTH}
                 required
                 value={password}
                 onChange={(event) => setPassword(event.target.value)}
@@ -78,7 +84,7 @@ export function PasswordResetClient({ token }: { token: string | null }) {
                 id="reset-password-confirmation"
                 type="password"
                 autoComplete="new-password"
-                minLength={8}
+                minLength={NEW_PASSWORD_MIN_LENGTH}
                 required
                 value={confirmation}
                 onChange={(event) => setConfirmation(event.target.value)}

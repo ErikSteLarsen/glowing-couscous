@@ -9,14 +9,13 @@ import {
   formFieldClassName,
   formLabelClassName,
   primaryButtonClassName,
-  secondaryButtonClassName,
   successTextClassName,
   AuthPageShell,
   Surface,
   TopBar,
 } from '@/components/ui';
-import { getSafeCallbackPath } from '@/lib/auth-callback';
-import { DesktopGoogleUpdateNotice, useDesktopAppCannotFinishGoogle } from '@/components/DesktopGoogleUpdateNotice';
+import { readAuthCallbackUrl } from '@/lib/auth-callback';
+import { GoogleSignInSection } from '@/components/GoogleSignInSection';
 
 export default function LoginPage() {
   const [email, setEmail] = useState('');
@@ -26,7 +25,6 @@ export default function LoginPage() {
   const [loading, setLoading] = useState(false);
   const [googleEnabled, setGoogleEnabled] = useState(false);
   const router = useRouter();
-  const desktopNeedsUpdateForGoogle = useDesktopAppCannotFinishGoogle();
 
   useEffect(() => {
     let active = true;
@@ -51,7 +49,7 @@ export default function LoginPage() {
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (loading) return;
-    const callbackUrl = readCallbackUrl();
+    const callbackUrl = readAuthCallbackUrl();
     setLoading(true);
     setError('');
     try {
@@ -115,49 +113,10 @@ export default function LoginPage() {
             {loading ? 'Signing in…' : 'Sign in'}
           </button>
         </form>
-        {googleEnabled && (
-          <>
-            <div className="my-5 flex items-center gap-3">
-              <div className="h-px flex-1 bg-[var(--border)]" />
-              <span className="text-xs text-[var(--text-muted)]">or</span>
-              <div className="h-px flex-1 bg-[var(--border)]" />
-            </div>
-            {desktopNeedsUpdateForGoogle ? (
-              <DesktopGoogleUpdateNotice alternative="Until then, sign in with your email and password." />
-            ) : (
-              <button
-                onClick={() => signIn('google', { callbackUrl: readCallbackUrl() ?? '/' })}
-                disabled={loading}
-                className={`${secondaryButtonClassName} w-full max-md:min-h-11`}
-              >
-                Continue with Google
-              </button>
-            )}
-          </>
-        )}
-        <p className="mt-5 flex flex-wrap items-center justify-center gap-x-1 text-sm text-[var(--text-secondary)]">
-          No account?{' '}
-           <a
-             href="/signup"
-             onClick={(event) => {
-               const callbackUrl = readCallbackUrl();
-               if (!callbackUrl) return;
-               event.preventDefault();
-               router.push(`/signup?callbackUrl=${encodeURIComponent(callbackUrl)}`);
-             }}
-             className={`inline-flex items-center rounded-sm font-medium text-[var(--brand)] underline-offset-4 hover:underline max-md:min-h-11 ${buttonFocusClassName}`}
-           >
-            Sign up
-          </a>
-        </p>
+        <GoogleSignInSection page="login" googleEnabled={googleEnabled} disabled={loading} />
       </Surface>
     </AuthPageShell>
   );
-}
-
-function readCallbackUrl() {
-  if (typeof window === 'undefined') return null;
-  return getSafeCallbackPath(new URLSearchParams(window.location.search).get('callbackUrl'));
 }
 
 const subscribeToNothing = () => () => undefined;

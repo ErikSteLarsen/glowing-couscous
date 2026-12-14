@@ -12,7 +12,7 @@ means compatibility code, not the extension point for new work.
 
 | ID | Area | Status | Primary owners | Main entry points |
 |---|---|---|---|---|
-| `AUTH-001` | Public welcome and authentication | `shipped` | `app/(auth)/page.tsx`, `components/welcome/RidgeField.tsx`, `auth.ts`, `proxy.ts`, `lib/auth-session.ts`, `lib/api-auth.ts`, `lib/auth-rate-limit.ts`, `lib/password-reset-service.ts`, `scripts/set-temporary-password.mjs` | `/`, `/privacy`, `/login`, `/signup`, `/forgot-password`, `/reset-password`, `/api/auth/*` |
+| `AUTH-001` | Public welcome and authentication | `shipped` | `app/(auth)/page.tsx`, `components/welcome/RidgeField.tsx`, `auth.ts`, `proxy.ts`, `lib/auth-session.ts`, `lib/api-auth.ts`, `lib/auth-rate-limit.ts`, `lib/password-reset-service.ts`, `lib/password-rules.ts`, `components/GoogleSignInSection.tsx`, `scripts/set-temporary-password.mjs` | `/`, `/privacy`, `/login`, `/signup`, `/forgot-password`, `/reset-password`, `/api/auth/*` |
 | `AUTH-002` | Ride setup onboarding | `shipped` | `app/(onboarding)/athlete/welcome/*`, `lib/onboarding-service.ts`, `lib/account-service.ts` | `/athlete/welcome`, `/api/athlete/onboarding`; optional FTP and ride previews |
 | `FEEDBACK-001` | In-app feedback and admin triage | `shipped` | `lib/feedback-service.ts`, `lib/admin.ts`, `components/FeedbackDialog.tsx`, `app/(app)/admin/*` | Send feedback in the app menu, `/api/feedback`, `/admin` and `/api/admin/feedback/[id]` for `ADMIN_EMAILS` |
 | `ADMIN-USAGE-001` | Aggregate app usage | `shipped` | `lib/admin-usage-service.ts`, `auth.ts`, `app/(app)/admin/UsageStats.tsx` | `/admin` for `ADMIN_EMAILS`; account totals, unique sign-ins, and saved completions |
@@ -36,6 +36,7 @@ means compatibility code, not the extension point for new work.
 
 
 ## Active work
+- [Auth and catalog cleanup](tasks/2026-12-14-auth-catalog-cleanup.md)
 
 - [Front page review](tasks/2026-12-13-front-page-review.md) — workspace alignment and Ride setup fixes.
 

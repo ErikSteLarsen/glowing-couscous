@@ -70,6 +70,10 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
 
 ### Authentication, privacy and admin (`AUTH-001`, `FEEDBACK-001`, `ADMIN-USAGE-001`)
 
+- Shared Google sign-in controls and client password rules (2026-12-14).
+  `pnpm verify --fast` passed with 571 tests and 27 database cases skipped.
+  Password rule tests cover the 8-character minimum and 72 UTF-8-byte maximum.
+
 - `/privacy` (linked from every auth screen) and Google sign-in are live;
   Google OAuth is published with basic scopes only. Google never joins an
   existing account by email: a password account adds it from Profile →

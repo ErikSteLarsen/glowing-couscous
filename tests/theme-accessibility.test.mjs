@@ -53,16 +53,20 @@ test('auth pages reuse shared accessible form styling', async () => {
   const loginSource = await read('app/(auth)/login/page.tsx');
   const signupSource = await read('app/(auth)/signup/page.tsx');
 
-  for (const source of [loginSource, signupSource]) {
+  const googleSource = await read('components/GoogleSignInSection.tsx');
+
+  for (const source of [loginSource, signupSource, googleSource]) {
     assert.doesNotMatch(source, /border-white\/10|bg-white\/5|text-slate-\d+|bg-indigo-|text-indigo-|text-red-400/);
   }
 
   assert.match(loginSource, /formFieldClassName/);
   assert.match(loginSource, /primaryButtonClassName/);
-  assert.match(loginSource, /secondaryButtonClassName/);
+  assert.match(loginSource, /<GoogleSignInSection/);
 
   assert.match(signupSource, /formFieldClassName/);
   assert.match(signupSource, /primaryButtonClassName/);
+  assert.match(signupSource, /<GoogleSignInSection/);
+  assert.match(googleSource, /secondaryButtonClassName} w-full max-md:min-h-11/);
 });
 
 test('Profile reuses shared form field helpers', async () => {
