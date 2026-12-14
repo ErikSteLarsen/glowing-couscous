@@ -470,7 +470,8 @@ export function createAthleteService({ db = prisma, now = () => new Date() }: At
                 ...(session.rideWorkoutLink && session.rideWorkoutLink.previousDate === null ? { leavesSession: true } : {}),
               }
             : null,
-          recordedRideId: activity?.id ?? null,
+          /** Only trainer rides have a recording to review; Block timer results show the workout. */
+          recordedRideId: activity && activity.recordedWith !== 'live' ? activity.id : null,
           notes: activity?.notes ?? session.athleteNotes ?? '',
           activityId: activity?.id ?? null,
           editor,

@@ -109,7 +109,7 @@ test('session detail matches the whole activity row, hides retired outcomes and 
       'unsaved-started': open,
       ride: { ...done, tss: 40 },
       'legacy-ride': { ...done, tss: 0 },
-      live: { ...done, tss: 45, notes: '' },
+      live: { ...done, tss: 45, notes: '', recorded: false },
     });
   });
 });
