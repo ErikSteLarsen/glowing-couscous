@@ -266,7 +266,7 @@ export function createActivityImportService({ db = prisma as unknown as ImportDa
         }
         return {
           ok: true, activityId: existing.id as number, sessionId: existing.sessionId as number, duplicate: true,
-          ...(typeof existing.importTitle === 'string' ? { title: activityDisplayTitle({ recordedWith: 'ride', importTitle: existing.importTitle }, readRideExecution(existing.rideExecutionJson, existing.durationSec), value.title) } : {}),
+          ...(typeof existing.importTitle === 'string' ? { title: activityDisplayTitle({ recordedWith: 'ride', importTitle: existing.importTitle }, readRideExecution(typeof existing.rideExecutionJson === 'string' ? existing.rideExecutionJson : null, typeof existing.durationSec === 'number' ? existing.durationSec : undefined), value.title) } : {}),
         };
       };
       const existing = await findDuplicate();
@@ -341,7 +341,7 @@ export function createActivityImportService({ db = prisma as unknown as ImportDa
             }
             return { ...visit, counted, plannedSteps: undefined };
           }) };
-          const title = activityDisplayTitle({ recordedWith: 'ride' }, execution, planned?.title || value.title);
+          const title = activityDisplayTitle({ recordedWith: 'ride' }, execution || null, planned?.title || value.title);
           const storedActivity = {
             ...activityData, importTitle: title, rideExecutionJson: execution ? JSON.stringify(execution) : null,
             ...(workoutLinks.length ? { workoutLinks: { create: workoutLinks } } : {}),
