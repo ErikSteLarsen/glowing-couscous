@@ -27,8 +27,12 @@ const rideWorkout: RideWorkout = {
   ],
 };
 
-window.fetch = async (input) => {
+const networkFetch = window.fetch.bind(window);
+/** `?server`: rides kept online and ride saves go to the test's server instead of these stubs. */
+const realServer = new URLSearchParams(location.search).has('server');
+window.fetch = async (input, init) => {
   const url = String(input);
+  if (realServer && (url.startsWith('/api/athlete/ride-drafts') || url === '/api/activity-imports')) return networkFetch(input, init);
   if (url.startsWith('/api/athlete/ride-checkpoints')) {
     return Response.json({ sessions: [{ id: 1, title: rideWorkout.title, status: 'planned' }] });
   }

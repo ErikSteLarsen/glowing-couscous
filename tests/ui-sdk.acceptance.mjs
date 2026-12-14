@@ -1,44 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { build } from 'esbuild';
-import { chromium, expect } from '@playwright/test';
+import { expect } from '@playwright/test';
 import { installRideBluetooth } from './fixtures/ride-bluetooth.mjs';
-
-const origin = 'http://localhost';
-
-/** Bundles the real components in tests/fixtures/ui-sdk.tsx and serves them to a fresh browser context. */
-async function openFixture(viewport) {
-  const directory = await mkdtemp(join(tmpdir(), 'tempobuilder-ui-'));
-  let browser;
-  const close = async () => {
-    await browser?.close();
-    await rm(directory, { recursive: true, force: true });
-  };
-  try {
-    await build({ entryPoints: ['tests/fixtures/ui-sdk.tsx'], bundle: true, outfile: join(directory, 'fixture.js'), jsx: 'automatic', define: { 'process.env.NODE_ENV': '"production"', 'process.env': '{}' }, plugins: [{ name: 'fixture', setup(builder) {
-      builder.onResolve({ filter: /^next\/navigation$/ }, () => ({ path: 'router', namespace: 'fixture' }));
-      builder.onLoad({ filter: /^router$/, namespace: 'fixture' }, () => ({ contents: 'export const useRouter = () => ({ refresh() {}, replace(href) { (window.replaced ??= []).push(href); } });' }));
-    } }] });
-    const fixture = await readFile(join(directory, 'fixture.js'));
-    browser = await chromium.launch({ headless: true });
-    const context = await browser.newContext({ viewport });
-    await context.route(`${origin}/**`, async (route) => {
-      const { pathname } = new URL(route.request().url());
-      if (pathname === '/fixture.js') await route.fulfill({ body: fixture, contentType: 'text/javascript' });
-      else await route.fulfill({ body: '<div id="root"></div><script src="/fixture.js"></script>', contentType: 'text/html' });
-    });
-    context.setDefaultTimeout(7500);
-    const errors = [];
-    context.on('page', (opened) => opened.on('pageerror', (error) => errors.push(error.message)));
-    return { context, errors, close };
-  } catch (error) {
-    await close();
-    throw error;
-  }
-}
+import { openFixture, origin } from './fixtures/open-fixture.mjs';
 
 test('onboarding previews advance in whole seconds and settle after a short sample', async () => {
   const { context, errors, close } = await openFixture({ width: 390, height: 844 });

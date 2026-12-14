@@ -9,13 +9,21 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
 
 ## Latest change
 
+- Server ride recovery (2026-12-14). A ride in progress is kept online every ten
+  seconds, at once on pause, block change and finish, and on page hide; see
+  [ride recovery](../RIDE-RECOVERY.md). `pnpm verify:full` covers it with
+  PostgreSQL sync tests over a simulated faulty network and a Chromium run that
+  crashes a ride on a simulated trainer and recovers it on a second profile.
+  Writes prove the seconds they continue with a rolling digest; saves and discards
+  leave markers that refuse late writes. 656 tests passed locally with zero skips.
+  Real trainers and devices on production remain to be tried.
 - Cycling hardening (2026-12-14). Local Node 24 verification with disposable
   PostgreSQL 17 passed 635 tests with zero skips and the bundle-only build.
   Chromium passed all eight UI tests, both creator checks including authenticated
   mobile editing, and the chart regression. The desktop suite passed 37 tests.
   Delayed navigation showed progress only on the clicked Activities link and
-  cleared on arrival. The pull request workflow runs PostgreSQL and Chromium
-  checks. Hosted execution and physical trainer acceptance remain open.
+  cleared on arrival. `pnpm verify:full` runs the PostgreSQL and Chromium
+  checks locally; there is no hosted CI. Physical trainer acceptance remains open.
 - Concurrent workout and Free ride saves plus a later retry yielded one activity
   per recording. Invalid save IDs keep the checkpoint. Tests covered simulated
   heart-rate loss and reconnect, suspension, cancellation, timeout and quota
