@@ -2,20 +2,16 @@
 version: 1
 slug: "app-app-layout-tsx"
 primary_target: "app/(app)/layout.tsx"
-related_targets: ["components/AppShell.tsx","components/AppSidebar.tsx","components/ui.tsx","app/globals.css"]
+related_targets: ["components/AppShell.tsx","components/AppProfileMenu.tsx","components/ui.tsx","app/globals.css"]
 ---
 
-SCOPE: Authenticated shell. DESIGN.md is the sole production visual contract;
-app/globals.css owns tokens and app/monolith.css owns Home/Workouts composition.
+The authenticated shell keeps Workouts, My activities and the profile menu
+within reach. Home offers Free ride and structured workouts. Full-screen
+riding keeps the focus on the ride controls.
 
-THESIS: Keep the next training action and Monday-first week legible in the
-personal Monolith workspace. Neutral light/dark layers and contrasting primary
-actions carry the work; cobalt is a restrained navigation/identity cue.
+Follow DESIGN.md and the tokens in app/globals.css. AppShell, AppProfileMenu
+and lib/app-navigation.ts own navigation and theme behavior. Preserve visible
+keyboard focus, focus return, safe areas and reduced motion.
 
-OWNERS: AppShell, AppSidebar, components/ui.tsx and lib/app-navigation.ts.
-Desktop menu collapse releases its column and persists; sticky recovery restores
-it. Mobile uses the focus-managed drawer and four grouped destinations. Preserve
-focus return, inert content, scroll/resize cleanup, safe areas and reduced motion.
-
-EVIDENCE: docs/agent-workspace/CURRENT-STATUS.md. Repeatable acceptance:
-docs/VERIFICATION.md. This brief does not select a second theme.
+See docs/VERIFICATION.md for acceptance and docs/agent-workspace/CURRENT-STATUS.md
+for evidence.

@@ -1,6 +1,6 @@
 ---
 name: TempoBuilder
-description: A dark, quiet night instrument for endurance training where hairline rules, tabular numbers, and one cyan trace carry the week.
+description: A dark, quiet night instrument for indoor cycling with hairline rules, tabular numbers and one cyan trace.
 colors:
   ground: "#0B0F15"
   raised: "#151B24"
@@ -169,7 +169,7 @@ implementation.
 - Hairline rules and tonal layers over heavy cards, borders, and shadows.
 - One cyan trace owns primary action, active state, focus, and "now".
 - Numbers are the content: large, tabular, with quiet units.
-- Monday-first hierarchy with the current week and day easy to locate.
+- Free ride and structured workouts are easy to start from Home.
 - Text-visible states and persistent keyboard focus.
 
 ## Colors
@@ -281,7 +281,7 @@ for totals that read across. Use `MetricText` for a number within ordinary text.
 `sm`, and `40px` from `lg`. Content is left-aligned inside it: `narrow`
 `max-w-3xl`, `default` `max-w-5xl`, `wide` `1140px`, `wall` full width. `TopBar`
 reserves a `64px` header band. Rhythm between page groups is `24px`. Content
-columns keep `min-width: 0`. Weeks always start on Monday.
+columns keep `min-width: 0`.
 
 ### Shell
 
@@ -338,7 +338,7 @@ Use the exports in `components/ui.tsx`; do not restyle buttons in a route.
   compact buttons beside 40px fields in a form; use the standard tone so the row
   reads as one instrument.
 - **Icon step button:** `iconButtonClassName`, a round 40px outlined button for
-  period navigation (previous/next week or month). Needs an `aria-label`.
+  stepping through options. Needs an `aria-label`.
 - **Segmented choice:** `getSegmentedChoiceClassName` for form-like selection;
   selected uses trace tint and border.
 - **Segmented switch:** `switchTrackClassName` (raised track, `p-0.5`, `gap-0.5`)
@@ -368,14 +368,11 @@ Use the exports in `components/ui.tsx`; do not restyle buttons in a route.
   feedback. Retain the announcement role that matches the interaction.
 - **`Badge`:** pill, 24px minimum, tone neutral, brand, success, or warning, with
   text always present.
-- **`WorkoutCard`** (`components/library/WorkoutCard.tsx`): the card for both
+- **`WorkoutCard`** (`components/library/WorkoutCard.tsx`): the card for all three
   Workouts tabs, Ride and Activity. Its title is the one link or button and
   covers the card; a mini profile, a meta line, an optional summary and a footer
   of metrics with tab-specific actions follow. It raises on hover and takes a
   trace border on keyboard focus. Grids are 1 column on phones, then 2–4.
-- **`SessionRow`:** Home uses the compact row for completed
-  sessions and the month variant in its week strip. The whole row is a link
-  with a trace on hover and focus.
 
 ### Fields
 
@@ -602,10 +599,10 @@ Put a non-breaking space before the separator dash when it must not start a line
 - **Do** read `DESIGN.md`, then `app/globals.css` and the shared owner, before
   adding tokens or primitives.
 - **Do** reuse `PageShell`, `TopBar`, `Surface`, `StatTile`, `Badge`,
-  `EmptyState`, `SessionRow`, `SessionBlockBar`, `MetricText`, and the shared
+  `EmptyState`, `SessionBlockBar`, `MetricText`, and the shared
   button, switch, and field classes.
 - **Do** use semantic CSS variables instead of inline colors or shadows.
-- **Do** keep the current week, session state, and next action in one context.
+- **Do** keep ride state, recording feedback and the next action together.
 - **Do** reserve trace for one thing per view that is active or primary.
 
 ### Don't:
