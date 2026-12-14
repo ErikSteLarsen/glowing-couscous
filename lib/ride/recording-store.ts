@@ -4,6 +4,7 @@ import { deleteBrowserCheckpoint, readBrowserCheckpoints, receiptSuffix, writeBr
 import { parseCheckpoint, serializeCheckpoint } from './checkpoint-codec.ts';
 import { finishRideCheckpoint, hasRecordedData, rideSaveTarget, toImportPayload, type RideRecording } from './recorder.ts';
 import { FREE_RIDE_PATH, rideSessionPath } from './launch.ts';
+import { postRideImport } from './ride-upload.ts';
 
 /** Keys written before per-user scoping carry no owner; the server must confirm ownership before use. */
 const LEGACY_PREFIX = 'tempo:ride:v1:';
@@ -34,7 +35,7 @@ export function legacyRideStorageKey(sessionId: number) {
   return `${LEGACY_PREFIX}${sessionId}`;
 }
 
-/** `legacy` rides have no recorded owner and are shown only after the server confirms the session is the rider's. */
+/** `legacy` rides have no recorded owner and are usable for recovery only after the server confirms session ownership. */
 export type StoredRide = { key: string; savedAtMs: number; legacy: boolean; recording: RideRecording; savedSessionId?: number };
 
 type SaveReceipt = { startedAtMs: number; timerSec: number; savedSessionId: number };
@@ -49,10 +50,27 @@ export function rideLocksAvailable(): boolean {
   return typeof navigator !== 'undefined' && typeof navigator.locks?.request === 'function';
 }
 
-/** The browser releases the lock if its tab crashes. */
+/** This tab's latest request per lock name, settled once its work has returned and the lock is free again. */
+const tabRequests = new Map<string, Promise<unknown>>();
+
+/**
+ * Runs `work` while holding the ride's lock, or returns null when another tab holds it. The browser releases the
+ * lock if its tab crashes. A request waits for this tab's previous request on the same ride to finish first: a ride
+ * screen that remounts (React StrictMode, a back navigation, a retry) asks again before its earlier mount has let go,
+ * and `ifAvailable` would otherwise report its own lock as another tab's.
+ */
 export async function withRideLock<T>(userId: number, sessionId: number | null, work: () => Promise<T>): Promise<T | null> {
   if (!rideLocksAvailable()) throw new Error(RIDE_LOCK_UNAVAILABLE);
-  return navigator.locks.request(rideStorageKey(userId, sessionId), { ifAvailable: true }, (lock) => lock ? work() : null);
+  const name = rideStorageKey(userId, sessionId);
+  const previous = tabRequests.get(name);
+  const request = (previous ? previous.then(() => undefined, () => undefined) : Promise.resolve())
+    .then(() => navigator.locks.request(name, { ifAvailable: true }, (lock) => lock ? work() : null));
+  tabRequests.set(name, request);
+  const forget = () => {
+    if (tabRequests.get(name) === request) tabRequests.delete(name);
+  };
+  request.then(forget, forget);
+  return request;
 }
 
 function retireLegacy(remove: () => void | Promise<void>) {
@@ -68,7 +86,8 @@ export async function saveRideCheckpoint(userId: number, recording: RideRecordin
   const [browser, disk] = await Promise.allSettled([
     (async () => {
       const inDatabase = await writeBrowserCheckpoint(key, json).catch(() => false);
-      if (!inDatabase) localStorage.setItem(key, json);
+      if (inDatabase) await retireLegacy(() => localStorage.removeItem(key));
+      else localStorage.setItem(key, json);
       if (legacyKey) await retireLegacy(() => localStorage.removeItem(legacyKey));
     })(),
     desktop?.saveRecording(key, json).then(() => legacyKey ? retireLegacy(() => desktop.deleteRecording(legacyKey)) : undefined),
@@ -127,9 +146,21 @@ function parseReceipt(json: string): SaveReceipt | null {
   }
 }
 
+/** Save before the document freezes or leaves. A visibility restore still refreshes the live clock. */
+export function subscribeToRideCheckpointEvents(syncClock: (persist: boolean) => void) {
+  const onPageHide = () => syncClock(true);
+  const onVisibility = () => syncClock(document.visibilityState === 'hidden');
+  window.addEventListener('pagehide', onPageHide);
+  document.addEventListener('visibilitychange', onVisibility);
+  return () => {
+    window.removeEventListener('pagehide', onPageHide);
+    document.removeEventListener('visibilitychange', onVisibility);
+  };
+}
+
 /**
- * A minute between committed snapshots, with an early first write and a short
- * retry after failure. Forced writes (pause, finish, page hide) share the queue
+ * Five seconds between snapshots, with an early first write. Forced writes
+ * (block change, pause, finish, page hide) share the queue
  * so an older snapshot can't replace one taken later.
  */
 export function createRideCheckpointWriter(userId: number) {
@@ -137,15 +168,15 @@ export function createRideCheckpointWriter(userId: number) {
   let busy = false;
   let nextWriteAt = 0;
   return {
-    write(recording: RideRecording, now: number, force = false): Promise<boolean> | undefined {
-      if (!hasRecordedData(recording) || (!force && (busy || now < nextWriteAt))) return;
+    write(recording: RideRecording, now: number, force = false, clock = now): Promise<boolean> | undefined {
+      if (!hasRecordedData(recording) || (!force && (busy || clock < nextWriteAt))) return;
       busy = true;
       const write = pending.then(() => saveRideCheckpoint(userId, recording, now)).catch(() => false);
       pending = write;
-      void write.then((saved) => {
+      void write.then(() => {
         if (pending !== write) return;
         busy = false;
-        nextWriteAt = now + (saved ? 60_000 : 5_000);
+        nextWriteAt = clock + 5_000;
       });
       return write;
     },
@@ -237,9 +268,9 @@ export async function withStoredRide<T>(userId: number, expected: StoredRide, wo
   return result.value;
 }
 
-export type RideSessionStatus = 'planned' | 'skipped' | 'completed';
+export type RideSessionStatus = 'planned' | 'completed';
 /** `resumable`: the page the ride was opened from can still continue it (its own workout is still planned). */
-export type ClassifiedRide = { ride: StoredRide; state: 'open' | 'closed'; resumable: boolean };
+export type ClassifiedRide = { ride: StoredRide; state: 'open' | 'closed' | 'backup-only'; resumable: boolean };
 
 /** Sessions whose status the notice needs: where each ride saves, and the workout page it continues on. */
 export function storedRideCheckIds(recording: Pick<RideRecording, 'sessionId' | 'segments' | 'timerSec'>): number[] {
@@ -248,28 +279,28 @@ export function storedRideCheckIds(recording: Pick<RideRecording, 'sessionId' | 
 
 /**
  * Decides what the rider may do with each stored ride given the statuses of sessions the server confirmed they own.
- * Legacy rides without a confirmed owner stay hidden (and are never deleted); the rider's own rides whose session is
- * gone, skipped or completed are `closed`, so only a backup or discard is offered.
+ * Legacy rides without a confirmed owner are available for a local download. A verified ride whose session
+ * is gone or completed can be saved as a standalone activity.
  */
 export function classifyStoredRides(rides: StoredRide[], ownedStatuses: ReadonlyMap<number, RideSessionStatus>): ClassifiedRide[] {
-  return rides.flatMap((ride) => {
+  return rides.map((ride) => {
     const sessionId = storedRideSessionId(ride.recording);
     const origin = ride.recording.sessionId;
     // A ride saves to its target but continues on the page it was opened from; either can be gone by now.
     const resumable = origin === null || ownedStatuses.get(origin) === 'planned';
     // All free riding: nothing to check, it always saves as its own activity.
-    if (sessionId === null && !ride.legacy) return [{ ride, state: 'open' as const, resumable }];
+    if (sessionId === null && !ride.legacy) return { ride, state: 'open', resumable };
     const status = sessionId === null ? undefined : ownedStatuses.get(sessionId);
-    if (ride.legacy && (origin === null || !ownedStatuses.has(origin))) return [];
+    if (ride.legacy && (origin === null || !ownedStatuses.has(origin))) return { ride, state: 'backup-only', resumable: false };
     const state = status === 'planned' ? 'open' as const : 'closed' as const;
-    return [{ ride, state, resumable: state === 'open' && resumable }];
+    return { ride, state, resumable: state === 'open' && resumable };
   });
 }
 
 export type StoredRideSaveResult = { ok: true; sessionId: number; duplicate: boolean; cleanupPending?: true } | { ok: false; error: string };
 
 /**
- * Saves an unsaved ride and clears its checkpoint: to its workout, or (`standalone`, when that is gone, skipped or
+ * Saves an unsaved ride and clears its checkpoint: to its workout, or (`standalone`, when that is gone or
  * completed) as its own completed activity.
  * Retries are safe: the importer returns the existing activity for the same recording.
  */
@@ -280,17 +311,12 @@ export async function saveStoredRide(
   fetcher: typeof fetch = fetch,
 ): Promise<StoredRideSaveResult> {
   const finished = savedAtMs === undefined ? recording : finishRideCheckpoint(recording, savedAtMs);
-  let response: Response;
-  try {
-    response = await fetcher('/api/activity-imports', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(toImportPayload(finished, { standalone })),
-    });
-  } catch {
-    return { ok: false, error: 'Could not reach TempoBuilder.' };
+  const result = await postRideImport(JSON.stringify(toImportPayload(finished, { standalone })), { fetcher });
+  if (result.kind !== 'response') {
+    return { ok: false, error: result.kind === 'timeout' ? 'TempoBuilder did not answer in time.' : 'Could not reach TempoBuilder.' };
   }
-  const body = (await response.json().catch(() => null)) as { sessionId?: unknown; duplicate?: unknown; error?: unknown } | null;
+  const { response } = result;
+  const body = result.payload as { sessionId?: unknown; duplicate?: unknown; error?: unknown } | null;
   if (!response.ok || typeof body?.sessionId !== 'number') {
     return { ok: false, error: typeof body?.error === 'string' ? body.error : 'TempoBuilder could not save this ride.' };
   }

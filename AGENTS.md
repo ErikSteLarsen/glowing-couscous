@@ -12,8 +12,8 @@ Setup commands live in `docs/OPERATIONS.md`; repeatable acceptance lives in
 
 ## MVP Priority
 
-Follow PRODUCT.md. Complete self-directed personal training from a fresh
-account through workout creation, scheduling, completion, and outcome review.
+Follow PRODUCT.md. Complete the indoor ride loop from a fresh account through workout selection,
+trainer setup, recording, saving and review.
 Preserve account ownership and authorization boundaries in shared changes.
 
 ## Operating Rules
@@ -38,9 +38,9 @@ Preserve account ownership and authorization boundaries in shared changes.
 
 ## Verification
 
-Run the smallest relevant checks while iterating. Before finishing a behavior
-change, run `pnpm test`, `pnpm lint`, and `pnpm build` when the environment
-allows it, then record the actual result in the current status document. For prose-only
+Run the smallest relevant checks while iterating (`pnpm verify:fast` covers the
+fast ones). Before finishing a code change, run `pnpm verify`; it must pass. It
+never migrates a database. Then record the actual result in the current status document. For prose-only
 changes, check references/source accuracy and `git diff --check`; application
 tests and a migration-bearing build are not required.
 
@@ -53,3 +53,11 @@ This version has breaking changes — APIs, conventions, and file structure may 
 This block is written and re-added by `next dev` — verify at `node_modules/next/dist/server/lib/generate-agent-files.js`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
 
 <!-- END:nextjs-agent-rules -->
+
+<!-- BEGIN:nextjs-agent-upgrade -->
+
+## Next.js upgrade reminders
+
+Upgrade reminders emitted by this project's installed Next.js CLI during `next dev` or `next build` are part of the `experimental.agentUpgrade` workflow. Follow these reminders' instructions while respecting user instructions declining upgrades.
+
+<!-- END:nextjs-agent-upgrade -->

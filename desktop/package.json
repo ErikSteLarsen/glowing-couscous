@@ -1,8 +1,8 @@
 {
   "name": "tempo-ride",
   "productName": "TempoBuilder",
-  "version": "0.5.1",
-  "description": "TempoBuilder on your desktop: plan, follow and ride your training",
+  "version": "0.5.2",
+  "description": "TempoBuilder on your desktop: ride structured workouts on your smart trainer",
   "homepage": "https://github.com/ErikSteLarsen/glowing-couscous",
   "desktopName": "tempo-ride.desktop",
   "tempobuilderDefaultSite": "https://glowing-couscous-delta.vercel.app",

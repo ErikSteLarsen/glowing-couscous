@@ -1,13 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 
 import { createWorkoutLibraryService } from '../lib/workout-library-service.ts';
 
 const validDraft = {
-  sport: 'RUNNING',
-  title: 'Steady run',
+  sport: 'BIKING',
+  title: 'Steady ride',
   summary: 'A standalone workout',
-  templateId: null,
   scheduledDate: null,
   blocks: [
     {
@@ -38,8 +38,8 @@ test('workout library only lists truly standalone sessions', async () => {
 
   assert.deepEqual(where, {
     athleteId: 2,
-    planId: null,
     date: null,
+    source: { not: 'athlete-started' },
   });
 });
 
@@ -60,7 +60,6 @@ test('workout library saves a source-owned standalone session', async () => {
 
   assert.deepEqual(result, { ok: true, sessionId: 12 });
   assert.equal(createdData?.athleteId, 7);
-  assert.equal(createdData?.planId, null);
   assert.equal(createdData?.date, null);
 });
 
@@ -81,42 +80,15 @@ test('workout library preserves relative zone precision beside the integer compa
     ...validDraft,
     blocks: [{
       ...validDraft.blocks[0],
-      target: { metric: 'pace', mode: 'relative', reference: 'profile-pace-zone-1', low: 64.94, high: 75 },
+      target: { metric: 'power', mode: 'relative', reference: 'ftp', low: 64.94, high: 75 },
     }],
   });
 
-  assert.equal(blockData?.targetReference, 'profile-pace-zone-1');
+  assert.equal(blockData?.targetReference, 'ftp');
   assert.equal(blockData?.targetLow, 65);
   assert.equal(blockData?.targetHigh, 75);
   assert.equal(blockData?.targetLowDecimal, '64.94');
   assert.equal(blockData?.targetHighDecimal, '75');
-});
-
-test('workout library rejects routine lineage when authoring standalone workouts', async () => {
-  let created = false;
-  const service = createWorkoutLibraryService({
-    db: {
-      template: {
-        async findFirst() {
-          return null;
-        },
-      },
-      session: {
-        async create() {
-          created = true;
-          return { id: 13 };
-        },
-      },
-    } as never,
-  });
-
-  const result = await service.saveForOwner(7, {
-    ...validDraft,
-    templateId: 99,
-  });
-
-  assert.deepEqual(result, { ok: false, error: 'Training plans must be applied through Calendar.', status: 400 });
-  assert.equal(created, false);
 });
 
 test('workout library cannot edit a scheduled session as a standalone source', async () => {
@@ -136,6 +108,31 @@ test('workout library cannot edit a scheduled session as a standalone source', a
 
   assert.deepEqual(result, { ok: false, error: 'Workout not found.', status: 404 });
   assert.equal(lookup?.date, null);
-  assert.equal(lookup?.planId, null);
   assert.equal(lookup?.athleteId, 2);
+});
+
+test('workout library replays a legacy receipt containing FTP and threshold HR', async () => {
+  const payloadHash = createHash('sha256').update(JSON.stringify({
+    athleteId: 7, planId: null, date: null, timeLabel: null, templateId: null,
+    sport: 'BIKING', title: validDraft.title, summary: validDraft.summary,
+    sportMetricsJson: '{"ftp":250,"thresholdHr":170}',
+    status: 'planned', source: 'athlete-library', adjusted: false,
+    blocks: { create: [{
+      kind: 'work', zone: 3, durationSec: 1800, reps: null, targetType: null, targetMode: 'absolute',
+      targetReference: null, targetLow: null, targetHigh: null, targetLowDecimal: null, targetHighDecimal: null,
+      note: 'Stay controlled', skipped: false, sortOrder: 0,
+    }] },
+  })).digest('hex');
+  const updatedAt = new Date('2026-12-14T09:00:00.000Z');
+  const service = createWorkoutLibraryService({
+    db: {
+      workoutSaveRequest: { async findUnique() { return { payloadHash, sessionId: 12 }; } },
+      session: { async findFirst() { return { id: 12, updatedAt }; } },
+    } as never,
+  });
+  const retry = { ...validDraft, requestKey: 'original-workout-save', sportMetrics: { ftp: '250', thresholdHr: 170 } };
+
+  assert.deepEqual(await service.saveForOwner(7, retry), { ok: true, sessionId: 12, updatedAt: updatedAt.toISOString() });
+  const conflict = await service.saveForOwner(7, { ...retry, title: 'A different workout' });
+  assert.ok(!conflict.ok && conflict.status === 409);
 });

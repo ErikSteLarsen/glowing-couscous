@@ -1,7 +1,12 @@
 import type { Metadata, Viewport } from 'next';
 import localFont from 'next/font/local';
 import './globals.css';
+import { pairedTrainerBootScript } from '@/lib/ride/paired-trainer-key';
+import { workspaceThemeScript } from '@/lib/workspace-theme';
 import './monolith.css';
+import './ride-landing.css';
+import { InlineScript } from '@/components/InlineScript';
+import { DevSimGate } from '@/components/DevSimGate';
 import { SessionProviderWrapper } from '@/components/SessionProviderWrapper';
 
 // Self-hosted so builds never depend on reaching Google Fonts (SIL Open Font License).
@@ -17,12 +22,13 @@ export const metadata: Metadata = {
   metadataBase: new URL('https://glowing-couscous-delta.vercel.app'),
   applicationName: 'TempoBuilder',
   title: { default: 'TempoBuilder', template: '%s – TempoBuilder' },
-  description: 'Plan, follow, and review your own endurance training.',
+  description: 'Ride structured workouts on your smart trainer.',
 };
 
 export const viewport: Viewport = {
   themeColor: '#0B0F15',
-  colorScheme: 'dark',
+  colorScheme: 'light dark',
+  viewportFit: 'cover',
 };
 
 
@@ -30,10 +36,11 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="en" suppressHydrationWarning>
       <head>
-        <script dangerouslySetInnerHTML={{ __html: "try{document.documentElement.dataset.workspaceTheme=localStorage.getItem('tempo-theme')==='light'?'light':'dark'}catch(e){document.documentElement.dataset.workspaceTheme='dark'}" }} />
+        {/* Runs while <head> parses, so the theme is set before first paint. */}
+        <InlineScript html={`${workspaceThemeScript};${pairedTrainerBootScript}`} />
       </head>
       <body className={instrumentSans.variable}>
-        <SessionProviderWrapper>{children}</SessionProviderWrapper>
+        <DevSimGate><SessionProviderWrapper>{children}</SessionProviderWrapper></DevSimGate>
       </body>
     </html>
   );

@@ -107,7 +107,7 @@ test('TempoBuilder totals equal the TCX sent to Strava', () => {
   const telemetry = parseActivityTelemetry(JSON.stringify({ version: 2, laps: validated.value.laps, distanceMeters: validated.value.distanceMeters, elevationGainMeters: validated.value.elevationGainMeters, distanceModel: validated.value.distanceModel, points: validated.value.points }));
   assert.ok(telemetry);
   assert.deepEqual(telemetry.distanceModel, payload.distanceModel);
-  const xml = buildActivityTcx({ sport: 'BIKING', title: 'Ride', startedAt: new Date(START), durationSec: payload.durationSec, distanceMeters: telemetry.distanceMeters, points: telemetry.points, laps: telemetry.laps });
+  const xml = buildActivityTcx({ title: 'Ride', startedAt: new Date(START), durationSec: payload.durationSec, distanceMeters: telemetry.distanceMeters, points: telemetry.points, laps: telemetry.laps });
 
   const trackDistances = [...xml.matchAll(/<Trackpoint>.*?<DistanceMeters>([\d.]+)<\/DistanceMeters>/g)].map((match) => Number(match[1]));
   assert.ok(Math.abs(trackDistances.at(-1)! - summary.distanceMeters) <= 1, `${trackDistances.at(-1)} vs ${summary.distanceMeters}`);

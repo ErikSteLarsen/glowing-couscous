@@ -8,7 +8,6 @@ import { getCurrentUser } from '@/lib/auth-session';
 import { formatDuration } from '@/lib/format-duration';
 import { ownedWorkoutDetailItems, summarizeOwnedWorkout } from '@/lib/owned-workout-summary';
 import { parsePositiveInteger } from '@/lib/route-params';
-import { getSportLabel } from '@/lib/sport';
 import { getTempoZoneMeta } from '@/lib/tempo-blocks';
 import { wattsForPct } from '@/lib/workout-catalog/metrics';
 import { workoutLibraryService } from '@/lib/workout-library-service';
@@ -29,7 +28,8 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
 }
 
 /** A saved workout, in the same layout as a public library workout, with Edit instead of Customize. */
-export default async function MyWorkoutPage({ params }: Params) {
+export default async function MyWorkoutPage({ params, searchParams }: Params & { searchParams: Promise<{ start?: string }> }) {
+  const startImmediately = (await searchParams).start === '1';
   const { user, workout } = await loadWorkout((await params).id);
   if (!workout) notFound();
 
@@ -45,12 +45,12 @@ export default async function MyWorkoutPage({ params }: Params) {
 
   return (
     <WorkoutDetail
-      back={{ href: myWorkoutsHref(workout.sport), destination: 'Workouts', label: 'Back to Workouts' }}
+      back={{ href: myWorkoutsHref(), destination: 'Workouts', label: 'Back to Workouts' }}
       title={workout.title}
       description={summary.lead}
-      badges={[{ label: getSportLabel(workout.sport), tone: 'brand' }, ...(peakZone ? [{ label: peakZone.name }] : []), ...(workout.publishedAt ? [{ label: 'Public' }] : [])]}
+      badges={[...(peakZone ? [{ label: peakZone.name, tone: 'brand' as const }] : []), ...(workout.publishedAt ? [{ label: 'Public' }] : [])]}
       durationSec={summary.durationSec}
-      actions={<MyWorkoutActions id={workout.id} name={workout.title} sport={workout.sport} durationSec={summary.durationSec} hasSteps={blocks > 0} isPublic={workout.publishedAt !== null} />}
+      actions={<MyWorkoutActions id={workout.id} name={workout.title} durationSec={summary.durationSec} hasSteps={blocks > 0} isPublic={workout.publishedAt !== null} startImmediately={startImmediately} />}
       profile={summary.profile}
       profileNote={power ? <FtpProfileNote ftpWatts={ftp} /> : 'Height shows each block’s zone.'}
       profileLabel={`${workout.title} intensity profile: ${formatDuration(summary.durationSec)}, ${blocks} blocks${power ? `, peak ${Math.round(summary.maxPct)}% of FTP` : ''}. Every block is listed under Blocks below.`}

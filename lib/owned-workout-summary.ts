@@ -1,5 +1,5 @@
 import type { PerformanceProfile } from './performance-profile.ts';
-import { rampPowerMean } from './planned-power-load.ts';
+import { intensityFactorFromNpPct, normalizedPowerPct, rampPowerMean } from './planned-power-load.ts';
 import {
   createSessionEditorDraftFromPersisted,
   deriveSessionEditorMetrics,
@@ -13,10 +13,8 @@ import { formatResolvedWorkoutTarget, formatWorkoutTarget } from './workout-targ
 
 export type OwnedWorkoutRecord = {
   id: number;
-  sport: string;
   title: string;
   summary: string | null;
-  sportMetricsJson?: string | null;
   updatedAt?: string | Date;
   blocks: PersistedSessionBlock[];
 };
@@ -61,18 +59,19 @@ export function summarizeOwnedWorkout(workout: OwnedWorkoutRecord, performancePr
   const ftpWatts = performanceProfile?.cycling.ftpWatts ?? null;
   const metrics = deriveSessionEditorMetrics(draft, ftpWatts);
   const profile = buildWorkoutProfile(draft.blocks.map((block): OwnedProfileBlock => {
-    const written = block.target ? formatWorkoutTarget(block.target, draft.sport) : null;
-    const resolved = block.target ? formatResolvedWorkoutTarget(block.target, performanceProfile, draft.sport) : null;
+    const written = block.target ? formatWorkoutTarget(block.target) : null;
+    const resolved = block.target ? formatResolvedWorkoutTarget(block.target, performanceProfile) : null;
     return { ...block, id: block.clientId, targetLabel: [written, resolved].filter(Boolean).join('\u00A0– ') || null, shortTarget: resolved ?? written };
-  }), { sport: draft.sport, profile: performanceProfile, ftpWatts });
+  }), { profile: performanceProfile, ftpWatts });
 
-  const active = profile.steps.filter((step) => step.kind !== 'pause');
+  const active = profile.steps.filter((step) => step.kind !== 'pause' && !step.free);
   const efforts = active.filter((step) => step.kind !== 'warmup' && step.kind !== 'cooldown' && step.kind !== 'recovery');
   const work = active.filter((step) => step.kind === 'work');
   let npPct: number | null = null;
-  if (profile.axis === 'power' && profile.totalSec > 0) {
-    const fourth = profile.steps.reduce((sum, step) => sum + rampPowerMean(step.startPct / 100, step.endPct / 100, 4) * step.durationSec, 0);
-    npPct = Math.round(((fourth / profile.totalSec) ** 0.25) * 1000) / 10;
+  const timedSec = active.reduce((sum, step) => sum + step.durationSec, 0);
+  if (profile.axis === 'power' && timedSec > 0) {
+    const fourth = active.reduce((sum, step) => sum + rampPowerMean(step.startPct / 100, step.endPct / 100, 4) * step.durationSec, 0);
+    npPct = normalizedPowerPct(fourth / timedSec);
   }
   const zoneSec = metrics.zoneDistributionSec.map((seconds) => Math.round(seconds)) as OwnedWorkoutSummary['zoneSec'];
   const zoneSource = efforts.length ? efforts : active;
@@ -80,7 +79,7 @@ export function summarizeOwnedWorkout(workout: OwnedWorkoutRecord, performancePr
   return {
     durationSec: metrics.durationSec,
     tss: metrics.tss,
-    intensityFactor: npPct === null ? null : Math.round(npPct) / 100,
+    intensityFactor: npPct === null ? null : intensityFactorFromNpPct(npPct),
     npPct,
     maxPct: profile.maxPct,
     axis: profile.axis,

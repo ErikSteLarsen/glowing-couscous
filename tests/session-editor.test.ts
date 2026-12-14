@@ -6,7 +6,6 @@ import {
   createEmptySessionEditorDraft,
   createSessionEditorDraftFromPersisted,
   deriveSessionEditorMetrics,
-  hasBaselineActualDifference,
   moveSessionEditorBlock,
   removeSessionEditorBlock,
   serializeSessionEditorDraft,
@@ -22,7 +21,6 @@ test('session editor creates an empty workout draft without inventing session co
   assert.equal(draft.mode, 'create');
   assert.equal(draft.status, 'planned');
   assert.equal(draft.scheduledDate, '2026-08-25');
-  assert.equal(draft.sport, 'RUNNING');
   assert.equal(draft.title, '');
   assert.equal(draft.summary, '');
   assert.equal(draft.athleteNotes, '');
@@ -34,16 +32,12 @@ test('session editor initializes all session fields from persisted data', () => 
   const draft = createSessionEditorDraftFromPersisted('actual', {
     id: 42,
     athleteId: 7,
-    planId: 11,
-    templateId: 13,
     date: new Date('2026-08-28T00:00:00.000Z'),
     timeLabel: '06:30',
-    sport: 'BIKING',
     title: 'Morning over-unders',
     summary: 'Controlled pressure.',
     athleteNotes: 'Felt smooth.',
     rpe: 8,
-    sportMetricsJson: JSON.stringify({ ftp: 305, thresholdPaceSecPerKm: 255, thresholdHr: 172 }),
     status: 'completed',
     source: 'template',
     adjusted: true,
@@ -80,16 +74,12 @@ test('session editor initializes all session fields from persisted data', () => 
     mode: 'actual',
     id: 42,
     athleteId: 7,
-    planId: 11,
-    templateId: 13,
     scheduledDate: '2026-08-28',
     timeLabel: '06:30',
-    sport: 'BIKING',
     title: 'Morning over-unders',
     summary: 'Controlled pressure.',
     athleteNotes: 'Felt smooth.',
     rpe: 8,
-    sportMetrics: { ftp: 305, thresholdPaceSecPerKm: 255, thresholdHr: 172 },
     status: 'completed',
     source: 'template',
     adjusted: true,
@@ -137,11 +127,9 @@ test('session editor keeps create, planned, and actual modes explicit', () => {
 test('session editor updates all editable session fields and schedule independently', () => {
   const draft = createEmptySessionEditorDraft();
   const updated = updateSessionEditorFields(draft, {
-    sport: 'SWIMMING',
-    title: 'Technique set',
+    title: 'Cadence set',
     summary: 'Long form.',
     athleteNotes: 'Shoulder felt good.',
-    sportMetrics: { ftp: null, thresholdPaceSecPerKm: 90, thresholdHr: 165 },
     rpe: 6,
   });
   const scheduled = updateSessionEditorSchedule(updated, {
@@ -149,11 +137,9 @@ test('session editor updates all editable session fields and schedule independen
     timeLabel: '07:15',
   });
 
-  assert.equal(scheduled.sport, 'SWIMMING');
-  assert.equal(scheduled.title, 'Technique set');
+  assert.equal(scheduled.title, 'Cadence set');
   assert.equal(scheduled.summary, 'Long form.');
   assert.equal(scheduled.athleteNotes, 'Shoulder felt good.');
-  assert.deepEqual(scheduled.sportMetrics, { ftp: null, thresholdPaceSecPerKm: 90, thresholdHr: 165 });
   assert.equal(scheduled.rpe, 6);
   assert.equal(scheduled.scheduledDate, '2026-09-01');
   assert.equal(scheduled.timeLabel, '07:15');
@@ -166,7 +152,7 @@ test('session editor adds, updates, removes, and reorders blocks immutably', () 
     zone: 3,
     durationSec: 900,
     reps: 4,
-    target: { metric: 'pace', mode: 'absolute', reference: null, low: 240, high: 250 },
+    target: { metric: 'power', mode: 'absolute', reference: null, low: 240, high: 250 },
     note: 'Cruise intervals',
   });
   const addedRecovery = addSessionEditorBlock(added, { kind: 'recovery', zone: 1, durationSec: 300 });
@@ -289,16 +275,12 @@ test('session editor serializes canonical fields into the persistence block shap
   assert.deepEqual(serializeSessionEditorDraft(draft), {
     id: null,
     athleteId: null,
-    planId: null,
-    templateId: null,
     scheduledDate: '2026-08-30',
     timeLabel: '06:00',
-    sport: 'RUNNING',
     title: 'Threshold',
     summary: 'Main set',
     athleteNotes: 'Athlete context',
     rpe: 5,
-    sportMetrics: { ftp: null, thresholdPaceSecPerKm: null, thresholdHr: null },
     status: 'planned',
     source: 'athlete',
     adjusted: false,
@@ -324,49 +306,9 @@ test('session editor serializes canonical fields into the persistence block shap
   });
 });
 
-test('session editor difference identity includes outcome fields, blocks, and schedule', () => {
-  const baseline = addSessionEditorBlock(createEmptySessionEditorDraft({ scheduledDate: '2026-08-25' }), {
-    kind: 'work',
-    zone: 3,
-    durationSec: 900,
-  });
-
-  for (const patch of [
-    { title: 'New title' },
-    { sport: 'BIKING' },
-    { summary: 'New summary' },
-    { athleteNotes: 'New athlete note' },
-    { rpe: 9 },
-  ]) {
-    assert.equal(hasBaselineActualDifference(baseline, updateSessionEditorFields(baseline, patch)), true);
-  }
-
-  assert.equal(
-    hasBaselineActualDifference(
-      baseline,
-      updateSessionEditorBlock(baseline, 0, { durationSec: 960 }),
-    ),
-    true,
-  );
-  assert.equal(
-    hasBaselineActualDifference(
-      baseline,
-      updateSessionEditorSchedule(baseline, { scheduledDate: '2026-08-26' }),
-    ),
-    true,
-  );
-  assert.equal(
-    hasBaselineActualDifference(
-      baseline,
-      updateSessionEditorBlock(baseline, 0, { skipped: true }),
-    ),
-    true,
-  );
-});
-
 test('an inverted target range stays as typed and blocks saving instead of clearing the target', () => {
   const draft = updateSessionEditorBlock(
-    addSessionEditorBlock(updateSessionEditorFields(createEmptySessionEditorDraft(), { title: 'Range', sport: 'BIKING' }), {
+    addSessionEditorBlock(updateSessionEditorFields(createEmptySessionEditorDraft(), { title: 'Range' }), {
       target: { metric: 'power', mode: 'relative', reference: 'ftp', low: 50, high: 70 },
     }),
     0,
@@ -378,7 +320,6 @@ test('an inverted target range stays as typed and blocks saving instead of clear
   for (const target of [
     { metric: 'power', mode: 'absolute', reference: null, low: 300, high: 250 },
     { metric: 'hr', mode: 'absolute', reference: null, low: 160, high: 150 },
-    { metric: 'pace', mode: 'absolute', reference: null, low: 320, high: 300 },
     { metric: 'hr', mode: 'relative', reference: 'threshold-hr', low: 95, high: 90 },
   ] as const) {
     const next = updateSessionEditorBlock(draft, 0, { target });

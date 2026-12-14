@@ -1,4 +1,3 @@
-import { getSafeShareCallbackPath } from './share-link.ts';
 import { SEND_PATH } from './youtube/send-to-ride.ts';
 import { parseYouTubeLink } from './youtube/youtube-url.ts';
 
@@ -18,14 +17,11 @@ function sendCallbackPath(url: URL): string | null {
 }
 
 /**
- * Local path to return to after sign-in or sign-up. Share continuations,
- * ride pages and the Send to TempoBuilder window are allowed, so a desktop app deep link
+ * Local path to return to after sign-in or sign-up. Ride pages and the Send to TempoBuilder window are allowed, so a desktop app deep link
  * still opens its workout, and a sent video still reaches the ride, after the
  * visitor signs in. Anything else returns null.
  */
 export function getSafeCallbackPath(input: unknown): string | null {
-  const share = getSafeShareCallbackPath(input);
-  if (share) return share;
   if (typeof input !== 'string' || !input.startsWith('/')) return null;
   try {
     const url = new URL(input, 'https://callback.invalid');
@@ -43,4 +39,9 @@ export function getSafeCallbackPath(input: unknown): string | null {
 export function loginPathFor(path: string): string {
   const callback = getSafeCallbackPath(path);
   return callback ? `/login?callbackUrl=${encodeURIComponent(callback)}` : '/login';
+}
+
+export function readAuthCallbackUrl() {
+  if (typeof window === 'undefined') return null;
+  return getSafeCallbackPath(new URLSearchParams(window.location.search).get('callbackUrl'));
 }

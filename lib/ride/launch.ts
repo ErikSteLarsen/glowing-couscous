@@ -6,7 +6,7 @@ export type RideOs = 'windows' | 'macos' | 'linux' | 'other';
 export type RideDownload = { id: string; os: Exclude<RideOs, 'other'>; label: string; fileName: string; url: string };
 
 /** The released TempoBuilder version the website links to. Must match `desktop/package.json` (a test enforces it). */
-export const RIDE_DESKTOP_VERSION = '0.5.1';
+export const RIDE_DESKTOP_VERSION = '0.5.2';
 
 /**
  * True for a desktop app too old to finish Google sign-in. Before 0.5.0 the app opened Google in the
@@ -105,11 +105,10 @@ export function rideInstallHints(os: RideOs): string[] {
 /** The ride screen for riding without a workout; a workout can be started from it mid-ride. */
 export const FREE_RIDE_PATH = '/athlete/ride/free';
 
-export function rideSessionPath(sessionId: number, from?: string, calendar?: string | null): string {
+export function rideSessionPath(sessionId: number, from?: string): string {
   const path = `/athlete/ride/${sessionId}`;
   const origin = parseBackOrigin('session-ride', from);
-  if (origin) return withBackOrigin(path, origin, calendar);
-  return from ? `${path}?from=${encodeURIComponent(from)}` : path;
+  return withBackOrigin(path, origin);
 }
 
 export function rideAppLink(rideUrl: string): string {

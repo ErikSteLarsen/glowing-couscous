@@ -1,65 +1,47 @@
-import { addDays, addMonths, differenceInCalendarDays, endOfDay, endOfMonth, endOfWeek, format, isSameDay, startOfMonth, startOfWeek } from 'date-fns';
 import { Prisma, type Block } from './generated/prisma/client.ts';
 import { hasExecutionSteps } from './athlete-execution.ts';
-import { readOverviewCardsFromPrefsJson } from './overview-preferences.ts';
 import { prisma } from './prisma.ts';
-import { derivePlannerSessionMetrics } from './planner-source-metrics.ts';
+import { derivePersistedWorkoutMetrics } from './workout-block-metrics.ts';
 import { getTempoZoneMeta } from './tempo-blocks.ts';
-import { buildWorkoutProfile } from './workout-profile.ts';
-import { parseActivitySegments } from './activity-metrics.ts';
+import { parseActivitySegments, parseActivityTelemetry } from './activity-metrics.ts';
 import { parsePerformanceProfileJson, type PerformanceProfile } from './performance-profile.ts';
 import { formatResolvedWorkoutTarget, formatWorkoutTarget } from './workout-target-resolution.ts';
 import { normalizeWorkoutTarget, type WorkoutTarget, type WorkoutTargetReference } from './workout-targets.ts';
-import { homeActivityReadout, summarizeHomeActivities } from './home-summary.ts';
+import { ownedWorkoutWhere } from './workout-library-service.ts';
+import { toOwnedWorkoutCard } from './workout-card.ts';
+import { stravaActivityUrl } from './strava-post.ts';
 import { recordedTss } from './session-load.ts';
 import { createSessionEditorDraftFromPersisted } from './session-editor.ts';
-import { isStartedWorkout, isUnsavedStartedWorkout, STARTED_WORKOUT_SOURCE } from './started-workout.ts';
-import { plannedMetrics } from './planned-metrics.ts';
-import { addDayKeys, classifyCompliance, fromDayKey, summarizeWeeks, toDayKey, type WeekSession } from './training-load.ts';
-import { endOfDayInZone, startOfDayInZone, todayInZone } from './user-time.ts';
-import { parseCalendarDay } from './calendar-navigation.ts';
-import { DELETABLE_METRICS_SOURCES, isActivityOnlySession } from './activity-source.ts';
-import { canCompareActivity } from './session-comparison-service.ts';
-import { MAX_PLAN_WEEKS } from './template-period.ts';
+import { isUnsavedStartedWorkout, STARTED_WORKOUT_SOURCE } from './started-workout.ts';
+import { fromDayKey, toDayKey } from './day-key.ts';
+import { dayKeyInZone, todayInZone } from './user-time.ts';
 import { ACTIVITY_PAGE_SIZE, parseActivityFilters, type ActivityFilters } from './activity-navigation.ts';
-import { describeActivitySource, IMPORTED_METRICS_SOURCES, type ActivitySourceGroup } from './activity-source.ts';
-import { getSessionDisplayStatus, getSessionStatusAction, SKIPPED_SESSION_STATUS } from './athlete-session-status-service.ts';
-import { readRideExecution, summarizeRideStructure } from './ride/ride-execution.ts';
+import { getSessionDisplayStatus } from './athlete-session-status-service.ts';
+import { freeRideSeconds, readRideExecution, rideWorkoutResults, summarizeRideStructure, type RideExecution } from './ride/ride-execution.ts';
+
+import { activityDisplayTitle, buildActivityTrace, isFreeRideRecording, dominantRecordedZone, parseActivityTrace, rideReviewBands, type RideOverview } from './activity-review.ts';
+
+const activityRecorders = ['ride', 'live'];
+
+const detailActivity = {
+  id: true, sessionId: true, importTitle: true, recordedWith: true,
+  tss: true, durationSec: true, distanceMeters: true, rpe: true, notes: true, metricsSource: true,
+  zoneDistributionJson: true, rideExecutionJson: true, traceJson: true,
+  workoutLinks: { select: { sessionId: true } },
+  _count: { select: { workoutLinks: true } }, startedAt: true,
+} satisfies Prisma.ActivitySelect;
 
 type AthleteServiceDeps = {
   db?: typeof prisma;
   now?: () => Date;
 };
 
-function isOverdueSession(session: {
-  date: Date | null;
-  status: string;
-  activity?: unknown;
-}, today: Date) {
-  return Boolean(
-    session.date &&
-      !session.activity &&
-      session.status !== 'completed' &&
-      session.status !== SKIPPED_SESSION_STATUS &&
-      toDayKey(session.date) < toDayKey(today),
-  );
-}
-
-function dateOnlyFromKey(day: string) { return new Date(`${day}T12:00:00.000Z`); }
-function utcDayKey(date: Date) { return date.toISOString().slice(0, 10); }
-function calendarDayDistance(from: string, to: string) {
-  const [fy, fm, fd] = from.split('-').map(Number);
-  const [ty, tm, td] = to.split('-').map(Number);
-  return Math.round((Date.UTC(ty, tm - 1, td) - Date.UTC(fy, fm - 1, fd)) / 86_400_000);
-}
-
-function rideSessionState(session: { status: string; activity: { id: number } | null }): 'planned' | 'skipped' | 'completed' {
-  if (session.activity || session.status === 'completed') return 'completed';
-  if (session.status === SKIPPED_SESSION_STATUS) return 'skipped';
+function rideSessionState(session: { status: string; activity: { id: number } | null; rideWorkoutLink?: unknown }): 'planned' | 'completed' {
+  if (session.activity || session.rideWorkoutLink || session.status === 'completed') return 'completed';
   return 'planned';
 }
 
-function describeWorkoutBlocks(blocks: Block[], sport: string, profile: PerformanceProfile) {
+function describeWorkoutBlocks(blocks: Block[], profile: PerformanceProfile) {
   return blocks.map((block) => {
     const meta = getTempoZoneMeta(block.zone);
     const target: WorkoutTarget | null = block.targetType && block.targetLow !== null && block.targetHigh !== null
@@ -73,9 +55,9 @@ function describeWorkoutBlocks(blocks: Block[], sport: string, profile: Performa
       durationSec: block.durationSec,
       reps: block.reps,
       targetLabel: target
-        ? (target.mode === 'absolute' ? formatWorkoutTarget(target, sport) : formatResolvedWorkoutTarget(target, profile, sport) ?? formatWorkoutTarget(target, sport))
+        ? (target.mode === 'absolute' ? formatWorkoutTarget(target) : formatResolvedWorkoutTarget(target, profile) ?? formatWorkoutTarget(target))
         : null,
-      targetBasis: target?.mode === 'relative' ? formatWorkoutTarget(target, sport) : null,
+      targetBasis: target?.mode === 'relative' ? formatWorkoutTarget(target) : null,
       target,
       note: block.note,
       skipped: block.skipped,
@@ -89,17 +71,28 @@ export function createAthleteService({ db = prisma, now = () => new Date() }: At
   /** The user's calendar day; without a zone, the server clock's local day. */
   const currentDayKey = (timeZone?: string) => (timeZone ? todayInZone(timeZone, now()) : toDayKey(now()));
 
+  function loadRideOverview(activity: Prisma.ActivityGetPayload<{ select: typeof detailActivity }>, execution: RideExecution | null, sessionSource: string): RideOverview | null {
+    if (!execution) {
+      return isFreeRideRecording(activity, null, sessionSource === 'activity-import')
+        ? { workouts: [], freeRideSec: activity.durationSec, freeRideParts: 1 } : null;
+    }
+    const countedDone = new Set([activity.sessionId, ...(activity.workoutLinks ?? []).map(({ sessionId }) => sessionId)]);
+    return {
+      workouts: rideWorkoutResults(execution).map((workout) => ({ ...workout, countedDone: countedDone.has(workout.sessionId) })),
+      freeRideSec: freeRideSeconds(execution),
+      freeRideParts: execution.segments.filter((segment) => segment.kind === 'free').length,
+    };
+  }
+
   function mapSessionSummary(session: {
     id: number;
     title: string;
     summary: string | null;
-    sport: string;
     date: Date;
     timeLabel: string | null;
     status: string;
     source?: string | null;
     adjusted: boolean;
-    plannedBaselineJson?: string | null;
     blocks: Array<{
       id: number;
       kind: string;
@@ -117,23 +110,31 @@ export function createAthleteService({ db = prisma, now = () => new Date() }: At
       skipped?: boolean;
       sortOrder: number;
     }>;
+    rideWorkoutLink?: { riddenSec: number; activity: Prisma.ActivityGetPayload<{ select: typeof detailActivity }> } | null;
     activity?: {
+      id?: number;
+      sessionId?: number;
+      importTitle?: string | null;
+      recordedWith?: string | null;
+      startedAt?: Date | null;
       tss: number | null;
       durationSec?: number;
       distanceMeters?: number | null;
       rpe?: number | null;
       notes?: string | null;
-      compliancePct?: number | null;
-      segmentsJson?: string | null;
       metricsSource?: string;
       zoneDistributionJson?: string | null;
       rideExecutionJson?: string | null;
     } | null;
-  }, options: { ftpWatts?: number | null; today?: Date } = {}) {
-    const today = options.today ?? now();
-    const metrics = derivePlannerSessionMetrics(session.blocks, session.sport, {
+  }, options: { ftpWatts?: number | null; timeZone?: string } = {}) {
+    const link = session.rideWorkoutLink;
+    const ride = session.activity ?? link?.activity ?? null;
+    const activity = link && !session.activity
+      ? { ...link.activity, durationSec: link.riddenSec, tss: null, distanceMeters: null }
+      : session.activity;
+    const metrics = derivePersistedWorkoutMetrics(session.blocks, {
       ftpWatts: options.ftpWatts,
-      loadBasis: session.activity ? 'zones' : 'planned',
+      loadBasis: activity ? 'zones' : 'planned',
     });
 
     const target = session.blocks
@@ -147,66 +148,38 @@ export function createAthleteService({ db = prisma, now = () => new Date() }: At
       }))
       .find((candidate) => candidate !== null);
 
-    const status = getSessionDisplayStatus(session);
-    const rideStructure = summarizeRideStructure(readRideExecution(session.activity?.rideExecutionJson, session.activity?.durationSec), session.id);
-    const planned = plannedMetrics(
-      session,
-      { completed: status === 'completed', metricsSource: session.activity?.metricsSource },
-      options.ftpWatts,
-    );
-    const isImportedActivity = ['file-import', 'strava-import'].includes(session.activity?.metricsSource ?? '');
+    const status = getSessionDisplayStatus({ ...session, activity });
+    const execution = readRideExecution(ride?.rideExecutionJson, ride?.durationSec);
+    const isFreeRide = Boolean(ride) && session.source === 'activity-import' && isFreeRideRecording(ride!, execution, true);
+    const startTime = ride?.recordedWith === 'ride' && ride.startedAt
+      ? new Intl.DateTimeFormat('en-GB', { timeZone: options.timeZone ?? 'UTC', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(ride.startedAt)
+      : session.timeLabel;
+    const rideDate = ride?.recordedWith === 'ride' && ride.startedAt
+      ? fromDayKey(dayKeyInZone(ride.startedAt, options.timeZone ?? 'UTC'))
+      : null;
     // Done: the load it recorded, or none. Not done: the plan's load.
-    const shownTss = session.activity ? recordedTss(session.activity) : metrics.tss;
-
-    const todayKey = toDayKey(today);
-    const isOverdue = isOverdueSession(session, today);
-    const compliance = classifyCompliance({
-      status,
-      day: toDayKey(session.date),
-      today: todayKey,
-      plannedDurationSec: planned.durationSec,
-      plannedTss: planned.tss,
-      actualDurationSec: session.activity?.durationSec ?? null,
-      actualTss: session.activity?.tss ?? null,
-      compliancePct: session.activity?.compliancePct ?? null,
-      metricsSource: session.activity?.metricsSource ?? null,
-    });
+    const shownTss = activity ? link ? null : recordedTss(activity) : metrics.tss;
 
     return {
       id: session.id,
-      title: session.title,
+      title: !link && ride?.recordedWith === 'ride' ? activityDisplayTitle(ride, execution, session.title) : session.title,
       summary: session.summary,
-      sport: session.sport,
       date: session.date,
-      timeLabel: session.timeLabel,
+      rideDate,
+      timeLabel: startTime,
+      isFreeRide,
       status,
       hasSteps: hasExecutionSteps(session.blocks),
-      isOverdue,
-      compliance,
-      plannedDurationSec: planned.durationSec,
-      plannedTss: planned.tss,
-      targetLabel: target ? formatWorkoutTarget(target, session.sport) : null,
+      targetLabel: target ? formatWorkoutTarget(target) : null,
       durationSec: metrics.durationSec,
       tss: shownTss,
       loadAvailable: shownTss !== null,
-      recordedDurationSec: isImportedActivity
-        ? session.activity?.durationSec ?? null
-        : null,
-      activityDurationSec: session.activity?.durationSec ?? null,
-      distanceMeters: session.activity?.distanceMeters ?? null,
-      activityDistanceMeters: session.activity?.distanceMeters ?? null,
-      activityRpe: session.activity?.rpe ?? null,
-      activityTss: session.activity?.tss ?? null,
-      activityNotes: session.activity?.notes ?? null,
-      rideStructure,
-      segments: session.activity?.segmentsJson
-        ? parseActivitySegments(session.activity.segmentsJson)
-        : metrics.segments,
-      intensityTimeline: null,
-      compliancePct: session.activity?.compliancePct ?? null,
-      actualDurationSec: session.activity ? (session.activity.durationSec ?? null) : null,
-      actualTss: session.activity ? session.activity.tss : null,
-      metricsSource: session.activity?.metricsSource ?? null,
+      activityDurationSec: activity?.durationSec ?? null,
+      distanceMeters: activity?.distanceMeters ?? null,
+      activityDistanceMeters: activity?.distanceMeters ?? null,
+      activityRpe: activity?.rpe ?? null,
+      activityTss: activity?.tss ?? null,
+      activityNotes: activity?.notes ?? null,
       blockCount: session.blocks.length,
     };
   }
@@ -224,343 +197,68 @@ export function createAthleteService({ db = prisma, now = () => new Date() }: At
   }
 
   return {
-    async loadHomeDashboard(userId: number, { timeZone }: { timeZone?: string } = {}) {
-      const todayKey = currentDayKey(timeZone);
-      const today = fromDayKey(todayKey);
-      const currentWeekStart = startOfWeek(today, { weekStartsOn: 1 });
-      const currentWeekEnd = endOfWeek(today, { weekStartsOn: 1 });
-      // Late in the week, the next few days reach into next week.
-      const lookaheadEnd = endOfDay(addDays(today, 4));
+    async loadHomeDashboard(userId: number, { timeZone = 'UTC' }: { timeZone?: string } = {}) {
       const athlete = await db.user.findUnique({
         where: { id: userId },
         select: {
-          id: true,
-          name: true,
+          onboardedAt: true,
           performanceProfileJson: true,
-          prefsJson: true,
-          sessions: {
-            where: {
-              date: {
-                gte: currentWeekStart,
-                lte: lookaheadEnd > currentWeekEnd ? lookaheadEnd : currentWeekEnd,
-              },
-            },
-            include: {
-              blocks: {
-                orderBy: { sortOrder: 'asc' },
-              },
-              activity: {
-                select: {
-                  tss: true,
-                  durationSec: true,
-                  distanceMeters: true,
-                  rpe: true,
-                  notes: true,
-                  compliancePct: true,
-                  segmentsJson: true,
-                  metricsSource: true,
-                  zoneDistributionJson: true,
-                  rideExecutionJson: true,
-                },
-              },
-            },
-            orderBy: { date: 'asc' },
-          },
+          stravaConnection: { select: { id: true } },
           activities: {
+            where: { recordedWith: { in: activityRecorders }, session: { athleteId: userId } },
             orderBy: [{ completedAt: 'desc' }, { id: 'desc' }],
-            take: 4,
+            take: 3,
             select: {
-              id: true,
-              sessionId: true,
-              completedAt: true,
-              durationSec: true,
-              tss: true,
-              metricsSource: true,
-              zoneDistributionJson: true,
-              rideExecutionJson: true,
-              importTitle: true,
-              rpe: true,
-              notes: true,
-              session: { select: { title: true, sport: true } },
+              id: true, sessionId: true, importTitle: true, completedAt: true, durationSec: true,
+              traceJson: true, rideExecutionJson: true, recordedWith: true, stravaPostActivityId: true, stravaPostUploadId: true,
+              session: { select: { title: true } },
             },
           },
-          events: {
-            where: { eventDate: { gte: dateOnlyFromKey(todayKey) } },
-            orderBy: [{ eventDate: 'asc' }, { id: 'asc' }],
-            take: 1,
-          },
         },
       });
-
-      if (!athlete) {
-        return null;
-      }
-
-      const ftpWatts = parsePerformanceProfileJson(athlete.performanceProfileJson).cycling.ftpWatts;
-      const overviewCards = readOverviewCardsFromPrefsJson(athlete.prefsJson);
-
-      const completedActivities = await db.activity.findMany({
-        where: {
-          athleteId: userId,
-          // Completion times are instants, so the week is bounded in the user's zone.
-          completedAt: timeZone
-            ? { gte: startOfDayInZone(format(currentWeekStart, 'yyyy-MM-dd'), timeZone), lte: endOfDayInZone(format(currentWeekEnd, 'yyyy-MM-dd'), timeZone) }
-            : { gte: currentWeekStart, lte: currentWeekEnd },
-        },
-        select: { id: true, sessionId: true, completedAt: true, durationSec: true, tss: true, metricsSource: true, zoneDistributionJson: true, rideExecutionJson: true, session: { select: { title: true } } },
-        orderBy: [{ completedAt: 'desc' }, { id: 'desc' }],
-      });
-
-      const datedSessions = athlete.sessions.filter((s): s is typeof s & { date: Date } => s.date !== null);
-      const sessions = datedSessions.map((session) => ({
-        ...mapSessionSummary(session, { today, ftpWatts }),
-        ...(session.activity ? { durationSec: session.activity.durationSec } : {}),
-      }));
-      const todaySessions = sessions.filter((session) => isSameDay(session.date, today));
-      const nextSession = todaySessions.find((session) => session.status !== 'completed' && session.status !== SKIPPED_SESSION_STATUS);
-      const weekDays = Array.from({ length: 7 }, (_, index) => {
-        const day = addDays(currentWeekStart, index);
-        return {
-          label: format(day, 'EEE'),
-          dateLabel: format(day, 'd'),
-          isoDate: format(day, 'yyyy-MM-dd'),
-          isToday: isSameDay(day, today),
-          sessions: sessions.filter((session) => isSameDay(session.date, day)),
-        };
-      });
-      const nextDays = Array.from({ length: 4 }, (_, index) => {
-        const day = addDays(today, index + 1);
-        const daySessions = sessions.filter((session) => isSameDay(session.date, day));
-        return {
-          label: format(day, 'EEE'),
-          dateLabel: format(day, 'd'),
-          isoDate: format(day, 'yyyy-MM-dd'),
-          sessions: daySessions,
-        };
-      });
-
-      // Scheduled structure stays independent from saved outcome values and
-      // standalone imports, whose sessions exist only to host their outcomes.
-      // Skipped sessions stay on the week wall but add no planned load.
-      const scheduledSessions = athlete.sessions.filter((session) => session.date !== null && session.source !== 'activity-import' && !isStartedWorkout(session) && session.status !== SKIPPED_SESSION_STATUS);
-      const scheduledTotals = scheduledSessions.reduce(
-        (accumulator, session) => {
-          const planned = mapSessionSummary({ ...session, activity: null, date: session.date! }, { today, ftpWatts });
-          accumulator.durationSec += planned.durationSec;
-          accumulator.tss += planned.tss ?? 0;
-          return accumulator;
-        },
-        { count: scheduledSessions.length, durationSec: 0, tss: 0, loadUnavailableCount: 0 },
-      );
-      // Skipped sessions stay on the week wall but add no planned load.
-      const weekTotals = sessions.filter((session) => session.date <= currentWeekEnd && session.status !== SKIPPED_SESSION_STATUS).reduce(
-        (accumulator, session) => {
-          accumulator.durationSec += session.durationSec;
-          if (session.tss === null) accumulator.unknownLoad += 1;
-          else accumulator.tss += session.tss;
-          return accumulator;
-        },
-        { durationSec: 0, tss: 0, unknownLoad: 0 },
-      );
-      const upcomingEvents = athlete.events ?? [];
-
-      return {
-        athlete: {
-          id: athlete.id,
-          name: athlete.name ?? '',
-        },
-        overviewCards,
-        todayKey,
-        nextEvent: upcomingEvents[0] ? {
-          id: upcomingEvents[0].id,
-          title: upcomingEvents[0].title,
-          sport: upcomingEvents[0].sport,
-          eventDate: utcDayKey(upcomingEvents[0].eventDate),
-          daysUntil: calendarDayDistance(todayKey, utcDayKey(upcomingEvents[0].eventDate)),
-          targetFinishSec: upcomingEvents[0].targetFinishSec,
-        } : null,
-        todaySessions,
-        weekDays,
-        nextDays,
-        dateLabels: { today: format(today, 'EEEE, d MMMM'), shortToday: format(today, 'd\u00A0MMM'), weekNumber: format(today, 'II'), weekRange: `${format(currentWeekStart, 'd\u00A0MMM')} – ${format(currentWeekEnd, 'd\u00A0MMM')}` },
-        lastActivity: athlete.activities[0]
-          ? {
-              ...homeActivityReadout(athlete.activities[0]),
-              sport: athlete.activities[0].session.sport,
-              rpe: athlete.activities[0].rpe,
-              notes: athlete.activities[0].notes,
-            }
-          : null,
-        trend: athlete.activities
-          .slice()
-          .reverse()
-          .map(homeActivityReadout),
-        scheduledTotals,
-        completedTotals: summarizeHomeActivities(completedActivities),
-        weekTotals,
-      };
-    },
-
-    async loadCalendarView(userId: number, dateRef: Date | string, view: 'week' | 'month' = 'week', { timeZone }: { timeZone?: string } = {}) {
-      const today = fromDayKey(currentDayKey(timeZone));
-      // A yyyy-MM-dd reference is a local calendar day, never a UTC instant.
-      const dayRef = parseCalendarDay(dateRef);
-      const parsedReference = dayRef ? fromDayKey(dayRef) : new Date(dateRef);
-      const referenceDate = Number.isNaN(parsedReference.getTime()) ? today : parsedReference;
-      const resolvedView = view === 'month' ? 'month' : 'week';
-      const periodStart =
-        resolvedView === 'month'
-          ? startOfMonth(referenceDate)
-          : startOfWeek(referenceDate, { weekStartsOn: 1 });
-      const queryStart =
-        resolvedView === 'month'
-          ? startOfWeek(periodStart, { weekStartsOn: 1 })
-          : periodStart;
-      const queryEnd =
-        resolvedView === 'month'
-          ? endOfWeek(endOfMonth(periodStart), { weekStartsOn: 1 })
-          : endOfWeek(referenceDate, { weekStartsOn: 1 });
-
-      const athlete = await db.user.findUnique({
-        where: { id: userId },
-        include: {
-          sessions: {
-            where: {
-              date: {
-                gte: queryStart,
-                lte: queryEnd,
-              },
-            },
-            include: {
-              blocks: {
-                orderBy: { sortOrder: 'asc' },
-              },
-              activity: {
-                select: {
-                  tss: true,
-                  compliancePct: true,
-                  segmentsJson: true,
-                  metricsSource: true,
-                  zoneDistributionJson: true,
-                  durationSec: true,
-                  distanceMeters: true,
-                  rideExecutionJson: true,
-                },
-              },
-            },
-            orderBy: [{ date: 'asc' }, { id: 'asc' }],
-          },
-          events: {
-            where: {
-              eventDate: { gte: dateOnlyFromKey(format(queryStart, 'yyyy-MM-dd')), lte: dateOnlyFromKey(format(queryEnd, 'yyyy-MM-dd')) },
-            },
-            orderBy: [{ eventDate: 'asc' }, { id: 'asc' }],
-          },
-        },
-      });
-
-      if (!athlete) {
-        return null;
-      }
+      if (!athlete) return null;
 
       const profile = parsePerformanceProfileJson(athlete.performanceProfileJson);
-      const events = athlete.events ?? [];
-      const eventsByDay = new Map<string, typeof events>();
-      for (const event of events) {
-        const key = utcDayKey(event.eventDate);
-        eventsByDay.set(key, [...(eventsByDay.get(key) ?? []), event]);
-      }
+      const [library, backfilled] = await Promise.all([
+        db.session.findMany({
+          where: ownedWorkoutWhere(userId),
+          include: { blocks: { orderBy: { sortOrder: 'asc' } } },
+          orderBy: [{ updatedAt: 'desc' }, { id: 'desc' }],
+          take: 3,
+        }),
+        backfillActivityTraces(db, userId, athlete.activities.filter(({ traceJson }) => traceJson === null).map(({ id }) => id)),
+      ]);
 
-      const sessions = athlete.sessions
-        .filter((s): s is typeof s & { date: Date } => s.date !== null)
-        .map((session) => ({
-          ...mapSessionSummary(session, {
-            today,
-            ftpWatts: profile.cycling.ftpWatts,
-          }),
-          // Only the athlete's own open sessions can be moved from the calendar.
-          canReschedule: !session.activity && session.status !== 'completed',
-        }));
-      const buildDay = (date: Date) => ({
-        label: format(date, 'EEE'),
-        dateLabel: format(date, 'd'),
-        isoDate: format(date, 'yyyy-MM-dd'),
-        isCurrentMonth:
-          date.getMonth() === periodStart.getMonth() &&
-          date.getFullYear() === periodStart.getFullYear(),
-        isToday: isSameDay(date, today),
-        sessions: sessions.filter((session) => isSameDay(session.date, date)),
-        events: eventsByDay.get(format(date, 'yyyy-MM-dd')) ?? [],
-      });
-      const days =
-        resolvedView === 'week'
-          ? Array.from({ length: 7 }, (_, index) => buildDay(addDays(periodStart, index)))
-          : [];
-      const totalMonthDays =
-        resolvedView === 'month' ? differenceInCalendarDays(queryEnd, queryStart) + 1 : 0;
-      const weeks =
-        resolvedView === 'month'
-          ? Array.from({ length: totalMonthDays / 7 }, (_, weekIndex) =>
-              Array.from({ length: 7 }, (_, dayIndex) => buildDay(addDays(queryStart, weekIndex * 7 + dayIndex))),
-            )
-          : [];
-
-      const weekStarts: string[] = [];
-      for (let weekStart = toDayKey(queryStart); weekStart <= toDayKey(queryEnd); weekStart = addDayKeys(weekStart, 7)) {
-        weekStarts.push(weekStart);
-      }
-      const weekSessions: WeekSession[] = sessions.map((session) => ({
-        day: toDayKey(session.date),
-        sport: session.sport,
-        plannedDurationSec: session.plannedDurationSec,
-        plannedTss: session.plannedTss,
-        actualDurationSec: session.actualDurationSec,
-        actualTss: session.actualTss,
-        compliance: session.compliance,
-      }));
-      const weekSummaries = summarizeWeeks(weekSessions, weekStarts);
-
+      const newRider = athlete.activities.length === 0 && library.length === 0;
+      const stravaConnected = Boolean(athlete.stravaConnection);
       return {
-        athlete: {
-          id: athlete.id,
-          name: athlete.name ?? '',
-        },
-        view: resolvedView,
-        weekSummaries,
-        period: {
-          start: periodStart,
-          previousStart: resolvedView === 'month' ? addMonths(periodStart, -1) : addDays(periodStart, -7),
-          nextStart: resolvedView === 'month' ? addMonths(periodStart, 1) : addDays(periodStart, 7),
-          label: resolvedView === 'month' ? format(periodStart, 'MMMM yyyy') : `Week of ${format(periodStart, 'd\u00A0MMM')}`,
-        },
-        days,
-        weeks,
+        needsOnboarding: athlete.onboardedAt === null,
+        newRider,
+        ftpWatts: profile.cycling.ftpWatts,
+        stravaConnected,
+        workouts: library.map((workout) => ({
+          ...toOwnedWorkoutCard(workout, profile),
+          day: dayKeyInZone(workout.updatedAt, timeZone),
+          edited: workout.updatedAt.getTime() > workout.createdAt.getTime(),
+        })),
+        recentActivities: athlete.activities.map((activity) => {
+          const execution = readRideExecution(activity.rideExecutionJson, activity.durationSec);
+          const strava = !stravaConnected ? null
+            : activity.stravaPostActivityId ? { kind: 'posted' as const, url: stravaActivityUrl(activity.stravaPostActivityId) }
+            : activity.stravaPostUploadId ? { kind: 'processing' as const }
+            : activity.recordedWith === 'live' ? null : { kind: 'ready' as const };
+          return {
+            id: activity.id,
+            sessionId: activity.sessionId,
+            title: activityDisplayTitle(activity, execution, activity.session.title),
+            day: dayKeyInZone(activity.completedAt, timeZone),
+            durationSec: activity.durationSec,
+            trace: parseActivityTrace(activity.traceJson) ?? backfilled.get(activity.id) ?? null,
+            bands: execution ? rideReviewBands(execution) : [],
+            strava,
+          };
+        }),
       };
-    },
-
-    /**
-     * The athlete's own dated workouts from `start` to `end` (day keys, at most
-     * 12 weeks), keyed by Calendar day, for showing what is already planned
-     * beside a plan before it is added.
-     */
-    async loadCalendarDaySessions(userId: number, start: string, end: string) {
-      const first = parseCalendarDay(start);
-      const last = parseCalendarDay(end);
-      if (!first || !last || last < first || differenceInCalendarDays(fromDayKey(last), fromDayKey(first)) > MAX_PLAN_WEEKS * 7) return null;
-      const sessions = await db.session.findMany({
-        where: { athleteId: userId, date: { gte: fromDayKey(first), lte: endOfDay(fromDayKey(last)) } },
-        include: {
-          blocks: { orderBy: { sortOrder: 'asc' } },
-          activity: { select: { tss: true, durationSec: true, metricsSource: true, compliancePct: true } },
-        },
-        orderBy: [{ date: 'asc' }, { id: 'asc' }],
-      });
-      return sessions
-        .filter((session): session is typeof session & { date: Date } => session.date !== null)
-        .map((session) => {
-          const summary = mapSessionSummary(session);
-          return { id: session.id, day: toDayKey(session.date), title: session.title, sport: session.sport, durationSec: summary.activityDurationSec ?? summary.durationSec };
-        });
     },
 
     async loadActivityFeed(userId: number, filters: ActivityFilters = parseActivityFilters({})) {
@@ -568,28 +266,32 @@ export function createAthleteService({ db = prisma, now = () => new Date() }: At
       if (!athlete) {
         return null;
       }
-      // PostgreSQL: camelCase Prisma columns must stay quoted; the name filter is a case-insensitive substring match
-      // on the session title and the name a matched import is shown with.
-      // The source group mirrors `describeActivitySource`.
-      const sourceGroup = Prisma.sql`CASE
-        WHEN a."recordedWith" IS NOT NULL THEN 'recorded'
-        WHEN a."metricsSource" IN (${Prisma.join([...IMPORTED_METRICS_SOURCES])}) OR a."externalSource" = 'STRAVA' THEN 'imported'
-        ELSE 'manual' END`;
-      const unsourcedScope = Prisma.sql`
+      // Search the recording and every workout ridden using a case-insensitive substring.
+      const scope = Prisma.sql`
         FROM "Activity" a JOIN "Session" s ON s."id" = a."sessionId"
         WHERE a."athleteId" = ${userId} AND s."athleteId" = ${userId}
-          AND (${filters.sport}::text IS NULL OR s."sport" = ${filters.sport}::text)
-          AND (strpos(lower(s."title"), lower(${filters.query}::text)) > 0
-            OR strpos(lower(COALESCE(a."importTitle", '')), lower(${filters.query}::text)) > 0)
+          AND a."recordedWith" IN (${Prisma.join(activityRecorders)})
+          AND (CASE WHEN ${filters.query}::text = '' THEN TRUE ELSE (
+            strpos(lower(s."title"), lower(${filters.query}::text)) > 0
+            OR strpos(lower(COALESCE(a."importTitle", '')), lower(${filters.query}::text)) > 0
+            OR EXISTS (
+              SELECT 1 FROM "ActivityWorkoutLink" awl JOIN "Session" ws ON ws."id" = awl."sessionId"
+              WHERE awl."activityId" = a."id" AND ws."athleteId" = ${userId}
+                AND strpos(lower(ws."title"), lower(${filters.query}::text)) > 0
+            )
+            -- Only rides whose stored text contains the words are parsed, so a search never casts every recording.
+            OR CASE WHEN strpos(lower(COALESCE(a."rideExecutionJson", '')), lower(${filters.query}::text)) > 0
+              THEN EXISTS (
+                SELECT 1 FROM jsonb_array_elements(
+                  CASE WHEN jsonb_typeof(a."rideExecutionJson"::jsonb -> 'segments') = 'array'
+                    THEN a."rideExecutionJson"::jsonb -> 'segments' ELSE '[]'::jsonb END
+                ) part
+                WHERE part ->> 'kind' = 'workout' AND strpos(lower(part ->> 'title'), lower(${filters.query}::text)) > 0
+              )
+              ELSE FALSE END
+          ) END)
       `;
-      const scope = Prisma.sql`${unsourcedScope} AND (${filters.source}::text IS NULL OR ${sourceGroup} = ${filters.source}::text)`;
       return db.$transaction(async (tx) => {
-        // Counts per source ignore the source filter, so every source chip shows what it would show.
-        const groups = await tx.$queryRaw<Array<{ source: ActivitySourceGroup; count: bigint }>>(Prisma.sql`
-          SELECT ${sourceGroup} AS source, COUNT(*) AS count ${unsourcedScope} GROUP BY 1
-        `);
-        const sourceCounts: Record<ActivitySourceGroup, number> = { recorded: 0, imported: 0, manual: 0 };
-        for (const group of groups) sourceCounts[group.source] = Number(group.count);
         const [summary] = await tx.$queryRaw<Array<{ count: bigint; durationSec: bigint; tss: bigint; unknownLoad: bigint }>>(Prisma.sql`
           SELECT COUNT(*) AS count, COALESCE(SUM(a."durationSec"), 0) AS "durationSec",
             COALESCE(SUM(a."tss"), 0) AS tss, COALESCE(SUM(CASE WHEN a."tss" IS NULL THEN 1 ELSE 0 END), 0) AS "unknownLoad" ${scope}
@@ -608,25 +310,23 @@ export function createAthleteService({ db = prisma, now = () => new Date() }: At
             id: true,
             sessionId: true,
             importTitle: true,
-            importedSessionStatus: true,
             completedAt: true,
-            startedAt: true,
-            sourceTimezoneOffsetMinutes: true,
             durationSec: true,
             distanceMeters: true,
             tss: true,
-            compliancePct: true,
             metricsSource: true,
             zoneDistributionJson: true,
             recordedWith: true,
-            externalSource: true,
+            traceJson: true,
             notes: true,
+            stravaPostActivityId: true,
             segmentsJson: true,
             rideExecutionJson: true,
-            session: { select: { title: true, sport: true, plannedBaselineJson: true, blocks: { orderBy: { sortOrder: 'asc' } } } },
+            session: { select: { title: true, source: true } },
           },
         });
         return {
+          ftpWatts: parsePerformanceProfileJson(athlete.performanceProfileJson).cycling.ftpWatts,
           athlete: {
             id: athlete.id,
             name: athlete.name ?? '',
@@ -635,94 +335,50 @@ export function createAthleteService({ db = prisma, now = () => new Date() }: At
           page,
           totalPages,
           totals: { durationSec: Number(summary.durationSec), tss: Number(summary.tss), unknownLoad: Number(summary.unknownLoad) },
-          sourceCounts,
           activities: activities.map((activity) => {
-            const rideStructure = summarizeRideStructure(readRideExecution(activity.rideExecutionJson, activity.durationSec), activity.sessionId);
+            const execution = readRideExecution(activity.rideExecutionJson, activity.durationSec);
+            const rideStructure = summarizeRideStructure(execution);
             return {
               id: activity.id,
               sessionId: activity.sessionId,
-              title: activity.importTitle || activity.session.title,
-              plannedTitle: activity.importedSessionStatus === null ? null : activity.session.title,
-              sport: activity.session.sport,
-              plannedDurationSec: plannedMetrics(
-                activity.session,
-                { completed: true, metricsSource: activity.metricsSource },
-              ).durationSec,
+              title: activityDisplayTitle(activity, execution, activity.session.title),
               completedAt: activity.completedAt,
-              startedAt: activity.startedAt,
-              sourceTimezoneOffsetMinutes: activity.sourceTimezoneOffsetMinutes,
               durationSec: activity.durationSec,
               distanceMeters: activity.distanceMeters,
               tss: recordedTss(activity),
-              loadAvailable: recordedTss(activity) !== null,
-              compliancePct: activity.compliancePct,
-              metricsSource: activity.metricsSource,
-              canCompare: canCompareActivity({ metricsSource: activity.metricsSource, plannedBaselineJson: activity.session.plannedBaselineJson, plannedBlockCount: activity.session.blocks.length }),
-              source: describeActivitySource(activity),
               notes: activity.notes,
-              rideWork: rideStructure?.work ?? null,
+              stravaPostActivityId: activity.stravaPostActivityId,
+              trace: parseActivityTrace(activity.traceJson),
+              needsTrace: activity.traceJson === null,
+              recordedZone: activity.session.source === 'activity-import' && isFreeRideRecording(activity, execution, true)
+                ? dominantRecordedZone(parseActivitySegments(activity.segmentsJson)) : null,
+              rideBands: execution ? rideReviewBands(execution) : [],
               segments: rideStructure?.segments ?? parseActivitySegments(activity.segmentsJson),
             };
           }),
         };
-      });
+      }).then((feed) => ({
+        ...feed,
+        // Cards without a trace show their block bar; the caller fills these after the response with `fillActivityTraces`.
+        missingTraceIds: feed.activities.filter((activity) => activity.needsTrace).map((activity) => activity.id).slice(0, MAX_TRACE_FILLS),
+      }));
+    },
+
+    /** Saves card traces for activities that have none, off the render path. */
+    fillActivityTraces(userId: number, activityIds: number[]) {
+      return backfillActivityTraces(db, userId, activityIds.slice(0, MAX_TRACE_FILLS));
     },
 
     /** The given sessions that are the athlete's own scheduled or started sessions; others are omitted. */
-    async listRideSessionStates(userId: number, sessionIds: number[]): Promise<Array<{ id: number; title: string; status: 'planned' | 'skipped' | 'completed' }>> {
+    async listRideSessionStates(userId: number, sessionIds: number[]): Promise<Array<{ id: number; title: string; status: 'planned' | 'completed' }>> {
       if (sessionIds.length === 0) return [];
       const sessions = await db.session.findMany({
         where: { id: { in: sessionIds }, athleteId: userId, OR: [{ date: { not: null } }, { source: STARTED_WORKOUT_SOURCE }] },
-        select: { id: true, title: true, status: true, activity: { select: { id: true } } },
+        select: { id: true, title: true, status: true, activity: { select: { id: true } }, rideWorkoutLink: { select: { activityId: true } } },
       });
       return sessions.map((session) => ({ id: session.id, title: session.title, status: rideSessionState(session) }));
     },
 
-    async loadCalendarWorkoutPreview(userId: number, sessionId: number) {
-      const session = await db.session.findUnique({
-        where: { id: sessionId, athleteId: userId, date: { not: null } },
-        include: {
-          athlete: { select: { performanceProfileJson: true } },
-          blocks: { orderBy: { sortOrder: 'asc' } },
-          activity: {
-            select: {
-              durationSec: true,
-              tss: true,
-              distanceMeters: true,
-              rpe: true,
-              metricsSource: true,
-              zoneDistributionJson: true,
-              importedSessionStatus: true,
-              compliancePct: true,
-              rideExecutionJson: true,
-            },
-          },
-        },
-      });
-      if (!session?.athlete || !session.date) return null;
-
-      const profile = parsePerformanceProfileJson(session.athlete.performanceProfileJson);
-      const ftpWatts = profile.cycling.ftpWatts;
-      const blocks = describeWorkoutBlocks(session.blocks, session.sport, profile);
-      const { plannedDurationSec, plannedTss, rideStructure } = mapSessionSummary({ ...session, date: session.date }, { ftpWatts });
-      const activityOnly = session.activity !== null && isActivityOnlySession(session, session.activity.importedSessionStatus);
-      return {
-        summary: session.summary,
-        structure: buildWorkoutProfile(blocks, { sport: session.sport, profile, ftpWatts }),
-        ftpWatts,
-        plan: activityOnly || (session.activity && !plannedDurationSec) ? null : { durationSec: plannedDurationSec, tss: plannedTss },
-        result: session.activity ? {
-          durationSec: session.activity.durationSec,
-          tss: recordedTss(session.activity),
-          distanceMeters: session.activity.distanceMeters,
-          rpe: session.activity.rpe,
-          rideStructure,
-          compliancePct: session.activity.compliancePct,
-        } : null,
-      };
-    },
-
-    /** `includeUnsaved` also opens a started workout that has no result yet, shown as today's. */
     async loadSessionDetail(userId: number, sessionId: number, { timeZone, includeUnsaved = false }: { timeZone?: string; includeUnsaved?: boolean } = {}) {
       if (!Number.isInteger(sessionId) || sessionId <= 0) {
         return null;
@@ -746,26 +402,8 @@ export function createAthleteService({ db = prisma, now = () => new Date() }: At
             orderBy: { sortOrder: 'asc' },
           },
           // Only what this result reads; recorded samples stay in the database.
-          activity: {
-            select: {
-              id: true,
-              tss: true,
-              durationSec: true,
-              distanceMeters: true,
-              rpe: true,
-              notes: true,
-              compliancePct: true,
-              segmentsJson: true,
-              metricsSource: true,
-              zoneDistributionJson: true,
-              rideExecutionJson: true,
-              importedSessionStatus: true,
-              updatedAt: true,
-              startedAt: true,
-              completedAt: true,
-              sourceTimezoneOffsetMinutes: true,
-            },
-          },
+          activity: { select: detailActivity },
+          rideWorkoutLink: { select: { riddenSec: true, activity: { select: detailActivity } } },
         },
       });
 
@@ -778,9 +416,12 @@ export function createAthleteService({ db = prisma, now = () => new Date() }: At
       const date = session.date ?? (unsaved && includeUnsaved ? today : null);
       if (!date) return null;
 
+      const activity = session.activity ?? session.rideWorkoutLink?.activity ?? null;
+      if (activity && !activityRecorders.includes(activity.recordedWith ?? '')) return null;
       const profile = parsePerformanceProfileJson(athlete.performanceProfileJson);
-      const summary = mapSessionSummary({ ...session, date }, { ftpWatts: profile.cycling.ftpWatts, today });
-      const editor = createSessionEditorDraftFromPersisted(session.activity ? 'actual' : 'planned', {
+      const summary = mapSessionSummary({ ...session, date }, { ftpWatts: profile.cycling.ftpWatts, timeZone });
+      const execution = readRideExecution(activity?.rideExecutionJson, activity?.durationSec);
+      const editor = createSessionEditorDraftFromPersisted(activity ? 'actual' : 'planned', {
         ...session,
         scheduledDate: date,
         blocks: session.blocks,
@@ -795,30 +436,29 @@ export function createAthleteService({ db = prisma, now = () => new Date() }: At
         performanceProfile: profile,
         session: {
           ...summary,
+          workoutTitle: session.title,
+          activityTitle: activity ? activityDisplayTitle(activity, execution, session.title) : session.title,
+          activitySessionId: activity?.sessionId ?? null,
+          wholeRideDurationSec: activity?.durationSec ?? null,
+          wholeRideTss: activity ? recordedTss(activity) : null,
+          rideExecution: execution,
+          rideOverview: activity ? loadRideOverview(activity, execution, session.source) : null,
+          /** A recorded ride whose trace the page fills after the response. */
+          missingTraceId: activity?.recordedWith === 'ride' && activity.traceJson === null ? activity.id : null,
           source: session.source,
-          /** Started without planning it, and nothing is saved yet. */
           unsaved,
-          canDelete: !session.activity && session.status !== 'completed',
-          canReschedule: !session.activity && session.status !== 'completed',
-          statusAction: getSessionStatusAction(session, userId),
-          /** The activity the athlete can delete from this page; `restoresPlan` when it was matched to a planned workout. */
-          canCompare: session.activity
-            ? canCompareActivity({ metricsSource: session.activity.metricsSource, plannedBaselineJson: session.plannedBaselineJson, plannedBlockCount: session.blocks.length })
-            : session.plannedBaselineJson !== null || session.blocks.length > 0,
-          deletableActivity: session.activity && (DELETABLE_METRICS_SOURCES as readonly string[]).includes(session.activity.metricsSource)
-            ? { id: session.activity.id, restoresPlan: !isActivityOnlySession(session, session.activity.importedSessionStatus) }
+          deletableActivity: activity
+            ? {
+                id: activity.id,
+                ...(activity._count?.workoutLinks > 0 ? { rideTitle: activityDisplayTitle(activity, execution, session.title) } : {}),
+              }
             : null,
-          importedActivityId: session.activity && ['file-import', 'strava-import'].includes(session.activity.metricsSource)
-            ? session.activity.id
-            : null,
-          notes: session.activity?.notes ?? session.athleteNotes ?? '',
-          activityId: session.activity?.id ?? null,
-          activityUpdatedAt: session.activity?.updatedAt ?? null,
-          activityStartedAt: session.activity?.startedAt ?? null,
-          activityCompletedAt: session.activity?.completedAt ?? null,
-          activityTimezoneOffsetMinutes: session.activity?.sourceTimezoneOffsetMinutes ?? null,
+          /** Only trainer rides have a recording to review; Block timer results show the workout. */
+          recordedRideId: activity && activity.recordedWith !== 'live' ? activity.id : null,
+          notes: activity?.notes ?? session.athleteNotes ?? '',
+          activityId: activity?.id ?? null,
           editor,
-          blocks: describeWorkoutBlocks(session.blocks, session.sport, profile),
+          blocks: describeWorkoutBlocks(session.blocks, profile),
         },
       };
     },
@@ -826,3 +466,32 @@ export function createAthleteService({ db = prisma, now = () => new Date() }: At
 }
 
 export const athleteService = createAthleteService();
+
+/** Most card traces built per request: each reads the activity's full telemetry. */
+const MAX_TRACE_FILLS = 12;
+
+async function backfillActivityTraces(db: typeof prisma, userId: number, activityIds: number[]) {
+  const traces = new Map<number, ReturnType<typeof buildActivityTrace>>();
+  if (!activityIds.length) return traces;
+  try {
+    const rows = await db.activity.findMany({
+      where: { id: { in: activityIds.slice(0, MAX_TRACE_FILLS) }, athleteId: userId, traceJson: null },
+      select: { id: true, durationSec: true, telemetryJson: true },
+    });
+    if (!rows.length) return traces;
+    for (const row of rows) {
+      const telemetry = parseActivityTelemetry(row.telemetryJson);
+      traces.set(row.id, telemetry ? buildActivityTrace(telemetry.points, row.durationSec) : null);
+    }
+    // One write for the batch. A JSON null marks an activity with no chartable power or HR, or no telemetry at all,
+    // so it is never read again. This cached projection does not change the activity's edit version.
+    const ids = [...traces.keys()];
+    const values = ids.map((id) => JSON.stringify(traces.get(id) ?? null));
+    await db.$executeRaw`UPDATE "Activity" AS a SET "traceJson" = v.trace
+      FROM unnest(${ids}::int[], ${values}::text[]) AS v(id, trace)
+      WHERE a."id" = v.id AND a."athleteId" = ${userId} AND a."traceJson" IS NULL`;
+  } catch (error) {
+    console.error('Could not fill activity card traces', error);
+  }
+  return traces;
+}

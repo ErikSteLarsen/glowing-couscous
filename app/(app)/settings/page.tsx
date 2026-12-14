@@ -1,12 +1,13 @@
 import type { Metadata } from 'next';
+import Link from 'next/link';
 import { redirect } from 'next/navigation';
-import { PageShell, TopBar } from '@/components/ui';
+import { PageShell, Surface, TopBar, secondaryButtonClassName, sectionHeadingClassName } from '@/components/ui';
 import { getCurrentUser } from '@/lib/auth-session';
 import { accountService } from '@/lib/account-service';
-import { readOverviewCardsFromPrefsJson } from '@/lib/overview-preferences';
+import { FREE_RIDE_PATH } from '@/lib/ride/launch';
 import { stravaService } from '@/lib/strava-service';
 import { StravaConnectionSettings } from './StravaConnectionSettings';
-import { AboutSettings, DesktopAppSettings, SettingsClient } from './SettingsClient';
+import { AboutSettings, DesktopAppSettings } from './SettingsClient';
 
 export const metadata: Metadata = { title: 'Settings' };
 
@@ -23,20 +24,23 @@ export default async function SettingsPage({ searchParams }: {
   ]);
   if (!account) redirect('/login');
 
-  const initialOverviewCards = readOverviewCardsFromPrefsJson(account.prefsJson);
-
   return (
     <PageShell>
-      <TopBar title="Settings" />
-      <div className="page-content--compact settings-preferences space-y-5">
-        <SettingsClient initialOverviewCards={initialOverviewCards} />
+      <TopBar title="Settings" description="Trainer, Strava and app preferences." />
+      <div className="space-y-5">
         <StravaConnectionSettings
           connected={strava.connected}
           canConnect={strava.canConnect}
           athleteName={strava.athleteName}
-          webhookConfigured={strava.webhookConfigured}
           oauthResult={typeof query.strava === 'string' ? query.strava : undefined}
         />
+        <Surface className="space-y-3">
+          <h2 className={sectionHeadingClassName}>Training</h2>
+          <div className="flex flex-wrap gap-2">
+            <Link href={`${FREE_RIDE_PATH}?from=home`} className={`${secondaryButtonClassName} max-md:min-h-11`}>Trainer setup</Link>
+            <Link href="/profile#cycling" className={`${secondaryButtonClassName} max-md:min-h-11`}>FTP and zones</Link>
+          </div>
+        </Surface>
         <DesktopAppSettings />
         <AboutSettings />
       </div>

@@ -1,82 +1,82 @@
+'use client';
+
+import { useState } from 'react';
 import Link from 'next/link';
 import { Settings, ShieldCheck, UserRound } from 'lucide-react';
+import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '@ui-sdk/react/popover';
 import { FeedbackDialog } from '@/components/FeedbackDialog';
 import { SignOutButton } from '@/components/SignOutButton';
 import { buttonFocusClassName } from '@/components/ui';
 import { isProfileActionActive, profileActions } from '@/lib/app-navigation';
+import type { themePreference } from '@/lib/workspace-theme';
 
-export type AppProfileUser = {
-  name: string;
-  email: string;
-  isAdmin: boolean;
-};
+export type AppProfileUser = { name: string; email: string; isAdmin: boolean };
 
 const actionIcons = { Profile: UserRound, Settings } as const;
-const menuRowClassName = `flex min-h-11 items-center gap-3 rounded-lg px-2.5 text-sm transition-colors md:min-h-9 ${buttonFocusClassName}`;
-const activeRowClassName = 'bg-[var(--nav-active)] text-[var(--text)] hover:bg-[var(--selection)]';
-const inactiveRowClassName = 'text-[var(--nav-muted)] hover:bg-[var(--nav-active)] hover:text-[var(--text)]';
-
+const menuRow = `flex min-h-11 items-center gap-2.5 rounded-lg px-2.5 text-sm control-hover:bg-[var(--nav-active)] ${buttonFocusClassName}`;
+const activeRow = 'bg-[var(--nav-active)] text-[var(--nav-signal)]';
+const themes = [{ value: 'light', label: 'Light' }, { value: 'auto', label: 'Auto' }, { value: 'dark', label: 'Dark' }] as const;
 function initialsFor(name: string) {
   const parts = name.trim().split(/\s+/).filter(Boolean);
-  const letters = parts.length > 1 ? `${parts[0][0]}${parts[parts.length - 1][0]}` : (parts[0]?.slice(0, 2) ?? '?');
-  return letters.toUpperCase();
+  return (parts.length > 1 ? `${parts[0][0]}${parts.at(-1)?.[0]}` : (parts[0]?.slice(0, 2) ?? '?')).toUpperCase();
 }
 
-export function AppProfileMenu({
-  user,
-  pathname,
-  onNavigate,
-}: {
+export function AppProfileMenu({ user, pathname, theme, onThemeChange }: {
   user: AppProfileUser;
   pathname: string;
-  onNavigate?: () => void;
+  theme: ReturnType<typeof themePreference>;
+  onThemeChange: (theme: ReturnType<typeof themePreference>) => void;
 }) {
-  return (
-    <div className="border-t border-[var(--nav-border)] pt-3">
-      <div className="flex items-center gap-2.5 px-1.5 py-1.5">
-        <span
-          aria-hidden="true"
-          className="inline-flex size-8 shrink-0 items-center justify-center rounded-full border border-[var(--border-strong)] bg-[var(--raised)] text-[11px] font-semibold text-[var(--text)]"
-        >
-          {initialsFor(user.name)}
-        </span>
-        <span className="min-w-0">
-          <span className="block truncate text-sm text-[var(--text)]">{user.name}</span>
-          <span className="block truncate text-xs text-[var(--text-muted)]">{user.email}</span>
-        </span>
-      </div>
-      <div className="mt-1 space-y-0.5">
-        {profileActions.map((action) => {
-          const isActive = isProfileActionActive(pathname, action);
-          const Icon = actionIcons[action.label];
+  const [open, setOpen] = useState(false);
 
-          return (
-            <Link
-              key={action.href}
-              href={action.href}
-              onClick={onNavigate}
-              aria-current={isActive ? 'page' : undefined}
-              className={`${menuRowClassName} ${isActive ? activeRowClassName : inactiveRowClassName}`}
-            >
-              <Icon aria-hidden="true" size={16} strokeWidth={1.5} className={`shrink-0 ${isActive ? 'text-[var(--nav-signal)]' : ''}`} />
-              <span>{action.label}</span>
-            </Link>
-          );
-        })}
-        {user.isAdmin ? (
-          <Link
-            href="/admin"
-            onClick={onNavigate}
-            aria-current={pathname === '/admin' ? 'page' : undefined}
-            className={`${menuRowClassName} ${pathname === '/admin' ? activeRowClassName : inactiveRowClassName}`}
-          >
-            <ShieldCheck aria-hidden="true" size={16} strokeWidth={1.5} className={`shrink-0 ${pathname === '/admin' ? 'text-[var(--nav-signal)]' : ''}`} />
-            <span>Admin</span>
-          </Link>
-        ) : null}
-        <FeedbackDialog className={`${menuRowClassName} w-full ${inactiveRowClassName}`} />
-        <SignOutButton variant="menu" />
-      </div>
+  return (
+    <div className="app-avatar">
+      <Popover open={open} onOpenChange={setOpen}>
+        <PopoverTrigger aria-label="Account menu" className={`group grid size-11 place-items-center rounded-full ${buttonFocusClassName}`}>
+          <span aria-hidden="true" className="grid size-9 place-items-center rounded-full border border-[var(--border)] bg-[var(--raised)] text-xs font-semibold text-[var(--text)] transition-colors group-hover:border-[var(--border-strong)] group-aria-expanded:border-[var(--brand)]">
+            {initialsFor(user.name)}
+          </span>
+        </PopoverTrigger>
+        <PopoverContent side="bottom" align="end" sideOffset={12} collisionPadding={10} className="z-50 m-0 max-h-[calc(100dvh-var(--app-top-bar)-12px)] w-[min(18rem,calc(100vw-1.25rem))] overflow-y-auto rounded-2xl border border-[var(--border)] bg-[var(--nav-surface)] p-1.5 text-[var(--nav-text)] shadow-[var(--shadow-overlay)]">
+          <div className="border-b border-[var(--nav-border)] px-2.5 py-2.5">
+            <PopoverTitle className="break-words text-sm font-semibold">{user.name}</PopoverTitle>
+            <p className="break-words text-xs text-[var(--text-muted)]">{user.email}</p>
+          </div>
+          <div className="py-1">
+            {profileActions.map((action) => {
+              const active = isProfileActionActive(pathname, action);
+              const Icon = actionIcons[action.label];
+              return (
+                <Link key={action.href} href={action.href} onClick={() => setOpen(false)}
+                  aria-current={active ? 'page' : undefined} className={`${menuRow} ${active ? activeRow : ''}`}>
+                  <Icon aria-hidden="true" size={16} strokeWidth={1.5} className="shrink-0" />
+                  <span className="flex-1">{action.label}</span>
+                  {action.label === 'Settings' ? <span className="text-[11px] text-[var(--text-muted)]">Strava, trainer and zones</span> : null}
+                </Link>
+              );
+            })}
+            <FeedbackDialog className={`${menuRow} w-full`} />
+            {user.isAdmin ? (
+              <Link href="/admin" onClick={() => setOpen(false)} aria-current={pathname === '/admin' ? 'page' : undefined}
+                className={`${menuRow} ${pathname === '/admin' ? activeRow : ''}`}>
+                <ShieldCheck aria-hidden="true" size={16} strokeWidth={1.5} /> Admin
+              </Link>
+            ) : null}
+          </div>
+          <div role="group" aria-label="Theme" className="flex items-center justify-between gap-2 border-y border-[var(--nav-border)] px-2.5 py-2 text-sm">
+            <span aria-hidden="true">Theme</span>
+            <div className="flex rounded-lg border border-[var(--nav-border)] p-0.5">
+              {themes.map(({ value, label }) => (
+                <button key={value} type="button" aria-pressed={theme === value} onClick={() => onThemeChange(value)}
+                  className={`min-h-11 rounded-md px-2 text-xs aria-pressed:bg-[var(--nav-active)] aria-pressed:text-[var(--nav-signal)] ${buttonFocusClassName}`}>
+                  {label}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div className="pt-1"><SignOutButton variant="menu" /></div>
+        </PopoverContent>
+      </Popover>
     </div>
   );
 }

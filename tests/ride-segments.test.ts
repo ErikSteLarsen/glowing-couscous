@@ -6,7 +6,7 @@ import { parseCheckpoint, serializeCheckpoint } from '../lib/ride/checkpoint-cod
 import {
   advanceStep, createFreeRideRecording, createRecording, currentSegment, defaultFreeWatts, endWorkoutSegment, finishRecording, finishRideCheckpoint,
   freeRidePlan, pauseRecording, previousStep, rideSaveTarget, resumeRecording, segmentOfLap, setErg,
-  setFreeWatts, startRecording, startWorkoutSegment, summarizeSegments, tick, toImportPayload, type RideRecording,
+  setFreeGrade, setFreeTrainerMode, setFreeWatts, startRecording, startWorkoutSegment, summarizeSegments, tick, toImportPayload, type RideRecording,
 } from '../lib/ride/recorder.ts';
 import { powerBuckets, rideTimelinePlan, rideTimelineBuckets } from '../lib/ride/ride-chart.ts';
 import { classifyStoredRides, rideStorageKey, storedRideCheckIds, storedRidePath, storedRideSessionId } from '../lib/ride/recording-store.ts';
@@ -71,6 +71,32 @@ test('free-ride target changes round to whole watts and clamp invalid or out-of-
     rec = ride(setFreeWatts(rec, watts), free, sec, sec + 1);
   }
   assert.deepEqual(rec.samples.map((sample) => sample.tgt), [151, 1000, 50, 50]);
+});
+
+test('Incline stays in the current lap and keeps its grade through workout ERG and back to free ride', () => {
+  let rec = startRecording(createFreeRideRecording(FTP), free, 0);
+  rec = ride(setFreeTrainerMode(rec, 'incline'), free, 0, 2);
+  assert.equal(rec.freeTrainerMode, 'incline');
+  assert.equal(rec.freeGradePct, 0);
+  assert.equal(rec.ergEnabled, false);
+  rec = ride(setFreeGrade(rec, 3.4), free, 2, 4);
+  assert.equal(rec.freeGradePct, 3.5);
+  assert.equal(rec.segments.length, 1);
+  assert.equal(rec.laps.length, 1);
+  assert.ok(rec.samples.every(({ tgt }) => tgt === null));
+  assert.equal(setFreeGrade(rec, -6).freeGradePct, -5);
+  assert.equal(setFreeGrade(rec, 21).freeGradePct, 20);
+  assert.equal(setFreeGrade(rec, NaN).freeGradePct, 0);
+
+  rec = startWorkoutSegment(rec, free, threshold, second(4));
+  assert.equal(rec.ergEnabled, true);
+  rec = setErg(ride(rec, threshold.plan, 4, 5), false);
+  assert.equal(rec.freeTrainerMode, 'incline');
+  assert.equal(rec.freeGradePct, 3.5);
+  rec = endWorkoutSegment(rec, threshold.plan, second(5));
+  assert.equal(rec.freeTrainerMode, 'incline');
+  assert.equal(rec.freeGradePct, 3.5);
+  assert.equal(rec.ergEnabled, false);
 });
 
 test('free ride → workout → free ride is one recording with contiguous segments, laps and targets', () => {
@@ -217,6 +243,8 @@ test('segmented checkpoints round-trip, older single-workout checkpoints upgrade
   const v1 = { ...ride(startRecording(createRecording(7, 'Old ride', threshold.plan), threshold.plan, 0), threshold.plan, 0, 3), version: 1 } as Record<string, unknown>;
   delete v1.segments;
   delete v1.freeWatts;
+  delete v1.freeTrainerMode;
+  delete v1.freeGradePct;
   const upgraded = parseCheckpoint(JSON.stringify({ kind: 'tempo-ride', version: 1, savedAtMs: 1, recording: v1 }));
   assert.ok(upgraded);
   assert.equal(upgraded.recording.version, 2);
@@ -286,6 +314,8 @@ test('an older checkpoint saved while riding on after the plan resumes in free r
   } as Record<string, unknown>;
   delete legacy.segments;
   delete legacy.freeWatts;
+  delete legacy.freeTrainerMode;
+  delete legacy.freeGradePct;
   const upgraded = parseCheckpoint(JSON.stringify({ kind: 'tempo-ride', version: 1, savedAtMs: 1, recording: legacy }));
   assert.ok(upgraded);
   const rec = ride(upgraded.recording, threshold.plan, 6, 8);

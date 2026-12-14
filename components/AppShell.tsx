@@ -1,202 +1,68 @@
 'use client';
 
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect, useSyncExternalStore } from 'react';
 import Link from 'next/link';
-import { Menu, PanelLeftOpen } from 'lucide-react';
+import { Activity, ChartNoAxesColumnIncreasing } from 'lucide-react';
 import { usePathname } from 'next/navigation';
-import type { AppProfileUser } from '@/components/AppProfileMenu';
-import { AppSidebar } from '@/components/AppSidebar';
-import { BrandMark, BrandName } from '@/components/BrandMark';
-import { buttonFocusClassName, iconButtonClassName } from '@/components/ui';
+import { AppProfileMenu, type AppProfileUser } from '@/components/AppProfileMenu';
+import { WorkspaceBrand } from '@/components/WorkspaceBrand';
+import { buttonFocusClassName } from '@/components/ui';
+import { getPrimaryNavigation, isFullScreenAthleteRoute, isNavigationItemActive } from '@/lib/app-navigation';
+import { FREE_RIDE_PATH } from '@/lib/ride/launch';
+import { systemDarkQuery, themePreference, workspaceThemeChange, workspaceThemeKey } from '@/lib/workspace-theme';
 
-type ColorTheme = 'dark' | 'light';
-let sessionTheme: ColorTheme = 'dark';
+type ThemePreference = ReturnType<typeof themePreference>;
+let sessionPreference: ThemePreference = 'auto';
 
 function subscribeToTheme(onChange: () => void) {
+  const system = window.matchMedia(systemDarkQuery);
+  system.addEventListener('change', onChange);
   window.addEventListener('storage', onChange);
-  window.addEventListener('tempobuilder-theme-changed', onChange);
+  window.addEventListener(workspaceThemeChange, onChange);
   return () => {
+    system.removeEventListener('change', onChange);
     window.removeEventListener('storage', onChange);
-    window.removeEventListener('tempobuilder-theme-changed', onChange);
+    window.removeEventListener(workspaceThemeChange, onChange);
   };
 }
 
-function getClientTheme(): ColorTheme {
-  try { return window.localStorage.getItem('tempo-theme') === 'light' ? 'light' : 'dark'; }
-  catch { return sessionTheme; }
+function getPreference(): ThemePreference {
+  try { return themePreference(window.localStorage.getItem(workspaceThemeKey)); }
+  catch { return sessionPreference; }
 }
 
-function getServerTheme(): ColorTheme { return 'dark'; }
-
-let sessionMenuHidden = false;
-let menuStorageUnavailable = false;
-function subscribeToMenu(onChange: () => void) {
-  window.addEventListener('storage', onChange);
-  window.addEventListener('tempobuilder-menu-changed', onChange);
-  return () => {
-    window.removeEventListener('storage', onChange);
-    window.removeEventListener('tempobuilder-menu-changed', onChange);
-  };
+function getTheme() {
+  const preference = getPreference();
+  return preference === 'auto' ? window.matchMedia(systemDarkQuery).matches ? 'dark' : 'light' : preference;
 }
-function getMenuHidden() {
-  if (menuStorageUnavailable) return sessionMenuHidden;
-  try { return window.localStorage.getItem('tempo-menu-hidden') === 'true'; }
-  catch { return sessionMenuHidden; }
-}
-function getServerMenuHidden() { return false; }
 
-export function AppShell({
-  user,
-  children,
-}: {
-  user: AppProfileUser;
-  children: React.ReactNode;
-}) {
+function setPreference(preference: ThemePreference) {
+  sessionPreference = preference;
+  try { window.localStorage.setItem(workspaceThemeKey, preference); } catch { /* Keep this session's choice. */ }
+  window.dispatchEvent(new Event(workspaceThemeChange));
+}
+
+const navigation = getPrimaryNavigation();
+const icons = { Workouts: ChartNoAxesColumnIncreasing, Activities: Activity };
+
+export function AppShell({ user, children }: { user: AppProfileUser; children: React.ReactNode }) {
   const pathname = usePathname();
-  const navigationPathname = pathname;
-  const [mobileOpenPath, setMobileOpenPath] = useState<string | null>(null);
-  const [isMobileViewport, setIsMobileViewport] = useState(false);
-  const mobileOpen = isMobileViewport && mobileOpenPath === pathname;
-  const menuHidden = useSyncExternalStore(subscribeToMenu, getMenuHidden, getServerMenuHidden);
-  const theme = useSyncExternalStore(subscribeToTheme, getClientTheme, getServerTheme);
-  const menuButtonRef = useRef<HTMLButtonElement>(null);
-  const desktopMenuButtonRef = useRef<HTMLButtonElement>(null);
-
-  // A browser history change also dismisses the drawer, without reopening it
-  // when the user returns to the route on which it was originally opened.
-  if (mobileOpenPath !== null && mobileOpenPath !== pathname) setMobileOpenPath(null);
-
-  const toggleTheme = () => {
-    const next = theme === 'dark' ? 'light' : 'dark';
-    sessionTheme = next;
-    try { window.localStorage.setItem('tempo-theme', next); } catch { /* Keep this session's choice. */ }
-    document.documentElement.dataset.workspaceTheme = next;
-    window.dispatchEvent(new Event('tempobuilder-theme-changed'));
-  };
+  const preference = useSyncExternalStore(subscribeToTheme, getPreference, () => 'auto' as const);
+  const theme = useSyncExternalStore(subscribeToTheme, getTheme, () => null);
 
   useEffect(() => {
-    document.documentElement.dataset.workspaceTheme = theme;
+    if (theme) document.documentElement.dataset.workspaceTheme = theme;
   }, [theme]);
 
-  useEffect(() => {
-    const mediaQuery = window.matchMedia('(max-width: 767px)');
-    const updateViewport = (event?: MediaQueryListEvent) => {
-      const sidebarHadFocus = document.getElementById('tempobuilder-sidebar')?.contains(document.activeElement);
-      setIsMobileViewport(mediaQuery.matches);
-      if (!mediaQuery.matches) setMobileOpenPath(null);
-      if (event) requestAnimationFrame(() => {
-        // CSS may hide the focused control before the media-query event fires.
-        if (!sidebarHadFocus && document.activeElement !== document.body) return;
-        if (mediaQuery.matches || getMenuHidden()) (window.matchMedia('(max-width: 767px)').matches ? menuButtonRef : desktopMenuButtonRef).current?.focus();
-        else document.getElementById('tempobuilder-hide-menu')?.focus();
-      });
-    };
-    updateViewport();
-    mediaQuery.addEventListener('change', updateViewport);
-
-    return () => mediaQuery.removeEventListener('change', updateViewport);
-  }, []);
-
-  useEffect(() => {
-    if (!mobileOpen) {
-      return;
-    }
-
-    const handleKeyDown = (event: KeyboardEvent) => {
-      // Escape belongs to the topmost layer: a dialog opened from the drawer (Send feedback) closes alone.
-      const target = event.target instanceof Element ? event.target : null;
-      const layer = target?.closest('[role="dialog"], [role="alertdialog"]');
-      const inOtherDialog = Boolean(layer) && layer?.id !== 'tempobuilder-sidebar';
-      if (event.key === 'Escape' && !event.defaultPrevented && !inOtherDialog) {
-        setMobileOpenPath(null);
-        requestAnimationFrame(() => (window.matchMedia('(max-width: 767px)').matches ? menuButtonRef : desktopMenuButtonRef).current?.focus());
-      }
-    };
-
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    document.addEventListener('keydown', handleKeyDown);
-
-    return () => {
-      document.body.style.overflow = previousOverflow;
-      document.removeEventListener('keydown', handleKeyDown);
-    };
-  }, [mobileOpen]);
-
-  useEffect(() => {
-    if (!isMobileViewport) return;
-    let start: { x: number; y: number; time: number } | null = null;
-    const onStart = (event: TouchEvent) => {
-      start = null;
-      const target = event.target as HTMLElement;
-      if (event.touches.length !== 1 || target.closest('input, textarea, select, [contenteditable], [role="slider"], dialog')) return;
-      const touch = event.touches[0];
-      // Leave the outer edge to native browser history gestures.
-      if (!mobileOpen && (touch.clientX < 20 || touch.clientX > 48)) return;
-      if (mobileOpen && !target.closest('#tempobuilder-sidebar')) return;
-      start = { x: touch.clientX, y: touch.clientY, time: Date.now() };
-    };
-    const onEnd = (event: TouchEvent) => {
-      if (!start || event.changedTouches.length !== 1) { start = null; return; }
-      const touch = event.changedTouches[0];
-      const dx = touch.clientX - start.x;
-      const dy = touch.clientY - start.y;
-      const deliberate = Date.now() - start.time < 700 && Math.abs(dx) >= 64 && Math.abs(dx) > Math.abs(dy) * 2;
-      start = null;
-      if (!deliberate) return;
-      if (!mobileOpen && dx > 0) setMobileOpenPath(pathname);
-      if (mobileOpen && dx < 0) {
-        setMobileOpenPath(null);
-        requestAnimationFrame(() => (window.matchMedia('(max-width: 767px)').matches ? menuButtonRef : desktopMenuButtonRef).current?.focus());
-      }
-    };
-    const cancel = () => { start = null; };
-    document.addEventListener('touchstart', onStart, { passive: true });
-    document.addEventListener('touchend', onEnd, { passive: true });
-    document.addEventListener('touchcancel', cancel);
-    return () => {
-      document.removeEventListener('touchstart', onStart);
-      document.removeEventListener('touchend', onEnd);
-      document.removeEventListener('touchcancel', cancel);
-    };
-  }, [isMobileViewport, mobileOpen, pathname]);
-
-  const closeMobileMenu = () => {
-    setMobileOpenPath(null);
-    if (mobileOpen) requestAnimationFrame(() => (window.matchMedia('(max-width: 767px)').matches ? menuButtonRef : desktopMenuButtonRef).current?.focus());
-  };
-
-  // After choosing a destination, focus belongs to the new page rather than the menu button.
-  const closeAfterNavigation = () => {
-    if (!mobileOpen) return;
-    setMobileOpenPath(null);
-    requestAnimationFrame(() => document.getElementById('main')?.focus());
-  };
-
-  const setDesktopMenuHidden = (hidden: boolean) => {
-    sessionMenuHidden = hidden;
-    try { window.localStorage.setItem('tempo-menu-hidden', String(hidden)); }
-    catch { menuStorageUnavailable = true; }
-    window.dispatchEvent(new Event('tempobuilder-menu-changed'));
-    requestAnimationFrame(() => {
-      if (hidden) (window.matchMedia('(max-width: 767px)').matches ? menuButtonRef : desktopMenuButtonRef).current?.focus();
-      else document.getElementById('tempobuilder-hide-menu')?.focus();
-    });
-  };
-
-  // Riding, the Send to TempoBuilder window and the block timer are full-bleed: no sidebar or top bar.
-  if (/^\/athlete\/(?:ride\/(?:\d+|send)|live\/\d+)\/?$/.test(pathname)) {
+  if (isFullScreenAthleteRoute(pathname)) {
     return <div id="main" tabIndex={-1} className="ink-studio-app outline-none">{children}</div>;
   }
 
+  const Content = pathname === FREE_RIDE_PATH ? 'div' : 'main';
   return (
-    <div
-      className="ink-studio-app tempobuilder-shell relative min-h-screen bg-[var(--background)] text-[var(--text-secondary)]"
-      data-menu-hidden={menuHidden}
-    >
-      <Link
+    <div className="ink-studio-app tempobuilder-shell min-h-dvh bg-[var(--background)] text-[var(--text-secondary)]">
+      <a
         href="#main"
-        // Move focus, not just the scroll position, so the next Tab continues inside the page.
         onClick={(event) => {
           const main = document.getElementById('main');
           if (!main) return;
@@ -204,62 +70,32 @@ export function AppShell({
           main.focus({ preventScroll: true });
           main.scrollIntoView();
         }}
-        className="sr-only z-50 rounded-lg bg-[var(--brand)] px-3 py-2 text-sm hover:bg-[var(--signal-hover)] font-medium text-[var(--signal-ink)] focus:not-sr-only focus:fixed focus:left-3 focus:top-3"
+        className="sr-only z-50 rounded-lg bg-[var(--brand)] px-3 py-2 text-sm font-medium text-[var(--signal-ink)] focus:not-sr-only focus:fixed focus:left-3 focus:top-3"
       >
         Skip to content
-      </Link>
-      <AppSidebar
-        user={user}
-        pathname={navigationPathname}
-        mobileOpen={mobileOpen}
-        isMobileViewport={isMobileViewport}
-        onClose={closeMobileMenu}
-        onNavigate={closeAfterNavigation}
-        onHide={() => setDesktopMenuHidden(true)}
-        theme={theme}
-        onToggleTheme={toggleTheme}
-      />
-      <div
-        className="relative z-10 with-sidebar min-w-0"
-        aria-hidden={mobileOpen && isMobileViewport ? true : undefined}
-        inert={mobileOpen && isMobileViewport ? true : undefined}
-      >
-        <header className="sticky top-0 z-20 flex min-h-14 items-center justify-between border-b border-[var(--border)] bg-[var(--background)]/90 px-4 backdrop-blur-md md:hidden">
-          <Link href="/athlete" aria-label="TempoBuilder home" className={`flex min-h-11 items-center gap-2.5 rounded-lg hover:bg-[var(--raised)] ${buttonFocusClassName}`}>
-            <BrandMark />
-            <BrandName />
-          </Link>
-          <button
-            type="button"
-            aria-controls="tempobuilder-sidebar"
-            aria-expanded={mobileOpen}
-            aria-label="Open menu"
-            title="Show menu"
-            ref={menuButtonRef}
-            className={`inline-flex size-11 items-center justify-center rounded-lg text-[var(--text-secondary)] hover:bg-[var(--raised)] hover:text-[var(--text)] ${buttonFocusClassName}`}
-            onClick={() => setMobileOpenPath(pathname)}
-          >
-            <Menu aria-hidden="true" size={18} strokeWidth={1.6} />
-          </button>
-        </header>
-        <div className="tempobuilder-menu-bar">
-          <button
-            type="button"
-            aria-controls="tempobuilder-sidebar"
-            aria-expanded={isMobileViewport ? mobileOpen : !menuHidden}
-            ref={desktopMenuButtonRef}
-            aria-label="Show menu"
-            title="Show menu"
-            className={iconButtonClassName}
-            onClick={() => setDesktopMenuHidden(false)}
-          >
-            <PanelLeftOpen aria-hidden="true" size={18} strokeWidth={1.8} />
-          </button>
-        </div>
-        <div id="main" tabIndex={-1} className="outline-none">
-          {children}
-        </div>
-      </div>
+      </a>
+      <header className="app-chrome">
+        <WorkspaceBrand />
+        <nav aria-label="Primary" className="app-navigation">
+          {navigation.map((item) => {
+            const Icon = icons[item.label];
+            return (
+              <Link key={item.href} href={item.href}
+                aria-label={item.label}
+                aria-current={isNavigationItemActive(pathname, item, navigation) ? 'page' : undefined}
+                className={`app-navigation__link ${buttonFocusClassName}`}
+              >
+                <Icon size={17} strokeWidth={1.65} aria-hidden="true" />
+                <span>{item.label}</span>
+              </Link>
+            );
+          })}
+        </nav>
+        <AppProfileMenu key={pathname} user={user} pathname={pathname} theme={preference} onThemeChange={setPreference} />
+      </header>
+      <Content id="main" tabIndex={-1} className={`app-content min-w-0 outline-none${pathname === "/athlete" ? " app-content--home" : ""}`}>
+        {children}
+      </Content>
     </div>
   );
 }

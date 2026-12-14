@@ -1,3 +1,4 @@
+import { wattZone } from '../power-zone.ts';
 import { applyBias, type RidePlan, type RidePlanStep } from './ride-plan.ts';
 import type { RideRecording } from './recorder.ts';
 
@@ -49,11 +50,10 @@ export function complianceTone(power: number | null, target: number | null): 'on
   return 'on';
 }
 
-/** Coggan-style power zone of a step relative to FTP (Z1 < 55%, Z2 < 75%, Z3 < 90%, Z4 < 105%, else Z5); falls back to the authored zone. */
-export function stepIntensityZone(step: Pick<RidePlanStep, 'startWatts' | 'endWatts' | 'zone'>, ftpWatts: number | null): number {
-  if (!ftpWatts || step.startWatts === null || step.endWatts === null) return step.zone;
-  const fraction = (step.startWatts + step.endWatts) / 2 / ftpWatts;
-  return fraction < 0.55 ? 1 : fraction < 0.75 ? 2 : fraction < 0.9 ? 3 : fraction < 1.05 ? 4 : 5;
+/** A ramp uses its midpoint. Without FTP or watt targets keep the authored zone. */
+export function stepIntensityZone(step: Pick<RidePlanStep, 'startWatts' | 'endWatts' | 'zone'>, ftpWatts: number | null, biasPct = 0): number {
+  if (step.startWatts === null || step.endWatts === null) return step.zone;
+  return wattZone(applyBias((step.startWatts + step.endWatts) / 2, biasPct), ftpWatts) ?? step.zone;
 }
 
 /** Generous average glyph width of the chart's numerals, in em. */
@@ -77,13 +77,15 @@ export function shortDuration(totalSec: number): string {
  * is a ramp ("150–250 W") or, without watts, the zone ("Z2"); a pause has only its length.
  */
 export function blockLabelLines(
-  step: Pick<RidePlanStep, 'kind' | 'zone' | 'durationSec' | 'startWatts' | 'endWatts'>,
+  step: Pick<RidePlanStep, 'kind' | 'zone' | 'durationSec' | 'startWatts' | 'endWatts' | 'controlMode'>,
   room: { widthPx: number; heightPx: number; fontPx: number },
   biasPct = 0,
 ): string[] {
   const duration = shortDuration(step.durationSec);
   let forms: string[][];
-  if (step.startWatts !== null && step.endWatts !== null) {
+  if (step.controlMode === 'free') {
+    forms = [[`${duration} – Free ride`], [duration, 'Free'], ['Free'], [duration]];
+  } else if (step.startWatts !== null && step.endWatts !== null) {
     const start = applyBias(step.startWatts, biasPct);
     const end = applyBias(step.endWatts, biasPct);
     const watts = start === end ? `${start}` : `${start}–${end}`;

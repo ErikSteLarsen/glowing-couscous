@@ -1,7 +1,7 @@
-import { createEmptySessionEditorDraft, createSessionEditorBlockData, serializeSessionEditorDraft, type SessionEditorBlock } from '../session-editor.ts';
+import { createEmptySessionEditorDraft, type SessionEditorBlock } from '../session-editor.ts';
 import { zoneForTarget } from '../workout-zone-intensity.ts';
 import type { WorkoutTarget } from '../workout-targets.ts';
-import { catalogStepZone, expandCatalogItems, type CatalogFlatStep } from './metrics.ts';
+import { expandCatalogItems, type CatalogFlatStep } from './metrics.ts';
 import type { CatalogStep, CatalogWorkout } from './types.ts';
 
 function catalogStepTarget(step: Pick<CatalogStep, 'lowPct' | 'highPct'>): WorkoutTarget {
@@ -20,15 +20,14 @@ export function catalogStepNote(step: Pick<CatalogFlatStep, 'cue' | 'cadence'>):
  * block's `reps` repeats only that one block; the ride plan ramps warm-up and cool-down
  * ranges in the same direction the catalog intends.
  */
-export function catalogWorkoutToEditorBlocks(workout: Pick<CatalogWorkout, 'slug' | 'sport' | 'items'>): SessionEditorBlock[] {
+export function catalogWorkoutToEditorBlocks(workout: Pick<CatalogWorkout, 'slug' | 'items'>): SessionEditorBlock[] {
   return expandCatalogItems(workout.items).map((step) => {
-    // Only bike workouts carry power targets; run and swim blocks are guided by zone.
-    const target = workout.sport === 'BIKING' && step.kind !== 'pause' ? catalogStepTarget(step) : null;
+    const target = step.kind !== 'pause' ? catalogStepTarget(step) : null;
     return {
       clientId: `catalog-${workout.slug}-${step.index}`,
       id: null,
       kind: step.kind,
-      zone: target ? zoneForTarget(target, 'BIKING', null) ?? 1 : catalogStepZone(step),
+      zone: target ? zoneForTarget(target, null) ?? 1 : 1,
       durationSec: step.durationSec,
       reps: null,
       target,
@@ -43,21 +42,13 @@ function catalogSessionSummary(workout: Pick<CatalogWorkout, 'summary' | 'descri
   return [workout.summary.trim(), workout.description.trim()].filter(Boolean).join('\n\n');
 }
 
-/** A session-editor input (title, sport, summary, blocks) shared by Ride now, Schedule and Customize. */
+/** A session-editor input (title, summary, blocks) shared by Ride now and Customize. */
 export function catalogWorkoutToSessionInput(workout: CatalogWorkout) {
   return {
-    sport: workout.sport,
     title: workout.name,
     summary: catalogSessionSummary(workout),
     blocks: catalogWorkoutToEditorBlocks(workout),
   };
-}
-
-/** Persistable copy of a public workout, for placements and saved training plans. */
-export function catalogWorkoutToSourceEntry(workout: CatalogWorkout) {
-  const input = catalogWorkoutToSessionInput(workout);
-  const { blocks } = serializeSessionEditorDraft(createEmptySessionEditorDraft(input));
-  return { sport: input.sport, title: input.title, summary: input.summary, sportMetricsJson: null, blocks: createSessionEditorBlockData(blocks) };
 }
 
 export function createCatalogWorkoutDraft(workout: CatalogWorkout) {

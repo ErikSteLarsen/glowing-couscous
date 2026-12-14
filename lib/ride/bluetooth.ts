@@ -11,8 +11,9 @@ import {
   type CrankData,
   type WheelData,
 } from './ble-parsers.ts';
-import { type ErgCommand, FtmsControlSession } from './ftms-control.ts';
+import { type ErgCommand, type TrainerControlState, FtmsControlSession } from './ftms-control.ts';
 import { blockedBluetooth, type BluetoothBlocker } from './bluetooth-support.ts';
+import { rememberPairedTrainer } from './paired-trainer.ts';
 import type { RideReading } from './recorder.ts';
 
 export type RideDeviceRole = 'trainer' | 'heartRate' | 'cadence';
@@ -29,7 +30,7 @@ export type RideDeviceState = {
 };
 
 /** `blocker` is set when the browser refuses Bluetooth only once asked, as Brave does with its setting off. */
-export type RideDevicesSnapshot = Record<RideDeviceRole, RideDeviceState> & { ergAvailable: boolean; blocker: BluetoothBlocker | null };
+export type RideDevicesSnapshot = Record<RideDeviceRole, RideDeviceState> & { ergAvailable: boolean; trainerControl: TrainerControlState; blocker: BluetoothBlocker | null };
 
 const STALE_MS = 3000;
 const CRANK_IDLE_MS = 2500;
@@ -122,7 +123,7 @@ export class RideDeviceManager {
   private chooser: symbol | null = null;
   private reconnectTimers: Partial<Record<RideDeviceRole, ReturnType<typeof setTimeout>>> = {};
   private reconnectAttempts: Partial<Record<RideDeviceRole, number>> = {};
-  private snapshot: RideDevicesSnapshot = { trainer: emptyDevice, heartRate: emptyDevice, cadence: emptyDevice, ergAvailable: false, blocker: null };
+  private snapshot: RideDevicesSnapshot = { trainer: emptyDevice, heartRate: emptyDevice, cadence: emptyDevice, ergAvailable: false, trainerControl: { kind: 'idle' }, blocker: null };
   private listeners = new Set<() => void>();
   private control: FtmsControlSession | null = null;
   private readingListeners = new Set<(now: number) => void>();
@@ -152,7 +153,12 @@ export class RideDeviceManager {
   }
 
   private update(role: RideDeviceRole, patch: Partial<RideDeviceState>, ergAvailable = this.snapshot.ergAvailable) {
-    this.snapshot = { ...this.snapshot, [role]: { ...this.snapshot[role], ...patch }, ergAvailable };
+    this.snapshot = {
+      ...this.snapshot,
+      [role]: { ...this.snapshot[role], ...patch },
+      ergAvailable,
+      trainerControl: ergAvailable ? this.snapshot.trainerControl : { kind: 'idle' },
+    };
     for (const listener of this.listeners) listener();
   }
 
@@ -265,6 +271,8 @@ export class RideDeviceManager {
     this.control?.push();
   }
 
+  retryControl = () => this.control?.retry();
+
   private handleDisconnect(role: RideDeviceRole, connection: Connection) {
     this.clearConnection(role, connection);
     this.update(role, { status: 'reconnecting', message: 'Connection lost. Reconnecting…' }, role === 'trainer' ? false : this.snapshot.ergAvailable);
@@ -304,6 +312,7 @@ export class RideDeviceManager {
     const protocol = await this.setup(role, server, signal, previousSession);
     signal.throwIfAborted();
     this.reconnectAttempts[role] = 0;
+    if (role === 'trainer') rememberPairedTrainer(connection.device);
     this.update(role, { status: 'connected', protocol, message: null }, this.control !== null);
     if (role === 'trainer') this.control?.push();
   }
@@ -344,7 +353,16 @@ export class RideDeviceManager {
       }, previousSession);
       const control = await ftms.getCharacteristic(BLE_UUIDS.fitnessMachineControlPoint).catch(() => null);
       if (control) {
-        const session = new FtmsControlSession(control, signal, () => this.desiredCommand);
+        const session = new FtmsControlSession(control, signal, () => this.desiredCommand, async () => {
+          const range = await ftms.getCharacteristic(0x2ad6);
+          return range.readValue();
+        }, (trainerControl) => {
+          if (signal.aborted || this.control !== session) return;
+          // Keep showing the last acknowledged target while a newer one is in flight.
+          if (trainerControl.kind === 'applying' && (this.snapshot.trainerControl.kind === 'applying' || this.snapshot.trainerControl.kind === 'applied')) return;
+          this.snapshot = { ...this.snapshot, trainerControl };
+          for (const listener of this.listeners) listener();
+        });
         await this.listen(control, signal, (value) => session.handleIndication(value), previousSession, false);
         signal.throwIfAborted();
         this.control = session;

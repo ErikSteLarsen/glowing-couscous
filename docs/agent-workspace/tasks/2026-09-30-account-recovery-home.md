@@ -8,34 +8,10 @@
 ## Goal and scope
 
 Deliver the three priority improvements identified in the readiness assessment.
-Preserve Monolith, personal-first workflows, coach authorization and independent
-scheduled copies. Keep routes thin and database behavior in existing services.
+Preserve the personal account and workout ownership boundaries. Keep routes thin and database behavior in existing services.
 No production data deletion, seeding, publication or invented privacy claims.
 
 ## Implementation sequence
-
-### 1. Truthful Home (first implementation slice)
-
-- [x] Add a pure Home summary owner and service tests. Separate scheduled
-  structure (date of scheduled Session) from completed outcomes (Activity date).
-  Standalone imports count only as outcomes; matched imports count once.
-- [x] Read current-week outcomes independently of the latest four activities.
-  Scheduled metrics use blocks; completed duration uses Activity.durationSec.
-  Render completed session rows with outcome duration without changing other
-  route read models. Keep the planned schedule visible after completion.
-- [x] Replace Fitness trend with Recent session load; scale against the highest
-  available value, expose numeric values/dates, distinguish unknown from zero,
-  and explain that load is estimated rather than a fitness measurement.
-- [x] Replace Rest day with Nothing scheduled. Show separate Scheduled and
-  Completed week summaries and count unavailable load without adding it as zero.
-  Last activity should link to its outcome and show date and source.
-- [x] Use one service clock for Home dates/queries and rendered labels. Retain
-  existing server-local date semantics initially; account timezone is a separate
-  substep requiring consistent Calendar/Planner/History rules, not a Home-only
-  timezone change. Preserve overview preference IDs while updating descriptions.
-- [x] Tests: 60-minute plan/45-minute outcome, standalone and matched imports,
-  cross-week completion, missed sessions, unknown/zero load, all-unknown totals,
-  corrected outcomes, empty week, stable ordering and proportional chart values.
 
 ### 2. Recoverable workout and Profile drafts
 
@@ -75,13 +51,11 @@ No production data deletion, seeding, publication or invented privacy claims.
   invalidate current session too, clear local drafts and navigate to login.
 - [x] Defer downloads at the user's request. Remove the download UI, export
   route/service and export-only tests. Do not offer download before deletion.
-- [x] Reuse existing Strava disconnect service via Account's connection link. Explain that disconnect removes
-  Strava-imported outcomes and restores matched plans; show remote revocation
-  failure honestly. Do not silently alter this behavior in the Account UI.
+- [x] Link from Account to Strava connection management in Settings. Confirm
+  the local disconnect and show any provider revocation failure.
 - [ ] Add public privacy/support pages and links from auth and Account only once
   operator name, support contact, actual processors, retention and backup policy
-  are known. Explain local drafts, file parsing, and Strava
-  truthfully. Do not ship placeholder contacts or unsupported compliance claims.
+  are known. Explain local drafts and Strava uploads. Do not ship placeholder contacts or unsupported compliance claims.
 - [ ] Add durable signup/login abuse controls before broad signup (before expensive
   password hashing), and define email verification/verified email change as an
   auth substep. Reset limits alone do not cover signup or login.
@@ -94,21 +68,17 @@ No production data deletion, seeding, publication or invented privacy claims.
   callback metadata within five minutes for provider-only accounts. Metadata is
   bound to the authenticated user; refresh/update does not renew it. Deletion
   requires explicit typed DELETE. Password/session changes invalidate proof.
-- [x] Preview consequences and public-link count before final confirmation. Lock account
-  deletion against concurrent mutations/imports and make retry deterministic.
-- [x] Audit all relations. Preserve other users' independent session copies; detach
-  coach relationships/shared lineage as appropriate before cascade deletion.
-  Remove owner content, outcomes, preferences, accounts/reset tokens and
-  placement identities. Clean Strava webhook rows explicitly (no User foreign key).
-- [x] Retain shared workout structure under [deleted], regenerate an allowlisted
-  snapshot and remove free text/source/creator references. Offer owner-scoped
-  unshare before deletion; explain that others' saved copies remain theirs.
+- [x] Explain account deletion before confirmation. Lock account deletion
+  against concurrent mutations and make retries deterministic.
+- [x] Remove owner content, outcomes, preferences, sign-in credentials,
+  provider connections tied to the account. Preserve
+  independent workout copies other athletes saved from Community.
 - [x] Coordinate local deletion and provider revocation without holding a database
   transaction across a network request. Prioritize personal erasure: retain no
   token for retry, and show manual Strava revocation instructions on outage.
   Define backup retention separately; never promise immediate backup erasure.
 - [x] Verify deletion/rollback/concurrency on disposable PostgreSQL, credentials and
-  OAuth cases, coach-owned shared content, invalid/expired proof, stale sessions,
+  OAuth cases, independent Community copies, invalid/expired proof, stale sessions,
   provider outage and duplicate submission. Never test deletion on real accounts.
 - [ ] Finish live Google/Strava callback acceptance and physical-device testing.
 

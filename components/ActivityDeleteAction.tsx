@@ -7,20 +7,20 @@ import { ConfirmationDialogContent } from '@/components/tempobuilder/Confirmatio
 
 /**
  * Confirms and deletes a recorded, imported or hand-logged activity, opened from a menu item.
- * An activity on its own leaves the Calendar with it; one matched to a planned workout puts that plan back.
+ * Confirms deletion of an activity and returns to the feed when its workout detail is removed.
  */
 export function ActivityDeleteAction({
   activityId,
   title,
-  restoresPlan,
+  rideTitle,
   returnHref,
   open,
   onOpenChange,
 }: {
   activityId: number;
   title: string;
-  restoresPlan: boolean;
-  /** Where to go once an activity-only entry is gone. A restored plan stays on this page. */
+  rideTitle?: string;
+  /** Where to go after the result is deleted. */
   returnHref: string;
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -57,9 +57,9 @@ export function ActivityDeleteAction({
     }}>
       <ConfirmationDialogContent
         title="Delete this activity?"
-        description={restoresPlan
-          ? `What you recorded for “${title}” is deleted, and the planned workout goes back to not done. This can’t be undone.`
-          : `“${title}” is removed from your activities and Calendar. This can’t be undone.`}
+        description={rideTitle
+          ? `The entire ride “${rideTitle}” and its workout results are deleted. This can’t be undone.`
+          : `“${title}” is removed from My activities. This can’t be undone.`}
         cancelLabel="Keep activity"
         confirmLabel={isPending ? 'Deleting…' : 'Delete activity'}
         pending={isPending}

@@ -11,10 +11,8 @@ async function read(relativePath) {
 
 test('athlete pages and account routes do not access prisma directly', async () => {
   const directPrismaPaths = [
-      'app/(app)/athlete/page.tsx',
-      'app/(app)/athlete/workouts/page.tsx',
-    'app/(app)/athlete/profile/page.tsx',
-    'app/(app)/athlete/templates/page.tsx',
+    'app/(app)/athlete/page.tsx',
+    'app/(app)/athlete/workouts/page.tsx',
     'app/api/account/profile/route.ts',
   ];
 
@@ -30,10 +28,8 @@ test('athlete pages and account routes do not access prisma directly', async () 
 
 test('service modules expose factory constructors', async () => {
   const athleteServiceSource = await read('lib/athlete-service.ts');
-  const templateServiceSource = await read('lib/template-service.ts');
 
   assert.match(athleteServiceSource, /export function createAthleteService/);
-  assert.match(templateServiceSource, /export function createTemplateService/);
 });
 
 test('project architecture skill files exist', async () => {
@@ -42,49 +38,6 @@ test('project architecture skill files exist', async () => {
 
   assert.match(skillSource, /name: project-architecture/);
   assert.match(referenceSource, /# Project Architecture Reference/);
-});
-
-test('athlete home uses the overhaul composition with explicit session actions', async () => {
-  const athleteRouteSource = await read('app/(app)/athlete/page.tsx');
-  const sessionRowSource = await read('components/tempobuilder/SessionRow.tsx');
-  const statusBadgeSource = await read('components/tempobuilder/StatusBadge.tsx');
-
-  assert.match(athleteRouteSource, /HomeTrainingSetup/);
-  assert.match(athleteRouteSource, /next-event-heading/);
-  assert.doesNotMatch(athleteRouteSource, /OverdueSessions|See missed workouts/);
-  assert.match(athleteRouteSource, /<HomeSummaryDialog[\s\S]*<PerformanceChart[\s\S]*<\/HomeSummaryDialog>/);
-  assert.match(athleteRouteSource, /<HomeSummaryDialog[\s\S]*<WeeklyVolumeChart[\s\S]*<\/HomeSummaryDialog>/);
-  assert.match(athleteRouteSource, /<WorkoutStartChooser/);
-  assert.match(athleteRouteSource, /Rest day|Done for today/);
-  assert.match(athleteRouteSource, /athlete\/session/);
-  assert.doesNotMatch(sessionRowSource, /StatusBadge|showStatus/);
-  assert.match(statusBadgeSource, /status === 'completed'/);
-  assert.match(sessionRowSource, /break-words text-\[13px\] font-semibold/);
-});
-
-test('template workflow supports duplication and library filtering', async () => {
-  const templateServiceSource = await read('lib/template-service.ts');
-  const duplicateRouteSource = await read('app/api/athlete/templates/[templateId]/duplicate/route.ts');
-  const templatesClientSource = await read('components/TrainingTemplatesClient.tsx');
-
-  assert.match(templateServiceSource, /duplicateForOwner/);
-  assert.match(duplicateRouteSource, /templateService\.duplicateForOwner/);
-  assert.match(templatesClientSource, /setNotice/);
-  assert.match(templatesClientSource, /setFilter/);
-  assert.match(templatesClientSource, /Duplicate/);
-});
-
-test('template cards keep Add to Calendar visible, edit from the title and tuck Duplicate/Delete into the overflow menu', async () => {
-  const templatesClientSource = await read('components/TrainingTemplatesClient.tsx');
-
-  assert.match(templatesClientSource, /size="compact">Add to Calendar<span className="sr-only">: \{template\.name\}<\/span><\/ActionLink>/);
-  assert.match(templatesClientSource, /aria-label=\{`Edit \$\{template\.name\}`\}[^>]*onClick=\{\(\) => edit\(template\)\}/);
-  assert.match(templatesClientSource, /<MenuItem onSelect=\{\(\) => void mutate\(`\/api\/athlete\/templates\/\$\{template\.id\}\/duplicate`, 'POST'\)\}>/);
-  assert.match(templatesClientSource, /<MenuItem destructive onSelect=/);
-  // The preview lists only days with workouts; the editor keeps all seven days.
-  assert.match(templatesClientSource, /return titles\.length \? \[\{ day, titles \}\] : \[\]/);
-  assert.match(templatesClientSource, /'No workout'|>No workout</);
-  assert.doesNotMatch(templatesClientSource, /More actions<\/summary>|>\s*Edit routine\s*<\/(button|a)>/);
 });
 
 test('live route delegates execution state to an accessible client', async () => {
@@ -118,14 +71,14 @@ test('package scripts include the architecture test command', async () => {
   );
 });
 
-test('completion writes planned status through the completion service', async () => {
-  const completionRouteSource = await read('app/api/athlete/sessions/[sessionId]/completion/route.ts');
-  const completionServiceSource = await read('lib/athlete-completion-service.ts');
+test('Block timer completion writes through the completion service', async () => {
+  const route = await read('app/api/athlete/sessions/[sessionId]/completion/route.ts');
+  const service = await read('lib/athlete-completion-service.ts');
+  const timer = await read('app/(app)/athlete/live/[sessionId]/LiveSessionClient.tsx');
 
-  assert.match(completionRouteSource, /athleteCompletionService\.reopenSession/);
-  assert.match(completionRouteSource, /typeof isDone !== 'boolean'/);
-  assert.match(completionServiceSource, /status: 'planned',\s+athleteNotes: retainedNotes/);
-  assert.match(completionServiceSource, /metricsSource: 'manual-actual'/);
-  assert.doesNotMatch(completionRouteSource, /prisma\./);
-  assert.doesNotMatch(completionRouteSource, /session\.adjusted \? 'planned' : 'planned'/);
+  assert.match(route, /athleteCompletionService\.completeSession/);
+  assert.match(route, /body\.isDone !== true \|\| body\.via !== 'live'/);
+  assert.match(timer, /isDone: true, localDay: .* via: 'live'/);
+  assert.match(service, /recordedWith: 'live'/);
+  assert.doesNotMatch(route, /prisma\./);
 });

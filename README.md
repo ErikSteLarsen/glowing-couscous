@@ -1,13 +1,12 @@
 # TempoBuilder
 
-TempoBuilder is an app for planning and following your own endurance training. The
-first MVP focuses on creating reusable workouts, scheduling them in a
-Monday-based calendar, following sessions, and recording and reviewing outcomes
-without needing a coach. The Athlete workspace is the personal experience.
+TempoBuilder is an indoor cycling app. Choose a workout or Free ride, connect
+your trainer, ride, and save. Review the recording in My activities and post
+it to Strava if you want.
 
 ## Start locally
 
-1. Use the pnpm version pinned in `package.json`; run `pnpm install --frozen-lockfile`.
+1. Use Node 24 (`.nvmrc`) and the pnpm version pinned in `package.json`; run `pnpm run setup` (plain `pnpm setup` is a pnpm built-in).
 2. Copy `.env.example` to `.env`; configure PostgreSQL `DATABASE_URL`, direct
    `DIRECT_URL`, `AUTH_SECRET` and `AUTH_URL`.
 3. Run `pnpm db:migrate`, then `pnpm dev`.
@@ -16,6 +15,7 @@ without needing a coach. The Athlete workspace is the personal experience.
 The [operations runbook](docs/OPERATIONS.md) covers runtime requirements,
 commands, Neon/Vercel, demo accounts, recovery and Strava.
 `pnpm build` deploys migrations before building; it is not a database-free check.
+Check a change with `pnpm verify` (`pnpm verify:fast` skips the build); see [verification](docs/VERIFICATION.md).
 
 ## Documentation map
 
@@ -27,6 +27,7 @@ commands, Neon/Vercel, demo accounts, recovery and Strava.
 | [DESIGN.md](DESIGN.md) | Durable visual and interaction contract |
 | [Operations](docs/OPERATIONS.md) | Setup, environment, deployment and integrations |
 | [UI SDK integration](docs/UI-SDK.md) | Shared interaction owners, pinned SDK docs and browser acceptance |
+| [Device and Strava simulators](docs/SIMULATORS.md) | Virtual trainer, sensors and Strava for local testing |
 | [Verification](docs/VERIFICATION.md) | Repeatable automated, database, browser and device acceptance |
 | [Current status](docs/agent-workspace/CURRENT-STATUS.md) | Latest recorded evidence and unresolved gates |
 | [Work index](docs/agent-workspace/WORK-INDEX.md) | Capability-to-owner lookup and active work |
@@ -41,7 +42,7 @@ Use this order for interface work:
 1. Read `DESIGN.md` for durable visual rules and reusable component patterns.
 2. Read `app/globals.css` for the implemented semantic tokens and state colors.
 3. Reuse owners in `components/ui.tsx`, `components/tempobuilder/`, `AppShell`, and
-   `WorkoutBuilder` before adding route-local styles.
+   `components/workout-creator/` before adding route-local styles.
 
 If code and `DESIGN.md` disagree, verify the code and tests first, then update
 the design contract when the difference is a durable system rule.

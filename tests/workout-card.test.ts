@@ -13,12 +13,9 @@ const power = (low: number, high: number) => ({ targetType: 'power', targetMode:
 const record = {
   id: 7,
   athleteId: 3,
-  sport: 'BIKING',
   title: 'Over-unders',
   summary: 'Short lead.\n\nDetail only search reads.',
   athleteNotes: 'private',
-  sportMetricsJson: JSON.stringify({ ftp: null, thresholdPaceSecPerKm: null, thresholdHr: null }),
-  templateId: null,
   updatedAt: new Date('2026-12-07T10:00:00.000Z'),
   publishedAt: null,
   catalogWorkoutSlug: 'source-slug',
@@ -27,7 +24,7 @@ const record = {
     { id: 2, kind: 'work', zone: 4, durationSec: 480, reps: 3, note: null, skipped: false, sortOrder: 1, ...power(95, 105) },
   ],
 };
-const fields = ['durationSec', 'id', 'intensityFactor', 'peakZone', 'profile', 'sport', 'summary', 'title', 'tss'];
+const fields = ['durationSec', 'id', 'intensityFactor', 'peakZone', 'profile', 'summary', 'title', 'tss'];
 
 test('a saved workout card carries what the card shows, without its blocks', () => {
   const summary = summarizeOwnedWorkout(record, profile);

@@ -1,6 +1,6 @@
 # Current status
 
-Last verified locally on **2026-12-07** and in production on **2026-12-03**.
+Last verified locally on **2026-12-14** and in production on **2026-12-03**.
 Source code and tests are authoritative.
 This is a snapshot, not a changelog: the latest evidence per capability and the
 gates that are still open. Ownership is in [WORK-INDEX.md](WORK-INDEX.md),
@@ -9,126 +9,100 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
 
 ## Latest change
 
-- Prisma 6.19.3 to 7.10.1 (2026-12-07), no intended behavior change; not yet
-  deployed. `test:db` passed 835/835 on Node 26, `pnpm test` 743 with 51
-  database-only skips, with lint, typecheck, dead-code check and build. Before
-  the last review fixes (UTC sessions, `public` default, pool of 5), `test:db`
-  also passed on Node 24, with `test:ui` 2/2, a fresh migrate and seed, and
-  signed-in `next start` and `next dev` smokes on a disposable database. The UTC
-  pin also held through a local transaction-mode PgBouncer 1.26.1. Neon, Vercel
-  and live Google sign-in are unverified.
-  Of the explicit acceptance files, `http-deletion` fails on a stale `[deleted]`
-  text assertion that predates this change; it passes with the current copy.
+- Realistic course riding (2026-12-14). Rider position (tops, hoods, drops,
+  tuck, seated climb, standing, sprint) follows actual speed, gradient and
+  power. Drag varies slightly by position, wheel inertia is added, virtual
+  gears set cadence without a sensor, and the view's speed is smooth per frame.
+  Local `pnpm verify` passed (database cases skipped), including the
+  bundle-only build. Every position was rendered from the real scene code at
+  1200 px. The live ride page passed a browser smoke test with a simulated
+  trainer and disposable PostgreSQL. Lakeside Loop rendered while accelerating
+  and coasting, pause held the timer and showed zero speed, and resume restored
+  motion. Finishing saved the ride and showed 219 m of course distance.
 
-- Workout lists send card summaries instead of full workouts (2026-12-07,
-  branch `t3/workouts-list-payload`, not deployed). Blocks load for `?edit=`
-  and on a card's Edit; picker intensity shapes are number tuples. RSC bytes
-  (raw / gzip) on a local production build with 100 saved and 150 shared
-  30-block workouts: Workouts 2,369,519 / 110,592 to 442,132 / 40,749,
-  Training plans 490,227 / 36,156 to 222,167 / 27,166, Calendar Add workout
-  480,182 / 34,473 to 212,122 / 25,541. With no workouts: Workouts unchanged
-  (161 KB, the public catalog), Training plans 223,330 / 22,721 to
-  110,750 / 19,719. 83 Chromium DOM snapshots at 1280 px of lists, search,
-  tabs and Back, editing, direct links, Customize, Add to Calendar, draft
-  recovery and Training plans matched the base. Lint, typecheck, dead-code,
-  `pnpm test` (747 passed, 49 skipped), `pnpm test:db` (837/837, run as a
-  standalone user service after host SIGKILLs), `pnpm test:ui` (2/2) and the
-  build passed.
+- Ride robustness (2026-12-14). Rides checkpoint every 5 s with forced writes,
+  one tab holds the writer lock, the screen shows ERG and its target only after
+  the trainer acknowledges them (with Retry after control fails), the recorder
+  runs on a monotonic clock and skips gaps over 5 s, a save attempt times out
+  after 30 s, and stay-awake covers the whole ride (desktop power-save blocker
+  only during rides; browser limits in [desktop/README.md](../../desktop/README.md#staying-awake-during-a-ride)).
+  `pnpm verify` passed; `pnpm test:db` passed 603 with zero skips; desktop
+  tests passed 37. In headless Chromium with the device simulator, a workout
+  ride of 22 s reloaded to a 0:24 recovery, a second tab was blocked in-app,
+  and finish and save listed the ride in My activities. Real sleep, wake-lock
+  loss and physical trainers remain open.
 
-- Second architecture pass (2026-12-07, local only). Dependencies: Next.js
-  16.5.0, patch and minor bumps, audit overrides (0 findings) and Node's native
-  type stripping. Calendar no longer reads telemetry (4.8 MB in the measured
-  week), identity reads per page render fell from 3 or 2 to 1, and session
-  detail's activity row for an imported file fell from 2.9 MB to 1.6 KB (17.5
-  to 3.1 ms). Client JS as downloaded, gzip: Workouts -86 KB, Events -75 KB,
-  Send to Ride -75 KB, Session detail -27 KB, Free ride -25 KB. Activity filter
-  fix: Clear and Back cancel a pending search; typing and then clicking a link
-  within 300 ms drops the unsent text. `pnpm lint`, `pnpm typecheck` and
-  `git diff --check` passed; `pnpm test` passed 758 tests with 51 skips in
-  three consecutive runs (two other runs each had one whole-file runner
-  failure). `pnpm test:db` passed 846/848 before the two lazy-editor markup
-  tests were added; both failures were host flakes that passed on rerun.
-  `pnpm test:ui` has an intermittent controls dialog timeout that also occurs
-  on the base (about 3 in 18 runs).
+- Legacy data retirement (2026-12-14). Compatibility and data migrations
+  preserve the old schema through deployment. Data retirement deletes
+  non-cycling sessions and their results, hidden imports and hand logs, and
+  dated sessions without a surviving recording. Cycling workouts, started
+  copies, Ride and Block timer results, save receipts, and posted and pending
+  Strava uploads survive. Old workout saves and starts can replay, and
+  ownerless orphaned ride checkpoints offer a local backup. `pnpm verify`
+  passed all 592 tests on disposable PostgreSQL with zero skips, including
+  migration survivors, old writes during rollout, the draft contract, and
+  zero Prisma drift. The migration-bearing `pnpm build` applied all 33
+  migrations to a fresh disposable schema and passed. Take a snapshot before
+  deploying. Apply the draft contract in a later PR after this deploy is live.
+  [Operations](../OPERATIONS.md#retire-legacy-training-data)
 
-- Architecture pass (2026-12-07), behavior-preserving apart from three
-  efficiency changes: the lazy share editor (with a retry boundary), one plan
-  lookup per week in multi-date saves, and one fewer account query on Live and
-  Ride (3 to 2). New owners: `lib/ride/checkpoint-codec.ts` (ride checkpoint encoding,
-  validation, recording v1 upgrade), `lib/ride/trainer-command.ts` (when to
-  change the trainer mode), `FtmsControlSession` in `lib/ride/ftms-control.ts`
-  (per-connection control point), `lib/planned-metrics.ts` and
-  `lib/session-load.ts` (planned and recorded TSS), `lib/activity-source.ts`
-  predicates (Compare, planned fallback, Calendar compliance),
-  `lib/athlete-activity-upload-service.ts` (TCX/FIT/GPX dispatch),
-  `components/WorkoutPreview.tsx` and `components/SessionStructure.tsx`.
-  `lib/workout-blocks.ts` owns the step IDs and signatures Live and Ride share.
-  Multi-date saves reuse one plan lookup per week, so `Plan.updatedAt` is
-  written once per week and fewer plan sequence values are consumed. The share page loads the
-  workout builder only in the editor: client entry 106,561 to 24,386 gzip
-  bytes. Lint, typecheck, `pnpm check:deadcode` and `git diff --check` passed;
-  `pnpm test` passed 743 tests with 49 database-only skips, `pnpm test:db`
-  833/833, `pnpm test:ui` 2/2 and the build passed on the final head; Workouts server rendering matched the base
-  byte-for-byte in six states.
+- Indoor ride cleanup (2026-12-14). `pnpm verify --fast` passed whitespace,
+  typecheck, lint, dead-code checks and tests (569 passed, 27 database cases
+  skipped, zero failures). Browser acceptance remains open for the Block timer
+  save and discard flows and the saved-workout delete dialog.
 
-- Scope cleanup went live on 2026-12-03 in
-  [PR #18](https://github.com/ErikSteLarsen/glowing-couscous/pull/18) and
-  [PR #19](https://github.com/ErikSteLarsen/glowing-couscous/pull/19).
-  The release retired account roles, `/setup`, AI workout generation and
-  activity analysis, the Strava post image, and the Ride hub. The guided
-  creator uses standard workout patterns at `/api/athlete/workouts/guided`.
-  Calendar calls `/api/athlete/planner/placements`. Prisma maps the existing
-  `Session.coachBaselineJson` column to `plannedBaselineJson`.
-  `pnpm typecheck`, lint, and the dead-code check passed on the rebased
-  migration branch. `pnpm test` passed 620 tests and skipped 45 DB-only tests.
-  `pnpm test:db` passed all 706 tests, and `pnpm build` passed against the
-  disposable database. The guided creator's six-minute cap on hard efforts
-  for sparse or recently hard history has test coverage.
-  Vercel applied `20261202120000_drop_retired_schema` after the 15-minute Undo
-  window. On both deployments, `/` and `/athlete` redirected to the sign-in
-  page. `/athlete/ride` returned a 308 to `/athlete` and `/setup` returned
-  404. Signed-out placement and guided-workout POSTs both returned 401.
-  Vercel no longer has `ACTIVITY_ANALYSIS_WORKER_SECRET` in production.
-  Live Google sign-up and signed-in Calendar placement still need browser
-  verification.
+- Center and FTP zones (2026-12-13). Local `pnpm verify` passed with 615
+  tests on disposable PostgreSQL, including the bundle and simulator exclusion
+  checks. The eight UI checks and two creator browser checks passed. In
+  authenticated Chromium, a simulated trainer ride covered block navigation,
+  presets, pause, resume, Course, the YouTube picker, saving and My activities.
+  The default layout fit 1024 × 720. The media controls stayed visible at
+  844 × 390 while riding and paused. Live video and physical devices remain open.
 
-- Zone colors (2026-12-06): one zone palette per theme. Dark mode now uses the
-  DESIGN.md night zone colors instead of an older bright set. Zone tints are the
-  zone color at 16% in every theme, including Ride mode. `TEMPO_ZONE_META` points
-  at the CSS tokens. The workout preview's block rows, Profile heart-rate and pace
-  zones, and Ride's Next readout carry zone swatches; Ride pauses stay neutral.
-  Shared-workout snapshots ignore stored segment colors when validating, so links
-  saved with the old hex colors keep working. `pnpm test` passed 627 tests,
-  typecheck, lint, dead-code check and `next build --webpack` passed. Chromium
-  checked the preview block list and Profile zones in light and dark at 1440 px.
+- Floating workspace bar, Ride home and focused setup (2026-12-13). Typecheck,
+  lint, dead-code and bundle-only `pnpm exec next build` passed. Unit tests
+  passed 532 with 29 database skips and zero failures. Database tests passed
+  570 on disposable local PostgreSQL with zero failures or skips. Authenticated
+  Chromium covered both themes at 390, 768 and 1280 px.
 
-- Bluetooth discovery on Linux (2026-12-06): Chrome on Linux (BlueZ 5.87)
-  listed no devices when every chooser filter was a service filter, even though
-  a Tacx Flux nearby advertised FTMS and Cycling Power. Each role's chooser now
-  also matches common brand name prefixes, which makes Chrome's service filters
-  match again. Picking a device that's already connected in another role shows an
-  error and leaves the other role connected. Google Chrome 156 with Web Bluetooth on, driven over CDP, now
-  lists the Tacx Flux, an Assioma power meter and a third FTMS device for the
-  trainer, and an HRM-Pro for heart rate. Chromium without the Web Bluetooth flag has no
-  `navigator.bluetooth`. `pnpm test` passed 630 tests and skipped 48;
-  typecheck, lint and `next build --webpack` passed.
-  Shipped to production on 2026-12-06 as `85a38e2`.
-- Bluetooth discovery fallback (2026-12-06, branch `t3/trainer-discovery-fallback`):
-  more trainer name prefixes (`TACX`, `WAHOO KICKR`, `AVANTI`, `ELITE`, `Volt`,
-  `VANRYSEL-HT-`, ThinkRider `THINK X`/`THINK-`/`THINK_`). Closing the filtered
-  chooser shows "Not in the list? Show all devices", which opens Chrome's chooser
-  without the app's role filters, listing every device Chrome discovers. A failed
-  pairing keeps that link. A picked device without the role's service says what
-  it lacks. Chrome 156 on Linux listed the Tacx Flux in the filtered chooser and
-  71 devices in the full list. Tacx NEO/NEO 2T/Flow/Vortex/Bushido, older KICKR
-  firmware and older Saris/Kinetic units pair for power only: their ERG uses
-  proprietary protocols the app doesn't speak. `pnpm test` passed 633 tests.
-  `pnpm test:ui` reaches the new step and then fails at a stale "Advanced options"
-  step that also fails on `main`.
+- Retired database schema (2026-12-12). All 30 migrations applied to an empty
+  schema on disposable PostgreSQL. A second schema applied the first 29,
+  received fixtures in all seven retired tables and all 14 retained tables,
+  then applied the new migration. All 19 retained rows matched on every
+  retained column, including an app-recorded ride and a hidden Strava import.
+  Prisma reported no schema differences for either path. Typecheck, lint and
+  dead-code checks passed. Unit tests passed 529 with 30 database skips and
+  zero failures. Database tests passed 568 with zero failures or skips.
+  The bundle-only `pnpm exec next build` and all four PostgreSQL account
+  deletion acceptance tests passed.
+  The production database snapshot is a pre-deploy gate in
+  [Operations](../OPERATIONS.md#neon-and-vercel).
+
+- Ride home and navigation (2026-12-12). Typecheck, lint, dead-code checks
+  and the bundle-only `pnpm exec next build` passed. `pnpm test` passed 530
+  with 30 database skips and zero failures. `pnpm test:db` passed 569 with
+  zero failures and zero skips on disposable local PostgreSQL.
+
+- Indoor cycling refocus (2026-12-12). Home and Workouts start rides directly.
+  The Calendar, training plans, events and plan comparisons have been removed.
+  Onboarding keeps optional FTP. My activities retains recorded ride review,
+  and Community retains workout publishing and copying.
+- Recorded ride history and Strava uploads (2026-12-12). My activities shows
+  rides recorded in TempoBuilder, with name search, totals, pagination and
+  upload status. The active and recovered ride save still uses
+  `POST /api/activity-imports`. Strava import and webhooks, activity-file
+  import, hand logging and share links have been removed.
+- Local verification (2026-12-12) passed typecheck, lint, dead-code checks,
+  `pnpm test:db` (570 passed, 0 failed, 0 skipped on disposable PostgreSQL),
+  and the bundle-only `pnpm exec next build`.
 
 ## Capabilities
 
 ### Authentication, privacy and admin (`AUTH-001`, `FEEDBACK-001`, `ADMIN-USAGE-001`)
+
+- Shared Google sign-in controls and client password rules (2026-12-14).
+  `pnpm verify --fast` passed with 571 tests and 27 database cases skipped.
+  Password rule tests cover the 8-character minimum and 72 UTF-8-byte maximum.
 
 - `/privacy` (linked from every auth screen) and Google sign-in are live;
   Google OAuth is published with basic scopes only. Google never joins an
@@ -138,7 +112,7 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
 - Sign-in and sign-up limits are durable (`AuthRateLimit`), 30 per client and
   email per 15 minutes. Credential sessions bind to the password version read
   at sign-in; recovery links are revoked on email change; cross-site API writes
-  get 403 in `proxy.ts`; auth, deletion and webhook bodies are size-limited;
+  get 403 in `proxy.ts`; auth and deletion bodies are size-limited;
   security headers are set. `instrumentation.ts` logs server errors with the
   route template and allowlisted fields only.
 - Send feedback feeds `/admin` (New, Triaged, Resolved) for `ADMIN_EMAILS`;
@@ -154,9 +128,10 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
 
 ### Account controls and deletion (`ACCOUNT-001`)
 
-- Identity-confirmed personal erasure, anonymized retained shares, unshare and
-  session revocation are implemented; production account deletion retired
-  temporary QA accounts on 2026-12-01.
+- Identity-confirmed account deletion cascades to owned data, including
+  feedback, credentials, workouts, activities and save receipts. Independent
+  Community copies remain with their owners. Production account deletion
+  retired temporary QA accounts on 2026-12-01.
 - Open: public support information, live-provider deletion acceptance, and the
   rollout/trust gates in the [account/recovery task](tasks/2026-09-30-account-recovery-home.md).
   Backup erasure and cross-device draft deletion are not implied by account
@@ -164,6 +139,7 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
 
 ### Recovery (`RECOVERY-001`)
 
+- Discarding unsaved Block timer progress asks for confirmation.
 - Browser drafts for Profile and workout authoring restore or discard;
   drafts identical to the saved workout are dropped on load. Live checkpoints
   restore paused. Duplicate-safe creation uses `WorkoutSaveRequest`.
@@ -171,196 +147,127 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
 
 ### Shell, UI foundation and design (`SHELL-001`, `UI-001`, `DESIGN-001`)
 
-- The hamburger drawer is the only mobile navigation; sticky actions and toasts
-  sit at the viewport bottom with safe-area padding. The desktop sidebar has a
-  single Hide menu control.
-- UI SDK owns switches, alert dialogs, comparison selection, menus and filters
-  ([integration guidance](../UI-SDK.md)). The light theme overrides every
-  night-palette token; Ride stays dark by design. User-facing copy follows the
-  **Voice and terms** glossary in [DESIGN.md](../../DESIGN.md). Values never
-  split across lines (non-breaking spaces in shared formatters).
-- Counted switches (2026-12-05) size to their contents and wrap whole options.
-  Authenticated local Chromium checked counts from 0 to 1,000,000 at 320, 390
-  and 1440 px across the three Workouts tabs, Training plans, the Calendar
-  workout picker, Activity, the Strava inbox and Admin feedback. Workouts and
-  Training plans kept a 12 px inset. `pnpm test` passed (620 passed, 45 skipped),
-  as did lint and the build on disposable local PostgreSQL.
+- The floating safe-area bar links to Ride through the logo and to Workouts and
+  Activities through quiet borderless tabs. The avatar opens downward with Profile,
+  Settings, feedback, admin when allowed, Light/Auto/Dark and sign-out.
+  Numbered workout rides, the send window and Block timer stay full-screen.
+  Free ride keeps workspace navigation.
+- Authenticated Chromium checked the workspace bar on Ride, Workouts,
+  Activities, session detail, catalog, Community, Profile, Settings, Admin and
+  Free ride. Keyboard checks at 390 and 1280 px covered opening the avatar,
+  changing theme, Escape, focus return and navigating with both pills.
+- UI SDK owns switches, alert dialogs, menus and filters
+  ([integration guidance](../UI-SDK.md)). The workspace uses one dark palette
+  across routes. The full-screen Ride uses the night palette. User-facing copy
+  follows the **Voice and terms** glossary in [DESIGN.md](../../DESIGN.md). Values
+  never split across lines (non-breaking spaces in shared formatters).
 - Back navigation: every detail page has one `BackLink` resolved by
   `resolveBackTarget` in `lib/app-navigation.ts` (allowlisted `from=` origin,
   else the page's parent; never `router.back()`).
-- `pnpm test:ui`: 2 Chromium component checks at 390 and 1440 px (switch
-  keyboard/disabled states, comparison, dialog focus/Escape, pending deletion,
-  retry).
 - Known test limit: headless Chromium reports `(hover: none)`, so Tailwind
   `hover:` styles never apply there; hover checks must unwrap
   `@media (hover: hover)` rules or run headed.
 - Open: physical iOS/Android, assistive technology, complete authenticated
-  editing journeys and session-correction layout at 1440 px. Component fixture
-  viewports do not establish route layout acceptance.
+  editing journeys. Component fixture viewports do not establish route layout
+  acceptance.
 
-### Home (`HOME-001`)
+### Home and focused setup (`HOME-001`, `SETUP-001`)
 
-- Compact overview: header Start workout link to Workouts, Today with a
-  Start workout chooser and Details, This week, Coming up and summary
-  tiles. Unsaved rides are surfaced here through `UnsavedRidesNotice`.
-- This week (2026-12-06): one ruled tile from `md`, phone day chips below. Each
-  workout card shows its title and one word: Easy, Moderate, Hard or Very hard
-  from the saved RPE (`lib/perceived-effort.ts`), or Done, Planned, Missed or
-  Skipped. Cards open the Calendar workout preview, which now also shows RPE.
-  The header is time done of planned, unplanned time and missed count; the
-  progress bar and TSS are gone. Chromium checked a local throwaway account
-  with every card state at 1440 px (light and dark), 1024 and 390 px,
-  including the preview panel and phone sheet. `pnpm typecheck`, lint, the
-  dead-code check and `next build --webpack` passed; `pnpm test` passed 626
-  tests with the DB-only tests skipped.
+- Ride home offers Free ride and the three most recently saved or edited
+  workouts, with recent Community workouts for a new rider. Recovery appears
+  first when a checkpoint exists and gets the filled action. Recent rides open
+  the review from the whole row, with independent Strava actions. A Chromium
+  fixture checked hover, keyboard focus, navigation and the separate Strava tab
+  in both themes at 390, 768 and 1280 px, plus the existing upload dialog.
+  `pnpm verify` passed with 626 tests on disposable PostgreSQL and zero skips.
+- The setup guide reflects trainer pairing on this device, FTP in Profile
+  and a Strava connection. The FTP, Strava, Trainer and Done pages open from
+  the guide with a focused bar. FTP saves through the existing Profile API.
+- Authenticated Chromium checked returning, partial, new and unsaved states
+  and all four setup steps. Simulated Bluetooth verified setup and Free ride
+  pairing, the remembered trainer hint and unsupported-browser guidance.
+  FTP validation, saving and reopening the value, Skip, Close and reduced
+  motion were exercised. A local Strava stub verified OAuth cancellation,
+  connection persistence and return to Done. Strava row states used seeded
+  records.
+- Open: physical trainer pairing, live Strava OAuth and upload.
 
-### Calendar and planning (`PLAN-001`, `CALENDAR-001`)
+### Workouts and public library (`LIB-001`, `LIB-CATALOG-001`)
 
-- Workout profiles (2026-12-06): identical sets of intervals with the same
-  recovery between them nest (`nestSessionStructure` in
-  `lib/session-structure.ts`). Each set gets a "10 × 1m" bracket, and one
-  phase names the block, e.g. "3 × 10 × 1m". Recoveries never name a set, and
-  short bracket labels name the effort. The builder keeps flat set rows. The
-  saved workout's Blocks list counts reps stored on blocks inside a set.
-  `pnpm test` passed 638 tests with the DB-only tests skipped; lint, typecheck
-  and `next build --webpack` passed. No browser check was run.
-- Calendar workout cards and month entries open a preview on the same page.
-  The preview uses the workout profile and expandable block prescriptions.
-  Open workout preserves the Calendar view and selected day on return.
-  Chromium checked week and month at 1440 px and the month agenda at 390 px,
-  including mouse drag, keyboard drag activation, Escape and focus return,
-  block selection, Calendar shortcuts, and return navigation. The preview API
-  returned 401 signed out and 404 for missing, unscheduled, or other-owned
-  workouts. `pnpm test` passed 620 tests with 45 DB-only skips. Lint and the
-  Webpack production build passed against a disposable local database.
+- Foundation and threshold catalog data is grouped by category (2026-12-14).
+  The serialized catalog matched byte for byte before and after the split.
+  `pnpm verify --fast` and `pnpm verify` passed. Both ran 571 tests with
+  27 database cases skipped. The full gate also verified the bundle and
+  simulator exclusion.
 
-- Add workout (saved and public library, any sport) and Add training plan
-  (1–12 Monday weeks, built-in or personal) are dialogs over the Calendar via
-  `?place=workout|template`; closing returns to `back=`. One placement adds at
-  most 150 workouts. Calendar shortcuts are off while a dialog is open.
-- Calendar Undo is single-use and restores the workout without its former
-  share links. Planned edits, completion and corrections claim the row in their
-  transaction and return 409 if a ride or completion committed first; Ride now
-  is serialized with `pg_advisory_xact_lock`; Schedule replays retries through
-  `PlacementRequest`. Weekly plans are unique
-  (`20261201120000_unique_weekly_plan`).
-- Last browser evidence: Chromium at 1440 and 390 px (2026-11-26, a fresh
-  account added a public workout and a 4-week built-in plan) and Undo at
-  1440 px (2026-12-01).
-- Open: Calendar placement through the renamed `/api/athlete/planner/placements`
-  route is not browser-checked; drag-and-drop with mouse or touch and a real
-  409 double submit were never exercised; repeats on a day are allowed and not
-  warned about.
+- Deleting a saved workout asks for confirmation from both its card and detail page.
+- New workout, Edit and Customize open the shared creator. Template and recent
+  workouts open with an editable prescription. Save and ride opens the saved
+  workout's start chooser.
+- Local verification (2026-12-13) passed typecheck, lint, dead-code checks, unit
+  tests (505 passed, 31 database cases skipped), bundle-only build and
+  disposable PostgreSQL tests (545 passed). The additive creator migration
+  ran in a dedicated schema of the local acceptance database.
+- Chromium built and reopened the benchmark in light and dark at 390, 768 and
+  1280 px with 14 editor actions. The sheet clearance test passed at 390×844
+  and 360×740 with the keyboard closed and with a simulated visual viewport
+  resize. Browser runs covered Save and ride, legacy editing and Block timer,
+  built-in Customize, and Community publishing, Customize and direct copy.
+- Open: touchscreen and physical trainer acceptance on a real device.
 
-### Workouts, public library and guided creator (`LIB-001`, `LIB-CATALOG-001`, `GUIDED-WORKOUT-001`)
+### Community workouts (`COMMUNITY-001`)
 
-- Workouts has My workouts, Library and Community tabs sharing one URL-backed
-  query, toolbar and filter function; one page sport drives lists and counts.
-- The public library holds bike, run and swim workouts. Runs offer the Block
-  timer only; swims have no start. Customize opens a draft in the owned editor;
-  copies keep their source slug. 91 built-in bike workouts match their
-  converted session blocks for TSS.
-- Minute units in workout titles (2026-12-05). Public workout titles with
-  bare minute counts and demo titles with prime marks now use `min`.
-  Compared all 121 public definitions, confirmed 11 title-only changes,
-  and checked the titles in built-in plan previews. The PostgreSQL
-  regression test confirms a renamed public workout resumes the original
-  unfinished session and a change to its instructions starts a new one.
-  `pnpm test:db` passed all 713 tests. Lint and the build passed against
-  the current `main`, with a fresh disposable database for the build.
-- `WorkoutDetail` (2026-12-01): chart, stat tiles, Blocks beside Time in zone
-  from `xl`, labelled key efforts; checked as Mara at 1440 px light/dark and
-  390 px light. `pnpm test` (612) and build passed.
-- The guided creator builds deterministic standard patterns from recent
-  training and Profile targets.
-- Known limits: saved and planned swims keep distances only in block notes;
-  personal plans with public workouts need the current parser (not readable
-  after a rollback).
-- Open: guided creator authenticated browser acceptance; native launch
-  acceptance from the library.
+- Owners can make saved workouts public or private. Others can browse and
+  save an independent copy. Requests are idempotent per viewer and request key.
+  Changing visibility preserves the workout’s content revision and edited date.
+- Open: production acceptance for the updated path.
 
-### Training plans and Community (`TEMPLATE-001`, `COMMUNITY-001`, `SHARE-001`)
+### Sessions, creator and outcomes (`SESSION-001`)
 
-- Built-in triathlon weeks (Essentials, Build, High Volume) with selectable
-  alternatives; owned plans compose saved and public workouts.
-- Weekly plan options (2026-12-05, branch `t3/plan-workout-options`). A day
-  in a personal plan can hold options (`choiceGroup` in `routineJson`; no
-  migration) next to fixed workouts. Add training plan picks an option per week
-  for built-in and personal plans: rotation by default, one option every week
-  per slot, and per-week dropdowns in the review. Local Chromium at 1440 and
-  390 px checked the builder, saving, both dialog steps, and that four weeks
-  placed 5×8, VO2 (a hand-changed week), VO2, then 5×8 on Tuesdays.
-  On top of current `main`, `pnpm test:db` passed (712), and typecheck, lint,
-  the dead-code check and the build passed (migrations ran on a disposable
-  database). Community previews show options as "A or B". Production checks
-  remain open.
-- Community (2026-12-01): plans and saved workouts can be made public; a public
-  plan shares its workouts after a listing dialog. Visibility changes take a
-  per-owner advisory lock. Save a copy is idempotent per request key
-  (`CommunityCopyRequest`); a copy the viewer deleted returns 410 once.
-  Two temporary accounts verified publishing, Community tabs, and Save a copy
-  in production. Repeated plan requests and a workout double-click each
-  produced one copy after [PR #16](https://github.com/ErikSteLarsen/glowing-couscous/pull/16).
-  The revised single-workout publish notice from
-  [PR #17](https://github.com/ErikSteLarsen/glowing-couscous/pull/17)
-  deployed without a follow-up visual check.
-- Open: physical phone and built-in plan production acceptance. Shared
-  workout-to-plan intake uses two service saves and is not atomic: a failed plan
-  save can leave the recipient's library copy. Pending product decision:
-  refusing share links for completed sessions without a planned baseline.
+- Workouts save the nested tree and canonical flat blocks together. The editor
+  derives a one-level tree from legacy rows or stale structure data. Cadence,
+  cue, explicit ramps, free ride and fixed resistance travel through ride
+  copies. Ride and Block timer show the coaching fields from the active block.
+- Recorded outcomes keep their measurements and display existing result notes.
+  The Block timer auto-advances from one Start and saves from its final screen.
 
-### Sessions, builder and outcomes (`SESSION-001`)
-
-- WorkoutBuilder is the canonical, profile-first editor; rows drag from anywhere
-  (mouse after 6 px, touch after a hold). Canonical block persistence owns
-  writes; exact decimals, snapshots, repetitions and skipped state survive.
-  Zod validates unknown JSON at session/plan service entry points.
-- Recorded outcomes keep their data: completed sessions from a recording or
-  import only accept note edits (409 otherwise). The Block timer runs the whole
-  workout from one Start with auto-advance. The zone-tinted card shows the
-  target and countdown. The timeline shows block position and time left, and
-  Workout blocks contains the coaching notes and full targets.
 - Block timer (2026-12-05): Chromium at 320, 390 and 1440 px covered Z5 to Z1,
-  light and dark themes, pause and reload, BPM, running pace, cycling watts,
+  light and dark themes, pause and reload, BPM, cycling watts,
   and saved completion. Tests (620 passed, 45 database cases skipped), lint,
   and build passed. Build migrations ran on disposable local PostgreSQL.
 - Known: Live countdown is browser-local, restores paused, does not sync across
-  devices and records no telemetry. History totals can count a legacy import
-  with missing load as zero. A first visit renders once in UTC before the
-  `tempo-tz` cookie refresh; the training-load day for activities without a
-  source offset still uses the server zone.
-- Open: builder touch drag on a device; Block timer sound and wake lock on a
-  real phone; the 0–0% relative pace hint in the builder.
+  devices and records no telemetry. A first visit renders once in UTC before the
+  `tempo-tz` cookie refresh; the request zone is applied after the browser reports it.
+- Open: Block timer sound and wake lock on a real phone.
 
-### Activities and imports (`ACTIVITY-001`, `GPX-001`, `FIT-001`)
+### My activities (`ACTIVITY-001`)
 
-- My activities has source tabs (All, Recorded here, Imported, Logged by hand)
-  from nullable `Activity.recordedWith` (older activities not backfilled),
-  search, sport filter and month groups. Import accepts FIT/TCX/GPX up to
-  20 MB, previews before saving and stores normalized series and laps; raw
-  uploads and GPS coordinates are not persisted. Totals-only imports can be
-  deleted and paired workouts recover their original date and plan.
-  Imports with neither power nor heart rate save `tss: null`.
-- Known: the older 5 MB summary-only upload endpoints remain separate
-  compatibility paths. The seeded "Recorded ride repro" session shows
-  "Activity not found." under Recorded data (pre-existing).
+- History, Home and review show Ride recordings and Block timer results.
+  Before retiring hidden imports and hand logs, the migration marks older
+  rides whose stored execution identifies them as TempoBuilder recordings.
+  Ride review retains telemetry and the workouts ridden.
 
 ### Strava (`STRAVA-001`, `STRAVA-002`)
 
-- OAuth, leased webhook retries, the Import inbox with explicit review, and
-  durable dismiss/restore are owner-scoped. The Strava webhook worker runs from
-  a daily Vercel Cron (`0 4 * * *`) with `CRON_SECRET`.
-- Posting uploads a GPS-free TCX with polling, links duplicates, allows one
-  post per activity and reconnects with forced consent for `activity:write`.
-  The draft text leads with hard efforts, then power/TSS and heart-rate lines.
-  Verified only against a local stub Strava API.
-- Open: live Strava OAuth, delivery, upload, retry, update/privacy/delete/
-  deauthorization and provider-side account deletion; the first live cron run;
-  whether Strava shows the TCX altitude stream as elevation; webhook sender
-  authentication; obsolete webhook receipts retrying; a refresh error after a
-  racing reconnect.
+- Connect in Settings or from a saved ride. New OAuth requests use
+  `activity:write`. The TCX upload polls for completion and links duplicates.
+- Disconnect removes the connection and attempts provider revocation. Posted
+  rides stay in My activities. A refused
+  refresh removes the connection and asks the athlete to reconnect when the
+  failed token is still current. An in-flight refresh preserves newer credentials
+  saved by a reconnect. PostgreSQL tests cover both outcomes with a stub provider.
+- Open: live OAuth and upload, provider revocation, desktop handoff, and whether
+  Strava shows the TCX altitude stream as elevation.
+- Open (owner, manual): the old Strava webhook subscription is still registered
+  at Strava and must be deleted by the owner; the app no longer handles webhooks.
 
 ### Indoor ride (`RIDE-001`, `RIDE-ENT-001`)
+
+- Center groups live watts, block navigation and optional averages separately.
+  Display preferences persist per browser. Missing FTP and paused live power
+  stay neutral. Workout details, the creator, ride charts and activity review
+  share the five FTP bands. Historical activity colors use the current profile
+  FTP because no ride-time FTP snapshot is available.
 
 - Web Bluetooth FTMS/Cycling Power/HR/CSC with ERG records at 1 Hz from
   notifications and keeps gaps for missing telemetry. Orphaned recordings can
@@ -370,7 +277,7 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
   copy in the desktop app. It can restore paused, save what was recorded,
   or discard after confirmation. Chromium fixtures at 390 and 1440 px verified
   offline checkpoints, abrupt renderer crash, cross-tab exclusion, failed
-  import and retry, and confirmed discard from Ride and the unsaved-rides notice.
+  save and retry, and confirmed discard from Ride and the unsaved-rides notice.
   The desktop-width fixture began a workout mid-ride and recovered to that
   workout. On the stacked branch, `pnpm test` passed 647 tests with 48 DB-only
   skips. `pnpm test:db` passed 736 tests. Typecheck, lint, dead-code check,
@@ -390,24 +297,32 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
   cover steady power, ERG low speed, dropouts and both routes.
 - Free ride and workout switching (candidate, 2026-12-06): one recording is a
   list of contiguous segments (workout or free). `/athlete/ride/free` starts
-  with ERG at a set power or no ERG; Start workout picks a planned-today or
+  with No ERG, ERG at a set power, or Incline. Start workout picks a planned-today or
   saved bike workout mid-ride, and Switch replaces the workout in progress; End
-  workout (or the last block ending) keeps riding free. The whole ride saves as one activity on the workout ridden
-  longest, or standalone as "Free ride". Checkpoints are recording v2; v1
+  workout (or the last block ending) keeps riding free. The recording spans the
+  whole ride from start to finish. Checkpoints are recording v2; v1
   checkpoints upgrade on load, and free rides use `tempo-ride-v2-<userId>-free`.
   `tests/ride-segments.test.ts` covers the transitions. Chromium against the
   disposable database rode free → workout → free → save and workout → End
   workout → back → reload/resume → save, and Switch (cancel keeps the workout).
   `pnpm test` passed 645 and skipped 48; typecheck, lint, the dead-code check
   and `pnpm build` passed. No trainer: ERG commands unverified.
-- Actual ride structure (candidate, 2026-12-06): saved laps carry the block
-  visited inside each workout segment. The ride summary, Calendar, My
-  activities, Compare and Strava use that sequence. A replay of 3 × 15m with
-  an extra interval and a checkpoint restore saves as 4 × 15m with 75%
-  compliance. Ride TSS uses the recorded power and the whole ride timer.
-  `pnpm test` passed 661 and skipped 49 database-only tests. `pnpm test:db`
-  passed all 751. Lint, typecheck, the dead-code check and `pnpm build`
-  against disposable PostgreSQL passed. Browser and hardware checks remain open.
+- Free ride trainer modes (2026-12-11, local). Setup and the active ride offer
+  No ERG, ERG and Incline. The grade starts at 0% and steps by 0.5% from −5% to
+  20%. Checkpoints and browser preferences retain mode and grade. Historical
+  checkpoints upgrade from the ERG flag. Workout ERG overrides incline;
+  turning ERG off reapplies a remembered incline. FTMS simulations cover
+  signed grade encoding, deduplication and reconnect replay. Authenticated
+  Chromium checked setup and an active Free ride without devices at 390 and
+  1440 px. The Ride UI fixture also checked the unavailable trainer controls
+  and accepted a save whose returned session differed from the client target.
+  `pnpm test` passed 767 with 54 skipped. `pnpm test:ui`, lint, typecheck
+  and `pnpm exec next build` passed. The Next build ran directly to avoid
+  applying the pending activity migration. Physical incline testing remains open.
+- Saved multi-workout rides appear once in My activities. The qualifying
+  workout ridden longest supplies the title and the other qualifying
+  workouts link to the same recording. Review shows traces and ridden blocks,
+  including free-ride spans. Strava uploads one TCX with timed laps.
 - Bluetooth notice: the Start workout chooser, ride setup and Devices dialog explain
   why Bluetooth can't work per browser/OS. Electron 45 on Linux scanned nearby
   BLE devices; no trainer was in range. Chrome on Linux lists a Tacx Flux in
@@ -429,30 +344,25 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
   agreement and a video eligibility check. Phones offer the course. A stubbed
   Data API and a simulated trainer covered local verification.
 - Open: physical trainer acceptance (discovery, reconnect, ERG, FTMS Free Ride,
-  wake lock); ride browser checks after the power-based distance change;
-  design feedback on the [Focus redesign](tasks/2026-11-23-ride-screen-redesign.md);
+  wake lock), installed desktop checks,
   a real `YOUTUBE_API_KEY` (waits for terms, privacy and branding), real drag,
   the bookmark in a real bookmarks bar, iOS Safari and YouTube logo attribution.
 
 ### Desktop app (`DESKTOP-001`)
 
 - The website pins downloads to
-  [desktop 0.5.1](https://github.com/ErikSteLarsen/glowing-couscous/releases/tag/desktop-v0.5.1).
-  GitHub published all five installers on 2026-11-30. The app opens the site in
-  its own window, checks GitHub for newer installers, remembers
-  a 24-hour deferral or a skipped version, and waits until the user leaves a
-  ride or Block timer. Google sign-in and Strava linking open the system
-  browser and return an encrypted receipt. Linux AppImage checks used a
-  simulated release and local provider fixtures; `pnpm test` (662), desktop
-  tests (35) and Linux packaging passed.
-- `tempo-ride://`, the app ID, the `Tempo Ride` data folder and session
-  partition are unchanged. Linux deep links work from AppImage and .deb;
-  desktop ride backups are scoped per origin. Published downloads are pinned to
+  [desktop 0.5.2](https://github.com/ErikSteLarsen/glowing-couscous/releases/tag/desktop-v0.5.2),
+  built with Electron 45.6.1. The app blocks idle sleep during an active ride,
+  including when minimized, and releases the blocker when the ride ends.
+  The desktop unit suite passed all 37 tests. Physical trainer and actual
+  sleep and wake acceptance remain open.
+- The app opens the site in its own window and defers update reminders during
+  a ride or Block timer. Google sign-in and Strava linking open the system
+  browser and return an encrypted receipt. Linux AppImage checks for that flow
+  used a simulated release and local provider fixtures.
+- Linux deep links work from AppImage and .deb. Desktop ride backups are
+  scoped per origin. Published downloads are pinned to
   `desktop-v<RIDE_DESKTOP_VERSION>`.
-- Source is on Electron 45.6.1; the published 0.5.1 installers are not. On
-  2026-12-07 the Linux .deb and AppImage built from it launched under a virtual
-  display (sandbox off, in a container) and opened the production sign-in page
-  with Web Bluetooth exposed.
 - Desktop apps before 0.5.0 open Google in the system browser with no hand-off,
   so Auth.js finds no state cookie and shows `error=Configuration` (seen in
   production from 0.2.2 on 2026-12-06). These apps have no update check. The site
@@ -467,56 +377,31 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
   user removes it. GitHub downloads require repository access. A public
   installer host can use `NEXT_PUBLIC_TEMPOBUILDER_RIDE_DOWNLOAD_URL`.
 
-### Events (`EVENT-001`)
-
-- Event milestones, results and activity links are implemented; no open gate
-  beyond the general browser/device gates.
-
 ## Platform and tooling
 
-- Next.js 16.4.6, Auth.js 5.0.0-beta.32, Prisma 7.10.1, React 19.3.1,
-
-- Next.js 16.4.6, Auth.js 5.0.0-beta.32, Prisma 6.19.3, React 19.3.1,
+- Next.js 16.5.0, Auth.js 5.0.0-beta.32, Prisma 7.10.1, React 19.3.1,
   Tailwind 4.3.5; Node >=24 and the pinned pnpm version. Production builds
-  use Turbopack, the Next.js 16 default (2026-12-07). The earlier webpack pin
-  dated from an interrupted Turbopack build and a Google Fonts fetch failure
-  that self-hosting the font fixed.
-
-- Next.js 16.5.0, Auth.js 5.0.0-beta.32, Prisma 6.19.3, React 19.3.1,
-  Tailwind 4.3.5; Node >=24 and the pinned pnpm version. Webpack is the
-  verified production bundler; earlier Turbopack stalls were not investigated.
+  use Turbopack, the Next.js 16 default (`next build` has no bundler flag).
 - `pnpm build` deploys migrations before building. `test:db` validates the
   disposable target and pins every child datasource variable to it.
 - Knip has explicit entrypoints; the dead-code gate covers files, dependencies
   and import resolution. Full Knip lists unused exports for case-by-case review.
-- `pnpm audit` reports four findings in lint tooling (`cross-spawn`,
-  `minimatch`), none through Prisma. A scoped `pnpm-workspace.yaml` override pins
-  `@prisma/config`'s effect to 3.22.1 (GHSA-7589-6fvf-x4pw); Prisma 7.10.1 still
-  ships 3.20.0.
-- Prisma 7.10.1 makes node-postgres print a `client.query()` deprecation warning
-  for some relation reads inside transactions. Results are unaffected.
-
-- `pnpm audit` reports no known vulnerabilities. A scoped `pnpm-workspace.yaml`
-  override pins `@prisma/config`'s deepmerge-ts to 8.0.2
-  (GHSA-ggr8-5vv4-36mx); remove it when upgrading to Prisma 7.
+- The Prisma 7 configuration keeps a scoped `effect` override for
+  GHSA-7589-6fvf-x4pw. Prisma ships the fixed deepmerge-ts version.
 - `pnpm audit` in `desktop/` reports no known vulnerabilities. Its
   `pnpm-workspace.yaml` overrides electron-builder 26's packaging tools and
   drops `node-gyp` and `electron-winstaller`; restore them before adding a
   native module or a Squirrel target. On 2026-12-07 the Linux and unpacked
   macOS app files matched the previous build, and the Windows installer built
-  under Wine. Native Windows and macOS packaging is unverified until the next
-  release workflow run.
-
-- `pnpm audit` reports no known vulnerabilities. Scoped overrides in
-  `pnpm-workspace.yaml` name their advisories; remove the `@prisma/config` ones
-  when upgrading to Prisma 7.
-- Known flakes: the disposable-schema `athlete-session-adjustment-service`
-  test and occasional whole-file runner failures pass on rerun. The Node
-  DEP0205 warning remains.
-- `next-env.d.ts` is untracked and gitignored.
+  under Wine.
 
 ## Release gates
 
 - Only `main` deploys on Vercel (`vercel.json`).
-- Desktop 0.5.1 awaits live provider and device acceptance
+- The retired training columns are removed by
+  `20261214130000_drop_retired_training_columns`. Local PostgreSQL verification
+  covered the full migration chain, ride preservation, receipt replays, and zero
+  Prisma drift. `pnpm verify` passed with 603 tests, including database tests.
+  The migration-bearing `pnpm build` also passed on disposable PostgreSQL.
+- Desktop 0.5.2 awaits live provider and device acceptance
   ([task](tasks/2026-11-30-desktop-updates-oauth.md)).

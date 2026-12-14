@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState, type ComponentProps, type FormEvent, type ReactNode } from 'react';
 import { getSession } from 'next-auth/react';
+import { NEW_PASSWORD_HINT, newPasswordProblem } from '@/lib/password-rules';
 import { loadSignedOutDocument } from '@/lib/client-recovery-cleanup';
 import {
   dangerTextClassName,
@@ -79,6 +80,9 @@ function ChangePasswordForm({ resetEmailAvailable, onDone, onCancel }: FormProps
     event.preventDefault();
     if (pending) return;
     if (newPassword && confirmPassword && newPassword !== confirmPassword) { setErrors({ confirmPassword: mismatch }); return; }
+    if (!currentPassword) { setErrors({ currentPassword: 'Enter your current password.' }); return; }
+    const problem = newPasswordProblem(newPassword);
+    if (problem) { setErrors({ newPassword: problem }); return; }
     setPending(true); setErrors({});
     const result = await postAccountChange('/api/account/password', { currentPassword, newPassword, confirmPassword });
     if (!result.ok) { setErrors(result.errors); setPending(false); return; }
@@ -94,7 +98,7 @@ function ChangePasswordForm({ resetEmailAvailable, onDone, onCancel }: FormProps
 
   return <ChangeForm id="change-password" title="Change password" intro="Other devices are signed out when you change it." errors={errors} pending={pending} submitLabel="Change password" pendingLabel="Changing password…" onSubmit={submit} onCancel={onCancel}>
     <TextField ref={firstField} id="change-password-current" label="Current password" type="password" autoComplete="current-password" value={currentPassword} onChange={(event) => setCurrentPassword(event.target.value)} error={errors.currentPassword} hint={forgotHint} required />
-    <TextField id="change-password-new" label="New password" type="password" autoComplete="new-password" value={newPassword} onChange={(event) => setNewPassword(event.target.value)} error={errors.newPassword} hint="At least 8 characters." required />
+    <TextField id="change-password-new" label="New password" type="password" autoComplete="new-password" value={newPassword} onChange={(event) => setNewPassword(event.target.value)} error={errors.newPassword} hint={NEW_PASSWORD_HINT} required />
     <TextField id="change-password-confirm" label="Confirm new password" type="password" autoComplete="new-password" value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} error={errors.confirmPassword} required />
   </ChangeForm>;
 }

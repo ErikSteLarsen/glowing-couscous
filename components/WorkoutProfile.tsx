@@ -52,7 +52,7 @@ function useElementWidth<T extends HTMLElement>() {
 }
 
 /**
- * The full-size workout profile shared by session, library, live, comparison and builder
+ * The full-size workout profile shared by session, library, live and builder
  * views. Time runs left to right without gaps, height is %FTP (or the zone's equivalent),
  * repeated sets are unrolled and bracketed, and a phase row names each stretch.
  *
@@ -68,6 +68,7 @@ export function WorkoutProfile({
   stepActionLabel = 'Show details',
   controlsId,
   effortLabels = false,
+  showTimeLabels = true,
 }: {
   model: WorkoutProfileModel;
   /** Names the chart; the step-by-step description is added automatically. */
@@ -75,7 +76,7 @@ export function WorkoutProfile({
   ftpWatts?: number | null;
   selectedStep?: number | null;
   onSelectStep?: (index: number) => void;
-  /** Smaller charts keep the block list visible in the builder and Calendar preview. */
+  /** Smaller charts keep the block list visible in the builder. */
   chartHeight?: 'regular' | 'short' | 'compact';
   /** Appended to each selectable bar's name, e.g. "Edit block" in the builder. */
   stepActionLabel?: string;
@@ -83,6 +84,8 @@ export function WorkoutProfile({
   controlsId?: string;
   /** Write each key effort's watts, %FTP and duration above its bar (power charts only). */
   effortLabels?: boolean;
+  /** Show elapsed-time labels below the phase row. */
+  showTimeLabels?: boolean;
 }) {
   const gradientPrefix = `profile${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`;
   const descriptionId = `${gradientPrefix}-description`;
@@ -163,6 +166,9 @@ export function WorkoutProfile({
       <figure className={`relative ${chartSizeClassName(chartHeight)}`}>
         <svg viewBox={`0 0 ${WIDTH} ${HEIGHT}`} preserveAspectRatio="none" role="img" aria-label={label} aria-describedby={descriptionId} className="absolute inset-0 h-full w-full overflow-visible">
           <defs>
+            <pattern id={`${gradientPrefix}-free`} width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+              <rect width="3" height="8" fill="var(--text-muted)" opacity=".55" />
+            </pattern>
             {steps.map((step, index) => step.startLevel !== step.endLevel ? (
               <linearGradient key={step.key} id={`${gradientPrefix}-ramp-${index}`} x1="0" x2="1" y1="0" y2="0">
                 <stop offset="0%" stopColor={levelColor(step.startLevel)} />
@@ -182,7 +188,7 @@ export function WorkoutProfile({
               <path
                 key={step.key}
                 d={`M${x0},${HEIGHT}L${x0},${y(startOf(step))}L${x1},${y(endOf(step))}L${x1},${HEIGHT}Z`}
-                fill={pause ? 'var(--text-muted)' : step.startLevel !== step.endLevel ? `url(#${gradientPrefix}-ramp-${index})` : levelColor(step.startLevel)}
+                fill={pause ? 'var(--text-muted)' : step.free ? `url(#${gradientPrefix}-free)` : step.startLevel !== step.endLevel ? `url(#${gradientPrefix}-ramp-${index})` : levelColor(step.startLevel)}
                 fillOpacity={pause ? 0.4 : step.kind === 'recovery' || step.kind === 'cooldown' || step.kind === 'warmup' ? 0.72 : 0.92}
                 stroke="var(--profile-gap, var(--surface))"
                 strokeWidth={1.5}
@@ -229,7 +235,7 @@ export function WorkoutProfile({
           const widthPx = (step.durationSec / totalSec) * measured;
           const pct = pctText(target);
           const watts = ftpWatts ? wattsText(target, ftpWatts) : null;
-          const detail = `${watts ? `${pct}% · ` : ''}${formatDurationExact(step.durationSec)}`;
+          const detail = `${watts ? `${pct}%, ` : ''}${formatDurationExact(step.durationSec)}`;
           // Rough text widths (0.6em per glyph plus padding) keep neighbouring labels apart.
           const wide = widthPx >= Math.max(textWidth(watts ? `${watts} W` : `${pct}%`, 14), textWidth(detail, 11));
           if (!wide && widthPx < textWidth(`${pct}%`, 11)) return null;
@@ -267,11 +273,13 @@ export function WorkoutProfile({
             ))}
           </div>
         ) : null}
-        <div aria-hidden="true" className="data relative mt-1 h-4 text-[11px] leading-none text-[var(--text-muted)]">
-          <span className="absolute left-0">0</span>
-          {ticks.map((tick) => <span key={tick} className="absolute -translate-x-1/2 max-sm:[&:nth-child(odd)]:hidden" style={{ left: left(tick) }}>{clockLabel(tick)}</span>)}
-          <span className="absolute right-0">{clockLabel(totalSec)}</span>
-        </div>
+        {showTimeLabels ? (
+          <div aria-hidden="true" className="data relative mt-1 h-4 text-[11px] leading-none text-[var(--text-muted)]">
+            <span className="absolute left-0">0</span>
+            {ticks.map((tick) => <span key={tick} className="absolute -translate-x-1/2 max-sm:[&:nth-child(odd)]:hidden" style={{ left: left(tick) }}>{clockLabel(tick)}</span>)}
+            <span className="absolute right-0">{clockLabel(totalSec)}</span>
+          </div>
+        ) : null}
       </div>
 
       {showStepper ? (
@@ -322,13 +330,13 @@ export function WorkoutProfileExplorer({ model, label, ftpWatts = null, hint = '
   const bigNumber = 'data text-[1.625rem] font-medium leading-none tracking-[-0.02em] text-[var(--text)]';
   return (
     <div className="space-y-3">
-      <WorkoutProfile model={model} label={label} ftpWatts={ftpWatts} selectedStep={selected} onSelectStep={setSelected} controlsId={panelId} effortLabels />
+      <WorkoutProfile model={model} label={label} ftpWatts={ftpWatts} selectedStep={selected} onSelectStep={setSelected} controlsId={panelId} effortLabels showTimeLabels={false} />
       <div id={panelId} aria-live="polite" className="min-h-11 border-t border-[var(--border)] pt-3">
         {step && block && color ? (
           <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
             <p className="flex w-full items-center gap-2 text-[13px] text-[var(--text-secondary)]">
               <span aria-hidden="true" className="size-2.5 shrink-0 rounded-[3px]" style={{ background: color }} />
-              <span>{step.repetition ? `Rep ${step.repetition.index} of ${step.repetition.of} · ` : ''}{stepTitle(step)}</span>
+              <span>{step.repetition ? `Rep ${step.repetition.index} of ${step.repetition.of}, ` : ''}{stepTitle(step)}</span>
               {step.kind === 'pause' ? null : <span className="data text-[var(--text-muted)]">Z{step.zone}</span>}
             </p>
             {target ? (

@@ -25,7 +25,6 @@ generate Prisma Client; the commands that need it generate it into gitignored
 | `pnpm db:push` | Prototype local schema without creating migrations |
 | `pnpm db:seed` | Generate Prisma Client, **delete application data**, then create demo data |
 | `pnpm db:setup` | Apply migrations and run destructive seed |
-| `pnpm strava:webhook` | Create/find app-wide Strava webhook subscription |
 
 ## Local Setup
 
@@ -39,7 +38,7 @@ Use `pnpm`.
    `DIRECT_URL`. Keep the surrounding quotes. The pooled host contains
    `-pooler`; the direct host does not. For a local PostgreSQL database, the
    same URL can be used for both values.
-5. Run `pnpm db:migrate` to apply migrations without changing existing data.
+5. Review pending migrations, then run `pnpm db:migrate`.
 6. Run `pnpm dev`.
 
 For production credential password recovery, set `RESEND_API_KEY`, a verified
@@ -86,60 +85,26 @@ website that names a new version.
 Optional `NEXT_PUBLIC_TEMPOBUILDER_RIDE_DOWNLOAD_URL` (build-time, public; the old `NEXT_PUBLIC_WATTONAUT_RIDE_DOWNLOAD_URL` and `NEXT_PUBLIC_TEMPO_RIDE_DOWNLOAD_URL` still work) replaces that
 base: a folder that serves the five installer file names. While the repository
 is private, the GitHub links only work for signed-in collaborators. Unsaved rides are kept in browser localStorage under
-`tempo:ride:v1:<sessionId>` until the server confirms the import.
+`tempo:ride:v1:<sessionId>` until the server confirms the ride save.
 
-## Strava Sync Setup
+## Strava uploads
 
-The Import page supports connecting a Strava account, reviewing
-recent activities, previewing streams, categorizing the sport, matching an
-unfinished planned session, and explicitly importing the result. Strava OAuth
-tokens are encrypted at rest with `STRAVA_TOKEN_ENCRYPTION_KEY`; use a fresh,
-random 32-byte key encoded as 64 hexadecimal characters and keep it server-only.
+Register a Strava API application and set `STRAVA_CLIENT_ID`,
+`STRAVA_CLIENT_SECRET` and `STRAVA_TOKEN_ENCRYPTION_KEY` in the server
+environment. Generate the encryption key with `openssl rand -hex 32`.
+Register the callback domain with Strava and set `STRAVA_OAUTH_REDIRECT_URI`
+to the public HTTPS URL ending in `/api/strava/callback` if it differs from
+the callback derived from `AUTH_URL`.
 
-1. Register a Strava API application. Set `STRAVA_CLIENT_ID`,
-   `STRAVA_CLIENT_SECRET`, and `STRAVA_TOKEN_ENCRYPTION_KEY` in the server
-   environment. Set `STRAVA_OAUTH_REDIRECT_URI` to the full public callback URL
-   ending in `/api/strava/callback` and register its domain with Strava.
-2. Deploy the app or expose local development over a public HTTPS tunnel. Set
-   `STRAVA_WEBHOOK_CALLBACK_URL` to the full public HTTPS URL ending in `/api/strava/webhook` and
-   `STRAVA_WEBHOOK_VERIFY_TOKEN` to a separate random value.
-3. Run `pnpm db:migrate`, then `pnpm strava:webhook`. The command creates (or
-   finds) the single app-wide Strava webhook subscription and prints its ID;
-   set that as `STRAVA_WEBHOOK_SUBSCRIPTION_ID` in the app environment.
-4. Set `STRAVA_WEBHOOK_WORKER_SECRET` and schedule authenticated
-   `GET` or `POST /api/strava/webhook-worker` requests with
-   `Authorization: Bearer <STRAVA_WEBHOOK_WORKER_SECRET>` (or `CRON_SECRET`, see
-   [Scheduled workers](#scheduled-workers)) to retry queued events
-   while users are away. Webhook delivery is acknowledged quickly and event
-   work runs asynchronously. Workers claim a two-minute lease and retry failures
-   with backoff from 30 seconds to one hour; interrupted work is recoverable.
-
-Users visit **Import → Strava inbox** to review synced activities, newest first.
-The shell does not poll or open arrival dialogs. **Needs review** shows
-unimported, undismissed activities; **All activities** includes imported and
-dismissed items. **Refresh inbox** reloads locally synced data; **Sync now**
-fetches recent activities from Strava. Opening an activity allows explicit
-planned-session matching or standalone import. **Dismiss for now** only changes
-inbox state; **Restore to inbox** makes it visible in Needs review again.
-Unimported items remain reachable after they age out of the provider's recent
-100-activity page. Manual sync and webhook updates preserve review choices.
-Visiting Import schedules recovery of that owner's due webhook work after the
-response; use Refresh inbox to see subsequently processed arrivals. A worker
-schedule is still needed for retries while nobody visits Import.
-
-Verify the public callback challenge. Create an activity in a connected Strava
-account, then visit Import and check that you can match it to a plan or save it
-as a standalone activity.
-
-Disconnecting in TempoBuilder clears the connection and its imported Strava sessions,
-then attempts to revoke the provider token. If Strava does not confirm
-revocation, the page links to Strava's connected-app settings. Strava-side
-authorization changes are received through the webhook.
+Athletes can connect or disconnect Strava in Settings. OAuth requests only
+`activity:write`. Disconnect removes local credentials and attempts provider revocation. If a token refresh is refused because access was
+revoked, the connection is removed and the athlete is asked to reconnect. If Strava does not confirm it, Settings links to Strava’s
+connected-app controls.
 
 ### Posting to Strava
 
-TempoBuilder asks for `activity:read,activity:read_all,activity:write` when connecting.
-For a read-only connection, **Reconnect Strava** opens Strava’s consent screen
+TempoBuilder asks only for `activity:write` when connecting.
+For an older connection without it, **Reconnect Strava** opens Strava’s consent screen
 again and returns the athlete to the activity. Apply `20261123120000_activity_strava_post`
 (`pnpm db:migrate`) before deploying. No new production environment variables
 are needed. `STRAVA_API_BASE_URL` is a development-only override (accepted only
@@ -181,20 +146,84 @@ other branch, so pushing a feature or release branch makes no preview build.
    the seed script deletes existing application data before recreating demo
    accounts.
 
+Before deploying `20261212210000_drop_retired_ride_schema`, take a database
+snapshot or backup. The migration permanently deletes data in the retired
+tables for plans, templates, events, workout removal undo, Strava inbox and
+webhook receipts, and share links. It preserves existing session and activity
+rows.
+
+### Retire legacy training data
+
+Before deploying `20261214120000_retire_legacy_data`, take a database snapshot
+or backup. The migration removes non-cycling sessions, including library
+workouts and already-hidden non-cycling Block timer results. It also removes
+hidden imported and hand-logged activities and dated sessions without a
+surviving recording. Cycling Ride and Block timer outcomes, linked workouts,
+and undated cycling workouts are preserved. The migration backfills older
+Ride recordings and resets surviving skipped and missed statuses to planned.
+
+Run these read-only counts on the pre-migration schema. The Block timer count
+is a subset of the non-cycling session count. The other counts account for the
+earlier steps and their cascades. Deleting sessions also removes their blocks
+and dependent activities or links.
+
+```sql
+SELECT count(*) AS non_cycling_sessions
+FROM "Session" WHERE "sport" <> 'BIKING';
+
+SELECT count(*) AS non_cycling_block_timer_results
+FROM "Activity" a
+JOIN "Session" s ON s."id" = a."sessionId"
+WHERE s."sport" <> 'BIKING' AND a."recordedWith" = 'live';
+
+SELECT count(*) AS retired_activities
+FROM "Activity" a
+JOIN "Session" s ON s."id" = a."sessionId"
+WHERE s."sport" = 'BIKING'
+  AND (
+    a."recordedWith" NOT IN ('ride', 'live')
+    OR (a."recordedWith" IS NULL AND
+        (a."externalSource" IS NOT NULL OR a."rideExecutionJson" IS NULL))
+  );
+
+WITH kept_recordings AS (
+  SELECT a."id", a."sessionId"
+  FROM "Activity" a
+  JOIN "Session" s ON s."id" = a."sessionId"
+  WHERE s."sport" = 'BIKING'
+    AND (a."recordedWith" IN ('ride', 'live')
+      OR (a."recordedWith" IS NULL AND a."externalSource" IS NULL
+        AND a."rideExecutionJson" IS NOT NULL))
+)
+SELECT count(*) AS dated_sessions_without_a_result
+FROM "Session" s
+WHERE s."sport" = 'BIKING' AND s."date" IS NOT NULL
+  AND NOT EXISTS (SELECT 1 FROM kept_recordings a WHERE a."sessionId" = s."id")
+  AND NOT EXISTS (
+    SELECT 1 FROM "ActivityWorkoutLink" l
+    JOIN kept_recordings a ON a."id" = l."activityId"
+    WHERE l."sessionId" = s."id"
+  );
+```
+
+To roll back, restore the pre-deploy snapshot and redeploy the application
+revision that matches that schema.
+
 The PostgreSQL baseline migration creates a new Neon database from the current
 schema. It does not convert the ignored legacy `prisma/dev.db` file; migrate
 existing SQLite data separately before switching a production user base.
 
-### Scheduled workers
+#### Remove retired columns after the rollout
 
-`vercel.json` schedules the Strava webhook worker with Vercel Cron. Vercel calls
-it with `GET` and `Authorization: Bearer <CRON_SECRET>` when the project has a
-`CRON_SECRET` variable; the worker accepts that secret as well as its own
-(`lib/worker-auth.ts`). Without either secret the worker refuses every request.
-The Hobby plan runs a cron job at most once a day, at some point in the
-scheduled hour, so production retries queued Strava events once a day in the
-04:00 UTC hour. Live webhooks still process right away. On a Pro plan, change the schedules to every few minutes. Cron runs only
-for production deployments.
+The preparation migration captured legacy start-receipt hash inputs during the
+rollout. After the data-retirement deployment was live,
+`20261214130000_drop_retired_training_columns` removes the unused Session and
+Activity columns and makes `Activity.recordedWith` required. It preserves rides
+with execution data, removes legacy activities without a recorder, and keeps
+the captured hash inputs on start receipts.
+
+Do not roll back to a deployment that still uses the retired columns without
+first restoring a database with the matching schema.
 
 ### Monitoring and admin
 
@@ -225,16 +254,6 @@ The seed command creates these local accounts:
 | Jonas Berg | `jonas@demo.local` | `demo1234` |
 | Sofie Lind | `sofie@demo.local` | `demo1234` |
 
-## Guided Workout Creator
-
-Athletes can build an editable workout draft from four choices in Workouts:
-sport, length, effort, and whether to use intervals. TempoBuilder reads only their
-completed sessions from the past 28 days to summarize recent training, then
-chooses one of its standard patterns, using shorter or gentler efforts after
-sparse same-sport history or a recent high-RPE session. The draft opens in the
-regular editor; saving it to the workout library is always a separate action.
-No environment variables or external services are involved.
-
 ## Environment troubleshooting
 
 - A missing `lib/generated/prisma` module means the client has not been
@@ -249,17 +268,3 @@ No environment variables or external services are involved.
 
 Use [verification](VERIFICATION.md) for acceptance and
 [current status](agent-workspace/CURRENT-STATUS.md) for evidence/open gates.
-
-## Routine-only templates
-
-Deploy this code with `20261001120000_template_routines` and
-`20261001130000_retire_workout_templates`. The latter deliberately deletes old
-block-backed template definitions, their blocks and share links, including
-detached old template snapshots, and removes their schema fields. Calendar
-copies and outcomes remain independent and are retained. Do not run the demo
-seed on an existing account database. The seed now creates library workouts and
-a weekday routine. No new environment variables or provider setup is required.
-
-The cleanup was applied to the configured Neon database on 2026-10-01 after
-disposable PostgreSQL acceptance. Old application builds referencing the removed
-columns must be replaced with this code; database migration is not an app deploy.

@@ -5,21 +5,20 @@ import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { Bike } from 'lucide-react';
 import { LibraryBrowser } from '@/components/library/LibraryBrowser';
-import { CommunityWorkoutsBrowser, describeCommunityWorkout } from '@/components/library/CommunityWorkoutsBrowser';
+import { CommunityWorkoutsBrowser } from '@/components/library/CommunityWorkoutsBrowser';
 import { useCollectionQuery } from '@/components/library/useCollectionQuery';
-import { WorkoutSportChooser } from '@/components/library/WorkoutSportChooser';
 import { SwitchTabs } from '@/components/tempobuilder/SwitchTabs';
 import { WorkoutLibraryClient } from '@/components/WorkoutLibraryClient';
 import { secondaryButtonClassName, TopBar } from '@/components/ui';
 import { FREE_RIDE_PATH } from '@/lib/ride/launch';
 import { athleteWorkoutsHref, myWorkoutHref, resolveWorkoutTab, type WorkoutTab } from '@/lib/athlete-workouts-navigation';
 import type { CommunityWorkoutCard } from '@/lib/workout-card';
-import { countCatalogBySport, countCollectionBySport, emptySportCounts, parseCatalogQuery, switchCatalogSport, toWorkoutSport, type CatalogEntry, type WorkoutSport } from '@/lib/workout-catalog/query';
+import { parseCatalogQuery, type CatalogEntry } from '@/lib/workout-catalog/query';
 
 const labels = {
-  mine: { title: 'My workouts', hint: 'Workouts you’ve saved. Open one to start, schedule or edit it.' },
+  mine: { title: 'My workouts', hint: 'Workouts you’ve saved. Open one to ride or edit it.' },
   library: { title: 'Public library', hint: 'Ready-made workouts. Customize one to save your own version.' },
-  community: { title: 'Community', hint: 'Workouts other athletes share. Save a copy to My workouts to start, schedule or change it.' },
+  community: { title: 'Community', hint: 'Workouts other athletes share. Save a copy to My workouts to ride or change it.' },
 } satisfies Record<WorkoutTab, { title: string; hint: string }>;
 
 type Props = Omit<ComponentProps<typeof WorkoutLibraryClient>, 'listIntro' | 'collections' | 'bodyClassName' | 'workoutHref'> & {
@@ -30,18 +29,17 @@ type Props = Omit<ComponentProps<typeof WorkoutLibraryClient>, 'listIntro' | 'co
 
 export function FocusWorkouts({ catalogEntries, communityWorkouts, ...libraryProps }: Props) {
   const searchParams = useSearchParams();
-  const tab = resolveWorkoutTab(searchParams.get('tab'), libraryProps.workouts.length);
+  const tab = resolveWorkoutTab(searchParams.get('tab'));
   const [query, updateQuery] = useCollectionQuery(parseCatalogQuery(new URLSearchParams(searchParams)), tab);
-  // Tab counts and workout lists use the sport selected for the page.
-  const sportCounts: Record<WorkoutTab, Record<WorkoutSport, number>> = {
-    mine: countOwnedBySport(libraryProps.workouts),
-    library: countCatalogBySport(catalogEntries),
-    community: countCollectionBySport(communityWorkouts, describeCommunityWorkout),
+  const counts: Record<WorkoutTab, number> = {
+    mine: libraryProps.workouts.length,
+    library: catalogEntries.length,
+    community: communityWorkouts.length,
   };
-  const tabs = (['mine', 'library', 'community'] satisfies WorkoutTab[]).map((id) => ({
+  const tabs = (['library', 'mine', 'community'] satisfies WorkoutTab[]).map((id) => ({
     id,
     title: labels[id].title,
-    count: sportCounts[id][query.sport],
+    count: counts[id],
   }));
 
   function selectTab(next: WorkoutTab, focus = false) {
@@ -64,15 +62,7 @@ export function FocusWorkouts({ catalogEntries, communityWorkouts, ...libraryPro
               Free ride
             </Link>
           )}
-          titleAside={(
-            <WorkoutSportChooser
-              sport={query.sport}
-              counts={sportCounts[tab]}
-              showOther={sportCounts.mine.OTHER > 0}
-              onChange={(sport) => updateQuery(switchCatalogSport(query, sport))}
-            />
-          )}
-          description="Your saved workouts, ready-made ones, and workouts other athletes share."
+          description="Ready-made workouts, your saved ones, and workouts other athletes share."
         />
       </div>
       {/* Placeholder for a removed child: React useId depends on tree position, so this keeps the tab and panel IDs unchanged. */}
@@ -81,6 +71,7 @@ export function FocusWorkouts({ catalogEntries, communityWorkouts, ...libraryPro
         <div className="flex flex-wrap items-center justify-between gap-3">
           <SwitchTabs
             idPrefix="workout"
+            compactOnPhone
             label="Workout collections"
             tabs={tabs}
             selected={tab}
@@ -95,7 +86,7 @@ export function FocusWorkouts({ catalogEntries, communityWorkouts, ...libraryPro
   );
 
   return (
-    <main className="study-workouts study-workouts--nocturne">
+    <div className="workspace-container study-workouts study-workouts--nocturne">
       <WorkoutLibraryClient
         {...libraryProps}
         bodyClassName="study-workouts__body"
@@ -116,12 +107,6 @@ export function FocusWorkouts({ catalogEntries, communityWorkouts, ...libraryPro
           }],
         }}
       />
-    </main>
+    </div>
   );
-}
-
-function countOwnedBySport(workouts: readonly { sport: string }[]) {
-  const counts = emptySportCounts();
-  for (const workout of workouts) counts[toWorkoutSport(workout.sport)] += 1;
-  return counts;
 }

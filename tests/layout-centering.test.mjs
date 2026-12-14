@@ -17,7 +17,6 @@ test('workspace geometry has one shared owner and authentication has a separate 
   assert.match(uiSource, /export function PageShell\(/);
   assert.match(uiSource, /mx-auto w-full max-w-\[1440px\] px-5 sm:px-7 lg:px-10/);
   assert.match(css, /max-width: var\(--page-max-width\)/);
-  assert.match(css, /min-height: var\(--page-header-height\)/);
   assert.match(uiSource, /export function AuthPageShell/);
 });
 
@@ -36,14 +35,16 @@ test('production routes do not override page width and auth uses its own frame',
   }
 });
 
-test('athlete Home uses the selected Monolith header and section scale', async () => {
-  const uiSource = await read('components/ui.tsx');
-  const athletePageSource = await read('app/(app)/athlete/page.tsx');
+test('Ride home centers the choices and recent rides within the full-width terrain composition', async () => {
+  const [athletePage, home, css] = await Promise.all([
+    read('app/(app)/athlete/page.tsx'), read('components/ride-home/RideHome.tsx'), read('app/ride-landing.css'),
+  ]);
 
-  assert.match(uiSource, /<h1 className=\{pageHeadingClassName\}>\{title\}<\/h1>/);
-  assert.match(athletePageSource, /<TopBar/);
-  assert.match(athletePageSource, /<PageShell size="wall">/);
-  assert.doesNotMatch(uiSource, /ink-topbar__title/);
+  assert.match(athletePage, /<RideHome dashboard=\{dashboard\}/);
+  assert.match(home, /<h1 id="ride-home-title">/);
+  assert.match(home, /<RidgeField placement="hero"/);
+  assert.match(home, /className="workspace-container ride-home__choices"/);
+  assert.match(css, /\.ride-home__choices/);
 });
 
 test('session block bars show colored zones without a gray track', async () => {
@@ -57,32 +58,10 @@ test('session block bars show colored zones without a gray track', async () => {
   assert.match(barSource, /authoring: 'h-40 px-1 pt-2'/);
 });
 
-test('workout builder keeps basics, the editable profile, compact steps and one step editor', async () => {
-  const builderSource = await read('components/WorkoutBuilder.tsx');
-
-  // Basics stay a slim row after the first step; the shared profile is the selectable canvas.
-  assert.match(builderSource, /Start with the basics/);
-  assert.match(builderSource, /basicsReady/);
-  assert.match(builderSource, /Edit basics/);
-  assert.match(builderSource, /<WorkoutProfile[\s\S]*onSelectStep=\{selectFromProfile\}/);
-  // Steps are compact rows; sets fold repeated copies with a repeat stepper.
-  assert.match(builderSource, /buildBuilderRows\(draft\.blocks\)/);
-  assert.match(builderSource, /aria-label="Fewer repeats"/);
-  // Row actions live in the shared overflow menu; drag has a labelled handle and keyboard alternatives.
-  assert.match(builderSource, /OverflowMenuTrigger/);
-  assert.match(builderSource, /aria-label=\{`Reorder \$\{label\}`\}/);
-  assert.match(builderSource, /Move earlier/);
-  assert.match(builderSource, /event\.altKey/);
-  // Advanced step fields wait behind More options; the profile hint is shown once.
-  assert.match(builderSource, /More options/);
-  assert.doesNotMatch(builderSource, /Block library|Workout sequence|Repeat once/);
-});
-
 test('signed-in routes use grouped app shell while auth pages stay centered', async () => {
   const rootLayoutSource = await read('app/layout.tsx');
   const signedInLayoutSource = await read('app/(app)/layout.tsx');
   const shellSource = await read('components/AppShell.tsx');
-  const sidebarSource = await read('components/AppSidebar.tsx');
   const profileMenuSource = await read('components/AppProfileMenu.tsx');
 
   assert.match(rootLayoutSource, /SessionProviderWrapper/);
@@ -93,17 +72,22 @@ test('signed-in routes use grouped app shell while auth pages stay centered', as
   assert.match(signedInLayoutSource, /<AppShell user=\{\{ name: user\.name, email: user\.email, isAdmin: isAdminEmail\(user\.email\) \}\}>/);
   assert.doesNotMatch(signedInLayoutSource, /athleteService\.findProfileByUserId/);
 
-  assert.match(shellSource, /useState\(false\)/);
-  assert.match(shellSource, /AppSidebar/);
-  const shellCss = await read('app/globals.css');
-  assert.match(shellSource, /tempobuilder-shell/);
-  // The merged rail sizes the fixed sidebar and the content offset with one variable.
-  assert.match(shellCss, /--sidebar: 14rem;/);
-  assert.match(shellCss, /\.with-sidebar \{/);
-  assert.match(shellCss, /data-menu-hidden="true"\] \.with-sidebar \{ padding-left: 0; \}/);
-  assert.match(sidebarSource, /getPrimaryNavigation/);
-  assert.match(sidebarSource, /props\.mobileOpen/);
-  assert.match(sidebarSource, /onClick=\{props\.onClose\}|onClick=\{onNavigate\}/);
+  assert.match(shellSource, /isFullScreenAthleteRoute\(pathname\)/);
+  assert.match(shellSource, /<AppProfileMenu/);
+  assert.match(profileMenuSource, /<PopoverTrigger aria-label="Account menu"/);
   assert.match(profileMenuSource, /profileActions/);
   assert.match(profileMenuSource, /SignOutButton/);
+});
+
+test('Ride home shows two matching start cards with one way into workouts and a quiet moving backdrop', async () => {
+  const [home, css] = await Promise.all([read('components/ride-home/RideHome.tsx'), read('app/ride-landing.css')]);
+
+  assert.equal(home.match(/className="ride-home__card"/g)?.length, 2);
+  assert.equal(home.match(/ride-home__cta/g)?.length, 2);
+  assert.match(home, /href=\{libraryHref\}[^>]*>\s*Browse workouts/);
+  assert.doesNotMatch(home, /communityWorkout|WorkoutStartChooser|ride-lede/);
+  assert.equal(home.match(/className="ride-home__motion /g)?.length, 2);
+  assert.match(css, /prefers-reduced-motion: reduce\)[^}]*\.ride-home__motion--road > div/);
+  assert.match(css, /\.ride-home__card \{[^}]*var\(--shadow-ride-card\)/);
+  assert.match(css, /\.ride-home__guide \{[^}]*var\(--shadow-ride-card\)/);
 });

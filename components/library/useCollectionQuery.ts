@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { serializeCatalogQuery, withCatalogQuery, type CatalogQuery } from '@/lib/workout-catalog/query';
 
 /**
- * The Workouts page's one search, sport and filter state, shared by both tabs and
+ * The Workouts page's one search and filter state, shared by both tabs and
  * kept in the URL so Back and shared links return to the same list. A URL change
  * from outside (a link, browser Back) replaces it.
  */

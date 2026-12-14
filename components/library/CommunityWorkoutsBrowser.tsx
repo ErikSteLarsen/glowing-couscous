@@ -3,23 +3,22 @@
 import { useDeferredValue, useRef, useState, useTransition, type ReactNode } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { CollectionControls, CollectionEmpty, sportWorkoutsLabel, type CollectionFilterKind, type CollectionQueryUpdate } from '@/components/library/CollectionToolbar';
+import { CollectionControls, CollectionEmpty, type CollectionFilterKind, type CollectionQueryUpdate } from '@/components/library/CollectionToolbar';
 import { CatalogProfile } from '@/components/library/CatalogProfile';
 import { WorkoutCard, WorkoutCardFooter, WorkoutCardGrid, WorkoutCardHeader, WorkoutCardMeta, WorkoutCardProfile, WorkoutCardSummary } from '@/components/library/WorkoutCard';
-import { SportBadge } from '@/components/tempobuilder/SportBadge';
 import { compactSecondaryButtonClassName, dangerTextClassName, EmptyState, successTextClassName } from '@/components/ui';
-import { communityWorkoutHref, myWorkoutHref } from '@/lib/athlete-workouts-navigation';
+import { customizeCommunityWorkoutHref, communityWorkoutHref, myWorkoutHref } from '@/lib/athlete-workouts-navigation';
 import { expandProfile } from '@/lib/compact-profile';
 import { createCopyRequestKeys } from '@/lib/community-copy-keys';
 import { formatDuration } from '@/lib/format-duration';
 import { splitWorkoutNotes } from '@/lib/owned-workout-summary';
 import { getTempoZoneMeta } from '@/lib/tempo-blocks';
 import { describeWorkoutCard, type CommunityWorkoutCard } from '@/lib/workout-card';
-import { countCollectionBySport, filterCollection, type CatalogQuery, type CollectionItem } from '@/lib/workout-catalog/query';
+import { filterCollection, type CatalogQuery, type CollectionItem } from '@/lib/workout-catalog/query';
 
 const communityFilters: readonly CollectionFilterKind[] = ['duration', 'tss', 'if'];
 
-export function describeCommunityWorkout(workout: CommunityWorkoutCard): CollectionItem {
+function describeCommunityWorkout(workout: CommunityWorkoutCard): CollectionItem {
   const item = describeWorkoutCard(workout);
   return { ...item, search: [...item.search, workout.author] };
 }
@@ -66,7 +65,7 @@ export function useSaveCommunityWorkout() {
   return { save, isPending, message, isSaved: (id: number) => savedIds.has(id) };
 }
 
-/** Community tab: workouts other athletes share, filtered by the page's shared sport, search and filters. */
+/** Community tab: workouts other athletes share, filtered by the page's shared search and filters. */
 export function CommunityWorkoutsBrowser({ workouts, query, onChange, action }: {
   workouts: CommunityWorkoutCard[];
   query: CatalogQuery;
@@ -75,12 +74,10 @@ export function CommunityWorkoutsBrowser({ workouts, query, onChange, action }: 
 }) {
   const deferredQuery = useDeferredValue(query);
   const results = filterCollection(workouts, deferredQuery, describeCommunityWorkout);
-  const sportTotals = countCollectionBySport(workouts, describeCommunityWorkout);
-  const searchCounts = countCollectionBySport(workouts, describeCommunityWorkout, deferredQuery.q);
   const saver = useSaveCommunityWorkout();
 
   if (workouts.length === 0) {
-    return <EmptyState title="Nobody shares a workout yet" description="When athletes make a workout or training plan public, its workouts appear here. Share one of yours with Make public in its ⋯ menu." />;
+    return <EmptyState title="Nobody shares a workout yet" description="When athletes make a workout public, it appears here. Share one of yours with Make public in its ⋯ menu." />;
   }
 
   return (
@@ -92,8 +89,8 @@ export function CommunityWorkoutsBrowser({ workouts, query, onChange, action }: 
         filters={communityFilters}
         searchLabel="Search by name, notes or author"
         resultCount={results.length}
-        total={sportTotals[deferredQuery.sport]}
-        heading={sportWorkoutsLabel(deferredQuery.sport)}
+        total={workouts.length}
+        heading="Workouts"
         action={action}
       />
       {saver.message}
@@ -102,8 +99,7 @@ export function CommunityWorkoutsBrowser({ workouts, query, onChange, action }: 
           query={query}
           onChange={onChange}
           filters={communityFilters}
-          searchCounts={searchCounts}
-          title="No shared workouts for this sport"
+          title="No shared workouts match"
           description="Athletes haven’t shared a workout like this yet."
         />
       ) : (
@@ -120,7 +116,7 @@ export function CommunityWorkoutsBrowser({ workouts, query, onChange, action }: 
                       : <div aria-hidden="true" className="h-14 border-b border-dashed border-[var(--border)]" />}
                   </WorkoutCardProfile>
                   <WorkoutCardHeader href={communityWorkoutHref(workout.id)} aside={formatDuration(workout.durationSec)}>{workout.title}</WorkoutCardHeader>
-                  <WorkoutCardMeta><SportBadge sport={workout.sport} />{' '}<span>by {workout.author}</span>{peakZone ? <>{' '}<span>{peakZone}</span></> : null}</WorkoutCardMeta>
+                  <WorkoutCardMeta><span>by {workout.author}</span>{peakZone ? <>{' '}<span>{peakZone}</span></> : null}</WorkoutCardMeta>
                   {lead ? <WorkoutCardSummary>{lead}</WorkoutCardSummary> : null}
                   <WorkoutCardFooter
                     metrics={[
@@ -128,9 +124,12 @@ export function CommunityWorkoutsBrowser({ workouts, query, onChange, action }: 
                       ...(workout.intensityFactor === null ? [] : [{ label: 'IF', value: workout.intensityFactor.toFixed(2) }]),
                     ]}
                     actions={
-                      <button type="button" disabled={saver.isPending || saver.isSaved(workout.id)} className={`${compactSecondaryButtonClassName} max-md:min-h-11`} onClick={() => saver.save(workout)}>
-                        {saver.isSaved(workout.id) ? 'Saved' : 'Save copy'}<span className="sr-only">: {workout.title}</span>
-                      </button>
+                      <div className="flex flex-wrap gap-1">
+                        <Link href={customizeCommunityWorkoutHref(workout.id)} className={`${compactSecondaryButtonClassName} max-md:min-h-11`}>Customize<span className="sr-only">: {workout.title}</span></Link>
+                        <button type="button" disabled={saver.isPending || saver.isSaved(workout.id)} className={`${compactSecondaryButtonClassName} max-md:min-h-11`} onClick={() => saver.save(workout)}>
+                          {saver.isSaved(workout.id) ? 'Saved' : 'Save copy'}<span className="sr-only">: {workout.title}</span>
+                        </button>
+                      </div>
                     }
                   />
                 </WorkoutCard>

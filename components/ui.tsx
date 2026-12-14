@@ -1,3 +1,4 @@
+import { ViewTransition } from 'react';
 import Link from 'next/link';
 import { ArrowLeft } from 'lucide-react';
 import type { BackTarget } from '@/lib/app-navigation';
@@ -10,7 +11,7 @@ const pageShellWidthClasses = {
   wall: 'max-w-[1440px]',
 } as const;
 
-const pageHeadingClassName = 'text-[1.75rem] font-medium leading-tight tracking-[-0.02em] text-balance text-[var(--text)] sm:text-3xl';
+export const pageHeadingClassName = 'text-[1.75rem] font-medium leading-tight tracking-[-0.02em] text-balance text-[var(--text)] sm:text-3xl';
 export const sectionHeadingClassName = 'text-base font-medium tracking-[-0.01em] text-[var(--text)]';
 const eyebrowClassName = 'text-xs font-medium text-[var(--text-muted)]';
 export const formLabelClassName = 'mb-1.5 block text-[13px] font-medium text-[var(--text-secondary)]';
@@ -102,8 +103,8 @@ export function PageShell({
   className?: string;
 }) {
   return (
-    <div className="mx-auto w-full max-w-[1440px] px-5 sm:px-7 lg:px-10">
-      <div className={`mx-auto flex w-full flex-col gap-6 py-7 ${pageShellWidthClasses[size]} ${className}`}>
+    <div className="page-shell mx-auto w-full max-w-[1440px] px-5 sm:px-7 lg:px-10">
+      <div className={`page-shell__body mx-auto flex w-full flex-col gap-6 py-7 ${pageShellWidthClasses[size]} ${className}`}>
         {children}
       </div>
     </div>
@@ -164,6 +165,7 @@ export function TopBar({
   eyebrow,
   actions,
   titleAside,
+  titleTransitionName,
   back,
   align = 'left',
 }: {
@@ -171,21 +173,26 @@ export function TopBar({
   description?: string;
   eyebrow?: ReactNode;
   actions?: ReactNode;
-  /** A control that belongs with the title, such as the page's sport, set right after it. */
+  /** A control placed immediately after the title. */
   titleAside?: ReactNode;
+  titleTransitionName?: string;
   back?: BackTarget;
   align?: 'left' | 'center';
 }) {
   const isCentered = align === 'center';
+  const heading = <h1 className={pageHeadingClassName}>{title}</h1>;
+  const headingContent = titleTransitionName
+    ? <ViewTransition name={titleTransitionName} default="none" share="activity-title" enter="activity-title-enter">{heading}</ViewTransition>
+    : heading;
   const titleBlock = (
     <div className={isCentered ? 'space-y-1.5 text-center' : 'min-w-0 space-y-1.5'}>
       {eyebrow ? <p className={`data ${eyebrowClassName}`}>{eyebrow}</p> : null}
       {titleAside ? (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-          <h1 className={pageHeadingClassName}>{title}</h1>
+          {headingContent}
           {titleAside}
         </div>
-      ) : <h1 className={pageHeadingClassName}>{title}</h1>}
+      ) : headingContent}
       {description ? (
         <p className={`text-sm leading-relaxed text-[var(--text-muted)] ${isCentered ? 'mx-auto max-w-2xl' : 'max-w-3xl'}`}>
           {description}
@@ -269,7 +276,7 @@ export function StatTile({
   tone,
 }: {
   label: string;
-  value: string;
+  value: ReactNode;
   unit?: string;
   detail?: ReactNode;
   tone?: 'good' | 'watch' | 'neutral';

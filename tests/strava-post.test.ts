@@ -2,12 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { setTimeout as delay } from 'node:timers/promises';
 import { buildActivityTcx } from '../lib/tcx-writer.ts';
-import { parseTcxActivity } from '../lib/tcx-activity.ts';
-import { parseActivityFile } from '../lib/activity-file-parser.ts';
 import {
   buildStravaPostDraft,
-  effortsFromRide,
-  formatEffortLine,
   createStravaUploadClient,
   duplicateActivityId,
   hasStravaWriteScope,
@@ -31,10 +27,9 @@ function ridePoints(durationSec: number): ActivitySeriesPoint[] {
   }));
 }
 
-test('TCX writer round-trips through both TCX parsers', () => {
+test('TCX export preserves laps and recorded measurements', () => {
   const points = ridePoints(1200);
   const xml = buildActivityTcx({
-    sport: 'BIKING',
     title: 'VO2 max <4 × 4>',
     startedAt,
     durationSec: 1200,
@@ -47,78 +42,30 @@ test('TCX writer round-trips through both TCX parsers', () => {
   });
   assert.match(xml, /VO2 max &lt;4 × 4&gt;/);
 
-  const summary = parseTcxActivity(xml);
-  assert.equal(summary.ok, true);
-  if (!summary.ok) return;
-  assert.equal(summary.activity.sport, 'BIKING');
-  assert.equal(summary.activity.durationSec, 1200);
-  assert.equal(summary.activity.startedAt.toISOString(), startedAt.toISOString());
-  assert.equal(summary.activity.distanceMeters, 11400);
-
-  const samples = parseActivityFile('ride.tcx', xml);
-  assert.equal(samples.sport, 'BIKING');
-  assert.equal(samples.durationSec, 1200);
-  assert.equal(samples.points.length, 1201);
-  assert.deepEqual(
-    { power: samples.points[700].powerWatts, hr: samples.points[700].heartRateBpm, cadence: samples.points[700].cadenceRpm },
-    { power: 260, hr: 143, cadence: 90 },
-  );
-  assert.equal(samples.laps?.length, 2);
-  assert.deepEqual(samples.laps?.map((lap) => [lap.startSec, lap.endSec]), [[0, 600], [600, 1200]]);
+  assert.match(xml, /<Activity Sport="Biking">/);
+  assert.match(xml, /<Lap StartTime="2026-11-20T17:30:00Z"><TotalTimeSeconds>600<\/TotalTimeSeconds>/);
+  assert.match(xml, /<Lap StartTime="2026-11-20T17:40:00Z"><TotalTimeSeconds>600<\/TotalTimeSeconds>/);
+  assert.equal(xml.match(/<Trackpoint>/g)?.length, 1201);
+  assert.match(xml, /<Time>2026-11-20T17:41:40Z<\/Time>.*<DistanceMeters>6650<\/DistanceMeters>.*<HeartRateBpm><Value>143<\/Value><\/HeartRateBpm>.*<Cadence>90<\/Cadence>.*<Watts>260<\/Watts>/);
 });
 
 test('TCX writer keeps activities without power or distance readable', () => {
   const xml = buildActivityTcx({
-    sport: 'BIKING', title: 'Recovery spin', startedAt, durationSec: 60, distanceMeters: null,
+    title: 'Recovery spin', startedAt, durationSec: 60, distanceMeters: null,
     points: [{ elapsedSec: 0, heartRateBpm: 110 }, { elapsedSec: 60, heartRateBpm: 115 }],
   });
-  const summary = parseTcxActivity(xml);
-  assert.equal(summary.ok, true);
-  assert.equal(parseActivityFile('spin.tcx', xml).points[1].heartRateBpm, 115);
+  assert.match(xml, /<HeartRateBpm><Value>115<\/Value><\/HeartRateBpm>/);
+  assert.doesNotMatch(xml, /<Watts>/);
 });
 
-test('post description: efforts, then power and load, then heart rate, with no app footer', () => {
-  const stats = statsFromPoints(ridePoints(1200), 1200, 41.4);
+test('post description shows the recorded power, load and heart rate', () => {
+  const points = ridePoints(1200);
+  const stats = statsFromPoints(points, 1200, 41.4);
   assert.equal(stats.averagePowerWatts, 210);
   assert.ok(stats.normalizedPowerWatts !== null && stats.normalizedPowerWatts > 210);
-  const draft = buildStravaPostDraft({
-    title: '  VO2 max 4 × 4  ',
-    stats,
-    blocks: [{ kind: 'work', zone: 5, durationSec: 240, reps: 4 }],
-  });
+  const draft = buildStravaPostDraft({ title: '  VO2 max 4 × 4  ', stats, recordedRide: { execution: null, points } });
   assert.equal(draft.name, 'VO2 max 4 × 4');
-  assert.equal(
-    draft.description,
-    `4 × 4 min\nAvg 210 W, NP ${stats.normalizedPowerWatts} W, TSS 41\nHR ${stats.averageHeartRateBpm} avg, ${stats.maxHeartRateBpm} max`,
-  );
-  assert.doesNotMatch(draft.description, /TempoBuilder/);
-  const bare = buildStravaPostDraft({ title: 'Spin', stats: statsFromPoints([{ elapsedSec: 0 }], 5400, null), blocks: [] });
-  assert.equal(bare.description, '');
-  const endurance = buildStravaPostDraft({ title: 'Endurance', stats: { ...stats, averageHeartRateBpm: null, maxHeartRateBpm: 168 }, blocks: [{ kind: 'work', zone: 2, durationSec: 5400, reps: null }] });
-  assert.equal(endurance.description, `Avg 210 W, NP ${stats.normalizedPowerWatts} W, TSS 41\nHR 168 max`);
-});
-
-test('post description lists each hard effort as ridden', () => {
-  // 2 min easy, then 2 × (1 min hard + 1 min easy), at 1 Hz.
-  const watts = (sec: number) => sec < 120 ? 150 : [300, 150, 310, 150][Math.floor((sec - 120) / 60)];
-  const points = Array.from({ length: 360 }, (_, sec) => ({ elapsedSec: sec, powerWatts: watts(sec) }));
-  const blocks = [
-    { kind: 'warmup', zone: 2, durationSec: 120, reps: null },
-    { kind: 'work', zone: 5, durationSec: 60, reps: null },
-    { kind: 'recovery', zone: 1, durationSec: 60, reps: null },
-    { kind: 'work', zone: 5, durationSec: 60, reps: null },
-    { kind: 'recovery', zone: 1, durationSec: 60, reps: null },
-  ];
-  const efforts = effortsFromRide({ points, durationSec: 360, blocks });
-  assert.deepEqual(efforts, [{ durationSec: 60, averagePowerWatts: 300 }, { durationSec: 60, averagePowerWatts: 310 }]);
-  assert.equal(formatEffortLine(efforts ?? []), '2 × 1 min: 300, 310 W');
-  // Laps that don't match the plan (a skipped block) are not trusted.
-  assert.equal(effortsFromRide({ points, durationSec: 360, blocks, laps: [{ startSec: 0, endSec: 360 }] }), null);
-  // A ride much longer than the plan without laps is not trusted either.
-  assert.equal(effortsFromRide({ points, durationSec: 900, blocks }), null);
-  assert.equal(formatEffortLine([{ durationSec: 480, averagePowerWatts: 320 }, { durationSec: 300, averagePowerWatts: 301 }]), '8 min: 320 W, 5 min: 301 W');
-  assert.equal(formatEffortLine([{ durationSec: 240, averagePowerWatts: 300 }]), '4 min: 300 W');
-  assert.equal(formatEffortLine([]), null);
+  assert.equal(draft.description, `Avg 210 W, NP ${stats.normalizedPowerWatts} W, TSS 41\nHR ${stats.averageHeartRateBpm} avg, ${stats.maxHeartRateBpm} max`);
 });
 
 test('post text is validated before upload', () => {
@@ -132,8 +79,7 @@ test('Strava write scope checks accept space or comma lists', () => {
   assert.equal(hasStravaWriteScope('read activity:write'), true);
   assert.equal(hasStravaWriteScope('activity:read activity:read_all'), false);
   assert.equal(hasStravaWriteScope(null), false);
-  assert.ok(STRAVA_REQUESTED_SCOPES.split(',').includes('activity:write'));
-  assert.ok(STRAVA_REQUESTED_SCOPES.split(',').includes('activity:read_all'));
+  assert.equal(STRAVA_REQUESTED_SCOPES, 'activity:write');
 });
 
 test('connect return paths stay inside the athlete app', () => {
@@ -167,27 +113,14 @@ test('upload client posts multipart TCX and polls until Strava returns the activ
   ]);
   const sleeps: number[] = [];
   const client = createStravaUploadClient({ baseUrl: 'http://127.0.0.1:9/api/v3/', fetch, sleep: async (ms) => { sleeps.push(ms); } });
-  const draft = buildStravaPostDraft({
-    title: 'VO2 max',
-    blocks: [{ kind: 'work', zone: 5, durationSec: 240, reps: 4 }],
-    efforts: [312, 305, 298, 301].map((averagePowerWatts) => ({ durationSec: 240, averagePowerWatts })),
-    stats: {
-      durationSec: 2880,
-      averagePowerWatts: 204,
-      normalizedPowerWatts: 235,
-      averageHeartRateBpm: 139,
-      maxHeartRateBpm: 168,
-      tss: 72,
-    },
-  });
-  const submitted = await client.submit('token', { ...uploadInput, name: draft.name, description: draft.description });
+  const submitted = await client.submit('token', uploadInput);
   assert.deepEqual(submitted, { status: 'processing', uploadId: '16486788' });
   assert.equal(calls[0].url, 'http://127.0.0.1:9/api/v3/uploads');
   assert.equal(calls[0].method, 'POST');
   const form = calls[0].body as FormData;
   assert.equal(form.get('data_type'), 'tcx');
   assert.equal(form.get('name'), 'VO2 max');
-  assert.equal(form.get('description'), '4 × 4 min: 312, 305, 298, 301 W\nAvg 204 W, NP 235 W, TSS 72\nHR 139 avg, 168 max');
+  assert.equal(form.get('description'), 'line');
   assert.equal(form.get('external_id'), 'tempo-activity-7');
   assert.equal((form.get('file') as File).name, 'ride.tcx');
 

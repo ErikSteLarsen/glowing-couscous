@@ -6,8 +6,8 @@ import { SearchField } from '@/components/tempobuilder/SearchField';
 import { ActiveFilterChips, FilterChipGroup, FiltersButton, FiltersDialog, SortSelect } from '@/components/library/CollectionFilters';
 import { compactSecondaryButtonClassName, EmptyState, ghostButtonClassName } from '@/components/ui';
 import {
-  CATALOG_SORTS, catalogSportLabel, DURATION_BUCKETS, listCatalogFilters, switchCatalogSport, WORKOUT_SPORTS,
-  type CatalogQuery, type CatalogSort, type DurationBucket, type WorkoutSport,
+  CATALOG_SORTS, DURATION_BUCKETS, listCatalogFilters,
+  type CatalogQuery, type CatalogSort, type DurationBucket,
 } from '@/lib/workout-catalog/query';
 
 export type CollectionQueryUpdate = (patch: Partial<CatalogQuery>) => void;
@@ -15,10 +15,6 @@ export type CollectionQueryUpdate = (patch: Partial<CatalogQuery>) => void;
 export type CollectionFilterKind = 'category' | 'duration' | 'level' | 'tag' | 'tss' | 'if';
 
 export const toggleValue = <T extends string>(values: readonly T[], value: T): T[] => values.includes(value) ? values.filter((entry) => entry !== value) : [...values, value];
-
-export function sportWorkoutsLabel(sport: WorkoutSport, count?: number) {
-  return `${catalogSportLabel(sport)} ${count === 1 ? 'workout' : 'workouts'}`;
-}
 
 
 /** Search or a filter this tab supports is narrowing the list. */
@@ -90,21 +86,16 @@ export function CollectionControls({
   );
 }
 
-/**
- * Empty list for the chosen sport. With search or filters on it offers to clear them;
- * either way it offers the other sports that have matching workouts.
- */
-export function CollectionEmpty({ query, onChange, filters, searchCounts, title, description, action }: {
+/** Empty list. With search or filters on it offers to clear them. */
+export function CollectionEmpty({ query, onChange, filters, title, description, action }: {
   query: CatalogQuery;
   onChange: CollectionQueryUpdate;
   filters: readonly CollectionFilterKind[];
-  searchCounts: Record<WorkoutSport, number>;
   title: string;
   description: string;
   action?: ReactNode;
 }) {
   const { filtered, clearAll } = collectionFilters(query, filters, onChange);
-  const otherSports = WORKOUT_SPORTS.filter(({ id }) => id !== query.sport && searchCounts[id] > 0);
   return (
     <EmptyState
       title={filtered ? 'No workouts match' : title}
@@ -112,11 +103,6 @@ export function CollectionEmpty({ query, onChange, filters, searchCounts, title,
       action={(
         <div className="flex flex-wrap justify-center gap-2">
           {filtered ? <button type="button" className={`${compactSecondaryButtonClassName} max-md:min-h-11`} onClick={() => onChange(clearAll)}>Clear search and filters</button> : null}
-          {otherSports.map(({ id }) => (
-            <button key={id} type="button" className={`${compactSecondaryButtonClassName} max-md:min-h-11`} onClick={() => onChange(switchCatalogSport(query, id))}>
-              {`Show ${searchCounts[id]} ${sportWorkoutsLabel(id, searchCounts[id]).toLowerCase()}`}
-            </button>
-          ))}
           {action}
         </div>
       )}

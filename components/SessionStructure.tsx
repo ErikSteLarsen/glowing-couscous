@@ -1,6 +1,6 @@
 'use client';
 
-import { createContext, useContext, useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { createContext, useContext, useId, useState, type CSSProperties, type ReactNode } from 'react';
 import { ChevronDown } from 'lucide-react';
 import { Surface, buttonFocusClassName, formSelectClassName, sectionHeadingClassName } from '@/components/ui';
 import { WorkoutProfile } from '@/components/WorkoutProfile';
@@ -161,82 +161,5 @@ function BlockPrescription({ block, compact = false }: { block: SessionStructure
       </dl>
       {block.note ? <p className="whitespace-pre-wrap break-words text-[13px] leading-relaxed text-[var(--text)]">{block.note}</p> : null}
     </>
-  );
-}
-
-export function SessionBlockList({ model }: { model: WorkoutProfileModel<SessionStructureBlock> }) {
-  const { selection, select, setDetailsOpen, detailsOpen, panelId } = useSelection();
-  const selectedRow = useRef<HTMLLIElement>(null);
-  const headingId = useId();
-  const listId = useId();
-  const activeBlock = detailsOpen ? selection?.block : undefined;
-  // Collapsed by default; picking a block on the profile opens it so the details show.
-  const [listOpen, setListOpen] = useState(false);
-  const open = listOpen || activeBlock !== undefined;
-  useEffect(() => {
-    selectedRow.current?.scrollIntoView({ block: 'nearest' });
-  }, [activeBlock]);
-
-  if (!model.blocks.length) return null;
-
-  return (
-    <section aria-labelledby={headingId} id={panelId} className="space-y-2">
-      <h3 id={headingId} className={sectionHeadingClassName}>
-        <button
-          type="button"
-          aria-expanded={open}
-          aria-controls={listId}
-          onClick={() => {
-            if (open) setDetailsOpen(false);
-            setListOpen(!open);
-          }}
-          className={`-mx-1.5 flex min-h-11 w-[calc(100%+0.75rem)] items-center justify-between gap-3 rounded-md px-1.5 text-left control-hover:bg-[var(--raised)] ${buttonFocusClassName}`}
-        >
-          <span>
-            Blocks <span className="metric-text ml-1 text-sm font-normal text-[var(--text-muted)]">{model.blocks.length}</span>
-          </span>
-          <ChevronDown aria-hidden="true" size={16} className={`text-[var(--text-muted)] transition-transform ${open ? 'rotate-180' : ''}`} />
-        </button>
-      </h3>
-      <ol id={listId} hidden={!open} className="divide-y divide-[var(--border)] border-y border-[var(--border)]">
-        {model.blocks.map((block, index) => {
-          const expanded = activeBlock === index;
-          const detailsId = `${panelId}-${block.id}`;
-          const title = block.kind === 'warmup' ? 'Warm-up' : block.kind === 'cooldown' ? 'Cool-down'
-            : block.kind === 'recovery' ? 'Recovery' : block.label.replace(/^Z[1-5] /, '');
-          return (
-            <li key={block.id} ref={expanded ? selectedRow : null}>
-              <button type="button" aria-expanded={expanded} aria-controls={detailsId}
-                onClick={() => {
-                  if (expanded) setDetailsOpen(false);
-                  else {
-                    const step = model.steps.findIndex((candidate) => candidate.blockIndex === index);
-                    select({ block: index, step: step >= 0 ? step : null });
-                  }
-                }}
-                className={`grid min-h-11 w-full grid-cols-[0.25rem_2rem_minmax(0,1fr)_auto_auto] items-center gap-2.5 rounded-md px-1.5 py-2 text-left control-hover:bg-[var(--raised)] ${buttonFocusClassName}`}
-              >
-                {/* The zone stripe lets a long list read as easy and hard stretches at a glance. */}
-                <span aria-hidden="true" className={`h-full min-h-5 rounded-full ${block.kind === 'pause' ? 'bg-[var(--border-strong)]' : `ink-zone-${Math.min(Math.max(block.zone, 1), 5)}`}`} />
-                <span aria-hidden="true" className="flex h-5 items-center justify-center rounded text-xs font-semibold" style={chipStyle(block)}>
-                  {block.kind === 'pause' ? '—' : `Z${block.zone}`}
-                </span>
-                <span className="text-sm font-medium">{title}
-                  {block.kind === 'pause' ? null : <span className="sr-only">, zone {block.zone}</span>}
-                  {block.skipped ? <span className="ml-2 text-xs text-[var(--text-muted)]">Skipped</span> : null}
-                </span>
-                <span className="metric-text text-xs text-[var(--text-secondary)]">
-                  {block.reps && block.reps > 1 ? `${block.reps} × ` : ''}{formatDurationExact(block.durationSec)}
-                </span>
-                <ChevronDown aria-hidden="true" size={15} className={`text-[var(--text-muted)] ${expanded ? 'rotate-180' : ''}`} />
-              </button>
-              <div id={detailsId} hidden={!expanded}>
-                {expanded ? <div className="space-y-3 px-2 pt-1 pb-3 sm:pl-[3.75rem]"><BlockPrescription block={block} compact /></div> : null}
-              </div>
-            </li>
-          );
-        })}
-      </ol>
-    </section>
   );
 }

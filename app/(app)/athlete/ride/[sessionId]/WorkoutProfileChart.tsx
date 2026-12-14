@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { intensityColor } from '@/lib/intensity-color';
-import type { RidePlan } from '@/lib/ride/ride-plan';
+import { pctColor } from '@/lib/workout-profile';
+import { applyBias, type RidePlan } from '@/lib/ride/ride-plan';
 import { blockLabelLines, stepIntensityZone, type RideChartBucket } from '@/lib/ride/ride-chart';
 
 const HEIGHT = 200;
@@ -44,6 +45,7 @@ export function WorkoutProfileChart({ plan, positionSec, buckets, domainSec, hea
   biasPct?: number;
   className?: string;
 }) {
+  const gradientPrefix = useId().replace(/[^a-zA-Z0-9_-]/g, '');
   const svgRef = useRef<SVGSVGElement>(null);
   const [pixelSize, setPixelSize] = useState<{ width: number; height: number } | null>(null);
   useEffect(() => {
@@ -108,17 +110,26 @@ export function WorkoutProfileChart({ plan, positionSec, buckets, domainSec, hea
           const x1 = x(step.startSec + step.durationSec);
           const done = positionSec !== null && step.startSec + step.durationSec <= positionSec;
           const active = index === activeStepIndex;
-          const color = step.kind === 'pause' ? 'var(--text-muted)' : intensityColor(stepIntensityZone(step, plan.ftpWatts));
+          const ramp = plan.ftpWatts && step.kind !== 'pause' && step.startWatts !== null && step.endWatts !== null && start !== end;
+          const gradient = `ride-${gradientPrefix}-${index}`;
+          const color = step.kind === 'pause' ? 'var(--text-muted)' : intensityColor(stepIntensityZone(step, plan.ftpWatts, done ? 0 : biasPct));
           return (
-            <path
-              key={step.id}
-              d={blockPath(x0, x1, y(start), y(end), rxUnits, ryUnits)}
-              fill={color}
-              opacity={active ? 0.85 : step.startWatts === null ? 0.28 : done ? 0.3 : 0.6}
-              stroke="var(--background)"
-              strokeWidth={1.5}
-              vectorEffect="non-scaling-stroke"
-            />
+            <g key={step.id}>
+              {ramp && plan.ftpWatts ? (
+                <linearGradient id={gradient}>
+                  <stop offset="0%" stopColor={pctColor(100 * applyBias(start, done ? 0 : biasPct) / plan.ftpWatts)} />
+                  <stop offset="100%" stopColor={pctColor(100 * applyBias(end, done ? 0 : biasPct) / plan.ftpWatts)} />
+                </linearGradient>
+              ) : null}
+              <path
+                d={blockPath(x0, x1, y(start), y(end), rxUnits, ryUnits)}
+                fill={ramp ? `url(#${gradient})` : color}
+                opacity={active ? 0.52 : step.startWatts === null ? 0.2 : done ? 0.18 : 0.27}
+                stroke="var(--background)"
+                strokeWidth={1.5}
+                vectorEffect="non-scaling-stroke"
+              />
+            </g>
           );
         })}
         {plan.ftpWatts ? <line x1={0} x2={WIDTH} y1={y(plan.ftpWatts)} y2={y(plan.ftpWatts)} stroke="var(--text-muted)" strokeDasharray="3 5" vectorEffect="non-scaling-stroke" /> : null}

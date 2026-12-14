@@ -1,5 +1,8 @@
 'use client';
 
+import { AlertDialog, AlertDialogTrigger } from '@ui-sdk/react/alert-dialog';
+import { ConfirmationDialogContent } from '@/components/tempobuilder/ConfirmationDialogContent';
+
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { getProviders, signIn, signOut } from 'next-auth/react';
@@ -13,6 +16,7 @@ import { dangerTextClassName, secondaryButtonClassName, sectionHeadingClassName 
 type Controls = { email: string; hasPassword: boolean; providers: string[]; strava: { connected: boolean; athleteName: string | null } };
 
 export function AccountControls({ userId, controls, resetEmailAvailable }: { userId: number; controls: Controls; resetEmailAvailable: boolean }) {
+  const [confirmSignOut, setConfirmSignOut] = useState(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
   const [googleAvailable, setGoogleAvailable] = useState(false);
@@ -28,7 +32,6 @@ export function AccountControls({ userId, controls, resetEmailAvailable }: { use
   }, [hasGoogle]);
 
   async function endSessions() {
-    if (!window.confirm('Sign out on all devices? Unsaved changes on this device will be deleted.')) return;
     setPending(true); setError('');
     let revoked = false;
     try {
@@ -53,14 +56,27 @@ export function AccountControls({ userId, controls, resetEmailAvailable }: { use
     </dl>
     <AccountCredentials email={controls.email} hasPassword={controls.hasPassword} resetEmailAvailable={resetEmailAvailable}>
       {canConnectGoogle && !desktopNeedsUpdateForGoogle ? <button type="button" className={secondaryButtonClassName} onClick={() => signIn('google', { redirectTo: '/profile#account' }, { prompt: 'select_account' })}>Connect Google</button> : null}
-      <Link href="/athlete/import?from=profile#strava" className={secondaryButtonClassName}>Manage Strava access</Link>
+      <Link href="/settings#connections" className={secondaryButtonClassName}>Manage Strava access</Link>
     </AccountCredentials>
     {canConnectGoogle && desktopNeedsUpdateForGoogle ? <DesktopGoogleUpdateNotice alternative="Or connect Google from TempoBuilder in your web browser." /> : null}
     {canConnectGoogle && !desktopNeedsUpdateForGoogle ? <p className="text-sm text-[var(--text-secondary)]">Connect Google to sign in with it, here and in the desktop app. You can use any Google account; your password keeps working.</p> : null}
-    <p className="text-sm text-[var(--text-secondary)]">Disconnecting Strava removes the activities you imported from it. Planned workouts they were matched to go back to how they were.</p>
-    <div className="flex flex-wrap items-start gap-3"><SignOutButton /><button type="button" disabled={pending} onClick={endSessions} className={secondaryButtonClassName}>{pending ? 'Signing out everywhere…' : 'Sign out everywhere'}</button></div>
+    <div className="flex flex-wrap items-start gap-3">
+      <SignOutButton />
+      <AlertDialog open={confirmSignOut} onOpenChange={(open) => { if (!pending) setConfirmSignOut(open); }}>
+        <AlertDialogTrigger className={secondaryButtonClassName}>Sign out everywhere</AlertDialogTrigger>
+        <ConfirmationDialogContent
+          title="Sign out on all devices?"
+          description="Unsaved changes on this device will be deleted."
+          cancelLabel="Cancel"
+          confirmLabel={pending ? 'Signing out everywhere…' : 'Sign out everywhere'}
+          pending={pending}
+          error={error}
+          onConfirm={endSessions}
+        />
+      </AlertDialog>
+    </div>
     <p className="text-sm text-[var(--text-secondary)]">Signing out deletes unsaved changes on this device. Sign out everywhere also signs out your other devices the next time they open TempoBuilder.</p>
-    {error ? <p role="alert" className={dangerTextClassName}>{error}</p> : null}
+    {error && !confirmSignOut ? <p role="alert" className={dangerTextClassName}>{error}</p> : null}
     <AccountDeletionControls userId={userId} email={controls.email} hasPassword={controls.hasPassword} hasGoogle={controls.providers.includes('google')} />
   </section>;
 }

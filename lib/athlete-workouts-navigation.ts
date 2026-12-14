@@ -1,12 +1,11 @@
 import type { BackTarget } from './app-navigation.ts';
-import { EMPTY_CATALOG_QUERY, isCatalogSport, serializeCatalogQuery, toWorkoutSport, type CatalogQuery } from './workout-catalog/query.ts';
-import type { CatalogSport } from './workout-catalog/types.ts';
 
 export type WorkoutTab = 'mine' | 'library' | 'community';
 
-export function resolveWorkoutTab(tab: string | null, ownedCount: number): WorkoutTab {
+/** The public library is the default tab. */
+export function resolveWorkoutTab(tab: string | null): WorkoutTab {
   if (tab === 'mine' || tab === 'library' || tab === 'community') return tab;
-  return ownedCount > 0 ? 'mine' : 'library';
+  return 'library';
 }
 
 export function athleteWorkoutsHref(params: URLSearchParams) {
@@ -14,29 +13,18 @@ export function athleteWorkoutsHref(params: URLSearchParams) {
   return query ? `/athlete/workouts?${query}` : '/athlete/workouts';
 }
 
-function publicLibraryHref(query?: CatalogQuery) {
-  const filters = new URLSearchParams(query ? serializeCatalogQuery(query) : undefined);
-  return athleteWorkoutsHref(new URLSearchParams([['tab', 'library'], ...filters]));
+/** Opens the editor on a copy of a public library workout. */
+export function customizeWorkoutHref(slug: string) {
+  return athleteWorkoutsHref(new URLSearchParams([['customize', slug]]));
 }
 
-/** A back target to the public library opens it on the workout's own sport; other targets stay as they are. */
-export function backToLibrarySport(back: BackTarget, sport: string): BackTarget {
-  return back.href === publicLibraryHref() && isCatalogSport(sport)
-    ? { ...back, href: publicLibraryHref({ ...EMPTY_CATALOG_QUERY, sport }) }
-    : back;
+export function customizeCommunityWorkoutHref(id: number) {
+  return athleteWorkoutsHref(new URLSearchParams({ tab: 'community', community: String(id) }));
 }
 
-/** Keeps the sport in the URL, so closing the editor returns to the list the workout came from. */
-export function customizeWorkoutHref(slug: string, sport: CatalogSport) {
-  return athleteWorkoutsHref(new URLSearchParams([
-    ['customize', slug], ...new URLSearchParams(serializeCatalogQuery({ ...EMPTY_CATALOG_QUERY, sport })),
-  ]));
-}
-
-/** Workouts other athletes share; with a sport, on that sport. */
-export function communityWorkoutsHref(sport?: string) {
-  const filters = sport ? serializeCatalogQuery({ ...EMPTY_CATALOG_QUERY, sport: toWorkoutSport(sport) }) : '';
-  return athleteWorkoutsHref(new URLSearchParams([['tab', 'community'], ...new URLSearchParams(filters)]));
+/** Workouts other athletes share. */
+export function communityWorkoutsHref() {
+  return athleteWorkoutsHref(new URLSearchParams([['tab', 'community']]));
 }
 
 /** Detail page of a workout someone shares in Community. */
@@ -49,10 +37,9 @@ export function myWorkoutHref(id: number) {
   return `/athlete/workouts/${id}`;
 }
 
-/** My workouts; with a sport, on that sport so the workout you came from is in the list. */
-export function myWorkoutsHref(sport?: string) {
-  const filters = sport ? serializeCatalogQuery({ ...EMPTY_CATALOG_QUERY, sport: toWorkoutSport(sport) }) : '';
-  return athleteWorkoutsHref(new URLSearchParams([['tab', 'mine'], ...new URLSearchParams(filters)]));
+/** My workouts. */
+export function myWorkoutsHref() {
+  return athleteWorkoutsHref(new URLSearchParams([['tab', 'mine']]));
 }
 
 /** Opens the editor; `from: 'detail'` makes its Back return to the workout's detail page. */

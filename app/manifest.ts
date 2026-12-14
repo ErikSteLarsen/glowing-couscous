@@ -4,7 +4,7 @@ export default function manifest(): MetadataRoute.Manifest {
   return {
     name: 'TempoBuilder',
     short_name: 'TempoBuilder',
-    description: 'Plan, follow, and review your own endurance training.',
+    description: 'Ride structured workouts on your smart trainer.',
     start_url: '/',
     display: 'browser',
     background_color: '#0B0F15',

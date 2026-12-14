@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { resolveObjectURL } from 'node:buffer';
 import { readFile } from 'node:fs/promises';
-import { parseCheckpoint } from '../lib/ride/checkpoint-codec.ts';
+import { parseCheckpoint, serializeCheckpoint } from '../lib/ride/checkpoint-codec.ts';
 import { downloadRideBackup } from '../lib/ride/recording-store.ts';
 
 test('a historical v1 checkpoint upgrades to one workout segment and clears pending readings', async () => {
@@ -15,6 +15,8 @@ test('a historical v1 checkpoint upgrades to one workout segment and clears pend
       ...historical.recording,
       version: 2,
       freeWatts: 150,
+      freeTrainerMode: 'erg',
+      freeGradePct: 0,
       segments: [{
         kind: 'workout',
         sessionId: 17,
@@ -32,7 +34,8 @@ test('a historical v2 checkpoint preserves its recording and downloaded backup e
   const json = await readFile(new URL('./fixtures/ride-checkpoint-v2.json', import.meta.url), 'utf8');
   const historical = JSON.parse(json);
   const checkpoint = parseCheckpoint(json);
-  assert.deepEqual(checkpoint, { savedAtMs: historical.savedAtMs, recording: historical.recording });
+  const upgraded = { ...historical, recording: { ...historical.recording, freeTrainerMode: 'erg', freeGradePct: 0 } };
+  assert.deepEqual(checkpoint, { savedAtMs: upgraded.savedAtMs, recording: upgraded.recording });
   assert.ok(checkpoint);
 
   t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: historical.savedAtMs });
@@ -49,6 +52,22 @@ test('a historical v2 checkpoint preserves its recording and downloaded backup e
   const backup = resolveObjectURL(link.href);
   assert.ok(backup);
   assert.equal(backup.type, 'application/json');
-  assert.deepEqual(JSON.parse(await backup.text()), historical);
+  assert.deepEqual(JSON.parse(await backup.text()), upgraded);
   t.mock.timers.tick(1000);
+});
+
+test('v2 checkpoints upgrade No ERG and round-trip Incline with its grade', async () => {
+  const json = await readFile(new URL('./fixtures/ride-checkpoint-v2.json', import.meta.url), 'utf8');
+  const historical = JSON.parse(json);
+  historical.recording.ergEnabled = false;
+  const checkpoint = parseCheckpoint(JSON.stringify(historical));
+  assert.ok(checkpoint);
+  assert.equal(checkpoint.recording.freeTrainerMode, 'free');
+  assert.equal(checkpoint.recording.freeGradePct, 0);
+
+  const incline = { ...checkpoint.recording, freeTrainerMode: 'incline', freeGradePct: -3.5 } as const;
+  assert.deepEqual(parseCheckpoint(serializeCheckpoint(incline, checkpoint.savedAtMs)), { ...checkpoint, recording: incline });
+  for (const grade of [-5.5, 20.5, 3.25]) {
+    assert.equal(parseCheckpoint(serializeCheckpoint({ ...incline, freeGradePct: grade }, checkpoint.savedAtMs)), null);
+  }
 });

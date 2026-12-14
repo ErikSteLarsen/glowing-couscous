@@ -13,6 +13,8 @@ export type TempoBlockKind = 'warmup' | 'work' | 'recovery' | 'cooldown' | 'paus
 import type { WorkoutTarget } from './workout-targets.ts';
 
 export type TempoBlock = {
+  controlMode?: 'resistance' | 'free' | null;
+  rampDirection?: 'up' | 'down' | null;
   kind: TempoBlockKind;
   zone: TempoZone;
   durationSec: number;

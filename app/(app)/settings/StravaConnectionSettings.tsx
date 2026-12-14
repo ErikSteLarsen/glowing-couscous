@@ -1,18 +1,17 @@
 'use client';
 
+import { AlertDialog, AlertDialogTrigger } from '@ui-sdk/react/alert-dialog';
+import { ConfirmationDialogContent } from '@/components/tempobuilder/ConfirmationDialogContent';
+
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from '@ui-sdk/react/dialog';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
-import Link from 'next/link';
 import { centeredDialogClassName, Surface, dangerButtonClassName, dangerTextClassName, primaryButtonClassName, secondaryButtonClassName, sectionHeadingClassName, successTextClassName } from '@/components/ui';
-import { withBackOrigin } from '@/lib/app-navigation';
 import type { StravaConnectionSummary } from '@/lib/strava-service';
 
 const oauthNotices: ReadonlyMap<string, string> = new Map([
-  ['connected', 'Strava is connected. Your recent activities are ready to review.'],
-  ['connected:sync-error', 'Strava is connected, but TempoBuilder couldn’t check for activities yet. Open the Strava inbox and choose Check Strava now.'],
+  ['connected', 'Strava is connected. You can upload your saved rides.'],
   ['connected:revoke-error', 'Strava is connected. TempoBuilder couldn’t confirm that your previous Strava account was unlinked.'],
-  ['connected:sync-revoke-error', 'Strava is connected, but TempoBuilder couldn’t check for activities yet or confirm that your previous Strava account was unlinked. Open the Strava inbox and choose Check Strava now.'],
   ['cancelled', 'You cancelled connecting Strava.'],
   ['error:state', 'The Strava sign-in timed out. Try connecting again.'],
   ['error:account-linked', 'That Strava account is already linked to another TempoBuilder account.'],
@@ -28,10 +27,10 @@ export function StravaConnectionSettings({
   connected,
   canConnect,
   athleteName,
-  webhookConfigured,
   oauthResult,
-}: Omit<StravaConnectionSummary, 'activities'> & { oauthResult?: string }) {
+}: StravaConnectionSummary & { oauthResult?: string }) {
   const router = useRouter();
+  const [confirmDisconnect, setConfirmDisconnect] = useState(false);
   const [disconnecting, setDisconnecting] = useState(false);
   const [feedback, setFeedback] = useState<DisconnectFeedback | null>(null);
   const disconnected = feedback && 'notice' in feedback;
@@ -40,21 +39,20 @@ export function StravaConnectionSettings({
     ? athleteName ? `Connected as ${athleteName}` : 'Connected'
     : canConnect ? 'Not connected' : 'Not available right now';
   const oauthNotice = oauthNotices.get(oauthResult ?? '');
-  const previousRevocationFailed = oauthResult === 'connected:revoke-error' || oauthResult === 'connected:sync-revoke-error';
+  const previousRevocationFailed = oauthResult === 'connected:revoke-error';
 
   async function disconnect() {
-    if (!window.confirm('Disconnect Strava? Activities you imported from Strava are removed from TempoBuilder, and planned workouts they were matched to go back to how they were.')) return;
     setDisconnecting(true);
     setFeedback(null);
     try {
       const response = await fetch('/api/strava/connection', { method: 'DELETE' });
-      const result: { error?: string; removedActivities?: number; providerRevoked?: boolean } = await response.json();
+      const result: { error?: string; providerRevoked?: boolean } = await response.json();
       if (!response.ok) throw new Error(result.error || 'Could not disconnect Strava.');
-      const count = result.removedActivities ?? 0;
       setFeedback({
-        notice: `Strava disconnected. Removed ${count} Strava ${count === 1 ? 'activity' : 'activities'} from TempoBuilder.`,
+        notice: 'Strava disconnected.',
         providerRevoked: result.providerRevoked !== false,
       });
+      setConfirmDisconnect(false);
       router.refresh();
     } catch (error) {
       setFeedback({ error: error instanceof Error ? error.message : 'Could not disconnect Strava. Try again.' });
@@ -82,7 +80,7 @@ export function StravaConnectionSettings({
             <DialogDescription className="mt-1 text-sm text-[var(--text-secondary)]">{status}</DialogDescription>
           </div>
           {oauthNotice && !disconnected ? <p role="status" className="text-sm">{oauthNotice}</p> : null}
-          {feedback && 'error' in feedback ? <p role="alert" className={dangerTextClassName}>{feedback.error}</p> : null}
+          {!confirmDisconnect && feedback && 'error' in feedback ? <p role="alert" className={dangerTextClassName}>{feedback.error}</p> : null}
           {feedback && 'notice' in feedback ? <p role="status" className={successTextClassName}>{feedback.notice}</p> : null}
           {previousRevocationFailed || (feedback && 'providerRevoked' in feedback && !feedback.providerRevoked) ? (
             <p className="text-sm text-[var(--text-secondary)]">
@@ -90,19 +88,18 @@ export function StravaConnectionSettings({
             </p>
           ) : null}
           {isConnected ? (
-            <>
-              <p className="text-sm text-[var(--text-secondary)]">
-                New Strava activities wait in your inbox until you import them.
-                {webhookConfigured ? null : ' Choose Check Strava now in the inbox to look for new ones.'}
-              </p>
-              <Link href={withBackOrigin('/athlete/import#strava', 'settings')} className={`${primaryButtonClassName} max-md:min-h-11`}>Review Strava activities</Link>
-              <div className="space-y-3 border-t border-[var(--border)] pt-4">
-                <p className="text-sm text-[var(--text-secondary)]">Disconnecting removes the activities you imported from Strava. Planned workouts they were matched to go back to how they were. Activities from files stay.</p>
-                <button type="button" className={`${dangerButtonClassName} max-md:min-h-11`} disabled={disconnecting} onClick={() => void disconnect()}>
-                  {disconnecting ? 'Disconnecting…' : 'Disconnect Strava'}
-                </button>
-              </div>
-            </>
+            <AlertDialog open={confirmDisconnect} onOpenChange={(open) => { if (!disconnecting) setConfirmDisconnect(open); }}>
+              <AlertDialogTrigger className={`${dangerButtonClassName} max-md:min-h-11`}>Disconnect Strava</AlertDialogTrigger>
+              <ConfirmationDialogContent
+                title="Disconnect Strava?"
+                description="You can reconnect from Settings to upload rides again."
+                cancelLabel="Cancel"
+                confirmLabel={disconnecting ? 'Disconnecting…' : 'Disconnect Strava'}
+                pending={disconnecting}
+                error={feedback && 'error' in feedback ? feedback.error : undefined}
+                onConfirm={disconnect}
+              />
+            </AlertDialog>
           ) : canConnect ? (
             <a href="/api/strava/connect" className={`${primaryButtonClassName} max-md:min-h-11`}>Connect Strava</a>
           ) : null}

@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import { notFound, redirect } from 'next/navigation';
-import { ActionLink, EmptyState, PageShell, secondaryButtonClassName, TopBar } from '@/components/ui';
+import { EmptyState, PageShell, secondaryButtonClassName, TopBar } from '@/components/ui';
 import { getCurrentUser } from '@/lib/auth-session';
 import { athleteService } from '@/lib/athlete-service';
 import { parseBackOrigin, resolveBackTarget, resolveStartedBackTarget, withBackOrigin } from '@/lib/app-navigation';
@@ -16,13 +16,13 @@ export default async function AthleteLivePage({
   searchParams,
 }: {
   params: Promise<{ sessionId: string }>;
-  searchParams: Promise<{ from?: string; calendar?: string }>;
+  searchParams: Promise<{ from?: string }>;
 }) {
   const user = await getCurrentUser();
   if (!user) redirect('/login');
 
   const { sessionId } = await params;
-  const { from, calendar } = await searchParams;
+  const { from } = await searchParams;
   const parsedSessionId = Number(sessionId);
   if (!Number.isInteger(parsedSessionId) || parsedSessionId <= 0) {
     notFound();
@@ -42,38 +42,15 @@ export default async function AthleteLivePage({
   }
 
   const sessionOrigin = parseBackOrigin('session-live', from);
-  const back = detail.session.unsaved ? resolveStartedBackTarget(from) : resolveBackTarget({ route: 'session-live', sessionId: detail.session.id, from, calendar });
-  if (detail.session.status === 'skipped') {
-    return (
-      <PageShell size="wide">
-        <TopBar back={back} title={`Block timer: ${detail.session.title}`} />
-        <EmptyState
-          title="Workout skipped"
-          description="Choose Plan again on the workout page before you start it."
-        />
-      </PageShell>
-    );
-  }
-  const { id, title, sport, status, durationSec } = detail.session;
-  if (sport === 'SWIMMING') {
-    return (
-      <PageShell size="wide">
-        <TopBar back={back} title={title} />
-        <EmptyState
-          title="Swims can’t be started here yet"
-          description={status === 'completed' ? 'This swim is already marked done.' : 'Read the blocks on the workout page and mark it done after your swim.'}
-          action={<ActionLink href={withBackOrigin(`/athlete/session/${id}`, sessionOrigin)}>Open workout</ActionLink>}
-        />
-      </PageShell>
-    );
-  }
-  const steps = createExecutionSteps(detail.session.editor.blocks, sport, detail.performanceProfile);
-  const workout = { title, sport, status, durationSec, hasSteps: steps.length > 0 };
+  const back = detail.session.unsaved ? resolveStartedBackTarget(from) : resolveBackTarget({ route: 'session-live', sessionId: detail.session.id, from });
+  const { id, title, status, durationSec } = detail.session;
+  const steps = createExecutionSteps(detail.session.editor.blocks, detail.performanceProfile);
+  const workout = { title, status, durationSec, hasSteps: steps.length > 0 };
   if (status !== 'completed' && !canStartWorkout(workout)) {
     return (
       <PageShell size="wide">
         <TopBar back={back} title={title} />
-        <EmptyState title="No workout blocks" description="Open the workout page to check the plan." />
+        <EmptyState title="No workout blocks" description="Open the workout page for details." />
       </PageShell>
     );
   }
@@ -86,14 +63,14 @@ export default async function AthleteLivePage({
       unsaved={detail.session.unsaved}
       title={title}
       back={back}
-      workoutHref={withBackOrigin(`/athlete/session/${id}`, sessionOrigin, calendar)}
-      actions={sport === 'BIKING' ? (
+      workoutHref={withBackOrigin(`/athlete/session/${id}`, sessionOrigin)}
+      actions={
         <WorkoutStartChooser
           workout={workout}
-          source={{ kind: 'session', id, from: sessionOrigin, calendar, liveSteps: steps }}
+          source={{ kind: 'session', id, from: sessionOrigin, liveSteps: steps }}
           triggerClassName={`${secondaryButtonClassName} max-md:min-h-11`}
         />
-      ) : undefined}
+      }
     />
   );
 }

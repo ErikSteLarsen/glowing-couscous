@@ -68,17 +68,15 @@ test('a corrupt resource key does not hide other recoverable drafts', () => {
   assert.deepEqual(listRecoveryDrafts(store, 7, 'workout', now), [valid]);
 });
 
-test('profile recovery preserves unfinished pace/time input but rejects malformed objects', () => {
-  const customizedZones = Object.fromEntries([1, 2, 3, 4, 5].map((zone) => [zone, true]));
-  const paceDrafts = Object.fromEntries([1, 2, 3, 4, 5].map((zone) => [zone, { fastest: '4:', slowest: '' }]));
-  const payload = JSON.stringify({ name: 'Runner', profile: createEmptyPerformanceProfile(), raceTimeDraft: '1:', customizedZones, paceDrafts });
-  assert.equal(parseProfileRecovery(payload)?.paceDrafts[1].fastest, '4:');
-  assert.equal(parseProfileRecovery(payload)?.raceTimeDraft, '1:');
+test('profile recovery keeps name and cycling values but rejects malformed objects', () => {
+  const profile = { ...createEmptyPerformanceProfile(), cycling: { ftpWatts: 250, thresholdHrBpm: null } };
+  const payload = JSON.stringify({ name: 'Rider', profile: profile });
+  assert.deepEqual(parseProfileRecovery(payload), { name: 'Rider', profile });
   assert.equal(parseProfileRecovery('{"profile":{}}'), null);
   assert.equal(parseProfileRecovery('null'), null);
   assert.equal(parseWorkoutRecovery('{"draft":{"blocks":"bad"}}'), null);
-  const draft = { title: 'Easy Run', sport: 'RUNNING', blocks: [] };
-  const catalogSource = { slug: 'easy-run', name: 'Easy Run' };
+  const draft = { title: 'Easy Ride', sport: 'BIKING', blocks: [] };
+  const catalogSource = { slug: 'easy-ride', name: 'Easy Ride' };
   assert.deepEqual(parseWorkoutRecovery(JSON.stringify({ draft, requestKey: '', catalogSource }))?.catalogSource, catalogSource);
   assert.equal(parseWorkoutRecovery(JSON.stringify({ draft, requestKey: '', catalogSource: { slug: 7 } }))?.catalogSource, null);
 });
@@ -91,7 +89,7 @@ test('draft age reads as recent minutes or hours before falling back to a date',
 });
 
 test('workout drafts are named by their title and drop out when they match the saved workout', () => {
-  const record = { id: 5, title: 'Gentle Spin', sport: 'BIKING', summary: null, sportMetricsJson: null, templateId: null, updatedAt: new Date('2026-11-20T10:00:00.000Z'), publishedAt: null, catalogWorkoutSlug: null, blocks: [{ id: 41, kind: 'work', zone: 3, durationSec: 600, sortOrder: 0 }] };
+  const record = { id: 5, title: 'Gentle Spin', sport: 'BIKING', summary: null, sportMetricsJson: null, updatedAt: new Date('2026-11-20T10:00:00.000Z'), publishedAt: null, catalogWorkoutSlug: null, blocks: [{ id: 41, kind: 'work', zone: 3, durationSec: 600, sortOrder: 0 }] };
   const saved = toOwnedWorkoutCard(record, null);
   const payload = (title: string, durationSec = 600) => JSON.stringify({ draft: createSessionEditorDraftFromPersisted('create', { ...record, title, blocks: [{ ...record.blocks[0], durationSec }], date: null, scheduledDate: null }), requestKey: '' });
   const baseline = '2026-11-20T10:00:00.000Z';

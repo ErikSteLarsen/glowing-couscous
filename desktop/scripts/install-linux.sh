@@ -45,7 +45,7 @@ cat > "$applications/tempo-ride.desktop" <<ENTRY
 [Desktop Entry]
 Type=Application
 Name=TempoBuilder
-Comment=TempoBuilder on your desktop: plan, follow and ride your training
+Comment=TempoBuilder on your desktop: ride structured workouts on your smart trainer
 Exec=$exec_field %u
 Icon=tempo-ride
 Terminal=false

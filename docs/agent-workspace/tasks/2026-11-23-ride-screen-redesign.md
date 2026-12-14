@@ -2,27 +2,22 @@
 
 - **Status:** `in-progress`
 - **Owner:** Erik and Codex
-- **Started / updated:** 2026-11-23 / 2026-11-23
+- **Started / updated:** 2026-11-23 / 2026-12-13
 - **Capabilities:** `RIDE-001`
 
 ## Goal and scope
 
-Try the Focus concept in the active ride route locally. Prioritize live power,
-cadence and current-interval averages, with the countdown, profile and controls
-within reach. Keep Course and YouTube in the standalone concept preview.
-Production and release workflows are out of scope.
+Center is selected. Verify the active ride on a physical trainer, including
+the display choices, ERG, block navigation, pause and recovery.
 
 ## Next steps
 
-- [x] Implement the Focus candidate in the active ride view.
-- [x] Verify on a local test database and record the checks.
-- [ ] Review the candidate with Erik before choosing a direction.
+- [x] Implement Center and verify locally with simulated devices.
+- [ ] Check pairing, reconnect and ride controls from the bike.
 
 ## Current evidence
 
-Local checks and browser results are recorded in [Current status](../CURRENT-STATUS.md).
-The candidate is ready for Erik to try at `http://localhost:3217/athlete/ride/4`
-using the demo Athlete credentials. Physical Bluetooth testing is open.
+See [Current status](../CURRENT-STATUS.md) for local acceptance and open gates.
 
 ## Revision 2 (2026-11-23)
 
@@ -73,8 +68,7 @@ Real iPhone Safari is not yet checked. `pnpm test` and `pnpm lint` passed.
   (Repeat). App copy is swept (about 85 strings); code identifiers are unchanged.
 - Saved workouts now work like public ones: the same card, toolbar (search,
   Filters, sort) and a detail page (`/athlete/workouts/<id>`) through the shared
-  `components/library/WorkoutDetail.tsx`. Saved workouts add **Edit**, share
-  link and Delete. Coach workouts are unchanged.
+  `components/library/WorkoutDetail.tsx`. Saved workouts add **Edit**, Community visibility and Delete. Coach workouts are unchanged.
 - Gates: tsc, `pnpm test` (567 passed, 17 skipped) and `pnpm lint` pass.
   Browser: card → detail → Edit → editor → Back works, with no page errors.
 - Open: the catalog prose still uses "set"/"step" as coaching language. Zone 1

@@ -8,7 +8,7 @@ cadence sensor through Web Bluetooth. The app adds Bluetooth on every system
 Forward, Home** (Alt+Left, Alt+Right, Alt+Home; Cmd+[, Cmd+], Cmd+Shift+H on
 macOS), mouse back and forward buttons, and on macOS three-finger swipes when
 Trackpad's swipe-between-pages setting allows them. **Continue with Google**
-and **Connect Strava** open your system browser. When prompted, choose
+and **Connect Strava** (for uploading saved rides) open your system browser. When prompted, choose
 **Open TempoBuilder** to finish in the app. Your browser and app keep separate
 TempoBuilder sessions.
 
@@ -66,6 +66,34 @@ adds the icon and launcher under `${XDG_DATA_HOME:-$HOME/.local/share}`, and
 registers `tempo-ride.desktop` for ride links. Linux Bluetooth requires BlueZ
 running with an enabled Bluetooth adapter. The app enables Chromium's Web
 Bluetooth feature on Linux. The picker suggests device types from their names.
+
+## Staying awake during a ride
+
+A ride (and the Block timer) asks to stay awake from the first second until it is
+saved or discarded, paused or not, and lets go when the rider leaves the page.
+
+**Desktop app.** The page tells the app when a ride runs (`setRideAwake`). The app
+then holds Electron's `prevent-display-sleep` power-save blocker, which also stops
+idle system sleep, whether the window is focused, covered, minimized or hidden, and
+turns off background throttling for the page. Both end when the ride ends, the page
+navigates or reloads, the renderer crashes, or the window closes.
+`prevent-app-suspension` is not needed: the display blocker takes precedence and
+includes it. The app cannot stop sleep the rider or system asks for: closing the
+lid, choosing Sleep, a critical battery, or a desktop on Linux without an idle
+inhibitor. App versions before this change hold the blocker whenever the window is
+open.
+
+**Browser.** The only tool is the Screen Wake Lock (`navigator.wakeLock`, secure
+context only). It keeps the screen, and so the computer, awake only while the tab is
+visible. The browser releases it when the tab is hidden or minimized, and some
+release it on battery saver. The page takes it again whenever it is visible. No web
+API keeps a computer awake behind a hidden tab. When the lock is missing, refused,
+or was lost while the tab was hidden, the ride shows "Keep this tab visible so your
+computer stays awake, or use the desktop app." In a hidden tab, Bluetooth
+notifications and the ride's 1 Hz clock (a worker timer, which browsers do not
+throttle like page timers) keep recording. If the computer sleeps anyway, the
+Bluetooth links drop and the recorder treats the silence as a gap: it is not ride
+time, and no block advances through it.
 
 ## Run from source
 

@@ -1,83 +1,104 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { homeActivityReadout, summarizeHomeActivities, type HomeActivity } from '../lib/home-summary.ts';
-import { hasRecordedLoad } from '../lib/session-load.ts';
+import { buildActivityTrace } from '../lib/activity-review.ts';
+import { createCommunityService } from '../lib/community-service.ts';
 import { createAthleteService } from '../lib/athlete-service.ts';
+import { createStartedWorkoutService } from '../lib/started-workout-service.ts';
+import { disposableDatabaseSkip, withDisposableDatabase } from './disposable-postgres.ts';
 
-function outcome(overrides: Partial<HomeActivity> = {}): HomeActivity {
-  return { id: 1, sessionId: 11, completedAt: new Date('2026-09-30T12:00:00Z'), durationSec: 2700, tss: 35, metricsSource: 'manual-actual', session: { title: 'Run' }, ...overrides };
-}
-
-test('completed totals use saved durations, count a matched outcome once and include standalone imports', () => {
-  const matched = outcome();
-  const standalone = outcome({ id: 2, sessionId: 12, durationSec: 1800, tss: 0, metricsSource: 'strava-import' });
-  assert.deepEqual(summarizeHomeActivities([matched, matched, standalone]), { count: 2, durationSec: 4500, tss: 35, loadUnavailableCount: 1 });
-});
-
-test('unknown import load is not a measured zero; rounded calibrated and manual zero remain valid', () => {
-  for (const metricsSource of ['file-import', 'strava-import']) {
-    assert.equal(hasRecordedLoad(outcome({ tss: 0, metricsSource })), false);
-    assert.equal(hasRecordedLoad(outcome({ tss: 0, metricsSource, zoneDistributionJson: '[1,0,0,0,0]' })), true);
-    for (const zoneDistributionJson of ['[]', '[0,0,0,0,0]', 'bad JSON', '["1",0,0,0,0]', '[-1,0,0,0,0]']) {
-      assert.equal(hasRecordedLoad(outcome({ tss: 0, metricsSource, zoneDistributionJson })), false);
-    }
-  }
-  assert.equal(hasRecordedLoad(outcome({ tss: 0 })), true);
-  assert.equal(summarizeHomeActivities([outcome({ tss: 0 })]).tss, 0);
-  const missing = summarizeHomeActivities([outcome({ tss: 0, metricsSource: 'file-import' })]);
-  assert.equal(missing.tss, null);
-  assert.deepEqual(summarizeHomeActivities([]), { count: 0, durationSec: 0, tss: 0, loadUnavailableCount: 0 });
-});
-
-test('recent activity readouts keep imported titles, sources and identity', () => {
-  assert.equal(homeActivityReadout(outcome({ id: 3, tss: 0, metricsSource: 'strava-import' })).loadAvailable, false);
-  const imported = homeActivityReadout(outcome({ importTitle: 'Recorded morning run', metricsSource: 'strava-import' }));
-  assert.equal(imported.title, 'Recorded morning run');
-  assert.equal(imported.sourceLabel, 'Strava');
-  assert.equal(imported.sessionId, 11);
-});
-
-test('Home independently queries week outcomes and keeps scheduled structure separate from corrected and cross-week outcomes', async () => {
-  const clock = new Date('2026-09-30T12:00:00Z');
-  const block = { id: 100, kind: 'work', zone: 2, durationSec: 3600, reps: null, targetType: null, targetLow: null, targetHigh: null, note: null, sortOrder: 0 };
-  const matched = outcome();
-  const standalone = outcome({ id: 2, sessionId: 12, metricsSource: 'strava-import', durationSec: 1800, tss: 0 });
-  // Activity 3 belongs to a session scheduled in an earlier week.
-  const crossWeek = outcome({ id: 3, sessionId: 13, durationSec: 1200, tss: 20 });
-  const sessions = [
-    { id: 11, title: 'Planned run', summary: null, sport: 'RUNNING', date: clock, timeLabel: null, status: 'completed', source: 'athlete-planner', adjusted: false, blocks: [block], activity: matched },
-    { id: 12, title: 'Imported run', summary: null, sport: 'RUNNING', date: clock, timeLabel: null, status: 'completed', source: 'activity-import', adjusted: false, blocks: [], activity: standalone },
-    { id: 14, title: 'Missed run', summary: null, sport: 'RUNNING', date: clock, timeLabel: null, status: 'missed', source: 'athlete-planner', adjusted: false, blocks: [block], activity: null },
-  ];
-  let weekQueries = 0;
-  const service = createAthleteService({ now: () => clock, db: {
-    session: { async findMany() { return []; } },
-    user: { async findUnique(args: { where: { id: number }; select: { activities: { take: number } } }) {
-      assert.equal(args.where.id, 7);
-      assert.equal(args.select.activities.take, 4);
-      return { id: 7, name: 'Runner', prefsJson: null, sessions, activities: [crossWeek, standalone, matched] };
-    } },
-    activity: { async findMany(args: { where: { athleteId: number; completedAt: { gte: Date; lte: Date } } }) {
-      weekQueries += 1;
-      assert.equal(args.where.athleteId, 7);
-      assert.ok(args.where.completedAt.gte <= clock && args.where.completedAt.lte >= clock);
-      return [matched, standalone, crossWeek];
-    } },
-  } as never });
-  const home = await service.loadHomeDashboard(7);
-  assert.ok(home);
-  assert.equal(weekQueries, 1);
-  assert.equal(home.scheduledTotals.count, 2);
-  assert.equal(home.scheduledTotals.durationSec, 7200);
-  assert.deepEqual(home.completedTotals, { count: 3, durationSec: 5700, tss: 55, loadUnavailableCount: 1 });
-  assert.equal(home.todaySessions.find((session) => session.id === 11)?.durationSec, 2700);
-  assert.equal(home.todaySessions.find((session) => session.id === 12)?.loadAvailable, false);
-  assert.equal(home.lastActivity?.sessionId, 13);
-  assert.deepEqual(home.trend.map((point) => point.id), [1, 2, 3]);
-  assert.equal(home.dateLabels.shortToday, '30\u00A0Sep');
-});
-
+const when = (day: number) => new Date(Date.UTC(2026, 11, day, 23, 30));
+const blocks = [{ kind: 'work', zone: 3, durationSec: 60, sortOrder: 0 }];
+const free = { kind: 'free', startSec: 0, endSec: 60, blocks: [{ startSec: 0, endSec: 60, step: null }] };
 test('Home does not query outcomes for an absent account', async () => {
   const service = createAthleteService({ db: { user: { async findUnique() { return null; } }, activity: { async findMany() { assert.fail('unexpected outcome read'); } } } as never });
   assert.equal(await service.loadHomeDashboard(123), null);
 });
+
+test('Home lists the three newest owned workouts and rides',
+  { skip: disposableDatabaseSkip }, async () => {
+    await withDisposableDatabase(async (db) => {
+      const rider = await db.user.create({ data: { email: 'rider@home.test', onboardedAt: when(1) } });
+      const other = await db.user.create({ data: { email: 'other@home.test', onboardedAt: when(1) } });
+      const athlete = createAthleteService({ db });
+      const starter = createStartedWorkoutService({ db, now: () => when(12) });
+
+      const makeWorkout = (athleteId: number, title: string, updatedAt: Date, publishedAt?: Date) => db.session.create({
+        data: { athleteId, title, source: 'athlete-library', createdAt: updatedAt, updatedAt, publishedAt, blocks: { create: blocks } },
+      });
+      const shared = await makeWorkout(other.id, 'Newest shared cycling workout', when(4), when(4));
+      await makeWorkout(other.id, 'Older shared cycling workout', when(3), when(3));
+      await makeWorkout(other.id, 'Third shared cycling workout', when(2), when(2));
+      await makeWorkout(other.id, 'Fourth shared cycling workout', when(1), when(1));
+      const privateWorkout = await makeWorkout(other.id, 'Unpublished', when(10));
+      const welcome = await athlete.loadHomeDashboard(rider.id);
+      assert.equal(welcome?.newRider, true);
+      assert.equal(welcome?.ftpWatts, null);
+      assert.equal(welcome?.stravaConnected, false);
+
+      const communityStart = await starter.start(rider.id, { id: shared.id, kind: 'community' });
+      assert.ok(communityStart.ok);
+      assert.deepEqual(await starter.start(rider.id, { id: shared.id, kind: 'community' }), communityStart);
+      assert.deepEqual(await starter.start(rider.id, { id: privateWorkout.id, kind: 'community' }), { ok: false, error: 'Workout not found.', status: 404 });
+      const startedShared = await db.session.findUniqueOrThrow({ where: { id: communityStart.sessionId } });
+      assert.equal(startedShared.athleteId, rider.id);
+      assert.equal(startedShared.publishedAt, null);
+
+      const saved = await createCommunityService({ db }).copyWorkout(rider.id, shared.id, crypto.randomUUID());
+      assert.ok(saved.ok);
+      const welcomeWithCopy = await athlete.loadHomeDashboard(rider.id);
+      assert.equal(welcomeWithCopy?.newRider, false);
+      assert.deepEqual(welcomeWithCopy?.workouts.map(({ id, title }) => [id, title]), [[saved.workoutId, shared.title]]);
+      await db.session.delete({ where: { id: saved.workoutId } });
+
+      const trace = buildActivityTrace([{ elapsedSec: 0, powerWatts: 206 }], 60);
+      const record = (sessionId: number, completedAt: Date, extra: Record<string, unknown> = {}) => db.activity.create({
+        data: { athleteId: rider.id, sessionId, completedAt, durationSec: 60, segmentsJson: '[]', zoneDistributionJson: '[]', traceJson: JSON.stringify(trace), recordedWith: 'ride', ...extra },
+      });
+      const freeIds: number[] = [];
+      for (const day of [4, 5, 6, 7]) {
+        const session = await db.session.create({ data: { athleteId: rider.id, title: 'Free ride', source: 'activity-import', date: when(day) } });
+        freeIds.push(session.id);
+        await record(session.id, when(day), {
+          rideExecutionJson: JSON.stringify({ segments: [free] }),
+          stravaPostActivityId: day === 7 ? '741' : null,
+          stravaPostUploadId: day === 6 ? '742' : null,
+        });
+      }
+      const ridesOnly = await athlete.loadHomeDashboard(rider.id);
+      assert.equal(ridesOnly?.newRider, false);
+      assert.deepEqual(ridesOnly?.workouts, []);
+      assert.equal(ridesOnly?.recentActivities.length, 3);
+
+      const original = await makeWorkout(rider.id, 'Tempo intervals', when(10));
+      const start = await starter.start(rider.id, { id: original.id, kind: 'workout' });
+      assert.ok(start.ok);
+      const ridden = await db.session.update({ where: { id: start.sessionId }, data: { status: 'completed', date: when(3) } });
+      await record(ridden.id, when(3), { importTitle: 'Recorded ride title' });
+      for (const day of [4, 8, 6, 7, 5]) await makeWorkout(rider.id, `Saved ${day}`, when(day));
+
+      const home = await athlete.loadHomeDashboard(rider.id, { timeZone: 'Europe/Oslo' });
+      assert.equal(home?.newRider, false);
+      assert.deepEqual(home?.workouts.map(({ title }) => title), [original.title, 'Saved 8', 'Saved 7']);
+      assert.deepEqual(home?.recentActivities.map(({ sessionId }) => sessionId), freeIds.slice(1).reverse());
+      assert.ok(home?.recentActivities.every((ride) => ride.strava === null && ride.trace?.averagePowerWatts === 206));
+
+      await db.stravaConnection.create({ data: {
+        userId: rider.id, athleteId: '41', accessTokenEncrypted: 'fixture', refreshTokenEncrypted: 'fixture', scopes: 'activity:write', expiresAt: 1,
+      } });
+      const connected = await athlete.loadHomeDashboard(rider.id);
+      assert.deepEqual(connected?.recentActivities.map(({ strava }) => strava?.kind), ['posted', 'processing', 'ready']);
+      // A completed activity cannot be used as a saved-workout source.
+      assert.deepEqual(await starter.start(rider.id, { id: ridden.id, kind: 'workout' }), { ok: false, error: 'Workout not found.', status: 404 });
+      assert.equal(home?.workouts[0].edited, false);
+
+      // Editing a saved workout updates its displayed timestamp and duration.
+      await db.session.update({
+        where: { id: original.id },
+        data: { updatedAt: when(13), blocks: { updateMany: { where: {}, data: { durationSec: 120 } } } },
+      });
+      const edited = await athlete.loadHomeDashboard(rider.id);
+      assert.deepEqual(edited?.workouts.map(({ title, durationSec, edited }) => [title, durationSec, edited]), [
+        [original.title, 120, true], ['Saved 8', 60, false], ['Saved 7', 60, false],
+      ]);
+    });
+  });

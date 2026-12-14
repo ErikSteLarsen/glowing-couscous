@@ -1,17 +1,19 @@
 import { deriveSessionMetrics } from './session-math.ts';
-import { SPORT_OPTIONS, type SportType } from './sport.ts';
 import type { TempoBlock, TempoBlockKind, TempoZone } from './tempo-blocks.ts';
 import { readWorkoutTargetShape, serializeDecimal, validateWorkoutTarget, type WorkoutTarget } from './workout-targets.ts';
 
+/** The old builder allowed up to 50 repeats of one step; keep those workouts saveable. */
+export const MAX_STEP_REPS = 50;
+
 export type SessionEditorMode = 'create' | 'planned' | 'actual';
 export type SessionEditorTarget = WorkoutTarget;
-export type SessionEditorSportMetrics = {
-  ftp: number | null;
-  thresholdPaceSecPerKm: number | null;
-  thresholdHr: number | null;
+export type WorkoutBlockOptions = {
+  cadenceRpm?: number | null;
+  controlMode?: 'resistance' | 'free' | null;
+  rampDirection?: 'up' | 'down' | null;
 };
 
-export type SessionEditorBlock = {
+export type SessionEditorBlock = WorkoutBlockOptions & {
   clientId: string;
   id: number | null;
   kind: TempoBlockKind;
@@ -27,16 +29,12 @@ export type SessionEditorDraft = {
   mode: SessionEditorMode;
   id: number | null;
   athleteId: number | null;
-  planId: number | null;
-  templateId: number | null;
   scheduledDate: string | null;
   timeLabel: string | null;
-  sport: string;
   title: string;
   summary: string;
   athleteNotes: string;
   rpe: number | null;
-  sportMetrics: SessionEditorSportMetrics;
   status: string;
   source: string;
   adjusted: boolean;
@@ -61,23 +59,21 @@ export type PersistedSessionBlock = {
   note?: string | null;
   skipped?: boolean | null;
   sortOrder?: number | null;
+  cadenceRpm?: number | null;
+  controlMode?: string | null;
+  rampDirection?: string | null;
 };
 
 export type PersistedSessionRecord = {
   id?: number | null;
   athleteId?: number | null;
-  planId?: number | null;
-  templateId?: number | null;
   date?: string | Date | null;
   scheduledDate?: string | Date | null;
   timeLabel?: string | null;
-  sport?: string | null;
   title?: string | null;
   summary?: string | null;
   athleteNotes?: string | null;
   rpe?: number | null;
-  sportMetrics?: Partial<SessionEditorSportMetrics> | null;
-  sportMetricsJson?: string | null;
   status?: string | null;
   source?: string | null;
   adjusted?: boolean | null;
@@ -85,7 +81,7 @@ export type PersistedSessionRecord = {
 };
 
 export type SessionEditorFieldPatch = Partial<
-  Pick<SessionEditorDraft, 'sport' | 'title' | 'summary' | 'athleteNotes' | 'rpe' | 'sportMetrics'>
+  Pick<SessionEditorDraft, 'title' | 'summary' | 'athleteNotes' | 'rpe'>
 >;
 
 export type SessionEditorSchedulePatch = Partial<
@@ -104,16 +100,12 @@ export function createEmptySessionEditorDraft(
     mode: options.mode ?? 'create',
     id: options.id ?? null,
     athleteId: options.athleteId ?? null,
-    planId: options.planId ?? null,
-    templateId: options.templateId ?? null,
     scheduledDate: options.scheduledDate ?? null,
     timeLabel: options.timeLabel ?? null,
-    sport: options.sport ?? 'RUNNING',
     title: options.title ?? '',
     summary: options.summary ?? '',
     athleteNotes: options.athleteNotes ?? '',
     rpe: options.rpe ?? null,
-    sportMetrics: options.sportMetrics ?? emptySportMetrics(),
     status: options.status ?? 'planned',
     source: options.source ?? 'athlete',
     adjusted: options.adjusted ?? false,
@@ -142,16 +134,12 @@ export function createSessionEditorDraftFromPersisted(
     mode,
     id: input.id,
     athleteId: input.athleteId,
-    planId: input.planId,
-    templateId: input.templateId,
     scheduledDate: input.scheduledDate ?? input.date,
     timeLabel: input.timeLabel,
-    sport: input.sport,
     title: input.title,
     summary: input.summary,
     athleteNotes: input.athleteNotes,
     rpe: input.rpe,
-    sportMetrics: input.sportMetrics ?? parseSportMetricsJson(input.sportMetricsJson),
     status: input.status,
     source: input.source,
     adjusted: input.adjusted,
@@ -167,16 +155,12 @@ export function normalizeSessionEditorDraft(input: unknown): SessionEditorDraft 
     mode: normalizeMode(value.mode),
     id: toNullableInteger(value.id),
     athleteId: toNullableInteger(value.athleteId),
-    planId: toNullableInteger(value.planId),
-    templateId: toNullableInteger(value.templateId),
     scheduledDate: normalizeDateValue(value.scheduledDate),
     timeLabel: normalizeNullableText(value.timeLabel),
-    sport: typeof value.sport === 'string' ? value.sport : 'RUNNING',
     title: normalizeText(value.title),
     summary: normalizeText(value.summary),
     athleteNotes: normalizeText(value.athleteNotes),
     rpe: normalizeRpe(value.rpe),
-    sportMetrics: normalizeSportMetrics(value.sportMetrics),
     status: typeof value.status === 'string' && value.status ? value.status : 'planned',
     source: typeof value.source === 'string' && value.source ? value.source : 'athlete',
     adjusted: value.adjusted === true,
@@ -253,8 +237,6 @@ export function updateSessionEditorFields(
     mode: draft.mode,
     id: draft.id,
     athleteId: draft.athleteId,
-    planId: draft.planId,
-    templateId: draft.templateId,
     scheduledDate: draft.scheduledDate,
     timeLabel: draft.timeLabel,
     status: draft.status,
@@ -274,8 +256,6 @@ export function updateSessionEditorSchedule(
     mode: draft.mode,
     id: draft.id,
     athleteId: draft.athleteId,
-    planId: draft.planId,
-    templateId: draft.templateId,
     status: draft.status,
     source: draft.source,
     adjusted: draft.adjusted,
@@ -292,11 +272,12 @@ function sessionEditorDraftToTempoBlocks(draft: SessionEditorDraft): TempoBlock[
       durationSec: block.durationSec,
       reps: block.reps,
       target: block.target,
+      ...workoutBlockOptions(block),
     }));
 }
 
 export function deriveSessionEditorMetrics(draft: SessionEditorDraft, ftpWatts?: number | null) {
-  return deriveSessionMetrics(sessionEditorDraftToTempoBlocks(draft), draft.sport, {
+  return deriveSessionMetrics(sessionEditorDraftToTempoBlocks(draft), {
     ftpWatts,
     loadBasis: draft.mode === 'actual' ? 'zones' : 'planned',
   });
@@ -304,7 +285,6 @@ export function deriveSessionEditorMetrics(draft: SessionEditorDraft, ftpWatts?:
 
 export function validateSessionEditorDraft(draft: SessionEditorDraft): string | null {
   if (!draft.title.trim()) return 'Add a name.';
-  if (!SPORT_OPTIONS.includes(draft.sport as SportType)) return 'Choose a sport.';
   if (draft.scheduledDate !== null && !isCalendarDate(draft.scheduledDate)) {
     return 'Choose a valid date.';
   }
@@ -318,11 +298,14 @@ export function validateSessionEditorDraft(draft: SessionEditorDraft): string | 
     if (block.reps !== null && (!Number.isInteger(block.reps) || block.reps <= 0)) {
       return 'Repeats must be a whole number of 1 or more.';
     }
+    if (block.reps !== null && block.reps > MAX_STEP_REPS) {
+      return `Repeats must be a whole number from 1 to ${MAX_STEP_REPS}.`;
+    }
     if (block.kind === 'pause' && (block.target !== null || block.reps !== null)) {
       return 'Pauses can’t have a target or repeats.';
     }
     if (block.target !== null) {
-      const targetError = validateWorkoutTarget(block.target, draft.sport);
+      const targetError = validateWorkoutTarget(block.target);
       if (targetError) return targetError;
     }
   }
@@ -338,16 +321,12 @@ export function serializeSessionEditorDraft(draft: SessionEditorDraft) {
   return {
     id: draft.id,
     athleteId: draft.athleteId,
-    planId: draft.planId,
-    templateId: draft.templateId,
     scheduledDate: draft.scheduledDate,
     timeLabel: normalizeNullableText(draft.timeLabel),
-    sport: draft.sport,
     title: draft.title.trim(),
     summary: draft.summary.trim() || null,
     athleteNotes: draft.athleteNotes.trim() || null,
     rpe: draft.rpe,
-    sportMetrics: draft.sportMetrics,
     status: draft.status,
     source: draft.source,
     adjusted: draft.adjusted,
@@ -364,6 +343,7 @@ export function serializeSessionEditorDraft(draft: SessionEditorDraft) {
        targetHigh: block.target?.high ?? null,
        targetLowDecimal: block.target ? serializeDecimal(block.target.low) : null,
        targetHighDecimal: block.target ? serializeDecimal(block.target.high) : null,
+      ...workoutBlockOptions(block),
       note: block.note.trim() || null,
       skipped: block.skipped,
       sortOrder,
@@ -384,40 +364,20 @@ export function createSessionEditorBlockData(blocks: ReadonlyArray<Omit<ReturnTy
     targetHigh: block.targetHigh === null ? null : Math.round(block.targetHigh),
     targetLowDecimal: block.targetLowDecimal,
     targetHighDecimal: block.targetHighDecimal,
+    ...workoutBlockOptions(block),
     note: block.note,
     skipped: block.skipped,
     sortOrder: block.sortOrder,
   }));
 }
 
-export function hasBaselineActualDifference(
-  baseline: SessionEditorDraft,
-  actual: SessionEditorDraft,
-): boolean {
-  return JSON.stringify(sessionDifferenceIdentity(baseline)) !== JSON.stringify(sessionDifferenceIdentity(actual));
-}
-
-function sessionDifferenceIdentity(draft: SessionEditorDraft) {
+// Omit unset fields so existing request hashes and pending browser drafts stay compatible.
+export function workoutBlockOptions(value: { cadenceRpm?: unknown; controlMode?: unknown; rampDirection?: unknown }): WorkoutBlockOptions {
+  const { cadenceRpm, controlMode, rampDirection } = value;
   return {
-    sport: draft.sport,
-    title: draft.title.trim(),
-    summary: normalizeNullableText(draft.summary),
-    athleteNotes: normalizeNullableText(draft.athleteNotes),
-    rpe: draft.rpe,
-    sportMetrics: draft.sportMetrics,
-    schedule: {
-      scheduledDate: draft.scheduledDate,
-      timeLabel: normalizeNullableText(draft.timeLabel),
-    },
-    blocks: draft.blocks.map((block) => ({
-      kind: block.kind,
-      zone: block.zone,
-      durationSec: block.durationSec,
-      reps: block.reps,
-      target: block.target,
-      note: block.note.trim(),
-      skipped: block.skipped,
-    })),
+    ...(typeof cadenceRpm === 'number' && Number.isInteger(cadenceRpm) && cadenceRpm >= 40 && cadenceRpm <= 140 ? { cadenceRpm } : {}),
+    ...(controlMode === 'resistance' || controlMode === 'free' ? { controlMode } : {}),
+    ...(rampDirection === 'up' || rampDirection === 'down' ? { rampDirection } : {}),
   };
 }
 
@@ -437,6 +397,7 @@ function normalizeSessionEditorBlock(input: unknown, index: number, fallbackClie
     durationSec: normalizePositiveInteger(value.durationSec, 900),
     reps: normalizePositiveIntegerOrNull(value.reps),
     target,
+    ...workoutBlockOptions(value),
     note: normalizeText(value.note),
     skipped: value.skipped === true,
   };
@@ -452,29 +413,6 @@ function normalizeTarget(value: Record<string, unknown>): SessionEditorTarget | 
     low: raw.low ?? value.targetLowDecimal ?? value.targetLow,
     high: raw.high ?? value.targetHighDecimal ?? value.targetHigh,
   });
-}
-
-function parseSportMetricsJson(json: string | null | undefined): SessionEditorSportMetrics {
-  if (!json) return emptySportMetrics();
-  try {
-    const parsed: unknown = JSON.parse(json);
-    return normalizeSportMetrics(parsed);
-  } catch {
-    return emptySportMetrics();
-  }
-}
-
-function normalizeSportMetrics(input: unknown): SessionEditorSportMetrics {
-  const value = asRecord(input);
-  return {
-    ftp: toNullableNumber(value.ftp),
-    thresholdPaceSecPerKm: toNullableNumber(value.thresholdPaceSecPerKm),
-    thresholdHr: toNullableNumber(value.thresholdHr),
-  };
-}
-
-function emptySportMetrics(): SessionEditorSportMetrics {
-  return { ftp: null, thresholdPaceSecPerKm: null, thresholdHr: null };
 }
 
 function findBlockIndex(draft: SessionEditorDraft, reference: SessionEditorBlockReference) {
@@ -513,12 +451,6 @@ function toNullableInteger(input: unknown) {
   if (input === null || input === undefined || input === '') return null;
   const value = Number(input);
   return Number.isFinite(value) ? Math.round(value) : null;
-}
-
-function toNullableNumber(input: unknown) {
-  if (input === null || input === undefined || input === '') return null;
-  const value = Number(input);
-  return Number.isFinite(value) ? value : null;
 }
 
 function normalizeDateValue(input: unknown): string | null {

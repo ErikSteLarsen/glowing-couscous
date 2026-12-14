@@ -35,6 +35,8 @@ function createRecordingStore(directory) {
     path.join(originDirectory(origin), toHex(sanitizeRecordingKey(key)) + '.json')
 
   return {
+    flush: () => pending,
+
     async save(origin, key, json) {
       const destination = recordingPath(origin, key)
       if (typeof json !== 'string' || Buffer.byteLength(json) > MAX_BYTES) {

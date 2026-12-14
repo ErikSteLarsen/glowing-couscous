@@ -53,39 +53,31 @@ test('auth pages reuse shared accessible form styling', async () => {
   const loginSource = await read('app/(auth)/login/page.tsx');
   const signupSource = await read('app/(auth)/signup/page.tsx');
 
-  for (const source of [loginSource, signupSource]) {
+  const googleSource = await read('components/GoogleSignInSection.tsx');
+
+  for (const source of [loginSource, signupSource, googleSource]) {
     assert.doesNotMatch(source, /border-white\/10|bg-white\/5|text-slate-\d+|bg-indigo-|text-indigo-|text-red-400/);
   }
 
   assert.match(loginSource, /formFieldClassName/);
   assert.match(loginSource, /primaryButtonClassName/);
-  assert.match(loginSource, /secondaryButtonClassName/);
+  assert.match(loginSource, /<GoogleSignInSection/);
 
   assert.match(signupSource, /formFieldClassName/);
   assert.match(signupSource, /primaryButtonClassName/);
+  assert.match(signupSource, /<GoogleSignInSection/);
+  assert.match(googleSource, /secondaryButtonClassName} w-full max-md:min-h-11/);
 });
 
-test('input-heavy app screens reuse shared form field helpers', async () => {
+test('Profile reuses shared form field helpers', async () => {
   const profileSource = await read('app/(app)/profile/ProfileClient.tsx');
-  const sessionDetailSource = await read('app/(app)/athlete/session/[sessionId]/SessionDetailClient.tsx');
-  const templatesSource = await read('components/TrainingTemplatesClient.tsx');
-
-  for (const source of [profileSource, templatesSource]) {
-    assert.match(source, /form(Field|Textarea|Select)ClassName/);
-  }
-  // Session detail owns its editing fields, so it reuses the shared helpers rather than bespoke controls.
-  assert.match(sessionDetailSource, /form(Field|Textarea|Select)ClassName/);
+  assert.match(profileSource, /form(Field|Textarea|Select)ClassName/);
 });
 
 test('high-impact dialogs and execution controls expose complete accessible state', async () => {
-  const comparisonSource = await read('components/SessionComparisonDialog.tsx');
   const stepperSource = await read('components/tempobuilder/Stepper.tsx');
   const liveSource = await read('app/(app)/athlete/live/[sessionId]/LiveSessionClient.tsx');
 
-  assert.match(comparisonSource, /<dialog/);
-  assert.match(comparisonSource, /showModal\(\)/);
-  assert.match(comparisonSource, /role="status"/);
-  assert.match(comparisonSource, /role="alert"/);
   assert.match(stepperSource, /completed<\/span>/);
   assert.match(liveSource, /disabled=\{pending \|\| saved\}/);
 });

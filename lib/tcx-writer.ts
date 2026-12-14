@@ -3,7 +3,6 @@ import type { ActivitySeriesPoint } from './activity-series.ts';
 
 /** A saved activity's recorded data, ready to write as a Garmin TCX v2 file. */
 export type TcxWriterInput = {
-  sport: string;
   title: string;
   startedAt: Date;
   durationSec: number;
@@ -12,7 +11,6 @@ export type TcxWriterInput = {
   laps?: ActivityLap[];
 };
 
-const TCX_SPORT: Record<string, 'Biking' | 'Running' | 'Other'> = { BIKING: 'Biking', RUNNING: 'Running' };
 
 function escapeXml(value: string) {
   return value.replace(/[<>&'"]/g, (character) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', "'": '&apos;', '"': '&quot;' })[character] ?? character);
@@ -60,13 +58,16 @@ function trackpoint(point: ActivitySeriesPoint, startedAtMs: number) {
  */
 export function buildActivityTcx(input: TcxWriterInput): string {
   const startedAtMs = input.startedAt.getTime();
-  const sport = TCX_SPORT[input.sport] ?? 'Other';
   const points = [...input.points].sort((left, right) => left.elapsedSec - right.elapsedSec);
   const spans = lapSpans(input);
   let distanceSoFar = 0;
+  let pointIndex = 0;
   const laps = spans.map((span, index) => {
     const last = index === spans.length - 1;
-    const lapPoints = points.filter((point) => point.elapsedSec >= span.startSec && (last ? point.elapsedSec <= span.endSec : point.elapsedSec < span.endSec));
+    while (pointIndex < points.length && points[pointIndex].elapsedSec < span.startSec) pointIndex += 1;
+    const firstPoint = pointIndex;
+    while (pointIndex < points.length && (points[pointIndex].elapsedSec < span.endSec || (last && points[pointIndex].elapsedSec === span.endSec))) pointIndex += 1;
+    const lapPoints = points.slice(firstPoint, pointIndex);
     const heartRates = lapPoints.flatMap((point) => num(point.heartRateBpm) ? [point.heartRateBpm] : []);
     const distances = lapPoints.flatMap((point) => num(point.distanceMeters) ? [point.distanceMeters] : []);
     // Each lap covers the distance since the end of the previous lap.
@@ -88,7 +89,7 @@ export function buildActivityTcx(input: TcxWriterInput): string {
   return [
     '<?xml version="1.0" encoding="UTF-8"?>',
     '<TrainingCenterDatabase xmlns="http://www.garmin.com/xmlschemas/TrainingCenterDatabase/v2" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.garmin.com/xmlschemas/TrainingCenterDatabase/v2 http://www.garmin.com/xmlschemas/TrainingCenterDatabasev2.xsd">',
-    `<Activities><Activity Sport="${sport}"><Id>${isoSecond(input.startedAt)}</Id>${laps.join('')}`,
+    `<Activities><Activity Sport="Biking"><Id>${isoSecond(input.startedAt)}</Id>${laps.join('')}`,
     `<Notes>${escapeXml(input.title)}</Notes>`,
     '<Creator xsi:type="Device_t"><Name>TempoBuilder</Name><UnitId>0</UnitId><ProductID>0</ProductID><Version><VersionMajor>1</VersionMajor><VersionMinor>0</VersionMinor></Version></Creator>',
     '</Activity></Activities>',

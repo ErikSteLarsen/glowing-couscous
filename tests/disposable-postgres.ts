@@ -14,7 +14,7 @@ export const disposableDatabaseSkip = process.env.TEMPOBUILDER_TEST_DATABASE_URL
 
 export async function withDisposableDatabase<T>(
   run: (db: PrismaClient) => Promise<T>,
-  schema = `test_${randomUUID().replaceAll('-', '')}`,
+  { empty = false, schema = `test_${randomUUID().replaceAll('-', '')}` } = {},
 ): Promise<T> {
   const base = process.env.TEMPOBUILDER_TEST_DATABASE_URL;
   if (!base) throw new Error('TEMPOBUILDER_TEST_DATABASE_URL is not set.');
@@ -33,7 +33,7 @@ export async function withDisposableDatabase<T>(
   };
   const db = createPrismaClient(url);
   try {
-    execFileSync(process.execPath, [
+    if (!empty) execFileSync(process.execPath, [
       path.join(process.cwd(), 'node_modules/prisma/build/index.js'),
       'db', 'push',
     ], { env: { ...process.env, DATABASE_URL: url, DIRECT_URL: url }, stdio: 'pipe' });

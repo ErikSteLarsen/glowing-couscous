@@ -33,12 +33,12 @@ test('admin usage counts distinct sign-ins and saved completions in local calend
     await recordUsageSignIn({ userId: fourth.id, sessionVersion: 1, signedInAt: now }, db);
 
     const session = (athleteId: number, status: string) => db.session.create({
-      data: { athleteId, status, source: 'test', title: 'Workout', sport: 'BIKING' },
+      data: { athleteId, status, source: 'test', title: 'Workout' },
     });
     async function save(athleteId: number, status: string, durationSec: number, completedAt: Date) {
       const { id } = await session(athleteId, status);
       await db.activity.create({
-        data: { athleteId, sessionId: id, durationSec, completedAt, zoneDistributionJson: '{}', segmentsJson: '[]' },
+        data: { recordedWith: 'live', athleteId, sessionId: id, durationSec, completedAt, zoneDistributionJson: '{}', segmentsJson: '[]' },
       });
     }
     await Promise.all([

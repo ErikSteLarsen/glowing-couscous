@@ -2,19 +2,21 @@
 import { sharedClientSchema } from './shared-client-schema.ts';
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { activityImportService, validateActivityImport } from '../lib/activity-import-service.ts';
+import { createActivityImportService, validateActivityImport } from '../lib/activity-import-service.ts';
+import { parseActivityFilters } from '../lib/activity-navigation.ts';
 import { createAthleteService } from '../lib/athlete-service.ts';
 import { createEmptyPerformanceProfile } from '../lib/performance-profile.ts';
 import { rideTimelineBuckets, rideTimelinePlan } from '../lib/ride/ride-chart.ts';
-import { completedWorkoutCompliance, describeRideWork, readRideExecution, summarizeRideStructure } from '../lib/ride/ride-execution.ts';
-import { createRidePlan } from '../lib/ride/ride-plan.ts';
+import { describeRideWork, readRideExecution, recordedRideTitle, summarizeRideStructure, workoutCompletion } from '../lib/ride/ride-execution.ts';
+import { buildRideReview } from '../lib/activity-review.ts';
+import { createRidePlan, planSignature } from '../lib/ride/ride-plan.ts';
 import { parseCheckpoint, serializeCheckpoint } from '../lib/ride/checkpoint-codec.ts';
 import { advanceStep, createFreeRideRecording, createRecording, finishRecording, freeRidePlan, previousStep, restoreRecording, resumeRecording, startRecording, startWorkoutSegment, summarizeRecording, tick, toImportPayload } from '../lib/ride/recorder.ts';
-import { sessionComparisonService } from '../lib/session-comparison-service.ts';
 import { createSessionEditorDraftFromPersisted } from '../lib/session-editor.ts';
 import { buildStravaPostDraft, statsFromPoints } from '../lib/strava-post.ts';
-import { stravaPostService } from '../lib/strava-post-service.ts';
+import { createStravaPostService } from '../lib/strava-post-service.ts';
 import { disposableDatabaseSkip, withDisposableDatabase } from './disposable-postgres.ts';
+import { rideTo } from './ride-ticks.ts';
 
 const date = new Date('2026-12-06T12:00:00Z');
 const start = date.getTime();
@@ -33,7 +35,7 @@ const plannedBlocks = [
 ].map((block, sortOrder) => ({ ...block, sortOrder }));
 
 function rideExtraInterval(id: number, blocks = plannedBlocks.map((block, index) => ({ ...block, id: index + 1 }))) {
-  const plan = createRidePlan(createSessionEditorDraftFromPersisted('planned', { id, sport: 'BIKING', blocks }).blocks, profile);
+  const plan = createRidePlan(createSessionEditorDraftFromPersisted('planned', { id, blocks }).blocks, profile);
   let recording = startRecording(createRecording(id, 'Threshold ride', plan), plan, start);
   let now = start;
   function rideSeconds(seconds: number) {
@@ -64,7 +66,6 @@ test('a repeated 15-minute interval stays in the ride after restoring a checkpoi
   assert.deepEqual(work.map(({ step }) => step?.id), [0, 2, 4, 4].map((index) => plan.steps[index].id));
   assert.deepEqual(work.map(({ startSec, endSec }) => [startSec, endSec]), [[0, 900], [1020, 1920], [2040, 2940], [2950, 3850]]);
   assert.equal(describeRideWork(blocks), '4 × 15m');
-  assert.equal(completedWorkoutCompliance(execution, 7, plan), 75);
   assert.deepEqual(validateActivityImport(payload).ok, true);
   assert.equal(validateActivityImport({ ...payload, recorder: undefined }).ok, false);
   const brokenSegment = { ...execution.segments[0], blocks: blocks.slice(1) };
@@ -86,7 +87,6 @@ test('a repeated 15-minute interval stays in the ride after restoring a checkpoi
   assert.equal(toImportPayload(recovered.recording).rideExecution, undefined);
   const { description } = buildStravaPostDraft({
     title: payload.title,
-    blocks: plannedBlocks.map((block) => ({ ...block, reps: null })),
     stats: statsFromPoints(payload.points, payload.durationSec, summary.tss),
     recordedRide: { execution: null, points: payload.points },
   });
@@ -95,17 +95,16 @@ test('a repeated 15-minute interval stays in the ride after restoring a checkpoi
 
 test('jumping over one effort and repeating another cannot replace it in compliance', () => {
   const blocks = [0, 1].map((id) => ({ id: id + 1, kind: 'work', zone: 4, durationSec: 60 }));
-  const plan = createRidePlan(createSessionEditorDraftFromPersisted('planned', { id: 7, sport: 'BIKING', blocks }).blocks, profile);
+  const plan = createRidePlan(createSessionEditorDraftFromPersisted('planned', { id: 7, blocks }).blocks, profile);
   let recording = startRecording(createRecording(7, 'Two efforts', plan), plan, start);
-  recording = tick(recording, plan, start + 60_000);
+  recording = rideTo(recording, plan, start + 60_000);
   recording = advanceStep(recording, plan); // zero seconds in the second effort
   recording = previousStep(previousStep(recording, plan), plan);
-  recording = finishRecording(recording, plan, start + 120_000);
+  recording = finishRecording(rideTo(recording, plan, start + 120_000), plan, start + 120_000);
   const execution = toImportPayload(recording).rideExecution;
   assert.ok(execution);
   assert.equal(execution.segments[0].blocks.length, 2);
   assert.ok(execution.segments[0].blocks.every(({ step }) => step?.id === plan.steps[0].id));
-  assert.equal(completedWorkoutCompliance(execution, 7, plan), 33);
   assert.equal(summarizeRecording(recording, profile.cycling.ftpWatts).tss, null);
 });
 
@@ -115,9 +114,10 @@ test('labels repeated sets by their ridden efforts and keeps the longer recoveri
   const long = { kind: 'recovery', zone: 1, durationSec: 180 };
   const set = Array.from({ length: 10 }, () => [interval, short]).flat();
   const blocks = [...set, long, ...set, long, ...set.slice(0, -1)];
-  const plan = createRidePlan(createSessionEditorDraftFromPersisted('planned', { id: 7, sport: 'BIKING', blocks }).blocks);
+  const plan = createRidePlan(createSessionEditorDraftFromPersisted('planned', { id: 7, blocks }).blocks);
   const started = startRecording(createRecording(7, 'Sets', plan), plan, start);
-  const execution = toImportPayload(finishRecording(started, plan, start + plan.totalSec * 1000)).rideExecution;
+  const end = start + plan.totalSec * 1000;
+  const execution = toImportPayload(finishRecording(rideTo(started, plan, end), plan, end)).rideExecution;
   assert.ok(execution);
   assert.equal(describeRideWork(execution.segments[0].blocks), '3 × 10 × 1m');
 });
@@ -155,52 +155,75 @@ test('workout segments keep their own steps and compliance inside one power reco
     ['free', 0, 10, undefined], ['workout', 10, 70, first.plan.steps[0].id],
     ['free', 70, 80, undefined], ['workout', 80, 100, second.plan.steps[0].id],
   ]);
-  assert.deepEqual(summarizeRideStructure(execution, 7)?.workouts.map(({ work, compliancePct }) => [work, compliancePct]), [['1m', 100], ['20s', 50]]);
-  assert.equal(completedWorkoutCompliance(execution, 7, first.plan), 100);
+  // The finish summary shows what the saved review shows: time ridden, % done and the ≥50% credit, plus free riding.
+  const structure = summarizeRideStructure(execution);
+  assert.deepEqual(structure?.workouts.map(({ title, riddenSec, completionPct, counted }) => [title, riddenSec, completionPct, counted]), [
+    ['Threshold', 60, 100, true], ['Tempo', 20, 50, true],
+  ]);
+  assert.equal(structure?.freeRideSec, 20);
   const summary = summarizeRecording(recording, profile.cycling.ftpWatts);
   assert.equal(summary.tss, 2);
-  const draft = buildStravaPostDraft({ title: payload.title, blocks: [], stats: statsFromPoints(payload.points, payload.durationSec, summary.tss), recordedRide: { execution, points: payload.points } });
-  assert.match(draft.description, /^Threshold · 1m\nTempo · 20s\nFree ride · 20s\n/);
+  const draft = buildStravaPostDraft({ title: payload.title, stats: statsFromPoints(payload.points, payload.durationSec, summary.tss), recordedRide: { execution, points: payload.points } });
+  assert.match(draft.description, /^Free ride 0–0:10 min \/ Threshold 0:10–1:10 min, 100% \/ Free ride 1:10–1:20 min \/ Tempo 1:20–1:40 min, 50%\n/);
 });
 
-test('the saved extra interval reaches Calendar, My activities, Compare and Strava with measured TSS', { skip: disposableDatabaseSkip }, async () => {
+test('the saved extra interval reaches My activities and Strava with measured TSS', { skip: disposableDatabaseSkip }, async () => {
   await withDisposableDatabase(async (db) => {
     const owner = await db.user.create({ data: { email: 'ride-execution@example.test', performanceProfileJson: JSON.stringify(profile) } });
     const workout = await db.session.create({
-      data: { athleteId: owner.id, title: 'Threshold ride', sport: 'BIKING', source: 'athlete', date, blocks: { create: plannedBlocks } },
+      data: { athleteId: owner.id, title: 'Threshold ride', source: 'athlete-started', blocks: { create: plannedBlocks } },
       include: { blocks: { orderBy: { sortOrder: 'asc' } } },
     });
+    const rideSaves = createActivityImportService({ db: db as never });
+    const stravaPost = createStravaPostService({
+      db,
+      connection: {
+        writeAccessForUser: async () => ({ state: 'not-connected', canConnect: false }),
+        writeTokenForUser: async () => { throw new Error('The ride review should never request an upload token'); },
+      },
+    });
     const { payload, execution } = rideExtraInterval(workout.id, workout.blocks);
-    const saved = await activityImportService.importForUser(owner.id, payload);
-    assert.ok(saved.ok);
-    assert.deepEqual(await activityImportService.importForUser(owner.id, payload), { ...saved, duplicate: true });
+    const saved = await rideSaves.importForUser(owner.id, payload);
+    assert.ok(saved.ok, saved.ok ? undefined : saved.error);
+    assert.deepEqual(await rideSaves.importForUser(owner.id, payload), { ...saved, duplicate: true });
     const row = await db.activity.findUniqueOrThrow({ where: { id: saved.activityId } });
-    assert.deepEqual(readRideExecution(row.rideExecutionJson, row.durationSec), execution);
+    const savedExecution = readRideExecution(row.rideExecutionJson, row.durationSec);
+    assert.ok(savedExecution);
+    assert.deepEqual(savedExecution.segments.map(({ blocks }) => blocks), execution.segments.map(({ blocks }) => blocks));
+    const review = buildRideReview(savedExecution, payload.points, row.durationSec, null);
+    assert.ok(review.groups[0].rows.some((block) => block.title.endsWith(' again')));
     assert.equal(row.tss, 69);
-    assert.equal(row.compliancePct, 75);
+    assert.equal(row.compliancePct, 91);
 
     const athletes = createAthleteService({ db, now: () => date });
-    const week = await athletes.loadCalendarView(owner.id, date);
-    const entry = week?.days.flatMap((day) => day.sessions).find((session) => session.id === workout.id);
-    assert.equal(entry?.rideStructure?.work, '4 × 15m');
-    assert.equal(entry?.compliance, 'partial');
-    const preview = await athletes.loadCalendarWorkoutPreview(owner.id, workout.id);
-    assert.equal(preview?.structure.steps.filter(({ kind }) => kind === 'work').length, 3);
-    assert.equal(preview?.result?.rideStructure?.segments.filter(({ kind }) => kind === 'work').length, 4);
+    await db.activity.update({ where: { id: row.id }, data: { traceJson: null } });
+    const beforeBackfill = await db.activity.findUniqueOrThrow({ where: { id: row.id } });
+    // The feed never writes while it renders: it names the missing traces, which are filled after the response.
+    const unfilled = await athletes.loadActivityFeed(owner.id);
+    assert.deepEqual(unfilled?.missingTraceIds, [row.id]);
+    assert.equal(unfilled?.activities[0].trace, null);
+    assert.equal((await db.activity.findUniqueOrThrow({ where: { id: row.id } })).traceJson, null);
+    await athletes.fillActivityTraces(owner.id, unfilled?.missingTraceIds ?? []);
+    const backfilled = await db.activity.findUniqueOrThrow({ where: { id: row.id } });
+    assert.ok(backfilled.traceJson);
+    assert.deepEqual(backfilled.updatedAt, beforeBackfill.updatedAt);
     const history = await athletes.loadActivityFeed(owner.id);
-    assert.equal(history?.activities[0].rideWork, '4 × 15m');
-    assert.equal(history?.activities[0].compliancePct, 75);
-    const comparison = await sessionComparisonService.loadComparison(owner.id, workout.id);
-    assert.ok(comparison.ok);
-    assert.equal(comparison.totals.recorded?.rideStructure?.work, '4 × 15m');
-    assert.equal(comparison.totals.recorded?.tss, 69);
-    const post = await stravaPostService.loadForUser(owner.id, saved.activityId);
-    assert.match(post?.draft.description ?? '', /^4 × 15m\nEffort power 200, 200, 200, 200 W\nAvg 200 W, NP 200 W, TSS 69/m);
+    assert.deepEqual(history?.missingTraceIds, []);
+    assert.equal(history?.activities[0].trace?.averagePowerWatts, 200);
+    const post = await stravaPost.loadForUser(owner.id, saved.activityId);
+    assert.equal(post?.draft.name, row.importTitle);
+    assert.equal((await stravaPost.tcxForUser(owner.id, row.id))?.xml.match(/<Lap /g)?.length, savedExecution.segments[0].blocks.length);
+    assert.match(post?.draft.description ?? '', /^Threshold ride 0–64:40 min, 91% \(counted as done\)\nEffort power 200, 200, 200, 200 W\nAvg 200 W, NP 200 W, TSS 69/m);
 
-    const hrOnly = await activityImportService.importForUser(owner.id, { ...payload, plannedSessionId: null, startedAt: new Date(Date.parse(payload.startedAt) - 86_400_000).toISOString(), points: payload.points.map(({ elapsedSec, heartRateBpm }) => ({ elapsedSec, heartRateBpm })), distanceModel: undefined });
+    const telemetry = await rideSaves.loadTelemetry(owner.id, saved.activityId);
+    assert.equal(telemetry?.points[0].powerWatts, payload.points[0].powerWatts);
+    const other = await db.user.create({ data: { email: 'other-ride-review@example.test' } });
+    assert.equal(await rideSaves.loadTelemetry(other.id, saved.activityId), null);
+
+    const hrOnly = await rideSaves.importForUser(owner.id, { ...payload, plannedSessionId: null, standalone: true, startedAt: new Date(Date.parse(payload.startedAt) - 86_400_000).toISOString(), points: payload.points.map(({ elapsedSec, heartRateBpm }) => ({ elapsedSec, heartRateBpm })), distanceModel: undefined });
     assert.ok(hrOnly.ok);
     assert.equal((await db.activity.findUniqueOrThrow({ where: { id: hrOnly.activityId } })).tss, null);
-  }, sharedClientSchema);
+  }, { schema: sharedClientSchema });
 });
 
 test('going back into a finished workout after free riding scores the workout once', () => {
@@ -217,22 +240,295 @@ test('going back into a finished workout after free riding scores the workout on
     { ...workout, startSec: 3000, endSec: 3900, blocks: [{ startSec: 3000, endSec: 3900, step: work(3) }] },
   ] }), 3900);
   assert.ok(execution);
-  const structure = summarizeRideStructure(execution, 7);
-  assert.equal(structure?.work, '4 × 15m');
-  assert.deepEqual(structure?.workouts.map(({ work: label, compliancePct }) => [label, compliancePct]), [['4 × 15m', completedWorkoutCompliance(execution, 7)]]);
-  assert.equal(completedWorkoutCompliance(execution, 7), 75);
-  const draft = buildStravaPostDraft({ title: 'Threshold ride', blocks: [], stats: statsFromPoints([{ elapsedSec: 0 }], 3900, null), recordedRide: { execution, points: [{ elapsedSec: 0 }] } });
-  assert.match(draft.description, /^Threshold ride · 4 × 15m\nFree ride · 1m$/m);
+  const structure = summarizeRideStructure(execution);
+  assert.equal(describeRideWork(execution.segments.flatMap((segment) => (segment.kind === 'workout' ? segment.blocks : []))), '4 × 15m');
+  assert.deepEqual(structure?.workouts.map(({ riddenSec, completionPct }) => [riddenSec, completionPct]), [[3840, 100]]);
+  assert.equal(structure?.freeRideSec, 60);
+  const draft = buildStravaPostDraft({ title: 'Threshold ride', stats: statsFromPoints([{ elapsedSec: 0 }], 3900, null), recordedRide: { execution, points: [{ elapsedSec: 0 }] } });
+  assert.equal(draft.description, 'Threshold ride 0–49 min, 100% / Free ride 49–50 min / Threshold ride 50–65 min, 100%');
 });
 
 test('a ride that was all free riding keeps its measured bar instead of a ridden structure', () => {
   const execution = readRideExecution(JSON.stringify({ segments: [{ kind: 'free', startSec: 0, endSec: 3600, blocks: [{ startSec: 0, endSec: 3600, step: null }] }] }), 3600);
   assert.ok(execution);
   assert.equal(summarizeRideStructure(execution), null);
+  assert.equal(recordedRideTitle([]), 'Free ride');
+  assert.equal(recordedRideTitle(['Tempo', 'VO2']), 'Tempo + VO2');
+  assert.equal(recordedRideTitle(['Tempo', 'VO2', 'Spin', 'Hills']), 'Tempo + 3 more workouts');
 });
 
 test('stored executions reject oversized text', () => {
   const segment = { kind: 'workout', sessionId: 7, title: 'x'.repeat(201), planSignature: '', startSec: 0, endSec: 60, blocks: [{ startSec: 0, endSec: 60 }] };
   assert.equal(readRideExecution(JSON.stringify({ segments: [segment] }), 60), null);
   assert.ok(readRideExecution(JSON.stringify({ segments: [{ ...segment, title: 'Ride' }] }), 60));
+});
+
+function workoutVisit(sessionId: number, title: string, plan: ReturnType<typeof createRidePlan>, startSec: number, seconds: number, stepIndex = 0) {
+  const step = plan.steps[stepIndex];
+  const endSec = startSec + seconds;
+  return {
+    kind: 'workout' as const, sessionId, title, planSignature: planSignature(plan), startSec, endSec,
+    blocks: [{ startSec, endSec, step: { ...step, plannedDurationSec: step.durationSec } }],
+  };
+}
+
+test('workout credit uses every timed step and the exact 50% threshold, capping restarts per step', () => {
+  const timed = [
+    { kind: 'warmup', zone: 2, durationSec: 49 },
+    { kind: 'work', zone: 4, durationSec: 40 },
+    { kind: 'cooldown', zone: 1, durationSec: 11 },
+  ];
+  const plan = createRidePlan(createSessionEditorDraftFromPersisted('planned', { blocks: timed }).blocks, profile);
+  const visit = (startSec: number, seconds: number, step = 0) => workoutVisit(7, 'Intervals', plan, startSec, seconds, step);
+  assert.deepEqual(workoutCompletion([visit(0, 49), visit(49, 40)], plan), {
+    riddenSec: 89, plannedSec: 100, creditedSec: 49, completionPct: 49, qualifies: false,
+  });
+  assert.equal(workoutCompletion([visit(0, 49), visit(49, 1, 1)], plan).qualifies, true);
+
+  const near = createRidePlan(createSessionEditorDraftFromPersisted('planned', { blocks: [{ kind: 'work', zone: 4, durationSec: 201 }] }).blocks);
+  const rounded = workoutCompletion([workoutVisit(7, 'Near threshold', near, 0, 100)], near);
+  assert.equal(rounded.completionPct, 49);
+  assert.equal(rounded.qualifies, false);
+});
+
+test('one activity retains qualified workouts and restores additional started copies on removal', { skip: disposableDatabaseSkip }, async () => {
+  await withDisposableDatabase(async (db) => {
+    const imports = createActivityImportService({ db: db as never });
+    const owner = await db.user.create({ data: { email: 'multi-ride@example.test', performanceProfileJson: JSON.stringify(profile) } });
+    const stranger = await db.user.create({ data: { email: 'outside-ride@example.test' } });
+    const originalDay = new Date('2026-12-02T07:30:00Z');
+    const rideDay = new Date('2026-12-06T12:00:00Z');
+    async function workout(title: string, durationSec: number, athleteId = owner.id, status = 'planned', started = true) {
+      const session = await db.session.create({ data: {
+        athleteId, title, status, date: started ? null : originalDay,
+        source: started ? 'athlete-started' : 'athlete',
+        blocks: { create: [{ kind: 'work', durationSec, zone: 4, sortOrder: 0 }, { kind: 'cooldown', durationSec, zone: 1, sortOrder: 1 }] },
+      }, include: { blocks: { orderBy: { sortOrder: 'asc' } } } });
+      return { session, plan: createRidePlan(createSessionEditorDraftFromPersisted('planned', session).blocks, profile) };
+    }
+    const linked = await workout('Tempo Trio', 60);
+    const primary = await workout('Longest Workout', 180);
+    const partial = await workout('Uncredited “Spin”', 90);
+    const foreign = await workout('Someone else', 60, stranger.id);
+    const completed = await workout('Already complete', 60, owner.id, 'completed');
+    const started = await workout('Saved from Workouts', 60, owner.id, 'planned', true);
+    await db.activity.create({ data: {
+      athleteId: owner.id, sessionId: completed.session.id, completedAt: originalDay,
+      durationSec: 60, metricsSource: 'manual-actual', recordedWith: 'live', zoneDistributionJson: '{}', segmentsJson: '[]',
+    } });
+    let clockSec = 20;
+    const append = (source: typeof linked, seconds: number, stepIndex = 0) => {
+      const visit = workoutVisit(source.session.id, source.session.title, source.plan, clockSec, seconds, stepIndex);
+      clockSec += seconds;
+      return visit;
+    };
+    const execution = { segments: [
+      { kind: 'free' as const, startSec: 0, endSec: 20, blocks: [{ startSec: 0, endSec: 20, step: null }] },
+      append(linked, 60), append(primary, 180), append(partial, 35), append(linked, 30),
+      append(foreign, 60), append(completed, 60), append(started, 60),
+    ] };
+    const payload = {
+      title: 'Client title', sport: 'BIKING', recorder: 'ride', localDay: '2026-12-06',
+      startedAt: rideDay.toISOString(), durationSec: clockSec, plannedSessionId: primary.session.id,
+      points: Array.from({ length: clockSec }, (_, elapsedSec) => ({ elapsedSec, powerWatts: 190 })),
+      rideExecution: execution,
+    };
+    const saved = await imports.importForUser(owner.id, payload);
+    assert.ok(saved.ok);
+    assert.deepEqual(await imports.importForUser(owner.id, payload), { ...saved, duplicate: true });
+    const activity = await db.activity.findUniqueOrThrow({ where: { id: saved.activityId }, include: { workoutLinks: { orderBy: { sessionId: 'asc' } } } });
+    assert.equal(activity.sessionId, primary.session.id);
+    // The title names every workout started, the one ridden longest first.
+    assert.equal(activity.importTitle, 'Longest Workout + 5 more workouts');
+    assert.equal(saved.title, activity.importTitle);
+    assert.deepEqual(activity.workoutLinks.map(({ sessionId, riddenSec, compliancePct }) => [sessionId, riddenSec, compliancePct]), [
+      [linked.session.id, 90, 50], [started.session.id, 60, 50],
+    ]);
+    for (const { session } of [linked, started]) {
+      const savedSession = await db.session.findUniqueOrThrow({ where: { id: session.id } });
+      assert.equal(savedSession.status, 'completed');
+      assert.equal(savedSession.date?.toISOString().slice(0, 10), session.date?.toISOString().slice(0, 10) ?? '2026-12-06');
+    }
+    for (const { session } of [partial, foreign, completed]) {
+      assert.equal((await db.session.findUniqueOrThrow({ where: { id: session.id } })).status, session.status);
+    }
+
+    const athletes = createAthleteService({ db, now: () => rideDay });
+    const detail = await athletes.loadSessionDetail(owner.id, linked.session.id);
+    assert.equal(detail?.session.recordedRideId, activity.id);
+    assert.equal(detail.session.activitySessionId, primary.session.id);
+    assert.equal(await athletes.loadSessionDetail(stranger.id, linked.session.id), null);
+    assert.equal(detail.session.rideOverview?.freeRideSec, 20);
+    assert.equal(detail.session.rideOverview?.workouts.find(({ sessionId }) => sessionId === linked.session.id)?.countedDone, true);
+    const home = await athletes.loadHomeDashboard(owner.id);
+    assert.equal(home?.recentActivities[0]?.title, activity.importTitle);
+
+    for (const q of ['TEMPO trio', 'uncredited “spin”']) {
+      const match = await athletes.loadActivityFeed(owner.id, parseActivityFilters({ q }));
+      assert.deepEqual(match?.activities.map(({ id }) => id), [activity.id]);
+      assert.equal((await athletes.loadActivityFeed(stranger.id, parseActivityFilters({ q })))?.count, 0);
+    }
+    const review = buildRideReview(detail.session.rideExecution!, payload.points, clockSec, started.session.id);
+    assert.equal(review.groups[0].sessionId, started.session.id);
+    assert.equal(review.bands.length, 8);
+
+    assert.equal((await imports.deleteActivityForUser(stranger.id, activity.id)).ok, false);
+    assert.equal((await imports.deleteActivityForUser(owner.id, activity.id)).ok, true);
+    assert.equal(await db.activityWorkoutLink.count({ where: { activityId: activity.id } }), 0);
+    assert.equal(await db.session.findUnique({ where: { id: primary.session.id } }), null);
+    for (const { session } of [linked, started]) {
+      const restored = await db.session.findUniqueOrThrow({ where: { id: session.id } });
+      assert.equal(restored.status, session.status);
+      assert.deepEqual(restored.date, session.date);
+    }
+  });
+});
+
+test('a ride belongs to the longest workout it credits, a recovery save still credits started workouts, and an older ride claims its one workout', { skip: disposableDatabaseSkip }, async () => {
+  await withDisposableDatabase(async (db) => {
+    const imports = createActivityImportService({ db: db as never });
+    const owner = await db.user.create({ data: { email: 'credited-owner@example.test', performanceProfileJson: JSON.stringify(profile) } });
+    const day = new Date('2026-12-06T00:00:00Z');
+    async function workout(title: string, durationSec: number, status = 'planned', started = true) {
+      const session = await db.session.create({ data: {
+        athleteId: owner.id, title, status, date: started && status !== 'completed' ? null : day, source: started ? 'athlete-started' : 'athlete',
+        blocks: { create: [{ kind: 'work', durationSec, zone: 4, sortOrder: 0 }] },
+      }, include: { blocks: true } });
+      return { session, plan: createRidePlan(createSessionEditorDraftFromPersisted('planned', session).blocks, profile) };
+    }
+    const ride = (startedAt: string, segments: ReturnType<typeof workoutVisit>[], extra: Record<string, unknown> = {}) => {
+      const durationSec = segments.at(-1)!.endSec;
+      return {
+        title: 'Client title', sport: 'BIKING', recorder: 'ride', localDay: '2026-12-06', startedAt, durationSec,
+        points: Array.from({ length: durationSec }, (_, elapsedSec) => ({ elapsedSec, powerWatts: 200 })),
+        rideExecution: { segments }, ...extra,
+      };
+    };
+
+    // The longest workout was already done elsewhere: the entry is the shorter one it credits, with both workouts in the title.
+    const done = await workout('Done A', 180, 'completed');
+    await db.activity.create({ data: { athleteId: owner.id, sessionId: done.session.id, completedAt: day, durationSec: 180, metricsSource: 'manual-actual', recordedWith: 'live', zoneDistributionJson: '{}', segmentsJson: '[]' } });
+    const b = await workout('Short B', 60);
+    const first = await imports.importForUser(owner.id, ride('2026-12-06T06:00:00Z', [
+      workoutVisit(done.session.id, 'Done A', done.plan, 0, 180), workoutVisit(b.session.id, 'Short B', b.plan, 180, 60),
+    ]));
+    assert.ok(first.ok);
+    assert.equal(first.sessionId, b.session.id);
+    assert.equal(first.title, 'Done A + Short B');
+    const firstActivity = await db.activity.findUniqueOrThrow({ where: { id: first.activityId }, include: { workoutLinks: true } });
+    assert.equal(firstActivity.importTitle, 'Done A + Short B');
+    assert.deepEqual(firstActivity.workoutLinks, []);
+    assert.deepEqual(readRideExecution(firstActivity.rideExecutionJson, 240)?.segments.map((segment) => segment.kind === 'workout' ? segment.counted : null), [false, true]);
+    assert.equal(await db.activity.count({ where: { sessionId: done.session.id } }), 1);
+
+    // A recovery save of a ride opened for a retired Calendar workout still credits the started copy ridden in full.
+    const dated = await workout('Dated A', 60, 'planned', false);
+    const c = await workout('Planned C', 60);
+    const recovered = await imports.importForUser(owner.id, ride('2026-12-06T08:00:00Z', [
+      workoutVisit(dated.session.id, 'Dated A', dated.plan, 0, 60), workoutVisit(c.session.id, 'Planned C', c.plan, 60, 60),
+    ], { standalone: true }));
+    assert.ok(recovered.ok);
+    assert.equal(recovered.sessionId, c.session.id);
+    assert.equal((await db.session.findUniqueOrThrow({ where: { id: c.session.id } })).status, 'completed');
+    assert.equal((await db.session.findUniqueOrThrow({ where: { id: dated.session.id } })).status, 'planned');
+
+    // A ride from an older client or checkpoint has no ridden timeline: it claims the workout it names.
+    const d = await workout('Older D', 60);
+    const { rideExecution: _ignored, ...older } = ride('2026-12-06T10:00:00Z', [workoutVisit(d.session.id, 'Older D', d.plan, 0, 60)], { title: 'Older D', plannedSessionId: d.session.id });
+    const legacy = await imports.importForUser(owner.id, older);
+    assert.ok(legacy.ok);
+    assert.equal(legacy.sessionId, d.session.id);
+    assert.equal(legacy.title, 'Older D');
+    assert.equal((await db.session.findUniqueOrThrow({ where: { id: d.session.id } })).status, 'completed');
+  });
+});
+
+test('an all-free recording saves as Free ride with no workout claims', { skip: disposableDatabaseSkip }, async () => {
+  await withDisposableDatabase(async (db) => {
+    const { id } = await db.user.create({ data: { email: 'free-only-ride@example.test', performanceProfileJson: JSON.stringify(profile) } });
+    const saved = await createActivityImportService({ db: db as never }).importForUser(id, {
+      title: 'Client title', sport: 'BIKING', recorder: 'ride', startedAt: date.toISOString(), durationSec: 60,
+      points: [{ elapsedSec: 0, powerWatts: 175 }, { elapsedSec: 59, powerWatts: 175 }],
+      rideExecution: { segments: [{ kind: 'free', startSec: 0, endSec: 60, blocks: [{ startSec: 0, endSec: 60, step: null }] }] },
+    });
+    assert.ok(saved.ok);
+    const activity = await db.activity.findUniqueOrThrow({ where: { id: saved.activityId }, include: { workoutLinks: true, session: true } });
+    assert.equal(activity.importTitle, 'Free ride');
+    assert.equal(activity.session.title, 'Free ride');
+    assert.deepEqual(activity.workoutLinks, []);
+    const athletes = createAthleteService({ db, now: () => date });
+    assert.equal((await athletes.loadSessionDetail(id, activity.sessionId))?.session.isFreeRide, true);
+    assert.equal((await athletes.loadActivityFeed(id))?.activities[0].recordedZone, 2);
+  });
+});
+
+test('a longer unfinished workout stays planned, and a ride with zero qualifying workouts gets one entry named for the started workout', { skip: disposableDatabaseSkip }, async () => {
+  await withDisposableDatabase(async (db) => {
+    const { id } = await db.user.create({ data: { email: 'subthreshold-ride@example.test', performanceProfileJson: JSON.stringify(profile) } });
+    const imports = createActivityImportService({ db: db as never });
+    const today = '2026-12-06';
+    async function workout(title: string, durationSec: number) {
+      const session = await db.session.create({ data: {
+        athleteId: id, title, source: 'athlete-started',
+        blocks: { create: [{ durationSec, kind: 'work', zone: 3, sortOrder: 0 }] },
+      }, include: { blocks: true } });
+      return { id: session.id, plan: createRidePlan(createSessionEditorDraftFromPersisted('planned', session).blocks, profile) };
+    }
+    const long = await workout('Long tempo', 401);
+    const short = await workout('Short surge', 90);
+    const partial = workoutVisit(long.id, 'Long tempo', long.plan, 0, 120);
+    const counts = workoutVisit(short.id, 'Short surge', short.plan, 120, 45);
+    const points = (durationSec: number) => Array.from({ length: durationSec }, (_, elapsedSec) => ({ elapsedSec, powerWatts: 220 }));
+    const base = { title: 'Long tempo', sport: 'BIKING', recorder: 'ride', localDay: today, plannedSessionId: long.id };
+
+    const saved = await imports.importForUser(id, {
+      ...base, startedAt: '2026-12-06T05:00:00Z', durationSec: 165, points: points(165),
+      rideExecution: { segments: [partial, counts] },
+    });
+    assert.ok(saved.ok);
+    assert.equal(saved.sessionId, short.id);
+    assert.equal((await db.activity.findUniqueOrThrow({ where: { id: saved.activityId } })).importTitle, 'Long tempo + Short surge');
+
+    const free = await imports.importForUser(id, {
+      ...base, localDay: '2026-12-07', startedAt: '2026-12-06T23:50:00Z', durationSec: 120, points: points(120),
+      rideExecution: { segments: [partial] },
+    });
+    assert.ok(free.ok);
+    assert.notEqual(free.sessionId, long.id);
+    const freeRow = await db.session.findUniqueOrThrow({ where: { id: free.sessionId }, include: { activity: true } });
+    assert.equal(freeRow.date?.toISOString().slice(0, 10), '2026-12-07');
+    assert.equal(freeRow.activity?.importTitle, 'Long tempo');
+    const unchanged = await db.session.findUniqueOrThrow({ where: { id: long.id }, include: { activity: true } });
+    assert.equal(unchanged.status, 'planned');
+    assert.equal(unchanged.activity, null);
+
+    const athletes = createAthleteService({ db, now: () => date });
+    const detail = await athletes.loadSessionDetail(id, free.sessionId);
+    assert.deepEqual(detail?.session.rideOverview?.workouts.map(({ title, counted, completionPct }) => [title, counted, completionPct]), [['Long tempo', false, 29]]);
+    assert.equal(detail?.session.title, 'Long tempo');
+    assert.equal(detail?.session.isFreeRide, false);
+    assert.equal((await athletes.loadHomeDashboard(id))?.recentActivities[0]?.title, 'Long tempo');
+    assert.equal((await athletes.loadActivityFeed(id))?.activities[0]?.title, 'Long tempo');
+    assert.equal((await athletes.loadActivityFeed(id, parseActivityFilters({ q: 'long tempo' })))?.count, 2);
+  });
+});
+
+test('ride review keeps free spans in order and shows the blocks ridden', () => {
+  const step = { id: 'first', kind: 'work' as const, zone: 3, plannedDurationSec: 60, startWatts: 210, endWatts: 210 };
+  const missing = { ...step, id: 'second' };
+  const before = { kind: 'free' as const, startSec: 0, endSec: 40, blocks: [{ startSec: 0, endSec: 40, step: null }] };
+  const workout = {
+    kind: 'workout' as const, sessionId: 11, title: 'Tempo', startSec: 40, endSec: 80, planSignature: 'tempo',
+    plannedSteps: [step, missing], blocks: [{ startSec: 40, endSec: 80, step }],
+  };
+  const after = { kind: 'free' as const, startSec: 80, endSec: 115, blocks: [{ startSec: 80, endSec: 115, step: null }] };
+
+  const movedOn = buildRideReview({ segments: [before, workout, after] }, [], 115, null);
+  assert.deepEqual(movedOn.groups.map(({ title, startSec, endSec }) => [title, startSec, endSec]), [
+    ['Free ride', 0, 40], ['Tempo', 40, 80], ['Free ride', 80, 115],
+  ]);
+  assert.deepEqual(movedOn.groups[1].rows.map(({ riddenSec }) => riddenSec), [40]);
+
+  const stopped = buildRideReview({ segments: [before, workout] }, [], 80, 11);
+  assert.deepEqual(stopped.groups.map(({ title }) => title), ['Tempo', 'Free ride']);
 });

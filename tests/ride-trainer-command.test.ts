@@ -11,9 +11,9 @@ type RidePosition = Partial<Omit<Parameters<typeof decideTrainerCommand>[0], 'co
 function outgoingCommands(positions: RidePosition[]) {
   let previous: LastTrainerCommand | null = null;
   const commands: Array<ErgCommand | null> = [];
-  for (const { status = 'running', biasPct = 0, ergEnabled = true, targetWatts = 100, segmentCount = 1, stepIndex = 0 } of positions) {
+  for (const { status = 'running', biasPct = 0, ergEnabled = true, freeTrainerMode = 'free', freeGradePct = 0, targetWatts = 100, segmentCount = 1, stepIndex = 0 } of positions) {
     const commandStepIndex = trainerCommandStepIndex(segmentCount, stepIndex);
-    const decision = decideTrainerCommand({ status, biasPct, ergEnabled, targetWatts, commandStepIndex }, previous);
+    const decision = decideTrainerCommand({ status, biasPct, ergEnabled, freeTrainerMode, freeGradePct, targetWatts, commandStepIndex }, previous);
     if (decision) {
       commands.push(decision.command);
       previous = decision.last;
@@ -67,4 +67,39 @@ test('free riding releases ERG once and ignores watt changes until ERG returns',
     { ergEnabled: false, targetWatts: 220 },
     { targetWatts: 220 },
   ]), [{ mode: 'free' }, { mode: 'erg', watts: 220 }]);
+});
+
+test('Incline sends only changes in grade or step and resumes at the retained grade', () => {
+  const incline = { ergEnabled: false, freeTrainerMode: 'incline' } as const;
+  assert.deepEqual(outgoingCommands([
+    { ...incline, freeGradePct: 0 },
+    { ...incline, freeGradePct: 0, targetWatts: 200 },
+    { ...incline, freeGradePct: -0.5 },
+    { ...incline, freeGradePct: -0.5, stepIndex: 1 },
+    { ...incline, freeGradePct: -0.5, stepIndex: 1, status: 'paused' },
+    { ...incline, freeGradePct: 3, stepIndex: 1, status: 'paused' },
+    { ...incline, freeGradePct: 3, stepIndex: 1 },
+    { ...incline, freeGradePct: 3, stepIndex: 1, status: 'finished' },
+  ]), [
+    { mode: 'slope', gradePercent: 0 },
+    { mode: 'slope', gradePercent: -0.5 },
+    { mode: 'slope', gradePercent: -0.5 },
+    { mode: 'free' },
+    { mode: 'slope', gradePercent: 3 },
+    { mode: 'free' },
+  ]);
+});
+
+test('workout ERG overrides Incline, and turning ERG off restores it', () => {
+  assert.deepEqual(outgoingCommands([
+    { freeTrainerMode: 'incline', freeGradePct: 3 },
+    { freeTrainerMode: 'incline', freeGradePct: 3, ergEnabled: false },
+    { freeTrainerMode: 'incline', freeGradePct: 3.5, ergEnabled: false },
+    { freeTrainerMode: 'incline', freeGradePct: 3.5 },
+  ]), [
+    { mode: 'erg', watts: 100 },
+    { mode: 'slope', gradePercent: 3 },
+    { mode: 'slope', gradePercent: 3.5 },
+    { mode: 'erg', watts: 100 },
+  ]);
 });

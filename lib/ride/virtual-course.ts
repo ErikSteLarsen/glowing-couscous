@@ -136,8 +136,10 @@ export type RiderPhysics = {
   /** Rider plus bike, kg. */
   massKg: number;
   rollingResistance: number;
-  /** Drag area, m². */
+  /** Drag area on the hoods, m². Other riding positions scale it slightly (see `dragAreaFactor`). */
   dragAreaM2: number;
+  /** Rotating wheels add this much effective mass when speeding up or slowing down, kg. */
+  wheelInertiaKg: number;
   airDensity: number;
   drivetrainEfficiency: number;
   /** Propulsive force is computed at no less than this speed, so starting from rest stays finite. */
@@ -156,6 +158,7 @@ const defaultRiderPhysics: RiderPhysics = {
   massKg: DEFAULT_RIDER_MASS_KG + BIKE_MASS_KG,
   rollingResistance: 0.004,
   dragAreaM2: 0.32,
+  wheelInertiaKg: 1.5,
   airDensity: 1.225,
   drivetrainEfficiency: 0.97,
   minPropulsionSpeedMps: 1,
@@ -181,15 +184,68 @@ export function createRiderState(distanceM = 0, speedMps = 0): RiderState {
   return { distanceM: Math.max(0, distanceM), speedMps: Math.max(0, speedMps) };
 }
 
+/**
+ * Where riding positions start, shared by the drag model and the rider drawing so the two agree.
+ * Speeds in m/s, gradients as fractions, power relative to body weight in W/kg.
+ */
+export const POSITION_THRESHOLDS = {
+  /** Pedalling at 38 km/h or more: hands on the drops. */
+  dropsSpeedMps: 38 / 3.6,
+  /** Freewheeling downhill at 45 km/h or more: tucked. */
+  tuckSpeedMps: 45 / 3.6,
+  tuckGradient: -0.015,
+  /** Below this the rider counts as freewheeling. */
+  pedallingWatts: 15,
+  /** From 4 % the rider climbs seated with hands on the tops (while slower than 29 km/h). */
+  climbGradient: 0.04,
+  climbMaxSpeedMps: 29 / 3.6,
+  /** On 5 % or more, 4.5 W/kg or a surge brings the rider out of the saddle. */
+  standGradient: 0.05,
+  standWattsPerKg: 4.5,
+  /** Anywhere, 9 W/kg is a sprint, out of the saddle. */
+  sprintWattsPerKg: 9,
+} as const;
+
+/** Drag area relative to the hoods, per riding position. Kept close together on purpose: position matters a little. */
+const POSITION_DRAG = { drops: 0.94, tuck: 0.9, climb: 1.03, standing: 1.07 } as const;
+
+function ramp(edge0: number, edge1: number, x: number) {
+  const t = Math.min(1, Math.max(0, (x - edge0) / (edge1 - edge0)));
+  return t * t * (3 - 2 * t);
+}
+
+/**
+ * How the drag area changes with riding position: a smooth function of speed, gradient and power,
+ * so the recorder (one step a second) and the view (every frame) see the same physics without
+ * any position state. 1 is the hoods; the range is about 0.9 (tucked) to 1.07 (out of the saddle).
+ */
+export function dragAreaFactor(speedMps: number, powerWatts: number, gradient: number, riderKg: number): number {
+  const t = POSITION_THRESHOLDS;
+  const wattsPerKg = Math.max(0, powerWatts) / riderKg;
+  const pedalling = ramp(t.pedallingWatts * 0.5, t.pedallingWatts * 1.5, powerWatts);
+  let factor = 1;
+  factor += (POSITION_DRAG.drops - factor) * pedalling * ramp(t.dropsSpeedMps - 1, t.dropsSpeedMps + 0.5, speedMps);
+  factor += (POSITION_DRAG.tuck - factor) * (1 - pedalling) * ramp(t.tuckSpeedMps - 1, t.tuckSpeedMps + 0.5, speedMps) * ramp(-0.005, t.tuckGradient, gradient);
+  factor += (POSITION_DRAG.climb - factor) * ramp(t.climbGradient - 0.01, t.climbGradient, gradient) * (1 - ramp(t.climbMaxSpeedMps - 1, t.climbMaxSpeedMps, speedMps));
+  const standing = Math.max(
+    ramp(t.standGradient - 0.01, t.standGradient, gradient) * ramp(t.standWattsPerKg - 0.5, t.standWattsPerKg, wattsPerKg),
+    ramp(t.sprintWattsPerKg - 1, t.sprintWattsPerKg, wattsPerKg),
+  );
+  factor += (POSITION_DRAG.standing - factor) * standing;
+  return factor;
+}
+
 /** Net acceleration in m/s² at a speed, power and gradient. */
 export function acceleration(speedMps: number, powerWatts: number, gradient: number, physics: RiderPhysics = defaultRiderPhysics): number {
-  const { massKg: m, rollingResistance, dragAreaM2, airDensity, drivetrainEfficiency, minPropulsionSpeedMps } = physics;
+  const { massKg: m, rollingResistance, dragAreaM2, airDensity, drivetrainEfficiency, minPropulsionSpeedMps, wheelInertiaKg } = physics;
   const angle = Math.atan(gradient);
-  const propulsion = (drivetrainEfficiency * Math.max(0, powerWatts)) / Math.max(speedMps, minPropulsionSpeedMps);
+  const power = Math.max(0, powerWatts);
+  const propulsion = (drivetrainEfficiency * power) / Math.max(speedMps, minPropulsionSpeedMps);
   const rolling = speedMps > 0 ? rollingResistance * m * GRAVITY * Math.cos(angle) : 0;
   const climbing = m * GRAVITY * Math.sin(angle);
-  const drag = 0.5 * airDensity * dragAreaM2 * speedMps * speedMps;
-  return (propulsion - rolling - climbing - drag) / m;
+  const dragArea = dragAreaM2 * dragAreaFactor(speedMps, power, gradient, m - BIKE_MASS_KG);
+  const drag = 0.5 * airDensity * dragArea * speedMps * speedMps;
+  return (propulsion - rolling - climbing - drag) / (m + wheelInertiaKg);
 }
 
 /**
@@ -210,10 +266,4 @@ export function step(state: RiderState, powerWatts: number, dtSec: number, cours
     state.distanceM += state.speedMps * h;
   }
   return state;
-}
-
-/** A plausible cadence for the animation when no cadence sensor is connected. */
-export function cadenceFromSpeed(speedMps: number, powerWatts: number): number {
-  if (speedMps < 0.5 || powerWatts < 10) return 0;
-  return Math.min(100, Math.max(62, 58 + speedMps * 3));
 }

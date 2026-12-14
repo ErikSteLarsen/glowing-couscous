@@ -7,13 +7,13 @@ import {
   formFieldClassName,
   formLabelClassName,
   primaryButtonClassName,
-  secondaryButtonClassName,
   AuthPageShell,
   Surface,
   TopBar,
 } from '@/components/ui';
-import { getSafeCallbackPath } from '@/lib/auth-callback';
-import { DesktopGoogleUpdateNotice, useDesktopAppCannotFinishGoogle } from '@/components/DesktopGoogleUpdateNotice';
+import { readAuthCallbackUrl } from '@/lib/auth-callback';
+import { NEW_PASSWORD_HINT, NEW_PASSWORD_MIN_LENGTH, newPasswordProblem } from '@/lib/password-rules';
+import { GoogleSignInSection } from '@/components/GoogleSignInSection';
 
 export default function SignupPage() {
   const [name, setName] = useState('');
@@ -23,7 +23,6 @@ export default function SignupPage() {
   const [loading, setLoading] = useState(false);
   const [googleEnabled, setGoogleEnabled] = useState(false);
   const router = useRouter();
-  const desktopNeedsUpdateForGoogle = useDesktopAppCannotFinishGoogle();
 
   useEffect(() => {
     let active = true;
@@ -40,7 +39,12 @@ export default function SignupPage() {
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    const callbackUrl = readCallbackUrl();
+    const problem = newPasswordProblem(password);
+    if (problem) {
+      setError(problem);
+      return;
+    }
+    const callbackUrl = readAuthCallbackUrl();
     setLoading(true);
     setError('');
     try {
@@ -65,7 +69,8 @@ export default function SignupPage() {
           setError('Your account was created, but automatic sign-in did not finish. Use the Sign in link to continue.');
           return;
         }
-        router.push(callbackUrl ?? '/');
+        // A new account starts with first-week onboarding, which then continues to callbackUrl or Home.
+        router.push(callbackUrl ? `/athlete/welcome?callbackUrl=${encodeURIComponent(callbackUrl)}` : '/athlete/welcome');
       } catch {
         setError('Your account was created, but automatic sign-in did not finish. Use the Sign in link to continue.');
       }
@@ -80,7 +85,7 @@ export default function SignupPage() {
     <AuthPageShell>
       <TopBar
         title="Create account"
-        description="Plan, follow, and review your own training."
+        description="Ride structured workouts on your smart trainer."
         align="center"
       />
       <Surface className="mx-auto w-full max-w-md">
@@ -123,12 +128,11 @@ export default function SignupPage() {
               onChange={(e) => setPassword(e.target.value)}
               placeholder="Choose a password"
               aria-describedby="signup-password-hint"
-              minLength={8}
-              maxLength={72}
+              minLength={NEW_PASSWORD_MIN_LENGTH}
               required
               className={formFieldClassName}
             />
-              <p id="signup-password-hint" className="mt-1.5 text-xs leading-5 text-[var(--text-secondary)]">Use 8–72 characters.</p>
+            <p id="signup-password-hint" className="mt-1.5 text-xs leading-5 text-[var(--text-secondary)]">{NEW_PASSWORD_HINT}</p>
           </div>
           {error && <p className={dangerTextClassName} role="alert">{error}</p>}
           <button
@@ -139,46 +143,8 @@ export default function SignupPage() {
             {loading ? 'Creating account…' : 'Create account'}
           </button>
         </form>
-        {googleEnabled && (
-          <>
-            <div className="my-5 flex items-center gap-3">
-              <div className="h-px flex-1 bg-[var(--border)]" />
-              <span className="text-xs text-[var(--text-muted)]">or</span>
-              <div className="h-px flex-1 bg-[var(--border)]" />
-            </div>
-            {desktopNeedsUpdateForGoogle ? (
-              <DesktopGoogleUpdateNotice alternative="Until then, create your account with email and password." />
-            ) : (
-              <button
-                onClick={() => signIn('google', { callbackUrl: readCallbackUrl() ?? '/' })}
-                className={`${secondaryButtonClassName} w-full`}
-              >
-                Continue with Google
-              </button>
-            )}
-          </>
-        )}
-        <p className="mt-5 text-center text-sm text-[var(--text-secondary)]">
-          Already have an account?{' '}
-           <a
-             href="/login"
-             onClick={(event) => {
-               const callbackUrl = readCallbackUrl();
-               if (!callbackUrl) return;
-               event.preventDefault();
-               router.push(`/login?callbackUrl=${encodeURIComponent(callbackUrl)}`);
-             }}
-             className="font-medium text-[var(--brand)] hover:text-[var(--text)]"
-           >
-            Sign in
-          </a>
-        </p>
+        <GoogleSignInSection page="signup" googleEnabled={googleEnabled} />
       </Surface>
     </AuthPageShell>
   );
-}
-
-function readCallbackUrl() {
-  if (typeof window === 'undefined') return null;
-  return getSafeCallbackPath(new URLSearchParams(window.location.search).get('callbackUrl'));
 }

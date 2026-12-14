@@ -6,6 +6,8 @@ export type RideCoursePosition = {
   id: CourseId;
   distanceM: number;
   speedMps: number;
+  /** Body weight the ride's bike model uses, kg; null before the recording has a course. */
+  riderKg: number | null;
   /** Wall-clock time (Date.now) of that second; null while paused or before the start. */
   atMs: number | null;
 };
@@ -22,6 +24,9 @@ export type EntertainmentRide = {
   reading: RideReading;
   /** Three-second average power, the number the ride screen shows as "Now". */
   threeSecondPowerWatts: number | null;
+  ftpWatts: number | null;
+  showHeart: boolean;
+  showCadence: boolean;
   /** Current power target in watts (ERG or plan), null when the block has none. */
   targetWatts: number | null;
   ergOn: boolean;
