@@ -6,6 +6,8 @@ export type RideCoursePosition = {
   id: CourseId;
   distanceM: number;
   speedMps: number;
+  /** Body weight the ride's bike model uses, kg; null before the recording has a course. */
+  riderKg: number | null;
   /** Wall-clock time (Date.now) of that second; null while paused or before the start. */
   atMs: number | null;
 };

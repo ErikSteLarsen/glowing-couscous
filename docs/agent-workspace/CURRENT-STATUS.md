@@ -9,6 +9,17 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
 
 ## Latest change
 
+- Realistic course riding (2026-12-14). Rider position (tops, hoods, drops,
+  tuck, seated climb, standing, sprint) follows actual speed, gradient and
+  power. Drag varies slightly by position, wheel inertia is added, virtual
+  gears set cadence without a sensor, and the view's speed is smooth per frame.
+  Local `pnpm verify` passed (database cases skipped), including the
+  bundle-only build. Every position was rendered from the real scene code at
+  1200 px. The live ride page passed a browser smoke test with a simulated
+  trainer and disposable PostgreSQL. Lakeside Loop rendered while accelerating
+  and coasting, pause held the timer and showed zero speed, and resume restored
+  motion. Finishing saved the ride and showed 219 m of course distance.
+
 - Ride robustness (2026-12-14). Rides checkpoint every 5 s with forced writes,
   one tab holds the writer lock, the screen shows ERG and its target only after
   the trainer acknowledges them (with Retry after control fails), the recorder
