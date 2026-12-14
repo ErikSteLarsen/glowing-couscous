@@ -1,11 +1,11 @@
 import type { Metadata, Viewport } from 'next';
-import Script from 'next/script';
 import localFont from 'next/font/local';
 import './globals.css';
 import { pairedTrainerBootScript } from '@/lib/ride/paired-trainer-key';
 import { workspaceThemeScript } from '@/lib/workspace-theme';
 import './monolith.css';
 import './ride-landing.css';
+import { InlineScript } from '@/components/InlineScript';
 import { DevSimGate } from '@/components/DevSimGate';
 import { SessionProviderWrapper } from '@/components/SessionProviderWrapper';
 
@@ -35,9 +35,10 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en" suppressHydrationWarning>
-      <Script id="workspace-boot" strategy="beforeInteractive">
-        {`${workspaceThemeScript};${pairedTrainerBootScript}`}
-      </Script>
+      <head>
+        {/* Runs while <head> parses, so the theme is set before first paint. */}
+        <InlineScript html={`${workspaceThemeScript};${pairedTrainerBootScript}`} />
+      </head>
       <body className={instrumentSans.variable}>
         <DevSimGate><SessionProviderWrapper>{children}</SessionProviderWrapper></DevSimGate>
       </body>
