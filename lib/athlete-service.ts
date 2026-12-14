@@ -371,7 +371,7 @@ export function createAthleteService({ db = prisma, now = () => new Date() }: At
 
     /** Saves card traces for activities that have none, off the render path. */
     fillActivityTraces(userId: number, activityIds: number[]) {
-      return backfillActivityTraces(db, userId, activityIds.slice(0, MAX_TRACE_FILLS));
+      return backfillActivityTraces(db, userId, activityIds);
     },
 
     /** The given sessions that are the athlete's own scheduled or started sessions; others are omitted. */
@@ -476,27 +476,24 @@ export const athleteService = createAthleteService();
 const MAX_TRACE_FILLS = 12;
 
 async function backfillActivityTraces(db: typeof prisma, userId: number, activityIds: number[]) {
-  const traces = new Map<number, ReturnType<typeof buildActivityTrace>>();
-  if (!activityIds.length) return traces;
+  if (!activityIds.length) return;
   try {
     const rows = await db.activity.findMany({
       where: { id: { in: activityIds.slice(0, MAX_TRACE_FILLS) }, athleteId: userId, traceJson: null },
       select: { id: true, durationSec: true, telemetryJson: true },
     });
-    if (!rows.length) return traces;
-    for (const row of rows) {
-      const telemetry = parseActivityTelemetry(row.telemetryJson);
-      traces.set(row.id, telemetry ? buildActivityTrace(telemetry.points, row.durationSec) : null);
-    }
+    if (!rows.length) return;
     // One write for the batch. A JSON null marks an activity with no chartable power or HR, or no telemetry at all,
     // so it is never read again. This cached projection does not change the activity's edit version.
-    const ids = [...traces.keys()];
-    const values = ids.map((id) => JSON.stringify(traces.get(id) ?? null));
+    const ids = rows.map(({ id }) => id);
+    const values = rows.map(({ telemetryJson, durationSec }) => {
+      const telemetry = parseActivityTelemetry(telemetryJson);
+      return JSON.stringify(telemetry ? buildActivityTrace(telemetry.points, durationSec) : null);
+    });
     await db.$executeRaw`UPDATE "Activity" AS a SET "traceJson" = v.trace
       FROM unnest(${ids}::int[], ${values}::text[]) AS v(id, trace)
       WHERE a."id" = v.id AND a."athleteId" = ${userId} AND a."traceJson" IS NULL`;
   } catch (error) {
     console.error('Could not fill activity card traces', error);
   }
-  return traces;
 }
