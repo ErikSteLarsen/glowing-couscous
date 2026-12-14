@@ -38,7 +38,7 @@ export function ticks2048(seconds: number): number {
 // ── Fitness Machine Service ──────────────────────────────────────────────────
 
 /** Indoor Bike Data (0x2AD2) flag bits. Bit 0 is "More Data", which is inverted for speed. */
-export const IBD_BIT = {
+const IBD_BIT = {
   moreData: 0, averageSpeed: 1, cadence: 2, averageCadence: 3, totalDistance: 4, resistance: 5, power: 6,
   averagePower: 7, expendedEnergy: 8, heartRate: 9, metabolicEquivalent: 10, elapsedTime: 11, remainingTime: 12,
 } as const;

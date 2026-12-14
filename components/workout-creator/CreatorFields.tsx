@@ -8,7 +8,7 @@ import {
 import { intervalPresets } from '@/lib/workout-creator/presets';
 import { creatorProfile, formatLength, formatWorkoutTime, type CreatorGroup } from '@/lib/workout-creator/tree';
 
-export function Stepper({ label, kind, value, raw, error, note, onRaw, onCommit, onBump, id }: {
+function Stepper({ label, kind, value, raw, error, note, onRaw, onCommit, onBump, id }: {
   label: string;
   kind: FieldKind;
   value: number;

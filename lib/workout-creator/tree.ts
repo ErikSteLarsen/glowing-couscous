@@ -10,7 +10,7 @@ import { addPowerZoneSeconds, zoneForPct } from '../workout-catalog/metrics.ts';
 import type { TempoZone } from '../tempo-blocks.ts';
 
 export const MAX_GROUP_DEPTH = 3;
-export const MAX_WORKOUT_BLOCKS = 4000;
+const MAX_WORKOUT_BLOCKS = 4000;
 const duration = z.number().int().min(1).max(86400);
 const power = z.number().min(0).max(10000);
 const blockTarget = z.object({
@@ -114,7 +114,7 @@ function blockForStep(step: CreatorStep, index: number): SessionEditorBlock {
   };
 }
 
-export function recoveryStep(recovery: CreatorRecovery): CreatorStep {
+function recoveryStep(recovery: CreatorRecovery): CreatorStep {
   return {
     ...(recovery.legacy ?? createStep('rest', recovery.duration, recovery.power)),
     duration: recovery.duration,
@@ -186,7 +186,7 @@ function stepFromBlock(block: SessionEditorBlock, ftp: number): CreatorStep {
   };
 }
 
-export function deriveCreatorTree(blocks: SessionEditorBlock[], ftp = 250): CreatorNode[] {
+function deriveCreatorTree(blocks: SessionEditorBlock[], ftp = 250): CreatorNode[] {
   const steps = blocks.map((block) => stepFromBlock(block, ftp));
   const groups = groupSessionStructure(blocks.map((block, id) => ({
     id, kind: block.kind, zone: block.zone, durationSec: block.durationSec, reps: block.reps,

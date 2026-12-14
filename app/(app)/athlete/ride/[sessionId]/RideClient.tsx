@@ -1743,7 +1743,7 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
               {sheetMetric('IF', display(workout.intensityFactor, 2))}
               {sheetMetric('Distance', workout.distanceMeters > 0 ? formatDistance(workout.distanceMeters) : '--')}
               {sheetMetric('Elapsed', formatClock(timerSec))}
-              {sheetMetric('Plan left', formatClock(remainingSec))}
+              {sheetMetric('Workout left', formatClock(remainingSec))}
             </dl>
           </section>
 

@@ -223,7 +223,6 @@
     0 22px 44px -22px rgb(17 24 33 / 0.32), 0 36px 80px -44px color-mix(in srgb, var(--brand) 45%, transparent);
   --shadow-ride-sheet: 0 -24px 50px -24px rgb(17 24 33 / 0.22);
 }
-.ink-studio-app .study-workouts__editor { border-radius: 22px; }
 * {
   box-sizing: border-box;
 }
@@ -300,11 +299,6 @@ body {
     outline: 2px solid var(--brand);
     outline-offset: 2px;
     border-radius: 4px;
-  }
-
-  input[type="date"]::-webkit-calendar-picker-indicator,
-  input[type="time"]::-webkit-calendar-picker-indicator {
-    filter: invert(0.8);
   }
 }
 

@@ -11,14 +11,8 @@
 }
 
 .study-workouts__body { display: grid; gap: 18px; align-items: start; min-width: 0; }
-.study-workouts__editor { min-width: 0; }
-.study-workouts__editor { margin: 0; border-radius: 0; padding: 22px; box-shadow: none; }
 .study-workouts--nocturne .study-workouts__body { grid-template-columns: minmax(0,1fr); }
-.study-workouts--nocturne .study-workouts__editor { border-radius: 17px; }
-.study-workouts--nocturne .study-workouts__editor { padding: 26px; }
 
 @media (max-width: 767px) {
   .study-workouts--nocturne .study-workouts__body { display: block; }
-  .study-workouts__editor { margin-bottom: 14px; }
 }
-.ink-studio-app .study-workouts__editor { border-radius: 22px; }

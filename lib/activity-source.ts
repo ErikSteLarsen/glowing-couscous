@@ -15,31 +15,8 @@ export function isActivityOnlySession(session: { source: string }, importedSessi
     || session.source === STARTED_WORKOUT_SOURCE;
 }
 
-const FILE_LABELS: Record<string, string> = {
-  'fit-import': 'FIT file',
-  'gpx-import': 'GPX file',
-  'tcx-import': 'TCX file',
-  'file-import': 'Activity file',
-};
-
-export type ActivitySource = {
-  group: 'recorded' | 'imported' | 'manual';
-  /** The exact way in, for its icon. */
-  kind: 'ride' | 'live' | 'strava' | 'file' | 'logged' | 'done';
-  label: string;
-};
-
-export function describeActivitySource(activity: { metricsSource: string; recordedWith: string | null; externalSource: string | null }): ActivitySource {
-  if (activity.recordedWith === 'ride') return { group: 'recorded', kind: 'ride', label: 'Recorded with Ride' };
-  if (activity.recordedWith === 'live') return { group: 'recorded', kind: 'live', label: 'Followed in TempoBuilder' };
-  if (activity.metricsSource === 'strava-import' || activity.externalSource === 'STRAVA') return { group: 'imported', kind: 'strava', label: 'From Strava' };
-  if (Object.hasOwn(FILE_LABELS, activity.metricsSource)) return { group: 'imported', kind: 'file', label: FILE_LABELS[activity.metricsSource] };
-  if (activity.metricsSource === 'manual-unplanned' || activity.metricsSource === 'manual-paired') return { group: 'manual', kind: 'logged', label: 'Logged by hand' };
-  return { group: 'manual', kind: 'done', label: 'Marked done' };
-}
-
 /** Older summary importers (TCX, FIT, GPX) that keep only totals, never samples or blocks. */
-export function isLegacyImportSource(metricsSource: string | null | undefined): boolean {
+function isLegacyImportSource(metricsSource: string | null | undefined): boolean {
   return TOTALS_ONLY_METRICS_SOURCES.some((source) => source === metricsSource);
 }
 

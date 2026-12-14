@@ -20,13 +20,13 @@ import type { TrainerMode } from './control-point.ts';
  * 45 s falling, +/-1 bpm noise.
  */
 
-export const RESISTANCE_WATTS_PER_LEVEL = 20;
+const RESISTANCE_WATTS_PER_LEVEL = 20;
 const MASS_KG = 80;
 const GRAVITY = 9.80665;
 const DRIVETRAIN_EFFICIENCY = 0.97;
 const DEFAULT_CRR = 0.004;
 const DEFAULT_CW = 0.5 * 1.225 * 0.32;
-export const WHEEL_CIRCUMFERENCE_M = 2.105;
+const WHEEL_CIRCUMFERENCE_M = 2.105;
 
 export type RiderSettings = {
   targetCadenceRpm: number;

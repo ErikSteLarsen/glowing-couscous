@@ -104,7 +104,7 @@ export function summarizeRecording(points: ActivitySeriesPoint[], durationSec: n
     maxPowerWatts: maxOf(power),
     averageHeartRateBpm: averageOf(heartRate),
     maxHeartRateBpm: maxOf(heartRate),
-    // Coasting is not cadence: average only while pedalling or running.
+    // Average cadence only while pedalling.
     averageCadenceRpm: averageOf(cadence.map((value) => (value !== null && value > 0 ? value : null))),
     averageSpeedMetersPerSecond: averageOf(speed),
   };
