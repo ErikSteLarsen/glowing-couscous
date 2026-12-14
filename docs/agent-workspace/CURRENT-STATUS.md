@@ -179,7 +179,7 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
   the review from the whole row, with independent Strava actions. A Chromium
   fixture checked hover, keyboard focus, navigation and the separate Strava tab
   in both themes at 390, 768 and 1280 px, plus the existing upload dialog.
-  `pnpm verify` passed with 603 tests on disposable PostgreSQL and zero skips.
+  `pnpm verify` passed with 626 tests on disposable PostgreSQL and zero skips.
 - The setup guide reflects trainer pairing on this device, FTP in Profile
   and a Strava connection. The FTP, Strava, Trainer and Done pages open from
   the guide with a focused bar. FTP saves through the existing Profile API.
