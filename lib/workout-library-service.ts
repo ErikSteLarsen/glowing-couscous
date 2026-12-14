@@ -1,4 +1,4 @@
-import type { Block } from '@prisma/client';
+import type { Block } from './generated/prisma/client.ts';
 import { STARTED_WORKOUT_SOURCE } from './started-workout.ts';
 import { prisma } from './prisma.ts';
 import type { CatalogLineage } from './catalog-lineage.ts';

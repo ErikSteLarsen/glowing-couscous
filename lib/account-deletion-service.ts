@@ -1,5 +1,5 @@
 import bcrypt from 'bcryptjs';
-import type { Prisma } from '@prisma/client';
+import type { Prisma } from './generated/prisma/client.ts';
 import { prisma } from './prisma.ts';
 import { stravaService } from './strava-service.ts';
 
@@ -10,6 +10,20 @@ const ATTEMPT_WINDOW_MS = 15 * 60_000;
 const MAX_PASSWORD_ATTEMPTS = 5;
 const GOOGLE_PROOF_LIFETIME_MS = 5 * 60_000;
 const MAX_TRANSACTION_RETRIES = 3;
+
+/**
+ * A serialization failure or deadlock. Prisma 7 gives model queries P2034, raw
+ * queries P2010, and COMMIT usually throws the driver adapter's error unwrapped.
+ */
+export function isTransactionConflict(error: unknown) {
+  const failure = error as {
+    code?: string;
+    cause?: { kind?: string };
+    meta?: { driverAdapterError?: { cause?: { kind?: string } } };
+  } | null;
+  return failure?.code === 'P2034'
+    || (failure?.meta?.driverAdapterError?.cause ?? failure?.cause)?.kind === 'TransactionWriteConflict';
+}
 
 export function createAccountDeletionService({
   db = prisma,
@@ -22,9 +36,7 @@ export function createAccountDeletionService({
       try {
         return await db.$transaction(operation, { isolationLevel: 'Serializable', timeout: 30_000 });
       } catch (error) {
-        const failure = error as { code?: string; meta?: { code?: string } } | null;
-        const retryable = failure?.code === 'P2034' || (failure?.code === 'P2010' && ['40001', '40P01'].includes(failure.meta?.code ?? ''));
-        if (attempt >= MAX_TRANSACTION_RETRIES || !retryable) throw error;
+        if (attempt >= MAX_TRANSACTION_RETRIES || !isTransactionConflict(error)) throw error;
       }
     }
   }

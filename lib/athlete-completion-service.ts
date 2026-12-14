@@ -1,4 +1,4 @@
-import type { Block, Session } from '@prisma/client';
+import type { Block, Session } from './generated/prisma/client.ts';
 import { parseDateKey } from './user-time.ts';
 import { isUnsavedStartedWorkout } from './started-workout.ts';
 import { prisma } from './prisma.ts';

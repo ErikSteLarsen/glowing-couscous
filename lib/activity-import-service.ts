@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import type { Session } from '@prisma/client';
+import type { Session } from './generated/prisma/client.ts';
 import { format } from 'date-fns';
 import { isUnsavedStartedWorkout, STARTED_WORKOUT_SOURCE } from './started-workout.ts';
 import { dayKeyInZone, parseDateKey } from './user-time.ts';

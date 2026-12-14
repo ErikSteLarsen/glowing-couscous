@@ -2,7 +2,7 @@ import nextConfig from 'eslint-config-next'
 
 const config = [
   ...nextConfig,
-  { ignores: ['.claude/worktrees/**'] },
+  { ignores: ['.claude/worktrees/**', 'lib/generated/**'] },
   {
     files: ['**/*.{js,jsx,mjs,ts,tsx,mts,cts}'],
     rules: {

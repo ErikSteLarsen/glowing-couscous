@@ -1,4 +1,4 @@
-import { Prisma, type Block } from '@prisma/client';
+import { Prisma, type Block } from './generated/prisma/client.ts';
 import { hasExecutionSteps } from './athlete-execution.ts';
 import { prisma } from './prisma.ts';
 import { derivePersistedWorkoutMetrics } from './workout-block-metrics.ts';

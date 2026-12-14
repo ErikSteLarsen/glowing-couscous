@@ -1,4 +1,4 @@
-import type { Prisma } from '@prisma/client';
+import type { Prisma } from './generated/prisma/client.ts';
 import { prisma } from './prisma.ts';
 import { accountService } from './account-service.ts';
 import { isOnboardingFtp } from './onboarding.ts';

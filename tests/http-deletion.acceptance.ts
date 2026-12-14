@@ -2,14 +2,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import bcrypt from 'bcryptjs';
-import { PrismaClient } from '@prisma/client';
+import { createPrismaClient } from '../lib/prisma-client.ts';
 
 const database = new URL(process.env.DATABASE_URL ?? '');
 if (!['localhost', '127.0.0.1'].includes(database.hostname) || database.port !== '55432' || database.pathname !== '/tempo_acceptance') throw new Error('HTTP acceptance requires the named disposable local database and localhost:3100 server.');
 const origin = 'http://localhost:3100';
 
 test('HTTP deletion: signed-session identity, cross-site rejection, and expired old cookie', async () => {
-  const db = new PrismaClient();
+  const db = createPrismaClient();
   const password = 'Disposable-http-password';
   const owner = await db.user.create({ data: { email: `http-${crypto.randomUUID()}@example.test`, passwordHash: await bcrypt.hash(password, 4) } });
   const jar = new Map<string, string>();

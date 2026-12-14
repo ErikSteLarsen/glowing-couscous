@@ -2,12 +2,12 @@
 import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
 import bcrypt from 'bcryptjs';
-import { PrismaClient } from '@prisma/client';
+import { createPrismaClient } from '../lib/prisma-client.ts';
 import { createAccountDeletionService } from '../lib/account-deletion-service.ts';
 
 const database = new URL(process.env.DATABASE_URL ?? '');
 if (!['localhost', '127.0.0.1'].includes(database.hostname) || database.port !== '55432' || database.pathname !== '/tempo_acceptance') throw new Error('Deletion acceptance requires the named disposable local PostgreSQL database.');
-const db = new PrismaClient();
+const db = createPrismaClient();
 const ids: number[] = [];
 const password = 'Disposable-test-password';
 const passwordHash = await bcrypt.hash(password, 4);

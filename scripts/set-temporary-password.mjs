@@ -6,7 +6,7 @@ import { mkdtemp, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import bcrypt from 'bcryptjs';
-import { PrismaClient } from '@prisma/client';
+import { createPrismaClient } from '../lib/prisma-client.ts';
 
 const [email, flag] = process.argv.slice(2);
 if (!email?.includes('@')) {
@@ -25,7 +25,7 @@ if (flag !== '--confirm') {
   process.exit(0);
 }
 
-const prisma = new PrismaClient();
+const prisma = createPrismaClient(databaseUrl);
 try {
   const user = await prisma.user.findFirst({ where: { email: { equals: email.trim(), mode: 'insensitive' } }, select: { id: true } });
   if (!user) {

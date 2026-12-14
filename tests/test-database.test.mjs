@@ -50,7 +50,7 @@ test('disposable database fixture removes its schema and restores datasource set
   skip: !process.env.TEMPOBUILDER_TEST_DATABASE_URL,
 }, async () => {
   const { withDisposableDatabase } = await import('./disposable-postgres.ts');
-  const { PrismaClient } = await import('@prisma/client');
+  const { createPrismaClient } = await import('../lib/prisma-client.ts');
   const { DATABASE_URL, DIRECT_URL, TEMPOBUILDER_TEST_DATABASE_URL } = process.env;
   const failure = new Error('test callback failed');
   let schema;
@@ -63,7 +63,7 @@ test('disposable database fixture removes its schema and restores datasource set
 
   assert.equal(process.env.DATABASE_URL === DATABASE_URL, true, 'DATABASE_URL was not restored');
   assert.equal(process.env.DIRECT_URL === DIRECT_URL, true, 'DIRECT_URL was not restored');
-  const observer = new PrismaClient({ datasources: { db: { url: TEMPOBUILDER_TEST_DATABASE_URL } } });
+  const observer = createPrismaClient(TEMPOBUILDER_TEST_DATABASE_URL);
   try {
     const remaining = await observer.$queryRaw`
       SELECT schema_name FROM information_schema.schemata WHERE schema_name = ${schema}

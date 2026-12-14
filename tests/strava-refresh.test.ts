@@ -1,3 +1,4 @@
+import { sharedClientSchema } from './shared-client-schema.ts';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { StravaRevokedError, stravaService } from '../lib/strava-service.ts';
@@ -117,5 +118,5 @@ test('Strava refresh and disconnect in PostgreSQL', { skip: disposableDatabaseSk
       assert.deepEqual(left, [{ id: recorded.id, stravaPostActivityId: '77' }]);
       assert.equal(await db.stravaConnection.count({ where: { userId: user.id } }), 0);
     });
-  });
+  }, { schema: sharedClientSchema });
 });

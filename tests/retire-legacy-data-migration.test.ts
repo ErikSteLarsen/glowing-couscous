@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
-import { cpSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
+import { cpSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
@@ -29,12 +29,19 @@ test('retiring legacy data preserves indoor workouts and results with no Prisma 
     try {
       const schema = path.join(dir, 'schema.prisma');
       const migrations = path.join(dir, 'migrations');
+      const config = path.join(dir, 'prisma.config.mjs');
+      writeFileSync(config, `export default {
+        schema: 'schema.prisma',
+        migrations: { path: 'migrations' },
+        datasource: { url: process.env.DIRECT_URL },
+      };`);
+      const deploy = () => execFileSync(process.execPath, [prisma, 'migrate', 'deploy', '--config', config], { stdio: 'pipe' });
       cpSync(path.join(source, 'schema.prisma'), schema);
       cpSync(path.join(source, 'migrations'), migrations, {
         recursive: true,
         filter: (file) => !/^\d/.test(path.basename(file)) || path.basename(file) < preparation,
       });
-      execFileSync(process.execPath, [prisma, 'migrate', 'deploy', '--schema', schema], { stdio: 'pipe' });
+      deploy();
 
       await db.$executeRaw`INSERT INTO "User" ("id", "email", "updatedAt") VALUES (1, 'retire@example.test', NOW()), (2, 'copy@example.test', NOW())`;
       await db.$executeRaw`
@@ -106,7 +113,7 @@ test('retiring legacy data preserves indoor workouts and results with no Prisma 
       for (const entry of [preparation, migration]) {
         cpSync(path.join(source, 'migrations', entry), path.join(migrations, entry), { recursive: true });
       }
-      execFileSync(process.execPath, [prisma, 'migrate', 'deploy', '--schema', schema], { stdio: 'pipe' });
+      deploy();
 
       const sessions = await db.session.findMany({
         orderBy: { id: 'asc' },
@@ -183,10 +190,10 @@ test('retiring legacy data preserves indoor workouts and results with no Prisma 
         for (const entry of laterMigrations) {
           cpSync(path.join(migrationSource, entry), path.join(migrations, entry), { recursive: true });
         }
-        execFileSync(process.execPath, [prisma, 'migrate', 'deploy', '--schema', schema], { stdio: 'pipe' });
+        deploy();
       }
       execFileSync(process.execPath, [
-        prisma, 'migrate', 'diff', '--from-schema-datasource', schema, '--to-schema-datamodel', schema, '--exit-code',
+        prisma, 'migrate', 'diff', '--config', config, '--from-config-datasource', '--to-schema', schema, '--exit-code',
       ], { stdio: 'inherit' });
 
       assert.equal(await db.activity.findUnique({ where: { id: 30 } }), null);

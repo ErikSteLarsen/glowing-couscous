@@ -1,8 +1,8 @@
 // Demo data for a disposable development database. Deletes all application data first.
 // Workouts and rides go through the same services the app uses, so they look exactly like
 // workouts saved in the creator and rides recorded with Ride.
-const { addDays, startOfDay } = require('date-fns');
-const bcrypt = require('bcryptjs');
+import { addDays, startOfDay } from 'date-fns';
+import bcrypt from 'bcryptjs';
 
 const TIME_ZONE = 'Europe/Oslo';
 const HISTORY_DAYS = 42;

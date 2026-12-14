@@ -247,7 +247,11 @@ unconfirmed revocation directs the user to Strava settings. No backup-erasure
 or live-provider verification is implied by active-database deletion.
 
 PostgreSQL is the current datasource. `prisma/migrations/` owns committed schema
-changes; pooled `DATABASE_URL` serves runtime, direct `DIRECT_URL` serves Prisma.
+changes. Pooled `DATABASE_URL` serves the app and direct `DIRECT_URL` serves the
+Prisma CLI through `prisma.config.ts`. `lib/prisma-client.ts` builds clients
+with the node-postgres adapter. `lib/prisma.ts` owns the shared app client,
+whose URL is read when the module loads. Import Prisma types and SQL helpers
+from the generated `lib/generated/prisma/client.ts`.
 `PlacementRequest` maps a user’s ride start to its workout copy. The start service
 uses it for duplicate-safe retries and recording recovery, and Home uses it to
 resolve the source of the latest ride.
