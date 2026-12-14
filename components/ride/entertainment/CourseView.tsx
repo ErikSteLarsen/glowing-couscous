@@ -152,7 +152,7 @@ export function CourseView({ ride, trackActivity }: { ride: EntertainmentRide; t
       const current = rideRef.current;
       const riderKg = riderPhysics(current.course.riderKg).massKg - BIKE_MASS_KG;
       updateRiderPose(pose, { speedMps: shownSpeed(), gradient: gradientAt(state.distanceM, course), powerWatts: livePower(current) ?? 0, riderKg }, dt);
-      if (!reducedMotion || now - lastDraw >= 1000) render(now, reducedMotion ? (now - lastDraw) / 1000 : dt);
+      if (!reducedMotion || now - lastDraw >= 1000) render(now, reducedMotion ? Math.min(1.5, (now - lastDraw) / 1000) : dt);
       writeStats(now);
     };
     const running = () => onScreen && !document.hidden;

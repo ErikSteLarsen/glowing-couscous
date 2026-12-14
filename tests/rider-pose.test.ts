@@ -133,6 +133,13 @@ test('freewheeling stops the pedals and holds the gear', () => {
   assert.equal(pose.position, 'tuck');
 });
 
+test('a sprint spins high in the big ring', () => {
+  const pose = hold(rider(45, 0, 800), 4);
+  assert.equal(pose.position, 'sprint');
+  assert.ok(pose.cadenceRpm >= 90 && pose.cadenceRpm <= 118, `${pose.cadenceRpm} rpm`);
+  assert.equal(GEARS[pose.gear].chainring, 50);
+});
+
 test('odd inputs keep cadence finite and never negative', () => {
   const pose = hold(rider(30, 0, 200), 2);
   updateRiderPose(pose, { ...rider(30, 0, Number.NaN) }, Number.NaN);
