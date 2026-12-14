@@ -4,6 +4,7 @@ import { deleteBrowserCheckpoint, readBrowserCheckpoints, receiptSuffix, writeBr
 import { parseCheckpoint, serializeCheckpoint } from './checkpoint-codec.ts';
 import { finishRideCheckpoint, hasRecordedData, rideSaveTarget, toImportPayload, type RideRecording } from './recorder.ts';
 import { FREE_RIDE_PATH, rideSessionPath } from './launch.ts';
+import { postRideImport } from './ride-upload.ts';
 
 /** Keys written before per-user scoping carry no owner; the server must confirm ownership before use. */
 const LEGACY_PREFIX = 'tempo:ride:v1:';
@@ -85,7 +86,8 @@ export async function saveRideCheckpoint(userId: number, recording: RideRecordin
   const [browser, disk] = await Promise.allSettled([
     (async () => {
       const inDatabase = await writeBrowserCheckpoint(key, json).catch(() => false);
-      if (!inDatabase) localStorage.setItem(key, json);
+      if (inDatabase) await retireLegacy(() => localStorage.removeItem(key));
+      else localStorage.setItem(key, json);
       if (legacyKey) await retireLegacy(() => localStorage.removeItem(legacyKey));
     })(),
     desktop?.saveRecording(key, json).then(() => legacyKey ? retireLegacy(() => desktop.deleteRecording(legacyKey)) : undefined),
@@ -144,9 +146,21 @@ function parseReceipt(json: string): SaveReceipt | null {
   }
 }
 
+/** Save before the document freezes or leaves. A visibility restore still refreshes the live clock. */
+export function subscribeToRideCheckpointEvents(syncClock: (persist: boolean) => void) {
+  const onPageHide = () => syncClock(true);
+  const onVisibility = () => syncClock(document.visibilityState === 'hidden');
+  window.addEventListener('pagehide', onPageHide);
+  document.addEventListener('visibilitychange', onVisibility);
+  return () => {
+    window.removeEventListener('pagehide', onPageHide);
+    document.removeEventListener('visibilitychange', onVisibility);
+  };
+}
+
 /**
- * A minute between committed snapshots, with an early first write and a short
- * retry after failure. Forced writes (pause, finish, page hide) share the queue
+ * Five seconds between snapshots, with an early first write. Forced writes
+ * (block change, pause, finish, page hide) share the queue
  * so an older snapshot can't replace one taken later.
  */
 export function createRideCheckpointWriter(userId: number) {
@@ -154,15 +168,15 @@ export function createRideCheckpointWriter(userId: number) {
   let busy = false;
   let nextWriteAt = 0;
   return {
-    write(recording: RideRecording, now: number, force = false): Promise<boolean> | undefined {
-      if (!hasRecordedData(recording) || (!force && (busy || now < nextWriteAt))) return;
+    write(recording: RideRecording, now: number, force = false, clock = now): Promise<boolean> | undefined {
+      if (!hasRecordedData(recording) || (!force && (busy || clock < nextWriteAt))) return;
       busy = true;
       const write = pending.then(() => saveRideCheckpoint(userId, recording, now)).catch(() => false);
       pending = write;
-      void write.then((saved) => {
+      void write.then(() => {
         if (pending !== write) return;
         busy = false;
-        nextWriteAt = now + (saved ? 60_000 : 5_000);
+        nextWriteAt = clock + 5_000;
       });
       return write;
     },
@@ -297,17 +311,12 @@ export async function saveStoredRide(
   fetcher: typeof fetch = fetch,
 ): Promise<StoredRideSaveResult> {
   const finished = savedAtMs === undefined ? recording : finishRideCheckpoint(recording, savedAtMs);
-  let response: Response;
-  try {
-    response = await fetcher('/api/activity-imports', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(toImportPayload(finished, { standalone })),
-    });
-  } catch {
-    return { ok: false, error: 'Could not reach TempoBuilder.' };
+  const result = await postRideImport(JSON.stringify(toImportPayload(finished, { standalone })), { fetcher });
+  if (result.kind !== 'response') {
+    return { ok: false, error: result.kind === 'timeout' ? 'TempoBuilder did not answer in time.' : 'Could not reach TempoBuilder.' };
   }
-  const body = (await response.json().catch(() => null)) as { sessionId?: unknown; duplicate?: unknown; error?: unknown } | null;
+  const { response } = result;
+  const body = result.payload as { sessionId?: unknown; duplicate?: unknown; error?: unknown } | null;
   if (!response.ok || typeof body?.sessionId !== 'number') {
     return { ok: false, error: typeof body?.error === 'string' ? body.error : 'TempoBuilder could not save this ride.' };
   }

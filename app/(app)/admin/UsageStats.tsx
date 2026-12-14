@@ -24,7 +24,7 @@ export async function UsageStats({ timeZone }: { timeZone: string }) {
     <Surface aria-labelledby="usage-heading" className="space-y-5">
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
         <h2 id="usage-heading" className={sectionHeadingClassName}>App usage</h2>
-        <p className="text-xs text-[var(--text-muted)]">Monday-start week · {timeZone}</p>
+        <p className="text-xs text-[var(--text-muted)]">Monday-start week, {timeZone}</p>
       </div>
       <div className="grid gap-5 lg:grid-cols-2">
         <div className="space-y-3">

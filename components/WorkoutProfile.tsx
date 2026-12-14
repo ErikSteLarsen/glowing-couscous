@@ -235,7 +235,7 @@ export function WorkoutProfile({
           const widthPx = (step.durationSec / totalSec) * measured;
           const pct = pctText(target);
           const watts = ftpWatts ? wattsText(target, ftpWatts) : null;
-          const detail = `${watts ? `${pct}% · ` : ''}${formatDurationExact(step.durationSec)}`;
+          const detail = `${watts ? `${pct}%, ` : ''}${formatDurationExact(step.durationSec)}`;
           // Rough text widths (0.6em per glyph plus padding) keep neighbouring labels apart.
           const wide = widthPx >= Math.max(textWidth(watts ? `${watts} W` : `${pct}%`, 14), textWidth(detail, 11));
           if (!wide && widthPx < textWidth(`${pct}%`, 11)) return null;
@@ -336,7 +336,7 @@ export function WorkoutProfileExplorer({ model, label, ftpWatts = null, hint = '
           <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
             <p className="flex w-full items-center gap-2 text-[13px] text-[var(--text-secondary)]">
               <span aria-hidden="true" className="size-2.5 shrink-0 rounded-[3px]" style={{ background: color }} />
-              <span>{step.repetition ? `Rep ${step.repetition.index} of ${step.repetition.of} · ` : ''}{stepTitle(step)}</span>
+              <span>{step.repetition ? `Rep ${step.repetition.index} of ${step.repetition.of}, ` : ''}{stepTitle(step)}</span>
               {step.kind === 'pause' ? null : <span className="data text-[var(--text-muted)]">Z{step.zone}</span>}
             </p>
             {target ? (

@@ -2,7 +2,7 @@ import { normalizedPowerFrom } from './measured-power-load.ts';
 import type { ActivitySeriesPoint } from './activity-series.ts';
 import { formatDurationExact } from './format-duration.ts';
 import { stepTitle } from './workout-profile.ts';
-import { rideWorkoutResults, rideWorkoutVisits, type RideExecution, type RiddenStep } from './ride/ride-execution.ts';
+import { recordedRideTitle, rideWorkoutResults, rideWorkoutVisits, type RideExecution, type RiddenStep } from './ride/ride-execution.ts';
 
 /** Recorded values the review charts can show, keyed the way the timeline reads them. */
 export type ReviewMetric = 'power' | 'heartRate' | 'cadence' | 'speed' | 'elevation';
@@ -140,20 +140,31 @@ export type RideWorkoutReview = ReturnType<typeof rideWorkoutResults>[number] & 
 export type RideOverview = { workouts: RideWorkoutReview[]; freeRideSec: number; freeRideParts: number };
 
 /**
- * A ride that counted no workout is a Free ride, whatever its title says. A ride saved before workouts were tracked
+ * A recording without a workout visit is a Free ride. A ride saved before workouts were tracked
  * has no execution: it is a Free ride when it was not matched to a planned or chosen workout (`unmatched`).
  */
 export function isFreeRideRecording(activity: { recordedWith?: string | null }, execution: RideExecution | null, unmatched: boolean) {
   if (activity.recordedWith !== 'ride') return false;
-  return execution ? !rideWorkoutResults(execution).some((workout) => workout.counted) : unmatched;
+  return execution ? !execution.segments.some((segment) => segment.kind === 'workout') : unmatched;
 }
 
-export function describeRideTime({ workouts, freeRideSec }: { workouts: Array<Pick<RideWorkoutReview, 'title' | 'riddenSec' | 'completionPct'>>; freeRideSec: number }) {
-  if (!workouts.length || (workouts.length === 1 && freeRideSec === 0)) return null;
-  const [first] = workouts;
-  if (workouts.length === 1 && first.completionPct !== null && first.completionPct < 50) {
-    return `Free ride + ${formatDurationExact(first.riddenSec)} of ${first.title}`;
+export function activityDisplayTitle(
+  activity: { recordedWith?: string | null; importTitle?: string | null },
+  execution: RideExecution | null,
+  fallback: string,
+) {
+  if (activity.recordedWith === 'ride' && execution) {
+    // Every workout started on the ride, the one ridden longest first.
+    const workouts = [...rideWorkoutVisits(execution).values()]
+      .map((visits) => ({ title: visits[0].title.trim() || 'Workout', riddenSec: visits.reduce((sum, visit) => sum + visit.endSec - visit.startSec, 0) }))
+      .sort((a, b) => b.riddenSec - a.riddenSec);
+    return recordedRideTitle(workouts.map(({ title }) => title));
   }
+  return activity.importTitle?.trim() || fallback;
+}
+
+export function describeRideTime({ workouts, freeRideSec }: { workouts: readonly unknown[]; freeRideSec: number }) {
+  if (!workouts.length || (workouts.length === 1 && freeRideSec === 0)) return null;
   const workoutCount = `${workouts.length} ${workouts.length === 1 ? 'workout' : 'workouts'}`;
   return freeRideSec ? `${workoutCount} + ${formatDurationExact(freeRideSec)} free ride` : workoutCount;
 }

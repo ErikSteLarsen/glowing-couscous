@@ -68,7 +68,7 @@ export function RideSetup({ step, profile, revision, strava, stravaResult, rampH
       <main id="setup-main" tabIndex={-1} className="ride-hero ride-setup__hero outline-none">
         <RidgeField placement="hero" />
         <div className="ride-setup__wrap">
-          <p className="ride-eyebrow">{stepIndex < 0 ? 'Setup' : `Step ${stepIndex + 1} of ${setupSteps.length} · ${setupSteps[stepIndex].label}`}</p>
+          <p className="ride-eyebrow">{stepIndex < 0 ? 'Setup' : `Step ${stepIndex + 1} of ${setupSteps.length}: ${setupSteps[stepIndex].label}`}</p>
           <h1>{title}</h1>
           <p className="ride-lede">{lede}</p>
           {step === 'trainer' ? <TrainerSetup skip={skip} serverBluetooth={serverBluetooth} /> : null}

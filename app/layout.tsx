@@ -5,6 +5,7 @@ import { pairedTrainerBootScript } from '@/lib/ride/paired-trainer-key';
 import { workspaceThemeScript } from '@/lib/workspace-theme';
 import './monolith.css';
 import './ride-landing.css';
+import { InlineScript } from '@/components/InlineScript';
 import { DevSimGate } from '@/components/DevSimGate';
 import { SessionProviderWrapper } from '@/components/SessionProviderWrapper';
 
@@ -35,7 +36,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="en" suppressHydrationWarning>
       <head>
-        <script dangerouslySetInnerHTML={{ __html: `${workspaceThemeScript};${pairedTrainerBootScript}` }} />
+        {/* Runs while <head> parses, so the theme is set before first paint. */}
+        <InlineScript html={`${workspaceThemeScript};${pairedTrainerBootScript}`} />
       </head>
       <body className={instrumentSans.variable}>
         <DevSimGate><SessionProviderWrapper>{children}</SessionProviderWrapper></DevSimGate>

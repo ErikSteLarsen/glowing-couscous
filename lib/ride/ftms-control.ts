@@ -74,6 +74,10 @@ export function parseControlPointResponse(input: DataView | ArrayBuffer | Uint8A
 /** The trainer mode the rider wants: an ERG target in watts, or free ride on a flat road. */
 export type ErgCommand = { mode: 'erg'; watts: number } | { mode: 'free' } | { mode: 'slope'; gradePercent: number } | { mode: 'resistance' };
 
+export type TrainerControlState =
+  | { kind: 'idle' | 'applying' | 'failed' }
+  | { kind: 'applied'; command: ErgCommand };
+
 /**
  * Set Target Resistance Level (0x04): one UINT8 parameter, unitless with 0.1 resolution, so the
  * wire value is the level the trainer reports in its Supported Resistance Level Range (0x2AD6,
@@ -114,19 +118,22 @@ const WRITE_RETRY_LIMIT = 3;
 export class FtmsControlSession {
   private granted = false;
   private busy = false;
+  private failures = 0;
   private retryTimer: ReturnType<typeof setTimeout> | null = null;
   private onResponse?: (response: FtmsControlResponse) => void;
   private readonly characteristic: BluetoothRemoteGATTCharacteristic;
   private readonly signal: AbortSignal;
   private readonly desiredCommand: () => ErgCommand | null;
   private readonly readResistanceRange?: () => Promise<DataView>;
+  private readonly report: (state: TrainerControlState) => void;
   private resistanceBytes: Uint8Array | null | undefined;
 
-  constructor(characteristic: BluetoothRemoteGATTCharacteristic, signal: AbortSignal, desiredCommand: () => ErgCommand | null, readResistanceRange?: () => Promise<DataView>) {
+  constructor(characteristic: BluetoothRemoteGATTCharacteristic, signal: AbortSignal, desiredCommand: () => ErgCommand | null, readResistanceRange?: () => Promise<DataView>, report: (state: TrainerControlState) => void = () => {}) {
     this.characteristic = characteristic;
     this.signal = signal;
     this.desiredCommand = desiredCommand;
     this.readResistanceRange = readResistanceRange;
+    this.report = report;
     signal.addEventListener('abort', () => {
       if (this.retryTimer) clearTimeout(this.retryTimer);
       this.retryTimer = null;
@@ -138,12 +145,18 @@ export class FtmsControlSession {
     if (response) this.onResponse?.(response);
   }
 
-  /** Sends the desired command now unless a procedure is already in flight. */
-  push(attempt = 0) {
-    if (this.signal.aborted || this.busy || !this.desiredCommand()) return;
-    if (this.retryTimer) clearTimeout(this.retryTimer);
-    this.retryTimer = null;
+  /** Starts a fresh retry budget after the rider asks to try trainer control again. */
+  retry() {
+    if (this.failures < WRITE_RETRY_LIMIT) return;
+    this.failures = 0;
+    this.push();
+  }
+
+  /** Keep retrying the latest target without restarting the budget on every ramp adjustment. */
+  push() {
+    if (this.signal.aborted || this.busy || this.retryTimer || this.failures >= WRITE_RETRY_LIMIT || !this.desiredCommand()) return;
     this.busy = true;
+    this.report({ kind: 'applying' });
 
     const send = async () => {
       let command = this.desiredCommand();
@@ -156,7 +169,10 @@ export class FtmsControlSession {
           this.granted = true;
         }
         command = this.desiredCommand();
-        if (!command) return;
+        if (!command) {
+          this.report({ kind: 'idle' });
+          return;
+        }
         if (command.mode === 'resistance' && this.resistanceBytes === undefined) {
           const range = await this.readResistanceRange?.().catch(() => null);
           this.resistanceBytes = range ? resistanceTarget(range) : null;
@@ -172,14 +188,24 @@ export class FtmsControlSession {
           result = await this.procedure(encodeSetIndoorBikeSimulation());
         }
         if (result !== 'success') throw new Error('The trainer didn’t accept the target.');
+        this.failures = 0;
+        const acknowledged = command.mode === 'resistance' && !this.resistanceBytes ? { mode: 'free' as const } : command;
+        this.report({ kind: 'applied', command: acknowledged });
       } catch {
         this.granted = false;
-        if (!this.signal.aborted && this.desiredCommand() === command && attempt + 1 < WRITE_RETRY_LIMIT) {
-          this.retryTimer = setTimeout(() => this.push(attempt + 1), RETRY_DELAY_MS);
+        if (this.signal.aborted) return;
+        this.failures += 1;
+        if (this.failures >= WRITE_RETRY_LIMIT) {
+          this.report({ kind: 'failed' });
+        } else {
+          this.retryTimer = setTimeout(() => {
+            this.retryTimer = null;
+            this.push();
+          }, RETRY_DELAY_MS);
         }
       } finally {
         this.busy = false;
-        if (!this.signal.aborted && this.desiredCommand() !== command) this.push(0);
+        if (!this.signal.aborted && this.desiredCommand() !== command) this.push();
       }
     };
     void send();

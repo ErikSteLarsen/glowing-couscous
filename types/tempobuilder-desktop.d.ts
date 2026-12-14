@@ -7,6 +7,8 @@ export type TempoBuilderDesktopBridge = {
   saveRecording(key: string, json: string): Promise<void>;
   listRecordings(): Promise<TempoBuilderDesktopRecording[]>;
   deleteRecording(key: string): Promise<void>;
+  /** Blocks system and display sleep while true. Absent in app versions that block sleep whenever the window is open. */
+  setRideAwake?(active: boolean): void;
   /** Absent in app versions that block the YouTube player (0.2.2 and earlier). */
   youtube?: TempoBuilderDesktopYouTube;
 };

@@ -12,13 +12,7 @@ import { dangerTextClassName, iconButtonClassName, secondaryButtonClassName } fr
 import { startTriggerClassName } from '@/components/library/LibraryWorkoutActions';
 import { editWorkoutHref, myWorkoutsHref } from '@/lib/athlete-workouts-navigation';
 
-/**
- * Shares a saved workout in Community or makes it private, after confirming a share.
- * Resolves to an error message, `null` on success, or `'cancelled'`.
- */
-export async function changeWorkoutVisibility(id: number, title: string, makePublic: boolean): Promise<string | null | 'cancelled'> {
-  const workoutName = title.trim() || 'this workout';
-  if (makePublic && !window.confirm(`Make "${workoutName}" public?\n\nEvery TempoBuilder athlete can see it in Community and save their own copy, including its title, description, blocks and block notes. It shows your first name and last initial. Changes you save later are shared too.\n\nYou can make it private again; copies others saved stay theirs.`)) return 'cancelled';
+export async function changeWorkoutVisibility(id: number, makePublic: boolean): Promise<string | null> {
   try {
     const response = await fetch(`/api/athlete/workouts/${id}/visibility`, {
       method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ public: makePublic }),
@@ -49,6 +43,7 @@ export function MyWorkoutMenu({ id, name, disabled = false, onOpen, onEdit, onDe
   showEdit?: boolean;
 }) {
   const menuTrigger = useRef<HTMLButtonElement>(null);
+  const [publicOpen, setPublicOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState('');
@@ -68,13 +63,23 @@ export function MyWorkoutMenu({ id, name, disabled = false, onOpen, onEdit, onDe
           {onVisibility ? (
             isPublic
               ? <MenuItem onSelect={() => onVisibility(false)}><Lock aria-hidden="true" size={16} strokeWidth={1.8} />Make private</MenuItem>
-              : <MenuItem onSelect={() => onVisibility(true)}><Globe aria-hidden="true" size={16} strokeWidth={1.8} />Make public…</MenuItem>
+              : <MenuItem onSelect={() => setPublicOpen(true)}><Globe aria-hidden="true" size={16} strokeWidth={1.8} />Make public…</MenuItem>
           ) : null}
           <MenuItem destructive onSelect={() => setDeleteOpen(true)}>
             <Trash2 aria-hidden="true" size={16} strokeWidth={1.8} />Delete workout…
           </MenuItem>
         </MenuContent>
       </Menu>
+      <AlertDialog open={publicOpen} onOpenChange={setPublicOpen}>
+        <ConfirmationDialogContent
+          title={`Make "${workoutName}" public?`}
+          description={'Every TempoBuilder athlete can see it in Community and save their own copy, including its title, description, blocks and block notes. It shows your first name and last initial. Changes you save later are shared too.\n\nYou can make it private again; copies others saved stay theirs.'}
+          finalFocus={() => menuTrigger.current}
+          cancelLabel="Cancel"
+          confirmLabel="Make public"
+          onConfirm={() => { setPublicOpen(false); onVisibility?.(true); }}
+        />
+      </AlertDialog>
       <AlertDialog open={deleteOpen} onOpenChange={(open) => { if (deleting) return; setDeleteOpen(open); if (!open) setDeleteError(''); }}>
         <ConfirmationDialogContent
           title={`Delete "${workoutName}" from My workouts?`}
@@ -122,8 +127,7 @@ export function MyWorkoutActions({ id, name, durationSec, hasSteps, isPublic, st
   function changeVisibility(makePublic: boolean) {
     setError('');
     startTransition(async () => {
-      const result = await changeWorkoutVisibility(id, name, makePublic);
-      if (result === 'cancelled') return;
+      const result = await changeWorkoutVisibility(id, makePublic);
       if (result) { setError(result); return; }
       router.refresh();
     });

@@ -9,6 +9,18 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
 
 ## Latest change
 
+- Ride robustness (2026-12-14). Rides checkpoint every 5 s with forced writes,
+  one tab holds the writer lock, the screen shows ERG and its target only after
+  the trainer acknowledges them (with Retry after control fails), the recorder
+  runs on a monotonic clock and skips gaps over 5 s, a save attempt times out
+  after 30 s, and stay-awake covers the whole ride (desktop power-save blocker
+  only during rides; browser limits in [desktop/README.md](../../desktop/README.md#staying-awake-during-a-ride)).
+  `pnpm verify` passed; `pnpm test:db` passed 603 with zero skips; desktop
+  tests passed 37. In headless Chromium with the device simulator, a workout
+  ride of 22 s reloaded to a 0:24 recovery, a second tab was blocked in-app,
+  and finish and save listed the ride in My activities. Real sleep, wake-lock
+  loss and physical trainers remain open.
+
 - Legacy data retirement (2026-12-14). Compatibility and data migrations
   preserve the old schema through deployment. Data retirement deletes
   non-cycling sessions and their results, hidden imports and hand logs, and

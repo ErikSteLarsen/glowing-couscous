@@ -7,13 +7,14 @@ import { encodeRequestControl, encodeSetIndoorBikeSimulation, encodeSetTargetPow
 import { applyBias, createRidePlan, ergTargetChanged, planHasPowerTargets, targetWattsAt } from '../lib/ride/ride-plan.ts';
 import { parseCheckpoint, serializeCheckpoint } from '../lib/ride/checkpoint-codec.ts';
 import {
-  addReading, advanceStep, createRecording, downsampleSamples, finishRecording, pauseRecording, previousStep, recordReading,
+  addReading, advanceStep, createFreeRideRecording, createRecording, downsampleSamples, freeRidePlan, finishRecording, pauseRecording, previousStep, recordReading,
   restoreRecording, resumeRecording, startRecording, summarizeRecording, tick, toImportPayload, type RideSample,
 } from '../lib/ride/recorder.ts';
 import { createSessionEditorBlock } from '../lib/session-editor.ts';
 import { createEmptyPerformanceProfile } from '../lib/performance-profile.ts';
 import { validateActivityImport } from '../lib/activity-import-service.ts';
 import { normalizedPowerFrom } from '../lib/measured-power-load.ts';
+import { rideTo } from './ride-ticks.ts';
 
 function bytes(...values: number[]) {
   return Uint8Array.from(values);
@@ -158,7 +159,8 @@ test('recorder writes 1 Hz samples, follows steps as laps and pauses without mov
   rec = advanceStep(rec, ride);
   assert.equal(rec.stepIndex, 2);
   rec = tick(rec, ride, 10000, reading(0));
-  assert.equal(rec.movingSec, 4 + 0 + 1); // cadence still > 0
+  // Seconds 1 and 2 had no readings: a dropout, not moving. Second 4 has cadence > 0.
+  assert.equal(rec.movingSec, 2 + 0 + 1);
   rec = finishRecording(rec, ride, 10000);
   assert.equal(rec.status, 'finished');
   assert.ok(rec.laps.every((lap) => lap.endSec !== null));
@@ -167,6 +169,8 @@ test('recorder writes 1 Hz samples, follows steps as laps and pauses without mov
 test('recorder after the plan keeps recording as a free-ride segment and lap', () => {
   const ride = plan();
   let rec = startRecording(createRecording(7, 'Threshold', ride), ride, 0);
+  rec = tick(rec, ride, 5000);
+  rec = tick(rec, ride, 10000);
   rec = tick(rec, ride, 15000, reading(200));
   assert.deepEqual(rec.segments.map((segment) => [segment.kind, segment.startSec, segment.endSec]), [['workout', 0, 12], ['free', 12, null]]);
   assert.deepEqual(rec.laps.at(-1), { stepIndex: 0, startSec: 12, endSec: null, step: null });
@@ -210,7 +214,7 @@ test('summary computes power, heart rate, cadence, work and TSS', () => {
 test('ride save payload passes validation and downsamples long rides', () => {
   const ride = plan();
   let rec = startRecording(createRecording(7, 'Threshold', ride), ride, Date.UTC(2026, 10, 20, 7));
-  rec = tick(rec, ride, Date.UTC(2026, 10, 20, 7) + 13000, reading(210));
+  rec = rideTo(rec, ride, Date.UTC(2026, 10, 20, 7) + 13000, reading(210));
   rec = finishRecording(rec, ride, Date.UTC(2026, 10, 20, 7) + 13000);
   const payload = toImportPayload(rec);
   assert.equal(payload.startedAt, '2026-11-20T07:00:00.000Z');
@@ -638,8 +642,9 @@ test('FTMS times out after 5 s, retries 2 s later and stops after three attempts
   assert.deepEqual(control.writes, [[0x00], [0x00], [0x00]]);
 });
 
-test('FTMS retries a refused target from control request and a new command resets the attempts', async (t) => {
+test('FTMS retries a refused target from control request, then reports failure until the rider retries', async (t) => {
   const { control, manager } = await connectErgTrainer(t);
+  assert.equal(manager.getSnapshot().trainerControl.kind, 'applying');
   control.notify(0x80, 0x00, 0x01);
   await flushBluetooth();
   control.notify(0x80, 0x07, 0x01);
@@ -647,6 +652,7 @@ test('FTMS retries a refused target from control request and a new command reset
   control.notify(0x80, 0x05, 0x04);
   await flushBluetooth();
   assert.deepEqual(control.writes, [[0x00], [0x07], [0x05, 100, 0]]);
+  assert.equal(manager.getSnapshot().trainerControl.kind, 'applying');
   await advance(t, 2000);
   assert.deepEqual(control.writes.at(-1), [0x00]);
   control.notify(0x80, 0x00, 0x05);
@@ -655,14 +661,42 @@ test('FTMS retries a refused target from control request and a new command reset
   control.notify(0x80, 0x00, 0x05);
   await advance(t, 60_000);
   assert.equal(control.writes.length, 5);
+  assert.deepEqual(manager.getSnapshot().trainerControl, { kind: 'failed' });
+  // A new target does not quietly restart the budget; the failure stays visible.
   manager.setCommand({ mode: 'free' });
+  await advance(t, 60_000);
+  assert.equal(control.writes.length, 5);
+  assert.deepEqual(manager.getSnapshot().trainerControl, { kind: 'failed' });
+  manager.retryControl();
   await flushBluetooth();
   assert.deepEqual(control.writes.at(-1), [0x00]);
+  assert.equal(manager.getSnapshot().trainerControl.kind, 'applying');
   control.notify(0x80, 0x00, 0x01);
   await flushBluetooth();
   control.notify(0x80, 0x07, 0x01);
   await flushBluetooth();
   assert.deepEqual(control.writes.at(-1), [0x11, 0, 0, 0, 0, 40, 51]);
+  control.notify(0x80, 0x11, 0x01);
+  await flushBluetooth();
+  assert.deepEqual(manager.getSnapshot().trainerControl, { kind: 'applied', command: { mode: 'free' } });
+});
+
+test('the acknowledged ERG target stays shown until the trainer accepts a newer one', async (t) => {
+  const { control, manager } = await connectErgTrainer(t);
+  control.notify(0x80, 0x00, 0x01);
+  await flushBluetooth();
+  control.notify(0x80, 0x07, 0x01);
+  await flushBluetooth();
+  control.notify(0x80, 0x05, 0x01);
+  await flushBluetooth();
+  assert.deepEqual(manager.getSnapshot().trainerControl, { kind: 'applied', command: { mode: 'erg', watts: 100 } });
+  manager.setCommand({ mode: 'erg', watts: 200 });
+  await flushBluetooth();
+  assert.deepEqual(control.writes.at(-1), [0x05, 200, 0]);
+  assert.deepEqual(manager.getSnapshot().trainerControl, { kind: 'applied', command: { mode: 'erg', watts: 100 } });
+  control.notify(0x80, 0x05, 0x01);
+  await flushBluetooth();
+  assert.deepEqual(manager.getSnapshot().trainerControl, { kind: 'applied', command: { mode: 'erg', watts: 200 } });
 });
 
 test('FTMS abandons a pending response on disconnect and replays the latest command after reconnect', async (t) => {
@@ -847,14 +881,17 @@ test('summarizes a ride at the upload duration limit without overflowing the sta
   assert.equal(summary.workKj, 25920);
 });
 
-test('a long suspended ride stops at the upload duration limit with a valid payload', () => {
-  const ride = plan();
-  const started = startRecording(createRecording(7, 'Endurance', ride), ride, 0);
-  const timerSec = 36 * 60 * 60;
-  const finished = tick(started, ride, (timerSec + 2) * 1000, reading(200));
+test('a ride ticked every second stops at the upload duration limit with a valid payload', () => {
+  const ride = freeRidePlan(200);
+  const started = startRecording(createFreeRideRecording(200), ride, 0);
+  const limit = 36 * 60 * 60;
+  const nearLimit = limit - 2;
+  const samples = Array.from({ length: nearLimit }, (_, t) => ({ t, p: 200, hr: 140, cad: 90, spd: null, d: 0, tgt: null }));
+  const recording = { ...started, timerSec: nearLimit, elapsedSec: nearLimit, movingSec: nearLimit, samples, lastTickAtMs: nearLimit * 1000, elapsedTickAtMs: nearLimit * 1000 };
+  const finished = tick(recording, ride, (limit + 2) * 1000, reading(200));
   assert.equal(finished.status, 'finished');
-  assert.equal(finished.timerSec, timerSec);
-  assert.equal(finished.finishedAtMs, timerSec * 1000);
+  assert.equal(finished.timerSec, limit);
+  assert.equal(finished.finishedAtMs, limit * 1000);
   assert.equal(finished.samples.at(-1)?.p, null);
   const payload = validateActivityImport(toImportPayload(finished));
   assert.equal(payload.ok, true, payload.ok ? '' : payload.error);
@@ -927,12 +964,12 @@ test('each checkpoint store retains its legacy backup until it saves a scoped re
   assert.ok(desktop);
   const desktopWrite = t.mock.method(desktop, 'saveRecording', async () => { throw new Error('Disk full'); });
 
-  await saveRideCheckpoint(1, recording);
+  assert.equal(await saveRideCheckpoint(1, recording), false);
   assert.ok(local.has(legacyKey));
   assert.deepEqual(deleted, []);
 
   localWrite.mock.restore();
-  await saveRideCheckpoint(1, recording);
+  assert.equal(await saveRideCheckpoint(1, recording), true);
   assert.ok(local.has(scopedKey));
   assert.ok(!local.has(legacyKey));
   assert.deepEqual(deleted, []);
@@ -1060,7 +1097,7 @@ test('a ride from Sunday 23:45 to Monday 00:45 uploads its real finish time', ()
 test('a standalone payload is the same upload without a planned session, so it keeps power load and finish time', () => {
   const ride = plan();
   let rec = startRecording(createRecording(7, 'Threshold', ride), ride, Date.UTC(2026, 10, 20, 7));
-  rec = tick(rec, ride, Date.UTC(2026, 10, 20, 7) + 13000, reading(210));
+  rec = rideTo(rec, ride, Date.UTC(2026, 10, 20, 7) + 13000, reading(210));
   rec = finishRecording(rec, ride, Date.UTC(2026, 10, 20, 7) + 13000);
   const { plannedSessionId, ...planned } = toImportPayload(rec);
   assert.equal(plannedSessionId, 7);
@@ -1167,31 +1204,31 @@ test('a picked device without the role service explains what it lacks', async (t
   assert.equal(manager.getSnapshot().heartRate.message, 'This device doesn’t send heart rate.');
 });
 
-test('checkpoints the first second and every minute, and restores only the committed samples after interruption', async (t) => {
+test('checkpoints the first second and every five seconds, and restores only the committed samples after interruption', async (t) => {
   const { createRideCheckpointWriter, readStoredRides } = await import('../lib/ride/recording-store.ts');
   installStorage(t, new Map());
   const writer = createRideCheckpointWriter(1);
   const ride = plan();
   const started = startRecording(createRecording(23, 'Recovery', ride), ride, 10_000);
   const first = tick(started, ride, 11_000, reading(180));
-  const minute = tick(first, ride, 71_000, reading(225));
-  const interrupted = tick(minute, ride, 119_000);
+  const recent = tick(first, ride, 16_000, reading(225));
+  const interrupted = tick(recent, ride, 19_000);
 
   assert.equal(await writer.write(first, 11_000), true);
-  assert.equal(writer.write(tick(first, ride, 70_000), 70_000), undefined);
-  assert.equal(await writer.write(minute, 71_000), true);
-  assert.equal(writer.write(interrupted, 119_000), undefined);
+  assert.equal(writer.write(tick(first, ride, 15_000), 15_000), undefined);
+  assert.equal(await writer.write(recent, 16_000), true);
+  assert.equal(writer.write(interrupted, 19_000), undefined);
 
   const { rides: [checkpoint] } = await readStoredRides(1, 23);
-  assert.equal(checkpoint.savedAtMs, 71_000);
-  assert.deepEqual(checkpoint.recording.samples, minute.samples);
-  assert.deepEqual(checkpoint.recording.laps, minute.laps);
+  assert.equal(checkpoint.savedAtMs, 16_000);
+  assert.deepEqual(checkpoint.recording.samples, recent.samples);
+  assert.deepEqual(checkpoint.recording.laps, recent.laps);
   const restored = restoreRecording(checkpoint.recording);
   assert.equal(restored.status, 'paused');
   const restarted = resumeRecording(restored, ride, 500_000);
   const resumed = tick(restarted, ride, 501_000, reading(212));
-  assert.equal(resumed.elapsedSec, minute.elapsedSec + 1);
-  assert.deepEqual(resumed.samples.slice(0, -1), minute.samples);
+  assert.equal(resumed.elapsedSec, recent.elapsedSec + 1);
+  assert.deepEqual(resumed.samples.slice(0, -1), recent.samples);
   assert.equal(resumed.samples.at(-1)?.p, 212);
 });
 
@@ -1229,7 +1266,7 @@ test('a save receipt identifies an older desktop copy after deletion fails', asy
   const { clearRideCheckpoint, readStoredRides, rideStorageKey, saveStoredRide } = await import('../lib/ride/recording-store.ts');
   const key = rideStorageKey(1, 25);
   const older = recordedRide(25);
-  const newer = tick(older, plan(), 61_000, reading(200));
+  const newer = rideTo(older, plan(), 61_000, reading(200));
   const local = new Map([[key, serializeCheckpoint(newer, 61_000)]]);
   installStorage(t, local, [{ key, json: serializeCheckpoint(older, 1000) }]);
   const desktop = window.tempoDesktop;
@@ -1279,4 +1316,77 @@ test('an unreadable store leaves a fallback available and a partial save keeps e
   const { rides: [discovered] } = await readStoredRides(1, 26);
   assert.equal(discovered.recording.timerSec, 2);
   assert.equal(discovered.savedSessionId, undefined);
+});
+
+test('forced block, pause, hidden, pagehide and finish checkpoints bypass the cadence', async (t) => {
+  const { createRideCheckpointWriter, readStoredRides, subscribeToRideCheckpointEvents } = await import('../lib/ride/recording-store.ts');
+  installStorage(t, new Map());
+  const lifecycle = new EventTarget();
+  const document = Object.assign(new EventTarget(), { visibilityState: 'visible' });
+  t.mock.property(globalThis, 'window', Object.assign(lifecycle, window));
+  Object.defineProperty(globalThis, 'document', { configurable: true, value: document });
+  t.after(() => Reflect.deleteProperty(globalThis, 'document'));
+  const writer = createRideCheckpointWriter(1);
+  const first = recordedRide(23);
+  let current = first;
+  let now = 1000;
+  const unsubscribe = subscribeToRideCheckpointEvents((persist) => { writer.write(current, now, persist); });
+  assert.equal(await writer.write(first, now), true);
+
+  now = 2000;
+  current = advanceStep(tick(current, plan(), now), plan());
+  assert.equal(await writer.write(current, now, true), true);
+  now = 2500;
+  current = pauseRecording(current, plan(), now);
+  assert.equal(await writer.write(current, now, true), true);
+  now = 2700;
+  document.visibilityState = 'hidden';
+  document.dispatchEvent(new Event('visibilitychange'));
+  await writer.flush();
+  assert.equal((await readStoredRides(1, 23)).rides[0].savedAtMs, 2700);
+  now = 2900;
+  lifecycle.dispatchEvent(new Event('pagehide'));
+  await writer.flush();
+  assert.equal((await readStoredRides(1, 23)).rides[0].savedAtMs, 2900);
+  now = 3000;
+  assert.equal(await writer.write(finishRecording(current, plan(), now), now, true), true);
+  unsubscribe();
+  now = 3500;
+  lifecycle.dispatchEvent(new Event('pagehide'));
+  const { rides: [saved] } = await readStoredRides(1, 23);
+  assert.equal(saved.savedAtMs, 3000);
+  assert.equal(saved.recording.status, 'finished');
+});
+
+test('the ride lock excludes another tab and releases after the recording writer returns', async (t) => {
+  const { rideStorageKey, withRideLock } = await import('../lib/ride/recording-store.ts');
+  const original = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  const name = rideStorageKey(42, 7);
+  const held = new Set([name]);
+  Object.defineProperty(globalThis, 'navigator', {
+    configurable: true,
+    value: { locks: { async request(key: string, options: { ifAvailable: boolean }, callback: (lock: object | null) => Promise<unknown>) {
+      assert.equal(options.ifAvailable, true);
+      if (held.has(key)) return callback(null);
+      held.add(key);
+      try { return await callback({ name: key }); } finally { held.delete(key); }
+    } } },
+  });
+  t.after(() => { if (original) Object.defineProperty(globalThis, 'navigator', original); else Reflect.deleteProperty(globalThis, 'navigator'); });
+
+  assert.equal(await withRideLock(42, 7, async () => assert.fail('another tab owns the ride')), null);
+  assert.equal(await withRideLock(43, 7, async () => 'other account'), 'other account');
+  assert.equal(await withRideLock(42, 8, async () => 'other session'), 'other session');
+  held.delete(name);
+
+  const release = Promise.withResolvers<void>();
+  const started = Promise.withResolvers<void>();
+  const current = withRideLock(42, 7, async () => { started.resolve(); await release.promise; return 'flushed'; });
+  await started.promise;
+  assert.ok(held.has(name));
+  const remount = withRideLock(42, 7, async () => 'reacquired');
+  release.resolve();
+  assert.equal(await current, 'flushed');
+  assert.equal(await remount, 'reacquired');
+  assert.ok(!held.has(name));
 });

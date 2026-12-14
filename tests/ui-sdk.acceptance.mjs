@@ -366,7 +366,7 @@ for (const width of [390, 1440]) test(`TempoBuilder controls preserve keyboard, 
       await setup.getByRole('button', { name: 'Connect trainer / power', exact: true }).click();
       await showAll.focus();
       await page.keyboard.press('Enter');
-      await setup.getByText(/Tacx Flux.*Power only/).waitFor();
+      await setup.getByText(/Tacx Flux.*power only/).waitFor();
       const disconnectTrainer = setup.getByRole('button', { name: 'Disconnect trainer / power' });
       assert.equal(await disconnectTrainer.evaluate(el => el === document.activeElement), true);
       await setup.getByRole('button', { name: 'Connect heart rate' }).click();

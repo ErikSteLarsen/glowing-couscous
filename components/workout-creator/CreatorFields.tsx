@@ -205,7 +205,7 @@ export function IntervalForm({ ftp, initialPreset, destination, onAdd, onClose }
       {visibleValues.reps} × {formatLength(visibleValues.workLength)} @ {visibleValues.workPower}%
       {visibleValues.restLength ? ` / ${formatLength(visibleValues.restLength)} @ ${visibleValues.restPower}%` : ''}
       {visibleValues.nested && visibleValues.betweenLength ? `, ${formatLength(visibleValues.betweenLength)} @ ${visibleValues.betweenPower}% between sets` : ''}
-      {' · '}{formatWorkoutTime(creatorProfile([preview]).duration)}
+      {', '}{formatWorkoutTime(creatorProfile([preview]).duration)}
     </div>
     {structureError ? <p className="creator-error" role="alert">{structureError}</p> : null}
     <div className="creator-dialog-actions">

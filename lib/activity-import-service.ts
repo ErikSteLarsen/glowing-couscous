@@ -8,6 +8,7 @@ import { getTempoZoneMeta } from './tempo-blocks.ts';
 import { calculateOlympiatoppenHeartRateZones } from './profile-training-zones.ts';
 import { parseActivityTelemetry } from './activity-metrics.ts';
 import { parsePerformanceProfileJson } from './performance-profile.ts';
+import { activityDisplayTitle } from './activity-review.ts';
 import type { ActivitySeriesPoint } from './activity-series.ts';
 import { validateActivityLaps, type ActivityLap } from './activity-laps.ts';
 import {
@@ -19,7 +20,7 @@ import {
 } from './activity-import-limits.ts';
 import { measuredPowerTssFromPoints } from './measured-power-load.ts';
 import { parseRideDistanceModel, type RideDistanceModel } from './ride/distance-model.ts';
-import { parseRideExecution, recordedRideTitle, ridePlanSnapshot, rideWorkoutVisits, workoutCompletion, type RideExecution } from './ride/ride-execution.ts';
+import { parseRideExecution, readRideExecution, ridePlanSnapshot, rideWorkoutVisits, workoutCompletion, type RideExecution } from './ride/ride-execution.ts';
 import { zoneForPct } from './workout-catalog/metrics.ts';
 import { createRidePlan, planSignature, type RidePlan } from './ride/ride-plan.ts';
 import { buildActivityTrace } from './activity-review.ts';
@@ -251,7 +252,7 @@ export function createActivityImportService({ db = prisma as unknown as ImportDa
       };
 
       const findDuplicate = async (): Promise<ActivityImportResult | null> => {
-        const select = { id: true, sessionId: true, durationSec: true, importTitle: true };
+        const select = { id: true, sessionId: true, durationSec: true, importTitle: true, rideExecutionJson: true };
         const existing = await db.activity.findFirst({ where: { athleteId: userId, recordedWith: 'ride', importFingerprint: fingerprint }, select })
           // Rides saved before Ride imports had a start-instant fingerprint carry a sample-based one; match them by start.
           ?? await db.activity.findFirst({
@@ -265,7 +266,7 @@ export function createActivityImportService({ db = prisma as unknown as ImportDa
         }
         return {
           ok: true, activityId: existing.id as number, sessionId: existing.sessionId as number, duplicate: true,
-          ...(typeof existing.importTitle === 'string' ? { title: existing.importTitle } : {}),
+          ...(typeof existing.importTitle === 'string' ? { title: activityDisplayTitle({ recordedWith: 'ride', importTitle: existing.importTitle }, readRideExecution(typeof existing.rideExecutionJson === 'string' ? existing.rideExecutionJson : null, typeof existing.durationSec === 'number' ? existing.durationSec : undefined), value.title) } : {}),
         };
       };
       const existing = await findDuplicate();
@@ -302,7 +303,7 @@ export function createActivityImportService({ db = prisma as unknown as ImportDa
             ridePlans.set(id, plan);
             const result = workoutCompletion(visits, plan);
             if (result.qualifies && result.completionPct !== null) {
-              counting.push({ candidate, title: candidate.title || visits[0].title, riddenSec: result.riddenSec, compliancePct: result.completionPct });
+              counting.push({ candidate, riddenSec: result.riddenSec, compliancePct: result.completionPct });
             }
           }
           if (planned && !await claimStartedWorkout(transaction, userId, planned, rideDay)) {
@@ -340,7 +341,7 @@ export function createActivityImportService({ db = prisma as unknown as ImportDa
             }
             return { ...visit, counted, plannedSteps: undefined };
           }) };
-          const title = rideExecution ? recordedRideTitle(credited.map(({ title }) => title)) : value.title;
+          const title = activityDisplayTitle({ recordedWith: 'ride' }, execution || null, planned?.title || value.title);
           const storedActivity = {
             ...activityData, importTitle: title, rideExecutionJson: execution ? JSON.stringify(execution) : null,
             ...(workoutLinks.length ? { workoutLinks: { create: workoutLinks } } : {}),
