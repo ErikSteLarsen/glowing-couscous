@@ -10,6 +10,7 @@
     "setup": "pnpm install --frozen-lockfile && prisma generate",
     "verify": "node scripts/verify.mjs",
     "verify:fast": "node scripts/verify.mjs --fast",
+    "verify:full": "node scripts/verify.mjs --full",
     "test:ui": "node --test tests/ui-sdk.acceptance.mjs",
     "test:creator-browser": "node --test tests/workout-creator.component.acceptance.mjs tests/workout-creator.browser.acceptance.mjs",
     "test": "prisma generate && node --test tests/*.test.mjs tests/*.test.ts",

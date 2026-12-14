@@ -40,7 +40,8 @@ Preserve account ownership and authorization boundaries in shared changes.
 
 Run the smallest relevant checks while iterating (`pnpm verify:fast` covers the
 fast ones). Before finishing a code change, run `pnpm verify`; it must pass. It
-never migrates a database. Then record the actual result in the current status document. For prose-only
+never migrates a database. Before pushing, run `pnpm verify:full` (database,
+browser and desktop checks; there is no hosted CI). Then record the actual result in the current status document. For prose-only
 changes, check references/source accuracy and `git diff --check`; application
 tests and a migration-bearing build are not required.
 
