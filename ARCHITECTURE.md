@@ -121,8 +121,9 @@ Ride checkpoints use `lib/ride/recording-store.ts` and
 `lib/ride/checkpoint-codec.ts` for encoding, validation and recording v1 upgrades.
 A snapshot holds the full recorder metadata and raw
 samples, with the same per-account key for a workout ride or the free-ride entry.
-The writer stores the first recorded second and commits again about once a
-minute. Pause, finish and control changes request an immediate checkpoint, and
+The writer stores the first recorded second and requests another snapshot
+every five seconds while recording, skipping periodic writes while busy.
+Pause, finish and control changes request an immediate checkpoint, and
 page hide requests a final write. IndexedDB is the primary browser store, with
 localStorage for fallback and legacy reads. The desktop app also writes the
 snapshot through its existing disk bridge. Recovery selects the newest valid
@@ -262,11 +263,18 @@ See [operations](docs/OPERATIONS.md) for setup/deployment and
 ## Community workouts
 
 Publishing is owner-scoped. Community lists public saved workouts and shows
-the author’s first name and last initial. A copy is a private workout with its
+the author’s first name and last initial. The Workouts page initially loads the count.
+Opening Community requests authenticated card pages from
+`GET /api/athlete/community/workouts`, ordered by publication time and ID.
+The browser filters and sorts the complete collection. A copy is a private workout with its
 own blocks. `CommunityCopyRequest` deduplicates retries. A deleted copy
 returns a single gone response before a retry can create a new one.
 
 ## Recorded ride telemetry
+
+Home, history and review use the start day in the request time zone, falling
+back to completion when the start is missing. Home and history defer missing
+trace backfills until after the response.
 
 Telemetry v1 stores ride samples. v2 can also store validated laps. Ride
 review reads the owner’s telemetry after the page loads. The desktop app and
