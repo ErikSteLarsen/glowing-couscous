@@ -4,6 +4,7 @@ import { deleteBrowserCheckpoint, readBrowserCheckpoints, receiptSuffix, writeBr
 import { parseCheckpoint, serializeCheckpoint } from './checkpoint-codec.ts';
 import { finishRideCheckpoint, hasRecordedData, rideSaveTarget, toImportPayload, type RideRecording } from './recorder.ts';
 import { FREE_RIDE_PATH, rideSessionPath } from './launch.ts';
+import { isRecordId } from '../route-params.ts';
 import { postRideImport } from './ride-upload.ts';
 
 /** Keys written before per-user scoping carry no owner; the server must confirm ownership before use. */
@@ -139,7 +140,7 @@ function parseReceipt(json: string): SaveReceipt | null {
     const { startedAtMs, timerSec, savedSessionId } = value;
     if (typeof startedAtMs !== 'number' || !Number.isSafeInteger(startedAtMs) || startedAtMs < 0 ||
         typeof timerSec !== 'number' || !Number.isSafeInteger(timerSec) || timerSec < 1 ||
-        typeof savedSessionId !== 'number' || !Number.isSafeInteger(savedSessionId) || savedSessionId < 1) return null;
+        !isRecordId(savedSessionId)) return null;
     return { startedAtMs, timerSec, savedSessionId };
   } catch {
     return null;
@@ -317,7 +318,7 @@ export async function saveStoredRide(
   }
   const { response } = result;
   const body = result.payload as { sessionId?: unknown; duplicate?: unknown; error?: unknown } | null;
-  if (!response.ok || typeof body?.sessionId !== 'number' || !Number.isSafeInteger(body.sessionId) || body.sessionId < 1) {
+  if (!response.ok || !isRecordId(body?.sessionId)) {
     return { ok: false, error: typeof body?.error === 'string' ? body.error : 'TempoBuilder could not save this ride.' };
   }
   const cleared = await acknowledgeRideSave(userId, finished, body.sessionId, { keepCheckpoint });

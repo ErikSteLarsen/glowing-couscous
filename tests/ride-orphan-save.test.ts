@@ -69,7 +69,7 @@ test('a timeout and invalid acknowledgments retain the same recording until a du
   assert.deepEqual(await pending, { ok: false, error: 'TempoBuilder did not answer in time.' });
   assert.equal(store.get(key), 'checkpoint');
 
-  for (const sessionId of [0, -1, 1.5, Number.MAX_SAFE_INTEGER + 1]) {
+  for (const sessionId of [0, -1, 1.5, '81', 2_147_483_648, Number.MAX_SAFE_INTEGER + 1]) {
     const result = await saveStoredRide(3, recording, { standalone: true }, async () => Response.json({ sessionId }));
     assert.equal(result.ok, false);
     assert.equal(store.get(key), 'checkpoint');

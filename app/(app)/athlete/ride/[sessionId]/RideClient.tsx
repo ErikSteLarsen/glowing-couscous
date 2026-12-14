@@ -18,6 +18,7 @@ import { formatDistance } from '@/lib/format-distance';
 import { intensityColor } from '@/lib/intensity-color';
 import { RideDeviceManager } from '@/lib/ride/bluetooth';
 import { rideNow, startRideTicker } from '@/lib/ride/ride-clock';
+import { isRecordId } from '@/lib/route-params';
 import { postRideImport, within } from '@/lib/ride/ride-upload';
 import { StayAwakeHint, useStayAwake } from '@/components/StayAwake';
 import { currentBluetoothBlocker, currentBluetoothCaution, type BluetoothBlocker } from '@/lib/ride/bluetooth-support';
@@ -745,7 +746,7 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
         const response = result.kind === 'response' ? result.response : null;
         const payload = result.kind === 'response' ? result.payload as { sessionId?: unknown; duplicate?: unknown; activityId?: unknown; title?: unknown; error?: unknown } | null : null;
         // The server returns the primary workout or the Free ride entry it created. A duplicate returns the existing entry.
-        const savedSessionId = typeof payload?.sessionId === 'number' && Number.isSafeInteger(payload.sessionId) && payload.sessionId > 0 ? payload.sessionId : null;
+        const savedSessionId = isRecordId(payload?.sessionId) ? payload.sessionId : null;
         if (response?.ok && payload && savedSessionId !== null) {
           savedRef.current = true;
           setCheckpointFailed(false);
@@ -754,7 +755,7 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
             kind: 'saved',
             sessionId: savedSessionId,
             note: !cleared ? 'A device copy may still appear under unsaved rides.' : payload.duplicate === true ? 'This ride was already saved.' : null,
-            activityId: typeof payload.activityId === 'number' && Number.isSafeInteger(payload.activityId) ? payload.activityId : null,
+            activityId: isRecordId(payload.activityId) ? payload.activityId : null,
             title: typeof payload.title === 'string' && payload.title ? payload.title : null,
           });
           return;
