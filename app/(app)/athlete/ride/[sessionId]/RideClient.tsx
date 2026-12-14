@@ -17,6 +17,7 @@ import { MAX_ACTIVITY_IMPORT_DURATION_SEC } from '@/lib/activity-import-limits';
 import { formatDistance } from '@/lib/format-distance';
 import { intensityColor } from '@/lib/intensity-color';
 import { RideDeviceManager } from '@/lib/ride/bluetooth';
+import { rideNow, startRideTicker } from '@/lib/ride/ride-clock';
 import { currentBluetoothBlocker, currentBluetoothCaution, type BluetoothBlocker } from '@/lib/ride/bluetooth-support';
 import { cadenceTargetChip, cadenceTargetHint, planHasPowerTargets, planSignature, stepWattsText, targetWattsAt, type RidePlan } from '@/lib/ride/ride-plan';
 import { decideTrainerCommand, trainerCommandStepIndex, type LastTrainerCommand } from '@/lib/ride/trainer-command';
@@ -531,10 +532,10 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
 
   useEffect(() => {
     if (!active) return;
-    const unsubscribe = manager.subscribeReadings((now) => {
+    const unsubscribe = manager.subscribeReadings(() => {
       const current = recordingRef.current;
       if (current.status !== 'running') return;
-      const next = recordReading(current, planFor(current), now, manager.getReading(now));
+      const next = recordReading(current, planFor(current), rideNow(), manager.getReading());
       if (next.timerSec !== current.timerSec || next.elapsedSec !== current.elapsedSec) {
         commit(next, next.status === 'finished');
       } else {
@@ -544,22 +545,22 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
     const syncClock = (persist = false) => {
       const current = recordingRef.current;
       if (current.status !== 'running' && current.status !== 'paused') return;
-      const now = Date.now();
-      const reading = manager.getReading(now);
+      const now = rideNow();
+      const reading = manager.getReading();
       if (!persist) setLive(reading);
       const next = tick(current, planFor(current), now, reading);
       if (next !== current || persist) commit(next, persist || next.status === 'finished');
     };
-    const interval = window.setInterval(syncClock, SAMPLE_INTERVAL_MS);
+    const stopTicker = startRideTicker(syncClock, SAMPLE_INTERVAL_MS);
     const unsubscribeFromPage = subscribeToRideCheckpointEvents(syncClock);
     return () => {
       unsubscribe();
-      window.clearInterval(interval);
+      stopTicker();
       unsubscribeFromPage();
       const current = recordingRef.current;
       if (current.status === 'running' || current.status === 'paused') {
-        const now = Date.now();
-        const next = tick(current, planFor(current), now, manager.getReading(now));
+        const now = rideNow();
+        const next = tick(current, planFor(current), now, manager.getReading());
         checkpoint(next, true);
       }
     };
@@ -620,27 +621,27 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
     if (checkpointAccess !== 'ready') return;
     const current = recordingRef.current;
     if (current.sessionId === null) rememberFreeSetting(current);
-    commit(startRecording(setCourse(current, courseChoice), planFor(current), Date.now()), true);
+    commit(startRecording(setCourse(current, courseChoice), planFor(current), rideNow()), true);
   }, [checkpointAccess, commit, planFor, courseChoice]);
 
   const togglePause = useCallback(() => {
     const current = recordingRef.current;
-    const now = Date.now();
-    if (current.status === 'running') commit(pauseRecording(current, planFor(current), now, manager.getReading(now)), true);
+    const now = rideNow();
+    if (current.status === 'running') commit(pauseRecording(current, planFor(current), now, manager.getReading()), true);
     else if (current.status === 'paused') commit(resumeRecording(current, planFor(current), now), true);
   }, [commit, manager, planFor]);
 
   const skip = useCallback(() => {
-    const now = Date.now();
-    commit(advanceStep(recordingRef.current, planFor(recordingRef.current), now, manager.getReading(now)), true);
+    const now = rideNow();
+    commit(advanceStep(recordingRef.current, planFor(recordingRef.current), now, manager.getReading()), true);
   }, [commit, manager, planFor]);
   const goBack = useCallback(() => {
-    const now = Date.now();
-    commit(previousStep(recordingRef.current, planFor(recordingRef.current), now, manager.getReading(now)), true);
+    const now = rideNow();
+    commit(previousStep(recordingRef.current, planFor(recordingRef.current), now, manager.getReading()), true);
   }, [commit, manager, planFor]);
   const adjustTrainer = useCallback((delta: number) => {
-    const now = Date.now();
-    const current = tick(recordingRef.current, planFor(recordingRef.current), now, manager.getReading(now));
+    const now = rideNow();
+    const current = tick(recordingRef.current, planFor(recordingRef.current), now, manager.getReading());
     const free = currentSegment(current).kind === 'free';
     // Without a trainer the choice is kept; the device manager applies it once one connects.
     if (!current.ergEnabled && current.freeTrainerMode === 'incline') {
@@ -659,8 +660,8 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
   }, [commit, manager, planFor]);
 
   const chooseFreeMode = useCallback((mode: FreeTrainerMode) => {
-    const now = Date.now();
-    const current = tick(recordingRef.current, planFor(recordingRef.current), now, manager.getReading(now));
+    const now = rideNow();
+    const current = tick(recordingRef.current, planFor(recordingRef.current), now, manager.getReading());
     if (currentSegment(current).kind !== 'free') {
       commit(current);
       return;
@@ -675,8 +676,8 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
     if (currentSegment(current).kind === 'free') {
       chooseFreeMode(FREE_TRAINER_MODES[(FREE_TRAINER_MODES.indexOf(current.freeTrainerMode) + 1) % FREE_TRAINER_MODES.length]);
     } else if (manager.getSnapshot().ergAvailable) {
-      const now = Date.now();
-      const caughtUp = tick(current, planFor(current), now, manager.getReading(now));
+      const now = rideNow();
+      const caughtUp = tick(current, planFor(current), now, manager.getReading());
       commit(currentSegment(caughtUp).kind === 'workout' ? setErg(caughtUp, !caughtUp.ergEnabled) : caughtUp, true);
     }
   }, [chooseFreeMode, commit, manager, planFor]);
@@ -715,11 +716,11 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
   /** Starts a workout from its first block; the ride, its clock and its recording carry on. */
   const startWorkout = useCallback((picked: PickedWorkout) => {
     const current = recordingRef.current;
-    const now = Date.now();
+    const now = rideNow();
     // Finish the outgoing segment on the plan it followed, then follow the revision just loaded (it may have been edited).
     const outgoing = planFor(current);
     addWorkout(picked);
-    commit(startWorkoutSegment(current, outgoing, { sessionId: picked.sessionId, title: picked.title, plan: picked.plan }, now, manager.getReading(now)), true);
+    commit(startWorkoutSegment(current, outgoing, { sessionId: picked.sessionId, title: picked.title, plan: picked.plan }, now, manager.getReading()), true);
     setStartedNote(`Riding “${picked.title}”. Ride at least half to count it as a completed workout.`);
   }, [addWorkout, commit, manager, planFor]);
   useEffect(() => {
@@ -731,8 +732,8 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
   const endWorkout = useCallback(() => {
     setStartedNote(null);
     const current = recordingRef.current;
-    const now = Date.now();
-    commit(endWorkoutSegment(current, planFor(current), now, manager.getReading(now)), true);
+    const now = rideNow();
+    commit(endWorkoutSegment(current, planFor(current), now, manager.getReading()), true);
   }, [commit, manager, planFor]);
 
   const toggleFullscreen = useCallback(() => {
@@ -809,8 +810,8 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
   const finish = useCallback(() => {
     const current = recordingRef.current;
     if (current.status !== 'running' && current.status !== 'paused') return;
-    const now = Date.now();
-    const finished = finishRecording(current, planFor(current), now, manager.getReading(now));
+    const now = rideNow();
+    const finished = finishRecording(current, planFor(current), now, manager.getReading());
     commit(finished, true);
     if (finished.timerSec > 0) void save();
   }, [commit, manager, planFor, save]);

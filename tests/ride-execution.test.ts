@@ -14,6 +14,7 @@ import { createSessionEditorDraftFromPersisted } from '../lib/session-editor.ts'
 import { buildStravaPostDraft, statsFromPoints } from '../lib/strava-post.ts';
 import { createStravaPostService } from '../lib/strava-post-service.ts';
 import { disposableDatabaseSkip, withDisposableDatabase } from './disposable-postgres.ts';
+import { rideTo } from './ride-ticks.ts';
 
 const date = new Date('2026-12-06T12:00:00Z');
 const start = date.getTime();
@@ -94,10 +95,10 @@ test('jumping over one effort and repeating another cannot replace it in complia
   const blocks = [0, 1].map((id) => ({ id: id + 1, kind: 'work', zone: 4, durationSec: 60 }));
   const plan = createRidePlan(createSessionEditorDraftFromPersisted('planned', { id: 7, blocks }).blocks, profile);
   let recording = startRecording(createRecording(7, 'Two efforts', plan), plan, start);
-  recording = tick(recording, plan, start + 60_000);
+  recording = rideTo(recording, plan, start + 60_000);
   recording = advanceStep(recording, plan); // zero seconds in the second effort
   recording = previousStep(previousStep(recording, plan), plan);
-  recording = finishRecording(recording, plan, start + 120_000);
+  recording = finishRecording(rideTo(recording, plan, start + 120_000), plan, start + 120_000);
   const execution = toImportPayload(recording).rideExecution;
   assert.ok(execution);
   assert.equal(execution.segments[0].blocks.length, 2);
@@ -113,7 +114,8 @@ test('labels repeated sets by their ridden efforts and keeps the longer recoveri
   const blocks = [...set, long, ...set, long, ...set.slice(0, -1)];
   const plan = createRidePlan(createSessionEditorDraftFromPersisted('planned', { id: 7, blocks }).blocks);
   const started = startRecording(createRecording(7, 'Sets', plan), plan, start);
-  const execution = toImportPayload(finishRecording(started, plan, start + plan.totalSec * 1000)).rideExecution;
+  const end = start + plan.totalSec * 1000;
+  const execution = toImportPayload(finishRecording(rideTo(started, plan, end), plan, end)).rideExecution;
   assert.ok(execution);
   assert.equal(describeRideWork(execution.segments[0].blocks), '3 × 10 × 1m');
 });
