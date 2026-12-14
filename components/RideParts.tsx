@@ -27,7 +27,7 @@ export function RideParts({ ride }: { ride: RideOverview }) {
       {ride.freeRideSec > 0 ? (
         <li className="flex items-baseline justify-between gap-3 py-2">
           <span className="font-medium text-[var(--text)]">Free ride</span>
-          <span className="metric-text">{formatDurationExact(ride.freeRideSec)}{ride.freeRideParts > 1 ? ` · ${ride.freeRideParts} parts` : ''}</span>
+          <span className="metric-text">{formatDurationExact(ride.freeRideSec)}{ride.freeRideParts > 1 ? `, ${ride.freeRideParts} parts` : ''}</span>
         </li>
       ) : null}
     </ul>

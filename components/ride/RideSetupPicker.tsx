@@ -61,7 +61,7 @@ export function RideSetupPicker({ courseId, onCourse, screen, onScreen, allowVid
                 <Sparkline courseId={course.id} selected={selected} />
                 <span className="grid text-left leading-tight">
                   <span className="text-[var(--text)]">{course.name}</span>
-                  <span className="data text-[11px] text-[var(--text-muted)]">{course.lengthM / 1000}&nbsp;km · {Math.round(lapClimbM(course))}&nbsp;m</span>
+                  <span className="data inline-flex flex-wrap gap-x-2 text-[11px] text-[var(--text-muted)]"><span>{course.lengthM / 1000}&nbsp;km</span><span>{Math.round(lapClimbM(course))}&nbsp;m</span></span>
                 </span>
               </button>
             );

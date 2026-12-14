@@ -17,7 +17,7 @@ const quiet = `${ghostButtonClassName('compact')} ride-quiet`;
 const devices = [
   { role: 'trainer', title: 'Smart trainer', detail: 'Not paired', Icon: Bike },
   { role: 'heartRate', title: 'Heart-rate sensor', detail: 'Optional', Icon: Heart },
-  { role: 'cadence', title: 'Cadence sensor', detail: 'Optional · many trainers send cadence already', Icon: RotateCw },
+  { role: 'cadence', title: 'Cadence sensor', detail: 'Optional, many trainers send cadence already', Icon: RotateCw },
 ] as const;
 
 export function TrainerSetup({ skip, serverBluetooth }: { skip: ReactNode; serverBluetooth: BluetoothBlocker | null }) {

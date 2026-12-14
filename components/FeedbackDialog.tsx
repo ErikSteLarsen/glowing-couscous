@@ -110,7 +110,7 @@ export function FeedbackDialog({ className }: { className: string }) {
                 {nearLimit ? (
                   <p id="feedback-length" className={`data mt-1.5 text-[13px] ${tooLong ? 'text-[var(--status-danger)]' : 'text-[var(--text-secondary)]'}`}>
                     {message.length.toLocaleString('en-US')} / {MAX_LENGTH.toLocaleString('en-US')} characters
-                    {tooLong ? <> · {(message.length - MAX_LENGTH).toLocaleString('en-US')} too many</> : null}
+                    {tooLong ? <>, {(message.length - MAX_LENGTH).toLocaleString('en-US')} too many</> : null}
                   </p>
                 ) : null}
                 <p role="status" className="empty:hidden">

@@ -423,7 +423,7 @@ function Timeline({ series, ride, focusId, ftpWatts }: {
               className="metric-text pointer-events-none absolute -top-1 -translate-y-full whitespace-nowrap rounded-md bg-[var(--text)] px-1.5 py-0.5 text-[11px] font-medium text-[var(--background)]"
               style={{ left: cursorLeft, top: ride?.bands.length ? 20 : 0, transform: `translate(${readoutShift(xFraction(cursorSec))}, -100%)` }}
             >
-              {[formatClock(cursorSec), partAt(ride, cursorSec)].filter(Boolean).join('\u00A0· ')}
+              {[formatClock(cursorSec), partAt(ride, cursorSec)].filter(Boolean).join(', ')}
             </div>
           </>
         ) : null}

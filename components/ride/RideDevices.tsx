@@ -53,7 +53,7 @@ function RideDeviceRow({ role, state, manager, emphasized }: {
               <>
                 <Check aria-hidden="true" size={13} className="mr-1 inline align-[-2px] text-[var(--status-success)]" />
                 {state.name ? <><span className="sr-only">Connected: </span>{state.name}</> : 'Connected'}
-                {state.protocol === 'cycling-power' ? ' · Power only' : null}
+                {state.protocol === 'cycling-power' ? ', power only' : null}
               </>
             ) : state.message ?? status}
           </p>

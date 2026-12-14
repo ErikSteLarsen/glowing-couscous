@@ -22,7 +22,7 @@ export function SetupGuide({ ftpWatts, stravaConnected, serverBluetooth }: { ftp
       <aside className="ride-home__guide ride-glass" aria-labelledby="setup-guide-title">
         <div className="ride-home__guide-title">
           <h2 id="setup-guide-title">{count ? 'Finish setting up' : 'Get set up'}</h2>
-          <p>{count} of {counted.length} done · each takes a minute</p>
+          <p>{count} of {counted.length} done. Each takes a minute.</p>
           <div className="ride-home__meter" aria-hidden="true">
             {counted.map(({ id }) => <span key={id} data-done={completed[id] || undefined} />)}
           </div>

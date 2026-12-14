@@ -306,7 +306,7 @@ export function LiveSessionClient({ sessionId, blocks, isDone, unsaved = false, 
               </h2>
 
               {currentStep.cadenceRpm || currentStep.note ? <p className="text-sm text-[var(--text-secondary)]">
-                {[currentStep.cadenceRpm ? `Aim for ${currentStep.cadenceRpm} rpm` : '', currentStep.note].filter(Boolean).join(' · ')}
+                {[currentStep.cadenceRpm ? `Aim for ${currentStep.cadenceRpm} rpm` : '', currentStep.note].filter(Boolean).join('. ')}
               </p> : null}
               {openBlock ? (
                 <div className="py-[clamp(1rem,5dvh,3rem)] text-center">
