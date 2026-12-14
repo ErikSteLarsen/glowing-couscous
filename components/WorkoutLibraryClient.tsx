@@ -1,5 +1,8 @@
 'use client';
 
+import { AlertDialog } from '@ui-sdk/react/alert-dialog';
+import { ConfirmationDialogContent } from '@/components/tempobuilder/ConfirmationDialogContent';
+
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, useTransition, type ReactNode } from 'react';
 import { Plus } from 'lucide-react';
 import { useRouter } from 'next/navigation';
@@ -26,7 +29,7 @@ import {
 } from '@/lib/session-editor';
 import type { PerformanceProfile } from '@/lib/performance-profile';
 import { useDraftRecovery } from '@/components/useDraftRecovery';
-import { DraftRecoveryStatus } from '@/components/DraftRecoveryNotice';
+import { DraftLeaveConfirmation, DraftRecoveryStatus } from '@/components/DraftRecoveryNotice';
 import { DraftsPopover } from '@/components/DraftsPopover';
 import { CollectionControls, CollectionEmpty, type CollectionFilterKind, type CollectionQueryUpdate } from '@/components/library/CollectionToolbar';
 import { WorkoutCard, WorkoutCardFooter, WorkoutCardGrid, WorkoutCardHeader, WorkoutCardMeta, WorkoutCardProfile, WorkoutCardSummary } from '@/components/library/WorkoutCard';
@@ -123,6 +126,7 @@ export function WorkoutLibraryClient({
   const [catalogSource, setCatalogSource] = useState(() => catalogSourceOf(initialCustomization));
   const [editorOpen, setEditorOpen] = useState(() => entry !== null);
   const [isDirty, setIsDirty] = useState(false);
+  const [pendingRestore, setPendingRestore] = useState<RecoveryDraft | null>(null);
   const [pendingDraftAction, setPendingDraftAction] = useState<PendingDraftAction | null>(null);
   const [message, setMessage] = useState('');
   const [messageTone, setMessageTone] = useState<'success' | 'danger'>('success');
@@ -182,10 +186,10 @@ export function WorkoutLibraryClient({
     if (!editorOpen) listScroll.current = { top: window.scrollY, workoutId };
   }
 
-  function restoreWorkout(record: RecoveryDraft) {
+  function restoreWorkout(record: RecoveryDraft, confirmed = false) {
     const recovered = parseWorkoutRecovery(record.payload);
     if (!recovered) { setMessageTone('danger'); setMessage('These changes can’t be opened. Discard them and start again.'); return; }
-    if (editorOpen && isDirty && !window.confirm('Replace the workout you’re editing with these restored changes?')) return;
+    if (editorOpen && isDirty && !confirmed) { setPendingRestore(record); return; }
     const original = record.resource === 'new' ? null : workouts.find((workout) => String(workout.id) === record.resource);
     const currentRevision = original?.updatedAt ? new Date(original.updatedAt).toISOString() : '';
     const asCopy = record.resource !== 'new' && (!original || currentRevision !== record.baseline);
@@ -366,8 +370,7 @@ export function WorkoutLibraryClient({
 
   function setWorkoutVisibility(workout: OwnedWorkoutCard, makePublic: boolean) {
     startTransition(async () => {
-      const result = await changeWorkoutVisibility(workout.id, workout.title, makePublic);
-      if (result === 'cancelled') return;
+      const result = await changeWorkoutVisibility(workout.id, makePublic);
       setMessageTone(result ? 'danger' : 'success');
       setMessage(result ?? (makePublic ? `“${workout.title}” is public. Other athletes can find it in Community.` : `“${workout.title}” is private again. Copies others saved stay theirs.`));
       if (!result) router.refresh();
@@ -406,6 +409,16 @@ export function WorkoutLibraryClient({
 
   return (
     <>
+    <DraftLeaveConfirmation {...recovery.leaveConfirmation} />
+      <AlertDialog open={pendingRestore !== null} onOpenChange={(open) => { if (!open) setPendingRestore(null); }}>
+      <ConfirmationDialogContent
+        title="Replace the workout you’re editing with these restored changes?"
+        description="Your current unsaved changes will be replaced."
+        cancelLabel="Cancel"
+        confirmLabel="Restore changes"
+        onConfirm={() => { if (pendingRestore) restoreWorkout(pendingRestore, true); setPendingRestore(null); }}
+      />
+    </AlertDialog>
     {editorOpen ? null : listIntro({ drafts: draftsControl })}
     <div className={bodyClassName}>
       {!editorOpen && collections.otherPanels.map(({ id, content }) => (

@@ -9,6 +9,8 @@ export function useDraftRecovery({ userId, surface, resource, baseline, payload,
   /** Drafts that match what is already saved are removed instead of offered. */
   isRedundant?: (draft: RecoveryDraft) => boolean;
 }) {
+  const [leaveHref, setLeaveHref] = useState<string | null>(null);
+  const leaving = useRef(false);
   const [candidates, setCandidates] = useState<RecoveryDraft[]>([]);
   const [checkedAt, setCheckedAt] = useState(0);
   const redundant = useRef(isRedundant);
@@ -88,10 +90,20 @@ export function useDraftRecovery({ userId, surface, resource, baseline, payload,
 
   useEffect(() => {
     if (!dirty || status !== 'unavailable') return;
-    const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = ''; };
+    const warn = (event: BeforeUnloadEvent) => {
+      if (!leaving.current) { event.preventDefault(); event.returnValue = ''; }
+    };
     const guard = (event: MouseEvent) => {
-      const link = event.target instanceof Element ? event.target.closest('a[href]') : null;
-      if (link && !window.confirm('TempoBuilder can’t back up your changes on this device. Leave and lose them?')) { event.preventDefault(); event.stopPropagation(); }
+      if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      const link = event.target instanceof Element ? event.target.closest<HTMLAnchorElement>('a[href]') : null;
+      if (!link || (link.target && link.target !== '_self') || link.hasAttribute('download')) return;
+      const destination = new URL(link.href);
+      if (destination.protocol !== 'http:' && destination.protocol !== 'https:') return;
+      const current = window.location;
+      if (destination.hash && destination.origin === current.origin && destination.pathname === current.pathname && destination.search === current.search) return;
+      event.preventDefault();
+      event.stopPropagation();
+      setLeaveHref(destination.href);
     };
     window.addEventListener('beforeunload', warn);
     document.addEventListener('click', guard, true);
@@ -112,5 +124,21 @@ export function useDraftRecovery({ userId, surface, resource, baseline, payload,
     restoredRecord.current = draft;
     setCandidates((current) => current.filter((entry) => recoveryKey(entry) !== recoveryKey(draft)));
   }, []);
-  return { candidates, checkedAt, status, discard, flush, restored };
+  function confirmLeave() {
+    if (!leaveHref) return;
+    leaving.current = true;
+    setLeaveHref(null);
+    try {
+      window.location.assign(leaveHref);
+    } finally {
+      window.setTimeout(() => { leaving.current = false; }, 0);
+    }
+  }
+
+  const leaveConfirmation = {
+    open: leaveHref !== null,
+    onCancel: () => setLeaveHref(null),
+    onConfirm: confirmLeave,
+  };
+  return { candidates, checkedAt, status, discard, flush, restored, leaveConfirmation };
 }
