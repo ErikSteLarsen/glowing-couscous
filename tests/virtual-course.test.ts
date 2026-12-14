@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { acceleration, cadenceFromSpeed, courseProfile, createCourse, createRiderState, elevationAt, gradientAt, lakesideLoop, lapDistance, step } from '../lib/ride/virtual-course.ts';
+import { acceleration, courseProfile, createCourse, createRiderState, dragAreaFactor, elevationAt, gradientAt, lakesideLoop, lapDistance, riderPhysics, step } from '../lib/ride/virtual-course.ts';
 
 const kmh = (mps: number) => mps * 3.6;
 
@@ -103,9 +103,90 @@ test('stepping is frame-rate independent and long gaps are cut short', () => {
   assert.ok(Number.isFinite(hidden.distanceM));
 });
 
-test('derived cadence pedals only while moving under power', () => {
-  assert.equal(cadenceFromSpeed(0, 200), 0);
-  assert.equal(cadenceFromSpeed(9, 0), 0);
-  const cadence = cadenceFromSpeed(9, 200);
-  assert.ok(cadence >= 70 && cadence <= 100);
+test('riding position changes drag only a little: tucked is a bit faster, out of the saddle a bit slower', () => {
+  const hoods = dragAreaFactor(9, 200, 0, 75);
+  assert.equal(hoods, 1, 'steady tempo on the flat is the hoods');
+  const drops = dragAreaFactor(11.5, 300, 0, 75);
+  const tuck = dragAreaFactor(14, 0, -0.05, 75);
+  const seatedClimb = dragAreaFactor(4, 250, 0.06, 75);
+  const standing = dragAreaFactor(4, 400, 0.07, 75);
+  const sprint = dragAreaFactor(12, 1000, 0, 75);
+  assert.ok(tuck < drops && drops < hoods && hoods < seatedClimb && seatedClimb < standing, `${tuck} ${drops} ${seatedClimb} ${standing}`);
+  for (const factor of [drops, tuck, seatedClimb, standing, sprint]) assert.ok(factor >= 0.88 && factor <= 1.08, `factor ${factor}`);
+  assert.ok(Math.abs(dragAreaFactor(11.5, 0, 0, 75) - 1) < 0.01, 'freewheeling on the flat stays on the hoods');
+});
+
+test('drag changes smoothly with speed, so one-second recorder steps and per-frame steps agree', () => {
+  for (let v = 0; v < 20; v += 0.05) {
+    assert.ok(Math.abs(dragAreaFactor(v + 0.05, 300, 0, 75) - dragAreaFactor(v, 300, 0, 75)) < 0.01, `jump at ${v} m/s`);
+    assert.ok(Math.abs(dragAreaFactor(v + 0.05, 0, -0.05, 75) - dragAreaFactor(v, 0, -0.05, 75)) < 0.01, `jump at ${v} m/s coasting`);
+  }
+});
+
+test('a steady flat ride covers about the same distance as with fixed drag', () => {
+  const course = constantCourse(0);
+  const fixed = { ...riderPhysics(75), wheelInertiaKg: 0 };
+  const withPositions = createRiderState(1_000);
+  const reference = createRiderState(1_000);
+  for (let t = 0; t < 1_800; t++) {
+    step(withPositions, 200, 1, course);
+    // Reference: plain drag (hoods) without wheel inertia, as before positions.
+    const a = (0.97 * 200) / Math.max(reference.speedMps, 1) - 0.004 * fixed.massKg * 9.81 - 0.5 * 1.225 * 0.32 * reference.speedMps ** 2;
+    reference.speedMps = Math.max(0, reference.speedMps + (a / fixed.massKg));
+    reference.distanceM += reference.speedMps;
+  }
+  const ratio = (withPositions.distanceM - 1_000) / (reference.distanceM - 1_000);
+  assert.ok(Math.abs(ratio - 1) < 0.02, `distance ratio ${ratio}`);
+});
+
+test('a fast steady ride on the drops is only slightly further than with fixed drag', () => {
+  const course = constantCourse(0);
+  const physics = riderPhysics(75);
+  const withPositions = createRiderState(1_000);
+  const reference = createRiderState(1_000);
+  for (let t = 0; t < 1_800; t++) {
+    step(withPositions, 300, 1, course, physics);
+    const a = (0.97 * 300) / Math.max(reference.speedMps, 1) - 0.004 * physics.massKg * 9.81 - 0.5 * 1.225 * 0.32 * reference.speedMps ** 2;
+    for (let k = 0; k < 30; k++) {
+      reference.speedMps = Math.max(0, reference.speedMps + a / physics.massKg / 30);
+      reference.distanceM += reference.speedMps / 30;
+    }
+  }
+  assert.ok(dragAreaFactor(withPositions.speedMps, 300, 0, 75) < 0.96, 'the rider is on the drops, so position drag applies');
+  const ratio = (withPositions.distanceM - 1_000) / (reference.distanceM - 1_000);
+  assert.ok(ratio > 1 && ratio < 1.025, `distance ratio ${ratio}`);
+});
+
+test('a lap of Lakeside Loop at steady power covers about the same distance as with fixed drag', () => {
+  const physics = riderPhysics(75);
+  const fixed = { ...physics, wheelInertiaKg: 0 };
+  const withPositions = createRiderState(0);
+  const reference = createRiderState(0);
+  for (let t = 0; t < 1_500; t++) {
+    step(withPositions, 230, 1, lakesideLoop, physics);
+    // Reference: the same course with drag fixed at the hoods, the model before positions.
+    const g = gradientAt(reference.distanceM);
+    const angle = Math.atan(g);
+    const a = ((0.97 * 230) / Math.max(reference.speedMps, 1) - 0.004 * fixed.massKg * 9.81 * Math.cos(angle) - fixed.massKg * 9.81 * Math.sin(angle) - 0.5 * 1.225 * 0.32 * reference.speedMps ** 2) / fixed.massKg;
+    for (let k = 0; k < 30; k++) {
+      reference.speedMps = Math.max(0, reference.speedMps + a / 30);
+      reference.distanceM += reference.speedMps / 30;
+    }
+  }
+  const ratio = withPositions.distanceM / reference.distanceM;
+  assert.ok(Math.abs(ratio - 1) < 0.03, `distance ratio ${ratio}`);
+});
+
+test('drag factors stay smooth across gradient and power too, and use the rider weight', () => {
+  for (let g = -0.08; g < 0.1; g += 0.001) assert.ok(Math.abs(dragAreaFactor(4, 400, g + 0.001, 75) - dragAreaFactor(4, 400, g, 75)) < 0.01, `jump at ${g}`);
+  for (let w = 0; w < 1_000; w += 2) assert.ok(Math.abs(dragAreaFactor(5, w + 2, 0.06, 75) - dragAreaFactor(5, w, 0.06, 75)) < 0.01, `jump at ${w} W`);
+  assert.ok(Math.abs(dragAreaFactor(14, 0, -0.05, 75) - 0.9) < 0.01, 'tuck');
+  assert.ok(Math.abs(dragAreaFactor(4, 400, 0.07, 75) - 1.07) < 0.01, 'out of the saddle');
+  assert.ok(dragAreaFactor(4, 300, 0.07, 60) > dragAreaFactor(4, 300, 0.07, 95), 'the same watts stand up a lighter rider');
+});
+
+test('wheel inertia makes the same power accelerate a little more slowly', () => {
+  const heavyWheels = acceleration(5, 300, 0, riderPhysics(75));
+  const noInertia = acceleration(5, 300, 0, { ...riderPhysics(75), wheelInertiaKg: 0 });
+  assert.ok(heavyWheels < noInertia && heavyWheels > noInertia * 0.97);
 });

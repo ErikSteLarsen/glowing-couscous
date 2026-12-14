@@ -1,3 +1,4 @@
+import type { RiderPosition } from '@/lib/ride/rider-pose';
 import { elevationAt, gradientAt, lakesideLoop, lapDistance, type VirtualCourse } from '@/lib/ride/virtual-course';
 
 /** What one frame needs from the simulation. Read-only; the scene keeps its own animation phases. */
@@ -7,6 +8,8 @@ export type SceneFrame = {
   powerWatts: number;
   targetWatts: number | null;
   cadenceRpm: number;
+  /** Riding position, chosen from speed, gradient and power (see `rider-pose.ts`). */
+  position: RiderPosition;
   /** Jersey colour (the current block's intensity colour). */
   accent: string;
   reducedMotion: boolean;
@@ -91,6 +94,26 @@ function ridge(x: number, width: number, waves: ReadonlyArray<readonly [number, 
 
 type Point = { x: number; y: number };
 
+/**
+ * Body placement per riding position, in rider units (+x forward, -y up; the saddle is at -0.55, -2.45).
+ * `hip`: on the saddle, or above and ahead of it out of the saddle. `hand`: on the tops (just behind
+ * the stem), the hoods (top of the bend) or the drops (bottom of the bend). `back`: torso angle from
+ * horizontal in degrees, close to real riders: upright on the tops, flatter on the drops, flat in the tuck.
+ */
+const POSES: Record<RiderPosition | 'stopped', { hipX: number; hipY: number; handX: number; handY: number; back: number }> = {
+  tops: { hipX: -0.62, hipY: -2.62, handX: 1.04, handY: -2.47, back: 52 },
+  hoods: { hipX: -0.6, hipY: -2.62, handX: 1.31, handY: -2.47, back: 42 },
+  drops: { hipX: -0.55, hipY: -2.6, handX: 1.36, handY: -2.21, back: 31 },
+  tuck: { hipX: -0.55, hipY: -2.63, handX: 1.28, handY: -2.47, back: 16 },
+  climbing: { hipX: -0.66, hipY: -2.62, handX: 1.04, handY: -2.47, back: 56 },
+  standing: { hipX: 0.02, hipY: -2.72, handX: 1.31, handY: -2.47, back: 48 },
+  sprint: { hipX: 0.06, hipY: -2.7, handX: 1.36, handY: -2.21, back: 38 },
+  stopped: { hipX: -0.6, hipY: -2.6, handX: 1.31, handY: -2.47, back: 72 },
+};
+const TORSO = 1.75;
+const ARM = 1.0;
+const DEG = Math.PI / 180;
+
 /** Two-bone joint (knee or elbow) between a root and an end; `bendLow` picks the lower solution. */
 function joint(out: Point, rx: number, ry: number, ex: number, ey: number, upper: number, lower: number, bendForward: boolean) {
   const dx = ex - rx;
@@ -136,7 +159,8 @@ export class CourseScene {
   private crank = 0;
   private wheel = 0;
   private time = 0;
-  private lean = 0.66;
+  private pose = { ...POSES.hoods };
+  private stopped = false;
   private nextDropSec = 0;
   private drops = { x: new Float32Array(MAX_DROPS), y: new Float32Array(MAX_DROPS), vx: new Float32Array(MAX_DROPS), vy: new Float32Array(MAX_DROPS), life: new Float32Array(MAX_DROPS) };
   private knee: Point = { x: 0, y: 0 };
@@ -409,25 +433,42 @@ export class CourseScene {
 
   private drawRider(ctx: CanvasRenderingContext2D, frame: SceneFrame, riderY: number, gradient: number, dt: number, motion: boolean) {
     const u = this.unit;
-    const { speedMps, powerWatts, targetWatts } = frame;
-    const stopped = speedMps < 0.3;
-    const coasting = powerWatts < 10;
-    const tucked = coasting && !stopped && gradient < -0.02 && speedMps > 9;
-    const climbing = gradient > 0.03 && powerWatts > 80;
+    const { speedMps, powerWatts, targetWatts, position } = frame;
+    // Stopped (sit up and wave) only when not pedalling, with a little hysteresis so it never flickers at a start.
+    if (this.stopped) this.stopped = speedMps < 0.5 && powerWatts < 15;
+    else this.stopped = speedMps < 0.3 && powerWatts < 15;
+    const stopped = this.stopped;
+    const freewheeling = frame.cadenceRpm < 1;
     const effort = targetWatts && targetWatts > 0 ? powerWatts / targetWatts : powerWatts / 230;
-    const waving = coasting && !tucked;
+    const standing = (position === 'standing' || position === 'sprint') && !stopped;
+    const climbing = (position === 'climbing' || standing) && powerWatts > 80;
 
     if (motion) {
-      this.crank = (this.crank + (frame.cadenceRpm / 60) * Math.PI * 2 * dt) % (Math.PI * 2);
+      if (freewheeling) {
+        // Freewheeling: the cranks settle level, the way riders rest their feet.
+        const level = Math.round(this.crank / Math.PI) * Math.PI;
+        this.crank += (level - this.crank) * Math.min(1, dt * 4);
+      } else {
+        this.crank += (frame.cadenceRpm / 60) * Math.PI * 2 * dt;
+      }
+      this.crank %= Math.PI * 2;
       this.wheel = (this.wheel + Math.min(14, speedMps / WHEEL_RADIUS_M) * dt) % (Math.PI * 2);
     }
-    const targetLean = stopped ? 1.25 : tucked ? 0.3 : waving ? 1.1 : climbing ? 0.5 : 0.66;
-    this.lean += (targetLean - this.lean) * Math.min(1, dt * 4 || 1);
+    // Ease the body toward the position; reduced motion draws each still frame in the settled pose.
+    const target = POSES[stopped ? 'stopped' : position];
+    const ease = motion ? Math.min(1, dt * 4 || 1) : 1;
+    const p = this.pose;
+    p.hipX += (target.hipX - p.hipX) * ease;
+    p.hipY += (target.hipY - p.hipY) * ease;
+    p.handX += (target.handX - p.handX) * ease;
+    p.handY += (target.handY - p.handY) * ease;
+    p.back += (target.back - p.back) * ease;
 
-    const climbShare = climbing ? Math.min(1, gradient / 0.06) : 0;
-    const bobAmplitude = (0.04 + 0.12 * climbShare + (effort > 1.1 ? 0.04 : 0)) * (frame.cadenceRpm > 0 && motion ? 1 : 0);
-    const bob = -Math.abs(Math.sin(this.crank)) * bobAmplitude;
-    const rock = climbShare * 0.08 * Math.sin(this.crank * 2);
+    const pedalling = !freewheeling && motion;
+    // Standing riders move up and down with each stroke and shift their hips over the pedals.
+    // Highest with the cranks level, lowest as a pedal passes the bottom, so the leg never over-stretches.
+    const bob = pedalling ? -Math.abs(Math.cos(this.crank)) * (standing ? 0.1 : climbing ? 0.05 : 0.03) : 0;
+    const sway = pedalling && standing ? Math.sin(this.crank * 2) * 0.07 : 0;
     const angle = -Math.atan(gradient * VERTICAL_EXAGGERATION);
 
     ctx.save();
@@ -458,8 +499,8 @@ export class CourseScene {
     const bbX = -0.15;
     const bbY = -0.82;
     const crankLength = 0.42;
-    const hipX = -0.6;
-    const hipY = -2.6 + bob;
+    const hipX = p.hipX + sway;
+    const hipY = p.hipY + bob;
     const leg = 1.18;
 
     // Far leg and crank.
@@ -467,7 +508,7 @@ export class CourseScene {
     const farY = bbY + Math.sin(this.crank + Math.PI) * crankLength;
     this.limb(ctx, COLORS.limbFar, hipX, hipY, farX, farY, leg, leg, true, 0.15);
 
-    // Frame, saddle and bars.
+    // Frame, saddle and bars (stem, tops, a hood bump, then the drop).
     ctx.strokeStyle = COLORS.frame;
     ctx.lineWidth = 0.13;
     ctx.beginPath();
@@ -481,6 +522,7 @@ export class CourseScene {
     ctx.beginPath();
     ctx.moveTo(-0.85, -2.45); ctx.lineTo(-0.35, -2.45);
     ctx.moveTo(-0.55, -2.45); ctx.lineTo(-0.55, -2.3);
+    ctx.moveTo(1.27, -2.5); ctx.lineTo(1.36, -2.56);
     ctx.stroke();
     ctx.lineWidth = 0.08;
     ctx.beginPath();
@@ -489,12 +531,12 @@ export class CourseScene {
     ctx.stroke();
 
     // Torso, head and far arm.
-    const lean = this.lean + rock;
-    const shoulderX = hipX + Math.cos(lean) * 1.75;
-    const shoulderY = hipY - Math.sin(lean) * 1.75;
-    const handX = 1.3;
-    const handY = -2.38;
-    if (!waving) this.limb(ctx, COLORS.limbFar, shoulderX, shoulderY, handX - 0.08, handY + 0.04, 1.0, 1.0, false, 0.13);
+    const lean = p.back * DEG;
+    const shoulderX = hipX + Math.cos(lean) * TORSO;
+    const shoulderY = hipY - Math.sin(lean) * TORSO;
+    const handX = p.handX;
+    const handY = p.handY;
+    if (!stopped) this.limb(ctx, COLORS.limbFar, shoulderX, shoulderY, handX - 0.08, handY + 0.04, ARM, ARM, false, 0.13);
     ctx.strokeStyle = frame.accent;
     ctx.lineWidth = 0.26;
     ctx.beginPath();
@@ -502,9 +544,11 @@ export class CourseScene {
     ctx.lineTo(shoulderX, shoulderY);
     ctx.stroke();
 
+    // The head stays up to watch the road, lower and further forward the flatter the back.
+    // The neck shortens as the back rises, so the head sits on the shoulders rather than floating above them.
     const headX = shoulderX + Math.cos(lean) * 0.42 + 0.22;
-    const headY = shoulderY - Math.sin(lean) * 0.42 - 0.45;
-    this.drawHead(ctx, headX, headY, effort, climbing, coasting, stopped);
+    const headY = shoulderY - Math.sin(lean) * 0.22 - 0.45 + (position === 'tuck' && !stopped ? 0.12 : 0);
+    this.drawHead(ctx, headX, headY, effort, climbing, freewheeling, stopped);
 
     // Near crank, leg and arm.
     const nearX = bbX + Math.cos(this.crank) * crankLength;
@@ -516,12 +560,13 @@ export class CourseScene {
     ctx.lineTo(nearX, nearY);
     ctx.stroke();
     this.limb(ctx, COLORS.limb, hipX, hipY, nearX, nearY, leg, leg, true, 0.16);
-    if (waving) {
+    if (stopped) {
+      // Stopped (or paused): sit up and wave.
       const wave = motion ? Math.sin(this.time * 7) * 0.35 : 0;
       this.limb(ctx, COLORS.limb, shoulderX, shoulderY, shoulderX + 0.35 + Math.sin(wave) * 1.2, shoulderY - 1.4 + Math.abs(wave) * 0.2, 0.95, 0.95, false, 0.15);
       this.limb(ctx, COLORS.limbFar, shoulderX, shoulderY, handX - 0.2, handY - 0.1, 1.1, 1.1, false, 0.13);
     } else {
-      this.limb(ctx, COLORS.limb, shoulderX, shoulderY, handX, handY, 1.0, 1.0, false, 0.15);
+      this.limb(ctx, COLORS.limb, shoulderX, shoulderY, handX, handY, ARM, ARM, false, 0.15);
     }
     ctx.restore();
 

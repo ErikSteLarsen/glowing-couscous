@@ -3,7 +3,9 @@
 import { PowerValue } from '@/components/PowerValue';
 import { useEffect, useMemo, useRef } from 'react';
 
-import { COURSES, cadenceFromSpeed, courseProfile, gradientAt, lapDistance } from '@/lib/ride/virtual-course';
+import { followRecorder } from '@/lib/ride/course-follow';
+import { createRiderPose, updateRiderPose } from '@/lib/ride/rider-pose';
+import { BIKE_MASS_KG, COURSES, courseProfile, createRiderState, gradientAt, lapDistance, riderPhysics } from '@/lib/ride/virtual-course';
 import { CourseScene } from './course/scene';
 import type { EntertainmentRide, TrackActivity } from './types';
 
@@ -64,8 +66,11 @@ export function CourseView({ ride, trackActivity }: { ride: EntertainmentRide; t
     const ctx = canvas?.getContext('2d', { alpha: false });
     if (!canvas || !ctx) return;
     const scene = new CourseScene(course);
-    // While riding, the shown position only moves forward, so a slowing rider never slides back at the next second.
-    const state = { distanceM: positionNow(rideRef.current, Date.now()) };
+    // The view rides the same bike model every frame from live power, so speed changes smoothly instead of
+    // once a second, and is pulled gently toward the recorder's position, which decides the ride's distance.
+    // While riding, the shown position only moves forward, so a slowing rider never slides back.
+    const state = createRiderState(positionNow(rideRef.current, Date.now()), rideRef.current.course.speedMps);
+    const pose = createRiderPose();
     const openedAtM = state.distanceM;
     trackActivity(() => state.distanceM - openedAtM >= UNDER_WAY_M);
     const reducedQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -76,13 +81,20 @@ export function CourseView({ ride, trackActivity }: { ride: EntertainmentRide; t
     let lastDraw = 0;
     let lastStats = 0;
 
-    // Paused (or between ride updates with no clock), the rider sits exactly where the recorder has them.
-    const advance = () => {
+    // Paused (or before the clock runs), the rider sits exactly where the recorder has them.
+    // Without power (trainer speed only), the recorder's speed carries the rider as before.
+    const advance = (dtSec: number) => {
       const ride = rideRef.current;
-      const position = positionNow(ride, Date.now());
-      state.distanceM = ride.status === 'paused' || ride.course.atMs === null ? position : Math.max(state.distanceM, position);
+      followRecorder(state, {
+        distanceM: positionNow(ride, Date.now()),
+        speedMps: ride.course.speedMps,
+        holding: ride.status === 'paused' || ride.course.atMs === null,
+        paused: ride.status === 'paused',
+        powerWatts: livePower(ride),
+        riderKg: ride.course.riderKg,
+      }, dtSec, course);
     };
-    const shownSpeed = () => (rideRef.current.status === 'paused' ? 0 : rideRef.current.course.speedMps);
+    const shownSpeed = () => (rideRef.current.status === 'paused' ? 0 : state.speedMps);
 
     const writeStats = (now: number) => {
       if (now - lastStats < 250) return;
@@ -108,12 +120,15 @@ export function CourseView({ ride, trackActivity }: { ride: EntertainmentRide; t
       const power = livePower(current) ?? 0;
       // Paused: the rider stands still, sits up and waves (the scene's stopped pose).
       const speed = shownSpeed();
+      // A cadence sensor wins; otherwise the virtual gears set it.
+      const sensorCadence = current.reading.cadenceRpm;
       scene.draw(ctx, {
         distanceM: state.distanceM,
         speedMps: speed,
         powerWatts: power,
         targetWatts: current.targetWatts,
-        cadenceRpm: current.status === 'paused' ? 0 : current.reading.cadenceRpm ?? cadenceFromSpeed(speed, power),
+        position: pose.position,
+        cadenceRpm: current.status === 'paused' ? 0 : sensorCadence ?? pose.cadenceRpm,
         accent: current.blockColor,
         reducedMotion,
       }, dtSec);
@@ -124,8 +139,12 @@ export function CourseView({ ride, trackActivity }: { ride: EntertainmentRide; t
       frame = requestAnimationFrame(loop);
       const dt = (now - lastFrame) / 1000;
       lastFrame = now;
-      advance();
-      if (!reducedMotion || now - lastDraw >= 1000) render(now, dt);
+      advance(Math.min(dt, 0.25));
+      // Position and gears settle every frame, also when reduced motion draws only once a second.
+      const current = rideRef.current;
+      const riderKg = riderPhysics(current.course.riderKg).massKg - BIKE_MASS_KG;
+      updateRiderPose(pose, { speedMps: shownSpeed(), gradient: gradientAt(state.distanceM, course), powerWatts: livePower(current) ?? 0, riderKg }, dt);
+      if (!reducedMotion || now - lastDraw >= 1000) render(now, reducedMotion ? Math.min(1.5, (now - lastDraw) / 1000) : dt);
       writeStats(now);
     };
     const running = () => onScreen && !document.hidden;
@@ -142,7 +161,7 @@ export function CourseView({ ride, trackActivity }: { ride: EntertainmentRide; t
     engineRef.current = {
       onRide: () => {
         if (frame) return;
-        advance();
+        advance(0);
         writeStats(performance.now());
       },
     };
