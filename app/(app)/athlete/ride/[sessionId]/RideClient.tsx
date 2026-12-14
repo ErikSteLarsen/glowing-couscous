@@ -1032,7 +1032,7 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
       <div className="mx-auto flex w-full max-w-2xl flex-1 flex-col justify-center gap-8 px-5 py-10">
         <div>
           <h2 className="text-[28px] font-medium tracking-[-0.02em] text-[var(--text)]">Unfinished ride found</h2>
-          <p className="mt-2 text-[14px] text-[var(--text-secondary)]">Last checkpoint {new Date(recovered.savedAtMs).toLocaleString()} · Only on this device</p>
+          <p className="mt-2 text-[14px] text-[var(--text-secondary)]">Last checkpoint {new Date(recovered.savedAtMs).toLocaleString()}, saved only on this device</p>
           {!canChangeRecording ? <p role="alert" className="mt-2 text-[14px] text-[var(--status-warning)]">{storageNotice}</p> : null}
           {canChangeRecording && !recovered.compatible ? <p className="mt-2 text-[14px] text-[var(--status-warning)]">The workout could not be restored. You can still save this recording.</p> : null}
         </div>
@@ -1342,7 +1342,7 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
     ? `${upcoming.name}${upcoming.rep ? ` – Rep ${upcoming.rep.index} of ${upcoming.rep.count}` : ''}`
     : stepLabel(stepIndex + 1);
   const nextPower = nextTarget !== null && nextShownTarget && !nextRamp?.includes('→')
-    ? <> · <PowerValue watts={nextTarget} ftp={plan.ftpWatts} /> W</> : nextTargetText;
+    ? <>, <PowerValue watts={nextTarget} ftp={plan.ftpWatts} /> W</> : nextTargetText;
   const nextCue = show.cues && nextStep?.cue ? <p className="mt-2 break-words text-[13px] leading-snug text-[var(--text-secondary)]">Next cue: {nextStep.cue}</p> : null;
   const remainingSec = Math.max(0, plan.totalSec - positionSec);
   const deviation = delta !== null && targetWatts ? Math.max(-1, Math.min(1, delta / Math.max(20, targetWatts * 0.25))) : null;
@@ -1890,7 +1890,7 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
             {show.heart && <><p className={caption}>Heart rate</p>{nowValue(live.heartRateBpm, 'bpm', secondarySize)}</>}
           </div>
           <div>
-            <h2 className={caption}>{stateLabel === 'Paused' ? 'Paused' : 'Live power'} · 3 s {liveZone && <span style={{ color: liveZone.solid }}> · {liveZone.label}</span>}</h2>
+            <h2 className={`${caption} flex flex-wrap gap-x-2`}><span>{stateLabel === 'Paused' ? 'Paused' : 'Live power (3 s)'}</span>{liveZone && <span style={{ color: liveZone.solid }}>{liveZone.label}</span>}</h2>
             <p className="my-1 flex items-baseline justify-center gap-2">
               <span className="ride-numeral !font-semibold !leading-none text-[clamp(4rem,min(9vw,14vh),8rem)]" style={{ color: liveZone?.solid }}>{display(threeSecond)}</span>
               {threeSecond !== null && <span className="text-xl text-[var(--text-secondary)]">W</span>}
@@ -1918,11 +1918,11 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
             <div className="min-w-0 flex-1 basis-56">
               {currentStep ? (
                 <>
-                  <p className="break-words text-lg font-medium">{stepLabel(stepIndex)} <span className="text-sm font-normal text-[var(--text-secondary)]">· {stepIndex + 1} of {plan.steps.length} · {shortDuration(currentStep.durationSec)}</span></p>
+                  <p className="break-words text-lg font-medium">{stepLabel(stepIndex)} <span className="ml-1 text-sm font-normal text-[var(--text-secondary)]">{stepIndex + 1} of {plan.steps.length}, {shortDuration(currentStep.durationSec)}</span></p>
                   <ProgressBar value={stepProgress} label="Block progress" className="my-2 h-1.5" />
                   <p className="break-words text-sm text-[var(--text-secondary)]">Next　{nextStep ? <>
-                    {nextName} · {shortDuration(nextStep.durationSec)}
-                    {nextPower ?? (nextStep.controlMode === 'free' ? '' : ` · Z${nextStep.zone}`)}
+                    {nextName}, {shortDuration(nextStep.durationSec)}
+                    {nextPower ?? (nextStep.controlMode === 'free' ? '' : `, Z${nextStep.zone}`)}
                   </> : 'Free ride'}</p>
                   {coaching}
                   {nextCue}
