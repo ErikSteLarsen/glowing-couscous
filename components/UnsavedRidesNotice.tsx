@@ -58,8 +58,7 @@ async function loadOwnedSessions(sessionIds: number[], signal: AbortSignal): Pro
 
 /**
  * Lists what the signed-in athlete started but hasn't saved: rides recorded on this device and Follow along progress.
- * Rides whose session is gone or completed get a backup and a
- * discard control instead of a link. Legacy checkpoints without an owner appear only once the server confirms them.
+ * Unverified legacy checkpoints are available for local backup.
  */
 /** `excludeSessionId` hides the ride open on this page: a workout's id, or null on the free-ride screen. */
 export function UnsavedRidesNotice({ userId, excludeSessionId, home = false }: { userId: number; excludeSessionId?: number | null; home?: boolean }) {
@@ -91,7 +90,9 @@ export function UnsavedRidesNotice({ userId, excludeSessionId, home = false }: {
       const notices = classified.map((entry) => ({
         ...entry,
         complete,
-        reason: entry.state === 'open' ? null : closedReason[owned?.get(storedRideSessionId(entry.ride.recording) ?? 0)?.status ?? 'missing'],
+        reason: entry.state === 'backup-only' ? 'Workout ownership could not be verified'
+          : entry.state === 'open' ? null
+            : closedReason[owned?.get(storedRideSessionId(entry.ride.recording) ?? 0)?.status ?? 'missing'],
       }));
       setRides(notices);
       setFollowed(followedIds.flatMap((sessionId) => {
@@ -132,6 +133,7 @@ export function UnsavedRidesNotice({ userId, excludeSessionId, home = false }: {
   };
 
   const saveRide = async ({ ride, state }: RideNotice) => {
+    if (state === 'backup-only') return;
     const { recording } = ride;
     const id = storedRideId(recording);
     if (savingIds.current.has(id)) return;
@@ -171,7 +173,11 @@ export function UnsavedRidesNotice({ userId, excludeSessionId, home = false }: {
   const saved = Object.values(saves).filter((save): save is Extract<SaveState, { kind: 'saved' }> => save.kind === 'saved');
   const canUseLock = rideLocksAvailable();
   const unsavedCount = rides.filter(({ ride }) => ride.savedSessionId === undefined).length + followed.length;
-  const priorityRide = home ? rides.slice(0, MAX_SHOWN).find(({ ride }) => ride.savedSessionId === undefined) : undefined;
+  const visibleRides = [
+    ...rides.filter(({ state }) => state !== 'backup-only').slice(0, MAX_SHOWN),
+    ...rides.filter(({ state }) => state === 'backup-only'),
+  ];
+  const priorityRide = home ? visibleRides.find(({ ride }) => ride.savedSessionId === undefined) : undefined;
   const priorityFollowed = home && !priorityRide ? followed[0] : undefined;
   const singleHomeRecovery = home && unsavedCount === 1;
   const row = home ? 'flex flex-wrap items-center justify-between gap-x-4 gap-y-1' : undefined;
@@ -194,12 +200,13 @@ export function UnsavedRidesNotice({ userId, excludeSessionId, home = false }: {
             {cleanupPending ? <span> A device copy may still appear below.</span> : null}
           </li>
         ))}
-        {rides.slice(0, MAX_SHOWN).map((notice) => {
+        {visibleRides.map((notice) => {
           const { ride: { key, savedAtMs, recording, savedSessionId }, state, resumable, reason, complete } = notice;
           const rideHref = storedRidePath(recording);
           const save = saves[storedRideId(recording)];
           const saving = save?.kind === 'saving';
-          const primary = notice === priorityRide ? (resumable ? 'open' : canUseLock ? 'save' : 'backup') : null;
+          const backupOnly = state === 'backup-only';
+          const primary = notice === priorityRide ? (resumable ? 'open' : canUseLock && !backupOnly ? 'save' : 'backup') : null;
           return (
             <li key={key} className={row}>
               {singleHomeRecovery && notice === priorityRide ? <span className="ride-home__recovery-dot" aria-hidden="true" /> : null}
@@ -212,7 +219,9 @@ export function UnsavedRidesNotice({ userId, excludeSessionId, home = false }: {
                 {!complete && canUseLock ? <p>{RIDE_STORAGE_UNAVAILABLE}</p> : null}
               </div>
               <div className={actions}>
-                {savedSessionId !== undefined ? (
+                {backupOnly ? (
+                  <button type="button" className={primary === 'backup' ? homePrimaryClassName : actionClassName} onClick={() => downloadRideBackup(recording)}>Download backup</button>
+                ) : savedSessionId !== undefined ? (
                   <>
                     <Link href={`/athlete/session/${savedSessionId}`} className={mainActionClassName}>Already saved · Open activity</Link>
                     {canUseLock && complete ? (

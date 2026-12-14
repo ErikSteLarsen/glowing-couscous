@@ -19,22 +19,9 @@ WHERE s."date" IS NOT NULL
 
 UPDATE "Session" SET "status" = 'planned' WHERE "status" IN ('skipped', 'missed');
 
-DROP INDEX "Activity_manualEntryKey_key";
-DROP INDEX "Activity_athleteId_externalSource_externalActivityId_key";
-
-ALTER TABLE "Session"
-  DROP COLUMN "sport",
-  DROP COLUMN "sportMetricsJson",
-  DROP COLUMN "coachBaselineJson";
-
-ALTER TABLE "Activity"
-  DROP COLUMN "importedSessionStatus",
-  DROP COLUMN "importedSessionDate",
-  DROP COLUMN "externalSource",
-  DROP COLUMN "externalActivityId",
-  DROP COLUMN "sourceMetadataJson",
-  DROP COLUMN "manualEntryKey",
-  DROP COLUMN "actualSnapshotJson",
-  ALTER COLUMN "recordedWith" SET NOT NULL;
+-- Refresh existing start receipts through the deploy-window compatibility trigger.
+UPDATE "PlacementRequest"
+SET "sessionIdsJson" = "sessionIdsJson"
+WHERE "requestKey" LIKE 'start:%' AND "legacySportMetricsJson" IS NULL;
 
 COMMIT;

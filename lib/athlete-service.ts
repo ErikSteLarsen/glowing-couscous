@@ -21,6 +21,8 @@ import { freeRideSeconds, readRideExecution, rideWorkoutResults, summarizeRideSt
 
 import { buildActivityTrace, isFreeRideRecording, dominantRecordedZone, parseActivityTrace, rideReviewBands, type RideOverview } from './activity-review.ts';
 
+const activityRecorders = ['ride', 'live'];
+
 const detailActivity = {
   id: true, sessionId: true, importTitle: true, recordedWith: true,
   tss: true, durationSec: true, distanceMeters: true, rpe: true, notes: true, metricsSource: true,
@@ -203,7 +205,7 @@ export function createAthleteService({ db = prisma, now = () => new Date() }: At
           performanceProfileJson: true,
           stravaConnection: { select: { id: true } },
           activities: {
-            where: { session: { athleteId: userId } },
+            where: { recordedWith: { in: activityRecorders }, session: { athleteId: userId } },
             orderBy: [{ completedAt: 'desc' }, { id: 'desc' }],
             take: 3,
             select: {
@@ -268,6 +270,7 @@ export function createAthleteService({ db = prisma, now = () => new Date() }: At
       const scope = Prisma.sql`
         FROM "Activity" a JOIN "Session" s ON s."id" = a."sessionId"
         WHERE a."athleteId" = ${userId} AND s."athleteId" = ${userId}
+          AND a."recordedWith" IN (${Prisma.join(activityRecorders)})
           AND (CASE WHEN ${filters.query}::text = '' THEN TRUE ELSE (
             strpos(lower(s."title"), lower(${filters.query}::text)) > 0
             OR strpos(lower(COALESCE(a."importTitle", '')), lower(${filters.query}::text)) > 0
@@ -417,6 +420,7 @@ export function createAthleteService({ db = prisma, now = () => new Date() }: At
       if (!date) return null;
 
       const activity = session.activity ?? session.rideWorkoutLink?.activity ?? null;
+      if (activity && !activityRecorders.includes(activity.recordedWith ?? '')) return null;
       const profile = parsePerformanceProfileJson(athlete.performanceProfileJson);
       const summary = mapSessionSummary({ ...session, date }, { ftpWatts: profile.cycling.ftpWatts, timeZone });
       const execution = readRideExecution(activity?.rideExecutionJson, activity?.durationSec);

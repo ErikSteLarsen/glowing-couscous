@@ -1,14 +1,27 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { cpSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
+import { createAthleteService } from '../lib/athlete-service.ts';
+import { createStartedWorkoutService } from '../lib/started-workout-service.ts';
 import { disposableDatabaseSkip, withDisposableDatabase } from './disposable-postgres.ts';
 
+const preparation = '20261214115900_prepare_legacy_data_retirement';
 const migration = '20261214120000_retire_legacy_data';
 const source = path.resolve('prisma');
 const prisma = path.resolve('node_modules/prisma/build/index.js');
+const sportMetricsJson = '{"ftp":250,"thresholdHr":170}';
+const startHash = createHash('sha256').update(JSON.stringify({
+  sport: 'BIKING', title: 'Library', summary: null, sportMetricsJson,
+  blocks: [{
+    kind: 'work', zone: 2, durationSec: 60, reps: null, targetType: null, targetMode: 'absolute',
+    targetReference: null, targetLow: null, targetHigh: null, targetLowDecimal: null,
+    targetHighDecimal: null, note: null, skipped: false, sortOrder: 0,
+  }],
+})).digest('hex');
 
 test('retiring legacy data preserves indoor workouts and results with no Prisma drift', { skip: disposableDatabaseSkip }, async () => {
   await withDisposableDatabase(async (db) => {
@@ -19,7 +32,7 @@ test('retiring legacy data preserves indoor workouts and results with no Prisma 
       cpSync(path.join(source, 'schema.prisma'), schema);
       cpSync(path.join(source, 'migrations'), migrations, {
         recursive: true,
-        filter: (file) => !/^\d/.test(path.basename(file)) || path.basename(file) < migration,
+        filter: (file) => !/^\d/.test(path.basename(file)) || path.basename(file) < preparation,
       });
       execFileSync(process.execPath, [prisma, 'migrate', 'deploy', '--schema', schema], { stdio: 'pipe' });
 
@@ -46,9 +59,11 @@ test('retiring legacy data preserves indoor workouts and results with no Prisma 
           (17, 1, 'Skipped in library', 'athlete-library', 'skipped', 'BIKING', NULL, NOW()),
           (18, 1, 'Missed with ride', 'athlete', 'missed', 'BIKING', CURRENT_DATE, NOW()),
           (19, 1, 'Link to removed result', 'athlete', 'completed', 'BIKING', CURRENT_DATE, NOW()),
-          (20, 1, 'Unrecognized recorder', 'activity-import', 'completed', 'BIKING', CURRENT_DATE, NOW())
+          (20, 1, 'Unrecognized recorder', 'activity-import', 'completed', 'BIKING', CURRENT_DATE, NOW()),
+          (21, 1, 'Non-cycling Block timer', 'athlete-started', 'completed', 'RUNNING', CURRENT_DATE, NOW())
       `;
       await db.$executeRaw`UPDATE "Session" SET "publishedAt" = NOW() WHERE id = 2`;
+      await db.$executeRaw`UPDATE "Session" SET "sportMetricsJson" = ${sportMetricsJson} WHERE id IN (1, 4)`;
       await db.$executeRaw`UPDATE "Session" SET "catalogWorkoutSlug" = 'a-community-copy' WHERE id IN (2, 3)`;
       await db.$executeRaw`
         INSERT INTO "Activity" ("id", "sessionId", "athleteId", "completedAt", "durationSec", "zoneDistributionJson", "segmentsJson",
@@ -65,25 +80,32 @@ test('retiring legacy data preserves indoor workouts and results with no Prisma 
           (18, 18, 1, NOW(), 60, '[]', '[]', 'file-import', 'ride', NULL, NULL, NULL, NOW()),
           (20, 20, 1, NOW(), 60, '[]', '[]', 'file-import', 'other', NULL, NULL, NULL, NOW())
       `;
+      await db.$executeRaw`UPDATE "Activity" SET "stravaPostUploadId" = '678' WHERE id = 6`;
       await db.$executeRaw`
         INSERT INTO "ActivityWorkoutLink" ("sessionId", "activityId", "riddenSec", "compliancePct", "previousStatus")
         VALUES (8, 6, 60, 100, 'planned'), (19, 10, 60, 100, 'planned')
       `;
       await db.$executeRaw`
         INSERT INTO "Block" ("sessionId", "kind", "zone", "durationSec", "sortOrder")
-        VALUES (4, 'work', 2, 60, 0), (13, 'work', 2, 60, 0), (15, 'work', 2, 60, 0)
+        VALUES (1, 'work', 2, 60, 0), (4, 'work', 2, 60, 0), (13, 'work', 2, 60, 0), (15, 'work', 2, 60, 0)
       `;
       await db.$executeRaw`
         INSERT INTO "PlacementRequest" ("userId", "requestKey", "payloadHash", "sessionIdsJson")
-        VALUES (1, 'start:workout:1', 'receipt', '[4]')
+        VALUES (1, 'start:workout:1', ${startHash}, '[4]')
       `;
 
+      await db.$executeRaw`
+        INSERT INTO "WorkoutSaveRequest" ("userId", "owner", "requestKey", "payloadHash", "sessionId")
+        VALUES (1, 'athlete', 'original-workout-save', 'saved-payload', 1)
+      `;
       await db.$executeRaw`
         INSERT INTO "CommunityCopyRequest" ("userId", "requestKey", "sourceKind", "sourceId", "resultId", "copiedWorkouts")
         VALUES (2, 'community-copy', 'workout', 2, 3, 1)
       `;
 
-      cpSync(path.join(source, 'migrations', migration), path.join(migrations, migration), { recursive: true });
+      for (const entry of [preparation, migration]) {
+        cpSync(path.join(source, 'migrations', entry), path.join(migrations, entry), { recursive: true });
+      }
       execFileSync(process.execPath, [prisma, 'migrate', 'deploy', '--schema', schema], { stdio: 'pipe' });
 
       const sessions = await db.session.findMany({
@@ -99,17 +121,52 @@ test('retiring legacy data preserves indoor workouts and results with no Prisma 
       assert.equal(sessions[2].catalogWorkoutSlug, 'a-community-copy');
       const activities = await db.activity.findMany({
         orderBy: { id: 'asc' },
-        select: { id: true, sessionId: true, recordedWith: true, stravaPostActivityId: true, rideExecutionJson: true },
+        select: { id: true, sessionId: true, recordedWith: true, stravaPostActivityId: true, stravaPostUploadId: true, rideExecutionJson: true },
       });
       assert.deepEqual(activities.map(({ id, sessionId, recordedWith }) => [id, sessionId, recordedWith]), [
         [5, 5, 'ride'], [6, 6, 'ride'], [7, 7, 'live'], [9, 9, 'ride'], [18, 18, 'ride'],
       ]);
       assert.equal(activities[0].stravaPostActivityId, '555');
+      assert.equal(activities[1].stravaPostUploadId, '678');
+      assert.equal(activities[1].stravaPostActivityId, null);
       assert.equal(activities[3].rideExecutionJson, '{"segments":[]}');
       assert.deepEqual(await db.activityWorkoutLink.findMany({ select: { sessionId: true, activityId: true } }), [{ sessionId: 8, activityId: 6 }]);
-      assert.deepEqual(await db.block.findMany({ select: { sessionId: true } }), [{ sessionId: 4 }]);
-      assert.deepEqual(await db.placementRequest.findMany({ select: { sessionIdsJson: true } }), [{ sessionIdsJson: '[4]' }]);
+      assert.deepEqual(await db.block.findMany({ orderBy: { sessionId: 'asc' }, select: { sessionId: true } }), [{ sessionId: 1 }, { sessionId: 4 }]);
+      assert.deepEqual(await db.placementRequest.findMany({
+        select: { sessionIdsJson: true, payloadHash: true, legacySportMetricsJson: true },
+      }), [{ sessionIdsJson: '[4]', payloadHash: startHash, legacySportMetricsJson: sportMetricsJson }]);
+      assert.deepEqual(await db.workoutSaveRequest.findMany({
+        select: { requestKey: true, payloadHash: true, sessionId: true },
+      }), [{ requestKey: 'original-workout-save', payloadHash: 'saved-payload', sessionId: 1 }]);
+
+      const started = createStartedWorkoutService({ db });
+      const sourceWorkout = { kind: 'workout', id: 1 } as const;
+      assert.deepEqual(await started.start(1, sourceWorkout), { ok: true, sessionId: 4 });
+      assert.equal(await db.session.count({ where: { source: 'athlete-started', date: null } }), 1);
+
+      // Simulate an old instance writing the receipt again while the rollout is in progress.
+      await db.$executeRaw`UPDATE "PlacementRequest" SET "legacySportMetricsJson" = NULL`;
+      await db.$executeRaw`UPDATE "PlacementRequest" SET "sessionIdsJson" = '[4]', "payloadHash" = ${startHash}`;
+      assert.deepEqual(await started.start(1, sourceWorkout), { ok: true, sessionId: 4 });
+      assert.equal(await db.session.count({ where: { source: 'athlete-started', date: null } }), 1);
       assert.deepEqual(await db.communityCopyRequest.findMany({ select: { sourceId: true, resultId: true } }), [{ sourceId: 2, resultId: 3 }]);
+      const newSession = await db.session.create({
+        data: { id: 30, athleteId: 1, title: 'New ride', source: 'athlete-started', date: new Date(), status: 'completed' },
+      });
+      assert.equal(newSession.id, 30);
+      assert.deepEqual(await db.$queryRaw`SELECT "sport" FROM "Session" WHERE "id" = 30`, [{ sport: 'BIKING' }]);
+
+      // The old application can still insert a manual completion after the data migration.
+      await db.$executeRaw`
+        INSERT INTO "Activity" ("id", "sessionId", "athleteId", "completedAt", "durationSec",
+                                "zoneDistributionJson", "segmentsJson", "metricsSource", "updatedAt")
+        VALUES (30, 30, 1, NOW(), 60, '[]', '[]', 'manual-actual', NOW())
+      `;
+      assert.equal((await db.activity.findUniqueOrThrow({ where: { id: 30 } })).recordedWith, null);
+      const athlete = createAthleteService({ db });
+      assert.equal(await athlete.loadSessionDetail(1, 30), null);
+      assert.equal((await athlete.loadActivityFeed(1))?.activities.some(({ sessionId }) => sessionId === 30), false);
+
       // Compare against the current model after applying any later migrations.
       const migrationSource = path.join(source, 'migrations');
       const laterMigrations = readdirSync(migrationSource).filter((entry) => /^\d/.test(entry) && entry > migration);
@@ -121,7 +178,21 @@ test('retiring legacy data preserves indoor workouts and results with no Prisma 
       }
       execFileSync(process.execPath, [
         prisma, 'migrate', 'diff', '--from-schema-datasource', schema, '--to-schema-datamodel', schema, '--exit-code',
-      ], { stdio: 'pipe' });
+      ], { stdio: 'inherit' });
+
+      if (laterMigrations.length === 0) {
+        execFileSync(process.execPath, [
+          prisma, 'db', 'execute', '--schema', schema, '--file',
+          'docs/agent-workspace/tasks/2026-12-14-retire-legacy-columns.sql',
+        ], { stdio: 'inherit' });
+        assert.equal(await db.activity.findUnique({ where: { id: 30 } }), null);
+        assert.equal(await db.activity.count({ where: { id: { in: [5, 6] } } }), 2);
+        assert.deepEqual(await started.start(1, sourceWorkout), { ok: true, sessionId: 4 });
+        const afterContract = await db.session.create({
+          data: { id: 31, athleteId: 1, title: 'After contract', source: 'athlete-started' },
+        });
+        assert.equal(afterContract.id, 31);
+      }
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

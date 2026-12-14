@@ -34,7 +34,7 @@ export function legacyRideStorageKey(sessionId: number) {
   return `${LEGACY_PREFIX}${sessionId}`;
 }
 
-/** `legacy` rides have no recorded owner and are shown only after the server confirms the session is the rider's. */
+/** `legacy` rides have no recorded owner and are usable for recovery only after the server confirms session ownership. */
 export type StoredRide = { key: string; savedAtMs: number; legacy: boolean; recording: RideRecording; savedSessionId?: number };
 
 type SaveReceipt = { startedAtMs: number; timerSec: number; savedSessionId: number };
@@ -256,7 +256,7 @@ export async function withStoredRide<T>(userId: number, expected: StoredRide, wo
 
 export type RideSessionStatus = 'planned' | 'completed';
 /** `resumable`: the page the ride was opened from can still continue it (its own workout is still planned). */
-export type ClassifiedRide = { ride: StoredRide; state: 'open' | 'closed'; resumable: boolean };
+export type ClassifiedRide = { ride: StoredRide; state: 'open' | 'closed' | 'backup-only'; resumable: boolean };
 
 /** Sessions whose status the notice needs: where each ride saves, and the workout page it continues on. */
 export function storedRideCheckIds(recording: Pick<RideRecording, 'sessionId' | 'segments' | 'timerSec'>): number[] {
@@ -265,21 +265,21 @@ export function storedRideCheckIds(recording: Pick<RideRecording, 'sessionId' | 
 
 /**
  * Decides what the rider may do with each stored ride given the statuses of sessions the server confirmed they own.
- * Legacy rides without a confirmed owner stay hidden (and are never deleted); the rider's own rides whose session is
- * gone or completed are `closed`, so only a backup or discard is offered.
+ * Legacy rides without a confirmed owner are available for a local download. A verified ride whose session
+ * is gone or completed can be saved as a standalone activity.
  */
 export function classifyStoredRides(rides: StoredRide[], ownedStatuses: ReadonlyMap<number, RideSessionStatus>): ClassifiedRide[] {
-  return rides.flatMap((ride) => {
+  return rides.map((ride) => {
     const sessionId = storedRideSessionId(ride.recording);
     const origin = ride.recording.sessionId;
     // A ride saves to its target but continues on the page it was opened from; either can be gone by now.
     const resumable = origin === null || ownedStatuses.get(origin) === 'planned';
     // All free riding: nothing to check, it always saves as its own activity.
-    if (sessionId === null && !ride.legacy) return [{ ride, state: 'open' as const, resumable }];
+    if (sessionId === null && !ride.legacy) return { ride, state: 'open', resumable };
     const status = sessionId === null ? undefined : ownedStatuses.get(sessionId);
-    if (ride.legacy && (origin === null || !ownedStatuses.has(origin))) return [];
+    if (ride.legacy && (origin === null || !ownedStatuses.has(origin))) return { ride, state: 'backup-only', resumable: false };
     const state = status === 'planned' ? 'open' as const : 'closed' as const;
-    return [{ ride, state, resumable: state === 'open' && resumable }];
+    return { ride, state, resumable: state === 'open' && resumable };
   });
 }
 

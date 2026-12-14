@@ -9,14 +9,18 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
 
 ## Latest change
 
-- Legacy data retirement (2026-12-14). The migration removes non-cycling
-  sessions, hidden imports and hand logs, and Calendar-era sessions without
-  a surviving recording. Cycling workouts, started copies, and Ride and
-  Block timer results remain. `pnpm verify` passed, including the bundle and
-  simulator checks (553 tests passed, 27 database skips). `pnpm test:db`
-  passed all 589 tests, including exact migration survivors and zero Prisma
-  drift. `pnpm build` applied all 32 migrations to an empty schema on the
-  disposable local database and passed. Take a snapshot before deploying.
+- Legacy data retirement (2026-12-14). Compatibility and data migrations
+  preserve the old schema through deployment. Data retirement deletes
+  non-cycling sessions and their results, hidden imports and hand logs, and
+  dated sessions without a surviving recording. Cycling workouts, started
+  copies, Ride and Block timer results, save receipts, and posted and pending
+  Strava uploads survive. Old workout saves and starts can replay, and
+  ownerless orphaned ride checkpoints offer a local backup. `pnpm verify`
+  passed all 592 tests on disposable PostgreSQL with zero skips, including
+  migration survivors, old writes during rollout, the draft contract, and
+  zero Prisma drift. The migration-bearing `pnpm build` applied all 33
+  migrations to a fresh disposable schema and passed. Take a snapshot before
+  deploying. Apply the draft contract in a later PR after this deploy is live.
   [Operations](../OPERATIONS.md#retire-legacy-training-data)
 
 - Indoor ride cleanup (2026-12-14). `pnpm verify --fast` passed whitespace,
