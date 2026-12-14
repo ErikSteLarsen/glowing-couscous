@@ -4,6 +4,7 @@ import { deleteBrowserCheckpoint, readBrowserCheckpoints, receiptSuffix, writeBr
 import { parseCheckpoint, serializeCheckpoint } from './checkpoint-codec.ts';
 import { finishRideCheckpoint, hasRecordedData, rideSaveTarget, toImportPayload, type RideRecording } from './recorder.ts';
 import { FREE_RIDE_PATH, rideSessionPath } from './launch.ts';
+import { postRideImport } from './ride-upload.ts';
 
 /** Keys written before per-user scoping carry no owner; the server must confirm ownership before use. */
 const LEGACY_PREFIX = 'tempo:ride:v1:';
@@ -310,17 +311,12 @@ export async function saveStoredRide(
   fetcher: typeof fetch = fetch,
 ): Promise<StoredRideSaveResult> {
   const finished = savedAtMs === undefined ? recording : finishRideCheckpoint(recording, savedAtMs);
-  let response: Response;
-  try {
-    response = await fetcher('/api/activity-imports', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(toImportPayload(finished, { standalone })),
-    });
-  } catch {
-    return { ok: false, error: 'Could not reach TempoBuilder.' };
+  const result = await postRideImport(JSON.stringify(toImportPayload(finished, { standalone })), { fetcher });
+  if (result.kind !== 'response') {
+    return { ok: false, error: result.kind === 'timeout' ? 'TempoBuilder did not answer in time.' : 'Could not reach TempoBuilder.' };
   }
-  const body = (await response.json().catch(() => null)) as { sessionId?: unknown; duplicate?: unknown; error?: unknown } | null;
+  const { response } = result;
+  const body = result.payload as { sessionId?: unknown; duplicate?: unknown; error?: unknown } | null;
   if (!response.ok || typeof body?.sessionId !== 'number') {
     return { ok: false, error: typeof body?.error === 'string' ? body.error : 'TempoBuilder could not save this ride.' };
   }
