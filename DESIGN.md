@@ -821,13 +821,9 @@ Profile save actions; sync errors do not overlap notices.
 
 ### Session detail
 
-The DOM order is the phone order: header, Workout overview, the logging or
-result card (How did it go?, Result or Skipped), Steps and Description. Recorded activities open with the review below. When the
-content area is at least 56rem wide,
-the logging card moves to a 320px side column beside the overview; it is
-sticky on tall viewports unless it holds a recorded outcome. Opening the
-planned adjustment or outcome correction editor returns the page to one column.
-The header Mark as done link scrolls to the card and focuses the note.
+Show the workout overview, prescribed blocks and description with a start
+action when available. Open recorded activities on the measured review and
+show an existing result note when present.
 A saved ride with recorded data puts **Post to Strava** (secondary) in the
 header. Until uploaded, review shows **Not uploaded to Strava**. Once posted it
 reads **Posted to Strava** with a **View on Strava** link. The post sheet

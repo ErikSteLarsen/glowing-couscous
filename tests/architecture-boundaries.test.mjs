@@ -13,7 +13,6 @@ test('athlete pages and account routes do not access prisma directly', async () 
   const directPrismaPaths = [
     'app/(app)/athlete/page.tsx',
     'app/(app)/athlete/workouts/page.tsx',
-    'app/(app)/athlete/profile/page.tsx',
     'app/api/account/profile/route.ts',
   ];
 
@@ -72,14 +71,14 @@ test('package scripts include the architecture test command', async () => {
   );
 });
 
-test('completion writes planned status through the completion service', async () => {
-  const completionRouteSource = await read('app/api/athlete/sessions/[sessionId]/completion/route.ts');
-  const completionServiceSource = await read('lib/athlete-completion-service.ts');
+test('Block timer completion writes through the completion service', async () => {
+  const route = await read('app/api/athlete/sessions/[sessionId]/completion/route.ts');
+  const service = await read('lib/athlete-completion-service.ts');
+  const timer = await read('app/(app)/athlete/live/[sessionId]/LiveSessionClient.tsx');
 
-  assert.match(completionRouteSource, /athleteCompletionService\.reopenSession/);
-  assert.match(completionRouteSource, /typeof isDone !== 'boolean'/);
-  assert.match(completionServiceSource, /status: 'planned',\s+athleteNotes: retainedNotes/);
-  assert.match(completionServiceSource, /metricsSource: 'manual-actual'/);
-  assert.doesNotMatch(completionRouteSource, /prisma\./);
-  assert.doesNotMatch(completionRouteSource, /session\.adjusted \? 'planned' : 'planned'/);
+  assert.match(route, /athleteCompletionService\.completeSession/);
+  assert.match(route, /body\.isDone !== true \|\| body\.via !== 'live'/);
+  assert.match(timer, /isDone: true, localDay: .* via: 'live'/);
+  assert.match(service, /recordedWith: 'live'/);
+  assert.doesNotMatch(route, /prisma\./);
 });

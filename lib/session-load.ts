@@ -4,7 +4,7 @@ type RecordedLoadActivity = { tss: number | null; metricsSource?: string | null;
  * Whether an activity's stored tss is a defensible load. Legacy imports used 0 for missing load;
  * new recorded rides use null for missing power load. A legacy 0 counts only when measured zones back it.
  */
-export function hasRecordedLoad(activity: RecordedLoadActivity): boolean {
+function hasRecordedLoad(activity: RecordedLoadActivity): boolean {
   if (activity.tss === null) return false;
   if (activity.rideExecutionJson || !['file-import', 'strava-import'].includes(activity.metricsSource ?? '') || activity.tss !== 0) return true;
   try {
@@ -25,8 +25,8 @@ export function recordedTss(activity: RecordedLoadActivity): number | null {
   return hasRecordedLoad(activity) ? activity.tss : null;
 }
 
-/** "42 TSS", "42 TSS planned", or "No TSS" when an activity has no recorded load. */
-export function formatTss(tss: number | null, { planned = false }: { planned?: boolean } = {}): string {
+/** "42 TSS" or "No TSS" when an activity has no recorded load. */
+export function formatTss(tss: number | null): string {
   if (tss === null) return 'No TSS';
-  return `${tss} TSS${planned ? ' planned' : ''}`;
+  return `${tss} TSS`;
 }

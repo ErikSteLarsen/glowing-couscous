@@ -18,7 +18,7 @@ import {
   type ReviewSeries,
 } from '@/lib/activity-review';
 import type { RideExecution } from '@/lib/ride/ride-execution';
-import { formatDuration, formatDurationExact } from '@/lib/format-duration';
+import { formatClock, formatDuration, formatDurationExact } from '@/lib/format-duration';
 import { wattColor, wattZone } from '@/lib/power-zone';
 import { pctColor } from '@/lib/workout-profile';
 
@@ -216,14 +216,6 @@ const CHARTS: ChartDefinition[] = [
   { metric: 'speed', label: 'Speed', unit: 'km/h', format: (value) => `${(value * 3.6).toFixed(1)} km/h`, tick: (value) => String(Math.round(value * 3.6)) },
   { metric: 'elevation', label: 'Elevation', unit: 'm', fill: true, format: (value) => `${Math.round(value)} m`, tick: (value) => String(Math.round(value)) },
 ];
-
-function formatClock(seconds: number) {
-  const total = Math.max(0, Math.round(seconds));
-  const hours = Math.floor(total / 3600);
-  const minutes = Math.floor((total % 3600) / 60);
-  const rest = total % 60;
-  return hours ? `${hours}:${String(minutes).padStart(2, '0')}:${String(rest).padStart(2, '0')}` : `${minutes}:${String(rest).padStart(2, '0')}`;
-}
 
 function formatTick(seconds: number) {
   if (seconds === 0) return '0';

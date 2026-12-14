@@ -16,7 +16,7 @@ export function nodeAt(items: CreatorNode[], path: number[]) {
   return listAt(items, path.slice(0, -1))?.[path.at(-1) ?? -1];
 }
 
-export function groupDepth(node: CreatorNode): number {
+function groupDepth(node: CreatorNode): number {
   return node.kind === 'step' ? 0 : 1 + Math.max(0, ...node.items.map(groupDepth));
 }
 

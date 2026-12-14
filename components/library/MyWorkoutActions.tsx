@@ -1,19 +1,16 @@
 'use client';
 
-import { useState, useTransition } from 'react';
+import { useRef, useState, useTransition } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import { AlertDialog } from '@ui-sdk/react/alert-dialog';
+import { ConfirmationDialogContent } from '@/components/tempobuilder/ConfirmationDialogContent';
 import { Ellipsis, Globe, Lock, Pencil, Trash2 } from 'lucide-react';
 import { Menu, MenuContent, MenuItem, MenuTrigger } from '@/components/tempobuilder/Menu';
 import { WorkoutStartChooser } from '@/components/WorkoutStartChooser';
 import { dangerTextClassName, iconButtonClassName, secondaryButtonClassName } from '@/components/ui';
 import { startTriggerClassName } from '@/components/library/LibraryWorkoutActions';
 import { editWorkoutHref, myWorkoutsHref } from '@/lib/athlete-workouts-navigation';
-
-function confirmDeleteWorkout(title: string) {
-  const workoutName = title.trim() || 'this workout';
-  return window.confirm(`Delete "${workoutName}" from My workouts? This can’t be undone.`);
-}
 
 /**
  * Shares a saved workout in Community or makes it private, after confirming a share.
@@ -47,30 +44,57 @@ export function MyWorkoutMenu({ id, name, disabled = false, onOpen, onEdit, onDe
   onOpen?: () => void;
   /** Opens the editor in place; without it, Edit links to the editor page. */
   onEdit?: () => void;
-  onDelete: () => void;
+  /** Resolves to an error message, or `null` once the workout is deleted. */
+  onDelete: () => Promise<string | null>;
   showEdit?: boolean;
 }) {
+  const menuTrigger = useRef<HTMLButtonElement>(null);
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState('');
+  const workoutName = name.trim() || 'this workout';
   return (
-    <Menu onOpenChange={(open) => { if (open) onOpen?.(); }}>
-      <MenuTrigger disabled={disabled} aria-label={`More options for ${name}`} className={`${iconButtonClassName} max-md:size-11`}>
-        <Ellipsis aria-hidden="true" size={18} strokeWidth={1.8} />
-      </MenuTrigger>
-      <MenuContent align="end">
-        {showEdit ? (
-          onEdit
-            ? <MenuItem onSelect={onEdit}><Pencil aria-hidden="true" size={16} strokeWidth={1.6} />Edit</MenuItem>
-            : <MenuItem render={<Link href={editWorkoutHref(id)} prefetch={false} />}><Pencil aria-hidden="true" size={16} strokeWidth={1.6} />Edit</MenuItem>
-        ) : null}
-        {onVisibility ? (
-          isPublic
-            ? <MenuItem onSelect={() => onVisibility(false)}><Lock aria-hidden="true" size={16} strokeWidth={1.8} />Make private</MenuItem>
-            : <MenuItem onSelect={() => onVisibility(true)}><Globe aria-hidden="true" size={16} strokeWidth={1.8} />Make public…</MenuItem>
-        ) : null}
-        <MenuItem destructive onSelect={onDelete}>
-          <Trash2 aria-hidden="true" size={16} strokeWidth={1.8} />Delete workout…
-        </MenuItem>
-      </MenuContent>
-    </Menu>
+    <>
+      <Menu onOpenChange={(open) => { if (open) onOpen?.(); }}>
+        <MenuTrigger ref={menuTrigger} disabled={disabled} aria-label={`More options for ${name}`} className={`${iconButtonClassName} max-md:size-11`}>
+          <Ellipsis aria-hidden="true" size={18} strokeWidth={1.8} />
+        </MenuTrigger>
+        <MenuContent align="end">
+          {showEdit ? (
+            onEdit
+              ? <MenuItem onSelect={onEdit}><Pencil aria-hidden="true" size={16} strokeWidth={1.6} />Edit</MenuItem>
+              : <MenuItem render={<Link href={editWorkoutHref(id)} prefetch={false} />}><Pencil aria-hidden="true" size={16} strokeWidth={1.6} />Edit</MenuItem>
+          ) : null}
+          {onVisibility ? (
+            isPublic
+              ? <MenuItem onSelect={() => onVisibility(false)}><Lock aria-hidden="true" size={16} strokeWidth={1.8} />Make private</MenuItem>
+              : <MenuItem onSelect={() => onVisibility(true)}><Globe aria-hidden="true" size={16} strokeWidth={1.8} />Make public…</MenuItem>
+          ) : null}
+          <MenuItem destructive onSelect={() => setDeleteOpen(true)}>
+            <Trash2 aria-hidden="true" size={16} strokeWidth={1.8} />Delete workout…
+          </MenuItem>
+        </MenuContent>
+      </Menu>
+      <AlertDialog open={deleteOpen} onOpenChange={(open) => { if (deleting) return; setDeleteOpen(open); if (!open) setDeleteError(''); }}>
+        <ConfirmationDialogContent
+          title={`Delete "${workoutName}" from My workouts?`}
+          description="This can’t be undone."
+          finalFocus={() => menuTrigger.current}
+          cancelLabel="Cancel"
+          confirmLabel={deleting ? 'Deleting…' : 'Delete workout'}
+          pending={deleting}
+          error={deleteError}
+          onConfirm={async () => {
+            setDeleting(true);
+            setDeleteError('');
+            const error = await onDelete();
+            setDeleting(false);
+            if (error) { setDeleteError(error); return; }
+            setDeleteOpen(false);
+          }}
+        />
+      </AlertDialog>
+    </>
   );
 }
 
@@ -81,23 +105,18 @@ export function MyWorkoutActions({ id, name, sport, durationSec, hasSteps, isPub
   const [isPending, startTransition] = useTransition();
   const [error, setError] = useState('');
 
-  function deleteWorkout() {
-    if (!confirmDeleteWorkout(name)) return;
+  async function deleteWorkout(): Promise<string | null> {
     setError('');
-    startTransition(async () => {
-      try {
-        const response = await fetch(`/api/athlete/workouts/${id}`, { method: 'DELETE' });
-        const payload = await response.json().catch(() => ({})) as { error?: string };
-        if (!response.ok) {
-          setError(payload.error ?? 'Could not delete this workout. Try again.');
-          return;
-        }
-        router.replace(myWorkoutsHref());
-        router.refresh();
-      } catch {
-        setError('Could not reach TempoBuilder. Check your connection and try again.');
-      }
-    });
+    try {
+      const response = await fetch(`/api/athlete/workouts/${id}`, { method: 'DELETE' });
+      const payload = await response.json().catch(() => ({})) as { error?: string };
+      if (!response.ok) return payload.error ?? 'Could not delete this workout. Try again.';
+      router.replace(myWorkoutsHref());
+      router.refresh();
+      return null;
+    } catch {
+      return 'Could not reach TempoBuilder. Check your connection and try again.';
+    }
   }
 
   function changeVisibility(makePublic: boolean) {

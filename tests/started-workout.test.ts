@@ -71,7 +71,7 @@ test('starting a public workout again resumes the unfinished session after a tit
   });
 });
 
-test('marking a started workout as done puts it on the athlete\u2019s day', { skip: disposableDatabaseSkip }, async () => {
+test('saving the Block timer puts a started workout on the athlete\u2019s day', { skip: disposableDatabaseSkip }, async () => {
   await withDisposableDatabase(async (db) => {
     const athlete = await db.user.create({ data: { email: 'done@example.test' } });
     const result = await createStartedWorkoutService({ db, now }).start(athlete.id, { kind: 'catalog', slug: SLUG });

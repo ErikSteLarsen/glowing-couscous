@@ -23,14 +23,6 @@ function positionNow(ride: EntertainmentRide, nowMs: number): number {
   return distanceM + speedMps * Math.min(1.5, Math.max(0, (nowMs - atMs) / 1000));
 }
 
-function formatClock(totalSeconds: number) {
-  const seconds = Math.max(0, Math.round(totalSeconds));
-  const h = Math.floor(seconds / 3600);
-  const m = Math.floor((seconds % 3600) / 60);
-  const s = String(seconds % 60).padStart(2, '0');
-  return h > 0 ? `${h}:${String(m).padStart(2, '0')}:${s}` : `${m}:${s}`;
-}
-
 function gradientColor(gradient: number) {
   if (gradient >= 0.04) return 'var(--color-zone-4)';
   if (gradient >= 0.01) return 'var(--color-zone-3)';

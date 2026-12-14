@@ -1,4 +1,4 @@
-export const STORAGE_KEY = 'tempo-dev-sim';
+const STORAGE_KEY = 'tempo-dev-sim';
 
 /** `?sim=1` and `?sim=0` win and are remembered; then localStorage; then the dev-server env variable. */
 export function simulatorWanted(search: string, storage: Pick<Storage, 'getItem' | 'setItem'> | null, env: string | undefined): boolean {

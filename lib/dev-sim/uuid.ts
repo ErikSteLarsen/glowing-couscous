@@ -23,7 +23,7 @@ const CHARACTERISTIC_NAMES: Record<string, number> = {
   body_sensor_location: 0x2a38,
 };
 
-export function uuidFromAlias(alias: number): string {
+function uuidFromAlias(alias: number): string {
   return `${alias.toString(16).padStart(8, '0')}${BASE_SUFFIX}`;
 }
 

@@ -351,28 +351,19 @@ export function WorkoutLibraryClient({
     });
   }
 
-  function deleteWorkout(workoutId = selectedWorkoutId, title = draft.title) {
-    if (!workoutId) return;
-    const workoutName = title.trim() || 'this workout';
-    if (!window.confirm(`Delete "${workoutName}" from My workouts? This can’t be undone.`)) return;
-    startTransition(async () => {
-      try {
-        const response = await fetch(`${endpoint}/${workoutId}`, { method: 'DELETE' });
-        const payload = await response.json().catch(() => ({})) as { error?: string };
-        if (!response.ok) {
-          setMessageTone('danger');
-          setMessage(payload.error ?? 'Could not delete this workout. Try again.');
-          return;
-        }
-        if (workoutId === selectedWorkoutId) applyDraftAction({ kind: 'close' });
-        setMessageTone('success');
-        setMessage('Workout deleted.');
-        router.refresh();
-      } catch {
-        setMessageTone('danger');
-        setMessage('Could not reach TempoBuilder. Check your connection and try again.');
-      }
-    });
+  async function deleteWorkout(workoutId: number): Promise<string | null> {
+    try {
+      const response = await fetch(`${endpoint}/${workoutId}`, { method: 'DELETE' });
+      const payload = await response.json().catch(() => ({})) as { error?: string };
+      if (!response.ok) return payload.error ?? 'Could not delete this workout. Try again.';
+      if (workoutId === selectedWorkoutId) applyDraftAction({ kind: 'close' });
+      setMessageTone('success');
+      setMessage('Workout deleted.');
+      router.refresh();
+      return null;
+    } catch {
+      return 'Could not reach TempoBuilder. Check your connection and try again.';
+    }
   }
 
   function setWorkoutVisibility(workout: OwnedWorkoutCard, makePublic: boolean) {
@@ -476,7 +467,7 @@ export function WorkoutLibraryClient({
                   disabled={isPending}
                   onMenuOpen={() => preloadWorkout(workout.id)}
                   onEdit={() => void editWorkout(workout.id)}
-                  onDelete={() => deleteWorkout(workout.id, workout.title)}
+                  onDelete={() => deleteWorkout(workout.id)}
                   onVisibility={(makePublic) => setWorkoutVisibility(workout, makePublic)}
                 />
               </li>
@@ -567,7 +558,7 @@ function SaveMessage({ message, tone }: { message: string; tone: string }) {
 
 function MyWorkoutCard({ workout, href, hasDraft, disabled, onMenuOpen, onEdit, onDelete, onVisibility }: {
   workout: OwnedWorkoutCard; href: string; hasDraft: boolean;
-  disabled: boolean; onMenuOpen: () => void; onEdit: () => void; onDelete: () => void; onVisibility: (makePublic: boolean) => void;
+  disabled: boolean; onMenuOpen: () => void; onEdit: () => void; onDelete: () => Promise<string | null>; onVisibility: (makePublic: boolean) => void;
 }) {
   const peakZone = workout.peakZone ? getTempoZoneMeta(workout.peakZone).name : null;
   const { lead } = splitWorkoutNotes(workout.summary);

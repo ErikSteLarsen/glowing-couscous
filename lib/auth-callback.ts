@@ -40,3 +40,8 @@ export function loginPathFor(path: string): string {
   const callback = getSafeCallbackPath(path);
   return callback ? `/login?callbackUrl=${encodeURIComponent(callback)}` : '/login';
 }
+
+export function readAuthCallbackUrl() {
+  if (typeof window === 'undefined') return null;
+  return getSafeCallbackPath(new URLSearchParams(window.location.search).get('callbackUrl'));
+}

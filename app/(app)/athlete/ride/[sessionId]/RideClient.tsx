@@ -1,5 +1,7 @@
 'use client';
 
+import { formatClock } from '@/lib/format-duration';
+
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { PowerValue } from '@/components/PowerValue';
 import { RideDisplay, useRideDisplay } from '@/components/ride/RideDisplay';
@@ -166,14 +168,6 @@ type SaveState =
   | { kind: 'saving'; attempt: number }
   | { kind: 'saved'; sessionId: number; note: string | null; activityId: number | null; title: string | null }
   | { kind: 'failed'; error: string };
-
-function formatClock(totalSeconds: number): string {
-  const seconds = Math.max(0, Math.round(totalSeconds));
-  const hours = Math.floor(seconds / 3600);
-  const minutes = Math.floor(seconds / 60) % 60;
-  const rest = seconds % 60;
-  return hours > 0 ? `${hours}:${String(minutes).padStart(2, '0')}:${String(rest).padStart(2, '0')}` : `${minutes}:${String(rest).padStart(2, '0')}`;
-}
 
 const display = (value: number | null | undefined, digits = 0) => value === null || value === undefined ? '--' : value.toFixed(digits);
 
@@ -1743,7 +1737,7 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
               {sheetMetric('IF', display(workout.intensityFactor, 2))}
               {sheetMetric('Distance', workout.distanceMeters > 0 ? formatDistance(workout.distanceMeters) : '--')}
               {sheetMetric('Elapsed', formatClock(timerSec))}
-              {sheetMetric('Plan left', formatClock(remainingSec))}
+              {sheetMetric('Workout left', formatClock(remainingSec))}
             </dl>
           </section>
 
