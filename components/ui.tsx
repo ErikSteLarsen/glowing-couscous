@@ -173,7 +173,7 @@ export function TopBar({
   description?: string;
   eyebrow?: ReactNode;
   actions?: ReactNode;
-  /** A control that belongs with the title, such as the page's sport, set right after it. */
+  /** A control placed immediately after the title. */
   titleAside?: ReactNode;
   titleTransitionName?: string;
   back?: BackTarget;

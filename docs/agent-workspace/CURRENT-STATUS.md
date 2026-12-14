@@ -9,6 +9,20 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
 
 ## Latest change
 
+- Legacy data retirement (2026-12-14). Compatibility and data migrations
+  preserve the old schema through deployment. Data retirement deletes
+  non-cycling sessions and their results, hidden imports and hand logs, and
+  dated sessions without a surviving recording. Cycling workouts, started
+  copies, Ride and Block timer results, save receipts, and posted and pending
+  Strava uploads survive. Old workout saves and starts can replay, and
+  ownerless orphaned ride checkpoints offer a local backup. `pnpm verify`
+  passed all 592 tests on disposable PostgreSQL with zero skips, including
+  migration survivors, old writes during rollout, the draft contract, and
+  zero Prisma drift. The migration-bearing `pnpm build` applied all 33
+  migrations to a fresh disposable schema and passed. Take a snapshot before
+  deploying. Apply the draft contract in a later PR after this deploy is live.
+  [Operations](../OPERATIONS.md#retire-legacy-training-data)
+
 - Indoor ride cleanup (2026-12-14). `pnpm verify --fast` passed whitespace,
   typecheck, lint, dead-code checks and tests (569 passed, 27 database cases
   skipped, zero failures). Browser acceptance remains open for the Block timer
@@ -55,13 +69,6 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
   upload status. The active and recovered ride save still uses
   `POST /api/activity-imports`. Strava import and webhooks, activity-file
   import, hand logging and share links have been removed.
-- Cycling-only (2026-12-12). Running, swimming, strength, stretching, rest and
-  triathlon are gone from sport choices, badges, filters, the creator,
-  Profile and the public library. Pace and CSS targets and
-  run/swim Profile values are removed. Every new workout and ride copy is
-  `BIKING`. Older rows in other sports stay in the database, are filtered out
-  of My workouts, Community, Home and My activities at the query, and their
-  detail and Live links 404. A `sport` URL parameter is ignored.
 - Local verification (2026-12-12) passed typecheck, lint, dead-code checks,
   `pnpm test:db` (570 passed, 0 failed, 0 skipped on disposable PostgreSQL),
   and the bundle-only `pnpm exec next build`.
@@ -209,19 +216,17 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
 
 ### My activities (`ACTIVITY-001`)
 
-- History, Home, review and deletion use the shared recorded-activity rule in
-  `lib/activity-source.ts`. It includes Ride recordings, Live completions and
-  older rows without a recorder marker that store ride execution and have no
-  external source.
-  Retired imports and hand logs are hidden. Review retains telemetry, samples
-  and the workouts ridden.
+- History, Home and review show Ride recordings and Block timer results.
+  Before retiring hidden imports and hand logs, the migration marks older
+  rides whose stored execution identifies them as TempoBuilder recordings.
+  Ride review retains telemetry and the workouts ridden.
 
 ### Strava (`STRAVA-001`, `STRAVA-002`)
 
 - Connect in Settings or from a saved ride. New OAuth requests use
   `activity:write`. The TCX upload polls for completion and links duplicates.
-- Disconnect removes the connection and legacy activities downloaded from
-  Strava in one transaction. Posted rides stay in My activities. A refused
+- Disconnect removes the connection and attempts provider revocation. Posted
+  rides stay in My activities. A refused
   refresh removes the connection and asks the athlete to reconnect when the
   failed token is still current. An in-flight refresh preserves newer credentials
   saved by a reconnect. PostgreSQL tests cover both outcomes with a stub provider.

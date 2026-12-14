@@ -36,7 +36,7 @@ export function hasExecutionSteps(blocks: ReadonlyArray<{ skipped?: boolean }>):
  * A block without its own target is guided by its zone; with a maximum heart
  * rate it shows that zone's Olympiatoppen heart-rate range (I-1 to I-5).
  */
-export function createExecutionSteps(blocks: SessionEditorBlock[], sport: string, profile?: PerformanceProfile | null): ExecutionStep[] {
+export function createExecutionSteps(blocks: SessionEditorBlock[], profile?: PerformanceProfile | null): ExecutionStep[] {
   const heartRateZones = calculateOlympiatoppenHeartRateZones(profile?.heartRateMaxBpm);
   return expandExecutableBlocks(blocks).map((block) => {
     const meta = getTempoZoneMeta(block.zone);

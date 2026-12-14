@@ -96,13 +96,13 @@ test('activity history pages and filtered totals retain outcomes and athlete iso
       const owner = index === 26 ? other.id : athlete.id;
       await db.session.create({ data: {
         athleteId: owner,
-        sport: 'BIKING',
+        date: new Date('2026-11-09T00:00:00Z'),
         title: `${endurance ? 'Endurance' : 'Ride'} ${index}`,
         source: 'athlete-started',
         status: 'completed',
         activity: { create: {
           athleteId: owner,
-          recordedWith: index === 0 ? null : index === 24 ? 'live' : 'ride',
+          recordedWith: index === 24 ? 'live' : 'ride',
           metricsSource: index === 24 ? 'manual-actual' : 'file-import',
           rideExecutionJson: index === 0 ? JSON.stringify({ segments: [{ kind: 'free', startSec: 0, endSec: 600 }] }) : null,
           stravaPostActivityId: index === 25 ? '123456789' : null,
@@ -112,15 +112,6 @@ test('activity history pages and filtered totals retain outcomes and athlete iso
           zoneDistributionJson: '{}',
           segmentsJson: '[]',
           notes: `Saved outcome ${index}`,
-        } },
-      } });
-    }
-    for (const metricsSource of ['strava-import', 'file-import', 'manual-unplanned', 'manual-actual']) {
-      await db.session.create({ data: {
-        athleteId: athlete.id, sport: 'BIKING', title: 'Endurance excluded', status: 'completed', source: 'athlete',
-        activity: { create: {
-          athleteId: athlete.id, metricsSource, completedAt: new Date('2026-11-10T10:00:00Z'),
-          durationSec: 1800, tss: 40, zoneDistributionJson: '{}', segmentsJson: '[]',
         } },
       } });
     }

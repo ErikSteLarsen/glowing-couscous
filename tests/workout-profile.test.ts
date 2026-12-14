@@ -44,7 +44,7 @@ test('repeated sets are unrolled in time, gap-free, and bracketed once over ever
 });
 
 test('a single block with reps draws every repetition and names the set without a bare multiplier', () => {
-  const model = buildWorkoutProfile([block(1, 'work', 3, { zone: 5, reps: 4 })], { sport: 'BIKING' });
+  const model = buildWorkoutProfile([block(1, 'work', 3, { zone: 5, reps: 4 })]);
   assert.equal(model.steps.length, 4);
   assert.deepEqual(model.steps.map((step) => step.startSec), [0, 180, 360, 540]);
   assert.deepEqual(model.steps.map((step) => step.repetition?.index), [1, 2, 3, 4]);

@@ -59,12 +59,13 @@ export function createStartedWorkoutService({ db = prisma, catalog = workoutCata
       const serialized = serializeSessionEditorDraft(draft);
       const blocks = createSessionEditorBlockData(serialized.blocks);
       const content = {
-        sport: serialized.sport,
         title: serialized.title,
         summary: serialized.summary,
-        sportMetricsJson: JSON.stringify(serialized.sportMetrics),
       };
-      const hashWithTitle = (title: string) => createHash('sha256').update(JSON.stringify({ ...content, title, blocks })).digest('hex');
+      const hashWithTitle = (title: string, sportMetricsJson = '{"ftp":null,"thresholdHr":null}') => createHash('sha256').update(JSON.stringify({
+        // Preserve existing PlacementRequest receipts when a start is retried.
+        sport: 'BIKING', title, summary: content.summary, sportMetricsJson, blocks,
+      })).digest('hex');
       const payloadHash = hashWithTitle(content.title);
       const requestKey = `start:${source.kind}:${source.kind === 'catalog' ? source.slug : source.id}`;
       const identity = { userId_requestKey: { userId: athleteId, requestKey } };
@@ -74,7 +75,10 @@ export function createStartedWorkoutService({ db = prisma, catalog = workoutCata
         await tx.$executeRaw(Prisma.sql`SELECT pg_advisory_xact_lock(hashtextextended(${`start-workout:${athleteId}:${requestKey}`}, 0))`);
 
         const previous = await tx.placementRequest.findUnique({ where: identity });
-        const previousId = previous && (source.kind === 'catalog' || previous.payloadHash === payloadHash)
+        const matches = (title: string, hash = hashWithTitle(title)) => previous?.payloadHash === hash
+          || (previous?.legacySportMetricsJson != null && previous.payloadHash === hashWithTitle(title, previous.legacySportMetricsJson));
+        const matchesCurrent = matches(content.title, payloadHash);
+        const previousId = previous && (source.kind === 'catalog' || matchesCurrent)
           ? Number(JSON.parse(previous.sessionIdsJson)[0])
           : null;
         const unsaved = previousId
@@ -84,7 +88,7 @@ export function createStartedWorkoutService({ db = prisma, catalog = workoutCata
             })
           : null;
         // A catalog rename can resume the same session if the rest of its content still matches.
-        if (unsaved && previous && (previous.payloadHash === payloadHash || previous.payloadHash === hashWithTitle(unsaved.title))) {
+        if (unsaved && (matchesCurrent || (source.kind === 'catalog' && matches(unsaved.title)))) {
           return { ok: true as const, sessionId: unsaved.id };
         }
 

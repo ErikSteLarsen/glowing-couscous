@@ -4,7 +4,7 @@ import { hasExecutionSteps } from '../lib/athlete-execution.ts';
 import { detectRideOs } from '../lib/ride/launch.ts';
 import { getWorkoutStartChoices, getWorkoutStartOptions, type WorkoutStartRuntime } from '../lib/workout-start.ts';
 
-const bike = { sport: 'BIKING', status: 'planned', hasSteps: true };
+const bike = { status: 'planned', hasSteps: true };
 const follow = ['live', 'Block timer'];
 const openApp = ['app', 'Open in the desktop app'];
 const rideInBrowser = ['ride', 'Ride in this browser'];
@@ -39,23 +39,16 @@ test('a bike workout recommends its first option and says why; a single option i
   assert.equal(noBluetooth.recommended?.label, 'Open in the desktop app');
   assert.equal(noBluetooth.recommended?.reason, 'This browser can’t use Bluetooth');
 
-  const legacy = getWorkoutStartChoices({ ...bike, sport: 'RUNNING' }, { os: 'other', webBluetooth: false, inDesktopApp: false });
-  assert.equal(legacy.recommended, null);
-  assert.deepEqual(legacy.others, []);
 
   for (const option of getWorkoutStartOptions(bike, { os: 'linux', webBluetooth: true, inDesktopApp: false })) {
     assert.ok(option.hint.split(' ').length <= 6, `${option.label} hint stays short`);
   }
 });
 
-test('legacy non-ride, terminal and stepless workouts have no start', () => {
+test('completed and stepless workouts have no start', () => {
   const runtime: WorkoutStartRuntime = { os: 'macos', webBluetooth: true, inDesktopApp: false };
   for (const workout of [
     { ...bike, status: 'completed' },
-    { ...bike, status: 'skipped' },
-    { ...bike, sport: 'RUNNING' },
-    { ...bike, sport: 'SWIMMING' },
-    { ...bike, sport: 'REST' },
     { ...bike, hasSteps: hasExecutionSteps([]) },
     { ...bike, hasSteps: hasExecutionSteps([{ skipped: true }]) },
   ]) {

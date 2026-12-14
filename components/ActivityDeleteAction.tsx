@@ -12,19 +12,15 @@ import { ConfirmationDialogContent } from '@/components/tempobuilder/Confirmatio
 export function ActivityDeleteAction({
   activityId,
   title,
-  restoresWorkout,
   rideTitle,
-  leavesSession,
   returnHref,
   open,
   onOpenChange,
 }: {
   activityId: number;
   title: string;
-  restoresWorkout: boolean;
   rideTitle?: string;
-  leavesSession?: boolean;
-  /** Where to go once an activity-only entry is gone. A restored plan stays on this page. */
+  /** Where to go after the result is deleted. */
   returnHref: string;
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -44,7 +40,7 @@ export function ActivityDeleteAction({
         return;
       }
       onOpenChange(false);
-      if (payload?.deletedSession || leavesSession) router.replace(returnHref);
+      if (payload?.deletedSession) router.replace(returnHref);
       router.refresh();
     } catch {
       setError('Could not reach TempoBuilder. Check your connection and try again.');
@@ -63,8 +59,6 @@ export function ActivityDeleteAction({
         title="Delete this activity?"
         description={rideTitle
           ? `The entire ride “${rideTitle}” and its workout results are deleted. This can’t be undone.`
-          : restoresWorkout
-          ? `What you recorded for “${title}” is deleted, and the workout goes back to not done. This can’t be undone.`
           : `“${title}” is removed from My activities. This can’t be undone.`}
         cancelLabel="Keep activity"
         confirmLabel={isPending ? 'Deleting…' : 'Delete activity'}

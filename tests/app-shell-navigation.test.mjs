@@ -128,15 +128,6 @@ test('workspace pages keep shared navigation without adding secondary entry poin
   }
 });
 
-test('summary-only activity outcomes do not offer workout editing', async () => {
-  const activityPage = await read('app/(app)/athlete/activity/page.tsx');
-  const athleteSession = await read('app/(app)/athlete/session/[sessionId]/page.tsx');
-
-  // Which sources are summary-only is pinned in tests/activity-source-rules.test.ts.
-  assert.doesNotMatch(activityPage, /label: .Compliance./);
-  assert.match(athleteSession, /const totalsOnly = hasOnlyActivityTotals\(detail\.session\.metricsSource\);/);
-});
-
 test('moved athlete pages still avoid direct prisma access', async () => {
   for (const relativePath of [
     'app/(app)/athlete/page.tsx',

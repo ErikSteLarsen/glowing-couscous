@@ -117,7 +117,7 @@ async function main() {
     const distanceMeters = Math.round(points[points.length - 1].distanceMeters);
     const result = await activityImportService.importForUser(mara.id, {
       title: kind === 'free' ? 'Free ride' : workouts[kind].title,
-      sport: 'BIKING', recorder: 'ride', standalone: true,
+      recorder: 'ride', standalone: true,
       startedAt: startedAt.toISOString(), durationSec, distanceMeters, elevationGainMeters: null, points,
     }, { timeZone: TIME_ZONE });
     if (!result.ok) throw new Error(`Could not save a ride: ${result.error}`);

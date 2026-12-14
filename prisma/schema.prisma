@@ -89,6 +89,8 @@ model PlacementRequest {
   requestKey     String
   payloadHash    String
   sessionIdsJson String
+  /// Hash input from a started copy created by the previous application.
+  legacySportMetricsJson String?
   createdAt      DateTime @default(now())
   user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 
@@ -119,14 +121,16 @@ model Session {
   athleteId         Int?
   date              DateTime?
   timeLabel         String?
-  sport             String
+  /// Retired: dropped by the follow-up migration; do not use.
+  sport             String @default("BIKING") @ignore
   title             String
   summary           String?
   athleteNotes      String?
-  /// The first planned version, kept for planned-versus-actual comparison.
-  plannedBaselineJson String? @map("coachBaselineJson")
+  /// Retired: dropped by the follow-up migration; do not use.
+  plannedBaselineJson String? @map("coachBaselineJson") @ignore
   rpe               Int?
-  sportMetricsJson  String?
+  /// Retired: dropped by the follow-up migration; do not use.
+  sportMetricsJson  String? @ignore
   status            String        @default("planned")
   source            String
   catalogWorkoutSlug String?
@@ -184,21 +188,27 @@ model Activity {
   zoneDistributionJson String
   segmentsJson         String
   metricsSource        String   @default("manual-planned")
-  manualEntryKey       String?  @unique
+  /// Retired: dropped by the follow-up migration; do not use.
+  manualEntryKey       String?  @unique @ignore
   notes                String?
-  actualSnapshotJson   String?
+  /// Retired: dropped by the follow-up migration; do not use.
+  actualSnapshotJson   String? @ignore
   telemetryJson        String?
   rideExecutionJson    String?
   traceJson            String?
   importFingerprint    String?
   importTitle          String?
-  importedSessionStatus String?
-  // The matched session’s date before an older import moved it.
-  importedSessionDate   DateTime?
-  externalSource        String?
-  externalActivityId    String?
-  sourceMetadataJson    String?
-  // 'ride' (Ride recorder) or 'live' (guided player) when recorded in TempoBuilder; null otherwise.
+  /// Retired: dropped by the follow-up migration; do not use.
+  importedSessionStatus String? @ignore
+  /// Retired: dropped by the follow-up migration; do not use.
+  importedSessionDate   DateTime? @ignore
+  /// Retired: dropped by the follow-up migration; do not use.
+  externalSource        String? @ignore
+  /// Retired: dropped by the follow-up migration; do not use.
+  externalActivityId    String? @ignore
+  /// Retired: dropped by the follow-up migration; do not use.
+  sourceMetadataJson    String? @ignore
+  // 'ride' (Ride recorder) or 'live' (Block timer). Nullable until the follow-up migration.
   recordedWith          String?
   distanceMeters       Float?
   elevationGainMeters  Float?

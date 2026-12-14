@@ -97,9 +97,7 @@ to the public HTTPS URL ending in `/api/strava/callback` if it differs from
 the callback derived from `AUTH_URL`.
 
 Athletes can connect or disconnect Strava in Settings. OAuth requests only
-`activity:write`. Disconnect removes local credentials, deletes activities
-previously downloaded from Strava (rides recorded in TempoBuilder stay), and
-attempts provider revocation. If a token refresh is refused because access was
+`activity:write`. Disconnect removes local credentials and attempts provider revocation. If a token refresh is refused because access was
 revoked, the connection is removed and the athlete is asked to reconnect. If Strava does not confirm it, Settings links to Strava’s
 connected-app controls.
 
@@ -142,9 +140,80 @@ tables for plans, templates, events, workout removal undo, Strava inbox and
 webhook receipts, and share links. It preserves existing session and activity
 rows.
 
+### Retire legacy training data
+
+Before deploying `20261214120000_retire_legacy_data`, take a database snapshot
+or backup. The migration removes non-cycling sessions, including library
+workouts and already-hidden non-cycling Block timer results. It also removes
+hidden imported and hand-logged activities and dated sessions without a
+surviving recording. Cycling Ride and Block timer outcomes, linked workouts,
+and undated cycling workouts are preserved. The migration backfills older
+Ride recordings and resets surviving skipped and missed statuses to planned.
+
+Run these read-only counts on the pre-migration schema. The Block timer count
+is a subset of the non-cycling session count. The other counts account for the
+earlier steps and their cascades. Deleting sessions also removes their blocks
+and dependent activities or links.
+
+```sql
+SELECT count(*) AS non_cycling_sessions
+FROM "Session" WHERE "sport" <> 'BIKING';
+
+SELECT count(*) AS non_cycling_block_timer_results
+FROM "Activity" a
+JOIN "Session" s ON s."id" = a."sessionId"
+WHERE s."sport" <> 'BIKING' AND a."recordedWith" = 'live';
+
+SELECT count(*) AS retired_activities
+FROM "Activity" a
+JOIN "Session" s ON s."id" = a."sessionId"
+WHERE s."sport" = 'BIKING'
+  AND (
+    a."recordedWith" NOT IN ('ride', 'live')
+    OR (a."recordedWith" IS NULL AND
+        (a."externalSource" IS NOT NULL OR a."rideExecutionJson" IS NULL))
+  );
+
+WITH kept_recordings AS (
+  SELECT a."id", a."sessionId"
+  FROM "Activity" a
+  JOIN "Session" s ON s."id" = a."sessionId"
+  WHERE s."sport" = 'BIKING'
+    AND (a."recordedWith" IN ('ride', 'live')
+      OR (a."recordedWith" IS NULL AND a."externalSource" IS NULL
+        AND a."rideExecutionJson" IS NOT NULL))
+)
+SELECT count(*) AS dated_sessions_without_a_result
+FROM "Session" s
+WHERE s."sport" = 'BIKING' AND s."date" IS NOT NULL
+  AND NOT EXISTS (SELECT 1 FROM kept_recordings a WHERE a."sessionId" = s."id")
+  AND NOT EXISTS (
+    SELECT 1 FROM "ActivityWorkoutLink" l
+    JOIN kept_recordings a ON a."id" = l."activityId"
+    WHERE l."sessionId" = s."id"
+  );
+```
+
+To roll back, restore the pre-deploy snapshot and redeploy the application
+revision that matches that schema.
+
 The PostgreSQL baseline migration creates a new Neon database from the current
 schema. It does not convert the ignored legacy `prisma/dev.db` file; migrate
 existing SQLite data separately before switching a production user base.
+
+#### Remove retired columns after the rollout
+
+The preparation migration sets a cycling default for inserts and captures
+legacy start-receipt hash inputs while both application versions can write.
+The data retirement leaves the old columns and nullable recorder in place
+while `pnpm build` deploys the migrations.
+
+Apply the [column-removal draft](agent-workspace/tasks/2026-12-14-retire-legacy-columns.sql)
+as a new migration in a separate PR only after the data-retirement deployment
+is live and the old app has stopped serving traffic. In that PR, remove the
+ignored fields from `schema.prisma` and make `Activity.recordedWith` required.
+The draft handles null recorder values written during the deployment window
+before adding the constraint. Start receipts keep their captured hash inputs.
 
 ### Monitoring and admin
 

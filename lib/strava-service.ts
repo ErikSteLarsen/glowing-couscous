@@ -1,6 +1,4 @@
 import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
-import { Prisma } from '@prisma/client';
-import { deleteAllStravaImportsInTransaction, type ActivityImportTransaction } from './activity-import-service.ts';
 import { prisma } from './prisma.ts';
 import { hasStravaWriteScope } from './strava-post.ts';
 
@@ -168,7 +166,7 @@ async function getActiveAccessToken(connection: NonNullable<Awaited<ReturnType<t
     } catch (error) {
       if (isRevokedGrant(error)) {
         // A reconnect can replace the token while this refresh is in flight.
-        if (await removeLocalConnection(latest, ownedClaim) !== null) throw new StravaRevokedError();
+        if (await removeLocalConnection(latest, ownedClaim)) throw new StravaRevokedError();
         continue;
       }
       await prisma.stravaConnection.updateMany({
@@ -316,12 +314,12 @@ export const stravaService = {
 
   async disconnectForUser(userId: number) {
     const connection = await getConnection(userId);
-    if (!connection) return { disconnected: false, removedActivities: 0 };
+    if (!connection) return { disconnected: false };
     let refreshToken = '';
     try { refreshToken = decryptToken(connection.refreshTokenEncrypted); } catch { /* Local removal still takes priority. */ }
-    const removedActivities = await removeLocalConnection(connection) ?? 0;
+    await removeLocalConnection(connection);
     const providerRevoked = refreshToken ? await revokeProviderToken(refreshToken) : false;
-    return { disconnected: true, removedActivities, providerRevoked };
+    return { disconnected: true, providerRevoked };
   },
 
   async revokeDeletedConnection(encryptedRefreshToken: string) {
@@ -330,27 +328,14 @@ export const stravaService = {
   },
 };
 
-/** Removes the connection and every activity downloaded from Strava, in one transaction. */
 async function removeLocalConnection(
   connection: { id: string; userId: number },
   refreshClaim?: { refreshLockUntil: Date; refreshTokenEncrypted: string },
 ) {
-  return prisma.$transaction(async (transaction) => {
-    const locked = await transaction.$queryRaw<Array<{ id: string }>>`
-      SELECT "id" FROM "StravaConnection"
-      WHERE "id" = ${connection.id} AND "userId" = ${connection.userId}
-      ${refreshClaim ? Prisma.sql`AND "refreshLockUntil" = ${refreshClaim.refreshLockUntil}
-        AND "refreshTokenEncrypted" = ${refreshClaim.refreshTokenEncrypted}` : Prisma.empty}
-      FOR UPDATE
-    `;
-    if (locked.length === 0) return null;
-    const removedActivities = await deleteAllStravaImportsInTransaction(
-      transaction as unknown as ActivityImportTransaction,
-      connection.userId,
-    );
-    await transaction.stravaConnection.deleteMany({ where: { id: connection.id, userId: connection.userId } });
-    return removedActivities;
-  }, { timeout: 30_000 });
+  const result = await prisma.stravaConnection.deleteMany({
+    where: { id: connection.id, userId: connection.userId, ...refreshClaim },
+  });
+  return result.count > 0;
 }
 
 function isUniqueConflict(error: unknown) {

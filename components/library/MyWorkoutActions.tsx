@@ -99,8 +99,8 @@ export function MyWorkoutMenu({ id, name, disabled = false, onOpen, onEdit, onDe
 }
 
 /** Detail page actions, laid out like `LibraryWorkoutActions`: Ride now, Edit and ⋯. */
-export function MyWorkoutActions({ id, name, sport, durationSec, hasSteps, isPublic, startImmediately }: { id: number; name: string; sport: string; durationSec: number; hasSteps: boolean; isPublic: boolean; startImmediately?: boolean }) {
-  const workout = { title: name, durationSec, sport, status: 'planned', hasSteps };
+export function MyWorkoutActions({ id, name, durationSec, hasSteps, isPublic, startImmediately }: { id: number; name: string; durationSec: number; hasSteps: boolean; isPublic: boolean; startImmediately?: boolean }) {
+  const workout = { title: name, durationSec, status: 'planned', hasSteps };
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
   const [error, setError] = useState('');

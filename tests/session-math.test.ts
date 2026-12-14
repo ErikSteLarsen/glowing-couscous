@@ -26,7 +26,7 @@ test('planned bike load combines power, ramps and zone fallback before rounding'
   ];
 
   // 13 from the ramp, 50 at the midpoint of the repeated effort, 12.25 from the recovery.
-  assert.equal(deriveSessionMetrics(blocks, 'BIKING', { ftpWatts: 250 }).tss, 75);
-  assert.equal(deriveSessionMetrics(blocks, 'BIKING').tss, 40);
-  assert.equal(deriveSessionMetrics(blocks, 'BIKING', { loadBasis: 'zones' }).tss, 35);
+  assert.equal(deriveSessionMetrics(blocks, { ftpWatts: 250 }).tss, 75);
+  assert.equal(deriveSessionMetrics(blocks).tss, 40);
+  assert.equal(deriveSessionMetrics(blocks, { loadBasis: 'zones' }).tss, 35);
 });

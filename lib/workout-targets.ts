@@ -10,7 +10,7 @@ export type WorkoutTarget = {
   high: number;
 };
 
-export function getAvailableWorkoutTargets(sport: string): Array<{
+export function getAvailableWorkoutTargets(): Array<{
   metric: WorkoutTargetMetric;
   mode: WorkoutTargetMode;
   reference: WorkoutTargetReference | null;
@@ -19,7 +19,6 @@ export function getAvailableWorkoutTargets(sport: string): Array<{
   const options: Array<{ metric: WorkoutTargetMetric; mode: WorkoutTargetMode; reference: WorkoutTargetReference | null; label: string }> = [
     { metric: 'rpe', mode: 'absolute', reference: null, label: 'RPE' },
   ];
-  if (sport !== 'BIKING') return options;
   options.push({ metric: 'power', mode: 'absolute', reference: null, label: 'Watts' }, { metric: 'power', mode: 'relative', reference: 'ftp', label: '% FTP' });
   options.push({ metric: 'hr', mode: 'absolute', reference: null, label: 'Heart rate' }, { metric: 'hr', mode: 'relative', reference: 'threshold-hr', label: '% threshold HR' }, { metric: 'hr', mode: 'relative', reference: 'max-hr', label: 'Olympiatoppen HRmax zones' });
   return options;
@@ -43,7 +42,7 @@ export function readWorkoutTargetShape(input: unknown): WorkoutTarget | null {
   return { metric, mode, reference: isReference(reference) ? reference : null, low, high };
 }
 
-export function validateWorkoutTarget(target: WorkoutTarget, sport?: string): string | null {
+export function validateWorkoutTarget(target: WorkoutTarget): string | null {
   if (!Number.isFinite(target.low) || !Number.isFinite(target.high) || target.low < 0 || target.high < 0) return 'Targets can’t be negative.';
   if (target.low > target.high) return 'Low can’t be higher than High.';
   if (target.metric === 'rpe') {
@@ -54,8 +53,8 @@ export function validateWorkoutTarget(target: WorkoutTarget, sport?: string): st
   } else if (!target.reference) {
     return 'Choose what this target is a percentage of.';
   }
-  if (sport && target.mode === 'relative' && !getAvailableWorkoutTargets(sport).some((option) => option.metric === target.metric && option.mode === target.mode && option.reference === target.reference)) {
-    return 'This target is not available for the selected sport.';
+  if (target.mode === 'relative' && !getAvailableWorkoutTargets().some((option) => option.metric === target.metric && option.mode === target.mode && option.reference === target.reference)) {
+    return 'This target is not available for a bike workout.';
   }
   return null;
 }

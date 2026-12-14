@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import { notFound, redirect } from 'next/navigation';
-import { ActionLink, EmptyState, PageShell, secondaryButtonClassName, TopBar } from '@/components/ui';
+import { EmptyState, PageShell, secondaryButtonClassName, TopBar } from '@/components/ui';
 import { getCurrentUser } from '@/lib/auth-session';
 import { athleteService } from '@/lib/athlete-service';
 import { parseBackOrigin, resolveBackTarget, resolveStartedBackTarget, withBackOrigin } from '@/lib/app-navigation';
@@ -43,20 +43,9 @@ export default async function AthleteLivePage({
 
   const sessionOrigin = parseBackOrigin('session-live', from);
   const back = detail.session.unsaved ? resolveStartedBackTarget(from) : resolveBackTarget({ route: 'session-live', sessionId: detail.session.id, from });
-  if (detail.session.status === 'skipped') {
-    return (
-      <PageShell size="wide">
-        <TopBar back={back} title={`Block timer: ${detail.session.title}`} />
-        <EmptyState
-          title="Workout skipped"
-          description="Choose another workout from Workouts."
-        />
-      </PageShell>
-    );
-  }
-  const { id, title, sport, status, durationSec } = detail.session;
-  const steps = createExecutionSteps(detail.session.editor.blocks, sport, detail.performanceProfile);
-  const workout = { title, sport, status, durationSec, hasSteps: steps.length > 0 };
+  const { id, title, status, durationSec } = detail.session;
+  const steps = createExecutionSteps(detail.session.editor.blocks, detail.performanceProfile);
+  const workout = { title, status, durationSec, hasSteps: steps.length > 0 };
   if (status !== 'completed' && !canStartWorkout(workout)) {
     return (
       <PageShell size="wide">
@@ -75,13 +64,13 @@ export default async function AthleteLivePage({
       title={title}
       back={back}
       workoutHref={withBackOrigin(`/athlete/session/${id}`, sessionOrigin)}
-      actions={sport === 'BIKING' ? (
+      actions={
         <WorkoutStartChooser
           workout={workout}
           source={{ kind: 'session', id, from: sessionOrigin, liveSteps: steps }}
           triggerClassName={`${secondaryButtonClassName} max-md:min-h-11`}
         />
-      ) : undefined}
+      }
     />
   );
 }

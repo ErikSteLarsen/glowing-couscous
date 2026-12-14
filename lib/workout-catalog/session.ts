@@ -1,7 +1,6 @@
 import { createEmptySessionEditorDraft, type SessionEditorBlock } from '../session-editor.ts';
 import { zoneForTarget } from '../workout-zone-intensity.ts';
 import type { WorkoutTarget } from '../workout-targets.ts';
-import { RIDE_SPORT } from '../sport.ts';
 import { expandCatalogItems, type CatalogFlatStep } from './metrics.ts';
 import type { CatalogStep, CatalogWorkout } from './types.ts';
 
@@ -28,7 +27,7 @@ export function catalogWorkoutToEditorBlocks(workout: Pick<CatalogWorkout, 'slug
       clientId: `catalog-${workout.slug}-${step.index}`,
       id: null,
       kind: step.kind,
-      zone: target ? zoneForTarget(target, RIDE_SPORT, null) ?? 1 : 1,
+      zone: target ? zoneForTarget(target, null) ?? 1 : 1,
       durationSec: step.durationSec,
       reps: null,
       target,
@@ -43,10 +42,9 @@ function catalogSessionSummary(workout: Pick<CatalogWorkout, 'summary' | 'descri
   return [workout.summary.trim(), workout.description.trim()].filter(Boolean).join('\n\n');
 }
 
-/** A session-editor input (title, sport, summary, blocks) shared by Ride now, Schedule and Customize. */
+/** A session-editor input (title, summary, blocks) shared by Ride now and Customize. */
 export function catalogWorkoutToSessionInput(workout: CatalogWorkout) {
   return {
-    sport: RIDE_SPORT,
     title: workout.name,
     summary: catalogSessionSummary(workout),
     blocks: catalogWorkoutToEditorBlocks(workout),

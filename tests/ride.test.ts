@@ -953,14 +953,16 @@ test('another user\'s checkpoints are never listed, and legacy checkpoints are f
   assert.deepEqual((await readStoredRides(1, 9)).rides, []);
 });
 
-test('the notice shows owned legacy rides only after the server confirms them and offers backup for orphaned rides', async () => {
+test('the notice offers only a local backup for an unverified legacy checkpoint', async () => {
   const { classifyStoredRides } = await import('../lib/ride/recording-store.ts');
   const stored = (sessionId: number, legacy: boolean) => ({ key: `k${sessionId}`, savedAtMs: sessionId, legacy, recording: recordedRide(sessionId) });
   const visible = classifyStoredRides(
     [stored(1, false), stored(2, false), stored(3, true), stored(4, true), stored(5, false)],
     new Map([[1, 'planned'], [3, 'planned'], [5, 'completed']]),
   );
-  assert.deepEqual(visible.map(({ ride, state }) => [ride.recording.sessionId, state]), [[1, 'open'], [2, 'closed'], [3, 'open'], [5, 'closed']]);
+  assert.deepEqual(visible.map(({ ride, state, resumable }) => [ride.recording.sessionId, state, resumable]), [
+    [1, 'open', true], [2, 'closed', false], [3, 'open', true], [4, 'backup-only', false], [5, 'closed', false],
+  ]);
 });
 
 test('clearing a checkpoint removes this user\'s copy and a legacy copy of the session but not another user\'s', async (t) => {
@@ -981,15 +983,14 @@ test('ride session states only include sessions owned by the signed-in athlete',
     where = args.where;
     return [
       { id: 3, title: 'Ride', status: 'planned', activity: null },
-      { id: 4, title: 'Ride', status: 'skipped', activity: null },
       { id: 5, title: 'Ride', status: 'planned', activity: { id: 1 } },
     ];
   } } };
   const service = createAthleteService({ db: db as never });
-  assert.deepEqual(await service.listRideSessionStates(1, [3, 4, 5, 6]), [
-    { id: 3, title: 'Ride', status: 'planned' }, { id: 4, title: 'Ride', status: 'skipped' }, { id: 5, title: 'Ride', status: 'completed' },
+  assert.deepEqual(await service.listRideSessionStates(1, [3, 5, 6]), [
+    { id: 3, title: 'Ride', status: 'planned' }, { id: 5, title: 'Ride', status: 'completed' },
   ]);
-  assert.deepEqual(where, { id: { in: [3, 4, 5, 6] }, athleteId: 1, OR: [{ date: { not: null } }, { source: 'athlete-started' }] });
+  assert.deepEqual(where, { id: { in: [3, 5, 6] }, athleteId: 1, OR: [{ date: { not: null } }, { source: 'athlete-started' }] });
   assert.deepEqual(await service.listRideSessionStates(1, []), []);
 });
 

@@ -25,8 +25,7 @@ export type PersistedWorkoutBlock = TimedBlock & {
 
 export function derivePersistedWorkoutMetrics(
   blocks: PersistedWorkoutBlock[],
-  sport?: string,
-  options?: Parameters<typeof deriveSessionMetrics>[2],
+  options?: Parameters<typeof deriveSessionMetrics>[1],
 ) {
   return deriveSessionMetrics(blocks.filter((block) => !block.skipped).map((block): TempoBlock => ({
     kind: block.kind === 'warmup' || block.kind === 'recovery' || block.kind === 'cooldown' || block.kind === 'pause'
@@ -43,5 +42,5 @@ export function derivePersistedWorkoutMetrics(
       low: block.targetLowDecimal ?? block.targetLow,
       high: block.targetHighDecimal ?? block.targetHigh,
     }),
-  })), sport, options);
+  })), options);
 }

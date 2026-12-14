@@ -1,12 +1,12 @@
 type RecordedLoadActivity = { tss: number | null; metricsSource?: string | null; zoneDistributionJson?: string | null; rideExecutionJson?: string | null };
 
 /**
- * Whether an activity's stored tss is a defensible load. Legacy imports used 0 for missing load;
- * new recorded rides use null for missing power load. A legacy 0 counts only when measured zones back it.
+ * Whether an activity's stored tss is a defensible load. Early Ride recordings used 0 for missing load;
+ * new recorded rides use null for missing power load. An older zero counts only when measured zones back it.
  */
 function hasRecordedLoad(activity: RecordedLoadActivity): boolean {
   if (activity.tss === null) return false;
-  if (activity.rideExecutionJson || !['file-import', 'strava-import'].includes(activity.metricsSource ?? '') || activity.tss !== 0) return true;
+  if (activity.rideExecutionJson || activity.metricsSource !== 'file-import' || activity.tss !== 0) return true;
   try {
     const zones: unknown = JSON.parse(activity.zoneDistributionJson ?? 'null');
     return Array.isArray(zones) && zones.length === 5 && zones.every((value) => typeof value === 'number' && Number.isFinite(value) && value >= 0)

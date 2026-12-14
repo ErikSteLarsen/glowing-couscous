@@ -60,14 +60,14 @@ test('saved live progress resumes only for the same ordered workout steps', () =
     createSessionEditorBlock({ clientId: 'warmup', kind: 'warmup', zone: 1, durationSec: 600 }),
     createSessionEditorBlock({ clientId: 'work', kind: 'work', zone: 4, durationSec: 300, reps: 2 }),
   ];
-  const steps = createExecutionSteps(blocks, 'BIKING');
+  const steps = createExecutionSteps(blocks);
   const halfway = advanceExecution(createExecutionState(steps.length));
   const saved = serializeExecutionProgress(steps, halfway);
 
   assert.deepEqual(decodeExecutionProgress(saved, steps).state, halfway, 'returning to the workout resumes completed markers and current step');
-  assert.equal(decodeExecutionProgress(saved, createExecutionSteps(blocks.slice(0, 1), 'BIKING')).state, null, 'removed executable steps invalidate old progress');
-  assert.equal(decodeExecutionProgress(saved, createExecutionSteps([...blocks].reverse(), 'BIKING')).state, null, 'reordered executable steps invalidate old progress');
-  const changedWorkout = createExecutionSteps(blocks.map((block) => block.clientId === 'warmup' ? { ...block, durationSec: 660 } : block), 'BIKING');
+  assert.equal(decodeExecutionProgress(saved, createExecutionSteps(blocks.slice(0, 1))).state, null, 'removed executable steps invalidate old progress');
+  assert.equal(decodeExecutionProgress(saved, createExecutionSteps([...blocks].reverse())).state, null, 'reordered executable steps invalidate old progress');
+  const changedWorkout = createExecutionSteps(blocks.map((block) => block.clientId === 'warmup' ? { ...block, durationSec: 660 } : block));
   assert.equal(decodeExecutionProgress(saved, changedWorkout).state, null, 'changed prescriptions invalidate old progress');
   assert.deepEqual(decodeExecutionProgress('{not json', steps), { state: null, timer: idleExecutionTimer }, 'corrupt browser data starts a fresh stepper');
   assert.deepEqual(restartExecution(halfway), createExecutionState(steps.length), 'explicit restart clears all guidance progress');
@@ -110,7 +110,7 @@ test('live steps follow repeated, non-skipped workout content with unique ordere
     createSessionEditorBlock({ clientId: 'omitted', kind: 'recovery', zone: 1, durationSec: 90, reps: 2, skipped: true }),
     createSessionEditorBlock({ clientId: 'cooldown', kind: 'cooldown', zone: 1, durationSec: 300 }),
   ];
-  const steps = createExecutionSteps(blocks, 'BIKING');
+  const steps = createExecutionSteps(blocks);
   assert.deepEqual(steps.map((step) => step.id), ['warmup:0', 'interval:0', 'interval:1', 'interval:2', 'interval:3', 'cooldown:0']);
   assert.match(steps[1].label, /Rep 1 of 4/);
   assert.match(steps[4].label, /Rep 4 of 4/);
@@ -118,7 +118,7 @@ test('live steps follow repeated, non-skipped workout content with unique ordere
   assert.equal(steps.reduce((sum, step) => sum + step.durationSec, 0), 2100);
   assert.equal(steps.reduce((sum, step) => sum + step.durationSec, 0), deriveSessionEditorMetrics({ ...createEmptySessionEditorDraft(), blocks }).durationSec);
   assert.equal(blocks[1].reps, 4, 'the prescription is unchanged');
-  assert.deepEqual(createExecutionSteps(blocks.map((block) => ({ ...block, skipped: true })), 'BIKING'), []);
+  assert.deepEqual(createExecutionSteps(blocks.map((block) => ({ ...block, skipped: true }))), []);
 });
 
 test('Live and Ride serialize the same ordered IDs and durations for executable blocks', () => {
@@ -128,7 +128,7 @@ test('Live and Ride serialize the same ordered IDs and durations for executable 
     createSessionEditorBlock({ clientId: 'omitted', kind: 'recovery', durationSec: 15, reps: 3, skipped: true }),
     { ...createSessionEditorBlock({ clientId: 'open' }), durationSec: 0 },
   ];
-  const live = createExecutionSteps(blocks, 'BIKING');
+  const live = createExecutionSteps(blocks);
   const ride = createRidePlan(blocks);
   const ids = ['warmup:0', 'interval:0', 'interval:1', 'open:0'];
   const signature = '[["warmup:0",60],["interval:0",30],["interval:1",30],["open:0",0]]';
@@ -144,7 +144,7 @@ test('Live signs prescribed durations and Ride signs rounded, nonnegative durati
     { ...createSessionEditorBlock({ clientId: 'fractional' }), durationSec: 10.5 },
     { ...createSessionEditorBlock({ clientId: 'negative' }), durationSec: -1 },
   ];
-  const live = createExecutionSteps(blocks, 'BIKING');
+  const live = createExecutionSteps(blocks);
 
   assert.equal(JSON.parse(serializeExecutionProgress(live, createExecutionState(live.length))).steps, '[["fractional:0",10.5],["negative:0",-1]]');
   assert.equal(planSignature(createRidePlan(blocks)), '[["fractional:0",11],["negative:0",0]]');
@@ -155,12 +155,12 @@ test('live targets preserve relative decimal prescriptions and optionally resolv
     clientId: 'work', durationSec: 300,
     target: { metric: 'power', mode: 'relative', reference: 'ftp', low: 90.5, high: 100 },
   })];
-  const [withoutFtp] = createExecutionSteps(blocks, 'BIKING');
+  const [withoutFtp] = createExecutionSteps(blocks);
   assert.equal(withoutFtp.timerTarget, '90.5-100% FTP');
   assert.equal(withoutFtp.targetLabel, '90.5-100% FTP');
   const profile = createEmptyPerformanceProfile();
   profile.cycling.ftpWatts = 250;
-  const [step] = createExecutionSteps(blocks, 'BIKING', profile);
+  const [step] = createExecutionSteps(blocks, profile);
   assert.equal(step.timerTarget, '226–250\u00A0W');
   assert.equal(step.targetLabel, '90.5-100% FTP\u00A0– 226-250\u00A0W');
   assert.equal(blocks[0].target?.low, 90.5);
@@ -170,9 +170,9 @@ test('live heart-rate previews use the cycling threshold heart rate', () => {
   const blocks = [createSessionEditorBlock({ target: { metric: 'hr', mode: 'relative', reference: 'threshold-hr', low: 90, high: 100 } })];
   const profile = createEmptyPerformanceProfile();
   profile.cycling.thresholdHrBpm = 170;
-  assert.equal(createExecutionSteps(blocks, 'BIKING', profile)[0].targetLabel, '90-100% threshold HR\u00A0– 153-170\u00A0bpm');
+  assert.equal(createExecutionSteps(blocks, profile)[0].targetLabel, '90-100% threshold HR\u00A0– 153-170\u00A0bpm');
   profile.cycling.thresholdHrBpm = null;
-  assert.equal(createExecutionSteps(blocks, 'BIKING', profile)[0].targetLabel, '90-100% threshold HR');
+  assert.equal(createExecutionSteps(blocks, profile)[0].targetLabel, '90-100% threshold HR');
 });
 
 test('execution steps keep the bare prescription so a rider without FTP can still ride to %FTP', () => {
@@ -180,12 +180,12 @@ test('execution steps keep the bare prescription so a rider without FTP can stil
     createSessionEditorBlock({ clientId: 'work', durationSec: 300, target: { metric: 'power', mode: 'relative', reference: 'ftp', low: 75, high: 75 } }),
     createSessionEditorBlock({ clientId: 'easy', durationSec: 300 }),
   ];
-  const [work, easy] = createExecutionSteps(blocks, 'BIKING');
+  const [work, easy] = createExecutionSteps(blocks);
   assert.equal(work.prescribedTarget, '75% FTP');
   assert.equal(easy.prescribedTarget, null);
   const profile = createEmptyPerformanceProfile();
   profile.cycling.ftpWatts = 200;
-  assert.equal(createExecutionSteps(blocks, 'BIKING', profile)[0].prescribedTarget, '75% FTP');
+  assert.equal(createExecutionSteps(blocks, profile)[0].prescribedTarget, '75% FTP');
 });
 
 const timedSteps = [
@@ -260,12 +260,12 @@ test('blocks show Olympiatoppen heart-rate ranges from the maximum heart rate', 
   const profile = { ...createEmptyPerformanceProfile(), heartRateMaxBpm: 190 };
   const zoneOnly = createSessionEditorBlock({ kind: 'work', zone: 2, durationSec: 600, target: null });
   const olt = createSessionEditorBlock({ kind: 'work', zone: 5, durationSec: 180, target: { metric: 'hr', mode: 'relative', reference: 'max-hr', low: 92, high: 100 } });
-  const [easy, hard] = createExecutionSteps([zoneOnly, olt], 'BIKING', profile);
+  const [easy, hard] = createExecutionSteps([zoneOnly, olt], profile);
   assert.equal(easy.targetLabel, 'I-2\u00A0– 137–155 bpm');
   assert.equal(hard.targetLabel, 'I-5\u00A0– 175-190\u00A0bpm');
   assert.equal(easy.timerTarget, '137–155 bpm');
   assert.equal(hard.timerTarget, '175–190\u00A0bpm');
-  assert.equal(createExecutionSteps([zoneOnly], 'BIKING', createEmptyPerformanceProfile())[0].targetLabel, null);
+  assert.equal(createExecutionSteps([zoneOnly], createEmptyPerformanceProfile())[0].targetLabel, null);
 });
 
 test('a ride step resolves heart-rate and power targets from the profile and names what is missing', () => {
@@ -275,13 +275,13 @@ test('a ride step resolves heart-rate and power targets from the profile and nam
   ];
   const profile = createEmptyPerformanceProfile();
   profile.heartRateMaxBpm = 190;
-  const [easy, tempo] = createExecutionSteps(blocks, 'BIKING', profile);
+  const [easy, tempo] = createExecutionSteps(blocks, profile);
   assert.deepEqual(easy.resolvedTarget, { value: '137–155', unit: 'bpm' });
   assert.equal(easy.missingReference, null);
   assert.equal(tempo.resolvedTarget, null);
   assert.equal(tempo.missingReference, 'ftp', 'a %FTP target without FTP asks for FTP');
 
-  const [unresolvedEasy] = createExecutionSteps(blocks, 'BIKING', createEmptyPerformanceProfile());
+  const [unresolvedEasy] = createExecutionSteps(blocks, createEmptyPerformanceProfile());
   assert.equal(unresolvedEasy.resolvedTarget, null);
   assert.equal(unresolvedEasy.missingReference, 'max-hr', 'a %HRmax target without max HR never asks for FTP');
 });

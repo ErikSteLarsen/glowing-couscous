@@ -18,7 +18,7 @@ async function user(withPassword = true) {
   ids.push(result.id); return result;
 }
 async function session(athleteId: number) {
-  return db.session.create({ data: { athleteId, sport: 'BIKING', title: 'PRIVATE_NAME workout', summary: 'PRIVATE_EMAIL', source: 'personal', blocks: { create: { kind: 'work', zone: 2, durationSec: 300, reps: 2, note: 'PRIVATE_ADDRESS', sortOrder: 0 } } } });
+  return db.session.create({ data: { athleteId, title: 'PRIVATE_NAME workout', summary: 'PRIVATE_EMAIL', source: 'personal', blocks: { create: { kind: 'work', zone: 2, durationSec: 300, reps: 2, note: 'PRIVATE_ADDRESS', sortOrder: 0 } } } });
 }
 after(async () => {
   await db.user.deleteMany({ where: { id: { in: ids } } });
@@ -41,7 +41,7 @@ test('account erasure removes owned data and preserves independent Community cop
   await db.passwordResetToken.create({ data: { userId: owner.id, tokenHash: crypto.randomUUID(), expiresAt: new Date(Date.now() + 60_000) } });
   await db.placementRequest.create({ data: { userId: owner.id, requestKey: crypto.randomUUID(), payloadHash: 'hash', sessionIdsJson: '[]' } });
   await db.workoutSaveRequest.create({ data: { userId: owner.id, owner: 'athlete', requestKey: crypto.randomUUID(), payloadHash: 'hash' } });
-  await db.activity.create({ data: { sessionId: source.id, athleteId: owner.id, completedAt: new Date(), durationSec: 300, tss: 1, zoneDistributionJson: '{}', segmentsJson: '[]', notes: 'PRIVATE_OUTCOME', telemetryJson: '{"private":"sensor"}', workoutLinks: { create: {
+  await db.activity.create({ data: { recordedWith: 'ride', sessionId: source.id, athleteId: owner.id, completedAt: new Date(), durationSec: 300, tss: 1, zoneDistributionJson: '{}', segmentsJson: '[]', notes: 'PRIVATE_OUTCOME', telemetryJson: '{"private":"sensor"}', workoutLinks: { create: {
     sessionId: linkedWorkout.id, riddenSec: 60, compliancePct: 50, previousStatus: 'planned',
   } } } });
   const athleteId = `${Date.now()}${owner.id}`;

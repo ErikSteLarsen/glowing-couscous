@@ -14,7 +14,6 @@ import type { CatalogStep } from '@/lib/workout-catalog/types';
 import { catalogWorkoutToEditorBlocks } from '@/lib/workout-catalog/session';
 import { buildWorkoutProfile, isKeyEffort, pctColor } from '@/lib/workout-profile';
 import { formatResolvedWorkoutTarget, formatWorkoutTarget } from '@/lib/workout-target-resolution';
-import { RIDE_SPORT } from '@/lib/sport';
 
 type Params = { params: Promise<{ slug: string }>; searchParams: Promise<{ from?: string }> };
 
@@ -44,7 +43,7 @@ export default async function LibraryWorkoutPage({ params, searchParams }: Param
     const written = block.target ? formatWorkoutTarget(block.target) : null;
     const resolved = block.target ? formatResolvedWorkoutTarget(block.target, performanceProfile) : null;
     return { ...block, id: block.clientId, targetLabel: [written, resolved].filter(Boolean).join(' – ') || null };
-  }), { sport: RIDE_SPORT, profile: performanceProfile, ftpWatts: ftp });
+  }), { profile: performanceProfile, ftpWatts: ftp });
 
   // Efforts are named by their zone ("Threshold"); the main ones are drawn larger.
   const label = (step: CatalogStep) => step.kind === 'work' ? getTempoZoneMeta(catalogStepZone(step)).name : KIND_LABEL[step.kind];

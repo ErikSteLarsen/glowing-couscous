@@ -34,6 +34,6 @@ export function onboardingDestination(callbackUrl: unknown): string {
 
 /** Which way of following a workout to mark Recommended on this device, using the Start workout chooser's order. */
 export function recommendedFollowMode(runtime: WorkoutStartRuntime): 'trainer' | 'timer' {
-  const { recommended } = getWorkoutStartChoices({ sport: 'BIKING', status: 'planned', hasSteps: true }, runtime);
+  const { recommended } = getWorkoutStartChoices({ status: 'planned', hasSteps: true }, runtime);
   return recommended?.mode === 'live' ? 'timer' : 'trainer';
 }

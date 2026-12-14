@@ -139,7 +139,7 @@ export function stepTargetPct(block: WorkoutProfileBlock, step: WorkoutProfileSt
   return { start: Math.min(power.low, power.high), end: Math.max(power.low, power.high), ramp: false };
 }
 
-function stepEndpoints(block: WorkoutProfileBlock, kind: TempoBlockKind, zone: TempoZone, sport: string, profile: PerformanceProfile | null, ftpWatts: number | null | undefined) {
+function stepEndpoints(block: WorkoutProfileBlock, kind: TempoBlockKind, zone: TempoZone, profile: PerformanceProfile | null, ftpWatts: number | null | undefined) {
   if (kind === 'pause') return { startPct: PAUSE_PCT, endPct: PAUSE_PCT, startLevel: PAUSE_LEVEL, endLevel: PAUSE_LEVEL, power: true };
   if (block.controlMode === 'free') return { startPct: FREE_PCT, endPct: FREE_PCT, startLevel: levelForPct(FREE_PCT), endLevel: levelForPct(FREE_PCT), power: true };
   const power = powerPct(block.target, ftpWatts);
@@ -148,7 +148,7 @@ function stepEndpoints(block: WorkoutProfileBlock, kind: TempoBlockKind, zone: T
     return { startPct: start, endPct: end, startLevel: levelForPct(start), endLevel: levelForPct(end), power: true };
   }
   const band = ZONE_BANDS.power[zone];
-  const fraction = Math.min(0.98, chartIntensityFraction(block.target, zone, sport, profile));
+  const fraction = Math.min(0.98, chartIntensityFraction(block.target, zone, profile));
   const pct = band.low + fraction * (band.high - band.low);
   const level = zone - 1 + fraction;
   return { startPct: pct, endPct: pct, startLevel: level, endLevel: level, power: false };
@@ -209,7 +209,7 @@ export function isKeyEffort(step: { kind: string; zone: number; durationSec: num
  */
 export function buildWorkoutProfile<B extends WorkoutProfileBlock>(
   blocks: B[],
-  { sport = 'BIKING', profile = null, ftpWatts = null }: { sport?: string; profile?: PerformanceProfile | null; ftpWatts?: number | null } = {},
+  { profile = null, ftpWatts = null }: { profile?: PerformanceProfile | null; ftpWatts?: number | null } = {},
 ): WorkoutProfileModel<B> {
   const active = blocks.map((block, index) => ({ block, index })).filter(({ block }) => !block.skipped && block.durationSec > 0);
   const groups = groupSessionStructure(active.map(({ block, index }) => structureOf(block, index)));
@@ -231,7 +231,7 @@ export function buildWorkoutProfile<B extends WorkoutProfileBlock>(
       const kind = toKind(block.kind);
       const zone = toZone(block.zone);
       const occurrences = Math.max(1, block.reps ?? 1);
-      const endpoints = stepEndpoints(block, kind, zone, sport, profile, ftpWatts);
+      const endpoints = stepEndpoints(block, kind, zone, profile, ftpWatts);
       if (kind !== 'pause' && !endpoints.power) allPower = false;
       const free = block.controlMode === 'free' && kind !== 'pause';
       const label = free ? `${formatDurationExact(block.durationSec)} free ride` : structureBlockLabel({ ...structure, reps: null });

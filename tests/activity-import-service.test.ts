@@ -1,11 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createActivityImportService, RIDE_SAVED_SHORTER, validateActivityImport } from '../lib/activity-import-service.ts';
-import { APP_RECORDED_ACTIVITY_WHERE } from '../lib/activity-source.ts';
 import { disposableDatabaseSkip, withDisposableDatabase } from './disposable-postgres.ts';
 
 const sameDay = new Date('2026-09-25T00:00:00.000Z');
-const plannedRide = { id: 27, status: 'planned', sport: 'BIKING', source: 'athlete', date: sameDay };
+const plannedRide = { id: 27, status: 'planned', source: 'athlete-started', date: null };
 const validInput = {
   title: 'Morning ride',
   recorder: 'ride',
@@ -43,9 +42,9 @@ test('rejects out-of-order sensor samples and unsafe values', () => {
   assert.equal(invalidHeartRate.ok, false);
 });
 
-test('requires real start time, a supported sport, and bounded payload sizes', () => {
+test('requires real start time, a Ride recorder and bounded payload sizes', () => {
   assert.equal(validateActivityImport({ ...validInput, startedAt: 'yesterday' }).ok, false);
-  assert.equal(validateActivityImport({ ...validInput, sport: 'RUNNING' }).ok, false);
+  assert.deepEqual(validateActivityImport({ ...validInput, sport: 'RUNNING', sportMetrics: {} }), validateActivityImport(validInput));
   assert.equal(validateActivityImport({ ...validInput, recorder: undefined }).ok, false);
   assert.equal(validateActivityImport({ ...validInput, points: [] }).ok, false);
   assert.equal(validateActivityImport({ ...validInput, durationSec: 0 }).ok, false);
@@ -66,21 +65,18 @@ test('saves a recovered ride to an unfinished session without replacing its plan
   assert.deepEqual(result, { ok: true, activityId: 71, sessionId: 27, duplicate: false, title: 'Morning ride' });
   assert.deepEqual(calls.find((call) => call.owner === 'session.updateMany')?.args, {
     where: { ...plannedRide, athleteId: 7, activity: { is: null }, rideWorkoutLink: { is: null } },
-    data: { status: 'completed' },
+    data: { status: 'completed', date: sameDay },
   });
   const activity = calls.find((call) => call.owner === 'activity.create')?.args as { data: Record<string, unknown> };
   assert.equal(activity.data.sessionId, 27);
   assert.equal(activity.data.athleteId, 7);
   assert.equal(activity.data.metricsSource, 'file-import');
-  assert.equal(activity.data.importedSessionStatus, 'planned');
   assert.equal(typeof activity.data.telemetryJson, 'string');
   const lookup = calls.find((call) => call.owner === 'session.findFirst')?.args as { where: Record<string, unknown> };
   assert.deepEqual(lookup.where, {
     id: 27,
     athleteId: 7,
-    sport: 'BIKING',
-    OR: [{ date: { not: null } }, { source: 'athlete-started' }],
-    status: { not: 'completed' },
+    date: null, source: 'athlete-started', status: 'planned',
     activity: { is: null }, rideWorkoutLink: { is: null },
   });
 });
@@ -162,18 +158,6 @@ test('rejects a finish time before the start, shorter than the duration, or impl
   assert.equal(validateActivityImport({ ...steadyHour, finishedAt: undefined }).ok, true);
 });
 
-test('a ride saved on its planned day keeps the workout where it is', async () => {
-  const calls: Array<{ owner: string; args: Record<string, unknown> }> = [];
-  const plannedDate = new Date('2026-11-16T00:00:00.000Z');
-  const service = createActivityImportService({
-    db: fakeDatabase(calls, { findFirst: async () => ({ id: 27, status: 'planned', sport: 'BIKING', date: plannedDate }) }) as never,
-  });
-  await service.importForUser(7, { ...steadyHour, plannedSessionId: 27, localDay: '2026-11-16' });
-
-  assert.deepEqual((calls.find((call) => call.owner === 'session.updateMany')?.args as { data: unknown }).data, { status: 'completed' });
-  assert.equal((calls.find((call) => call.owner === 'activity.create')?.args as { data: Record<string, unknown> }).data.importedSessionDate, null);
-});
-
 test('refuses a planned-session match that changed before save', async () => {
   const calls: Array<{ owner: string; args: Record<string, unknown> }> = [];
   const service = createActivityImportService({
@@ -199,70 +183,12 @@ test('confirms the existing ride when a concurrent save completes its session', 
   assert.deepEqual(result, { ok: true, activityId: 71, sessionId: 27, duplicate: true });
 });
 
-test('removes recorded measurements and restores a matched session to its prior state', async () => {
-  const calls: Array<{ owner: string; args: Record<string, unknown> }> = [];
-  const db = fakeDatabase(calls, {
-    findActivityFirst: async (args) => {
-      calls.push({ owner: 'activity.findFirst', args: args as Record<string, unknown> });
-      return {
-        id: 71,
-        sessionId: 27,
-        importedSessionStatus: 'adjusted',
-        session: { id: 27, athleteId: 7, source: 'planner' },
-      };
-    },
-  });
-  const service = createActivityImportService({ db: db as never });
-
-  const result = await service.deleteActivityForUser(7, 71);
-
-  assert.deepEqual(result, { ok: true, deletedSession: false });
-  assert.deepEqual(calls.find((call) => call.owner === 'activity.findFirst')?.args, {
-    where: { id: 71, athleteId: 7, ...APP_RECORDED_ACTIVITY_WHERE },
-    select: {
-      id: true, sessionId: true, importedSessionStatus: true, importedSessionDate: true,
-      session: { select: { athleteId: true, source: true } },
-      workoutLinks: {
-        where: { session: { athleteId: 7 } },
-        select: { sessionId: true, previousStatus: true, previousDate: true },
-      },
-    },
-  });
-  assert.deepEqual(calls.find((call) => call.owner === 'activity.delete')?.args, { where: { id: 71 } });
-  assert.deepEqual(calls.find((call) => call.owner === 'session.update')?.args, {
-    where: { id: 27 },
-    data: { status: 'adjusted' },
-  });
-});
-
-test('removing a ride that moved its workout puts the workout back on its planned day', async () => {
-  const calls: Array<{ owner: string; args: Record<string, unknown> }> = [];
-  const plannedDate = new Date('2026-11-20T00:00:00.000Z');
-  const db = fakeDatabase(calls, {
-    findActivityFirst: async () => ({
-      id: 71,
-      sessionId: 27,
-      importedSessionStatus: 'planned',
-      importedSessionDate: plannedDate,
-      session: { id: 27, athleteId: 7, source: 'planner' },
-    }),
-  });
-  const service = createActivityImportService({ db: db as never });
-
-  assert.deepEqual(await service.deleteActivityForUser(7, 71), { ok: true, deletedSession: false });
-  assert.deepEqual(calls.find((call) => call.owner === 'session.update')?.args, {
-    where: { id: 27 },
-    data: { status: 'planned', date: plannedDate },
-  });
-});
-
 test('removes a standalone ride session when its activity is deleted', async () => {
   const calls: Array<{ owner: string; args: Record<string, unknown> }> = [];
   const db = fakeDatabase(calls, {
     findActivityFirst: async () => ({
       id: 71,
       sessionId: 27,
-      importedSessionStatus: null,
       session: { id: 27, athleteId: 7, source: 'activity-import' },
     }),
   });
@@ -271,7 +197,7 @@ test('removes a standalone ride session when its activity is deleted', async () 
   const result = await service.deleteActivityForUser(7, 71);
 
   assert.deepEqual(result, { ok: true, deletedSession: true });
-  assert.deepEqual(calls.find((call) => call.owner === 'session.delete')?.args, { where: { id: 27 } });
+  assert.deepEqual(calls.find((call) => call.owner === 'session.delete')?.args, { where: { id: 27, athleteId: 7 } });
   assert.equal(calls.some((call) => call.owner === 'activity.delete'), false);
 });
 
@@ -281,7 +207,6 @@ test('does not delete a ride if its linked session belongs to a different user',
     findActivityFirst: async () => ({
       id: 71,
       sessionId: 27,
-      importedSessionStatus: null,
       session: { id: 27, athleteId: 99, source: 'activity-import' },
     }),
   });
@@ -308,7 +233,7 @@ test('another athlete cannot delete an activity', async () => {
 function fakeDatabase(
   calls: Array<{ owner: string; args: Record<string, unknown> }>,
   overrides: {
-    findFirst?: (args: unknown) => Promise<{ id: number; status: string; sport: string } | null>;
+    findFirst?: (args: unknown) => Promise<{ id: number; status: string } | null>;
     findActivityFirst?: (args: unknown) => Promise<Record<string, unknown> | null>;
     performanceProfileJson?: string | null;
   } = {},
@@ -424,42 +349,14 @@ test('a Ride copy of an activity saved under the older sample fingerprint return
 
 });
 
-test('ride saves keep a workout on its day, and deletion can restore workouts moved by older saves', { skip: disposableDatabaseSkip }, async () => {
-  await withDisposableDatabase(async (db) => {
-    const owner = await db.user.create({ data: { email: 'move-import@example.test' } });
-    const date = new Date('2026-11-13T07:30:00Z');
-    const workout = await db.session.create({ data: {
-      athleteId: owner.id, title: 'Planned ride', source: 'athlete',
-      sport: 'BIKING', status: 'adjusted', date,
-    } });
-    const service = createActivityImportService({ db: db as never });
-    const input = { ...steadyHour, plannedSessionId: workout.id, localDay: '2026-11-16' };
-
-    const saved = await service.importForUser(owner.id, input);
-    assert.ok(saved.ok);
-    assert.equal(saved.sessionId, workout.id);
-    const completed = await db.session.findUniqueOrThrow({ where: { id: workout.id } });
-    assert.equal(completed.status, 'completed');
-    assert.deepEqual(completed.date, date);
-
-    // Older saves could move a dated workout and store its original date for deletion.
-    await db.session.update({ where: { id: workout.id }, data: { date: new Date('2026-11-16T07:30:00Z') } });
-    await db.activity.update({ where: { id: saved.activityId }, data: { importedSessionDate: date } });
-    assert.deepEqual(await service.deleteActivityForUser(owner.id, saved.activityId), { ok: true, deletedSession: false });
-    const restored = await db.session.findUniqueOrThrow({ where: { id: workout.id } });
-    assert.deepEqual(restored.date, date);
-    assert.equal(restored.status, 'adjusted');
-  });
-});
-
 test('a recovered ride refuses a workout changed after the availability check', { skip: disposableDatabaseSkip }, async () => {
   await withDisposableDatabase(async (db) => {
     const { id: athleteId } = await db.user.create({ data: { email: 'ride-match-race@example.test' } });
     const other = await db.user.create({ data: { email: 'ride-match-other@example.test' } });
-    const edits = [{ date: new Date('2026-09-26T00:00:00Z') }, { sport: 'RUNNING' }, { athleteId: other.id }, { status: 'adjusted' }];
+    const edits = [{ date: new Date('2026-09-26T00:00:00Z') }, { title: 'Edited workout' }, { athleteId: other.id }, { status: 'adjusted' }];
     for (const edit of edits) {
       const workout = await db.session.create({ data: {
-        athleteId, title: 'Started workout', source: 'athlete-started', sport: 'BIKING',
+        athleteId, title: 'Started workout', source: 'athlete-started',
       } });
       let newest;
       const concurrentDb = db.$extends({

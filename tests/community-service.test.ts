@@ -20,11 +20,10 @@ test('PostgreSQL Community workouts can be published, copied, edited, and made p
     const author = await db.user.create({ data: { email: 'author@example.test', name: 'Mara Lind Berg' } });
     const viewer = await db.user.create({ data: { email: 'viewer@example.test', name: 'Jonas' } });
     const block = { kind: 'work', zone: 2, durationSec: 1800, targetType: 'power', targetMode: 'relative', targetReference: 'ftp', targetLow: 100, targetHigh: 100, targetLowDecimal: '99.5', targetHighDecimal: '100.5', note: 'Steady', sortOrder: 0 };
-    const easy = await db.session.create({ data: { source: 'athlete-library', athleteId: author.id, title: 'Easy spin', updatedAt: new Date('2026-01-01T00:00:00Z'), sport: 'BIKING', athleteNotes: 'private note', blocks: { create: [block] } } });
-    const hills = await db.session.create({ data: { source: 'athlete-library', athleteId: author.id, title: 'Hills', sport: 'BIKING', blocks: { create: [{ ...block, zone: 4, durationSec: 120, reps: 6 }] } } });
-    const unrelated = await db.session.create({ data: { source: 'athlete-library', athleteId: author.id, title: 'Private ride', sport: 'BIKING', blocks: { create: [block] } } });
+    const easy = await db.session.create({ data: { source: 'athlete-library', athleteId: author.id, title: 'Easy spin', updatedAt: new Date('2026-01-01T00:00:00Z'), athleteNotes: 'private note', blocks: { create: [block] } } });
+    const hills = await db.session.create({ data: { source: 'athlete-library', athleteId: author.id, title: 'Hills', blocks: { create: [{ ...block, zone: 4, durationSec: 120, reps: 6 }] } } });
+    const unrelated = await db.session.create({ data: { source: 'athlete-library', athleteId: author.id, title: 'Private ride', blocks: { create: [block] } } });
     // Shared before the cycling refocus: stays in the database, never listed or opened.
-    const legacyRun = await db.session.create({ data: { source: 'athlete-library', athleteId: author.id, title: 'Legacy run', sport: 'RUNNING', publishedAt: new Date(), blocks: { create: [block] } } });
 
     // Everything starts private.
     assert.deepEqual(await community.listWorkouts(viewer.id), []);
@@ -49,7 +48,7 @@ test('PostgreSQL Community workouts can be published, copied, edited, and made p
     assert.equal(single.ok, true);
     const original = await library.getForOwner(author.id, hills.id);
     assert.ok(original?.publishedAt);
-    const saved = await library.saveForOwner(author.id, { mode: 'create', sport: 'BIKING', title: 'Hill repeats', summary: 'Updated', blocks: [{ kind: 'work', zone: 4, durationSec: 90, reps: 8 }] }, hills.id);
+    const saved = await library.saveForOwner(author.id, { mode: 'create', title: 'Hill repeats', summary: 'Updated', blocks: [{ kind: 'work', zone: 4, durationSec: 90, reps: 8 }] }, hills.id);
     assert.equal(saved.ok, true, JSON.stringify(saved));
     assert.equal((await community.getWorkout(viewer.id, hills.id))?.title, 'Hill repeats');
     assert.ok((await db.session.findUniqueOrThrow({ where: { id: hills.id } })).publishedAt, 'editing keeps a workout public');
@@ -63,8 +62,6 @@ test('PostgreSQL Community workouts can be published, copied, edited, and made p
     assert.equal(await community.getWorkout(viewer.id, easy.id), null);
     assert.equal((await community.getWorkout(author.id, hills.id))?.mine, true);
     assert.equal(await community.getWorkout(viewer.id, unrelated.id), null);
-    assert.equal(await community.getWorkout(viewer.id, legacyRun.id), null);
-    assert.equal((await community.copyWorkout(viewer.id, legacyRun.id, crypto.randomUUID())).ok, false);
     assert.deepEqual(await library.deleteForOwner(author.id, hills.id), { ok: true, sessionId: hills.id });
     if (single.ok) assert.equal((await library.getForOwner(viewer.id, single.workoutId))?.title, 'Hills');
 
@@ -76,9 +73,9 @@ test('PostgreSQL retried and double-submitted copies return the first copy inste
     const community = createCommunityService({ db });
     const author = await db.user.create({ data: { email: 'retry-author@example.test', name: 'Retry Author' } });
     const viewer = await db.user.create({ data: { email: 'retry-viewer@example.test', name: 'Retry Viewer' } });
-    const workout = await db.session.create({ data: { source: 'athlete-library', athleteId: author.id, title: 'Threshold', sport: 'BIKING', blocks: { create: [{ kind: 'work', zone: 4, durationSec: 1200, sortOrder: 0 }] } } });
+    const workout = await db.session.create({ data: { source: 'athlete-library', athleteId: author.id, title: 'Threshold', blocks: { create: [{ kind: 'work', zone: 4, durationSec: 1200, sortOrder: 0 }] } } });
     assert.equal((await community.setWorkoutPublic(author.id, workout.id, true)).ok, true);
-    const otherWorkout = await db.session.create({ data: { source: 'athlete-library', athleteId: author.id, title: 'Easy', sport: 'BIKING' } });
+    const otherWorkout = await db.session.create({ data: { source: 'athlete-library', athleteId: author.id, title: 'Easy' } });
     const retryKey = crypto.randomUUID();
     const first = await community.copyWorkout(viewer.id, workout.id, retryKey);
     assert.ok(first.ok);
