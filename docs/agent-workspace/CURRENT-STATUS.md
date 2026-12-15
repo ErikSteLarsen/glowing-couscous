@@ -9,8 +9,11 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
 
 ## Latest change
 
+- No link loading bar (2026-12-15). Links no longer draw a line under
+  themselves while the next page loads; screen readers still hear "Loading…".
+  `pnpm verify:full` passed 656 tests.
 - Ride home and finished-ride polish (2026-12-15). Ride home cards are opaque
-  over a dimmer terrain; recent ride rows no longer show the link loading bar.
+  over a dimmer terrain.
   A finished ride's stats are centred, climbing has its own box, cadence shows
   average and max, the workout description is hidden, and the ⋯ menu links to
   the library workout it followed. Chromium screenshots checked Ride home at
