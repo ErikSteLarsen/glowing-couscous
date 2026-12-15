@@ -451,6 +451,8 @@ export function createAthleteService({ db = prisma, now = () => new Date() }: At
           /** A recorded ride whose trace the page fills after the response. */
           missingTraceId: activity?.recordedWith === 'ride' && activity.traceJson === null ? activity.id : null,
           source: session.source,
+          /** The public-library workout this was started from, if any. */
+          catalogWorkoutSlug: session.catalogWorkoutSlug,
           unsaved,
           deletableActivity: activity
             ? {

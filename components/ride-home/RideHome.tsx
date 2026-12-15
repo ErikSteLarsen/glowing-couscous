@@ -90,7 +90,6 @@ function RecentRides({ recentActivities, ftpWatts }: Pick<HomeDashboard, 'recent
                     </ViewTransition>
                     <time className="block text-xs text-[var(--text-muted)]" dateTime={ride.day}>{shortDate(ride.day, 'EEE d MMM')}</time>
                   </span>
-                  <LinkProgress />
                 </Link>
                 <div className="ride-home__trace min-w-0">
                   {ride.trace ? <ActivityCardTrace trace={ride.trace} bands={ride.bands} ftpWatts={ftpWatts} label={ride.title} /> : null}

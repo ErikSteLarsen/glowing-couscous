@@ -146,11 +146,13 @@ export default async function AthleteSessionPage({
           returnHref={returnTarget.href}
           deleteActivity={detail.session.deletableActivity}
           downloadTcxHref={stravaPost?.hasSamples ? `/api/athlete/activities/${stravaPost.activityId}/tcx` : null}
+          workoutHref={isCompleted && detail.session.catalogWorkoutSlug ? `/athlete/library/${encodeURIComponent(detail.session.catalogWorkoutSlug)}` : null}
         />
       }
     />
   );
-  const description = detail.session.summary ? (
+  // A finished ride shows what was ridden; the plan text belongs to workouts still to do.
+  const description = detail.session.summary && !isCompleted ? (
     <section aria-labelledby="session-description" className="space-y-2">
       <h2 id="session-description" className={sectionHeadingClassName}>Description</h2>
       <p className="max-w-[68ch] whitespace-pre-wrap break-words text-sm leading-relaxed text-[var(--text-secondary)]">{detail.session.summary}</p>
@@ -193,8 +195,6 @@ export default async function AthleteSessionPage({
           tss={formatTss(detail.session.wholeRideTss)}
           side={resultNote || rideParts ? <>{resultNote}{rideParts}</> : null}
         />
-
-        {description}
       </PageShell>
     );
   }

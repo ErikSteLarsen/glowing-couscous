@@ -1,7 +1,8 @@
 'use client';
 
 import { useState, type ReactNode } from 'react';
-import { Download, Ellipsis, Trash2 } from 'lucide-react';
+import Link from 'next/link';
+import { Download, Dumbbell, Ellipsis, Trash2 } from 'lucide-react';
 import { ActivityDeleteAction } from '@/components/ActivityDeleteAction';
 import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from '@/components/tempobuilder/Menu';
 import { iconButtonClassName } from '@/components/ui';
@@ -15,6 +16,7 @@ export function SessionHeaderActions({
   primary,
   returnHref,
   downloadTcxHref = null,
+  workoutHref = null,
   deleteActivity = null,
 }: {
   title: string;
@@ -22,11 +24,13 @@ export function SessionHeaderActions({
   returnHref: string;
   /** The recorded data as a .tcx file, for uploading to Strava or another app by hand. */
   downloadTcxHref?: string | null;
+  /** The library workout this ride followed, to review it or ride it again. */
+  workoutHref?: string | null;
   /** A recorded ride the athlete can delete. */
   deleteActivity?: { id: number; rideTitle?: string; leavesSession?: boolean } | null;
 }) {
   const [deleteActivityOpen, setDeleteActivityOpen] = useState(false);
-  const hasMenu = Boolean(downloadTcxHref) || deleteActivity !== null;
+  const hasMenu = Boolean(downloadTcxHref || workoutHref) || deleteActivity !== null;
 
   return (
     <div className="flex w-full flex-col gap-2 sm:w-auto sm:items-end">
@@ -38,6 +42,11 @@ export function SessionHeaderActions({
               <Ellipsis aria-hidden="true" size={18} strokeWidth={1.8} />
             </MenuTrigger>
             <MenuContent align="end">
+              {workoutHref ? (
+                <MenuItem render={<Link href={workoutHref} prefetch={false} />}>
+                  <Dumbbell aria-hidden="true" size={16} strokeWidth={1.6} />View workout
+                </MenuItem>
+              ) : null}
               {downloadTcxHref ? (
                 <MenuItem render={<a href={downloadTcxHref} download />}>
                   <Download aria-hidden="true" size={16} strokeWidth={1.6} />Download .tcx file

@@ -1,6 +1,6 @@
 # Current status
 
-Last verified locally on **2026-12-14** and in production on **2026-12-03**.
+Last verified locally on **2026-12-15** and in production on **2026-12-03**.
 Source code and tests are authoritative.
 This is a snapshot, not a changelog: the latest evidence per capability and the
 gates that are still open. Ownership is in [WORK-INDEX.md](WORK-INDEX.md),
@@ -9,6 +9,13 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
 
 ## Latest change
 
+- Ride home and finished-ride polish (2026-12-15). Ride home cards are opaque
+  over a dimmer terrain; recent ride rows no longer show the link loading bar.
+  A finished ride's stats are centred, climbing has its own box, cadence shows
+  average and max, the workout description is hidden, and the ⋯ menu links to
+  the library workout it followed. Chromium screenshots checked Ride home at
+  1440 and 390 px in both themes and the finished ride at 1440 px in light.
+  `pnpm verify:full` passed 656 tests.
 - Server ride recovery (2026-12-14). A ride in progress is kept online every ten
   seconds, at once on pause, block change and finish, and on page hide; see
   [ride recovery](../RIDE-RECOVERY.md). `pnpm verify:full` covers it with

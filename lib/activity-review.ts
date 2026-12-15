@@ -88,6 +88,7 @@ export type RecordingSummary = {
   averageHeartRateBpm: number | null;
   maxHeartRateBpm: number | null;
   averageCadenceRpm: number | null;
+  maxCadenceRpm: number | null;
   averageSpeedMetersPerSecond: number | null;
 };
 
@@ -106,6 +107,7 @@ export function summarizeRecording(points: ActivitySeriesPoint[], durationSec: n
     maxHeartRateBpm: maxOf(heartRate),
     // Average cadence only while pedalling.
     averageCadenceRpm: averageOf(cadence.map((value) => (value !== null && value > 0 ? value : null))),
+    maxCadenceRpm: maxOf(cadence),
     averageSpeedMetersPerSecond: averageOf(speed),
   };
 }
