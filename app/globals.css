@@ -123,10 +123,10 @@
   --ride-sky-middle: color-mix(in srgb, var(--brand) 9%, var(--background));
   --ride-sky-horizon: color-mix(in srgb, var(--brand) 16%, var(--background));
   --shadow-ride-glass: 0 30px 60px -34px rgb(0 0 0 / 0.85);
-  --ride-card: linear-gradient(180deg, color-mix(in srgb, var(--raised) 90%, var(--brand) 10%), color-mix(in srgb, var(--surface) 92%, transparent) 70%);
-  --ride-card-border: color-mix(in srgb, var(--border-strong) 80%, var(--brand) 20%);
-  --shadow-ride-card: inset 0 1px 0 rgb(255 255 255 / 0.07), 0 0 0 1px rgb(0 0 0 / 0.35), 0 2px 6px -2px rgb(0 0 0 / 0.5),
-    0 28px 56px -24px rgb(0 0 0 / 0.85), 0 40px 90px -48px color-mix(in srgb, var(--brand) 35%, transparent);
+  --ride-card: linear-gradient(180deg, color-mix(in srgb, color-mix(in srgb, var(--raised) 95%, white) 80%, var(--brand) 20%), color-mix(in srgb, color-mix(in srgb, var(--raised) 96%, white) 92%, var(--brand) 8%) 80%);
+  --ride-card-border: color-mix(in srgb, var(--border-strong) 55%, var(--brand) 45%);
+  --shadow-ride-card: inset 0 1px 0 rgb(255 255 255 / 0.1), 0 0 0 1px rgb(0 0 0 / 0.5), 0 4px 10px -2px rgb(0 0 0 / 0.6),
+    0 28px 56px -20px rgb(0 0 0 / 0.95), 0 40px 90px -48px color-mix(in srgb, var(--brand) 35%, transparent);
   --shadow-ride-sheet: 0 -30px 60px -20px rgb(0 0 0 / 0.55);
 }
 

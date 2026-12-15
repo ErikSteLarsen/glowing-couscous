@@ -63,6 +63,7 @@
 
 .ride-home__hero { padding-block: calc(132px + env(safe-area-inset-top)) 104px; }
 .ride-home__hero .ride-terrain__ridges { height: 360px; }
+.ride-home__hero .ride-terrain__ridges, .ride-home__hero .ride-terrain__floor { opacity: .45; }
 .ride-home__intro { display: grid; gap: 10px; justify-items: start; }
 .ride-home__intro h1 {
   font-size: clamp(40px, 6.2vw, 72px);

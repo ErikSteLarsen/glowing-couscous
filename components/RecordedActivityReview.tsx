@@ -191,19 +191,20 @@ function RecordedStats({ durationSec, timeDetail, distanceMeters, elevationGainM
   }
   if (summary?.averageCadenceRpm != null) {
     stats.push({
-      label: 'Cadence',
+      label: 'Avg cadence',
       value: String(Math.round(summary.averageCadenceRpm)),
       unit: 'rpm',
-      detail: elevationGainMeters === null ? null : `${Math.round(elevationGainMeters)} m climbed`,
+      detail: summary.maxCadenceRpm === null ? null : `max ${Math.round(summary.maxCadenceRpm)}`,
     });
-  } else if (elevationGainMeters !== null) {
-    stats.push({ label: 'Elevation gain', value: String(Math.round(elevationGainMeters)), unit: 'm' });
+  }
+  if (elevationGainMeters !== null) {
+    stats.push({ label: 'Climbing', value: String(Math.round(elevationGainMeters)), unit: 'm' });
   }
 
   return (
-    <dl aria-busy={loading || undefined} className="grid grid-cols-2 border-y border-[var(--border)] sm:grid-cols-3 lg:grid-cols-6">
+    <dl aria-busy={loading || undefined} className="grid grid-cols-2 border-y border-[var(--border)] sm:grid-cols-3 lg:auto-cols-fr lg:grid-flow-col lg:grid-cols-none">
       {stats.map((stat) => (
-        <div key={stat.label} className="min-w-0 border-[var(--border)] px-3 py-3 max-sm:odd:pl-0 max-sm:even:border-l max-sm:[&:nth-child(n+3)]:border-t sm:max-lg:border-l sm:max-lg:[&:nth-child(3n+1)]:border-l-0 sm:max-lg:[&:nth-child(3n+1)]:pl-0 lg:border-l lg:px-4 lg:[&:nth-child(6n+1)]:border-l-0 lg:[&:nth-child(6n+1)]:pl-0">
+        <div key={stat.label} className="min-w-0 border-[var(--border)] px-3 py-3 text-center max-sm:even:border-l max-sm:[&:nth-child(n+3)]:border-t sm:max-lg:border-l sm:max-lg:[&:nth-child(3n+1)]:border-l-0 lg:border-l lg:px-4 lg:first:border-l-0">
           <dt className="text-[12px] font-medium text-[var(--text-secondary)]">{stat.label}</dt>
           <dd className="metric-text mt-1 text-[22px] font-medium leading-tight tracking-[-0.02em] text-[var(--text)] sm:text-[24px]">
             {stat.value}
