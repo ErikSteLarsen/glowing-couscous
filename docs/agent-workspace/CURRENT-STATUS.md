@@ -14,6 +14,9 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
   `pnpm verify:full` passed, including database, browser and desktop checks. Isolated Chromium
   layout checks covered the choices in both themes at 320, 390, 920 and
   1152 px. The signed-in page was not exercised.
+  A follow-up removed the mountain artwork's vertical edge and the doubled
+  Free ride card outline, brightened Start free ride and its hover, and gave
+  the recovery-state button light glass. `pnpm verify:full` passed.
 
 - No link loading bar (2026-12-15). Links no longer draw a line under
   themselves while the next page loads; screen readers still hear "Loading…".

@@ -96,10 +96,19 @@
   color: white;
   background: linear-gradient(110deg, #082637 26%, #16556a);
   border-color: #246277;
+  /* One edge only: the shared card shadow adds a light inset rim and an outer ring that double the border here. */
+  box-shadow: 0 1px 2px rgb(4 22 33 / 0.2), 0 22px 44px -22px rgb(4 22 33 / 0.55);
 }
 .ride-home__card:first-child p { color: #d1e8ef; }
-.ride-home .ride-home__primary { background: #91e2fa; color: #062637; box-shadow: none; }
-.ride-home .ride-home__primary:hover { background: #b5efff; }
+.ride-home .ride-home__primary {
+  background: #a9ecff;
+  color: #04283a;
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.6), 0 8px 22px -10px rgb(150 230 252 / 0.75);
+}
+.ride-home .ride-home__primary:hover {
+  background: #c9f5ff;
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.7), 0 10px 26px -10px rgb(150 230 252 / 0.9);
+}
 .ride-home__motion {
   position: absolute;
   inset: 0;
@@ -108,7 +117,14 @@
   pointer-events: none;
   mask-image: linear-gradient(90deg, transparent 40%, black 72%);
 }
-.ride-home__motion--road > svg { position: absolute; right: 0; height: 100%; width: 58%; }
+.ride-home__motion--road > svg {
+  position: absolute;
+  right: 0;
+  height: 100%;
+  width: 58%;
+  /* Fade the artwork's left edge so the mountains never end in a vertical line. */
+  mask-image: linear-gradient(90deg, transparent, black 45%);
+}
 .ride-home__motion--road { --brand: #96e6fc; }
 .ride-home__motion--road > div {
   position: absolute;
@@ -175,13 +191,14 @@
   line-height: 1.45;
 }
 .ride-home__hint svg { flex: none; margin-top: 1px; color: var(--brand); }
+/* The Free ride card is dark in both themes, so the stepped-back button uses fixed light glass. */
 .ride-home:has([data-home-recovery-primary]) .ride-home__primary {
-  border: 1px solid var(--border-strong);
-  background: color-mix(in srgb, var(--raised) 70%, transparent);
-  box-shadow: none;
-  color: var(--text);
+  border: 1px solid rgb(255 255 255 / 0.28);
+  background: rgb(255 255 255 / 0.1);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.12);
+  color: #fff;
 }
-.ride-home:has([data-home-recovery-primary]) .ride-home__primary:hover { background: var(--raised); }
+.ride-home:has([data-home-recovery-primary]) .ride-home__primary:hover { background: rgb(255 255 255 / 0.16); }
 
 
 :root[data-paired-trainer-at-boot] [data-awaiting-trainer] { display: none; }
