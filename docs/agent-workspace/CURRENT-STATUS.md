@@ -1,6 +1,6 @@
 # Current status
 
-Last verified locally on **2026-12-15** and in production on **2026-12-03**.
+Last verified locally on **2026-12-16** and in production on **2026-12-03**.
 Source code and tests are authoritative.
 This is a snapshot, not a changelog: the latest evidence per capability and the
 gates that are still open. Ownership is in [WORK-INDEX.md](WORK-INDEX.md),
@@ -9,11 +9,16 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
 
 ## Latest change
 
+- Ride home (2026-12-16). Free ride and Workouts now have distinct artwork
+  and opaque backgrounds. Setup shows the remaining actions and progress.
+  `pnpm verify:full` passed, including database, browser and desktop checks. Isolated Chromium
+  layout checks covered the choices in both themes at 320, 390, 920 and
+  1152 px. The signed-in page was not exercised.
+
 - No link loading bar (2026-12-15). Links no longer draw a line under
   themselves while the next page loads; screen readers still hear "Loading…".
   `pnpm verify:full` passed 656 tests.
-- Ride home and finished-ride polish (2026-12-15). Ride home cards are opaque
-  over a dimmer terrain.
+- Finished-ride polish (2026-12-15).
   A finished ride's stats are centred, climbing has its own box, cadence shows
   average and max, the workout description is hidden, and the ⋯ menu links to
   the library workout it followed. Chromium screenshots checked Ride home at

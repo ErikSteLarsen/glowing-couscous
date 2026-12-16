@@ -309,7 +309,7 @@ rule-strong with `--shadow-raised` on hover. The floating bar uses
 Ride home and its focused setup pages use a terrain hero with sky gradients,
 layered ridges and a perspective floor. `--ride-sky-glow`,
 `--ride-sky-middle` and `--ride-sky-horizon` define the sky in each theme.
-`--ride-glass` and `--shadow-ride-glass` define the hero cards and setup guide.
+`--ride-glass` and `--shadow-ride-glass` style focused setup panels. Ride home uses opaque surfaces with `--shadow-ride-card`.
 `--shadow-ride-sheet` lifts the Recent rides sheet where it overlaps the terrain.
 Keep this treatment within the Ride and setup composition.
 
@@ -857,12 +857,11 @@ The setup previews show a short block change and pause in hidden tabs.
 
 ### Ride home
 
-Lead with **Ready to ride?** and two glass cards over the terrain. **Free ride**
-has the road ridge and the filled **Start free ride** action. **Workout** shows
-the three most recently saved or edited workouts, their profiles and round
-start controls, with **Browse workouts** as a secondary action. A rider with
-no saved workouts or rides sees **Get on the bike.** and recent Community
-workouts in the Workout card.
+Lead with **Start a ride** and two opaque choices over subdued terrain.
+Pair **Free ride** with a mountain profile and **Workouts** with interval
+bars in zone colours. Keep the artwork clear of the labels and honour
+reduced motion. Use **Start free ride** and **Browse workouts** as the
+two actions. Keep interrupted ride recovery above both choices.
 
 Put the setup guide below the cards. Its three chips link to focused Trainer,
 FTP and Strava pages. Complete Trainer from a successful pairing on this

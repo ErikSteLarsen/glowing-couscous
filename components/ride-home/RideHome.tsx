@@ -25,7 +25,7 @@ function shortDate(day: string, pattern = 'd MMM') {
 }
 
 // Background motion for the Workouts card: interval bars in zone colours, not real data.
-const intervalZones = [1, 2, 4, 2, 5, 1, 3, 4, 2, 5, 3, 1, 4, 2, 5, 3, 2, 4];
+const intervalZones = [1, 2, 3, 2, 4, 2, 4, 2, 5, 2, 5, 2, 3, 1];
 
 function RideChoices({ serverBluetooth }: { serverBluetooth: BluetoothBlocker | null }) {
   return (
@@ -33,12 +33,19 @@ function RideChoices({ serverBluetooth }: { serverBluetooth: BluetoothBlocker | 
       <div className="ride-home__cards">
         <section className="ride-home__card" aria-labelledby="free-ride-heading">
           <div className="ride-home__motion ride-home__motion--road" aria-hidden="true">
+            <svg viewBox="0 0 260 200" preserveAspectRatio="xMaxYMax slice">
+              <circle cx="197" cy="65" r="32" fill="#ffcd87" />
+              <path fill="#34899b" d="M0 138 93 84 116 92 164 55 188 79 201 75 260 112V200H0Z" />
+              <path fill="#1a6378" d="M0 155 74 102 112 123 145 96 171 106 226 71 260 92V200H0Z" />
+              <path fill="#103f54" d="M0 173 83 125 149 148 212 111 260 102V200H0Z" />
+              <path fill="#082637" d="M0 200Q174 180 260 130V200Z" />
+            </svg>
             <div><RidgeStrip /><RidgeStrip /></div>
           </div>
           <div className="ride-home__card-body">
             <div className="ride-home__card-text">
               <h2 id="free-ride-heading">Free ride</h2>
-              <p>No plan, ride at your own pace</p>
+              <p>Control your own effort.</p>
             </div>
             <Link href={`${FREE_RIDE_PATH}?from=home`} className={`${primaryButtonClassName} relative ride-action ride-home__cta ride-home__primary`}>
               <Play size={14} fill="currentColor" stroke="none" aria-hidden="true" /> Start free ride
@@ -53,7 +60,7 @@ function RideChoices({ serverBluetooth }: { serverBluetooth: BluetoothBlocker | 
           <div className="ride-home__card-body">
             <div className="ride-home__card-text">
               <h2 id="workout-heading">Workouts</h2>
-              <p>Structured intervals, ERG on your trainer</p>
+              <p>Ride intervals with power targets.</p>
             </div>
             <Link href={libraryHref} className={`${primaryButtonClassName} relative ride-action ride-home__cta`}>
               Browse workouts <ArrowRight size={14} aria-hidden="true" />
@@ -74,7 +81,7 @@ function RecentRides({ recentActivities, ftpWatts }: Pick<HomeDashboard, 'recent
         <h2 id="ride-home-recent">Recent rides</h2>
         {recentActivities.length > 0 ? <Link href="/athlete/activity" className={quiet}>All activities <ArrowRight size={14} aria-hidden="true" /></Link> : null}
       </div>
-      {recentActivities.length === 0 ? <p className="ride-home__empty">Your rides show up here after you save one.</p> : (
+      {recentActivities.length === 0 ? <p className="ride-home__empty">No saved rides yet.</p> : (
         <ul className="ride-home__rides">
           {recentActivities.map((ride) => {
             const href = `/athlete/session/${ride.sessionId}?from=home`;
@@ -121,15 +128,14 @@ function RecentRides({ recentActivities, ftpWatts }: Pick<HomeDashboard, 'recent
 }
 
 export function RideHome({ dashboard, userId, serverBluetooth }: { dashboard: HomeDashboard; userId: number; serverBluetooth: BluetoothBlocker | null }) {
-  const { newRider, ftpWatts, stravaConnected } = dashboard;
+  const { ftpWatts, stravaConnected } = dashboard;
   return (
     <div className="ride-home">
       <section className="ride-home__hero ride-hero" aria-labelledby="ride-home-title">
         <RidgeField placement="hero" />
         <div className="workspace-container ride-home__intro">
           <UnsavedRidesNotice userId={userId} home />
-          <p className="ride-eyebrow">{newRider ? 'Welcome to TempoBuilder' : 'Ride'}</p>
-          <h1 id="ride-home-title">{newRider ? 'Get on the bike.' : 'Ready to ride?'}</h1>
+          <h1 id="ride-home-title">Start a ride</h1>
         </div>
         <RideChoices serverBluetooth={serverBluetooth} />
         <SetupGuide ftpWatts={ftpWatts} stravaConnected={stravaConnected} serverBluetooth={serverBluetooth} />

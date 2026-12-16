@@ -19,10 +19,10 @@ export function SetupGuide({ ftpWatts, stravaConnected, serverBluetooth }: { ftp
 
   return (
     <div className="workspace-container" data-awaiting-trainer={trainer === undefined && completed.ftp && completed.strava || undefined}>
-      <aside className="ride-home__guide ride-glass" aria-labelledby="setup-guide-title">
+      <aside className="ride-home__guide" aria-labelledby="setup-guide-title">
         <div className="ride-home__guide-title">
-          <h2 id="setup-guide-title">{count ? 'Finish setting up' : 'Get set up'}</h2>
-          <p>{count} of {counted.length} done. Each takes a minute.</p>
+          <h2 id="setup-guide-title">Ride setup</h2>
+          <p>{count} of {counted.length} done</p>
           <div className="ride-home__meter" aria-hidden="true">
             {counted.map(({ id }) => <span key={id} data-done={completed[id] || undefined} />)}
           </div>
