@@ -15,7 +15,6 @@ import { SessionHeaderActions } from './SessionActions';
 import { accountService } from '@/lib/account-service';
 import { formatSessionWhen } from '@/lib/session-display';
 import { getRequestTimeZone } from '@/lib/request-time-zone';
-import { RideParts } from '@/components/RideParts';
 import { RecordedActivityReview } from '@/components/RecordedActivityReview';
 import { buildWorkoutProfile } from '@/lib/workout-profile';
 import { SessionBlockDetails, SessionStructureProvider, SessionWorkoutProfileCard } from '@/components/SessionStructure';
@@ -163,13 +162,6 @@ export default async function AthleteSessionPage({
     const recordedSec = detail.session.wholeRideDurationSec ?? durationSec;
     const primaryId = detail.session.activitySessionId;
     const focusId = primaryId !== null && primaryId !== id ? id : null;
-    const ride = detail.session.rideOverview;
-    const rideParts = ride?.workouts.length ? (
-      <Surface aria-labelledby="recorded-ride-heading" className="space-y-1">
-        <h2 id="recorded-ride-heading" className={sectionHeadingClassName}>In this ride</h2>
-        <RideParts ride={ride} />
-      </Surface>
-    ) : null;
     return (
       <PageShell size="wide" className="[overflow-wrap:anywhere]">
         {headerBar}
@@ -190,11 +182,11 @@ export default async function AthleteSessionPage({
           durationSec={recordedSec}
           ftpWatts={ftpWatts}
           execution={detail.session.rideExecution}
-          overview={ride}
+          overview={detail.session.rideOverview}
           focusId={focusId}
           tss={formatTss(detail.session.wholeRideTss)}
-          side={resultNote || rideParts ? <>{resultNote}{rideParts}</> : null}
         />
+        {resultNote}
       </PageShell>
     );
   }

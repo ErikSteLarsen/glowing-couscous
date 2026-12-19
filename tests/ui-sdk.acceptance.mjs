@@ -87,6 +87,143 @@ test('course shows the active workout and next block, then clears them in free r
   }
 });
 
+test('the ride header stays on one row and moves what does not fit into the menu', async () => {
+  const { context, errors, close } = await openFixture({ width: 1440, height: 800 }, { styled: true });
+  const order = ['shortcuts', 'fullscreen', 'display', 'switch', 'trainer', 'view', 'workout', 'devices'];
+  try {
+    await context.addInitScript(installRideBluetooth);
+    await Promise.all(['?ride', '?free'].map(async (url) => {
+      const page = await context.newPage();
+      await page.goto(`${origin}/${url}`);
+      const setup = page.getByRole('region', { name: 'Connect your devices' });
+      await setup.getByRole('button', { name: 'Connect trainer / power', exact: true }).click();
+      await setup.getByRole('button', { name: 'Connect heart rate' }).click();
+      await setup.getByText('HRM-Pro').waitFor();
+      await setup.getByText('Live', { exact: false }).waitFor();
+      await setup.getByRole('button', { name: /^Start (free )?ride$/ }).click();
+      await page.getByRole('button', { name: 'Pause', exact: true }).first().waitFor();
+
+      const header = () => page.evaluate(() => {
+        const row = document.querySelector('header [data-control]').parentElement;
+        const shown = [...row.children].filter((child) => getComputedStyle(child).visibility !== 'hidden');
+        const boxes = shown.map((child) => child.getBoundingClientRect());
+        return {
+          collapsed: [...row.querySelectorAll('[data-control]')].filter((item) => item.inert).map((item) => item.dataset.control),
+          all: [...row.querySelectorAll('[data-control]')].map((item) => item.dataset.control),
+          inOrder: boxes.every((box, index) => !index || box.left >= boxes[index - 1].right - 0.5),
+          oneRow: Math.max(...boxes.map((box) => box.top)) < Math.min(...boxes.map((box) => box.bottom)),
+          inside: boxes.at(-1).right <= row.getBoundingClientRect().right + 0.5,
+          titleWidth: boxes[0].width,
+          pageOverflow: document.documentElement.scrollWidth > innerWidth,
+        };
+      });
+      for (const width of [1920, 1440, 1280, 1100, 1024, 900, 768, 700, 641, 560, 430, 390, 360, 320, 1440]) {
+        await page.setViewportSize({ width, height: 800 });
+        await expect.poll(async () => {
+          const { all, collapsed, titleWidth, ...fits } = await header();
+          const expected = order.filter((id) => all.includes(id)).slice(0, collapsed.length);
+          return { ...fits, title: titleWidth >= 115, firstToGo: expected.every((id) => collapsed.includes(id)) };
+        }, { message: `${url} header at ${width}px` }).toEqual({ inOrder: true, oneRow: true, inside: true, pageOverflow: false, title: true, firstToGo: true });
+        if (width === 1440) await expect.poll(async () => (await header()).collapsed, { message: 'everything fits on a wide screen' }).toEqual([]);
+        if (process.env.UI_SCREENSHOT_DIR) await page.screenshot({ path: join(process.env.UI_SCREENSHOT_DIR, `header-${url.slice(1)}-${width}.png`) });
+      }
+
+      if (url === '?ride') {
+        await page.setViewportSize({ width: 700, height: 800 });
+        const more = page.getByRole('button', { name: 'More ride controls' });
+        await more.click();
+        const menu = page.getByRole('menu', { name: 'More ride controls' });
+        if (process.env.UI_SCREENSHOT_DIR) await page.screenshot({ path: join(process.env.UI_SCREENSHOT_DIR, 'header-menu.png') });
+        // Letters typed in the menu are not ride shortcuts.
+        const block = page.getByRole('region', { name: 'Current block' }).first();
+        const before = await page.getByRole('heading', { level: 2 }).first().textContent().catch(() => null);
+        await page.keyboard.press('b');
+        assert.equal(await page.getByRole('heading', { level: 2 }).first().textContent().catch(() => null), before);
+        await menu.getByRole('menuitem', { name: 'Keyboard shortcuts' }).click();
+        const shortcuts = page.getByRole('dialog', { name: 'Keyboard shortcuts' });
+        await expect(shortcuts).toBeVisible();
+        await page.keyboard.press('Escape');
+        await expect(more).toBeFocused();
+        await more.click();
+        await menu.getByRole('menuitem', { name: 'Display' }).click();
+        await expect(page.getByRole('dialog', { name: 'Ride display' })).toBeVisible();
+        await expect(page.getByRole('checkbox', { name: 'Coaching cues' })).toHaveCount(0);
+        await page.getByRole('button', { name: 'Done', exact: true }).click();
+        await expect(block.or(page.locator('main')).first()).toBeVisible();
+      }
+      if (url === '?free') {
+        await page.setViewportSize({ width: 390, height: 800 });
+        await page.getByRole('button', { name: 'More controls and data' }).click();
+        const sheet = page.getByRole('dialog', { name: 'Ride controls' });
+        await sheet.getByRole('group', { name: 'Trainer mode' }).getByRole('button', { name: 'Incline' }).click();
+        await expect(sheet.getByRole('button', { name: 'Incline', exact: true })).toHaveAttribute('aria-pressed', 'true');
+        if (process.env.UI_SCREENSHOT_DIR) await page.screenshot({ path: join(process.env.UI_SCREENSHOT_DIR, 'header-sheet.png') });
+        await sheet.getByRole('button', { name: 'Keyboard shortcuts' }).click();
+        await expect(page.getByRole('dialog', { name: 'Keyboard shortcuts' })).toBeVisible();
+      }
+      await page.close();
+    }));
+    assert.deepEqual(errors, []);
+  } finally {
+    await close();
+  }
+});
+
+test('the desktop course fills the screen below one row of controls, with the profile over the scene', async () => {
+  const { context, errors, close } = await openFixture({ width: 1440, height: 900 }, { styled: true });
+  try {
+    // A trainer TempoBuilder can control, so the row holds ERG and its stepper too.
+    await context.addInitScript(installRideBluetooth, { ftmsTrainer: true });
+    await Promise.all(['ride', 'free'].map(async (kind) => {
+      const page = await context.newPage();
+      await page.goto(`${origin}/?${kind}${kind === 'ride' ? '&ergPrompt' : ''}`);
+      const setup = page.getByRole('region', { name: 'Connect your devices' });
+      await setup.getByRole('button', { name: 'Connect trainer / power', exact: true }).click();
+      await setup.getByText('Live', { exact: false }).waitFor();
+      await page.getByRole('button', { name: 'Route', exact: true }).click();
+      await setup.getByRole('button', { name: /^Start (free )?ride$/ }).click();
+      const course = page.getByRole('group', { name: /Virtual course/ });
+      const controls = page.getByRole('region', { name: 'Current block' });
+      const profile = course.getByRole('region', { name: /profile$/ });
+      const pause = controls.getByRole('button', { name: 'Pause', exact: true });
+      await pause.waitFor();
+      await profile.waitFor();
+      for (const [width, height] of [[1920, 1080], [1440, 900], [1280, 800], [1024, 640], [800, 900], [768, 1024]]) {
+        await page.setViewportSize({ width, height });
+        const at = `${kind} at ${width}x${height}`;
+        await expect.poll(async () => {
+          const [scene, row, chart] = await Promise.all([course, controls, profile].map((item) => item.boundingBox()));
+          return {
+            edgeToEdge: scene.x === 0 && scene.width === width,
+            toTheBottom: Math.abs(scene.y + scene.height - height) <= 1,
+            underTheControls: Math.abs(scene.y - (row.y + row.height)) <= 1,
+            tall: scene.height >= height * 0.65,
+            chartInside: chart.y > scene.y && chart.y + chart.height <= scene.y + scene.height,
+          };
+        }, { message: at }).toEqual({ edgeToEdge: true, toTheBottom: true, underTheControls: true, tall: true, chartInside: true });
+        for (const button of await controls.getByRole('button').all()) {
+          const box = await button.boundingBox();
+          assert.ok(box.x >= 0 && box.x + box.width <= width, `controls stay on screen, ${at}`);
+        }
+        if (width >= 1280) assert.ok((await controls.boundingBox()).height <= 64, `one row of controls, ${at}`);
+        if (process.env.UI_SCREENSHOT_DIR) await page.screenshot({ path: join(process.env.UI_SCREENSHOT_DIR, `stage-${kind}-${width}.png`) });
+      }
+      await expect(controls.getByRole('button', { name: 'Finish', exact: true })).toBeVisible();
+      if (kind === 'ride') {
+        const trainer = controls.getByRole('group', { name: 'Trainer control' });
+        await expect(trainer.getByRole('button', { name: 'ERG on' })).toBeVisible();
+        await expect(trainer).toContainText('0%');
+      }
+      await pause.click();
+      await expect(controls.getByRole('button', { name: 'Resume', exact: true })).toBeVisible();
+      await page.close();
+    }));
+    assert.deepEqual(errors, []);
+  } finally {
+    await close();
+  }
+});
+
 test('onboarding previews advance in whole seconds and settle after a short sample', async () => {
   const { context, errors, close } = await openFixture({ width: 390, height: 844 });
   try {
@@ -208,7 +345,7 @@ test('an Activity search still waiting on its debounce yields to Clear and Back'
 
 // Isolated real components: router navigation is outside this interaction test.
 for (const width of [390, 1440]) test(`TempoBuilder controls preserve keyboard, focus, and workout actions at ${width}px`, async () => {
-  const { context, errors, close } = await openFixture({ width, height: 900 });
+  const { context, errors, close } = await openFixture({ width, height: 900 }, { styled: true });
   try {
     let page = await context.newPage();
     await page.goto(origin);
@@ -331,8 +468,15 @@ for (const width of [390, 1440]) test(`TempoBuilder controls preserve keyboard, 
     if (width < 640) {
       await page.getByRole('button', { name: 'Restore paused ride' }).click();
       await page.getByRole('button', { name: 'Resume', exact: true }).waitFor();
-      await page.getByRole('button', { name: 'Finish ride', exact: true }).click();
-      await page.getByRole('button', { name: 'Finish and save' }).click();
+      const finishButton = page.getByRole('button', { name: 'Finish ride', exact: true });
+      await finishButton.click();
+      const finishDialog = page.getByRole('dialog', { name: 'Finish this ride?' });
+      assert.deepEqual(await finishDialog.getByRole('button').allTextContents(), ['Cancel', 'Finish and save']);
+      await finishDialog.getByRole('button', { name: 'Cancel' }).click();
+      await finishDialog.waitFor({ state: 'hidden' });
+      await readCheckpoint(page, recoveredSeconds);
+      await finishButton.click();
+      await finishDialog.getByRole('button', { name: 'Finish and save' }).click();
     } else {
       await page.getByText('The workout could not be restored.', { exact: false }).waitFor();
       assert.equal(await page.getByRole('button', { name: 'Restore paused ride' }).count(), 0);
@@ -340,6 +484,13 @@ for (const width of [390, 1440]) test(`TempoBuilder controls preserve keyboard, 
     }
     await page.getByRole('alert').filter({ hasText: 'Save rejected' }).waitFor();
     await readCheckpoint(page, recoveredSeconds);
+    // Nothing destructive sits beside the save action; the unsaved ride is discarded from Ride instead.
+    assert.equal(await discard.count(), 0);
+    await expect(page.getByRole('link', { name: 'Back to Ride', exact: true }).last()).toHaveAttribute('href', '/athlete');
+    const ridePage = await context.newPage();
+    await ridePage.goto(`${origin}/?notice`);
+    await ridePage.getByRole('button', { name: 'Discard…', exact: true }).waitFor();
+    await ridePage.close();
     if (width >= 640) {
       const { recording } = JSON.parse(await readCheckpointJson(page));
       assert.deepEqual(recording.segments.map(({ kind, startSec, endSec }) => [kind, startSec, endSec]), [
@@ -447,6 +598,8 @@ for (const width of [390, 1440]) test(`TempoBuilder controls preserve keyboard, 
       await page.getByRole('button', { name: 'Increase Incline 0.5%' }).click();
       await setup.getByRole('button', { name: 'Start free ride', exact: true }).click();
       await page.getByRole('button', { name: 'Devices: Cadence: Garmin Cadence', exact: true }).first().waitFor();
+      // The widest phone layout has room for every header menu; narrower ones move them to Ride controls.
+      if (width < 640) await page.setViewportSize({ width: 700, height: 900 });
       const mode = page.getByRole('button', { name: /^Trainer mode:/ });
       await expect(mode).toHaveAccessibleName('Trainer mode: Incline');
       await mode.press('Enter');
@@ -596,7 +749,10 @@ test('silent trainer recovery leaves the current ride and heart strap connected'
     await expect(setup.getByText('Pedal to check trainer data.')).toBeVisible();
     await setup.getByRole('button', { name: 'Connect heart rate' }).click();
     await setup.getByRole('button', { name: 'Start free ride' }).click();
+    // The ride waits for the trainer's first watts; a silent trainer offers Reconnect before any time is recorded.
+    await expect(setup.getByText('Start pedalling. The ride begins when your trainer sends power.')).toBeVisible();
     await page.clock.runFor(11000);
+    await expect(page.getByRole('button', { name: 'Pause', exact: true })).toHaveCount(0);
     const reconnect = page.getByRole('button', { name: 'Reconnect trainer' });
     await expect(reconnect).toBeVisible();
     await reconnect.click();
@@ -604,6 +760,50 @@ test('silent trainer recovery leaves the current ride and heart strap connected'
     await expect(reconnect).toHaveCount(0);
     await expect(page.getByRole('button', { name: /Tacx Flux \(live\), Heart rate: HRM-Pro/ }).first()).toBeVisible();
     await expect(page.getByRole('button', { name: 'Pause', exact: true })).toBeVisible();
+    assert.deepEqual(errors, []);
+  } finally {
+    await close();
+  }
+});
+
+test('with a trainer the ride clock starts at the first watts, or at Start anyway', async () => {
+  const { context, errors, close } = await openFixture({ width: 1280, height: 800 });
+  try {
+    await context.addInitScript(() => { window.Worker = undefined; });
+    await context.addInitScript(installRideBluetooth);
+    const open = async (url) => {
+      const page = await context.newPage();
+      await page.clock.install();
+      await page.goto(`${origin}/${url}`);
+      await page.clock.pauseAt(new Date(Date.now() + 2000));
+      await page.evaluate(() => window.setTrainerWatts(0));
+      const setup = page.getByRole('region', { name: 'Connect your devices' });
+      await setup.getByRole('button', { name: 'Connect trainer / power', exact: true }).click();
+      await expect(setup.getByRole('button', { name: 'Disconnect trainer / power' })).toBeVisible();
+      await page.clock.runFor(1000);
+      await expect(setup.getByText('Live · 0 W')).toBeVisible();
+      await setup.getByRole('button', { name: /^Start (free )?ride$/ }).click();
+      // Getting on the bike: the trainer talks, but nobody pedals yet.
+      await page.clock.runFor(20_000);
+      await expect(setup.getByRole('button', { name: 'Waiting for power…' })).toBeVisible();
+      return { page, setup, pause: page.getByRole('button', { name: 'Pause', exact: true }) };
+    };
+    const finishedTime = async (page) => {
+      await page.getByRole('button', { name: 'Finish', exact: true }).click();
+      await page.getByRole('button', { name: 'Finish and save' }).click();
+      return page.getByText('Ride time', { exact: true }).locator('..');
+    };
+    const [workout, free] = await Promise.all([open('?ride'), open('?free')]);
+
+    await workout.page.evaluate(() => window.setTrainerWatts(180));
+    await workout.page.clock.runFor(1000);
+    await expect(workout.pause).toBeVisible();
+    await workout.page.clock.runFor(3000);
+    // Only the pedalled seconds count, none of the twenty spent waiting.
+    await expect(await finishedTime(workout.page)).toContainText(/0:0[34]/);
+
+    await free.setup.getByRole('button', { name: 'Start anyway' }).click();
+    await expect(free.pause).toBeVisible();
     assert.deepEqual(errors, []);
   } finally {
     await close();

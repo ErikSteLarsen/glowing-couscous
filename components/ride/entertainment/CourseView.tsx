@@ -2,7 +2,7 @@
 
 import { CourseWorkout } from './course/CourseWorkout';
 import { PowerValue } from '@/components/PowerValue';
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, type ReactNode } from 'react';
 
 import { followRecorder } from '@/lib/ride/course-follow';
 import { createRiderPose, updateRiderPose } from '@/lib/ride/rider-pose';
@@ -33,7 +33,7 @@ const PROFILE_POINTS = 160;
 const textShadow = { textShadow: '0 1px 6px rgb(0 0 0 / 70%)' };
 
 /** Virtual course: an animated rider on the ride's route, where the recorder's power-based distance puts them. */
-export function CourseView({ ride, trackActivity }: { ride: EntertainmentRide; trackActivity: TrackActivity }) {
+export function CourseView({ ride, trackActivity, profileChart }: { ride: EntertainmentRide; trackActivity: TrackActivity; profileChart?: ReactNode }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const glRef = useRef<HTMLCanvasElement>(null);
   const rideRef = useRef(ride);
@@ -42,6 +42,7 @@ export function CourseView({ ride, trackActivity }: { ride: EntertainmentRide; t
   const distanceRef = useRef<HTMLSpanElement>(null);
   const gradientRef = useRef<HTMLSpanElement>(null);
   const markerRef = useRef<HTMLDivElement>(null);
+  const profilePanelRef = useRef<HTMLDivElement>(null);
   const progressRef = useRef<SVGRectElement>(null);
   const { sessionId } = ride;
   const course = courseForRide(ride.course);
@@ -188,7 +189,7 @@ export function CourseView({ ride, trackActivity }: { ride: EntertainmentRide; t
     const resize = () => {
       if (pass) {
         const rect = canvas.getBoundingClientRect();
-        pass.resize(rect.width, rect.height, window.devicePixelRatio || 1);
+        pass.resize(rect.width, rect.height, window.devicePixelRatio || 1, profilePanelRef.current?.offsetHeight ?? 0);
       } else sizeFallback();
       render(performance.now(), 0);
     };
@@ -214,6 +215,7 @@ export function CourseView({ ride, trackActivity }: { ride: EntertainmentRide; t
     glCanvas.addEventListener('webglcontextrestored', onMotion);
     const resizeObserver = new ResizeObserver(resize);
     resizeObserver.observe(canvas);
+    if (profilePanelRef.current) resizeObserver.observe(profilePanelRef.current);
     const intersection = new IntersectionObserver(([entry]) => {
       onScreen = entry?.isIntersecting ?? true;
       sync();
@@ -333,6 +335,9 @@ export function CourseView({ ride, trackActivity }: { ride: EntertainmentRide; t
               <path d={profile.line} fill="none" stroke="var(--brand)" strokeOpacity="0.7" strokeWidth="1.5" vectorEffect="non-scaling-stroke" />
             </svg>
             <div ref={markerRef} className="absolute size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-[#0B0F15] bg-[var(--text)]" style={{ left: '0%', top: '92%' }} />
+          </div>
+          <div ref={profilePanelRef} className="-mx-3">
+            {profileChart ? <div className="mt-2 rounded-lg bg-[rgb(11_15_21/0.72)] px-3 pb-1 pt-3">{profileChart}</div> : null}
           </div>
         </div>
       </div>

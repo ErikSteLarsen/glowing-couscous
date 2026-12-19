@@ -13,6 +13,7 @@ import {
   validateStravaPostText,
 } from '../lib/strava-post.ts';
 import type { ActivitySeriesPoint } from '../lib/activity-series.ts';
+import type { RideExecution } from '../lib/ride/ride-execution.ts';
 
 const startedAt = new Date('2026-11-20T17:30:00.000Z');
 
@@ -66,6 +67,42 @@ test('post description shows the recorded power, load and heart rate', () => {
   const draft = buildStravaPostDraft({ title: '  VO2 max 4 × 4  ', stats, recordedRide: { execution: null, points } });
   assert.equal(draft.name, 'VO2 max 4 × 4');
   assert.equal(draft.description, `Avg 210 W, NP ${stats.normalizedPowerWatts} W, TSS 41\nHR ${stats.averageHeartRateBpm} avg, ${stats.maxHeartRateBpm} max`);
+});
+
+test('the description names the finished workouts and keeps their effort power tidy', () => {
+  type Ridden = { id: number; title: string; watts: number[]; counted?: boolean };
+  const describe = (workouts: Ridden[]) => {
+    const points: ActivitySeriesPoint[] = [];
+    let at = 0;
+    const segments: RideExecution['segments'] = [];
+    for (const { id, title, watts, counted = true } of workouts) {
+      const startSec = at;
+      const blocks = watts.map((powerWatts, index) => {
+        points.push({ elapsedSec: at, powerWatts });
+        return { startSec: at, endSec: at += 60, step: { id: `${id}-${index}`, kind: 'work' as const, zone: 4, plannedDurationSec: 60, startWatts: null, endWatts: null } };
+      });
+      segments.push({ kind: 'workout', sessionId: id, title, planSignature: 'plan', counted, startSec, endSec: at, blocks });
+      segments.push({ kind: 'free', startSec: at, endSec: at += 30, blocks: [{ startSec: at - 30, endSec: at }] });
+    }
+    const stats = { durationSec: at, averagePowerWatts: 229, normalizedPowerWatts: 232, averageHeartRateBpm: 131, maxHeartRateBpm: 151, tss: 62 };
+    return buildStravaPostDraft({ title: 'Ride', stats, recordedRide: { execution: { segments }, points } }).description;
+  };
+  const totals = 'Avg 229 W, NP 232 W, TSS 62\nHR 131 avg, 151 max';
+  const tens = { id: 1, title: 'Four Tens at 81% FTP', watts: [259, 259, 257, 259] };
+
+  assert.equal(describe([tens]), `Four Tens at 81% FTP\nEffort power 259, 259, 257, 259 W\n${totals}`);
+  // Restarting a workout after a moment of free riding still names it once.
+  assert.equal(describe([{ ...tens, watts: [259] }, { ...tens, watts: [259, 257, 259] }]), describe([tens]));
+  assert.equal(describe([tens, { id: 2, title: 'Sprints', watts: [400, 410] }]),
+    `Four Tens at 81% FTP + Sprints\nEffort power 1: 259, 259, 257, 259 W\nEffort power 2: 400, 410 W\n${totals}`);
+  // An abandoned workout stays out when another was finished, and is named when it is all there is.
+  assert.equal(describe([{ id: 3, title: 'Abandoned', watts: [300], counted: false }, tens]), describe([tens]));
+  assert.match(describe([{ id: 3, title: 'Abandoned', watts: [300], counted: false }]), /^Abandoned\nEffort power 300 W\n/);
+  assert.equal(describe([{ id: 4, title: '30/30s', watts: Array.from({ length: 12 }, (_, index) => index % 2 ? 310 : 300) }]),
+    `30/30s\nEffort power 305 W avg over 12 efforts (300–310 W)\n${totals}`);
+  const many = describe(Array.from({ length: 20 }, (_, index) => ({ id: index + 1, title: 'Long title '.repeat(15), watts: [200, 210] })));
+  assert.ok(many.length <= 1000);
+  assert.ok(many.endsWith(`Effort power 205 W avg over 40 efforts (200–210 W)\n${totals}`));
 });
 
 test('post text is validated before upload', () => {

@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { secondaryButtonClassName } from '@/components/ui';
 
 const labels = {
-  heart: 'Heart rate', cadence: 'Cadence', ftp: '% of FTP', cues: 'Coaching cues',
+  heart: 'Heart rate', cadence: 'Cadence', ftp: '% of FTP',
   clocks: 'Workout time', block: 'Block stats', averages: 'Ride averages',
   advanced: 'Advanced data', profile: 'Workout profile',
 };
@@ -10,7 +10,7 @@ type Key = keyof typeof labels;
 type Options = Record<Key, boolean>;
 const keys = Object.keys(labels) as Key[];
 const defaults: Options = {
-  heart: true, cadence: true, ftp: true, cues: true, clocks: true,
+  heart: true, cadence: true, ftp: true, clocks: true,
   block: false, averages: false, advanced: false, profile: true,
 };
 const storageKey = 'tempo.ride.display';

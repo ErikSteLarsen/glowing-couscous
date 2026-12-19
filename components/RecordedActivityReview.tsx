@@ -2,7 +2,7 @@
 
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
 import { PowerValue } from '@/components/PowerValue';
-import { RideWorkoutStatus } from '@/components/RideParts';
+import { RideWorkoutStatus } from '@/components/RideWorkoutStatus';
 import { dangerTextClassName, secondaryButtonClassName, sectionHeadingClassName, Surface } from '@/components/ui';
 import type { ActivitySeriesPoint } from '@/lib/activity-series';
 import {
@@ -29,7 +29,7 @@ const GUTTER_PX = 44;
 
 /**
  * What a recorded activity shows first: the recorded totals, one time axis of every
- * recorded measurement, and measurements for each ridden block. The side column (note, the workout) comes from the page.
+ * recorded measurement, and measurements for each ridden block.
  */
 export function RecordedActivityReview({
   activityId,
@@ -39,7 +39,6 @@ export function RecordedActivityReview({
   overview,
   focusId,
   tss,
-  side,
 }: {
   activityId: number;
   durationSec: number;
@@ -49,8 +48,6 @@ export function RecordedActivityReview({
   focusId: number | null;
   /** "73 TSS" or "No TSS", as saved with the activity. */
   tss: string;
-  /** The page's side column (note, the workout); without one the review takes the full width. */
-  side?: ReactNode;
 }) {
   const [telemetry, setTelemetry] = useState<Telemetry | null>(null);
   const [error, setError] = useState('');
@@ -105,38 +102,33 @@ export function RecordedActivityReview({
         ftpWatts={ftpWatts}
         loading={!telemetry && !error}
       />
-      <div className="@container">
-        <div className={`flex flex-col gap-6 ${side ? '@4xl:grid @4xl:grid-cols-[minmax(0,1fr)_320px] @4xl:items-start' : ''}`}>
-          <div className="min-w-0 space-y-6">
-            <Surface aria-labelledby="recorded-timeline-heading" className="min-w-0 space-y-3">
-              <div>
-                <h2 ref={heading} tabIndex={-1} id="recorded-timeline-heading" className={sectionHeadingClassName}>What you rode</h2>
-                <p className="mt-1 text-[13px] text-[var(--text-secondary)]">Tap, drag, hover or use the arrow keys to read all values at the same time.</p>
-              </div>
-              {error ? (
-                <div className="flex flex-wrap items-center gap-3">
-                  <p role="alert" className={dangerTextClassName}>{error}</p>
-                  <button type="button" className={secondaryButtonClassName} onClick={() => {
-                    heading.current?.focus({ preventScroll: true });
-                    setError('');
-                    setAttempt((value) => value + 1);
-                  }}>Try again</button>
-                </div>
-              ) : null}
-              {!derived && !error ? <TimelineSkeleton /> : null}
-              {derived ? <Timeline series={derived.series} ride={derived.ride} focusId={focusId} ftpWatts={ftpWatts} /> : null}
-            </Surface>
-            {derived?.ride?.groups.length ? (
-              <Surface aria-labelledby="step-results-heading" className="min-w-0 space-y-4">
-                <h2 id="step-results-heading" className={sectionHeadingClassName}>Block by block</h2>
-                {derived.ride.groups.map((group) => (
-                  <StepTable key={group.startSec} group={group} ftpWatts={ftpWatts} workout={group.sessionId === null ? undefined : rideWorkouts.get(group.sessionId)} hasPower={Boolean(derived.series.metrics.power)} />
-                ))}
-              </Surface>
-            ) : null}
+      <div className="@container min-w-0 space-y-6">
+        <Surface aria-labelledby="recorded-timeline-heading" className="min-w-0 space-y-3">
+          <div>
+            <h2 ref={heading} tabIndex={-1} id="recorded-timeline-heading" className={sectionHeadingClassName}>What you rode</h2>
+            <p className="mt-1 text-[13px] text-[var(--text-secondary)]">Tap, drag, hover or use the arrow keys to read all values at the same time.</p>
           </div>
-          {side ? <div className="min-w-0 space-y-4">{side}</div> : null}
-        </div>
+          {error ? (
+            <div className="flex flex-wrap items-center gap-3">
+              <p role="alert" className={dangerTextClassName}>{error}</p>
+              <button type="button" className={secondaryButtonClassName} onClick={() => {
+                heading.current?.focus({ preventScroll: true });
+                setError('');
+                setAttempt((value) => value + 1);
+              }}>Try again</button>
+            </div>
+          ) : null}
+          {!derived && !error ? <TimelineSkeleton /> : null}
+          {derived ? <Timeline series={derived.series} ride={derived.ride} focusId={focusId} ftpWatts={ftpWatts} /> : null}
+        </Surface>
+        {derived?.ride?.groups.length ? (
+          <Surface aria-labelledby="step-results-heading" className="min-w-0 space-y-4">
+            <h2 id="step-results-heading" className={sectionHeadingClassName}>Block by block</h2>
+            {derived.ride.groups.map((group) => (
+              <StepTable key={group.startSec} group={group} ftpWatts={ftpWatts} workout={group.sessionId === null ? undefined : rideWorkouts.get(group.sessionId)} hasPower={Boolean(derived.series.metrics.power)} />
+            ))}
+          </Surface>
+        ) : null}
       </div>
     </div>
   );

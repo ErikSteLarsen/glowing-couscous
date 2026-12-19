@@ -293,12 +293,10 @@ body {
 
 /* Authenticated navigation */
 .tempobuilder-shell, .ride-setup { padding-top: var(--app-top-bar-inset); }
-html:has(.app-chrome) { scroll-padding-top: calc(var(--app-top-bar) + 12px); }
 
 .app-chrome {
-  position: sticky;
+  position: relative;
   z-index: 30;
-  top: var(--app-top-bar-inset);
   display: flex;
   align-items: center;
   gap: 8px;

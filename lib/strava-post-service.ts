@@ -43,7 +43,6 @@ async function loadActivity(db: typeof prisma, userId: number, activityId: numbe
   return db.activity.findFirst({
     where: { id: activityId, athleteId: userId, session: { athleteId: userId } },
     include: {
-      workoutLinks: { select: { sessionId: true } },
       session: { select: { title: true } },
     },
   });
@@ -59,11 +58,7 @@ function prepare(activity: LoadedActivity) {
   const draft = buildStravaPostDraft({
     title,
     stats: statsFromPoints(points, activity.durationSec, activity.tss),
-    recordedRide: {
-      execution,
-      points,
-      countedDone: new Set([activity.sessionId, ...activity.workoutLinks.map(({ sessionId }) => sessionId)]),
-    },
+    recordedRide: { execution, points },
   });
   const startedAt = activity.startedAt ?? new Date(activity.completedAt.getTime() - activity.durationSec * 1000);
   const hasSamples = points.length >= 2;

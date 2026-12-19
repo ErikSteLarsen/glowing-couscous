@@ -65,8 +65,10 @@ export function nordicPass(canvas: HTMLCanvasElement, course: VirtualCourse) {
     root.removeFromParent();
   }
   return {
-    resize(width: number, height: number, dpr: number) {
-      camera.aspect = width / Math.max(1, height);
+    /** `coveredBottom`: pixels hidden by a panel along the bottom. The picture moves up so the rider stays clear of it. */
+    resize(width: number, height: number, dpr: number, coveredBottom = 0) {
+      const lift = Math.min(coveredBottom * 0.65, height * 0.15);
+      camera.setViewOffset(width, Math.max(1, height), 0, lift, width, Math.max(1, height));
       renderer.setPixelRatio(Math.min(1.5, dpr));
       renderer.setSize(width, height, false);
     },
