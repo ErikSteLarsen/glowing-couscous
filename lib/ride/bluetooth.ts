@@ -136,6 +136,7 @@ export class RideDeviceManager {
   private running = false;
   private trainerData?: BluetoothRemoteGATTCharacteristic;
   private staleTimer?: ReturnType<typeof setTimeout>;
+  private refreshTimer?: ReturnType<typeof setTimeout>;
   private silenceTimer?: ReturnType<typeof setTimeout>;
   private releaseTimer?: ReturnType<typeof setTimeout>;
 
@@ -283,6 +284,7 @@ export class RideDeviceManager {
     clearTimeout(this.reconnectTimers[role]);
     if (role === 'trainer') {
       clearTimeout(this.staleTimer);
+      clearTimeout(this.refreshTimer);
       clearTimeout(this.silenceTimer);
       this.trainerData = undefined;
       this.control = null;
@@ -309,6 +311,7 @@ export class RideDeviceManager {
 
   private watchPower() {
     clearTimeout(this.staleTimer);
+    clearTimeout(this.refreshTimer);
     clearTimeout(this.silenceTimer);
     const dataStatus = this.getReading().powerWatts === null ? 'waiting' : 'live';
     if (this.snapshot.trainer.dataStatus !== dataStatus) this.update('trainer', { dataStatus });
@@ -321,6 +324,16 @@ export class RideDeviceManager {
     // One refresh per outage. Neither ERG acknowledgements nor strap readings reset this timer.
     this.silenceTimer = setTimeout(() => {
       this.update('trainer', { dataStatus: 'silent' });
+    }, delay);
+    this.watchTrainerStream(delay);
+  }
+
+  // One FTMS characteristic carries speed, cadence and power. A missing field
+  // warrants a warning, but only silence across the whole stream warrants a restart.
+  private watchTrainerStream(delay: number) {
+    clearTimeout(this.refreshTimer);
+    if (!this.running) return;
+    this.refreshTimer = setTimeout(() => {
       const data = this.trainerData;
       const trainer = this.connections.trainer;
       const signal = trainer?.notifications?.signal;
@@ -446,6 +459,7 @@ export class RideDeviceManager {
         if (parsed.speedKmh !== null) this.trainerSpeed = { value: parsed.speedKmh / 3.6, at: now };
         if (parsed.heartRateBpm) this.trainerHeartRate = { value: parsed.heartRateBpm, at: now };
         if (parsed.powerWatts !== null) this.receivedPower(parsed.powerWatts);
+        else this.watchTrainerStream(parsed.cadenceRpm === 0 || this.power?.value === 0 ? 30_000 : SILENCE_MS);
       }, previousSession);
       const control = await ftms.getCharacteristic(BLE_UUIDS.fitnessMachineControlPoint).catch(() => null);
       if (control) {
