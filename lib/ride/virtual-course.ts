@@ -23,12 +23,15 @@ const LAKESIDE_LOOP_POINTS: ReadonlyArray<readonly [number, number]> = [
   [0, 120], [150, 124], [350, 118], [610, 126], [860, 119], [1030, 122],
   // Lakeshore rollers.
   [1200, 118], [1500, 125], [1800, 119], [2100, 126], [2400, 120], [2700, 127], [3000, 121],
-  [3600, 122], [4200, 124], [4500, 126],
+  // A pair of short ramps with a recovery before the long climb.
+  [3310, 137], [3630, 122], [3890, 133], [4200, 122], [4500, 126],
   // The climb: about 1.5 km at 5.5–6.5 %.
   [5000, 155], [5500, 187], [6000, 215], [6300, 217],
   // Descent back to the lake.
   [6800, 196], [7400, 166], [8000, 139], [8400, 131],
-  [9000, 127], [9600, 130], [10200, 125], [10800, 123], [11400, 121], [12000, 120],
+  // Two rolling headlands, then an easy run back to the lap line.
+  [8930, 124], [9310, 142], [9690, 123], [10200, 126],
+  [10500, 138], [10900, 121], [11400, 121], [12000, 120],
 ];
 
 /**
@@ -87,7 +90,7 @@ export type CourseId = 'lakeside' | 'riverside';
 
 /** The routes a rider can choose. Every indoor ride is ridden on one of them. */
 export const COURSES: Record<CourseId, VirtualCourse & { id: CourseId; description: string }> = {
-  lakeside: { ...lakesideLoop, id: 'lakeside', description: 'Lakeshore rollers and one 1.5 km climb at 6 %.' },
+  lakeside: { ...lakesideLoop, id: 'lakeside', description: 'Four short hills around a 1.5 km climb at 6 %.' },
   riverside: { ...riversideFlats, id: 'riverside', description: 'Almost flat along the river. Gentle drags under 2 %.' },
 };
 

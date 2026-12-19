@@ -176,13 +176,16 @@ function limbs(group: THREE.Group, side: number) {
     oval(white, [0, 0.44, 0], [0.036, 0.039, 0.038]);
   });
   const arm = part(group, ({ profile, oval }) => {
-    oval(coral, [0, 0, 0], [0.069, 0.074, 0.073]);
-    profile([0, 0.068, 0.071, coral], [0.164, 0.051, 0.057, coral], [0.193, 0.049, 0.055, cream],
-      [0.211, 0.048, 0.053, red], [0.303, 0.039, 0.04, skin]);
+    // Round the deltoid into the sleeve, tapering through the triceps to the elbow.
+    oval(coral, [0, 0.008, 0], [0.072, 0.077, 0.076]);
+    profile([0, 0.071, 0.075, coral], [0.052, 0.069, 0.071, coral], [0.11, 0.056, 0.061, coral],
+      [0.164, 0.053, 0.06, coral], [0.193, 0.051, 0.057, cream], [0.211, 0.05, 0.055, red],
+      [0.237, 0.048, 0.054, skin], [0.279, 0.039, 0.042, skin], [0.303, 0.039, 0.04, skin]);
   });
   const forearm = part(group, ({ profile, oval }) => {
     oval(skin, [0, 0, 0], [0.04, 0.043, 0.041]);
-    profile([0, 0.039, 0.04, skin], [0.075, 0.045, 0.046, skin], [0.255, 0.028, 0.031, skin],
+    profile([0, 0.039, 0.04, skin], [0.056, 0.047, 0.049, skin], [0.104, 0.044, 0.045, skin],
+      [0.186, 0.032, 0.035, skin], [0.255, 0.027, 0.029, skin],
       [0.287, 0.032, 0.033, ink]);
     oval(ink, [0, 0.316, 0], [0.042, 0.061, 0.044]);
   });
@@ -205,6 +208,7 @@ export function createCyclist() {
   const { body, head } = rider(group);
   const sides = [-1, 1].map((side) => limbs(group, side));
   const grip = poses.hoods.grip.clone();
+  let pedalling = 0;
   let phase = Math.PI / 2, angle = poses.hoods.angle, standing = 0, wave = 0, time = 0;
 
   const axis = new V(), bend = new V(), joint = new V(), start = new V(), end = new V();
@@ -238,10 +242,14 @@ export function createCyclist() {
     if (cadenceRpm >= 1 && !paused) phase = (phase + cadenceRpm * tau * dt / 60) % tau;
     else phase += (Math.round((phase - Math.PI / 2) / Math.PI) * Math.PI + Math.PI / 2 - phase) * blend;
 
-    const sway = Math.sin(phase) * (0.007 + standing * 0.042);
+    // Let the shoulders counter the hips slightly, with more weight transfer out of the saddle.
+    pedalling += (Number(!paused && cadenceRpm >= 1) - pedalling) * blend;
+    const pull = Math.sin(phase - 0.24) * pedalling;
+    const sway = Math.sin(phase) * pedalling * (0.007 + standing * 0.042);
     const lift = standing * (0.087 - 0.026 * Math.cos(phase * 2));
     body.position.set(sway, 1.035 + lift - 0.004 * Math.cos(phase * 2), 0.258 - standing * 0.143);
     body.rotation.set(-angle * Math.PI / 180, 0, -sway * 0.95, 'ZXY');
+    body.rotateY(-pull * (0.026 + standing * 0.046));
     head.position.set(0, 0.713, -0.008).applyQuaternion(body.quaternion).add(body.position);
     head.rotation.x = 0.05 - angle * 0.004;
     for (const { side, crank, shoe, thigh, shin, arm, forearm } of sides) {
@@ -262,7 +270,9 @@ export function createCyclist() {
         end.y += (start.y + 0.32 - end.y) * wave;
         end.z += (start.z - 0.08 - end.z) * wave;
       }
-      bend.set(side * 0.32, -0.45, 1);
+      // The loaded elbow opens a little while the opposite arm relaxes. Grips stay fixed.
+      const load = side * pull * (0.03 + standing * 0.045);
+      bend.set(side * (0.32 + load), -0.45 + load, 1);
       articulate(arm, forearm, 0.303, 0.316);
     }
   }

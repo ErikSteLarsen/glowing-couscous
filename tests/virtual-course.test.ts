@@ -37,6 +37,15 @@ test('Lakeside Loop is a 10–14 km loop with rollers, a real climb and a descen
   assert.ok(Math.abs(gradientAt(2_000)) < 0.04, 'rollers stay gentle');
 });
 
+test('Lakeside has short climbs with downhill recoveries on both sides of the main climb', () => {
+  for (const [start, crest, end] of [[3000, 3310, 3630], [3630, 3890, 4200], [8930, 9310, 9690], [10200, 10500, 10900]]) {
+    assert.ok(elevationAt(crest) - elevationAt(start) > 8);
+    assert.ok(elevationAt(crest) - elevationAt(end) > 8);
+    assert.ok(gradientAt((start + crest) / 2) > 0.035);
+    assert.ok(gradientAt((crest + end) / 2) < -0.03);
+  }
+});
+
 test('elevation and gradient wrap around the loop and stay continuous', () => {
   const { lengthM } = lakesideLoop;
   assert.equal(lapDistance(lengthM + 250), 250);

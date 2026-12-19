@@ -11,13 +11,15 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
 
 - Nordic Pass prototype only (2026-12-19). On `prototype/nordic-pass`, the
   course tests a sunset palette, animated 3D cyclist, PixelFX fireflies and
-  braking for bends. Both routes use the updated shared physics, including
+  braking for bends. Lakeside gains 177 m per 12 km lap with four new short hills.
+  Riverside stays at 23 m per 10 km. The rider shifts shoulder and elbow load
+  with cadence, with more movement when standing. Both routes use the updated shared physics, including
   recorded virtual distance. The original 2D view remains the WebGL fallback.
   Run `pnpm dev -p 3467` and open `/prototype/nordic-pass` for an in-memory
   simulation. Try `?m=4630` on the climb or `?route=riverside` for gentler bends.
   Use the camera arrows, Up/Down for power and Space to pause.
   Verified all three cameras in desktop preview and Riverside in Chromium at
-  390 × 844. `pnpm verify` passed with 605 tests and 45 skipped. Physical
+  390 × 844. `pnpm verify` passed with 606 tests and 45 skipped. Physical
   trainers, signed-in ride recording and production remain unverified for this branch.
 
 - Restrained colour (2026-12-19). Bright colour now means training intensity:
