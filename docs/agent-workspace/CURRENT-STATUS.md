@@ -233,7 +233,7 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
 
 ### Shell, UI foundation and design (`SHELL-001`, `UI-001`, `DESIGN-001`)
 
-- The floating safe-area bar links to Ride through the logo and to Workouts and
+- The top bar scrolls away with the page (no longer sticky, 2026-12-19). It links to Ride through the logo and to Workouts and
   Activities through quiet borderless tabs. The avatar opens downward with Profile,
   Settings, feedback, admin when allowed, Light/Auto/Dark and sign-out.
   Free rides, workout rides, the send window and Block timer use the full viewport.
@@ -364,6 +364,20 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
 
 ### Indoor ride (`RIDE-001`, `RIDE-ENT-001`)
 
+- Course view (2026-12-19). On desktop the scene reaches both sides and the bottom
+  of the window. ERG, the stepper, Previous, Skip, Pause and Finish share one row
+  above it, and the profile chart floats over it. The strip listing workouts and
+  free riding is gone from every ride screen. Chromium fixtures checked six sizes
+  from 768 to 1920 px, with a controllable trainer, for workout and free rides.
+- Ride header (2026-12-19). One row from 320 to 1920 px; controls that don't fit
+  move into a menu, with View, the workout button and Devices last. Coaching
+  text no longer shows on the ride screen. Chromium fixtures checked 14 widths
+  for workout and free rides. `pnpm sim:ride` was not rerun after its cue checks
+  were removed.
+- Ride start (2026-12-19). With a trainer connected, Start waits for its first
+  watts before the ride and its clock begin. A silent trainer offers Reconnect
+  while waiting, and **Start anyway** skips the wait. Without a trainer the ride
+  starts at once. Simulated devices only; a physical trainer remains open.
 - Ride controls (2026-12-19). Free riding puts trainer mode before Devices.
   Both rides show the current view and open keyboard shortcuts from the header.
   Authenticated Chromium checked simulated devices, long names, all five widths

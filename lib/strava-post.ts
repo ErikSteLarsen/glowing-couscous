@@ -1,6 +1,6 @@
 import type { ActivitySeriesPoint } from './activity-series.ts';
 import { normalizedPowerFrom } from './measured-power-load.ts';
-import { MAX_RECORDED_RIDE_TITLE, rideWorkoutResults, type RideExecution } from './ride/ride-execution.ts';
+import { MAX_RECORDED_RIDE_TITLE, rideWorkoutResults, type RiddenBlock, type RideExecution } from './ride/ride-execution.ts';
 import { nextSetupStep, setupPath } from './ride/setup-steps.ts';
 
 /** Strava limits are generous; keep posts short and inside what TempoBuilder can show in the preview. */
@@ -59,32 +59,53 @@ function averagePowerBetween(points: ActivitySeriesPoint[], startSec: number, en
   return values.length ? Math.round(values.reduce((sum, value) => sum + value, 0) / values.length) : null;
 }
 
-/** Keep visits in ride order. A restarted workout shares its end-of-ride completion. */
-function recordedWorkDescription(execution: RideExecution, countedDone?: ReadonlySet<number>) {
-  const completion = new Map(rideWorkoutResults(execution).map((result) => [result.sessionId, result]));
-  const clock = (seconds: number) => seconds % 60 === 0
-    ? String(seconds / 60)
-    : `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
-  return execution.segments.map((segment) => {
-    const title = segment.kind === 'free' ? 'Free ride' : segment.title.trim() || 'Workout';
-    const result = segment.kind === 'workout' ? completion.get(segment.sessionId) : null;
-    return `${title} ${clock(segment.startSec)}–${clock(segment.endSec)} min${result?.completionPct == null ? '' : `, ${result.completionPct}%${countedDone?.has(result.sessionId) ? ' (counted as done)' : ''}`}`;
-  }).join(' / ');
+/** Longer effort lists read as an average and a range. */
+const MAX_LISTED_EFFORTS = 10;
+/** Beyond this many workouts, their efforts share one line. */
+const MAX_EFFORT_LINES = 3;
+
+/** The workouts worth naming, in ride order: those counted as done, or whatever was ridden when none was. */
+function postedWorkouts(execution: RideExecution) {
+  const results = rideWorkoutResults(execution);
+  const done = results.filter(({ counted }) => counted);
+  return (done.length ? done : results).map(({ sessionId, title }) => ({
+    title: title.trim() || 'Workout',
+    efforts: execution.segments.flatMap((segment) => segment.kind === 'workout' && segment.sessionId === sessionId
+      ? segment.blocks.filter(({ step }) => step?.kind === 'work') : []),
+  }));
 }
 
-/**
- * The description, in decreasing importance: the hard efforts as ridden, then average power,
- * NP and TSS, then heart rate. Lines without data are left out.
- */
-type RecordedRide = { execution: RideExecution | null; points: ActivitySeriesPoint[]; countedDone?: ReadonlySet<number> };
+/** "259, 259, 257 W", or "305 W avg over 12 efforts (290–318 W)" for a long set. */
+function effortPower(efforts: RiddenBlock[], points: ActivitySeriesPoint[]) {
+  const measured = efforts.flatMap(({ startSec, endSec }) => {
+    const watts = averagePowerBetween(points, startSec, endSec);
+    return watts === null ? [] : [{ watts, seconds: endSec - startSec }];
+  });
+  if (!measured.length) return null;
+  const watts = measured.map((effort) => effort.watts);
+  if (watts.length <= MAX_LISTED_EFFORTS) return `${watts.join(', ')} W`;
+  const seconds = measured.reduce((sum, effort) => sum + effort.seconds, 0);
+  const average = Math.round(measured.reduce((sum, effort) => sum + effort.watts * effort.seconds, 0) / seconds);
+  const low = Math.min(...watts);
+  const high = Math.max(...watts);
+  return `${average} W avg over ${watts.length} efforts${low < high ? ` (${low}–${high} W)` : ''}`;
+}
 
-function formatPostDescription(stats: StravaPostStats, { execution, points, countedDone }: RecordedRide) {
-  const work = execution ? recordedWorkDescription(execution, countedDone) : null;
-  const efforts = execution?.segments.flatMap((segment) => segment.blocks.filter(({ step }) => step?.kind === 'work')) ?? [];
-  const watts = efforts.slice(0, 10).map(({ startSec, endSec }) => averagePowerBetween(points, startSec, endSec));
-  const effortPower = watts.some((value) => value !== null)
-    ? `Effort power ${watts.map((value) => value ?? '—').join(', ')}${efforts.length > watts.length ? ', …' : ''} W`
-    : null;
+type RecordedRide = { execution: RideExecution | null; points: ActivitySeriesPoint[] };
+
+/**
+ * The workout titles, then the hard efforts as ridden, then average power, NP and TSS, then heart rate.
+ * Lines without data are left out.
+ */
+function formatPostDescription(stats: StravaPostStats, { execution, points }: RecordedRide) {
+  const workouts = execution ? postedWorkouts(execution) : [];
+  const work = workouts.map(({ title }) => title).join(' + ');
+  const separate = workouts.length > 1 && workouts.length <= MAX_EFFORT_LINES;
+  const effortLines = (separate ? workouts.map(({ efforts }) => efforts) : [workouts.flatMap(({ efforts }) => efforts)])
+    .flatMap((efforts, index) => {
+      const power = effortPower(efforts, points);
+      return power ? [`Effort power ${separate ? `${index + 1}: ` : ''}${power}`] : [];
+    });
   const load = [
     stats.averagePowerWatts !== null ? `Avg ${stats.averagePowerWatts} W` : null,
     stats.normalizedPowerWatts !== null ? `NP ${stats.normalizedPowerWatts} W` : null,
@@ -94,9 +115,9 @@ function formatPostDescription(stats: StravaPostStats, { execution, points, coun
     stats.averageHeartRateBpm !== null ? `${stats.averageHeartRateBpm} avg` : null,
     stats.maxHeartRateBpm !== null ? `${stats.maxHeartRateBpm} max` : null,
   ].filter(Boolean).join(', ');
-  const statsLines = [effortPower, load, heart ? `HR ${heart}` : null].filter(Boolean).join('\n');
+  const statsLines = [...effortLines, load, heart ? `HR ${heart}` : null].filter(Boolean).join('\n');
   const workLimit = STRAVA_POST_DESCRIPTION_MAX - statsLines.length - Number(Boolean(statsLines));
-  const workLine = work && work.length > workLimit ? `${work.slice(0, workLimit - 1)}…` : work;
+  const workLine = work.length > workLimit ? `${work.slice(0, workLimit - 1)}…` : work;
   return [workLine, statsLines].filter(Boolean).join('\n');
 }
 

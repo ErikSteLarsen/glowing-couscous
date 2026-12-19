@@ -4,7 +4,7 @@ import test from 'node:test';
 import { intensityFactorFromNpPct, normalizedPowerPct } from '../lib/planned-power-load.ts';
 import { createExecutionSteps } from '../lib/athlete-execution.ts';
 import { createEmptyPerformanceProfile } from '../lib/performance-profile.ts';
-import { cadenceTargetChip, cadenceTargetHint, createRidePlan, stepWattsText, targetWattsAt } from '../lib/ride/ride-plan.ts';
+import { cadenceTargetHint, createRidePlan, stepWattsText, targetWattsAt } from '../lib/ride/ride-plan.ts';
 import { decideTrainerCommand } from '../lib/ride/trainer-command.ts';
 import { resistanceTarget } from '../lib/ride/ftms-control.ts';
 import { createSessionEditorDraftFromPersisted, deriveSessionEditorMetrics, validateSessionEditorDraft } from '../lib/session-editor.ts';
@@ -303,13 +303,13 @@ test('the ride screen names the next ramp as a range and shows the cue and caden
   assert.equal(stepWattsText(steps[1], 10), '83→193');
   assert.equal(stepWattsText(steps[0]), '138');
   assert.equal(stepWattsText(undefined), null);
-  assert.equal(cadenceTargetChip(steps[0]), '90 rpm');
   assert.equal(cadenceTargetHint(steps[0]), 'target 90');
-  assert.equal(cadenceTargetChip(steps[1]), null);
+  assert.equal(cadenceTargetHint(steps[1]), null);
   const client = readFileSync(new URL('../app/(app)/athlete/ride/[sessionId]/RideClient.tsx', import.meta.url), 'utf8');
-  for (const used of ['cadenceTargetChip(currentStep)', 'cadenceTargetHint(currentStep)', 'currentStep.cue', 'stepWattsText(nextStep']) {
+  for (const used of ['cadenceTargetHint(currentStep)', 'stepWattsText(nextStep']) {
     assert.ok(client.includes(used), `${used} is rendered on the ride screen`);
   }
+  assert.doesNotMatch(client, /\.cue\b/, 'coaching text stays off the ride screen');
 });
 
 test('the creator sheet reserves its status row and collapses it only for the keyboard', () => {

@@ -130,8 +130,11 @@ export function RideDeviceControls({ devices, manager, blocker, notice, emphasiz
   );
 }
 
-export function RideDeviceSetup({ onStart, startLabel = 'Start ride', ...controls }: DeviceControlsProps & {
+export function RideDeviceSetup({ onStart, startLabel = 'Start ride', waitingForPower, onStartAnyway, ...controls }: DeviceControlsProps & {
   onStart: () => void;
+  /** Start was pressed with a trainer connected; the ride begins at its first watts. */
+  waitingForPower: boolean;
+  onStartAnyway: () => void;
   startLabel?: string;
 }) {
   const titleId = useId();
@@ -150,9 +153,13 @@ export function RideDeviceSetup({ onStart, startLabel = 'Start ride', ...control
       <h2 id={titleId} className="text-lg font-medium text-[var(--text)]">Connect your devices</h2>
       {blocker ? null : <p className="mt-1 text-sm text-[var(--text-secondary)]">Pair a trainer or sensors to record your data.</p>}
       <RideDeviceControls {...controls} emphasizeTrainer={!hasDevice} />
-      <div className="mt-4 flex justify-end">
-        <button ref={startRef} type="button" className={`${startStyle} min-h-11`} onClick={onStart}>
-          {hasDevice ? <><Play aria-hidden="true" size={16} />{startLabel}</> : 'Start without devices'}
+      <p role="status" className="mt-4 text-sm text-[var(--text)] empty:hidden">
+        {waitingForPower ? 'Start pedalling. The ride begins when your trainer sends power.' : null}
+      </p>
+      <div className="mt-4 flex flex-wrap justify-end gap-2">
+        {waitingForPower ? <button type="button" className={`${secondaryButtonClassName} min-h-11`} onClick={onStartAnyway}>Start anyway</button> : null}
+        <button ref={startRef} type="button" className={`${startStyle} min-h-11`} aria-disabled={waitingForPower || undefined} onClick={waitingForPower ? undefined : onStart}>
+          {waitingForPower ? 'Waiting for power…' : hasDevice ? <><Play aria-hidden="true" size={16} />{startLabel}</> : 'Start without devices'}
         </button>
       </div>
     </section>

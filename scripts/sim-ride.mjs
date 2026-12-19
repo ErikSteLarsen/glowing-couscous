@@ -109,16 +109,12 @@ async function workoutRide(page) {
   await page.getByRole('button', { name: /^Start/ }).first().click();
 
   const seen = new Map();
-  const watch = [
-    ['Settle in', 1, 17], ['Free ride now', 62, 73], ['Gears do the work', 77, 88], ['Spin up smooth', 92, 108],
-  ];
   const t0 = Date.now();
   let shotsTaken = 0;
   while (Date.now() - t0 < 118_000) {
     const elapsed = (Date.now() - t0) / 1000;
     const text = await bodyText(page);
-    for (const [cue, from, to] of watch) if (elapsed >= from && elapsed <= to && text.includes(cue) && !seen.has(cue)) seen.set(cue, elapsed);
-    if (elapsed >= 95 && !seen.has('cadence target') && /95 rpm/.test(text) && /target 95/.test(text)) seen.set('cadence target', elapsed);
+    if (elapsed >= 95 && !seen.has('cadence target') && /target 95/.test(text)) seen.set('cadence target', elapsed);
     if (elapsed > [8, 30, 50, 68, 82, 98][shotsTaken] && shotsTaken < 6) { await screenshot(page, args.out, `workout-${String(shotsTaken + 1)}`); shotsTaken += 1; }
     await sleep(400);
   }
@@ -178,7 +174,6 @@ async function workoutRide(page) {
   report.check('the trainer accepted the resistance target', afterResistance?.result === 'Success');
   const finalErg = ergs.at(-1);
   report.check('the cadence step went back to ERG at 80% of FTP', finalErg && watts(finalErg) === Math.round(0.8 * ftp) && rel(finalErg) > 86 && rel(finalErg) < 96, finalErg?.text);
-  for (const [cue, from, to] of watch) report.check(`cue "${cue}" was on screen between ${from}s and ${to}s`, seen.has(cue), seen.has(cue) ? `at ${seen.get(cue).toFixed(0)}s` : 'never');
   report.check('the 95 rpm cadence target was shown with the live cadence', seen.has('cadence target'), seen.has('cadence target') ? `at ${seen.get('cadence target').toFixed(0)}s` : 'never');
   const end = await simState(page);
   report.check('after the workout the trainer is back in free ride', end.mode === 'sim' && end.targetPowerWatts === null, end.mode);

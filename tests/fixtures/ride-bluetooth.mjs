@@ -2,6 +2,7 @@ export function installRideBluetooth({ cancelTrainerOnce = false, silentFirstCon
   function makeDevice(name, serviceId, measurementId, bytes, extraCharacteristics = {}) {
     const characteristic = new EventTarget();
     characteristic.value = new DataView(Uint8Array.from(bytes).buffer);
+    if (serviceId === 0x1818) window.setTrainerWatts = (watts) => characteristic.value.setInt16(2, watts, true);
     let notifications;
     let connections = 0;
     characteristic.stopNotifications = async () => clearInterval(notifications);
