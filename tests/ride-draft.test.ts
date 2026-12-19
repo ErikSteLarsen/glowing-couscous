@@ -215,7 +215,12 @@ test('a workout ride streams to the server once per interval and loads back exac
     sync.update(recording, { force: true });
     recording = advanceStep(await ride(recording, plan, 200, { sync, time }), plan, time.now());
     sync.update(recording, { force: true });
-    await settle();
+    // The forced step update can queue behind an in-flight database write.
+    // Wait for that step without issuing another write or advancing the fake clock.
+    await waitFor(async () => {
+      const saved = (await service.load(user.id, recording.startedAtMs!))?.recording;
+      return saved?.timerSec === recording.timerSec && saved.stepIndex === recording.stepIndex;
+    });
 
     const loaded = await service.load(user.id, recording.startedAtMs!);
     assert.deepEqual(loaded?.recording, stored(recording));

@@ -66,7 +66,8 @@ test('course shows the active workout and next block, then clears them in free r
     await expect(panel).toContainText('Free ride');
     for (const [width, height] of [[1280, 800], [1024, 640], [375, 667], [320, 568]]) {
       await page.setViewportSize({ width, height });
-      await page.clock.fastForward(100);
+      // The phone layout remounts the lazy course. Advance through React’s Suspense delay.
+      await page.clock.runFor(400);
       await expect(panel).toBeVisible();
       const bounds = await course.boundingBox();
       for (const item of [panel, course.locator('svg[viewBox="0 0 1000 100"]')]) {
@@ -425,6 +426,7 @@ for (const width of [390, 1440]) test(`TempoBuilder controls preserve keyboard, 
       await showAll.focus();
       await page.keyboard.press('Enter');
       await setup.getByText(/Tacx Flux.*power only/).waitFor();
+      await expect(setup.getByText('Live · 210 W')).toBeVisible();
       const disconnectTrainer = setup.getByRole('button', { name: 'Disconnect trainer / power' });
       assert.equal(await disconnectTrainer.evaluate(el => el === document.activeElement), true);
       await setup.getByRole('button', { name: 'Connect heart rate' }).click();
@@ -432,11 +434,11 @@ for (const width of [390, 1440]) test(`TempoBuilder controls preserve keyboard, 
       await page.getByRole('button', { name: 'Route', exact: true }).click();
       await setup.getByRole('button', { name: 'Start ride', exact: true }).click();
       await page.getByRole('group', { name: /Virtual course/ }).waitFor();
-      const paired = page.getByRole('button', { name: 'Devices: Trainer / power: Tacx Flux, Heart rate: HRM-Pro' }).first();
+      const paired = page.getByRole('button', { name: 'Devices: Trainer / power: Tacx Flux (live), Heart rate: HRM-Pro' }).first();
       await paired.click();
       await devicesDialog.getByRole('button', { name: 'Disconnect heart rate' }).click();
       await devicesDialog.getByRole('button', { name: 'Close', exact: true }).click();
-      await page.getByRole('button', { name: 'Devices: Trainer / power: Tacx Flux', exact: true }).first().waitFor();
+      await page.getByRole('button', { name: 'Devices: Trainer / power: Tacx Flux (live)', exact: true }).first().waitFor();
 
       await page.goto(`${origin}/?ride&free`);
       await setup.getByRole('button', { name: 'Connect cadence' }).click();
@@ -575,6 +577,33 @@ test('Center keeps live power, block time and pause accessible with optional sta
     await next.getByRole('button', { name: 'Display' }).click();
     await expect(next.getByRole('checkbox', { name: 'Ride averages' })).not.toBeChecked();
     await expect(next.getByRole('checkbox', { name: 'Block stats' })).toBeChecked();
+    assert.deepEqual(errors, []);
+  } finally {
+    await close();
+  }
+});
+
+test('silent trainer recovery leaves the current ride and heart strap connected', async () => {
+  const { context, errors, close } = await openFixture({ width: 1280, height: 800 });
+  try {
+    const page = await context.newPage();
+    await page.clock.install();
+    await page.addInitScript(installRideBluetooth, { silentFirstConnection: true });
+    await page.goto(`${origin}/?free`);
+    await page.clock.pauseAt(new Date(Date.now() + 2000));
+    const setup = page.getByRole('region', { name: 'Connect your devices' });
+    await setup.getByRole('button', { name: 'Connect trainer / power', exact: true }).click();
+    await expect(setup.getByText('Pedal to check trainer data.')).toBeVisible();
+    await setup.getByRole('button', { name: 'Connect heart rate' }).click();
+    await setup.getByRole('button', { name: 'Start free ride' }).click();
+    await page.clock.runFor(11000);
+    const reconnect = page.getByRole('button', { name: 'Reconnect trainer' });
+    await expect(reconnect).toBeVisible();
+    await reconnect.click();
+    await page.clock.runFor(1000);
+    await expect(reconnect).toHaveCount(0);
+    await expect(page.getByRole('button', { name: /Tacx Flux \(live\), Heart rate: HRM-Pro/ }).first()).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Pause', exact: true })).toBeVisible();
     assert.deepEqual(errors, []);
   } finally {
     await close();

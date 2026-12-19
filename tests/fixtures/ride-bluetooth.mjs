@@ -1,16 +1,19 @@
-export function installRideBluetooth({ cancelTrainerOnce = false } = {}) {
+export function installRideBluetooth({ cancelTrainerOnce = false, silentFirstConnection = false } = {}) {
   function makeDevice(name, serviceId, bytes) {
     const characteristic = new EventTarget();
     characteristic.value = new DataView(Uint8Array.from(bytes).buffer);
     let notifications;
+    let connections = 0;
+    characteristic.stopNotifications = async () => clearInterval(notifications);
     characteristic.startNotifications = async () => {
+      if (silentFirstConnection && serviceId === cyclingPowerService && connections === 1) return;
       notifications = setInterval(() => characteristic.dispatchEvent(new Event('characteristicvaluechanged')), 400);
     };
     return Object.assign(new EventTarget(), {
       id: name,
       name,
       gatt: {
-        async connect() { return this; },
+        async connect() { connections++; return this; },
         async getPrimaryService(id) {
           if (id !== serviceId) throw new DOMException('Missing service', 'NotFoundError');
           return { async getCharacteristic() { return characteristic; } };

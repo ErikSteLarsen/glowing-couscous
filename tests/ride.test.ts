@@ -1406,3 +1406,170 @@ test('the ride lock excludes another tab and releases after the recording writer
   assert.equal(await remount, 'reacquired');
   assert.ok(!held.has(name));
 });
+
+test('missing watts never interrupts live trainer speed and cadence, then full silence recovers once', async (t) => {
+  const { RideDeviceManager } = await import('../lib/ride/bluetooth.ts');
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+  const data = new MockCharacteristic();
+  const stop = t.mock.method(data, 'stopNotifications');
+  mockBluetooth(t, new Map([[0x2ad2, data]]));
+  const manager = new RideDeviceManager();
+  t.after(() => manager.dispose());
+  await manager.connect('trainer');
+  manager.setRunning(true);
+  for (let second = 0; second < 20; second++) {
+    data.notify(4, 0, 0xb8, 0x0b, 150, 0);
+    await advance(t, 1000);
+  }
+  assert.equal(manager.getSnapshot().trainer.dataStatus, 'silent');
+  assert.equal(manager.getReading().cadenceRpm, 75);
+  assert.equal(manager.getReading().speedMetersPerSecond, 30 / 3.6);
+  assert.equal(stop.mock.callCount(), 0);
+  await advance(t, 30000);
+  assert.equal(stop.mock.callCount(), 1);
+});
+
+test('a silent trainer refreshes only its power subscription once and zero watts restores health', async (t) => {
+  const { RideDeviceManager } = await import('../lib/ride/bluetooth.ts');
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+  const data = new MockCharacteristic();
+  const start = t.mock.method(data, 'startNotifications');
+  const stop = t.mock.method(data, 'stopNotifications');
+  mockBluetooth(t, new Map([[0x2ad2, data]]));
+  const manager = new RideDeviceManager();
+  t.after(() => manager.dispose());
+  await manager.connect('trainer');
+  const health = () => manager.getSnapshot().trainer.dataStatus;
+  assert.equal(health(), 'waiting');
+  await advance(t, 10000);
+  assert.equal(health(), 'waiting');
+  assert.equal(stop.mock.callCount(), 0);
+  manager.setRunning(true);
+  data.notify(0x41); // truncated
+  await advance(t, 10000);
+  assert.equal(health(), 'silent');
+  assert.equal(start.mock.callCount(), 2);
+  await advance(t, 30000);
+  assert.equal(stop.mock.callCount(), 1);
+  data.notify(0x41, 0, 0, 0);
+  assert.equal(manager.getReading().powerWatts, 0);
+  assert.equal(health(), 'live');
+  await advance(t, 3001);
+  assert.equal(health(), 'waiting');
+  await advance(t, 10000);
+  assert.equal(health(), 'waiting');
+  manager.setRunning(false);
+  await advance(t, 30000);
+  assert.equal(stop.mock.callCount(), 1);
+  manager.setRunning(true);
+  data.notify(0x41, 0, 180, 0);
+  await advance(t, 10000);
+  assert.equal(stop.mock.callCount(), 2);
+});
+
+test('manual trainer recovery reuses the device, leaving heart rate and recording subscriptions intact', async (t) => {
+  const { RideDeviceManager } = await import('../lib/ride/bluetooth.ts');
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+  const data = new MockCharacteristic();
+  mockBluetooth(t, new Map([[0x2a63, data]]), 0x1818);
+  const manager = new RideDeviceManager();
+  t.after(() => manager.dispose());
+  await manager.connect('trainer');
+  const strap = new MockCharacteristic();
+  const heart = mockBluetooth(t, new Map([[0x2a37, strap]]));
+  heart.id = 'strap';
+  manager.setRunning(true);
+  await manager.connect('heartRate');
+  await advance(t, 10000);
+  strap.notify(0, 140);
+  await manager.reconnectTrainer();
+  assert.equal(manager.getReading().heartRateBpm, 140);
+  let samples = 0;
+  manager.subscribeReadings(() => samples++);
+  data.notify(0, 0, 220, 0);
+  assert.equal(samples, 1);
+  assert.equal(manager.getReading().powerWatts, 220);
+  assert.equal(manager.getSnapshot().trainer.dataStatus, 'live');
+  manager.finish();
+  assert.equal(manager.getSnapshot().heartRate.status, 'disconnected');
+  assert.equal(manager.getSnapshot().trainer.status, 'disconnected');
+  await manager.connect('heartRate');
+  assert.equal(manager.getSnapshot().heartRate.status, 'connected');
+});
+
+test('ERG acknowledgement cannot verify power and finish waits for free mode before disconnect', async (t) => {
+  const { manager, control, device } = await connectErgTrainer(t);
+  const disconnect = t.mock.method(device.gatt, 'disconnect');
+  for (const opcode of [0, 7, 5]) {
+    control.notify(0x80, opcode, 1);
+    await flushBluetooth();
+  }
+  assert.equal(manager.getSnapshot().trainerControl.kind, 'applied');
+  manager.setRunning(true);
+  await advance(t, 10000);
+  assert.equal(manager.getSnapshot().trainer.dataStatus, 'silent');
+  manager.finish();
+  await flushBluetooth();
+  assert.equal(control.writes.at(-1)?.[0], 0x11);
+  assert.equal(disconnect.mock.callCount(), 0);
+  control.notify(0x80, 0x11, 1);
+  await flushBluetooth();
+  assert.equal(disconnect.mock.callCount(), 1);
+  assert.equal(manager.getSnapshot().trainer.status, 'disconnected');
+  await advance(t, 30000);
+  assert.equal(manager.getSnapshot().trainer.status, 'disconnected');
+});
+
+test('finish bounds an unanswered release and cancels outstanding reconnects', async (t) => {
+  const { manager, device } = await connectErgTrainer(t);
+  manager.finish();
+  await advance(t, 5000);
+  assert.equal(manager.getSnapshot().trainer.status, 'disconnected');
+  manager.setCommand(null);
+  await manager.connect('trainer');
+  device.gatt.disconnect();
+  assert.equal(manager.getSnapshot().trainer.status, 'reconnecting');
+  manager.finish();
+  await advance(t, 30000);
+  assert.equal(manager.getSnapshot().trainer.status, 'disconnected');
+});
+
+test('a failed manual reconnect retries the same trainer without a chooser', async (t) => {
+  const { RideDeviceManager } = await import('../lib/ride/bluetooth.ts');
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+  const data = new MockCharacteristic();
+  const device = mockBluetooth(t, new Map([[0x2ad2, data]]));
+  const manager = new RideDeviceManager();
+  t.after(() => manager.dispose());
+  manager.setRunning(true);
+  await manager.connect('trainer');
+  await advance(t, 10000);
+  t.mock.method(device.gatt, 'connect', async () => { throw new Error('Out of range'); }, { times: 1 });
+  await manager.reconnectTrainer();
+  assert.equal(manager.getSnapshot().trainer.status, 'reconnecting');
+  await advance(t, 1000);
+  data.notify(0x41, 0, 172, 0);
+  assert.equal(manager.getSnapshot().trainer.dataStatus, 'live');
+  assert.equal(manager.getReading().powerWatts, 172);
+});
+
+test('a hung notification cleanup cannot block reconnecting the same trainer forever', async (t) => {
+  const { RideDeviceManager } = await import('../lib/ride/bluetooth.ts');
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+  const data = new MockCharacteristic();
+  const replacement = new MockCharacteristic();
+  const characteristics = new Map([[0x2ad2, data]]);
+  mockBluetooth(t, characteristics);
+  const manager = new RideDeviceManager();
+  t.after(() => manager.dispose());
+  t.mock.method(data, 'stopNotifications', () => new Promise(() => {}));
+  manager.setRunning(true);
+  await manager.connect('trainer');
+  await advance(t, 10000);
+  characteristics.set(0x2ad2, replacement);
+  const reconnect = manager.reconnectTrainer();
+  await advance(t, 3000);
+  await reconnect;
+  replacement.notify(0x41, 0, 205, 0);
+  assert.equal(manager.getReading().powerWatts, 205);
+});

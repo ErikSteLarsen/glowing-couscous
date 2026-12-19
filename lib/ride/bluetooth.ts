@@ -21,6 +21,7 @@ export type RideDeviceStatus = 'disconnected' | 'connecting' | 'connected' | 're
 
 export type RideDeviceState = {
   status: RideDeviceStatus;
+  dataStatus?: 'waiting' | 'live' | 'silent';
   name: string | null;
   /** 'ftms' trainers accept ERG targets; 'cycling-power' trainers only report power. */
   protocol: 'ftms' | 'cycling-power' | 'heart-rate' | 'csc' | null;
@@ -33,13 +34,15 @@ export type RideDeviceState = {
 export type RideDevicesSnapshot = Record<RideDeviceRole, RideDeviceState> & { ergAvailable: boolean; trainerControl: TrainerControlState; blocker: BluetoothBlocker | null };
 
 const STALE_MS = 3000;
+const SILENCE_MS = 10_000;
+const RELEASE_TIMEOUT_MS = 5000;
 const CRANK_IDLE_MS = 2500;
 const WHEEL_CIRCUMFERENCE_M = 2.105;
 const MAX_BACKOFF_MS = 30_000;
 
 const ROLE_LABELS: Record<RideDeviceRole, string> = { trainer: 'trainer', heartRate: 'heart-rate sensor', cadence: 'cadence sensor' };
 
-const emptyDevice: RideDeviceState = { status: 'disconnected', name: null, protocol: null, message: null, offerAllDevices: false };
+const emptyDevice: RideDeviceState = { dataStatus: undefined, status: 'disconnected', name: null, protocol: null, message: null, offerAllDevices: false };
 
 /**
  * Chrome on Linux (tested with BlueZ 5.87) listed no devices when every filter was a service filter.
@@ -111,7 +114,7 @@ type Connection = {
   lifetime: AbortController;
   notifications?: AbortController;
 };
-type NotificationSession = { stopping?: Promise<BluetoothRemoteGATTCharacteristic> };
+type NotificationSession = { stopping?: Promise<void> };
 
 /**
  * Owns trainer, heart-rate and cadence connections. Disconnects never throw into the
@@ -129,6 +132,13 @@ export class RideDeviceManager {
   private readingListeners = new Set<(now: number) => void>();
   private desiredCommand: ErgCommand | null = null;
   private disposed = false;
+
+  private running = false;
+  private trainerData?: BluetoothRemoteGATTCharacteristic;
+  private staleTimer?: ReturnType<typeof setTimeout>;
+  private refreshTimer?: ReturnType<typeof setTimeout>;
+  private silenceTimer?: ReturnType<typeof setTimeout>;
+  private releaseTimer?: ReturnType<typeof setTimeout>;
 
   private power: Timed | null = null;
   private trainerCadence: Timed | null = null;
@@ -214,6 +224,17 @@ export class RideDeviceManager {
       this.update(role, { status: 'error', message: `${device.name ?? 'This device'} is already connected as your ${ROLE_LABELS[otherRole]}.`, offerAllDevices: true });
       return;
     }
+    await this.openDevice(role, device);
+  }
+
+  reconnectTrainer = async () => {
+    const trainer = this.connections.trainer;
+    if (trainer && this.snapshot.trainer.dataStatus === 'silent' && !this.releaseTimer) {
+      await this.openDevice('trainer', trainer.device, true);
+    }
+  };
+
+  private async openDevice(role: RideDeviceRole, device: BluetoothDevice, retryOnFailure = false) {
     this.disconnect(role);
 
     const connection: Connection = { device, lifetime: new AbortController() };
@@ -225,6 +246,7 @@ export class RideDeviceManager {
       await this.connectGatt(role, connection);
     } catch (error) {
       if (signal.aborted || this.snapshot[role].status === 'reconnecting') return;
+      if (retryOnFailure) return this.handleDisconnect(role, connection);
       this.disconnect(role);
       this.update(role, { status: 'error', name: device.name ?? null, message: error instanceof Error ? error.message : 'Could not connect.', offerAllDevices: true });
     }
@@ -246,6 +268,13 @@ export class RideDeviceManager {
 
   dispose() {
     this.disposed = true;
+    this.disconnectAll();
+  }
+
+  private disconnectAll() {
+    clearTimeout(this.releaseTimer);
+    this.releaseTimer = undefined;
+    this.running = false;
     this.chooser = null;
     for (const role of Object.keys(this.connections) as RideDeviceRole[]) this.disconnect(role);
   }
@@ -254,6 +283,10 @@ export class RideDeviceManager {
     connection?.notifications?.abort();
     clearTimeout(this.reconnectTimers[role]);
     if (role === 'trainer') {
+      clearTimeout(this.staleTimer);
+      clearTimeout(this.refreshTimer);
+      clearTimeout(this.silenceTimer);
+      this.trainerData = undefined;
       this.control = null;
       this.power = this.trainerCadence = this.trainerSpeed = this.trainerHeartRate = null;
       delete this.lastCrank.trainer;
@@ -265,8 +298,78 @@ export class RideDeviceManager {
     }
   }
 
+  setRunning(running: boolean) {
+    if (this.running === running) return;
+    this.running = running;
+    if (this.snapshot.trainer.status === 'connected') this.watchPower();
+  }
+
+  private receivedPower(watts: number) {
+    this.power = { value: Math.max(0, watts), at: Date.now() };
+    this.watchPower();
+  }
+
+  private watchPower() {
+    clearTimeout(this.staleTimer);
+    clearTimeout(this.refreshTimer);
+    clearTimeout(this.silenceTimer);
+    const dataStatus = this.getReading().powerWatts === null ? 'waiting' : 'live';
+    if (this.snapshot.trainer.dataStatus !== dataStatus) this.update('trainer', { dataStatus });
+    if (dataStatus === 'live') {
+      this.staleTimer = setTimeout(() => this.update('trainer', { dataStatus: 'waiting' }), STALE_MS);
+    }
+    if (!this.running) return;
+    // Some power meters go quiet when coasting. Give them more time after a zero.
+    const delay = this.power?.value === 0 || this.getReading().cadenceRpm === 0 ? 30_000 : SILENCE_MS;
+    // One refresh per outage. Neither ERG acknowledgements nor strap readings reset this timer.
+    this.silenceTimer = setTimeout(() => {
+      this.update('trainer', { dataStatus: 'silent' });
+    }, delay);
+    this.watchTrainerStream(delay);
+  }
+
+  // One FTMS characteristic carries speed, cadence and power. A missing field
+  // warrants a warning, but only silence across the whole stream warrants a restart.
+  private watchTrainerStream(delay: number) {
+    clearTimeout(this.refreshTimer);
+    if (!this.running) return;
+    this.refreshTimer = setTimeout(() => {
+      const data = this.trainerData;
+      const trainer = this.connections.trainer;
+      const signal = trainer?.notifications?.signal;
+      if (!this.running || !data || !trainer || !signal) return;
+      const session = this.notificationSessions.get(trainer.device.id);
+      if (session) void this.refreshData(data, signal, session);
+    }, delay);
+  }
+
+  private async refreshData(data: BluetoothRemoteGATTCharacteristic, signal: AbortSignal, session: NotificationSession) {
+    try {
+      await this.stopPrevious(data, signal, session);
+      signal.throwIfAborted();
+      await data.startNotifications();
+    } catch {
+      // Leave manual reconnect available when the subscription cannot recover.
+    }
+  }
+
+  /** End the whole ride, including while its summary remains mounted. */
+  finish() {
+    if (this.disposed || this.releaseTimer) return;
+    this.running = false;
+    this.chooser = null;
+    this.disconnect('heartRate');
+    this.disconnect('cadence');
+    if (!this.control) return this.disconnectAll();
+    // A failed or silent trainer must never hold the session open indefinitely.
+    this.releaseTimer = setTimeout(() => this.disconnectAll(), RELEASE_TIMEOUT_MS);
+    this.setCommand({ mode: 'free' });
+    this.control.retry();
+  }
+
   /** Records the desired trainer mode and pushes it now, or after the next (re)connect. */
   setCommand(command: ErgCommand | null) {
+    if (this.releaseTimer && command === null) this.disconnectAll();
     this.desiredCommand = command;
     this.control?.push();
   }
@@ -274,8 +377,9 @@ export class RideDeviceManager {
   retryControl = () => this.control?.retry();
 
   private handleDisconnect(role: RideDeviceRole, connection: Connection) {
+    if (this.releaseTimer) return this.disconnectAll();
     this.clearConnection(role, connection);
-    this.update(role, { status: 'reconnecting', message: 'Connection lost. Reconnecting…' }, role === 'trainer' ? false : this.snapshot.ergAvailable);
+    this.update(role, { dataStatus: undefined, status: 'reconnecting', message: 'Connection lost. Reconnecting…' }, role === 'trainer' ? false : this.snapshot.ergAvailable);
     this.scheduleReconnect(role, connection);
   }
 
@@ -314,7 +418,10 @@ export class RideDeviceManager {
     this.reconnectAttempts[role] = 0;
     if (role === 'trainer') rememberPairedTrainer(connection.device);
     this.update(role, { status: 'connected', protocol, message: null }, this.control !== null);
-    if (role === 'trainer') this.control?.push();
+    if (role === 'trainer') {
+      this.watchPower();
+      this.control?.push();
+    }
   }
 
   private async setup(role: RideDeviceRole, server: BluetoothRemoteGATTServer, signal: AbortSignal, previousSession: NotificationSession | undefined): Promise<RideDeviceState['protocol']> {
@@ -343,13 +450,16 @@ export class RideDeviceManager {
     const ftms = await server.getPrimaryService(BLE_UUIDS.fitnessMachineService).catch(() => null);
     if (ftms) {
       const data = await ftms.getCharacteristic(BLE_UUIDS.indoorBikeData);
+      signal.throwIfAborted();
+      this.trainerData = data;
       await this.listen(data, signal, (value) => {
         const parsed = parseIndoorBikeData(value);
         const now = Date.now();
-        if (parsed.powerWatts !== null) this.power = { value: Math.max(0, parsed.powerWatts), at: now };
         if (parsed.cadenceRpm !== null) this.trainerCadence = { value: parsed.cadenceRpm, at: now };
         if (parsed.speedKmh !== null) this.trainerSpeed = { value: parsed.speedKmh / 3.6, at: now };
         if (parsed.heartRateBpm) this.trainerHeartRate = { value: parsed.heartRateBpm, at: now };
+        if (parsed.powerWatts !== null) this.receivedPower(parsed.powerWatts);
+        else this.watchTrainerStream(parsed.cadenceRpm === 0 || this.power?.value === 0 ? 30_000 : SILENCE_MS);
       }, previousSession);
       const control = await ftms.getCharacteristic(BLE_UUIDS.fitnessMachineControlPoint).catch(() => null);
       if (control) {
@@ -358,6 +468,10 @@ export class RideDeviceManager {
           return range.readValue();
         }, (trainerControl) => {
           if (signal.aborted || this.control !== session) return;
+          if (this.releaseTimer && trainerControl.kind === 'applied' && trainerControl.command === this.desiredCommand) {
+            this.disconnectAll();
+            return;
+          }
           // Keep showing the last acknowledged target while a newer one is in flight.
           if (trainerControl.kind === 'applying' && (this.snapshot.trainerControl.kind === 'applying' || this.snapshot.trainerControl.kind === 'applied')) return;
           this.snapshot = { ...this.snapshot, trainerControl };
@@ -370,10 +484,12 @@ export class RideDeviceManager {
       return 'ftms';
     }
     const power = await (await requireService(server, BLE_UUIDS.cyclingPowerService, role)).getCharacteristic(BLE_UUIDS.cyclingPowerMeasurement);
+    signal.throwIfAborted();
+    this.trainerData = power;
     await this.listen(power, signal, (value) => {
       const parsed = parseCyclingPowerMeasurement(value);
-      this.power = { value: Math.max(0, parsed.powerWatts), at: Date.now() };
       if (parsed.crank) this.handleCrank('trainer', parsed.crank);
+      this.receivedPower(parsed.powerWatts);
     }, previousSession);
     return 'cycling-power';
   }
@@ -392,6 +508,24 @@ export class RideDeviceManager {
     else this.trainerCadence = { value: cadence, at: now };
   }
 
+  private async stopPrevious(characteristic: BluetoothRemoteGATTCharacteristic, signal: AbortSignal, previousSession: NotificationSession) {
+    // Chromium can keep a notify session bound to the pre-disconnect characteristic.
+    if (previousSession.stopping) await previousSession.stopping;
+    signal.throwIfAborted();
+    // Don't let a hung Chrome cleanup block every future connection to this device.
+    const timeout = Promise.withResolvers<void>();
+    const timer = setTimeout(timeout.resolve, STALE_MS);
+    const stopping = Promise.race([characteristic.stopNotifications(), timeout.promise]).then(
+      () => undefined,
+      () => undefined, // Already stopped is fine. Still subscribe to the new characteristic.
+    );
+    previousSession.stopping = stopping;
+    await stopping;
+    clearTimeout(timer);
+    if (previousSession.stopping === stopping) previousSession.stopping = undefined;
+    signal.throwIfAborted();
+  }
+
   private async listen(
     characteristic: BluetoothRemoteGATTCharacteristic,
     signal: AbortSignal,
@@ -400,17 +534,8 @@ export class RideDeviceManager {
     telemetry = true,
   ) {
     signal.throwIfAborted();
-    if (previousSession) {
-      // Chromium can keep a notify session bound to the pre-disconnect characteristic.
-      if (previousSession.stopping) await previousSession.stopping.catch(() => undefined);
-      signal.throwIfAborted();
-      previousSession.stopping = characteristic.stopNotifications().finally(() => {
-        previousSession.stopping = undefined;
-      });
-      // A characteristic without a live session may reject; the new subscription still needs to start.
-      await previousSession.stopping.catch(() => undefined);
-      signal.throwIfAborted();
-    }
+    if (previousSession) await this.stopPrevious(characteristic, signal, previousSession);
+    signal.throwIfAborted();
     characteristic.addEventListener('characteristicvaluechanged', () => {
       if (!characteristic.value) return;
       try {

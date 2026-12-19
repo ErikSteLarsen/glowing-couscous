@@ -9,6 +9,17 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
 
 ## Latest change
 
+- Trainer recovery (2026-12-19). The ride checks power independently of ERG
+  acknowledgements, refreshes a silent subscription once and offers trainer-only
+  reconnect. Finishing requests free mode and disconnects even on the summary
+  screen. `pnpm verify` and `pnpm verify:full` passed locally with 670 tests in
+  the database-enabled suite, Chromium acceptance and desktop checks. Simulated
+  devices covered missing power, reconnect, zero watts and release.
+  Missing watts no longer restart an active speed or cadence stream.
+  The draft streaming test waits for the final forced write before comparing
+  the complete saved recording. Physical
+  trainer recovery and resistance release still need validation.
+
 - Nordic Pass (2026-12-19). The 3D rear camera widens between 25 and 52 km/h.
   Seated riders use aero bars from 25 km/h on the flat. Workouts show the active
   and next block over the course. Free rides omit this panel. Reduced motion and
