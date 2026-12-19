@@ -307,7 +307,9 @@ rule-strong with `--shadow-raised` on hover. The floating bar uses
 `--shadow-overlay` is for menus, dialogs and drawers.
 
 Ride home and its focused setup pages use a terrain hero with sky gradients,
-layered ridges and a perspective floor. `--ride-sky-glow`,
+layered ridges and a perspective floor. Fit the full ridge height at every
+width. On setup pages, fade the ridges into the sky beside the panel and
+keep actions readable where they cross a contour. `--ride-sky-glow`,
 `--ride-sky-middle` and `--ride-sky-horizon` define the sky in each theme.
 `--ride-glass` and `--shadow-ride-glass` style focused setup panels. Ride home uses opaque surfaces with `--shadow-ride-card`.
 `--shadow-ride-sheet` lifts the Recent rides sheet where it overlaps the terrain.
@@ -868,7 +870,8 @@ FTP and Strava pages. Complete Trainer from a successful pairing on this
 device, FTP from the Profile value and Strava from the connection. Hide the
 guide once all three are complete. Setup pages use the same terrain, one
 focused panel and the relevant primary action. Keep a way to skip a step and
-close the flow. Use the official Connect with Strava assets in the two themes.
+close the flow. Mark Trainer as optional in the step label. Use the official
+Connect with Strava assets in the two themes.
 Floor motion follows scroll and stays still with reduced motion.
 
 Show up to three recent rides on the sheet below the hero, with the recorded

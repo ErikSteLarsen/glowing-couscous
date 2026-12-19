@@ -228,16 +228,18 @@ function RideTerrain() {
     <div className="ride-terrain" aria-hidden="true">
       <div className="ride-terrain__sky" />
       <div className="ride-terrain__ridges">
-        {terrainLayers.map(({ seed, fill, line, tint, opacity }) => (
-          <svg key={seed} viewBox="0 0 1440 340" preserveAspectRatio="xMidYMax slice">
-            <path d={fill} fill={`color-mix(in srgb, var(--brand) ${tint}%, var(--background))`} />
-            {[10, 22, 38].map((offset, index) => (
-              <path key={offset} d={line} transform={`translate(0 ${offset})`} fill="none" stroke="var(--brand)"
-                strokeOpacity={opacity * (0.42 - index * 0.12)} vectorEffect="non-scaling-stroke" />
-            ))}
-            <path d={line} fill="none" stroke="var(--brand)" strokeOpacity={opacity} strokeWidth={1.2} vectorEffect="non-scaling-stroke" />
-          </svg>
-        ))}
+        <svg viewBox="0 0 1440 340" preserveAspectRatio="none">
+          {terrainLayers.map(({ seed, fill, line, tint, opacity }) => (
+            <g key={seed}>
+              <path d={fill} fill={`color-mix(in srgb, var(--brand) ${tint}%, var(--background))`} />
+              {[10, 22, 38].map((offset, index) => (
+                <path key={offset} d={line} transform={`translate(0 ${offset})`} fill="none" stroke="var(--brand)"
+                  strokeOpacity={opacity * (0.42 - index * 0.12)} vectorEffect="non-scaling-stroke" />
+              ))}
+              <path d={line} fill="none" stroke="var(--brand)" strokeOpacity={opacity} strokeWidth={1.2} vectorEffect="non-scaling-stroke" />
+            </g>
+          ))}
+        </svg>
       </div>
       <div className="ride-terrain__floor" ref={floor} />
     </div>

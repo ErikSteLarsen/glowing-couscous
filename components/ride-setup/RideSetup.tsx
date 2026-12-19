@@ -20,7 +20,7 @@ const quiet = `${ghostButtonClassName('default')} ride-quiet min-w-11`;
 const primary = `${primaryButtonClassName} ride-action`;
 
 const copy = {
-  trainer: ['Pair your smart trainer', 'Optional, and only when you’re at your trainer. Turn the pedals to wake it, then pair over Bluetooth. Trainers with ERG set the power for you.'],
+  trainer: ['Pair your smart trainer'],
   ftp: ['Set your FTP', 'Your functional threshold power. Workouts scale every block to it, and your power zones come from it.'],
   strava: ['Connect Strava', 'Optional. Send your rides to Strava. TempoBuilder keeps every ride either way.'],
   done: ['All set', 'You can change any of these later.'],
@@ -68,9 +68,12 @@ export function RideSetup({ step, profile, revision, strava, stravaResult, rampH
       <main id="setup-main" tabIndex={-1} className="ride-hero ride-setup__hero outline-none">
         <RidgeField placement="hero" />
         <div className="ride-setup__wrap">
-          <p className="ride-eyebrow">{stepIndex < 0 ? 'Setup' : `Step ${stepIndex + 1} of ${setupSteps.length}: ${setupSteps[stepIndex].label}`}</p>
+          <p className="ride-eyebrow">
+            {stepIndex < 0 ? 'Setup' : `Step ${stepIndex + 1} of ${setupSteps.length}: ${setupSteps[stepIndex].label}`}
+            {step === 'trainer' ? ' (optional)' : null}
+          </p>
           <h1>{title}</h1>
-          <p className="ride-lede">{lede}</p>
+          {lede ? <p className="ride-lede">{lede}</p> : null}
           {step === 'trainer' ? <TrainerSetup skip={skip} serverBluetooth={serverBluetooth} /> : null}
           {step === 'ftp' ? <FtpSetup profile={profile} revision={revision} rampHref={rampHref} skip={skip} /> : null}
           {step === 'strava' ? <StravaSetup connected={strava.connected} name={strava.athleteName} result={stravaResult} skip={skip} /> : null}

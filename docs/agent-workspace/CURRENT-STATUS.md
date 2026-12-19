@@ -1,6 +1,6 @@
 # Current status
 
-Last verified locally on **2026-12-16** and in production on **2026-12-03**.
+Last verified locally on **2026-12-19** and in production on **2026-12-03**.
 Source code and tests are authoritative.
 This is a snapshot, not a changelog: the latest evidence per capability and the
 gates that are still open. Ownership is in [WORK-INDEX.md](WORK-INDEX.md),
@@ -228,6 +228,11 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
 
 ### Home and focused setup (`HOME-001`, `SETUP-001`)
 
+- Ride home and setup keep the full ridge height. Trainer marks pairing as
+  optional in the step label. On 2026-12-19 Chromium checked both themes at
+  390×844, 768×1024, 1440×900, 1920×1080 and 1440×1400 with and without
+  simulated pairing. Sampled text and control edges in the heroes met AA.
+  Every `pnpm verify:full` check passed (656 tests with database cases).
 - Ride home offers Free ride and the three most recently saved or edited
   workouts, with recent Community workouts for a new rider. Recovery appears
   first when a checkpoint exists and gets the filled action. Recent rides open
