@@ -1407,6 +1407,28 @@ test('the ride lock excludes another tab and releases after the recording writer
   assert.ok(!held.has(name));
 });
 
+test('missing watts never interrupts live trainer speed and cadence, then full silence recovers once', async (t) => {
+  const { RideDeviceManager } = await import('../lib/ride/bluetooth.ts');
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+  const data = new MockCharacteristic();
+  const stop = t.mock.method(data, 'stopNotifications');
+  mockBluetooth(t, new Map([[0x2ad2, data]]));
+  const manager = new RideDeviceManager();
+  t.after(() => manager.dispose());
+  await manager.connect('trainer');
+  manager.setRunning(true);
+  for (let second = 0; second < 20; second++) {
+    data.notify(4, 0, 0xb8, 0x0b, 150, 0);
+    await advance(t, 1000);
+  }
+  assert.equal(manager.getSnapshot().trainer.dataStatus, 'silent');
+  assert.equal(manager.getReading().cadenceRpm, 75);
+  assert.equal(manager.getReading().speedMetersPerSecond, 30 / 3.6);
+  assert.equal(stop.mock.callCount(), 0);
+  await advance(t, 30000);
+  assert.equal(stop.mock.callCount(), 1);
+});
+
 test('a silent trainer refreshes only its power subscription once and zero watts restores health', async (t) => {
   const { RideDeviceManager } = await import('../lib/ride/bluetooth.ts');
   t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });

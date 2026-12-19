@@ -77,7 +77,7 @@ function RideDeviceRow({ role, state, manager, emphasized }: {
                 {state.protocol === 'cycling-power' ? ', power only' : null}
                 {role === 'trainer' && state.dataStatus !== 'live' && (
                   <span className={`block ${deviceColor(role, state)}`}>
-                    {state.dataStatus === 'silent' ? 'No trainer data.' : 'Pedal to check trainer data.'}
+                    {state.dataStatus === 'silent' ? 'No trainer power received.' : 'Pedal to check trainer data.'}
                   </span>
                 )}
               </>
@@ -170,7 +170,7 @@ export function RideDeviceStatusButton({ devices, onOpen, compact = false }: {
     const label = name ? `${RIDE_DEVICE_LABEL[role]}: ${name}` : RIDE_DEVICE_LABEL[role];
     if (role !== 'trainer') return label;
     const health = devices.trainer.dataStatus;
-    return `${label} (${health === 'live' ? 'live' : health === 'silent' ? 'no data' : 'waiting for data'})`;
+    return `${label} (${health === 'live' ? 'live' : health === 'silent' ? 'no power' : 'waiting for power'})`;
   }).join(', ');
   return (
     <>
