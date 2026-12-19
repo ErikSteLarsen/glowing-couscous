@@ -12,6 +12,7 @@ import { ActivityFilterBar } from '../../app/(app)/athlete/activity/ActivityFilt
 import { parseActivityFilters } from '../../lib/activity-navigation';
 import { OnboardingFlow } from '../../app/(onboarding)/athlete/welcome/OnboardingFlow';
 
+const params = new URLSearchParams(location.search);
 const rideWorkout: RideWorkout = {
   sessionId: 1, title: 'Indoor ride', plannedTss: 0,
   plan: {
@@ -27,10 +28,17 @@ const rideWorkout: RideWorkout = {
   ],
 };
 
-if (new URLSearchParams(location.search).has('courseTargets')) {
+if (params.has('courseTargets')) {
   Object.assign(rideWorkout.plan, { ftpWatts: 260 });
   Object.assign(rideWorkout.plan.steps[0], { startWatts: 140, endWatts: 140 });
   Object.assign(rideWorkout.plan.steps[1], { startWatts: 180, endWatts: 230 });
+}
+
+if (params.has('ergPrompt')) {
+  Object.assign(rideWorkout.plan.steps[0], { durationSec: 90, startWatts: 265, endWatts: 265 });
+  // A very gradual ramp still rounds to 265 W for long enough to trigger a false hint.
+  Object.assign(rideWorkout.plan.steps[1], { startSec: 90, durationSec: 90, startWatts: 265, endWatts: 266 });
+  for (const step of rideWorkout.steps) step.durationSec = 90;
 }
 
 const networkFetch = window.fetch.bind(window);
@@ -86,7 +94,6 @@ function RemountingRide() {
   </>;
 }
 const root = document.getElementById('root');
-const params = new URLSearchParams(location.search);
 // The filters never change after load: a connection too slow to answer before the search debounce.
 const activityFilters = parseActivityFilters(Object.fromEntries(params));
 const liveSteps: ExecutionStep[] = [

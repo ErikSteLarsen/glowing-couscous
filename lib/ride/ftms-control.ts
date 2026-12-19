@@ -154,7 +154,7 @@ export class FtmsControlSession {
 
   /** Keep retrying the latest target without restarting the budget on every ramp adjustment. */
   push() {
-    if (this.signal.aborted || this.busy || this.retryTimer || this.failures >= WRITE_RETRY_LIMIT || !this.desiredCommand()) return;
+    if (this.signal.aborted || this.busy || this.retryTimer || this.failures >= WRITE_RETRY_LIMIT || !this.desiredCommand()) return false;
     this.busy = true;
     this.report({ kind: 'applying' });
 
@@ -209,6 +209,7 @@ export class FtmsControlSession {
       }
     };
     void send();
+    return true;
   }
 
   private async procedure(bytes: Uint8Array) {
