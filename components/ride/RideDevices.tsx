@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useId, useRef } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { Bike, Bluetooth, Check, Heart, Play, RotateCw } from 'lucide-react';
 import { BluetoothNotice } from '@/components/BluetoothNotice';
 import { buttonFocusClassName, primaryButtonClassName, secondaryButtonClassName } from '@/components/ui';
@@ -24,6 +24,27 @@ type DeviceControlsProps = {
   notice: BluetoothBlocker | null;
 };
 
+function deviceColor(role: RideDeviceRole, state: RideDeviceState) {
+  if (state.status !== 'connected') return 'text-[var(--text-muted)]';
+  if (role !== 'trainer' || state.dataStatus === 'live') return 'text-[var(--status-success)]';
+  return state.dataStatus === 'silent' ? 'text-[var(--status-warning)]' : 'text-[var(--text-muted)]';
+}
+
+function TrainerReading({ manager }: { manager: RideDeviceManager }) {
+  const [{ powerWatts, cadenceRpm }, setReading] = useState(() => manager.getReading());
+  useEffect(() => {
+    const timer = window.setInterval(() => setReading(manager.getReading()), 1000);
+    return () => window.clearInterval(timer);
+  }, [manager]);
+
+  return (
+    <p className="text-sm tabular-nums text-[var(--text)]">
+      Live{powerWatts !== null && ` · ${Math.round(powerWatts)} W`}
+      {cadenceRpm !== null && ` · ${Math.round(cadenceRpm)} rpm`}
+    </p>
+  );
+}
+
 function RideDeviceRow({ role, state, manager, emphasized }: {
   role: RideDeviceRole;
   state: RideDeviceState;
@@ -45,18 +66,24 @@ function RideDeviceRow({ role, state, manager, emphasized }: {
   return (
     <li className="py-2">
       <div className="flex items-center gap-2.5">
-        <Icon aria-hidden="true" size={17} strokeWidth={1.7} className={`shrink-0 ${connected ? 'text-[var(--status-success)]' : 'text-[var(--text-muted)]'}`} />
+        <Icon aria-hidden="true" size={17} strokeWidth={1.7} className={`shrink-0 ${deviceColor(role, state)}`} />
         <div className="min-w-0 flex-1">
           <p className="text-sm font-medium text-[var(--text)]">{label}</p>
           <p role="status" className="wrap-break-word text-[13px] text-[var(--text-secondary)]">
             {connected ? (
               <>
-                <Check aria-hidden="true" size={13} className="mr-1 inline align-[-2px] text-[var(--status-success)]" />
+                {(role !== 'trainer' || state.dataStatus === 'live') && <Check aria-hidden="true" size={13} className="mr-1 inline align-[-2px] text-[var(--status-success)]" />}
                 {state.name ? <><span className="sr-only">Connected: </span>{state.name}</> : 'Connected'}
                 {state.protocol === 'cycling-power' ? ', power only' : null}
+                {role === 'trainer' && state.dataStatus !== 'live' && (
+                  <span className={`block ${deviceColor(role, state)}`}>
+                    {state.dataStatus === 'silent' ? 'No trainer data.' : 'Pedal to check trainer data.'}
+                  </span>
+                )}
               </>
             ) : state.message ?? status}
           </p>
+          {connected && role === 'trainer' && state.dataStatus === 'live' && <TrainerReading manager={manager} />}
           {role === "trainer" && idle && trainer ? <p className="break-words text-xs text-[var(--text-muted)]">Last used: {trainer.name}</p> : null}
         </div>
         <button ref={actionRef} type="button" className={`${button} shrink-0 !px-3`} aria-label={`${action} ${label.toLowerCase()}`} onClick={() => {
@@ -64,6 +91,12 @@ function RideDeviceRow({ role, state, manager, emphasized }: {
           else manager.disconnect(role);
         }}>{action}</button>
       </div>
+      {connected && role === 'trainer' && state.dataStatus === 'silent' && (
+        <button type="button" className={`${secondaryButtonClassName} ml-7 mt-2`} onClick={() => {
+          actionRef.current?.focus();
+          void manager.reconnectTrainer();
+        }}>Reconnect trainer</button>
+      )}
       {idle && state.offerAllDevices ? (
         <p className="ml-7 mt-1 flex flex-wrap items-center gap-x-1 text-[13px] text-[var(--text-secondary)]">
           Not in the list?
@@ -134,7 +167,10 @@ export function RideDeviceStatusButton({ devices, onOpen, compact = false }: {
   const connected = RIDE_DEVICE_ROLES.filter((role) => devices[role].status === 'connected');
   const details = connected.map((role) => {
     const name = devices[role].name;
-    return name ? `${RIDE_DEVICE_LABEL[role]}: ${name}` : RIDE_DEVICE_LABEL[role];
+    const label = name ? `${RIDE_DEVICE_LABEL[role]}: ${name}` : RIDE_DEVICE_LABEL[role];
+    if (role !== 'trainer') return label;
+    const health = devices.trainer.dataStatus;
+    return `${label} (${health === 'live' ? 'live' : health === 'silent' ? 'no data' : 'waiting for data'})`;
   }).join(', ');
   return (
     <>
@@ -148,7 +184,7 @@ export function RideDeviceStatusButton({ devices, onOpen, compact = false }: {
       >
         {compact ? (
           <span aria-hidden="true" className="hidden items-center gap-1 max-[374px]:inline-flex">
-            <Bluetooth size={14} strokeWidth={1.8} className={details ? 'text-[var(--status-success)]' : undefined} />
+            <Bluetooth size={14} strokeWidth={1.8} className={connected.length ? deviceColor(connected[0], devices[connected[0]]) : undefined} />
             {connected.length || null}
           </span>
         ) : null}
@@ -157,7 +193,7 @@ export function RideDeviceStatusButton({ devices, onOpen, compact = false }: {
             const Icon = DEVICE_ICON[role];
             return (
               <span key={role} className="inline-flex min-w-0 items-center gap-1.5">
-                <Icon aria-hidden="true" size={compact ? 14 : 16} strokeWidth={1.8} className="shrink-0 text-[var(--status-success)]" />
+                <Icon aria-hidden="true" size={compact ? 14 : 16} strokeWidth={1.8} className={`shrink-0 ${deviceColor(role, devices[role])}`} />
                 {compact ? null : <span className="max-w-24 truncate max-xl:hidden">{devices[role].name ?? RIDE_DEVICE_LABEL[role]}</span>}
               </span>
             );

@@ -666,6 +666,11 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
   const commandStepIndex = trainerCommandStepIndex(recording.segments.length, recording.stepIndex);
   const targetWatts = freeRiding ? (ergEnabled ? recording.freeWatts : null) : targetWattsAt(currentStep, recording.stepElapsedSec, recording.biasPct);
   useEffect(() => {
+    manager.setRunning(status === 'running');
+    if (status === 'finished') {
+      manager.finish();
+      return;
+    }
     const decision = decideTrainerCommand({ status, biasPct, ergEnabled, freeTrainerMode, freeGradePct, commandStepIndex, targetWatts, controlMode }, lastCommandRef.current);
     if (!decision) return;
     lastCommandRef.current = decision.last;
@@ -1450,7 +1455,12 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
   const ergOn = appliedErgWatts !== null;
   const shownTargetWatts = appliedErgWatts ?? targetWatts;
   const targetLabel = ergOn ? 'ERG target' : 'Workout target';
-  const trainerControlWarning = devices.trainerControl.kind === 'failed' ? (
+  const trainerControlWarning = devices.trainer.dataStatus === 'silent' && status === 'running' ? (
+    <div className="flex shrink-0 flex-wrap items-center gap-x-3 border-b border-[var(--status-warning-border)] bg-[var(--status-warning-tint)] px-4 py-1.5 text-sm text-[var(--text)]">
+      <p role="status">No trainer power received. The ride is still recording.</p>
+      <button type="button" className={secondaryButtonClassName} onClick={manager.reconnectTrainer}>Reconnect trainer</button>
+    </div>
+  ) : devices.trainerControl.kind === 'failed' ? (
     <div className="flex shrink-0 flex-wrap items-center gap-x-3 border-b border-[var(--status-warning-border)] bg-[var(--status-warning-tint)] px-4 py-1.5 text-sm text-[var(--text)]">
       <p role="alert">Trainer control failed. The ride is still recording.</p>
       <button type="button" className={secondaryButtonClassName} onClick={manager.retryControl}>Retry trainer control</button>
