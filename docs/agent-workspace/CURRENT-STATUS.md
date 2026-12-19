@@ -13,7 +13,13 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
   course tests a sunset palette, animated 3D cyclist, PixelFX fireflies and
   braking for bends. Lakeside gains 177 m per 12 km lap with four new short hills.
   Riverside stays at 23 m per 10 km. The rider shifts shoulder and elbow load
-  with cadence, with more movement when standing. Both routes use the updated shared physics, including
+  with cadence, with more movement when standing. The 3D rider rests the elbows
+  on aero pads during fast seated riding and downhill tucks. Checked the transition
+  in side and chase recordings using simulated power. The visual change leaves drag
+  and trainer control unchanged. Chase eases through turns and widens from 28 to
+  52 km/h, capped at Summit framing. Verified with a continuous rear recording
+  from `?m=9230`. Reduced motion disables automatic zoom.
+  Both routes use the updated shared physics, including
   recorded virtual distance. The original 2D view remains the WebGL fallback.
   Run `pnpm dev -p 3467` and open `/prototype/nordic-pass` for an in-memory
   simulation. Try `?m=4630` on the climb or `?route=riverside` for gentler bends.

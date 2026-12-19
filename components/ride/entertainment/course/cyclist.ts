@@ -9,6 +9,10 @@ const hub = new V(0, 0.27, 0.095);
 const ink = 0x192330, carbon = 0x303e50, steel = 0x93a6ac, enamel = 0x368589;
 const coral = 0xff674b, red = 0xd83d2b, cream = 0xfff4da, white = 0xfffdf4, skin = 0xcc8460;
 
+// Contact points in bike space, mirrored for the left arm.
+const pad = new V(0.11, 0.937, -0.338);
+const aeroGrip = new V(0.052, 1.044, -0.64);
+
 type Point = [number, number, number];
 
 // Bake the facets of each rigid part into one draw call, including the colour changes.
@@ -95,6 +99,12 @@ function bicycle(group: THREE.Group) {
     tube(ink, [0, 0.88, -0.32], [0, 0.9, -0.425], 0.019);
     tube(ink, [-0.2, 0.9, -0.425], [0.2, 0.9, -0.425], 0.016);
     for (const side of [-1, 1]) {
+      const mount: Point = [side * pad.x, 0.9, -0.425];
+      tube(carbon, mount, [side * pad.x, pad.y, pad.z], 0.013);
+      oval(ink, [side * pad.x, pad.y, pad.z], [0.052, 0.014, 0.068]);
+      const extension: Point = [side * aeroGrip.x, 0.963, -0.585];
+      tube(carbon, mount, extension, 0.012);
+      tube(ink, extension, [side * aeroGrip.x, aeroGrip.y, aeroGrip.z], 0.015);
       const rear: Point = [0.056 * side, radius, 0.5];
       tube(enamel, rear, [0.027 * side, 0.27, 0.095], 0.01, 0.017);
       tube(enamel, rear, [0, 0.73, 0.23], 0.009);
@@ -134,6 +144,13 @@ function rider(group: THREE.Group) {
     }
     tube(cream, [-0.021, 0.152, 0.115], [0.021, 0.152, 0.115], 0.006);
   });
+  // Curve the jersey and its seams together from the lower back to the shoulders.
+  const torso = body.geometry.getAttribute('position');
+  for (let i = 0; i < torso.count; i++) {
+    const t = THREE.MathUtils.clamp((torso.getY(i) - 0.07) / 0.48, 0, 1);
+    torso.setZ(i, torso.getZ(i) + 0.041 * Math.sin(Math.PI * t));
+  }
+  body.geometry.computeVertexNormals();
   const head = part(group, ({ oval, tube }) => {
     oval(skin, [0, 0, 0], [0.085, 0.116, 0.095]);
     oval(skin, [0, -0.066, -0.043], [0.065, 0.059, 0.059]);
@@ -195,11 +212,11 @@ function limbs(group: THREE.Group, side: number) {
 const poses = {
   tops: { angle: 45, grip: new V(0.12, 0.92, -0.425) },
   climbing: { angle: 41, grip: new V(0.139, 0.92, -0.425) },
-  hoods: { angle: 54, grip: new V(0.2, 0.936, -0.505) },
+  hoods: { angle: 58, grip: new V(0.2, 0.936, -0.505) },
   standing: { angle: 48, grip: new V(0.2, 0.936, -0.505) },
-  drops: { angle: 66, grip: new V(0.2, 0.81, -0.474) },
+  drops: { angle: 66, grip: aeroGrip },
   sprint: { angle: 72, grip: new V(0.2, 0.81, -0.474) },
-  tuck: { angle: 78, grip: new V(0.2, 0.81, -0.474) },
+  tuck: { angle: 68, grip: aeroGrip },
 } satisfies Record<RiderPosition, { angle: number; grip: THREE.Vector3 }>;
 
 export function createCyclist() {
@@ -208,7 +225,7 @@ export function createCyclist() {
   const { body, head } = rider(group);
   const sides = [-1, 1].map((side) => limbs(group, side));
   const grip = poses.hoods.grip.clone();
-  let pedalling = 0;
+  let pedalling = 0, aero = 0;
   let phase = Math.PI / 2, angle = poses.hoods.angle, standing = 0, wave = 0, time = 0;
 
   const axis = new V(), bend = new V(), joint = new V(), start = new V(), end = new V();
@@ -219,13 +236,19 @@ export function createCyclist() {
     mesh.quaternion.setFromUnitVectors(up, axis.normalize());
   }
   // Solve the two segments in the plane through their endpoints and the bend direction.
-  function articulate(upper: THREE.Mesh, lower: THREE.Mesh, a: number, b: number) {
+  function articulate(upper: THREE.Mesh, lower: THREE.Mesh, a: number, b: number, support = 0) {
     axis.subVectors(end, start);
     const d = axis.length();
     axis.normalize();
     bend.addScaledVector(axis, -bend.dot(axis)).normalize();
     const along = (a * a - b * b + d * d) / (2 * d);
     joint.copy(start).addScaledVector(axis, along).addScaledVector(bend, Math.sqrt(Math.max(0, a * a - along * along)));
+    // The pads carry the elbows in the aero pose, even as the shoulders move.
+    if (support) {
+      joint.x += (Math.sign(end.x) * pad.x - joint.x) * support;
+      joint.y += (pad.y + 0.052 - joint.y) * support;
+      joint.z += (pad.z - joint.z) * support;
+    }
     orient(upper, start, joint, a);
     orient(lower, joint, end, b);
   }
@@ -235,6 +258,7 @@ export function createCyclist() {
     const pose = poses[paused ? 'tops' : position];
     const blend = 1 - Math.exp(-7 * dt);
     grip.lerp(pose.grip, blend);
+    aero += (Number(!paused && (position === 'drops' || position === 'tuck')) - aero) * blend;
     angle += ((paused ? 40.5 : pose.angle) - angle) * blend;
     standing += (Number(!paused && (position === 'standing' || position === 'sprint')) - standing) * blend;
     wave += (Number(paused) - wave) * blend;
@@ -250,8 +274,8 @@ export function createCyclist() {
     body.position.set(sway, 1.035 + lift - 0.004 * Math.cos(phase * 2), 0.258 - standing * 0.143);
     body.rotation.set(-angle * Math.PI / 180, 0, -sway * 0.95, 'ZXY');
     body.rotateY(-pull * (0.026 + standing * 0.046));
-    head.position.set(0, 0.713, -0.008).applyQuaternion(body.quaternion).add(body.position);
-    head.rotation.x = 0.05 - angle * 0.004;
+    head.position.set(0, 0.713, -0.008 - aero * 0.047).applyQuaternion(body.quaternion).add(body.position);
+    head.rotation.x = 0.05 - angle * 0.004 - 0.21 * aero;
     for (const { side, crank, shoe, thigh, shin, arm, forearm } of sides) {
       const stroke = phase + (side < 0 ? Math.PI : 0);
       crank.rotation.x = -stroke;
@@ -263,7 +287,7 @@ export function createCyclist() {
       bend.set(side * 0.04, 0, -1);
       articulate(thigh, shin, 0.45, 0.44);
 
-      start.set(side * 0.182, 0.498, 0).applyQuaternion(body.quaternion).add(body.position);
+      start.set(side * (0.182 - 0.014 * aero), 0.498, 0.014).applyQuaternion(body.quaternion).add(body.position);
       end.set(side * grip.x, grip.y, grip.z);
       if (side > 0 && wave > 0) {
         end.x += (0.52 + 0.09 * Math.sin(time * 7) - end.x) * wave;
@@ -273,7 +297,7 @@ export function createCyclist() {
       // The loaded elbow opens a little while the opposite arm relaxes. Grips stay fixed.
       const load = side * pull * (0.03 + standing * 0.045);
       bend.set(side * (0.32 + load), -0.45 + load, 1);
-      articulate(arm, forearm, 0.303, 0.316);
+      articulate(arm, forearm, 0.303, 0.316, aero);
     }
   }
 

@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { SNAP_M } from '@/lib/ride/course-follow';
 import { curvatureAt, gradientAt, headingAt, type VirtualCourse } from '@/lib/ride/virtual-course';
 import { createCyclist } from './cyclist';
 import { landscape, roadPath, SECTION } from './terrain';
@@ -45,6 +46,12 @@ export function nordicPass(canvas: HTMLCanvasElement, course: VirtualCourse) {
   flies.minFilter = flies.magFilter = T.NearestFilter;
   flies.repeat.set(1 / 7, 0.8 / 11);
   let clock = 0;
+  const follow = new T.Euler(0, 0, 0, 'YXZ');
+  const cameraOffset = new T.Vector3();
+  const aim = new T.Vector3();
+  let lastDistance: number | undefined;
+  let chaseZoom = 0;
+  let swing = 0;
   function release(root: T.Object3D) {
     root.traverse((o) => {
       if (o instanceof T.Mesh || o instanceof T.Sprite) {
@@ -91,17 +98,30 @@ export function nordicPass(canvas: HTMLCanvasElement, course: VirtualCourse) {
       const high = variant === 1,
         road = variant === 2;
       bike.visible = !road;
-      const back = high ? 11 : 6.6;
-      // Swing to the outside of bends so the rider never hides the exit.
-      const offset = high ? -2.7 : -48 * curvatureAt(d, course);
-      camera.fov = (high ? 44 : 38) + Math.max(0, 1.4 - camera.aspect) * 16;
+      // Follow the rider immediately, easing only the camera angles and framing.
+      // The two ends of the speed range match Chase and Summit.
+      const reset = lastDistance === undefined || Math.abs(d - lastDistance) > SNAP_M || frame.reducedMotion;
+      lastDistance = d;
+      const targetZoom = frame.reducedMotion ? 0 : T.MathUtils.smoothstep(s * 3.6, 28, 52);
+      const turn = T.MathUtils.clamp(curvatureAt(d, course) * 48, -1, 1);
+      if (reset || !paused) {
+        chaseZoom = reset ? targetZoom : T.MathUtils.damp(chaseZoom, targetZoom, 1.25, dt);
+        swing = reset ? turn : T.MathUtils.damp(swing, turn, 2.5, dt);
+        follow.x = reset ? grade : T.MathUtils.damp(follow.x, grade, 3, dt);
+        follow.y = reset ? -yaw : T.MathUtils.damp(follow.y, -yaw, 4, dt);
+      }
+      const zoom = high ? 1 : chaseZoom;
+      camera.fov = (road ? 38 : 38 + zoom * 6) + Math.max(0, 1.4 - camera.aspect) * 16;
       camera.updateProjectionMatrix();
       if (road) {
         camera.position.copy(at(d, 1.22, 1.54));
         camera.lookAt(at(d + 13, 1.22, 0.54));
       } else {
-        camera.position.copy(bike.position).add(new T.Vector3(offset, high ? 4.8 : 2.03, back).applyQuaternion(bike.quaternion));
-        camera.lookAt(bike.position.clone().add(new T.Vector3(0, high ? 2.35 : 1.48, 0)));
+        cameraOffset.set(-swing * (1 + zoom * 1.7), 2.03 + zoom * 2.77, 6.6 + zoom * 4.4);
+        camera.position.copy(bike.position).add(cameraOffset.applyEuler(follow));
+        aim.copy(bike.position);
+        aim.y += 1.48 + zoom * 0.87;
+        camera.lookAt(aim);
       }
       sky.position.copy(camera.position);
       renderer.render(scene, camera);
