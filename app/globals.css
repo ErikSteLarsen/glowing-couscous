@@ -404,10 +404,6 @@ html:has(.app-chrome) { scroll-padding-top: calc(var(--app-top-bar) + 12px); }
 }
 .tempobuilder-shell .page-shell__body { max-width: none; }
 
-/* Free ride shares the workspace bar. Its course fits the remaining viewport. */
-.ride-workspace-frame { min-height: calc(100dvh - var(--app-top-bar)); }
-.ride-workspace-frame--fill { height: calc(100dvh - var(--app-top-bar)); }
-
 .page-back { display: flex; min-height: 2.5rem; min-width: max-content; }
 .page-back > * { max-width: none; }
 

@@ -143,7 +143,7 @@ export function RideDeviceStatusButton({ devices, onOpen, compact = false }: {
         aria-label={details ? `Devices: ${details}` : 'Connect devices'}
         aria-haspopup="dialog"
         title={details || 'Connect devices'}
-        className={`inline-flex items-center rounded-md text-[var(--text-secondary)] hover:bg-[var(--raised)] hover:text-[var(--text)] ${compact ? 'min-h-8 min-w-8 shrink-0 gap-1.5 px-1.5 text-[12px]' : 'min-h-10 min-w-0 flex-wrap gap-x-3 gap-y-1 border border-[var(--border-strong)] px-3 py-1.5 text-[13px]'} ${buttonFocusClassName}`}
+        className={`inline-flex items-center rounded-md text-[var(--text-secondary)] hover:bg-[var(--raised)] hover:text-[var(--text)] ${compact ? 'min-h-11 min-w-11 shrink-0 justify-center gap-1.5 px-1 text-[12px]' : 'min-h-10 max-md:min-h-11 min-w-0 gap-x-3 border border-[var(--border-strong)] px-3 py-1.5 text-[13px]'} ${buttonFocusClassName}`}
         onClick={onOpen}
       >
         {compact ? (
@@ -152,19 +152,20 @@ export function RideDeviceStatusButton({ devices, onOpen, compact = false }: {
             {connected.length || null}
           </span>
         ) : null}
-        <span className={`flex flex-wrap items-center ${compact ? 'gap-1.5 max-[374px]:hidden' : 'gap-x-3 gap-y-1'}`}>
+        <span className={`flex min-w-0 items-center ${compact ? 'gap-1.5 max-[374px]:hidden' : 'gap-3'}`}>
           {connected.length ? connected.map((role) => {
             const Icon = DEVICE_ICON[role];
             return (
               <span key={role} className="inline-flex min-w-0 items-center gap-1.5">
                 <Icon aria-hidden="true" size={compact ? 14 : 16} strokeWidth={1.8} className="shrink-0 text-[var(--status-success)]" />
-                {compact ? null : <span className="max-w-32 truncate">{devices[role].name ?? RIDE_DEVICE_LABEL[role]}</span>}
+                {compact ? null : <span className="max-w-24 truncate max-xl:hidden">{devices[role].name ?? RIDE_DEVICE_LABEL[role]}</span>}
               </span>
             );
           }) : (
-            <span className="inline-flex items-center gap-1.5">
+            <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
               <Bluetooth aria-hidden="true" size={compact ? 13 : 16} strokeWidth={1.8} />
-              {compact ? 'Devices' : 'Connect devices'}
+              <span className={compact ? 'max-[430px]:hidden' : 'xl:hidden'}>Devices</span>
+              {!compact && <span className="max-xl:hidden">Connect devices</span>}
             </span>
           )}
         </span>

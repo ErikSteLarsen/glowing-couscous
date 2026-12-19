@@ -364,19 +364,58 @@ for (const width of [390, 1440]) test(`TempoBuilder controls preserve keyboard, 
       await page.getByRole('button', { name: 'Increase Incline 0.5%' }).click();
       await setup.getByRole('button', { name: 'Start free ride', exact: true }).click();
       await page.getByRole('button', { name: 'Devices: Cadence: Garmin Cadence', exact: true }).first().waitFor();
-      const mode = page.getByRole('group', { name: 'Trainer mode' });
-      await expect(mode.getByRole('button', { name: 'Incline' })).toHaveAttribute('aria-pressed', 'true');
+      const mode = page.getByRole('button', { name: /^Trainer mode:/ });
+      await expect(mode).toHaveAccessibleName('Trainer mode: Incline');
+      await mode.press('Enter');
+      const modes = page.getByRole('menu', { name: 'Trainer mode' });
+      await expect(modes.getByRole('menuitemradio')).toHaveText(['No ERG', 'ERG', 'Incline']);
+      await expect(modes.getByRole('menuitemradio', { checked: true })).toBeFocused();
+      await page.keyboard.press('v');
+      await expect(modes).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(mode).toBeFocused();
       // Without a trainer the mode and value stay changeable, and the screen says why nothing happens yet.
-      await expect(mode.getByRole('button', { name: 'ERG', exact: true })).toBeEnabled();
       await expect(page.getByText('Connect a smart trainer to control resistance. Your choice is kept.').first()).toBeVisible();
       await expect(page.getByRole('group', { name: 'Incline', exact: true })).toContainText('0.5 %');
       await page.getByRole('button', { name: 'Increase Incline 0.5%' }).click();
       await expect(page.getByRole('group', { name: 'Incline', exact: true })).toContainText('1.0 %');
       await page.getByRole('button', { name: 'Decrease Incline 0.5%' }).click();
       await page.keyboard.press('e');
-      await expect(mode.getByRole('button', { name: 'No ERG' })).toHaveAttribute('aria-pressed', 'true');
+      await expect(mode).toHaveAccessibleName('Trainer mode: No ERG');
       await expect(page.getByRole('group', { name: 'Incline', exact: true })).toHaveCount(0);
       assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem('tempo.ride.free'))), { mode: 'free', gradePct: 0.5, watts: 150 });
+
+      await mode.click();
+      await modes.getByRole('menuitemradio', { name: 'ERG', exact: true }).click();
+      await expect(mode).toHaveAccessibleName('Trainer mode: ERG');
+      await expect(page.getByRole('button', { name: 'Increase ERG power 5 W' })).toBeVisible();
+      const view = page.getByRole('button', { name: /^View:/ });
+      await view.click();
+      const views = page.getByRole('menu', { name: 'View' });
+      await expect(views.getByRole('menuitemradio')).toHaveText(width < 768
+        ? ['Data only', 'Ride a course'] : ['Data only', 'Ride a course', 'YouTube']);
+      await page.keyboard.press('e');
+      await expect(mode).toHaveAccessibleName('Trainer mode: ERG');
+      await views.getByRole('menuitemradio', { name: 'Data only' }).click();
+      await expect(view).toHaveAccessibleName('View: Data only');
+
+      const info = page.getByRole('button', { name: 'Keyboard shortcuts' });
+      const shortcuts = page.getByRole('dialog', { name: 'Keyboard shortcuts' });
+      await expect(page.locator('kbd:visible')).toHaveCount(0);
+      await info.click();
+      await expect(shortcuts.locator('kbd')).toHaveText(['Space', 'B', 'N', 'E', '+', '−', 'V', 'F']);
+      for (const key of ['e', '+', 'v', 'f']) await page.keyboard.press(key);
+      await expect(shortcuts).toBeVisible();
+      await shortcuts.getByRole('button', { name: 'Close' }).click();
+      await expect(info).toBeFocused();
+      await info.press('Enter');
+      await expect(shortcuts).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(info).toBeFocused();
+      await expect(mode).toHaveAccessibleName('Trainer mode: ERG');
+      await expect(page.getByRole('group', { name: 'ERG power' })).toContainText('150 W');
+      await expect(view).toHaveAccessibleName('View: Data only');
+      await expect(page.getByRole('button', { name: 'Pause', exact: true })).toBeVisible();
     }
 
     await page.goto(`${origin}/?live`);
@@ -422,9 +461,17 @@ test('Center keeps live power, block time and pause accessible with optional sta
     const button = name => page.getByRole('button', { name, exact: true });
     await button('Start without devices').click();
     await button('Pause').click();
+    await expect(page.getByRole('button', { name: /^Trainer mode:/ })).toHaveCount(0);
+    await expect(button('View: Data only')).toBeVisible();
+    await button('Keyboard shortcuts').click();
+    await expect(page.getByRole('dialog', { name: 'Keyboard shortcuts' })).toContainText('Toggle ERG');
+    await page.keyboard.press('Escape');
+    await expect(button('Keyboard shortcuts')).toBeFocused();
+    await expect(button('Resume')).toBeVisible();
     await button('Block stats').click();
     await expect(page.getByText('Block elapsed')).toBeVisible();
     await button('Display').click();
+    await expect(page.getByRole('checkbox', { name: 'Keyboard shortcuts' })).toHaveCount(0);
     await button('Essentials').click();
     await button('Done').click();
     await expect(page.getByText('Block elapsed')).toHaveCount(0);

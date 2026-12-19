@@ -8,8 +8,8 @@ import { RideDisplay, useRideDisplay } from '@/components/ride/RideDisplay';
 import { wattZone } from '@/lib/power-zone';
 import { getTempoZoneMeta } from '@/lib/tempo-blocks';
 import Link from 'next/link';
-import { ChevronDown, ChevronUp, CircleMinus, CirclePlus, Ellipsis, Maximize, Minimize, Minus, Pause, Play, Plus, Popcorn, SkipBack, SkipForward, Square } from 'lucide-react';
-import { BackLink, buttonFocusClassName, getSegmentedChoiceClassName, getSwitchOptionClassName, iconButtonClassName, pageHeadingClassName, primaryButtonClassName, secondaryButtonClassName, switchTrackClassName } from '@/components/ui';
+import { ChevronDown, ChevronUp, CircleMinus, CirclePlus, Ellipsis, Info, Maximize, Minimize, Minus, Pause, Play, Plus, SkipBack, SkipForward, Square, X } from 'lucide-react';
+import { BackLink, buttonFocusClassName, getSegmentedChoiceClassName, iconButtonClassName, pageHeadingClassName, primaryButtonClassName, secondaryButtonClassName } from '@/components/ui';
 import type { BackTarget } from '@/lib/app-navigation';
 import { UnsavedRidesNotice } from '@/components/UnsavedRidesNotice';
 import { DiscardRideDialog } from '@/components/ride/DiscardRideDialog';
@@ -90,6 +90,7 @@ import { fetchRideWorkout } from '@/lib/ride/ride-workout-client';
 import { WorkoutProfileChart } from './WorkoutProfileChart';
 import { StravaPostAction } from '@/components/StravaPostAction';
 import { EntertainmentStage, type YouTubeInbox } from '@/components/ride/entertainment/EntertainmentStage';
+import { RideMenu } from '@/components/ride/RideMenu';
 import { EntertainmentMenu } from '@/components/ride/entertainment/EntertainmentMenu';
 import type { ActivityCheck, EntertainmentMode, EntertainmentRide, TrackActivity } from '@/components/ride/entertainment/types';
 import { useYouTubeInbox, type IncomingYouTubeVideo } from '@/components/ride/entertainment/youtube/use-youtube-inbox';
@@ -216,7 +217,7 @@ function subscribeFullscreen(onChange: () => void) {
 const iconControlClassName = `inline-flex size-10 shrink-0 items-center justify-center rounded-lg border border-[var(--border-strong)] text-[var(--text-secondary)] transition-colors enabled:hover:bg-[var(--raised)] enabled:hover:text-[var(--text)] disabled:cursor-not-allowed disabled:opacity-40 ${buttonFocusClassName}`;
 
 function Kbd({ children }: { children: ReactNode }) {
-  return <kbd className="data inline-flex h-6 min-w-6 items-center justify-center rounded-md border border-[var(--border-strong)] px-1.5 text-[11px] text-[var(--text)]">{children}</kbd>;
+  return <kbd className="data inline-flex h-6 min-w-6 items-center justify-center rounded-md border border-[var(--border-strong)] px-1.5 text-xs text-[var(--text)]">{children}</kbd>;
 }
 
 function Stat({ label, value, unit }: { label: string; value: ReactNode; unit?: string }) {
@@ -265,6 +266,8 @@ const FREE_RIDE_KEY = 'tempo.ride.free';
 const CONNECT_TRAINER = 'Connect a controllable trainer';
 const NO_TRAINER_NOTE = 'Connect a smart trainer to control resistance. Your choice is kept.';
 const FREE_MODE_LABELS: Record<FreeTrainerMode, string> = { free: 'No ERG', erg: 'ERG', incline: 'Incline' };
+
+const TRAINER_CHOICES = FREE_TRAINER_MODES.map(id => ({ id, label: FREE_MODE_LABELS[id] }));
 
 function readFreeSetting(): { freeTrainerMode: FreeTrainerMode; freeWatts?: number; freeGradePct?: number } {
   try {
@@ -438,7 +441,13 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
   useEffect(() => {
     if (entertainment !== 'off') lastModeRef.current = entertainment;
   }, [entertainment]);
-  const [entertainmentMenuOpen, setEntertainmentMenuOpen] = useState(false);
+  const [openMenu, setOpenMenu] = useState<'trainer' | 'view' | null>(null);
+  const shortcutsRef = useRef<HTMLDialogElement>(null);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const attachShortcuts = useCallback((node: HTMLDialogElement | null) => {
+    shortcutsRef.current = node;
+    if (!node) setShortcutsOpen(false);
+  }, []);
   // The setup screen renders on the server, so remembered choices show only after hydration.
   const hydrated = useSyncExternalStore(subscribeNever, () => true, () => false);
   const [courseChoice, setCourseChoice] = useState<CourseId>(readCourse);
@@ -470,7 +479,7 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
     if (entertainment !== 'off') requestEntertainment('off');
     else if (isPhone) setEntertainment('course');
     else if (lastModeRef.current) setEntertainment(lastModeRef.current);
-    else setEntertainmentMenuOpen(true);
+    else setOpenMenu('view');
   }, [entertainment, isPhone, requestEntertainment, setEntertainment]);
 
   useEffect(() => () => pendingSaveRef.current?.abort(), []);
@@ -728,26 +737,17 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
     }
   }, [chooseFreeMode, commit, manager, planFor]);
 
-  const freeModeControl = (layout: 'setup' | 'desktop' | 'phone') => (
-    <div
-      role="group"
-      aria-label={layout === 'setup' ? 'Trainer mode' : 'Requested trainer mode'}
-      aria-keyshortcuts={layout === 'setup' ? undefined : 'E'}
-      className={layout === 'setup' ? 'flex flex-wrap gap-2' : `${switchTrackClassName} ${layout === 'phone' ? 'shrink-0 !flex-nowrap' : ''}`}
-    >
-      {FREE_TRAINER_MODES.map((mode) => {
-        const selected = mode === freeTrainerMode;
-        const modeClass = layout === 'setup'
-          ? `${getSegmentedChoiceClassName(selected, 'default', 'content')} !min-h-11 !px-3 !bg-transparent ${selected ? '!border-[var(--brand)] !text-[var(--text)] shadow-[inset_0_0_0_1px_var(--brand)]' : '!border-[var(--border)] control-hover:!bg-[var(--raised)]'}`
-          : `${getSwitchOptionClassName(selected)} ${layout === 'phone' ? '!min-h-11 min-w-11 !px-1' : '!min-h-9'}`;
-        return (
-          <button key={mode} type="button" className={modeClass} aria-pressed={selected} onClick={() => chooseFreeMode(mode)}>
-            {layout === 'setup' && mode === 'erg' ? 'ERG at a set power' : FREE_MODE_LABELS[mode]}
-          </button>
-        );
-      })}
-    </div>
-  );
+  const trainerMenu = freeRiding ? (
+    <RideMenu
+      label="Trainer mode"
+      shortcut="E"
+      choices={TRAINER_CHOICES}
+      value={freeTrainerMode}
+      open={openMenu === 'trainer'}
+      onOpenChange={open => setOpenMenu(open ? 'trainer' : null)}
+      onChoose={chooseFreeMode}
+    />
+  ) : null;
 
   const pickerRef = useRef<HTMLDialogElement>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
@@ -882,7 +882,7 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement | null;
-      if (displayRef.current?.open || discardOpen || connectionsRef.current?.open || switchDialogRef.current?.open || finishDialogRef.current?.open || phoneSheetRef.current?.open || pickerRef.current?.open || event.metaKey || event.ctrlKey || event.altKey || target?.closest('input, textarea, select, [contenteditable="true"]')) return;
+      if (shortcutsRef.current?.open || displayRef.current?.open || discardOpen || connectionsRef.current?.open || switchDialogRef.current?.open || finishDialogRef.current?.open || phoneSheetRef.current?.open || pickerRef.current?.open || event.metaKey || event.ctrlKey || event.altKey || target?.closest('input, textarea, select, [contenteditable="true"]')) return;
       // A focused control keeps its native Space activation; letter shortcuts still work after a click.
       if (event.key === ' ' && target?.closest('button, a, summary')) return;
       if ((event.key === 'f' || event.key === 'F') && document.fullscreenEnabled) { toggleFullscreen(); return; }
@@ -989,15 +989,52 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
     </dialog>
   );
 
-  const shortcutLegend = (
-    <dl aria-label="Keyboard shortcuts" className="hidden flex-wrap items-center gap-x-4 gap-y-2 text-[12px] text-[var(--text-muted)] md:flex [@media(pointer:coarse)]:hidden">
-      <div className="flex items-center gap-1.5"><dt><Kbd>Space</Kbd></dt><dd>Pause</dd></div>
-      <div className="flex items-center gap-1.5"><dt className="flex gap-1"><Kbd>B</Kbd><Kbd>N</Kbd></dt><dd>Previous / next block</dd></div>
-      <div className="flex items-center gap-1.5"><dt><Kbd>E</Kbd></dt><dd>ERG / incline</dd></div>
-      <div className="flex items-center gap-1.5"><dt className="flex gap-1"><Kbd>+</Kbd><Kbd>−</Kbd></dt><dd>{freeRiding ? 'Watts / incline' : 'Intensity / incline'}</dd></div>
-      {status === 'ready' ? null : <div className="flex items-center gap-1.5"><dt><Kbd>V</Kbd></dt><dd>Entertainment</dd></div>}
-      {fullscreenSupported ? <div className="flex items-center gap-1.5"><dt><Kbd>F</Kbd></dt><dd>Full screen</dd></div> : null}
-    </dl>
+  const shortcuts = [
+    { keys: ['Space'], action: 'Pause / resume' },
+    { keys: ['B', 'N'], action: 'Previous / next block' },
+    { keys: ['E'], action: freeRiding ? 'Trainer mode' : 'Toggle ERG' },
+    { keys: ['+', '−'], action: freeRiding ? 'Watts / incline' : 'Intensity / incline' },
+    { keys: ['V'], action: 'Entertainment' },
+    ...(fullscreenSupported ? [{ keys: ['F'], action: 'Full screen' }] : []),
+  ];
+  const shortcutsControl = (
+    <>
+      <button
+        type="button"
+        className={`${iconControlClassName} max-md:size-11`}
+        aria-label="Keyboard shortcuts"
+        title="Keyboard shortcuts"
+        aria-haspopup="dialog"
+        onClick={event => {
+          event.currentTarget.focus();
+          shortcutsRef.current?.showModal();
+          setShortcutsOpen(true);
+        }}
+      >
+        <Info aria-hidden="true" size={18} strokeWidth={1.6} />
+      </button>
+      <dialog
+        ref={attachShortcuts}
+        aria-labelledby="ride-shortcuts-title"
+        onClose={() => setShortcutsOpen(false)}
+        className="tempobuilder-alert-dialog max-h-[90dvh] w-[calc(100%-2rem)] max-w-sm overflow-y-auto rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5 text-[var(--text)] shadow-[var(--shadow-overlay)]"
+      >
+        <div className="mb-2 flex items-center justify-between gap-3">
+          <h2 id="ride-shortcuts-title" className="text-lg font-medium">Keyboard shortcuts</h2>
+          <button type="button" className={`${iconButtonClassName} !size-11`} autoFocus aria-label="Close" onClick={() => shortcutsRef.current?.close()}>
+            <X aria-hidden="true" size={18} />
+          </button>
+        </div>
+        <dl className="divide-y divide-[var(--border)] text-sm text-[var(--text-secondary)]">
+          {shortcuts.map(({ keys, action }) => (
+            <div key={keys[0]} className="flex min-h-11 items-center justify-between gap-3">
+              <dt>{action}</dt>
+              <dd className="flex gap-1.5">{keys.map(key => <Kbd key={key}>{key}</Kbd>)}</dd>
+            </div>
+          ))}
+        </dl>
+      </dialog>
+    </>
   );
 
   const pickerDialog = (
@@ -1015,27 +1052,32 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
     </p>
   ) : null;
 
-  const inWorkspace = initialSessionId === null;
-  const readyForFreeRide = inWorkspace && status === 'ready' && !recovered;
-  const rideHeight = inWorkspace ? 'ride-workspace-frame--fill' : 'h-dvh';
-  const minRideHeight = inWorkspace ? 'ride-workspace-frame' : 'min-h-dvh';
+  const freeEntry = initialSessionId === null;
+  const readyForFreeRide = freeEntry && status === 'ready' && !recovered;
   const frame = (stateLabel: string, controls: ReactNode, body: ReactNode, label: string, fill = false) => (
-    <div className={`flex flex-col ${inWorkspace ? 'workspace-container' : ''} ${!inWorkspace || active ? 'ride-mode' : ''} ${fill ? `${rideHeight} ${minRideHeight} overflow-hidden` : minRideHeight}`}>
-      <header className={`flex flex-wrap items-center gap-x-4 gap-y-2 ${inWorkspace ? 'py-5' : 'min-h-16 border-b border-[var(--border)] px-3 py-2 sm:px-5'}`}>
-        <div className="flex min-w-0 flex-1 basis-40 items-center gap-2">
+    <div className={`flex min-h-dvh flex-col ${freeEntry ? 'px-[calc((100%_-_var(--workspace-width))/2)]' : ''} ${!freeEntry || active ? 'ride-mode' : ''} ${fill ? 'h-dvh overflow-hidden' : ''}`}>
+      <header className={`flex flex-wrap items-center gap-x-4 gap-y-2 lg:flex-nowrap ${freeEntry ? 'py-5' : 'min-h-16 border-b border-[var(--border)] px-3 py-2 sm:px-5'}`}>
+        <div className="flex min-w-0 flex-1 items-center gap-2 lg:min-w-48">
           {backLink}
           <div className="min-w-0">
-            <h1 className={inWorkspace ? pageHeadingClassName : 'truncate text-[15px] font-medium text-[var(--text)]'}>{frameTitle}</h1>
+            <h1 className={freeEntry ? `${pageHeadingClassName} truncate` : 'truncate text-[15px] font-medium text-[var(--text)]'}>{frameTitle}</h1>
             {!readyForFreeRide ? <p className="truncate text-[12px] text-[var(--text-muted)]">{stateLabel}</p> : null}
           </div>
         </div>
+        {active && trainerMenu}
         {(active || (recovered && status === 'ready')) ? <RideDeviceStatusButton devices={devices} onOpen={openConnections} /> : null}
         {controls ? (
-          <div className="flex flex-wrap items-center gap-2 max-lg:basis-full xl:gap-3">
+          <div className="flex shrink-0 items-center gap-2 max-lg:basis-full max-lg:justify-end max-md:gap-1 xl:gap-3">
             {controls}
             {fullscreenButton}
+            {shortcutsControl}
           </div>
-        ) : fullscreenButton}
+        ) : (
+          <>
+            {fullscreenButton}
+            {status === 'ready' && !recovered && shortcutsControl}
+          </>
+        )}
       </header>
       {checkpointWarning}
       <main id="ride" aria-label={label} className="flex min-h-0 flex-1 flex-col">{body}</main>
@@ -1280,7 +1322,22 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
               {/* The remembered setting is read on the client only. */}
               {hydrated ? (
                 <div className="flex flex-wrap items-center gap-2">
-                  {freeModeControl('setup')}
+                  <div role="group" aria-label="Trainer mode" className="flex flex-wrap gap-2">
+                    {TRAINER_CHOICES.map(({ id, label }) => {
+                      const selected = id === freeTrainerMode;
+                      return (
+                        <button
+                          key={id}
+                          type="button"
+                          className={`${getSegmentedChoiceClassName(selected, 'default', 'content')} !min-h-11 !px-3 !bg-transparent ${selected ? '!border-[var(--brand)] !text-[var(--text)] shadow-[inset_0_0_0_1px_var(--brand)]' : '!border-[var(--border)] control-hover:!bg-[var(--raised)]'}`}
+                          aria-pressed={selected}
+                          onClick={() => chooseFreeMode(id)}
+                        >
+                          {id === 'erg' ? 'ERG at a set power' : label}
+                        </button>
+                      );
+                    })}
+                  </div>
                   {freeAdjustment ? (
                     <div className="flex items-center gap-2">
                       <span aria-hidden="true" className="hidden h-6 w-px bg-[var(--border)] sm:block" />
@@ -1308,7 +1365,6 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
           </div>
         </div>
         <UnsavedRidesNotice userId={userId} excludeSessionId={null} />
-        {shortcutLegend}
       </div>
     ), 'Ride setup');
   }
@@ -1353,7 +1409,6 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
         ) : !planHasPowerTargets(plan) ? (
           <p className="text-[14px] text-[var(--status-warning)]">This workout has no power targets, so the trainer stays in free ride.</p>
         ) : null}
-        {shortcutLegend}
       </div>
     ), 'Ride setup');
   }
@@ -1452,7 +1507,7 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
   const ergButton = (
     <button
       type="button"
-      className={`inline-flex h-11 items-center gap-2 rounded-lg border px-3 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${buttonFocusClassName} ${ergOn ? 'border-[var(--brand)] text-[var(--text)]' : 'border-[var(--border-strong)] text-[var(--text-secondary)] enabled:hover:bg-[var(--raised)] enabled:hover:text-[var(--text)]'}`}
+      className={`inline-flex h-11 items-center gap-2 rounded-lg border px-3 max-[375px]:gap-1 max-[375px]:px-1 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${buttonFocusClassName} ${ergOn ? 'border-[var(--brand)] text-[var(--text)]' : 'border-[var(--border-strong)] text-[var(--text-secondary)] enabled:hover:bg-[var(--raised)] enabled:hover:text-[var(--text)]'}`}
       onClick={toggleErgOrMode}
       disabled={!devices.ergAvailable}
       aria-pressed={ergEnabled}
@@ -1523,7 +1578,7 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
     sessionId: recording.sessionId ?? 0,
     userId,
     status: status === 'paused' ? 'paused' : 'running',
-    obscured: displayOpen || connectionsOpen || sheetOpen || discardOpen || finishOpen || pickerOpen || pendingSwitch !== null,
+    obscured: shortcutsOpen || displayOpen || connectionsOpen || sheetOpen || discardOpen || finishOpen || pickerOpen || pendingSwitch !== null,
     reading: live,
     threeSecondPowerWatts: threeSecond,
     ftpWatts: plan.ftpWatts,
@@ -1554,19 +1609,14 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
       onClose={() => setEntertainment('off')}
     />
   ) : null;
-  // Phones have one view, so the button turns it on and off.
-  const phoneEntertainmentButton = (
-    <button
-      type="button"
-      className={`inline-flex size-10 shrink-0 items-center justify-center rounded-lg border transition-colors ${buttonFocusClassName} ${entertainmentOn ? 'border-[var(--brand)] text-[var(--text)]' : 'border-[var(--border-strong)] text-[var(--text-secondary)] hover:bg-[var(--raised)] hover:text-[var(--text)]'}`}
-      onClick={toggleEntertainment}
-      aria-pressed={entertainmentOn}
-      aria-keyshortcuts="V"
-      aria-label="Ride a course"
-      title={entertainmentOn ? 'Back to data only (V)' : 'Ride a course (V)'}
-    >
-      <Popcorn aria-hidden="true" size={16} strokeWidth={1.7} />
-    </button>
+  const viewMenu = (
+    <EntertainmentMenu
+      value={entertainmentMode ?? 'off'}
+      phone={isPhone}
+      open={openMenu === 'view'}
+      onOpenChange={open => setOpenMenu(open ? 'view' : null)}
+      onChoose={requestEntertainment}
+    />
   );
   const deviationMeter = deviation !== null ? (
     <div className="ride-meter relative h-1.5 bg-[var(--raised)]" role="meter" aria-label="Power versus target" aria-valuemin={-100} aria-valuemax={100} aria-valuenow={Math.round(deviation * 100)} aria-valuetext={delta ? `${Math.abs(delta)} watts ${delta > 0 ? 'above' : 'below'} target` : toneText}>
@@ -1619,21 +1669,25 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
       : freeRideDetail;
 
     return (
-      <div className={`ride-mode flex ${rideHeight} flex-col overflow-hidden ${inWorkspace ? 'workspace-container' : ''}`}>
-        <header className={`flex h-14 shrink-0 items-center border-b border-[var(--border)] ${inWorkspace ? '' : 'px-2'} ${freeRiding ? 'gap-1 sm:gap-2' : 'gap-2'}`}>
-          {backLink}
-          <div className="min-w-0 flex-1">
-            <h1 className="truncate text-[15px] font-medium text-[var(--text)]">{sessionTitle}</h1>
-            <div className={`flex items-center ${freeRiding ? 'gap-0.5 max-[430px]:[&_button>span:last-child]:hidden max-[430px]:[&_button>span:first-child]:inline-flex' : 'gap-1'}`}>
-              <p className="text-[12px] text-[var(--text-muted)] max-[374px]:sr-only">{status === 'paused' ? 'Paused' : 'Riding'}</p>
-              <RideDeviceStatusButton devices={devices} onOpen={openConnections} compact />
+      <div className="ride-mode flex h-dvh flex-col overflow-hidden">
+        <header className="shrink-0 space-y-1 border-b border-[var(--border)] px-2 py-1.5">
+          <div className="flex items-center gap-2">
+            {backLink}
+            <div className="min-w-0 flex-1">
+              <h1 className="truncate text-[15px] font-medium text-[var(--text)]">{sessionTitle}</h1>
+              <p className="text-[12px] text-[var(--text-muted)]">{status === 'paused' ? 'Paused' : 'Riding'}</p>
             </div>
+            <button type="button" className={`${iconControlClassName} !size-11`} aria-label="More controls and data" aria-haspopup="dialog" onClick={openSheet}>
+              <Ellipsis aria-hidden="true" size={18} strokeWidth={1.8} />
+            </button>
+            {fullscreenButton}
+            {shortcutsControl}
           </div>
-          {phoneEntertainmentButton}
-          {freeRiding ? freeModeControl('phone') : ergButton}
-          <button type="button" className={`${iconControlClassName} !size-11`} aria-label="More controls and data" aria-haspopup="dialog" onClick={openSheet}>
-            <Ellipsis aria-hidden="true" size={18} strokeWidth={1.8} />
-          </button>
+          <div className="flex items-center gap-1">
+            {freeRiding ? trainerMenu : ergButton}
+            <RideDeviceStatusButton devices={devices} onOpen={openConnections} compact />
+            <div className="ml-auto">{viewMenu}</div>
+          </div>
         </header>
 
         {lostDevices.length ? (
@@ -1811,7 +1865,6 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
 
           <div className="mt-5 flex flex-col gap-2 border-t border-[var(--border)] pt-4">
             <RideDeviceStatusButton devices={devices} onOpen={() => { closeSheet(); openConnections(); }} />
-            {fullscreenSupported ? <button type="button" className={`${secondaryButtonClassName} !h-12 w-full`} onClick={() => { closeSheet(); toggleFullscreen(); }}>{fullscreen ? 'Exit full screen' : 'Full screen'}</button> : null}
           </div>
         </dialog>
         {connectionsDialog}
@@ -1825,17 +1878,12 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
 
   const desktopControls = (
     <>
-      <EntertainmentMenu
-        value={entertainment}
-        open={entertainmentMenuOpen}
-        onOpenChange={setEntertainmentMenuOpen}
-        onChoose={requestEntertainment}
-      />
-      <span aria-hidden="true" className="mx-1 hidden h-6 w-px bg-[var(--border-strong)] sm:block" />
+      {viewMenu}
+      <span aria-hidden="true" className="mx-1 hidden h-6 w-px bg-[var(--border-strong)] md:block" />
       <button type="button" className={`${secondaryButtonClassName} !h-11`} aria-haspopup="dialog" onClick={() => { setDisplayOpen(true); displayRef.current?.showModal(); }}>Display</button>
       <dialog ref={attachDisplay} aria-label="Ride display" onClose={() => setDisplayOpen(false)} className="tempobuilder-alert-dialog max-h-[90dvh] w-[calc(100%-2rem)] max-w-md overflow-y-auto rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5 text-[var(--text)]">
-        <RideDisplay settings={settings} visible={entertainmentMode === 'course' ? ['heart', 'cadence', 'cues', 'clocks', 'profile', 'keys']
-          : entertainmentOn ? ['heart', 'cadence', 'cues', 'clocks', 'block', 'averages', 'profile', 'keys'] : undefined} />
+        <RideDisplay settings={settings} visible={entertainmentMode === 'course' ? ['heart', 'cadence', 'cues', 'clocks', 'profile']
+          : entertainmentOn ? ['heart', 'cadence', 'cues', 'clocks', 'block', 'averages', 'profile'] : undefined} />
         <button type="button" className={`${primaryButtonClassName} mt-4 w-full`} onClick={() => displayRef.current?.close()}>Done</button>
       </dialog>
       {segmentButton}
@@ -1886,7 +1934,7 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
     return frame(stateLabel, desktopControls, (
       <>
         {banners}
-        <div className={`flex min-h-0 w-full flex-1 flex-col gap-2 overflow-y-auto py-2 ${inWorkspace ? '' : 'px-4 sm:px-6'}`}>
+        <div className={`flex min-h-0 w-full flex-1 flex-col gap-2 overflow-y-auto py-2 ${freeEntry ? '' : 'px-4 sm:px-6'}`}>
           <section aria-label="Current block" className="shrink-0 space-y-2">
             <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
               <div className="min-w-0 flex-1 basis-40">
@@ -1901,7 +1949,6 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
               {rideClocks}
               {freeRiding ? (
                 <div className="flex flex-wrap items-center gap-2">
-                  {freeModeControl('desktop')}
                   {freeStepper}
                   <p className="text-[13px] text-[var(--text-muted)]">{noTrainerNote ?? freeRideHint}</p>
                 </div>
@@ -1937,9 +1984,8 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
             {showStrip ? <RideSegmentStrip recording={recording} className="mb-3" /> : null}
             <WorkoutProfileChart plan={chartPlan} positionSec={positionSec} buckets={buckets} domainSec={domainSec} heartRateMaxBpm={heartRateMaxBpm} activeStepIndex={currentStep ? stepIndex : null} biasPct={recording.biasPct} className="mb-5 h-24 xl:h-28" />
           </section>}
-          {show.keys && <div className="shrink-0 border-t border-[var(--border)] pt-2 [@media(max-height:820px)]:hidden">{shortcutLegend}</div>}
         </div>
-        <div className={inWorkspace ? '' : 'px-4 sm:px-6'}>{controls}</div>
+        <div className={freeEntry ? '' : 'px-4 sm:px-6'}>{controls}</div>
       </>
     ), 'Ride', true);
   }
@@ -1959,7 +2005,7 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
   return frame(stateLabel, desktopControls, (
     <>
       {banners}
-      <div className={`flex w-full flex-1 flex-col ${inWorkspace ? '' : 'px-4 sm:px-6 xl:px-10'}`}>
+      <div className={`flex w-full flex-1 flex-col ${freeEntry ? '' : 'px-4 sm:px-6 xl:px-10'}`}>
         <section aria-label="Live readings" className={`grid grid-cols-[1fr_1.55fr_1fr] items-center gap-2 py-4 text-center [@media(min-height:850px)]:py-7 ${show.profile ? '' : 'flex-1'}`}>
           <div>
             {show.heart && <><p className={caption}>Heart rate</p>{nowValue(live.heartRateBpm, 'bpm', secondarySize)}</>}
@@ -2004,7 +2050,7 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
                 </>
               ) : (
                 <>
-                  <div className="flex flex-wrap items-center gap-3">{freeModeControl('desktop')}{freeStepper}</div>
+                  {freeStepper}
                   {freeRideHint ? <p className="mt-1 text-sm text-[var(--text-secondary)]">{freeRideHint}</p> : null}
                   {noTrainerNote && <p className="text-sm text-[var(--text-secondary)]">{noTrainerNote}</p>}
                 </>
@@ -2059,7 +2105,6 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
           <WorkoutProfileChart plan={chartPlan} positionSec={positionSec} buckets={buckets} domainSec={domainSec} heartRateMaxBpm={heartRateMaxBpm} activeStepIndex={currentStep ? stepIndex : null} biasPct={recording.biasPct} className="mb-6 min-h-28 flex-1" />
         </section>}
         {controls}
-        {show.keys && <div className="pb-3 pt-1 [@media(max-height:820px)]:hidden">{shortcutLegend}</div>}
       </div>
     </>
   ), 'Ride');

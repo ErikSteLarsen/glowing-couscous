@@ -293,10 +293,9 @@ columns keep `min-width: 0`.
   menu opens below a 36 px hairline avatar inside a 44 px target.
 - Below 768 px, use the mark and named 44 × 44 px navigation icons. Keep the
   account button the same size.
-- The Skip to content link moves focus to the page content. Numbered workout
+- The Skip to content link moves focus to the page content. Free rides, workout
   rides, Send to TempoBuilder and the Block timer use the full viewport.
-  Free ride retains the workspace bar. Focused setup replaces the workspace
-  pills with step progress and a close button.
+  Focused setup replaces the workspace pills with step progress and a close button.
 - Use the existing TempoBuilder mark from `brand/kit`.
 
 ## Elevation & Depth
@@ -651,28 +650,27 @@ The full-screen creator and ride controls use the device inset directly.
   power**, and **Incline**. ERG has a 5 W stepper. Incline starts at 0.0% and
   adjusts from −5% to 20% in 0.5% steps. The browser remembers mode, grade and
   power.
-- During free riding, the desktop **Free ride** panel shows the mode beside
-  its heading, with the segmented control, the relevant stepper, and one
-  muted line about how the trainer responds. The header has room for ride
-  actions on one row at 1440 px with the floating workspace bar.
-- Below 768 px, the mode choices sit in the ride header and the adjustment
-  sits by **Pause** in the bottom bar. Mode choices and stepper buttons have
-  44 px touch targets. **No ERG** has no stepper.
+- In Free ride, place the trainer mode menu immediately before Devices in the
+  header. Keep the stepper and trainer hint in the desktop Free ride panel.
+  Below 768 px the stepper sits by **Pause**. **No ERG** has no stepper.
+- Both header menus show the current choice and a chevron. On phones group
+  trainer, devices and view in a second row with 44 px targets. The information
+  button after full screen opens **Keyboard shortcuts** without pausing the ride.
 - **E** cycles available modes in Free ride and toggles ERG during a workout.
   **+** and **−** change free-ride watts or grade. With workout ERG on, they
   change intensity. With workout ERG off, they change grade if Incline is
-  selected. During a ride, choosing ERG or Incline requires a controllable
-  trainer.
+  selected. Without a controllable trainer, keep the choice and explain why
+  the trainer cannot apply it yet.
 - Keep mode and grade changes within the current lap and segment. Pausing
   releases the trainer to a flat-road command. Resuming reapplies the mode
   and target.
 
 ### Ride entertainment
 
-- One header menu, **Entertainment** (popcorn icon), on the active ride only: **Data only**, **YouTube**, **Ride a course**. While a view is on, the button names it and a × beside it goes straight back to the data screen. V toggles the last view, and opens the menu when there is none. The stage has no header of its own. The open menu must end above the YouTube player. The choice is remembered per browser.
+- The active ride’s **View** menu offers **Data only**, **Ride a course**, then **YouTube**. On desktop, a × beside an active view returns to the data screen. V toggles the last view, and opens the menu when there is none. The stage has no header of its own. The open menu must end above the YouTube player. The choice is remembered per browser.
 - Leaving a video that plays (or that TempoBuilder paused), or a course ridden 50 m or more since it opened, asks first: **Leave the video?** / **Leave the course?**, with **Keep watching** / **Keep riding it** focused and a button naming the result (**Back to data only**, **Switch to YouTube**, **Switch to the course**, **Play the video**). Nothing else asks. In the desktop app any open video asks, since its state is unknown.
-- Desktop keeps the block row, a compact profile chart and the shortcut legend. With YouTube, the player takes all the room left: full window width, narrow rails (power left, heart rate and cadence right), and no shortcut legend below 820 px of height. With a course, the stage is full width and the stats sit over the scene at its edges, never over the rider.
-- Phone (under 640 px): no YouTube; the screen is too small for a player beside the stats. the header button (**Ride a course**) turns the course on and off, with no menu (also when YouTube was the remembered view). The stage replaces the profile chart and the block and workout averages, below the live power, heart rate and cadence. The course overlay shows only speed, distance, gradient and the loop profile. In Course view, live power and heart rate are 44px and 32px in the desktop overlay, or 60px and 40px above the scene on phones.
+- Desktop keeps the block row and a compact profile chart. With YouTube, the player takes all the room left: full window width with narrow rails (power left, heart rate and cadence right). With a course, the stage is full width and the stats sit over the scene at its edges, never over the rider.
+- On phones (under 768 px in Free ride, under 640 px during a workout), the menu offers **Data only** and **Ride a course**. A remembered YouTube view shows the course instead. The stage replaces the profile chart and the block and workout averages, below the live power, heart rate and cadence. The course overlay shows only speed, distance, gradient and the loop profile. In Course view, live power and heart rate are 44px and 32px in the desktop overlay, or 60px and 40px above the scene on phones.
 - YouTube is not browsed inside TempoBuilder. The rider uses YouTube itself, signed in with their own recommendations, and brings one video to the ride. The empty view is a calm panel: **Pick a video on YouTube**, an **Open YouTube** button (a named browser window of its own beside the ride, so the ride tab stays visible: "YouTube opens in its own window next to your ride…"; in the desktop app, the system browser), then three short rows: the **Send to TempoBuilder** bookmark ("Drag this to your bookmarks bar. On any YouTube video, click it."), dragging a video's thumbnail or title onto the panel (outlined with **Drop to play** while dragging), and pasting a link (Ctrl/Cmd+V anywhere on the ride screen outside a text field and while no dialog is open, or the **Paste a YouTube link** field). A link dropped anywhere else on the ride screen never navigates away. In the desktop app the bookmark row has **Get the bookmark**, which opens the bookmark page (`/athlete/ride/send` without a link) in the system browser. App versions that block the player (0.2.2 and earlier) show "This version of the desktop app can't play videos. Update the app…" and offer **Open on YouTube** only. **Recently played** (per account, 30-day expiry, **Clear**) sits below as thumbnails.
 - The bookmark opens a small TempoBuilder window and then pauses the YouTube video (it doesn't pause when the browser blocks the window, and says "Allow pop-ups for YouTube to send videos to TempoBuilder."). It sends the player's position, 0 included, and none for a live stream. The window hands the video to one open ride in the same browser (the first ride tab to answer) and closes itself: "Sent to your ride – you can close this window". Without a running ride: "No ride is open in this browser.", with **Send to the desktop app** (opens `tempo-ride://video`), **Send again** and **Close**. Signed-out setup returns after sign-in too. The bookmark carries a key private to this browser; a send window opened any other way shows the link with **Send to ride** and **Close** and sends only on that click. Signed out, the window returns to itself after sign-in. A video brought in while entertainment is off or on the course switches to YouTube (asking first when the course is under way).
 - First video only (per account and browser): a small block above the picker, "Videos play through YouTube. By continuing, you agree to…", with **Agree and play** and **Not now**; nothing is looked up or embedded before that. The picker ends with one quiet line: YouTube's logo (linked, 24 px, never recoloured), **YouTube Terms of Service** and **YouTube privacy notice**, which unfolds in place. Nothing is shown outside the YouTube view.
@@ -681,7 +679,7 @@ The full-screen creator and ride controls use the device inset directly.
 - Workout profile blocks name their length and effort at the bottom when it fits: "5m – 300 W" on one line, else on two, else "300 W", else "300", else nothing. A ramp is "150–250 W", a block without watts its zone, a pause only its length. Blocks still to ride follow the intensity change; the current one is bold. Recorded lines stop where time was skipped. Charts under 160 px drop the legend.
 - **Center** keeps three-second power in the middle, heart rate left and cadence right. Reserve saturated digits for live watts. Pair secondary watts with a narrow zone swatch and neutral Z label. Use subdued profile fills with the current block strongest. Keep compliance separate in the deviation meter.
 - Group block time, progress, cues, next effort, **Block stats**, Previous and Skip block in a single band. Block stats opens inline with average power, heart rate, cadence and elapsed block time. Place whole-ride clocks and optional ride statistics below the band. Keep Pause and Resume in the same central position with Finish at the edge.
-- **Display** remembers visibility on this browser. Essentials and Show all affect only the listed sections. Keep live power, target, block time and ride controls available. Phones use More controls and data. Keep the profile flexible, allow expanded stats to scroll and keep ride controls reachable. Hide the shortcut legend below 820 px.
+- **Display** remembers visibility on this browser. Essentials and Show all affect only the listed sections. Keep live power, target, block time and ride controls available. Phones use More controls and data. Keep the profile flexible, allow expanded stats to scroll and keep ride controls reachable.
 - With entertainment on, the block row holds **Elapsed**, **Workout left** and **Block left**, each labelled under its number. Phones keep the block clock top right with Elapsed and Workout left on one line under the block progress.
 - A failure inside a view stays in the stage (**Try again**, **Turn off**); the ride keeps recording.
 

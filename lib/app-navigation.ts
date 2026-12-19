@@ -31,7 +31,7 @@ export function getPrimaryNavigation() {
 }
 
 export function isFullScreenAthleteRoute(pathname: string) {
-  return /^\/athlete\/(?:ride\/(?:\d+|send)|live\/\d+|setup\/[^/]+)\/?$/.test(pathname);
+  return /^\/athlete\/(?:ride\/(?:\d+|free|send)|live\/\d+|setup\/[^/]+)\/?$/.test(pathname);
 }
 
 export const profileActions = [

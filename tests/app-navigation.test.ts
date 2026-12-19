@@ -26,10 +26,10 @@ test('primary navigation has exactly Workouts and Activities', () => {
 });
 
 test('existing full-screen routes keep the shell hidden', () => {
-  for (const path of ['/athlete/ride/42', '/athlete/ride/send', '/athlete/live/42/', '/athlete/setup/ftp']) {
+  for (const path of ['/athlete/ride/42', '/athlete/ride/free/', '/athlete/ride/send', '/athlete/live/42/', '/athlete/setup/ftp']) {
     assert.equal(isFullScreenAthleteRoute(path), true, path);
   }
-  for (const path of ['/athlete', '/athlete/ride/free', '/athlete/ride/42/edit', '/athlete/live/42/edit']) {
+  for (const path of ['/athlete', '/athlete/ride/freestyle', '/athlete/ride/42/edit', '/athlete/live/42/edit']) {
     assert.equal(isFullScreenAthleteRoute(path), false, path);
   }
 });

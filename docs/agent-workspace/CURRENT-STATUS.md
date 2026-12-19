@@ -205,11 +205,10 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
 - The floating safe-area bar links to Ride through the logo and to Workouts and
   Activities through quiet borderless tabs. The avatar opens downward with Profile,
   Settings, feedback, admin when allowed, Light/Auto/Dark and sign-out.
-  Numbered workout rides, the send window and Block timer stay full-screen.
-  Free ride keeps workspace navigation.
+  Free rides, workout rides, the send window and Block timer use the full viewport.
 - Authenticated Chromium checked the workspace bar on Ride, Workouts,
-  Activities, session detail, catalog, Community, Profile, Settings, Admin and
-  Free ride. Keyboard checks at 390 and 1280 px covered opening the avatar,
+  Activities, session detail, catalog, Community, Profile, Settings and Admin.
+  Keyboard checks at 390 and 1280 px covered opening the avatar,
   changing theme, Escape, focus return and navigating with both pills.
 - UI SDK owns switches, alert dialogs, menus and filters
   ([integration guidance](../UI-SDK.md)). The workspace uses one dark palette
@@ -333,6 +332,14 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
   at Strava and must be deleted by the owner; the app no longer handles webhooks.
 
 ### Indoor ride (`RIDE-001`, `RIDE-ENT-001`)
+
+- Ride controls (2026-12-19). Free riding puts trainer mode before Devices.
+  Both rides show the current view and open keyboard shortcuts from the header.
+  Authenticated Chromium checked simulated devices, long names, all five widths
+  (390, 768, 1024, 1440 and 1920 px), full screen, recovery and saving.
+  `pnpm test:ui` passed all 8 tests and `pnpm sim:ride` passed all 41 checks.
+  Every `pnpm verify:full` check passed (656 tests with database cases). Physical
+  trainers and live YouTube playback remain unverified.
 
 - Center groups live watts, block navigation and optional averages separately.
   Display preferences persist per browser. Missing FTP and paused live power

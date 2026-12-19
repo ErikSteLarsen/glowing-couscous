@@ -74,11 +74,11 @@ test('the logo owns Ride and only Workouts and Activities have navigation tabs',
   assert.deepEqual(active('/athlete/activity'), ['Activities']);
 });
 
-test('focused setup and numbered rides keep their own chrome', () => {
-  for (const path of ['/athlete/setup/ftp', '/athlete/ride/123', '/athlete/ride/send', '/athlete/live/123']) {
+test('focused setup and rides keep their own chrome', () => {
+  for (const path of ['/athlete/setup/ftp', '/athlete/ride/123', '/athlete/ride/free', '/athlete/ride/send', '/athlete/live/123']) {
     assert.equal(isFullScreenAthleteRoute(path), true, path);
   }
-  for (const path of ['/athlete', '/athlete/workouts', '/athlete/activity', '/athlete/ride/free']) {
+  for (const path of ['/athlete', '/athlete/workouts', '/athlete/activity', '/athlete/ride/free/edit']) {
     assert.equal(isFullScreenAthleteRoute(path), false, path);
   }
 });

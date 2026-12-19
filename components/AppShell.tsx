@@ -9,7 +9,6 @@ import { AppProfileMenu, type AppProfileUser } from '@/components/AppProfileMenu
 import { WorkspaceBrand } from '@/components/WorkspaceBrand';
 import { buttonFocusClassName } from '@/components/ui';
 import { getPrimaryNavigation, isFullScreenAthleteRoute, isNavigationItemActive } from '@/lib/app-navigation';
-import { FREE_RIDE_PATH } from '@/lib/ride/launch';
 import { systemDarkQuery, themePreference, workspaceThemeChange, workspaceThemeKey } from '@/lib/workspace-theme';
 
 type ThemePreference = ReturnType<typeof themePreference>;
@@ -59,7 +58,6 @@ export function AppShell({ user, children }: { user: AppProfileUser; children: R
     return <div id="main" tabIndex={-1} className="ink-studio-app outline-none">{children}</div>;
   }
 
-  const Content = pathname === FREE_RIDE_PATH ? 'div' : 'main';
   return (
     <div className="ink-studio-app tempobuilder-shell min-h-dvh bg-[var(--background)] text-[var(--text-secondary)]">
       <a
@@ -95,9 +93,9 @@ export function AppShell({ user, children }: { user: AppProfileUser; children: R
         </nav>
         <AppProfileMenu key={pathname} user={user} pathname={pathname} theme={preference} onThemeChange={setPreference} />
       </header>
-      <Content id="main" tabIndex={-1} className={`app-content min-w-0 outline-none${pathname === "/athlete" ? " app-content--home" : ""}`}>
+      <main id="main" tabIndex={-1} className={`app-content min-w-0 outline-none${pathname === "/athlete" ? " app-content--home" : ""}`}>
         {children}
-      </Content>
+      </main>
     </div>
   );
 }
