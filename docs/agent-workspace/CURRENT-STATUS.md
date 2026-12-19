@@ -9,6 +9,17 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
 
 ## Latest change
 
+- Nordic Pass prototype only (2026-12-19). On `prototype/nordic-pass`, the
+  course tests a sunset palette, animated 3D cyclist, PixelFX fireflies and
+  braking for bends. Both routes use the updated shared physics, including
+  recorded virtual distance. The original 2D view remains the WebGL fallback.
+  Run `pnpm dev -p 3467` and open `/prototype/nordic-pass` for an in-memory
+  simulation. Try `?m=4630` on the climb or `?route=riverside` for gentler bends.
+  Use the camera arrows, Up/Down for power and Space to pause.
+  Verified all three cameras in desktop preview and Riverside in Chromium at
+  390 × 844. `pnpm verify` passed with 605 tests and 45 skipped. Physical
+  trainers, signed-in ride recording and production remain unverified for this branch.
+
 - Restrained colour (2026-12-19). Bright colour now means training intensity:
   zones, workouts and recorded rides. Buttons, links, selection, navigation,
   illustrations and terrain use ink, grey and hairline borders in both themes;

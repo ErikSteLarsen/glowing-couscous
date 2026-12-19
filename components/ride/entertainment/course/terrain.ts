@@ -1,0 +1,204 @@
+import * as T from 'three';
+import { elevationAt, gradientAt, headingAt, lapDistance, type VirtualCourse } from '@/lib/ride/virtual-course';
+
+const { sin, cos, PI } = Math;
+type Point = T.Vector3;
+
+// Integrate the horizontal projection of each metre of road once per loop.
+export function roadPath(course: VirtualCourse) {
+  const path = [new T.Vector3()];
+  for (let d = 0; d < course.lengthM; d++) {
+    const angle = headingAt(d + 0.5, course);
+    const run = 1 / Math.hypot(1, gradientAt(d + 0.5, course));
+    path.push(path[d].clone().add(new T.Vector3(sin(angle) * run, 0, -cos(angle) * run)));
+  }
+  return (d: number, side = 0, up = 0) => {
+    const lap = Math.floor(d / course.lengthM);
+    const s = lapDistance(d, course),
+      i = Math.floor(s);
+    const point = path[i]
+      .clone()
+      .lerp(path[i + 1], s - i)
+      .addScaledVector(path[course.lengthM], lap);
+    const angle = headingAt(d, course);
+    return point.add(new T.Vector3(side * cos(angle), elevationAt(d, course) + up, side * sin(angle)));
+  };
+}
+
+export const SECTION = 100;
+export function landscape(start: number, course: VirtualCourse, at: ReturnType<typeof roadPath>, flies: T.Texture) {
+  const group = new T.Group();
+  const vertices: number[] = [],
+    colors: number[] = [];
+  let seed = lapDistance(start, course) + 71;
+  const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const color = new T.Color();
+  function face(tint: string, light: number, ...points: Point[]) {
+    color.set(tint).multiplyScalar(light);
+    for (const v of points) {
+      vertices.push(v.x, v.y, v.z);
+      colors.push(color.r, color.g, color.b);
+    }
+  }
+  function quad(tint: string, a: Point, b: Point, c: Point, d: Point, shade = 1) {
+    face(tint, shade, a, b, c, a, c, d);
+  }
+  function band(d: number, x: number, width: number, h: number, tint: string) {
+    quad(tint, at(d, x, h), at(d, x + width, h), at(d + 1, x + width, h), at(d + 1, x, h));
+  }
+  function cone(base: Point, r: number, h: number, tint: string, top = 0, sides = 6) {
+    const ring = (i: number, radius: number, y: number) => {
+      const a = (i * PI * 2) / sides + 0.34;
+      return new T.Vector3(base.x + cos(a) * radius, base.y + y, base.z + sin(a) * radius);
+    };
+    for (let i = 0; i < sides; i++) {
+      const shade = 0.8 - 0.34 * cos(((i + 0.5) * PI * 2) / sides);
+      quad(tint, ring(i, r, 0), ring(i + 1, r, 0), ring(i + 1, top, h), ring(i, top, h), shade);
+    }
+  }
+  function verge(d: number, side: number) {
+    const r = Math.abs(side) - 3.5;
+    const rise = side < 0 ? -0.36 : 0.34 + 0.22 * sin(d * 0.046) + 0.13 * cos(d * 0.099);
+    return at(d, side, -0.06 + r * rise + 0.12 * sin(d * 0.7 + side) * Math.min(r, 2));
+  }
+  function pine(d: number, x: number, h: number) {
+    const root = verge(d, x);
+    root.y -= 0.35;
+    cone(root, 0.022 * h, h * 0.55, '#483637', h * 0.014, 4);
+    const autumn = random() < 0.16;
+    const paint = autumn
+      ? ['#a44624', '#c96026', '#f49a37']
+      : random() < 0.5
+        ? ['#122f39', '#174049', '#255456']
+        : ['#1b3d43', '#275455', '#3d6860'];
+    for (let i = 0; i < 3; i++) {
+      cone(root.clone().add(new T.Vector3(0, h * (0.14 + 0.185 * i), 0)), h * (0.19 - 0.03 * i), h * 0.5, paint[i]);
+    }
+  }
+  // Timber huts sit above the uphill verge, with the gable facing the road.
+  function hut(d: number) {
+    const origin = verge(d, 9);
+    const yaw = -headingAt(d, course);
+    const local = (x: number, y: number, z: number) => new T.Vector3(x, y, z).applyAxisAngle(new T.Vector3(0, 1, 0), yaw).add(origin);
+    function board(x: number, y: number, z: number, w: number, h: number, tint: string) {
+      quad(tint, local(x, y, z), local(x, y + h, z), local(x, y + h, z + w), local(x, y, z + w));
+    }
+    for (const side of [-1, 1]) {
+      const z = side * 2.7;
+      quad('#a83b2b', local(-3, -3, z), local(-3, 3, z), local(3, 3, z), local(3, -3, z));
+      quad('#243341', local(-3.5, 5, 0), local(-3.5, 2.8, side * 3.15), local(3.5, 2.8, side * 3.15), local(3.5, 5, 0));
+      quad('#ffe7c3', local(-3.51, 5, 0), local(-3.51, 2.8, side * 3.15), local(-3.51, 2.62, side * 3.15), local(-3.51, 4.82, 0));
+      const x = side * 3;
+      board(x, -3, -2.7, 5.4, 6, '#cf4833');
+      face('#cf4833', 1, local(x, 3, -2.7), local(x, 5, 0), local(x, 3, 2.7));
+      board(-3.02, -2, side * 2.59 - 0.09, 0.18, 5, '#ffedce');
+      const start = side * 1.65 - 0.5;
+      board(-3.02, 1, start, 1, 1.25, '#fff3ce');
+      for (const col of [0, 0.42]) board(-3.04, 1.1, start + 0.1 + col, 0.36, 1.05, '#f9a44a');
+    }
+    board(-3.02, -1, -0.58, 1.16, 3.35, '#ffe6bc');
+    board(-3.04, -1, -0.49, 0.98, 3.24, '#34333b');
+    cone(local(1, 3, 0.9), 0.45, 2.7, '#483b3d', 0.45, 4);
+  }
+  function sign(d: number, label: string) {
+    cone(at(d, 4, -0.5), 0.055, 2.01, '#514a48', 0.055);
+    const board = document.createElement('canvas');
+    board.width = 512;
+    board.height = 128;
+    const ctx = board.getContext('2d')!;
+    ctx.fillStyle = '#193140';
+    ctx.fillRect(0, 0, 512, 128);
+    ctx.strokeStyle = '#fff9db';
+    ctx.lineWidth = 6;
+    ctx.strokeRect(6, 6, 500, 116);
+    ctx.fillStyle = '#fff9db';
+    ctx.font = 'bold 66px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(label, 256, 88, 478);
+    const map = new T.CanvasTexture(board);
+    map.colorSpace = T.SRGBColorSpace;
+    const plate = new T.Mesh(new T.PlaneGeometry(2.4, 0.6), new T.MeshBasicMaterial({ map }));
+    plate.position.copy(at(d, 4, 1.8));
+    plate.rotation.y = -headingAt(d, course);
+    group.add(plate);
+  }
+  for (let d = start; d < start + SECTION; d++) {
+    const metre = lapDistance(d, course);
+    if (metre % 1000 === 0) sign(d, metre ? metre / 1000 + ' km' : 'Lap');
+    if (course.name === 'Lakeside Loop' && (metre === 4380 || metre === 6200)) sign(d, metre === 4380 ? 'Climb – 1.7 km' : 'Summit');
+    band(d, -3.05, 6.1, 0, '#434758');
+    band(d, -0.045, 0.09, 0.012, '#edba75');
+    if (metre % 8 < 4) band(d, 0.12, 0.085, 0.012, '#edba75');
+    for (const side of [-1, 1]) {
+      band(d, side * 2.8 - 0.055, 0.11, 0.014, '#efe4d5');
+      band(d, side < 0 ? -3.5 : 3.05, 0.45, -0.004, '#987868');
+      const widths = side < 0 ? [3.5, 5, 8, 15, 24] : [3.5, 5, 8, 13, 20, 31];
+      for (let i = 1; i < widths.length; i++) {
+        const a = side * widths[i - 1],
+          b = side * widths[i];
+        const tint = i < 3 ? '#c68647' : side < 0 ? '#495664' : '#96714b';
+        const u = verge(d, a),
+          v = verge(d, b),
+          q = verge(d + 1, b),
+          r = verge(d + 1, a);
+        const shade = 0.82 + 0.12 * sin(d * 0.16) + random() * 0.18;
+        face(tint, shade, u, v, r);
+        face(tint, shade * 0.91, v, q, r);
+        if (i === 1) quad('#977563', at(d, side * 3.5, -0.004), u, r, at(d + 1, side * 3.5, -0.004));
+      }
+      if (d % 12 === 0) {
+        const stake = at(d, 3.27 * side, -0.12);
+        cone(stake, 0.08, 0.83, '#e5d9bc', 0.08, 4);
+        cone(stake.clone().setY(stake.y + 0.82), 0.081, 0.23, '#242936', 0.081, 4);
+        cone(stake.clone().setY(stake.y + 0.91), 0.083, 0.08, '#ff8050', 0.083, 4);
+      }
+      for (let j = 0; j < 7; j++) {
+        const root = verge(d + random(), side * (3.58 + random() * 2.6));
+        const h = 0.09 + random() * 0.32;
+        face(
+          random() > 0.5 ? '#ffbe54' : '#db7544',
+          1,
+          root,
+          root.clone().add(new T.Vector3(0.13, h, 0)),
+          root.clone().add(new T.Vector3(0, 0, 0.13)),
+        );
+      }
+    }
+    if (metre % 500 === 247) hut(d);
+    if (Math.abs((metre % 500) - 247) > 9) {
+      if (d % 2 === 0) pine(d, 10 + random() * 17, 4 + random() * 10);
+      if (random() < 0.18) pine(d, 5 + random() * 5, 3 + random() * 7);
+    }
+    if (random() < 0.09 && sin(d * 0.048) > 0.1) pine(d, -6 - random() * 6, 4 + random() * 6);
+    if (d % 5 === 0) {
+      const b = verge(d, 4.5 + random() * 3);
+      const size = 0.32 + random() * 0.85;
+      b.y -= size * 0.32;
+      cone(b, size, size * 0.85, '#71626a', size * 0.54, 5);
+      cone(b.clone().setY(b.y + size * 0.85), size * 0.54, size * 0.24, '#95807c', 0, 5);
+    }
+    if (d % 25 === 0) {
+      const fx = new T.Sprite(
+        new T.SpriteMaterial({
+          map: flies,
+          fog: false,
+          opacity: 0.64,
+          transparent: true,
+          depthWrite: false,
+          blending: T.AdditiveBlending,
+        }),
+      );
+      fx.scale.set(4, 2.25, 1);
+      fx.position.copy(at(d, d % 50 === 0 ? 4.9 : -4.9, 0.87));
+      group.add(fx);
+    }
+  }
+  const geo = new T.BufferGeometry();
+  geo.setAttribute('position', new T.Float32BufferAttribute(vertices, 3));
+  geo.setAttribute('color', new T.Float32BufferAttribute(colors, 3));
+  geo.computeVertexNormals();
+  const mesh = new T.Mesh(geo, new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide }));
+  mesh.castShadow = mesh.receiveShadow = true;
+  group.add(mesh);
+  return group;
+}

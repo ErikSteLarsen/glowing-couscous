@@ -1,5 +1,5 @@
 /**
- * Virtual course for the ride screen's entertainment view: one looping course
+ * Virtual course for the ride screen's entertainment view: looping courses
  * and a simple point-mass bike model, so the rider's watts become speed along it.
  * Pure module (no DOM); the view owns rendering, timing and persistence.
  */
@@ -12,13 +12,15 @@ export type VirtualCourse = {
   /** Gradient as a fraction (0.06 is 6 %) at the same samples. */
   gradient: Float32Array;
   resolutionM: number;
+  /** Heading harmonics, each a positive peak angle in radians and a whole number of cycles per lap. */
+  bends?: ReadonlyArray<readonly [angle: number, cycles: number]>;
   minElevationM: number;
   maxElevationM: number;
 };
 
 /** [distance m, elevation m] control points; the last point closes the loop at the start's elevation. */
 const LAKESIDE_LOOP_POINTS: ReadonlyArray<readonly [number, number]> = [
-  [0, 120], [800, 121],
+  [0, 120], [150, 124], [350, 118], [610, 126], [860, 119], [1030, 122],
   // Lakeshore rollers.
   [1200, 118], [1500, 125], [1800, 119], [2100, 126], [2400, 120], [2700, 127], [3000, 121],
   [3600, 122], [4200, 124], [4500, 126],
@@ -65,7 +67,10 @@ export function createCourse(name: string, points: ReadonlyArray<readonly [numbe
   return { name, lengthM, elevationM, gradient, resolutionM, minElevationM, maxElevationM };
 }
 
-export const lakesideLoop = createCourse('Lakeside Loop', LAKESIDE_LOOP_POINTS);
+export const lakesideLoop: VirtualCourse = {
+  ...createCourse('Lakeside Loop', LAKESIDE_LOOP_POINTS, 5, 90),
+  bends: [[0.65, 53], [0.24, 17], [0.15, 7]],
+};
 
 /** An almost flat river loop: gentle drags under 2 %, about 25 m of climbing per lap. */
 const RIVERSIDE_FLATS_POINTS: ReadonlyArray<readonly [number, number]> = [
@@ -73,7 +78,10 @@ const RIVERSIDE_FLATS_POINTS: ReadonlyArray<readonly [number, number]> = [
   [5500, 34], [6300, 27], [7200, 25], [8000, 29], [8600, 27], [9300, 22], [10000, 20],
 ];
 
-const riversideFlats = createCourse('Riverside Flats', RIVERSIDE_FLATS_POINTS);
+const riversideFlats: VirtualCourse = {
+  ...createCourse('Riverside Flats', RIVERSIDE_FLATS_POINTS),
+  bends: [[0.45, 39], [0.27, 11]],
+};
 
 export type CourseId = 'lakeside' | 'riverside';
 
@@ -103,6 +111,23 @@ export function lapClimbM(course: VirtualCourse): number {
 export function lapDistance(distanceM: number, course: VirtualCourse = lakesideLoop): number {
   const d = distanceM % course.lengthM;
   return d < 0 ? d + course.lengthM : d;
+}
+
+/** Road heading in radians clockwise from −Z, as a function of distance along the road. */
+export function headingAt(distanceM: number, course: VirtualCourse): number {
+  const phase = (2 * Math.PI * lapDistance(distanceM, course)) / course.lengthM;
+  let heading = 0;
+  for (const [angle, cycles] of course.bends ?? []) heading += angle * Math.sin(phase * cycles);
+  return heading;
+}
+
+/** Signed change in heading per metre, positive on a right bend. */
+export function curvatureAt(distanceM: number, course: VirtualCourse): number {
+  const rate = (2 * Math.PI) / course.lengthM;
+  const phase = rate * lapDistance(distanceM, course);
+  let curvature = 0;
+  for (const [angle, cycles] of course.bends ?? []) curvature += angle * cycles * rate * Math.cos(phase * cycles);
+  return curvature;
 }
 
 function sample(values: Float32Array, distanceM: number, course: VirtualCourse): number {
@@ -248,6 +273,27 @@ export function acceleration(speedMps: number, powerWatts: number, gradient: num
   return (propulsion - rolling - climbing - drag) / (m + wheelInertiaKg);
 }
 
+// Aim for a ~23° lean at the apex. Work backwards from each bend's speed
+// using v² = u² + 2as, allowing 1.5 m/s² of deceleration on approach.
+const LATERAL_ACCELERATION = 0.43 * GRAVITY;
+const APPROACH_DECELERATION = 1.5;
+const BRAKE_RESPONSE_SEC = 0.5;
+
+function applyCornerBraking(state: RiderState, course: VirtualCourse, accelerationMps2: number): number {
+  if (!course.bends?.length) return accelerationMps2;
+  // All harmonics align at the start, so no bend is tighter.
+  const predictedSpeed = state.speedMps + accelerationMps2 * BRAKE_RESPONSE_SEC;
+  if (predictedSpeed ** 2 * curvatureAt(0, course) < LATERAL_ACCELERATION) return accelerationMps2;
+  let limitSquared = Infinity;
+  for (let ahead = 0; ahead <= 60; ahead += 5) {
+    const curvature = Math.abs(curvatureAt(state.distanceM + ahead, course));
+    limitSquared = Math.min(limitSquared, LATERAL_ACCELERATION / curvature + 2 * APPROACH_DECELERATION * ahead);
+  }
+  // Ease toward the limit over half a second, even if we entered too fast.
+  const limit = (Math.sqrt(limitSquared) - state.speedMps) / BRAKE_RESPONSE_SEC;
+  return Math.min(accelerationMps2, Math.max(-3, limit));
+}
+
 /**
  * Advances the rider by `dtSec` at a constant power, in sub-steps of at most
  * `maxStepSec` so the result does not depend on the frame rate. Gaps longer than
@@ -262,8 +308,9 @@ export function step(state: RiderState, powerWatts: number, dtSec: number, cours
   const h = duration / steps;
   for (let i = 0; i < steps; i++) {
     const a = acceleration(state.speedMps, power, gradientAt(state.distanceM, course), physics);
-    state.speedMps = Math.max(0, state.speedMps + a * h);
-    state.distanceM += state.speedMps * h;
+    const speed = Math.max(0, state.speedMps + applyCornerBraking(state, course, a) * h);
+    state.distanceM += (state.speedMps + speed) * 0.5 * h;
+    state.speedMps = speed;
   }
   return state;
 }

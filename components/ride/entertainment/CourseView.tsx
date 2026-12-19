@@ -6,6 +6,7 @@ import { useEffect, useMemo, useRef } from 'react';
 import { followRecorder } from '@/lib/ride/course-follow';
 import { createRiderPose, updateRiderPose } from '@/lib/ride/rider-pose';
 import { BIKE_MASS_KG, COURSES, courseProfile, createRiderState, gradientAt, lapDistance, riderPhysics } from '@/lib/ride/virtual-course';
+import { nordicPass } from './course/nordic';
 import { CourseScene } from './course/scene';
 import type { EntertainmentRide, TrackActivity } from './types';
 
@@ -30,9 +31,11 @@ const UNDER_WAY_M = 50;
 const PROFILE_POINTS = 160;
 const textShadow = { textShadow: '0 1px 6px rgb(0 0 0 / 70%)' };
 
-/** Virtual course: a stick-figure rider on the ride's route, where the recorder's power-based distance puts them. */
-export function CourseView({ ride, trackActivity }: { ride: EntertainmentRide; trackActivity: TrackActivity }) {
+/** Virtual course: an animated rider on the ride's route, where the recorder's power-based distance puts them. */
+export function CourseView({ ride, trackActivity, variant = 0 }: { variant?: number; ride: EntertainmentRide; trackActivity: TrackActivity }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const cameraRef = useRef(variant);
+  useEffect(() => { cameraRef.current = variant; }, [variant]);
   const rideRef = useRef(ride);
   const engineRef = useRef<{ onRide: () => void } | null>(null);
   const speedRef = useRef<HTMLSpanElement>(null);
@@ -55,9 +58,10 @@ export function CourseView({ ride, trackActivity }: { ride: EntertainmentRide; t
 
   useEffect(() => {
     const canvas = canvasRef.current;
-    const ctx = canvas?.getContext('2d', { alpha: false });
-    if (!canvas || !ctx) return;
-    const scene = new CourseScene(course);
+    if (!canvas) return;
+    const pass = nordicPass(canvas, course);
+    const ctx = pass ? null : canvas.getContext('2d', { alpha: false });
+    const scene = ctx ? new CourseScene(course) : null;
     // The view rides the same bike model every frame from live power, so speed changes smoothly instead of
     // once a second, and is pulled gently toward the recorder's position, which decides the ride's distance.
     // While riding, the shown position only moves forward, so a slowing rider never slides back.
@@ -113,7 +117,7 @@ export function CourseView({ ride, trackActivity }: { ride: EntertainmentRide; t
       const speed = shownSpeed();
       // A cadence sensor wins; otherwise the virtual gears set it.
       const sensorCadence = current.reading.cadenceRpm;
-      scene.draw(ctx, {
+      const input = {
         distanceM: state.distanceM,
         speedMps: speed,
         powerWatts: power,
@@ -121,7 +125,9 @@ export function CourseView({ ride, trackActivity }: { ride: EntertainmentRide; t
         position: pose.position,
         cadenceRpm: current.status === 'paused' ? 0 : sensorCadence ?? pose.cadenceRpm,
         reducedMotion,
-      }, dtSec);
+      };
+      if (pass) pass.draw(input, dtSec, current.status === 'paused', cameraRef.current);
+      else if (scene && ctx) scene.draw(ctx, input, dtSec);
       lastDraw = now;
     };
 
@@ -159,9 +165,14 @@ export function CourseView({ ride, trackActivity }: { ride: EntertainmentRide; t
     const resize = () => {
       const rect = canvas.getBoundingClientRect();
       const dpr = Math.min(2, window.devicePixelRatio || 1);
+      if (pass) {
+        pass.resize(rect.width, rect.height, dpr);
+        render(performance.now(), 0);
+        return;
+      }
       canvas.width = Math.max(1, Math.round(rect.width * dpr));
       canvas.height = Math.max(1, Math.round(rect.height * dpr));
-      scene.resize(rect.width, rect.height, dpr, getComputedStyle(canvas).fontFamily || 'sans-serif');
+      scene?.resize(rect.width, rect.height, dpr, getComputedStyle(canvas).fontFamily || 'sans-serif');
       render(performance.now(), 0);
     };
     const resizeObserver = new ResizeObserver(resize);
@@ -179,6 +190,7 @@ export function CourseView({ ride, trackActivity }: { ride: EntertainmentRide; t
     writeStats(performance.now());
 
     return () => {
+      pass?.dispose();
       trackActivity(null);
       cancelAnimationFrame(frame);
       frame = 0;
@@ -204,30 +216,30 @@ export function CourseView({ ride, trackActivity }: { ride: EntertainmentRide; t
       <p className="sr-only">
         {course.name}, a {course.lengthM / 1000} km loop. {course.description} Your power sets the rider’s speed and the ride’s distance.
       </p>
-      <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 h-24 bg-gradient-to-b from-[#0B0F15]/80 to-transparent @md:h-32" />
+      <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 h-24 bg-gradient-to-b from-[#0B0F15]/40 to-transparent @md:h-32" />
       <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-[#0B0F15]/85 to-transparent @md:h-36" />
 
       <div className="pointer-events-none absolute inset-0 flex flex-col justify-between p-3 @md:p-5" style={textShadow}>
         <div className="flex items-start justify-between gap-4">
-          <dl className="ml-auto flex flex-col items-end text-right">
+          <dl className="ml-auto flex flex-col items-end text-right rounded-lg bg-[rgb(11_15_21/0.55)] px-3 py-2">
             <dt className="sr-only">Speed</dt>
             <dd className="flex items-baseline gap-1">
               <span ref={speedRef} className="ride-numeral !leading-none text-[2rem] @md:text-[3rem]">0.0</span>
-              <span className="text-[12px] text-[var(--text-muted)]">km/h</span>
+              <span className="text-[12px] text-[#d8e1ea]">km/h</span>
             </dd>
             <div className="mt-1.5 flex items-baseline gap-3 @md:mt-2.5 @md:gap-4">
               <div className="flex items-baseline gap-1">
                 <dt className="sr-only">Distance</dt>
                 <dd className="flex items-baseline gap-1">
                   <span ref={distanceRef} className="ride-numeral !leading-none text-lg @md:text-2xl">0.0</span>
-                  <span className="text-[12px] text-[var(--text-muted)]">km</span>
+                  <span className="text-[12px] text-[#d8e1ea]">km</span>
                 </dd>
               </div>
               <div className="flex items-baseline gap-1">
                 <dt className="sr-only">Gradient</dt>
                 <dd className="flex items-baseline gap-1">
                   <span ref={gradientRef} className="ride-numeral !leading-none text-lg @md:text-2xl">0.0</span>
-                  <span className="text-[12px] text-[var(--text-muted)]">%</span>
+                  <span className="text-[12px] text-[#d8e1ea]">%</span>
                 </dd>
               </div>
             </div>
@@ -238,27 +250,27 @@ export function CourseView({ ride, trackActivity }: { ride: EntertainmentRide; t
           <div className="mb-2 flex items-end justify-between gap-4 @md:mb-5">
             <div className="min-w-0">
               <dl className="-mx-3 -mb-2 hidden rounded-lg bg-[rgb(11_15_21/0.55)] px-3 py-2 @md:block">
-                <dt className="text-[11px] font-medium uppercase tracking-[0.08em] text-[var(--text-muted)]">Power</dt>
+                <dt className="text-[11px] font-medium uppercase tracking-[0.08em] text-[#d8e1ea]">Power</dt>
                 <dd className="mt-1.5 flex items-baseline gap-1.5">
                   <span className="ride-numeral !leading-none text-[2.75rem]"><PowerValue watts={power} ftp={ride.status === 'paused' ? null : ride.ftpWatts} live /></span>
-                  {ride.targetWatts !== null ? <span className="data text-sm text-[var(--text-secondary)]">/ <PowerValue watts={ride.targetWatts} ftp={ride.ftpWatts} /> W</span> : power !== null ? <span className="text-[12px] text-[var(--text-muted)]">W</span> : null}
+                  {ride.targetWatts !== null ? <span className="data text-sm text-[var(--text-secondary)]">/ <PowerValue watts={ride.targetWatts} ftp={ride.ftpWatts} /> W</span> : power !== null ? <span className="text-[12px] text-[#d8e1ea]">W</span> : null}
                 </dd>
               </dl>
               {note ? <p className="mt-1 text-[12px] text-[var(--text-secondary)]">{note}</p> : null}
             </div>
             <dl className="-mx-3 -mb-2 hidden items-end gap-5 rounded-lg bg-[rgb(11_15_21/0.55)] px-3 py-2 text-right @md:flex">
               {ride.showHeart && <div>
-                <dt className="text-[11px] font-medium uppercase tracking-[0.08em] text-[var(--text-muted)]">Heart rate</dt>
+                <dt className="text-[11px] font-medium uppercase tracking-[0.08em] text-[#d8e1ea]">Heart rate</dt>
                 <dd className="mt-1.5 flex items-baseline justify-end gap-1">
                   <span className="ride-numeral !leading-none text-[2rem]">{ride.reading.heartRateBpm ?? '--'}</span>
-                  {ride.reading.heartRateBpm !== null ? <span className="text-[12px] text-[var(--text-muted)]">bpm</span> : null}
+                  {ride.reading.heartRateBpm !== null ? <span className="text-[12px] text-[#d8e1ea]">bpm</span> : null}
                 </dd>
               </div>}
               {ride.showCadence && <div>
-                <dt className="text-[11px] font-medium uppercase tracking-[0.08em] text-[var(--text-muted)]">Cadence</dt>
+                <dt className="text-[11px] font-medium uppercase tracking-[0.08em] text-[#d8e1ea]">Cadence</dt>
                 <dd className="mt-1.5 flex items-baseline justify-end gap-1">
                   <span className="ride-numeral !leading-none text-[1.75rem]">{ride.reading.cadenceRpm !== null ? Math.round(ride.reading.cadenceRpm) : '--'}</span>
-                  {ride.reading.cadenceRpm !== null ? <span className="text-[12px] text-[var(--text-muted)]">rpm</span> : null}
+                  {ride.reading.cadenceRpm !== null ? <span className="text-[12px] text-[#d8e1ea]">rpm</span> : null}
                 </dd>
               </div>}
             </dl>

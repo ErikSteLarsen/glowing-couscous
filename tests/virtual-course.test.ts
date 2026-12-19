@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { acceleration, courseProfile, createCourse, createRiderState, dragAreaFactor, elevationAt, gradientAt, lakesideLoop, lapDistance, riderPhysics, step } from '../lib/ride/virtual-course.ts';
+import { COURSES, acceleration, curvatureAt, headingAt, courseProfile, createCourse, createRiderState, dragAreaFactor, elevationAt, gradientAt, lakesideLoop, lapDistance, riderPhysics, step } from '../lib/ride/virtual-course.ts';
 
 const kmh = (mps: number) => mps * 3.6;
 
@@ -45,6 +45,48 @@ test('elevation and gradient wrap around the loop and stay continuous', () => {
   assert.ok(Math.abs(gradientAt(3 * lengthM + 5_200) - gradientAt(5_200)) < 1e-6);
   assert.ok(Math.abs(elevationAt(lengthM - 1) - elevationAt(0)) < 0.2, 'no step at the start line');
   for (let d = 0; d < lengthM; d += 5) assert.ok(Math.abs(gradientAt(d + 5) - gradientAt(d)) < 0.01, `gradient jumps at ${d} m`);
+});
+
+test('Lakeside opens with rolling terrain and a right bend into a left sweep', () => {
+  assert.ok(gradientAt(50) > 0.02);
+  assert.ok(gradientAt(250) < -0.02);
+  assert.ok(gradientAt(450) > 0.02);
+  assert.ok(headingAt(60, lakesideLoop) > 0.5);
+  assert.ok(headingAt(150, lakesideLoop) < 0);
+});
+
+test('signed curvature follows the heading across each course and its lap boundary', () => {
+  for (const course of Object.values(COURSES)) {
+    for (let d = -100; d < course.lengthM; d += 25) {
+      const derivative = (headingAt(d + 0.01, course) - headingAt(d - 0.01, course)) / 0.02;
+      assert.ok(Math.abs(curvatureAt(d, course) - derivative) < 1e-8);
+      assert.equal(headingAt(d, course), headingAt(d + course.lengthM, course));
+      assert.equal(curvatureAt(d, course), curvatureAt(d + course.lengthM, course));
+    }
+  }
+});
+
+test('a fast rider brakes ahead of the bend across the lap line while a slower rider rolls through', () => {
+  const start = lakesideLoop.lengthM - 40;
+  const straight = { ...lakesideLoop, bends: [] };
+  const fast = createRiderState(start, 18);
+  const reference = { ...fast };
+  step(fast, 0, 0.1);
+  step(reference, 0, 0.1, straight);
+  assert.ok(fast.speedMps < reference.speedMps - 0.05);
+  assert.ok(fast.speedMps > 17.6, 'no instant speed clamp');
+
+  const slow = createRiderState(start, 10);
+  assert.deepEqual(step({ ...slow }, 0, 5), step({ ...slow }, 0, 5, straight));
+});
+
+test('recorder and per-frame integration agree through a fast turn', () => {
+  const coarse = createRiderState(lakesideLoop.lengthM - 40, 18);
+  const fine = { ...coarse };
+  for (let i = 0; i < 5; i++) step(coarse, 100, 1);
+  for (let i = 0; i < 300; i++) step(fine, 100, 1 / 60);
+  assert.ok(Math.abs(coarse.speedMps - fine.speedMps) < 0.02);
+  assert.ok(Math.abs(coarse.distanceM - fine.distanceM) < 0.1);
 });
 
 test('profile covers one lap with the requested number of points', () => {
