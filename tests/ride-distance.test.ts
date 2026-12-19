@@ -177,3 +177,17 @@ test('checkpoints keep the course, and older checkpoints without one still resto
   huge.recording.distanceMeters = 1e300;
   assert.equal(parseCheckpoint(JSON.stringify(huge)), null);
 });
+
+test('resuming an original Lakeside checkpoint at rest keeps the old road elevation', () => {
+  const plan = hourPlan();
+  const ride = startRecording(createRecording(7, 'Tempo', plan, { courseId: 'lakeside' }), plan, START);
+  assert.equal(ride.course?.revision, 2);
+  delete ride.course!.revision;
+  ride.distanceMeters = 3310;
+  const saved = parseCheckpoint(serializeCheckpoint(ride, START));
+  assert.ok(saved);
+  const reading = { powerWatts: null, heartRateBpm: null, cadenceRpm: null, speedMetersPerSecond: 0 };
+  const resumed = tick(saved.recording, plan, START + 1000, reading);
+  assert.equal(resumed.samples.at(-1)?.e, 121.5);
+  assert.equal(resumed.distanceMeters, 3310);
+});

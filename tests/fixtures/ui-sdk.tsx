@@ -27,6 +27,12 @@ const rideWorkout: RideWorkout = {
   ],
 };
 
+if (new URLSearchParams(location.search).has('courseTargets')) {
+  Object.assign(rideWorkout.plan, { ftpWatts: 260 });
+  Object.assign(rideWorkout.plan.steps[0], { startWatts: 140, endWatts: 140 });
+  Object.assign(rideWorkout.plan.steps[1], { startWatts: 180, endWatts: 230 });
+}
+
 const networkFetch = window.fetch.bind(window);
 /** `?server`: rides kept online and ride saves go to the test's server instead of these stubs. */
 const realServer = new URLSearchParams(location.search).has('server');

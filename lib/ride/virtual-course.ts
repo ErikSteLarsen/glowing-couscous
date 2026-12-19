@@ -94,6 +94,27 @@ export const COURSES: Record<CourseId, VirtualCourse & { id: CourseId; descripti
   riverside: { ...riversideFlats, id: 'riverside', description: 'Almost flat along the river. Gentle drags under 2 %.' },
 };
 
+// A checkpoint without a revision started on the original routes. Its next sample
+// must use the same elevation as its last sample, even when the rider is stationary.
+export type CourseSelection = { id: CourseId; revision?: 2 };
+const originalCourses: typeof COURSES = {
+  lakeside: {
+    id: 'lakeside',
+    description: 'Lakeshore rollers and one 1.5 km climb at 6 %.',
+    ...createCourse('Lakeside Loop', [
+      [0, 120], [800, 121], [1200, 118], [1500, 125], [1800, 119], [2100, 126], [2400, 120],
+      [2700, 127], [3000, 121], [3600, 122], [4200, 124], [4500, 126], [5000, 155], [5500, 187],
+      [6000, 215], [6300, 217], [6800, 196], [7400, 166], [8000, 139], [8400, 131],
+      [9000, 127], [9600, 130], [10200, 125], [10800, 123], [11400, 121], [12000, 120],
+    ]),
+  },
+  riverside: { ...COURSES.riverside, bends: undefined },
+};
+
+export function courseForRide({ id, revision }: CourseSelection) {
+  return revision === 2 ? COURSES[id] : originalCourses[id];
+}
+
 export const DEFAULT_COURSE_ID: CourseId = 'lakeside';
 
 export function isCourseId(value: unknown): value is CourseId {
@@ -217,8 +238,8 @@ export function createRiderState(distanceM = 0, speedMps = 0): RiderState {
  * Speeds in m/s, gradients as fractions, power relative to body weight in W/kg.
  */
 export const POSITION_THRESHOLDS = {
-  /** Pedalling at 38 km/h or more: hands on the drops. */
-  dropsSpeedMps: 38 / 3.6,
+  /** Pedalling at 25 km/h or more: hands on the drops. */
+  dropsSpeedMps: 25 / 3.6,
   /** Freewheeling downhill at 45 km/h or more: tucked. */
   tuckSpeedMps: 45 / 3.6,
   tuckGradient: -0.015,

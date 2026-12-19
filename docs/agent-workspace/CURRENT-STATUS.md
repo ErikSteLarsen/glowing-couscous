@@ -9,29 +9,22 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
 
 ## Latest change
 
-- Nordic Pass prototype only (2026-12-19). On `prototype/nordic-pass`, the
-  course tests a sunset palette, animated 3D cyclist, PixelFX fireflies and
-  braking for bends. Lakeside gains 177 m per 12 km lap with four new short hills.
-  Riverside stays at 23 m per 10 km. The rider shifts shoulder and elbow load
-  with cadence, with more movement when standing. The 3D rider rests the elbows
-  on aero pads during fast seated riding and downhill tucks. Checked the transition
-  in side and chase recordings using simulated power. The visual change leaves drag
-  and trainer control unchanged. Chase eases through turns and widens from 28 to
-  52 km/h, capped at Summit framing. Verified with a continuous rear recording
-  from `?m=9230`. Reduced motion disables automatic zoom.
-  Both routes use the updated shared physics, including
-  recorded virtual distance. The original 2D view remains the WebGL fallback.
-  Run `pnpm dev -p 3467` and open `/prototype/nordic-pass` for an in-memory
-  simulation. Try `?m=4630` on the climb or `?route=riverside` for gentler bends.
-  Use the camera arrows, Up/Down for power and Space to pause.
-  Verified all three cameras in desktop preview and Riverside in Chromium at
-  390 × 844. `pnpm verify` passed with 606 tests and 45 skipped. Physical
-  trainers, signed-in ride recording and production remain unverified for this branch.
+- Nordic Pass (2026-12-19). The 3D rear camera widens between 25 and 52 km/h.
+  Seated riders use aero bars from 25 km/h on the flat. Workouts show the active
+  and next block over the course. Free rides omit this panel. Reduced motion and
+  unavailable WebGL use the original canvas renderer. The recorder and camera
+  share the new bends and braking. Lakeside gains 177 m over 12 km, Riverside
+  23 m over 10 km. Older checkpoints retain their original course profiles.
+  `pnpm verify` and `pnpm verify:full` passed, including 663 database-enabled
+  suite tests, Chromium ride and recovery checks and desktop tests. Tested the
+  overlay at 320, 375, 1024 and 1280 px, 3D context restoration and reduced
+  motion. A separate simulated ride at 1440 px confirmed target changes and pause.
+  Physical trainers and iOS WebGL performance remain unverified.
 
 - Restrained colour (2026-12-19). Bright colour now means training intensity:
   zones, workouts and recorded rides. Buttons, links, selection, navigation,
-  illustrations and terrain use ink, grey and hairline borders in both themes;
-  Ride home has two flat cards with line drawings, the course view is grey, and
+  illustrations and setup terrain use ink, grey and hairline borders in both themes.
+  Ride home has two flat cards with line drawings, and
   heart rate is neutral with a dashed chart line. See The Zone Colour Rule in
   [DESIGN.md](../../DESIGN.md). Every page was compared before and after in
   Chromium: 1440 px in both themes and 390 px in dark. `pnpm verify:full`'s checks

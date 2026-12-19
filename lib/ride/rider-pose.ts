@@ -43,8 +43,7 @@ const PULL_AWAY_WATTS_PER_KG = 3;
 const AVERAGE_WINDOW_SEC = 20;
 /**
  * Dead band around every threshold: a new position counts only when it would still be chosen with
- * speed, power and gradient nudged by these margins either way. A rider hovering at 38 km/h or
- * 4.5 W/kg keeps their position instead of switching back and forth.
+ * speed, power and gradient nudged by these margins. The drops use the speed margin on exit only.
  */
 const MARGIN = { speedMps: 1 / 3.6, powerShare: 0.07, powerWatts: 3, gradient: 0.003 } as const;
 
@@ -111,10 +110,14 @@ export function positionFor(input: PoseInput, averageWatts: number | null = null
 function settledPosition(current: RiderPosition, input: PoseInput, averageWatts: number | null): RiderPosition {
   const wanted = positionFor(input, averageWatts);
   if (wanted === current) return current;
+  // Coasting ends the drops even when speed hovers between the tops and hoods.
+  if (current === 'drops' && input.powerWatts < T.pedallingWatts && (wanted === 'tops' || wanted === 'hoods')) return wanted;
+  // Enter at exactly 25 km/h while preserving the speed margin at the climbing threshold.
+  const speedFloor = wanted === 'drops' ? T.dropsSpeedMps : 0;
   const powerMargin = input.powerWatts * MARGIN.powerShare + MARGIN.powerWatts;
   const nudged: ReadonlyArray<PoseInput> = [
     { ...input, speedMps: input.speedMps + MARGIN.speedMps },
-    { ...input, speedMps: Math.max(0, input.speedMps - MARGIN.speedMps) },
+    { ...input, speedMps: Math.max(speedFloor, input.speedMps - MARGIN.speedMps) },
     { ...input, powerWatts: input.powerWatts + powerMargin },
     { ...input, powerWatts: Math.max(0, input.powerWatts - powerMargin) },
     { ...input, gradient: input.gradient + MARGIN.gradient },

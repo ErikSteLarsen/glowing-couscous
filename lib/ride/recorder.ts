@@ -10,7 +10,7 @@ import { toDayKey } from '../day-key.ts';
 import { longestRiddenWorkout, prescribedRideSteps, type RideExecution, type RiddenBlock, type RiddenSegment, type RiddenStep } from './ride-execution.ts';
 import { planSignature, targetWattsAt, type RidePlan } from './ride-plan.ts';
 import type { RideDistanceModel } from './distance-model.ts';
-import { BIKE_MASS_KG, COURSES, DEFAULT_COURSE_ID, createRiderState, elevationAt, riderPhysics, step as stepRider, type CourseId } from './virtual-course.ts';
+import { BIKE_MASS_KG, courseForRide, type CourseSelection, DEFAULT_COURSE_ID, createRiderState, elevationAt, riderPhysics, step as stepRider, type CourseId } from './virtual-course.ts';
 
 /** The latest value each sensor reported; null when absent or stale. */
 export type RideReading = {
@@ -42,8 +42,7 @@ export type RideSample = {
  * measured power through the bike model on this course, so they agree with each other and with
  * what the course view shows. Absent in checkpoints from before courses, which keep trainer speed.
  */
-export type RideCourse = {
-  id: CourseId;
+export type RideCourse = CourseSelection & {
   /** Body weight used by the model, kg (the bike is added on top). */
   riderKg: number;
   /** Model speed at the end of the last recorded second. */
@@ -206,7 +205,7 @@ function blankRecording(
     freeGradePct: clampFreeGrade(freeGradePct),
     freeWatts: clampFreeWatts(freeWatts ?? defaultFreeWatts(ftpWatts)),
     distanceMeters: 0,
-    course: { id: courseId, riderKg: riderPhysics(riderKg).massKg - BIKE_MASS_KG, speedMps: 0, powerSec: 0 },
+    course: { id: courseId, revision: 2, riderKg: riderPhysics(riderKg).massKg - BIKE_MASS_KG, speedMps: 0, powerSec: 0 },
     samples: [],
     laps: [],
     segments: [first],
@@ -581,7 +580,7 @@ export function tick(recording: RideRecording, plan: RidePlan, nowMs: number, la
  * speed moves the rider instead; with neither the rider coasts to a stop.
  */
 function rideCourseSecond(course: RideCourse, distanceMeters: number, reading: RideReading) {
-  const route = COURSES[course.id];
+  const route = courseForRide(course);
   let speedMps: number;
   let nextDistance: number;
   if (reading.powerWatts === null && reading.speedMetersPerSecond !== null) {

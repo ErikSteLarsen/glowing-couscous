@@ -1,9 +1,90 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
+import { readFile } from 'node:fs/promises';
+import postcss from 'postcss';
+import tailwindcss from '@tailwindcss/postcss';
 import { expect } from '@playwright/test';
 import { installRideBluetooth } from './fixtures/ride-bluetooth.mjs';
 import { openFixture, origin } from './fixtures/open-fixture.mjs';
+
+test('course shows the active workout and next block, then clears them in free ride', async () => {
+  const { context, errors, close } = await openFixture({ width: 1280, height: 800 });
+  try {
+    const page = await context.newPage();
+    await page.addInitScript(() => {
+      window.Worker = undefined;
+      // Retain pixels so the test can inspect a frame after Chromium composites it.
+      const context = HTMLCanvasElement.prototype.getContext;
+      HTMLCanvasElement.prototype.getContext = function (kind, options) {
+        return context.call(this, kind, kind === 'webgl2' ? { ...options, preserveDrawingBuffer: true } : options);
+      };
+    });
+    await page.clock.install();
+    await page.goto(`${origin}/?ride&courseTargets`);
+    await page.clock.pauseAt(new Date(Date.now() + 2000));
+    const from = join(process.cwd(), 'app/globals.css');
+    const { css } = await postcss([tailwindcss()]).process(await readFile(from, 'utf8'), { from });
+    await page.addStyleTag({ content: css });
+    await page.getByRole('button', { name: 'Route', exact: true }).click();
+    await page.getByRole('button', { name: 'Start without devices' }).click();
+    const course = page.getByRole('group', { name: /Virtual course/ });
+    const panel = course.getByRole('region', { name: 'Course workout' });
+    await expect(panel).toContainText('Warm-up');
+    await expect(panel).toContainText('0:02');
+    await expect(panel).toContainText('Steady');
+    await expect(panel).toContainText('140 W');
+    await expect(panel).toContainText('180→230 W');
+    const webgl = await page.evaluate(() => !!document.createElement('canvas').getContext('webgl2'));
+    if (webgl) {
+      const scene = course.locator('canvas').last();
+      await expect(scene).toBeVisible();
+      const painted = await scene.evaluate(canvas => {
+        const ctx = document.createElement('canvas').getContext('2d');
+        ctx.drawImage(canvas, 0, 0, 16, 16);
+        return new Set(ctx.getImageData(0, 0, 16, 16).data).size > 16;
+      });
+      assert.ok(painted, 'WebGL rendered a course frame');
+      const loss = await scene.evaluateHandle(canvas => canvas.getContext('webgl2').getExtension('WEBGL_lose_context'));
+      if (await loss.evaluate(extension => !!extension)) {
+        await loss.evaluate(extension => extension.loseContext());
+        await expect(scene).toBeHidden();
+        await expect(panel).toBeVisible();
+        await loss.evaluate(extension => extension.restoreContext());
+        await expect(scene).toBeVisible();
+      }
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      await expect(scene).toBeHidden();
+      await page.emulateMedia({ reducedMotion: 'no-preference' });
+      await expect(scene).toBeVisible();
+    }
+    if (process.env.UI_SCREENSHOT_DIR) {
+      await page.screenshot({ path: join(process.env.UI_SCREENSHOT_DIR, 'course-targets.png') });
+    }
+    await page.keyboard.press('n');
+    await expect(panel).toContainText('Block 2 / 2');
+    await expect(panel).toContainText('Free ride');
+    for (const [width, height] of [[1280, 800], [1024, 640], [375, 667], [320, 568]]) {
+      await page.setViewportSize({ width, height });
+      await page.clock.fastForward(100);
+      await expect(panel).toBeVisible();
+      const bounds = await course.boundingBox();
+      for (const item of [panel, course.locator('svg[viewBox="0 0 1000 100"]')]) {
+        const box = await item.boundingBox();
+        assert.ok(box.y >= bounds.y && box.y + box.height <= bounds.y + bounds.height + 1, `course clips at ${width}`);
+      }
+      if (process.env.UI_SCREENSHOT_DIR) {
+        await page.screenshot({ path: join(process.env.UI_SCREENSHOT_DIR, `course-${width}.png`), fullPage: true });
+      }
+    }
+    await page.getByRole('button', { name: 'Next block', exact: true }).click();
+    await expect(panel).toHaveCount(0);
+    await expect(course).toBeVisible();
+    assert.deepEqual(errors, []);
+  } finally {
+    await close();
+  }
+});
 
 test('onboarding previews advance in whole seconds and settle after a short sample', async () => {
   const { context, errors, close } = await openFixture({ width: 390, height: 844 });

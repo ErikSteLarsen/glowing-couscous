@@ -24,7 +24,8 @@ const nullableTimestamp = (value: unknown) => value === null || timestamp(value)
 const nullableNumber = (value: unknown) => value === null || (typeof value === 'number' && Number.isFinite(value));
 
 function validCourse(value: unknown): boolean {
-  return isRecord(value) && isCourseId(value.id) && typeof value.riderKg === 'number' && value.riderKg >= 30 && value.riderKg <= 250 &&
+  return isRecord(value) && isCourseId(value.id) && (value.revision === undefined || value.revision === 2) &&
+    typeof value.riderKg === 'number' && value.riderKg >= 30 && value.riderKg <= 250 &&
     distance(value.speedMps) && value.speedMps <= 50 && nonNegativeInt(value.powerSec);
 }
 

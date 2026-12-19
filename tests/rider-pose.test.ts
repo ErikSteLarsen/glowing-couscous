@@ -14,7 +14,7 @@ function hold(input: PoseInput, seconds: number, pose = createRiderPose()) {
 }
 
 test('positions follow actual speed, gradient and power', () => {
-  assert.equal(positionFor(rider(34, 0, 210)), 'hoods', 'tempo on the flat');
+  assert.equal(positionFor(rider(23, 0, 210)), 'hoods', 'tempo on the flat');
   assert.equal(positionFor(rider(41, 0, 320)), 'drops', 'fast on the flat');
   assert.equal(positionFor(rider(55, -0.05, 0)), 'tuck', 'freewheeling a fast descent');
   assert.equal(positionFor(rider(30, -0.05, 0)), 'hoods', 'freewheeling, not yet fast');
@@ -24,13 +24,17 @@ test('positions follow actual speed, gradient and power', () => {
   assert.equal(positionFor(rider(15, 0.06, 330), 250), 'standing', 'a surge on a climb');
   assert.equal(positionFor(rider(45, 0, 800)), 'sprint', 'a sprint');
   assert.equal(positionFor(rider(6, 0, 300)), 'standing', 'pulling away');
-  assert.equal(positionFor(rider(32, 0.045, 300)), 'hoods', 'a fast drag is not a climb');
+  assert.equal(positionFor(rider(32, 0.045, 300)), 'drops', 'a fast drag is not a climb');
 });
 
 test('position thresholds: edges and look-alikes', () => {
   assert.equal(positionFor(rider(55, 0, 0)), 'hoods', 'freewheeling fast on the flat is not a tuck');
-  assert.equal(positionFor(rider(37.5, 0, 300)), 'hoods');
-  assert.equal(positionFor(rider(38.5, 0, 300)), 'drops');
+  assert.equal(positionFor(rider(24.99, 0, 300)), 'hoods');
+  assert.equal(positionFor(rider(25, 0, 300)), 'drops');
+  assert.equal(positionFor(rider(25, 0, 0)), 'hoods');
+  assert.equal(positionFor(rider(25, 0.045, 300)), 'climbing');
+  assert.equal(positionFor(rider(25, 0.06, 400)), 'standing');
+  assert.equal(positionFor(rider(25, 0, 800)), 'sprint');
   assert.equal(positionFor(rider(50, -0.06, 250)), 'drops', 'pedalling down a descent stays on the drops');
   assert.equal(positionFor(rider(15, 0.045, 330)), 'climbing', 'under 5 % a hard effort stays seated');
   assert.equal(positionFor(rider(10, 0.1, 240)), 'climbing', 'a slow, steady steep climb stays seated');
@@ -45,11 +49,11 @@ test('position thresholds: edges and look-alikes', () => {
 });
 
 test('a new position settles after a moment instead of flickering', () => {
-  const pose = hold(rider(34, 0, 210), 2);
+  const pose = hold(rider(23, 0, 210), 2);
   assert.equal(pose.position, 'hoods');
   updateRiderPose(pose, rider(41, 0, 320), 0.2);
   assert.equal(pose.position, 'hoods', 'not yet');
-  updateRiderPose(pose, rider(34, 0, 210), 0.2);
+  updateRiderPose(pose, rider(23, 0, 210), 0.2);
   updateRiderPose(pose, rider(41, 0, 320), 0.3);
   assert.equal(pose.position, 'hoods', 'a blip resets the wait');
   hold(rider(41, 0, 320), 1, pose);
@@ -65,13 +69,22 @@ test('switching back and forth faster than the settle time never changes positio
   assert.equal(pose.position, 'standing', 'standing up takes only 0.3 s');
 });
 
-test('hovering right at a threshold keeps the current position', () => {
-  const pose = hold(rider(37, 0, 300), 3);
+test('sustained pedalling enters the drops at 25 km/h and stays there through small dips', () => {
+  const pose = hold(rider(24.9, 0, 300), 3);
   assert.equal(pose.position, 'hoods');
-  for (let i = 0; i < 40; i++) hold(rider(i % 2 ? 37.9 : 38.2, 0, 300), 0.5, pose);
-  assert.equal(pose.position, 'hoods', 'no switching at 38 ± 0.3 km/h');
-  hold(rider(39.5, 0, 300), 1, pose);
+  hold(rider(25, 0, 300), 1, pose);
   assert.equal(pose.position, 'drops');
+  hold(rider(24.5, 0, 300), 2, pose);
+  assert.equal(pose.position, 'drops');
+  hold(rider(23.9, 0, 300), 1, pose);
+  assert.equal(pose.position, 'hoods');
+});
+
+test('coasting releases the drops even at the speed threshold', () => {
+  const pose = hold(rider(30, 0, 300), 2);
+  assert.equal(pose.position, 'drops');
+  hold(rider(25, 0, 0), 2, pose);
+  assert.equal(pose.position, 'hoods');
 });
 
 test('the gears are a 50/34 chainset with an 11–34 cassette, in rising order', () => {
@@ -103,7 +116,7 @@ test('accelerating from rest shifts up one gear at a time and keeps cadence real
 
 test('virtual gears hold a realistic cadence on the flat, on a climb and out of the saddle', () => {
   for (const [input, position, low, high] of [
-    [rider(34, 0, 210), 'hoods', 78, 100],
+    [rider(23, 0, 210), 'hoods', 78, 100],
     [rider(12, 0.06, 230), 'climbing', 78, 100],
     [rider(22, 0, 90), 'tops', 78, 100],
     [rider(14, 0.07, 400), 'standing', 60, 84],

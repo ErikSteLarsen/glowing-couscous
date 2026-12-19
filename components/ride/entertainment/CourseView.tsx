@@ -1,11 +1,12 @@
 'use client';
 
+import { CourseWorkout } from './course/CourseWorkout';
 import { PowerValue } from '@/components/PowerValue';
 import { useEffect, useMemo, useRef } from 'react';
 
 import { followRecorder } from '@/lib/ride/course-follow';
 import { createRiderPose, updateRiderPose } from '@/lib/ride/rider-pose';
-import { BIKE_MASS_KG, COURSES, courseProfile, createRiderState, gradientAt, lapDistance, riderPhysics } from '@/lib/ride/virtual-course';
+import { BIKE_MASS_KG, courseForRide, courseProfile, createRiderState, gradientAt, lapDistance, riderPhysics } from '@/lib/ride/virtual-course';
 import { nordicPass } from './course/nordic';
 import { CourseScene } from './course/scene';
 import type { EntertainmentRide, TrackActivity } from './types';
@@ -32,10 +33,9 @@ const PROFILE_POINTS = 160;
 const textShadow = { textShadow: '0 1px 6px rgb(0 0 0 / 70%)' };
 
 /** Virtual course: an animated rider on the ride's route, where the recorder's power-based distance puts them. */
-export function CourseView({ ride, trackActivity, variant = 0 }: { variant?: number; ride: EntertainmentRide; trackActivity: TrackActivity }) {
+export function CourseView({ ride, trackActivity }: { ride: EntertainmentRide; trackActivity: TrackActivity }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const cameraRef = useRef(variant);
-  useEffect(() => { cameraRef.current = variant; }, [variant]);
+  const glRef = useRef<HTMLCanvasElement>(null);
   const rideRef = useRef(ride);
   const engineRef = useRef<{ onRide: () => void } | null>(null);
   const speedRef = useRef<HTMLSpanElement>(null);
@@ -44,7 +44,7 @@ export function CourseView({ ride, trackActivity, variant = 0 }: { variant?: num
   const markerRef = useRef<HTMLDivElement>(null);
   const progressRef = useRef<SVGRectElement>(null);
   const { sessionId } = ride;
-  const course = COURSES[ride.course.id];
+  const course = courseForRide(ride.course);
 
   const profile = useMemo(() => {
     const points = courseProfile(PROFILE_POINTS, course);
@@ -58,10 +58,19 @@ export function CourseView({ ride, trackActivity, variant = 0 }: { variant?: num
 
   useEffect(() => {
     const canvas = canvasRef.current;
-    if (!canvas) return;
-    const pass = nordicPass(canvas, course);
-    const ctx = pass ? null : canvas.getContext('2d', { alpha: false });
-    const scene = ctx ? new CourseScene(course) : null;
+    const glCanvas = glRef.current;
+    if (!canvas || !glCanvas) return;
+    // A WebGL canvas cannot be reused for 2D after a failed allocation or context loss.
+    let pass: ReturnType<typeof nordicPass> = null;
+    let scene: CourseScene | null = null;
+    let ctx: CanvasRenderingContext2D | null = null;
+    const fallback = () => {
+      glCanvas.style.display = 'none';
+      pass?.dispose();
+      pass = null;
+      ctx ??= canvas.getContext('2d', { alpha: false });
+      scene ??= new CourseScene(course);
+    };
     // The view rides the same bike model every frame from live power, so speed changes smoothly instead of
     // once a second, and is pulled gently toward the recorder's position, which decides the ride's distance.
     // While riding, the shown position only moves forward, so a slowing rider never slides back.
@@ -126,8 +135,15 @@ export function CourseView({ ride, trackActivity, variant = 0 }: { variant?: num
         cadenceRpm: current.status === 'paused' ? 0 : sensorCadence ?? pose.cadenceRpm,
         reducedMotion,
       };
-      if (pass) pass.draw(input, dtSec, current.status === 'paused', cameraRef.current);
-      else if (scene && ctx) scene.draw(ctx, input, dtSec);
+      if (pass) {
+        try {
+          pass.draw(input, dtSec, current.status === 'paused');
+        } catch {
+          fallback();
+          sizeFallback();
+        }
+      }
+      if (!pass && scene && ctx) scene.draw(ctx, input, dtSec);
       lastDraw = now;
     };
 
@@ -162,19 +178,40 @@ export function CourseView({ ride, trackActivity, variant = 0 }: { variant?: num
       },
     };
 
-    const resize = () => {
+    const sizeFallback = () => {
       const rect = canvas.getBoundingClientRect();
       const dpr = Math.min(2, window.devicePixelRatio || 1);
-      if (pass) {
-        pass.resize(rect.width, rect.height, dpr);
-        render(performance.now(), 0);
-        return;
-      }
       canvas.width = Math.max(1, Math.round(rect.width * dpr));
       canvas.height = Math.max(1, Math.round(rect.height * dpr));
       scene?.resize(rect.width, rect.height, dpr, getComputedStyle(canvas).fontFamily || 'sans-serif');
+    };
+    const resize = () => {
+      if (pass) {
+        const rect = canvas.getBoundingClientRect();
+        pass.resize(rect.width, rect.height, window.devicePixelRatio || 1);
+      } else sizeFallback();
       render(performance.now(), 0);
     };
+    const onContextLost = (event: Event) => {
+      event.preventDefault();
+      fallback();
+      resize();
+    };
+    const onMotion = () => {
+      reducedMotion = reducedQuery.matches;
+      if (!reducedMotion && !pass) {
+        try {
+          pass = nordicPass(glCanvas, course);
+        } catch {
+          pass = null;
+        }
+      }
+      if (reducedMotion || !pass) fallback();
+      else glCanvas.style.display = 'block';
+      resize();
+    };
+    glCanvas.addEventListener('webglcontextlost', onContextLost);
+    glCanvas.addEventListener('webglcontextrestored', onMotion);
     const resizeObserver = new ResizeObserver(resize);
     resizeObserver.observe(canvas);
     const intersection = new IntersectionObserver(([entry]) => {
@@ -182,14 +219,15 @@ export function CourseView({ ride, trackActivity, variant = 0 }: { variant?: num
       sync();
     });
     intersection.observe(canvas);
-    const onMotion = () => { reducedMotion = reducedQuery.matches; };
     reducedQuery.addEventListener('change', onMotion);
     document.addEventListener('visibilitychange', sync);
-    resize();
+    onMotion();
     sync();
     writeStats(performance.now());
 
     return () => {
+      glCanvas.removeEventListener('webglcontextlost', onContextLost);
+      glCanvas.removeEventListener('webglcontextrestored', onMotion);
       pass?.dispose();
       trackActivity(null);
       cancelAnimationFrame(frame);
@@ -213,6 +251,7 @@ export function CourseView({ ride, trackActivity, variant = 0 }: { variant?: num
   return (
     <div className="@container relative h-full w-full overflow-hidden bg-[#0B0F15]" role="group" aria-label={`Virtual course: ${course.name}`}>
       <canvas ref={canvasRef} aria-hidden="true" className="absolute inset-0 block h-full w-full" />
+      <canvas ref={glRef} aria-hidden="true" className="absolute inset-0 block h-full w-full" />
       <p className="sr-only">
         {course.name}, a {course.lengthM / 1000} km loop. {course.description} Your power sets the rider’s speed and the ride’s distance.
       </p>
@@ -220,8 +259,9 @@ export function CourseView({ ride, trackActivity, variant = 0 }: { variant?: num
       <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-[#0B0F15]/85 to-transparent @md:h-36" />
 
       <div className="pointer-events-none absolute inset-0 flex flex-col justify-between p-3 @md:p-5" style={textShadow}>
-        <div className="flex items-start justify-between gap-4">
-          <dl className="ml-auto flex flex-col items-end text-right rounded-lg bg-[rgb(11_15_21/0.55)] px-3 py-2">
+        <div className="flex items-start justify-between gap-2">
+          {ride.workout && <CourseWorkout block={ride.workout} ftp={ride.ftpWatts} />}
+          <dl className="ml-auto flex shrink-0 flex-col items-end text-right rounded-lg bg-[rgb(11_15_21/0.55)] px-3 py-2">
             <dt className="sr-only">Speed</dt>
             <dd className="flex items-baseline gap-1">
               <span ref={speedRef} className="ride-numeral !leading-none text-[2rem] @md:text-[3rem]">0.0</span>
@@ -247,6 +287,11 @@ export function CourseView({ ride, trackActivity, variant = 0 }: { variant?: num
         </div>
 
         <div>
+          <dl className="mb-1 hidden grid-cols-[auto_1fr_auto] items-end text-xs text-white [@media(max-height:760px)]:grid @md:!hidden">
+            <div className="rounded-md bg-[#0B0F15]/75 px-2 py-1"><dt className="sr-only">Power</dt><dd><PowerValue watts={power} ftp={ride.status === 'paused' ? null : ride.ftpWatts} live /> W</dd></div>
+            {ride.showHeart && <div className="col-start-3 row-start-1 rounded-md bg-[#0B0F15]/75 px-2 py-1 text-right"><dt className="sr-only">Heart rate</dt><dd>{ride.reading.heartRateBpm ?? '--'} bpm</dd></div>}
+            {ride.showCadence && <div className="col-start-3 rounded-md bg-[#0B0F15]/75 px-2 py-1 text-right"><dt className="sr-only">Cadence</dt><dd>{ride.reading.cadenceRpm == null ? '--' : Math.round(ride.reading.cadenceRpm)} rpm</dd></div>}
+          </dl>
           <div className="mb-2 flex items-end justify-between gap-4 @md:mb-5">
             <div className="min-w-0">
               <dl className="-mx-3 -mb-2 hidden rounded-lg bg-[rgb(11_15_21/0.55)] px-3 py-2 @md:block">
@@ -256,7 +301,7 @@ export function CourseView({ ride, trackActivity, variant = 0 }: { variant?: num
                   {ride.targetWatts !== null ? <span className="data text-sm text-[var(--text-secondary)]">/ <PowerValue watts={ride.targetWatts} ftp={ride.ftpWatts} /> W</span> : power !== null ? <span className="text-[12px] text-[#d8e1ea]">W</span> : null}
                 </dd>
               </dl>
-              {note ? <p className="mt-1 text-[12px] text-[var(--text-secondary)]">{note}</p> : null}
+              {note ? <p className="mt-1 hidden @md:block text-[12px] text-[var(--text-secondary)]">{note}</p> : null}
             </div>
             <dl className="-mx-3 -mb-2 hidden items-end gap-5 rounded-lg bg-[rgb(11_15_21/0.55)] px-3 py-2 text-right @md:flex">
               {ride.showHeart && <div>

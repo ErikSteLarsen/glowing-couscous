@@ -155,9 +155,9 @@ test('stepping is frame-rate independent and long gaps are cut short', () => {
 });
 
 test('riding position changes drag only a little: tucked is a bit faster, out of the saddle a bit slower', () => {
-  const hoods = dragAreaFactor(9, 200, 0, 75);
+  const hoods = dragAreaFactor(5.5, 200, 0, 75);
   assert.equal(hoods, 1, 'steady tempo on the flat is the hoods');
-  const drops = dragAreaFactor(11.5, 300, 0, 75);
+  const drops = dragAreaFactor(25 / 3.6, 300, 0, 75);
   const tuck = dragAreaFactor(14, 0, -0.05, 75);
   const seatedClimb = dragAreaFactor(4, 250, 0.06, 75);
   const standing = dragAreaFactor(4, 400, 0.07, 75);

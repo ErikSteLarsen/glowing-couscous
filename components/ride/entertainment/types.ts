@@ -1,9 +1,8 @@
 import type { RideReading } from '@/lib/ride/recorder';
-import type { CourseId } from '@/lib/ride/virtual-course';
+import type { CourseSelection } from '@/lib/ride/virtual-course';
 
 /** Where the recorder has the rider on the route, as of its last recorded second. */
-export type RideCoursePosition = {
-  id: CourseId;
+export type RideCoursePosition = CourseSelection & {
   distanceM: number;
   speedMps: number;
   /** Body weight the ride's bike model uses, kg; null before the recording has a course. */
@@ -32,11 +31,16 @@ export type EntertainmentRide = {
   ergOn: boolean;
   /** "on", "under", "over" or "none", matching the ride screen's deviation tone. */
   tone: 'on' | 'under' | 'over' | 'none';
-  blockLabel: string;
-  /** Seconds left in the current block, null in free ride after the plan. */
-  blockLeftSec: number | null;
-  blockNumber: number | null;
-  blockCount: number;
+  workout: {
+    number: number;
+    count: number;
+    label: string;
+    leftSec: number;
+    progress: number;
+    color: string;
+    target: number | string | null;
+    next: { label: string; durationSec: number; target: number | string | null } | null;
+  } | null;
   course: RideCoursePosition;
 };
 

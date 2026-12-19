@@ -1465,7 +1465,8 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
   const nextRamp = nextStep && nextStep.controlMode !== 'free' ? stepWattsText(nextStep, recording.biasPct) : null;
   const nextShownTarget = nextStep && nextStep.controlMode !== 'free'
     ? nextRamp?.includes('→') ? { value: nextRamp, unit: 'W' } : stepTarget(nextTarget, steps[stepIndex + 1]) : null;
-  const nextTargetText = nextShownTarget ? ` – ${nextShownTarget.value}${nextShownTarget.unit ? `\u00A0${nextShownTarget.unit}` : ''}` : null;
+  const formatBlockTarget = (target: typeof shownTarget) => target ? [target.value, target.unit].filter(Boolean).join('\u00a0') : null;
+  const nextTargetText = nextShownTarget ? ` – ${formatBlockTarget(nextShownTarget)}` : null;
   const upcoming = steps[stepIndex + 1];
   const nextName = nextTarget !== null && upcoming?.name
     ? `${upcoming.name}${upcoming.rep ? ` – Rep ${upcoming.rep.index} of ${upcoming.rep.count}` : ''}`
@@ -1587,12 +1588,24 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
     targetWatts: shownTargetWatts,
     ergOn,
     tone,
-    blockLabel: stepLabel(stepIndex),
-    blockLeftSec: currentStep ? stepTime : null,
-    blockNumber: currentStep ? stepIndex + 1 : null,
-    blockCount: plan.steps.length,
+    workout: currentStep ? {
+      number: stepIndex + 1,
+      count: plan.steps.length,
+      label: stepLabel(stepIndex),
+      leftSec: stepTime,
+      progress: stepProgress,
+      color: intervalColor,
+      target: shownTarget ? shownTargetWatts ?? formatBlockTarget(shownTarget) : null,
+      next: nextStep ? {
+        label: nextName,
+        durationSec: nextStep.durationSec,
+        target: nextShownTarget && !nextRamp?.includes('→') && nextTarget !== null
+          ? nextTarget : formatBlockTarget(nextShownTarget),
+      } : null,
+    } : null,
     course: {
       id: recording.course?.id ?? courseChoice,
+      revision: recording.course?.revision,
       distanceM: recording.distanceMeters,
       speedMps: recording.course?.speedMps ?? recording.samples.at(-1)?.spd ?? 0,
       riderKg: recording.course?.riderKg ?? null,
@@ -1702,7 +1715,7 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
         <StayAwakeHint state={stayAwake} className="shrink-0 border-b border-[var(--border)] px-4 py-1.5" />
 
         <main id="ride" aria-label="Ride" className="flex min-h-0 flex-1 flex-col overflow-y-auto px-4">
-          <section aria-label="Current block" className="shrink-0 pt-3">
+          <section aria-label="Current block" className={`shrink-0 pt-3 ${entertainmentOn ? '[@media(max-height:760px)]:order-last' : ''}`}>
             <div className="flex items-end justify-between gap-3">
               <div className="min-w-0">
                 <h2 className="truncate text-base font-medium text-[var(--text)]">{stepLabel(stepIndex)}</h2>
@@ -1772,7 +1785,7 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
           </section>
 
           {entertainmentOn ? (
-            <div className="-mx-4 flex min-h-0 flex-1 flex-col px-2 pb-1 pt-2">{entertainmentStage}</div>
+            <div className="-mx-4 flex min-h-[240px] flex-1 flex-col px-2 pb-1 pt-2 [@media(max-height:760px)]:order-first">{entertainmentStage}</div>
           ) : show.profile && (
           <section aria-label="Workout profile" className="flex min-h-0 flex-1 flex-col pt-3">
             <div className="min-h-12 flex-1 pb-6 pt-2">
@@ -1973,7 +1986,7 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
             </section>
           ) : null}
 
-          <div className={`grid min-h-[220px] flex-1 gap-4 ${withRails ? 'lg:grid-cols-[9.5rem_minmax(0,1fr)_8rem] xl:grid-cols-[10rem_minmax(0,1fr)_8.5rem]' : ''}`}>
+          <div className={`grid flex-1 gap-4 ${withRails ? 'min-h-[220px] lg:grid-cols-[9.5rem_minmax(0,1fr)_8rem] xl:grid-cols-[10rem_minmax(0,1fr)_8.5rem]' : 'min-h-[336px]'}`}>
             {withRails ? <section aria-label="Power" className="hidden min-h-0 lg:flex">{powerRail}</section> : null}
             <div className="min-h-0 min-w-0">{entertainmentStage}</div>
             {withRails ? <section aria-label="Heart rate and cadence" className="hidden min-h-0 lg:flex">{bodyRail}</section> : null}

@@ -1,27 +1,27 @@
 import * as T from 'three';
 import { SNAP_M } from '@/lib/ride/course-follow';
-import { curvatureAt, gradientAt, headingAt, type VirtualCourse } from '@/lib/ride/virtual-course';
+import { curvatureAt, gradientAt, headingAt, POSITION_THRESHOLDS, type VirtualCourse } from '@/lib/ride/virtual-course';
 import { createCyclist } from './cyclist';
 import { landscape, roadPath, SECTION } from './terrain';
 import { panorama } from './panorama';
 import type { SceneFrame } from './scene';
 
-export const cameras = ['Chase', 'Summit', 'Road'] as const;
 export function nordicPass(canvas: HTMLCanvasElement, course: VirtualCourse) {
   const context = canvas.getContext('webgl2', { antialias: true, alpha: false });
   if (!context) return null;
   context.pixelStorei(context.UNPACK_FLIP_Y_WEBGL, false);
   context.pixelStorei(context.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+  const sky = panorama();
   const renderer = new T.WebGLRenderer({ canvas, context, antialias: true });
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = T.PCFShadowMap;
   const scene = new T.Scene();
   scene.fog = new T.FogExp2('#b09b9e', 0.0105);
   const camera = new T.PerspectiveCamera(38, 1, 0.075, 650);
-  const sky = panorama();
   const sun = new T.DirectionalLight('#ffdcad', 2.35);
   sun.castShadow = true;
-  sun.shadow.mapSize.set(1536, 1536);
+  const shadowSize = canvas.clientWidth < 768 ? 512 : 1024;
+  sun.shadow.mapSize.set(shadowSize, shadowSize);
   Object.assign(sun.shadow.camera, { left: -32, right: 32, top: 32, bottom: -32, near: 1, far: 125 });
   sun.shadow.camera.updateProjectionMatrix();
   sun.shadow.bias = -0.00035;
@@ -50,7 +50,7 @@ export function nordicPass(canvas: HTMLCanvasElement, course: VirtualCourse) {
   const cameraOffset = new T.Vector3();
   const aim = new T.Vector3();
   let lastDistance: number | undefined;
-  let chaseZoom = 0;
+  let zoom = 0;
   let swing = 0;
   function release(root: T.Object3D) {
     root.traverse((o) => {
@@ -70,7 +70,7 @@ export function nordicPass(canvas: HTMLCanvasElement, course: VirtualCourse) {
       renderer.setPixelRatio(Math.min(1.5, dpr));
       renderer.setSize(width, height, false);
     },
-    draw(frame: SceneFrame, dt: number, paused: boolean, variant: number) {
+    draw(frame: SceneFrame, dt: number, paused: boolean) {
       const { distanceM: d, speedMps: s } = frame;
       const base = Math.floor(d / SECTION) * SECTION;
       for (const [key, section] of sections)
@@ -84,7 +84,7 @@ export function nordicPass(canvas: HTMLCanvasElement, course: VirtualCourse) {
           sections.set(key, terrain);
           scene.add(terrain);
         }
-      if (!frame.reducedMotion && !paused) clock += dt;
+      if (!paused) clock += dt;
       const index = Math.floor(clock * 6) % 72;
       flies.offset.set((index % 7) / 7, 1 - (Math.floor(index / 7) + 0.8) / 11);
       const grade = Math.atan(gradientAt(d, course));
@@ -95,34 +95,25 @@ export function nordicPass(canvas: HTMLCanvasElement, course: VirtualCourse) {
       bike.rotation.set(grade, -yaw, 0, 'YXZ');
       cyclist.group.rotation.z = -Math.atan((s * s * curvatureAt(d, course)) / 9.81);
       cyclist.update(frame.position, frame.cadenceRpm, d, dt, paused);
-      const high = variant === 1,
-        road = variant === 2;
-      bike.visible = !road;
       // Follow the rider immediately, easing only the camera angles and framing.
       // The two ends of the speed range match Chase and Summit.
-      const reset = lastDistance === undefined || Math.abs(d - lastDistance) > SNAP_M || frame.reducedMotion;
+      const reset = lastDistance === undefined || Math.abs(d - lastDistance) > SNAP_M;
       lastDistance = d;
-      const targetZoom = frame.reducedMotion ? 0 : T.MathUtils.smoothstep(s * 3.6, 28, 52);
+      const targetZoom = T.MathUtils.smoothstep(s, POSITION_THRESHOLDS.dropsSpeedMps, 52 / 3.6);
       const turn = T.MathUtils.clamp(curvatureAt(d, course) * 48, -1, 1);
       if (reset || !paused) {
-        chaseZoom = reset ? targetZoom : T.MathUtils.damp(chaseZoom, targetZoom, 1.25, dt);
+        zoom = reset ? targetZoom : T.MathUtils.damp(zoom, targetZoom, 1.25, dt);
         swing = reset ? turn : T.MathUtils.damp(swing, turn, 2.5, dt);
         follow.x = reset ? grade : T.MathUtils.damp(follow.x, grade, 3, dt);
         follow.y = reset ? -yaw : T.MathUtils.damp(follow.y, -yaw, 4, dt);
       }
-      const zoom = high ? 1 : chaseZoom;
-      camera.fov = (road ? 38 : 38 + zoom * 6) + Math.max(0, 1.4 - camera.aspect) * 16;
+      camera.fov = 38 + zoom * 6 + Math.max(0, 1.4 - camera.aspect) * 16;
       camera.updateProjectionMatrix();
-      if (road) {
-        camera.position.copy(at(d, 1.22, 1.54));
-        camera.lookAt(at(d + 13, 1.22, 0.54));
-      } else {
-        cameraOffset.set(-swing * (1 + zoom * 1.7), 2.03 + zoom * 2.77, 6.6 + zoom * 4.4);
-        camera.position.copy(bike.position).add(cameraOffset.applyEuler(follow));
-        aim.copy(bike.position);
-        aim.y += 1.48 + zoom * 0.87;
-        camera.lookAt(aim);
-      }
+      cameraOffset.set(-swing * (1 + zoom * 1.7), 2.03 + zoom * 2.77, 6.6 + zoom * 4.4);
+      camera.position.copy(bike.position).add(cameraOffset.applyEuler(follow));
+      aim.copy(bike.position);
+      aim.y += 1.48 + zoom * 0.87;
+      camera.lookAt(aim);
       sky.position.copy(camera.position);
       renderer.render(scene, camera);
     },

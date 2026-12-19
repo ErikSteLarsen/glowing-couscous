@@ -27,7 +27,8 @@ export async function openFixture(viewport) {
       const context = await browser.newContext(options);
       await context.route(`${origin}/**`, async (route) => {
         const { pathname } = new URL(route.request().url());
-        if (pathname === '/fixture.js') await route.fulfill({ body: fixture, contentType: 'text/javascript' });
+        if (pathname === '/nordic-motes.png') await route.fulfill({ path: 'public/nordic-motes.png' });
+        else if (pathname === '/fixture.js') await route.fulfill({ body: fixture, contentType: 'text/javascript' });
         else await route.fulfill({ body: '<div id="root"></div><script src="/fixture.js"></script>', contentType: 'text/html' });
       });
       context.setDefaultTimeout(7500);

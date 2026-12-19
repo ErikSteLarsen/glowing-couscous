@@ -3,10 +3,13 @@ import * as T from 'three';
 // A cylindrical matte painting. One degree of sky occupies the same width on every turn.
 export function panorama() {
   const canvas = document.createElement('canvas');
-  canvas.width = 8192;
-  canvas.height = 2048;
-  const p = canvas.getContext('2d')!;
-  const w = canvas.width,
+  canvas.width = 4096;
+  canvas.height = 1024;
+  const context = canvas.getContext('2d');
+  if (!context) throw new Error('Course panorama unavailable');
+  const p = context;
+  p.scale(0.5, 0.5);
+  const w = 8192,
     horizon = 1024;
   let seed = 734;
   const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
