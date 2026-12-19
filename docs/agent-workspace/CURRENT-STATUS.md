@@ -11,10 +11,10 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
 
 - ERG monitoring (2026-12-19). A sustained shortfall at steady cadence can
   suggest a harder gear or a manual resend of the acknowledged target.
-  `pnpm verify` and the final `pnpm verify:full` passed locally with 673 tests
+  `pnpm verify` and the final `pnpm verify:full` passed locally with 674 tests
   in the database-enabled suite, Chromium and desktop checks. Earlier runs
-  intermittently failed ride-draft streaming and outage checks. Sync code and
-  tests were unchanged. Simulated FTMS covered 234 W at 75 rpm against 265 W,
+  intermittently failed ride-draft streaming and outage checks. Production sync
+  code was unchanged. Simulated FTMS covered 234 W at 75 rpm against 265 W,
   a manual resend, pause, resume and a ramp. Physical hint timing remains open.
 
 - Trainer recovery (2026-12-19). The ride checks power independently of ERG
@@ -25,8 +25,8 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
   devices covered missing power, reconnect, zero watts and release.
   Missing watts no longer restart an active speed or cadence stream.
   The draft streaming test waits for the final forced write before comparing
-  the complete saved recording. Physical
-  trainer recovery and resistance release still need validation.
+  the complete saved recording. Physical trainer recovery and resistance
+  release still need validation.
 
 - Nordic Pass (2026-12-19). The 3D rear camera widens between 25 and 52 km/h.
   Seated riders use aero bars from 25 km/h on the flat. Workouts show the active
