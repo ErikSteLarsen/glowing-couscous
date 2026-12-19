@@ -372,8 +372,8 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
 - Ride header (2026-12-19). One row from 320 to 1920 px; controls that don't fit
   move into a menu, with View, the workout button and Devices last. Coaching
   text no longer shows on the ride screen. Chromium fixtures checked 14 widths
-  for workout and free rides. `pnpm sim:ride` was not rerun after its cue checks
-  were removed.
+  for workout and free rides. `pnpm sim:ride` passed all 37
+  checks on this change.
 - Ride start (2026-12-19). With a trainer connected, Start waits for its first
   watts before the ride and its clock begin. A silent trainer offers Reconnect
   while waiting, and **Start anyway** skips the wait. Without a trainer the ride
