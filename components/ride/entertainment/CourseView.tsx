@@ -25,14 +25,6 @@ function positionNow(ride: EntertainmentRide, nowMs: number): number {
   return distanceM + speedMps * Math.min(1.5, Math.max(0, (nowMs - atMs) / 1000));
 }
 
-function gradientColor(gradient: number) {
-  if (gradient >= 0.04) return 'var(--color-zone-4)';
-  if (gradient >= 0.01) return 'var(--color-zone-3)';
-  if (gradient <= -0.01) return 'var(--brand)';
-  return 'var(--text-secondary)';
-}
-
-
 /** Riding this far since the view opened counts as being in the middle of the course. */
 const UNDER_WAY_M = 50;
 const PROFILE_POINTS = 160;
@@ -105,7 +97,6 @@ export function CourseView({ ride, trackActivity }: { ride: EntertainmentRide; t
       if (distanceRef.current) distanceRef.current.textContent = (state.distanceM / 1000).toFixed(1);
       if (gradientRef.current) {
         gradientRef.current.textContent = `${percent > 0 ? '+' : percent < 0 ? '−' : ''}${Math.abs(percent).toFixed(1)}`;
-        gradientRef.current.style.color = gradientColor(gradient);
       }
       const lap = lapDistance(state.distanceM, course) / course.lengthM;
       if (markerRef.current) {
@@ -129,7 +120,6 @@ export function CourseView({ ride, trackActivity }: { ride: EntertainmentRide; t
         targetWatts: current.targetWatts,
         position: pose.position,
         cadenceRpm: current.status === 'paused' ? 0 : sensorCadence ?? pose.cadenceRpm,
-        accent: current.blockColor,
         reducedMotion,
       }, dtSec);
       lastDraw = now;
@@ -260,7 +250,7 @@ export function CourseView({ ride, trackActivity }: { ride: EntertainmentRide; t
               {ride.showHeart && <div>
                 <dt className="text-[11px] font-medium uppercase tracking-[0.08em] text-[var(--text-muted)]">Heart rate</dt>
                 <dd className="mt-1.5 flex items-baseline justify-end gap-1">
-                  <span className="ride-numeral !leading-none text-[2rem]" style={{ color: ride.reading.heartRateBpm !== null ? 'var(--ride-hr)' : undefined }}>{ride.reading.heartRateBpm ?? '--'}</span>
+                  <span className="ride-numeral !leading-none text-[2rem]">{ride.reading.heartRateBpm ?? '--'}</span>
                   {ride.reading.heartRateBpm !== null ? <span className="text-[12px] text-[var(--text-muted)]">bpm</span> : null}
                 </dd>
               </div>}
@@ -281,8 +271,8 @@ export function CourseView({ ride, trackActivity }: { ride: EntertainmentRide; t
                   <rect ref={progressRef} x="0" y="0" width="0" height="100" />
                 </clipPath>
               </defs>
-              <path d={profile.area} fill="rgb(94 182 216 / 7%)" />
-              <path d={profile.area} fill="rgb(94 182 216 / 20%)" clipPath={`url(#course-ridden-${sessionId})`} />
+              <path d={profile.area} fill="var(--text)" fillOpacity="0.07" />
+              <path d={profile.area} fill="var(--text)" fillOpacity="0.2" clipPath={`url(#course-ridden-${sessionId})`} />
               <path d={profile.line} fill="none" stroke="var(--brand)" strokeOpacity="0.7" strokeWidth="1.5" vectorEffect="non-scaling-stroke" />
             </svg>
             <div ref={markerRef} className="absolute size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-[#0B0F15] bg-[var(--text)]" style={{ left: '0%', top: '92%' }} />

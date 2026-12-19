@@ -3,12 +3,12 @@
 import Link from 'next/link';
 import { Download } from 'lucide-react';
 import { useInDesktopApp, useMacArchitecture, useRideOs } from '@/components/RideAppLaunch';
-import { Surface, buttonFocusClassName, primaryButtonClassName, sectionHeadingClassName } from '@/components/ui';
+import { Surface, buttonFocusClassName, primaryButtonClassName, secondaryButtonClassName, sectionHeadingClassName } from '@/components/ui';
 import { RIDE_DESKTOP_VERSION, configuredRideDownloadBase, rideDownloadChoices, rideInstallHints, type RideDownload, type RideOs } from '@/lib/ride/launch';
 
 const osNames: Record<Exclude<RideOs, 'other'>, string> = { windows: 'Windows', macos: 'macOS', linux: 'Linux' };
 const desktopSystems = Object.keys(osNames) as Array<Exclude<RideOs, 'other'>>;
-const linkClassName = 'text-[var(--brand)] underline-offset-4 hover:underline';
+const linkClassName = 'text-[var(--brand)] underline underline-offset-4 hover:decoration-2';
 
 function HintList({ os }: { os: RideOs }) {
   return (
@@ -38,8 +38,8 @@ export function RideDownloadPage() {
           <div className="space-y-4">
             <h2 className={sectionHeadingClassName}>For your {osNames[detected]} computer</h2>
             <div className="flex flex-wrap gap-2">
-              {recommended.map((download) => (
-                <a key={download.id} href={download.url} className={primaryButtonClassName}>
+              {recommended.map((download, index) => (
+                <a key={download.id} href={download.url} className={index === 0 ? primaryButtonClassName : secondaryButtonClassName}>
                   <Download aria-hidden="true" size={16} strokeWidth={1.8} />{download.label}
                 </a>
               ))}

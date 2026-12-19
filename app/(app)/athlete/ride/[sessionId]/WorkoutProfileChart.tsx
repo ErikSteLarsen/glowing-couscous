@@ -133,7 +133,7 @@ export function WorkoutProfileChart({ plan, positionSec, buckets, domainSec, hea
           );
         })}
         {plan.ftpWatts ? <line x1={0} x2={WIDTH} y1={y(plan.ftpWatts)} y2={y(plan.ftpWatts)} stroke="var(--text-muted)" strokeDasharray="3 5" vectorEffect="non-scaling-stroke" /> : null}
-        {hrPaths.map((d, index) => <path key={`hr${index}`} d={d} fill="none" stroke="var(--ride-hr)" strokeWidth={1.75} strokeLinejoin="round" vectorEffect="non-scaling-stroke" />)}
+        {hrPaths.map((d, index) => <path key={`hr${index}`} d={d} fill="none" stroke="var(--text-secondary)" strokeDasharray="6 4" strokeWidth={2} strokeLinejoin="round" vectorEffect="non-scaling-stroke" />)}
         {powerPaths.map((d, index) => <path key={`p${index}`} d={d} fill="none" stroke="var(--text)" strokeWidth={1.75} strokeLinejoin="round" vectorEffect="non-scaling-stroke" />)}
         {positionSec !== null ? (
           <>
@@ -178,7 +178,7 @@ export function WorkoutProfileChart({ plan, positionSec, buckets, domainSec, hea
       {hasTrace && tall ? (
         <figcaption className="pointer-events-none absolute left-1 top-1 flex gap-3 text-[11px] text-[var(--text-secondary)]">
           <span className="inline-flex items-center gap-1.5"><span aria-hidden="true" className="h-0.5 w-3 bg-[var(--text)]" />Power</span>
-          {hrPaths.length ? <span className="inline-flex items-center gap-1.5"><span aria-hidden="true" className="h-0.5 w-3 bg-[var(--ride-hr)]" />Heart rate</span> : null}
+          {hrPaths.length ? <span className="inline-flex items-center gap-1.5"><span aria-hidden="true" className="w-5 border-t-2 border-dashed border-[var(--text-secondary)]" />Heart rate</span> : null}
         </figcaption>
       ) : null}
     </figure>

@@ -37,7 +37,7 @@ export function useInDesktopApp(): boolean {
 }
 
 /** Link to the public download page; opens a new tab so an in-progress workout stays put. */
-export function GetDesktopAppLink({ children = 'Get the desktop app', className = 'text-[var(--brand)] underline-offset-4 hover:underline' }: { children?: ReactNode; className?: string }) {
+export function GetDesktopAppLink({ children = 'Get the desktop app', className = 'text-[var(--brand)] underline underline-offset-4 hover:decoration-2' }: { children?: ReactNode; className?: string }) {
   return (
     <Link href="/download" target="_blank" rel="noopener" className={className}>
       {children}<span className="sr-only"> (opens in a new tab)</span>
@@ -132,7 +132,7 @@ export function RideAppInstallHelp({ os, onRetry }: { os: RideOs; onRetry: () =>
         </ul>
         <ul className="mt-2 space-y-1">
           {others.map((download) => (
-            <li key={download.id}><a href={download.url} className="text-[var(--brand)] underline-offset-4 hover:underline">{download.label}</a></li>
+            <li key={download.id}><a href={download.url} className="text-[var(--brand)] underline underline-offset-4 hover:decoration-2">{download.label}</a></li>
           ))}
         </ul>
         <p className="mt-2"><GetDesktopAppLink>All downloads and install steps</GetDesktopAppLink></p>

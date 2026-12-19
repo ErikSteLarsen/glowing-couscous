@@ -8,7 +8,7 @@ export const metadata: Metadata = {
 };
 
 const SUPPORT_EMAIL = 'erikstelarsen@outlook.com';
-const linkClassName = 'font-medium text-[var(--brand)] underline-offset-4 hover:underline';
+const linkClassName = 'font-medium text-[var(--brand)] underline underline-offset-4 hover:decoration-2';
 
 export default function PrivacyPage() {
   return (

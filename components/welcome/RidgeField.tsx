@@ -69,7 +69,7 @@ function WelcomeRidges() {
           ctx.lineTo(width, height);
           ctx.lineTo(0, height);
           ctx.fill();
-          ctx.globalAlpha = (0.18 + depth * 0.44) * terrain;
+          ctx.globalAlpha = (0.12 + depth * 0.24) * terrain;
           ctx.stroke();
         }
       }
@@ -81,12 +81,9 @@ function WelcomeRidges() {
           const y = height * 0.53 - edge * (Math.abs(Math.sin(u * 13)) * 17 + Math.sin(u * 30) * 4);
           ctx.lineTo(x, y);
         }
-        ctx.globalAlpha = fold * 0.64;
-        ctx.lineWidth = 1.5;
-        ctx.shadowColor = trace;
-        ctx.shadowBlur = 14;
+        ctx.globalAlpha = fold * 0.25;
+        ctx.lineWidth = 1;
         ctx.stroke();
-        ctx.shadowBlur = 0;
       }
       ctx.globalAlpha = 1;
     }
@@ -195,43 +192,20 @@ function ridgePaths(seed: number, width: number, height: number, base: number, a
 }
 
 const terrainLayers = [
-  { seed: 11, base: 150, amplitude: 70, frequency: 6, tint: 18, opacity: 0.55 },
-  { seed: 23, base: 210, amplitude: 60, frequency: 8, tint: 12, opacity: 0.42 },
-  { seed: 37, base: 270, amplitude: 46, frequency: 4.5, tint: 7, opacity: 0.34 },
-  { seed: 41, base: 326, amplitude: 18, frequency: 3, tint: 3, opacity: 0.28 },
+  { seed: 11, base: 150, amplitude: 70, frequency: 6, opacity: 0.55 },
+  { seed: 23, base: 210, amplitude: 60, frequency: 8, opacity: 0.42 },
+  { seed: 37, base: 270, amplitude: 46, frequency: 4.5, opacity: 0.34 },
+  { seed: 41, base: 326, amplitude: 18, frequency: 3, opacity: 0.28 },
 ].map((layer) => ({ ...layer, ...ridgePaths(layer.seed, 1440, 340, layer.base, layer.amplitude, layer.frequency) }));
 
 function RideTerrain() {
-  const floor = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
-    let frame = 0;
-    function paint() {
-      frame = 0;
-      floor.current?.style.setProperty('--floor-offset', `${motion.matches ? 0 : window.scrollY * 0.2}px`);
-    }
-    function onScroll() {
-      if (!motion.matches && !frame) frame = requestAnimationFrame(paint);
-    }
-    window.addEventListener('scroll', onScroll, { passive: true });
-    motion.addEventListener('change', paint);
-    paint();
-    return () => {
-      window.removeEventListener('scroll', onScroll);
-      motion.removeEventListener('change', paint);
-      cancelAnimationFrame(frame);
-    };
-  }, []);
-
   return (
     <div className="ride-terrain" aria-hidden="true">
-      <div className="ride-terrain__sky" />
       <div className="ride-terrain__ridges">
         <svg viewBox="0 0 1440 340" preserveAspectRatio="none">
-          {terrainLayers.map(({ seed, fill, line, tint, opacity }) => (
+          {terrainLayers.map(({ seed, fill, line, opacity }) => (
             <g key={seed}>
-              <path d={fill} fill={`color-mix(in srgb, var(--brand) ${tint}%, var(--background))`} />
+              <path d={fill} fill="var(--background)" />
               {[10, 22, 38].map((offset, index) => (
                 <path key={offset} d={line} transform={`translate(0 ${offset})`} fill="none" stroke="var(--brand)"
                   strokeOpacity={opacity * (0.42 - index * 0.12)} vectorEffect="non-scaling-stroke" />
@@ -241,7 +215,6 @@ function RideTerrain() {
           ))}
         </svg>
       </div>
-      <div className="ride-terrain__floor" ref={floor} />
     </div>
   );
 }
@@ -250,8 +223,7 @@ const road = ridgePaths(5, 600, 100, 70, 26, 4);
 
 export function RidgeStrip() {
   return (
-    <svg viewBox="0 0 600 100" preserveAspectRatio="none" aria-hidden="true">
-      <path d={road.fill} fill="color-mix(in srgb, var(--brand) 8%, transparent)" />
+    <svg viewBox="0 0 600 125" preserveAspectRatio="none" aria-hidden="true">
       {[0, 12, 26].map((offset, index) => (
         <path key={offset} d={road.line} transform={`translate(0 ${offset})`} fill="none" stroke="var(--brand)"
           strokeOpacity={0.5 - index * 0.14} vectorEffect="non-scaling-stroke" />

@@ -37,8 +37,6 @@ export type EntertainmentRide = {
   blockLeftSec: number | null;
   blockNumber: number | null;
   blockCount: number;
-  /** Intensity colour of the current block (CSS colour), for accents. */
-  blockColor: string;
   course: RideCoursePosition;
 };
 

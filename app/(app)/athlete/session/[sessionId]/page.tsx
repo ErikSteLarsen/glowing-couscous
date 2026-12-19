@@ -179,7 +179,7 @@ export default async function AthleteSessionPage({
           {stravaPost?.posted ? null : <StravaUploadStatus url={null} />}
           {focusId !== null && primaryId !== null ? (
             <p>
-              Part of the ride <Link prefetch={false} href={`/athlete/session/${primaryId}?from=activity`} className="font-medium text-[var(--brand)] underline-offset-4 hover:underline">“{detail.session.activityTitle}”</Link>
+              Part of the ride <Link prefetch={false} href={`/athlete/session/${primaryId}?from=activity`} className="font-medium text-[var(--brand)] underline underline-offset-4 hover:decoration-2">“{detail.session.activityTitle}”</Link>
             </p>
           ) : null}
         </div>

@@ -10,7 +10,8 @@
 
 /*
  * Night instrument. A dark, quiet training instrument: one deep ground, hairline
- * rules instead of heavy cards, one cyan trace for action and focus, and
+ * rules instead of heavy cards, ink for action and focus, colour only for
+ * intensity zones, status and chart series, and
  * tabular numbers everywhere a value is read. DESIGN.md is the contract.
  */
 
@@ -24,8 +25,6 @@
   --color-ink-1: #EEF2F6;
   --color-ink-2: #A9B4C1;
   --color-ink-3: #8592A1;
-  --color-trace: #5EB6D8;
-  --color-trace-faint: #2D4A5A;
 
   /* Intensity zones read cool to hot on the dark ground. */
   --color-zone-1: #7F9BB5;
@@ -33,7 +32,6 @@
   --color-zone-3: #D9B44A;
   --color-zone-4: #EE8A4C;
   --color-zone-5: #E8667E;
-  --color-liquid: #7F9BB5;
 }
 
 :root {
@@ -50,46 +48,37 @@
   --text-secondary: var(--color-ink-2);
   --text-muted: var(--color-ink-3);
 
-  --brand: var(--color-trace);
-  --brand-tint: color-mix(in srgb, var(--color-trace) 14%, transparent);
-  --signal-hover: #82C9E4;
-  --signal-ink: #06121A;
-  --band: color-mix(in srgb, var(--color-trace) 17%, transparent);
+  --brand: var(--color-ink-1);
+  --brand-tint: color-mix(in srgb, var(--color-ink-1) 9%, transparent);
+  --signal-hover: #CFD6DE;
+  --signal-ink: #0B0F15;
 
   --field-surface: #0E131A;
-  --field-border: var(--color-rule-strong);
-  --field-border-hover: #4A5666;
-  --field-focus: var(--color-trace);
-  --field-selected-border: var(--color-trace);
+  --field-border: var(--text-muted);
+  --field-border-hover: var(--text-secondary);
+  --field-focus: var(--color-ink-1);
+  --field-selected-border: var(--color-ink-1);
   --field-selected-text: var(--color-ink-1);
 
-  --selection: #2C6078;
+  --selection: #3A4452;
   --scrollbar-thumb: var(--color-rule-strong);
-  --scrollbar-thumb-hover: var(--field-border-hover);
 
   --status-success: #5FCFA2;
-  --status-success-tint: color-mix(in srgb, #5FCFA2 13%, transparent);
-  --status-success-border: color-mix(in srgb, #5FCFA2 40%, transparent);
+  --status-success-tint: color-mix(in srgb, #5FCFA2 5%, transparent);
+  --status-success-border: color-mix(in srgb, #5FCFA2 24%, transparent);
   --status-warning: #F0A84A;
-  --status-warning-tint: color-mix(in srgb, #F0A84A 13%, transparent);
-  --status-warning-border: color-mix(in srgb, #F0A84A 40%, transparent);
+  --status-warning-tint: color-mix(in srgb, #F0A84A 5%, transparent);
+  --status-warning-border: color-mix(in srgb, #F0A84A 24%, transparent);
   --status-danger: #F3877A;
   --danger-tint: color-mix(in srgb, #F3877A 12%, transparent);
   --danger-tint-strong: color-mix(in srgb, #F3877A 22%, transparent);
   --danger-border: color-mix(in srgb, #F3877A 42%, transparent);
-  --status-planned: var(--color-trace);
+  --status-planned: var(--color-ink-2);
   --status-planned-tint: var(--brand-tint);
-  --status-planned-border: color-mix(in srgb, var(--color-trace) 40%, transparent);
+  --status-planned-border: var(--color-rule-strong);
   --status-adjusted: #F0A84A;
-  --status-adjusted-tint: color-mix(in srgb, #F0A84A 13%, transparent);
-  --status-adjusted-border: color-mix(in srgb, #F0A84A 40%, transparent);
-
-  /* Compliance: completed close to target, partly, or far off. */
-
-  /* Fitness, fatigue, form. */
-  --metric-fitness: var(--color-trace);
-  --metric-fatigue: #C08AE8;
-  --metric-form: #F0A84A;
+  --status-adjusted-tint: color-mix(in srgb, #F0A84A 5%, transparent);
+  --status-adjusted-border: color-mix(in srgb, #F0A84A 24%, transparent);
 
   --overlay: rgb(3 6 10 / 0.66);
   --nav-surface: var(--color-ground);
@@ -97,7 +86,7 @@
   --nav-muted: var(--color-ink-2);
   --nav-border: var(--color-rule);
   --nav-active: var(--color-raised);
-  --nav-signal: var(--color-trace);
+  --nav-signal: var(--color-ink-1);
 
   --shadow-raised: 0 12px 32px rgb(0 0 0 / 0.4);
   --shadow-overlay: 0 16px 48px rgb(0 0 0 / 0.55);
@@ -117,16 +106,8 @@
     calc(100% - var(--app-bar-left) - var(--app-bar-right) - 2 * var(--app-bar-edge))
   );
   --app-top-bar: calc(var(--app-top-bar-inset) + var(--app-top-bar-height));
-  --app-glass: color-mix(in srgb, var(--surface) 58%, transparent);
-  --ride-glass: color-mix(in srgb, var(--surface) 64%, transparent);
-  --ride-sky-glow: color-mix(in srgb, var(--brand) 24%, transparent);
-  --ride-sky-middle: color-mix(in srgb, var(--brand) 9%, var(--background));
-  --ride-sky-horizon: color-mix(in srgb, var(--brand) 16%, var(--background));
-  --shadow-ride-glass: 0 30px 60px -34px rgb(0 0 0 / 0.85);
-  --ride-card: linear-gradient(180deg, color-mix(in srgb, color-mix(in srgb, var(--raised) 95%, white) 80%, var(--brand) 20%), color-mix(in srgb, color-mix(in srgb, var(--raised) 96%, white) 92%, var(--brand) 8%) 80%);
-  --ride-card-border: color-mix(in srgb, var(--border-strong) 55%, var(--brand) 45%);
-  --shadow-ride-card: inset 0 1px 0 rgb(255 255 255 / 0.1), 0 0 0 1px rgb(0 0 0 / 0.5), 0 4px 10px -2px rgb(0 0 0 / 0.6),
-    0 28px 56px -20px rgb(0 0 0 / 0.95), 0 40px 90px -48px color-mix(in srgb, var(--brand) 35%, transparent);
+  --ride-card-border: var(--border-strong);
+  --shadow-ride-card: none;
   --shadow-ride-sheet: 0 -30px 60px -20px rgb(0 0 0 / 0.55);
 }
 
@@ -141,7 +122,6 @@
   --color-zone-3: #B3891A;
   --color-zone-4: #CF6A2A;
   --color-zone-5: #CC4862;
-  --color-liquid: #5B7A99;
 
   --background: #F4F6F8;
   --raised: #FFFFFF;
@@ -154,67 +134,51 @@
   --text-secondary: #3B4655;
   --text-muted: #5D6978;
 
-  /* Trace text sits on ground, surface and the light today/selected tints; #1C7BA2 measured 3.9–4.4:1 there. */
-  --brand: #166586;
-  --brand-tint: color-mix(in srgb, #1C7BA2 10%, transparent);
-  --signal-hover: #11536E;
+  --brand: #111821;
+  --brand-tint: color-mix(in srgb, #111821 7%, transparent);
+  --signal-hover: #3B4655;
   --signal-ink: #FFFFFF;
-  --band: color-mix(in srgb, #1C7BA2 12%, transparent);
 
   --field-surface: #FFFFFF;
-  --field-border: #C2CBD5;
-  --field-border-hover: #98A4B2;
-  --field-focus: #1C7BA2;
-  --field-selected-border: #1C7BA2;
+  --field-border: var(--text-muted);
+  --field-border-hover: var(--text-secondary);
+  --field-focus: #111821;
+  --field-selected-border: #111821;
   --field-selected-text: #111821;
 
-  --selection: #CBE5F1;
+  --selection: #D5DBE2;
   --scrollbar-thumb: #C2CBD5;
-  --scrollbar-thumb-hover: #98A4B2;
 
   --status-success: #1D8259;
-  --status-success-tint: color-mix(in srgb, #1D8259 10%, transparent);
-  --status-success-border: color-mix(in srgb, #1D8259 35%, transparent);
+  --status-success-tint: color-mix(in srgb, #1D8259 5%, transparent);
+  --status-success-border: color-mix(in srgb, #1D8259 24%, transparent);
   --status-warning: #9A5E0E;
-  --status-warning-tint: color-mix(in srgb, #D98A1F 12%, transparent);
-  --status-warning-border: color-mix(in srgb, #D98A1F 40%, transparent);
+  --status-warning-tint: color-mix(in srgb, #D98A1F 5%, transparent);
+  --status-warning-border: color-mix(in srgb, #D98A1F 24%, transparent);
   --status-danger: #B83E31;
   --danger-tint: color-mix(in srgb, #B83E31 9%, transparent);
   --danger-tint-strong: color-mix(in srgb, #B83E31 16%, transparent);
   --danger-border: color-mix(in srgb, #B83E31 38%, transparent);
-  --status-planned: #1C7BA2;
-  --status-planned-tint: color-mix(in srgb, #1C7BA2 10%, transparent);
-  --status-planned-border: color-mix(in srgb, #1C7BA2 35%, transparent);
+  --status-planned: #3B4655;
+  --status-planned-tint: var(--brand-tint);
+  --status-planned-border: #C2CBD5;
   --status-adjusted: #9A5E0E;
-  --status-adjusted-tint: color-mix(in srgb, #D98A1F 12%, transparent);
-  --status-adjusted-border: color-mix(in srgb, #D98A1F 40%, transparent);
-
-
-  --metric-fitness: #1C7BA2;
-  --metric-fatigue: #8048BF;
-  --metric-form: #B9740F;
+  --status-adjusted-tint: color-mix(in srgb, #D98A1F 5%, transparent);
+  --status-adjusted-border: color-mix(in srgb, #D98A1F 24%, transparent);
 
   --overlay: rgb(17 24 33 / 0.38);
   --nav-surface: #FFFFFF;
   --nav-text: #111821;
   --nav-muted: #3B4655;
   --nav-border: #DCE2E8;
-  --nav-active: #E3F0F6;
+  --nav-active: #ECEFF3;
   --nav-signal: var(--brand);
 
   --shadow-raised: 0 10px 28px -12px rgb(17 24 33 / 0.18);
   --shadow-overlay: 0 18px 44px -16px rgb(17 24 33 / 0.28);
   --shadow-inset: inset 0 1px 0 rgb(255 255 255 / 0.7);
-  --app-glass: color-mix(in srgb, var(--raised) 66%, transparent);
-  --ride-glass: color-mix(in srgb, var(--raised) 72%, transparent);
-  --ride-sky-glow: color-mix(in srgb, #5EB6D8 30%, transparent);
-  --ride-sky-middle: #E6F0F5;
-  --ride-sky-horizon: #D6E9F2;
-  --shadow-ride-glass: 0 28px 50px -32px rgb(17 24 33 / 0.35);
-  --ride-card: linear-gradient(180deg, var(--raised), color-mix(in srgb, var(--raised) 88%, var(--brand) 12%));
-  --ride-card-border: color-mix(in srgb, var(--border-strong) 75%, var(--brand) 25%);
-  --shadow-ride-card: inset 0 1px 0 rgb(255 255 255 / 0.8), 0 1px 2px rgb(17 24 33 / 0.08),
-    0 22px 44px -22px rgb(17 24 33 / 0.32), 0 36px 80px -44px color-mix(in srgb, var(--brand) 45%, transparent);
+  --ride-card-border: var(--border-strong);
+  --shadow-ride-card: none;
   --shadow-ride-sheet: 0 -24px 50px -24px rgb(17 24 33 / 0.22);
 }
 * {
@@ -342,12 +306,9 @@ html:has(.app-chrome) { scroll-padding-top: calc(var(--app-top-bar) + 12px); }
   height: var(--app-top-bar-height);
   margin-inline: auto;
   padding-inline: calc(var(--app-bar-edge) - 1px);
-  border: 1px solid color-mix(in srgb, var(--border-strong) 70%, transparent);
+  border: 1px solid var(--border-strong);
   border-radius: 20px;
-  background: var(--app-glass);
-  -webkit-backdrop-filter: blur(16px) saturate(1.4);
-  backdrop-filter: blur(16px) saturate(1.4);
-  box-shadow: var(--shadow-inset), var(--shadow-raised);
+  background: var(--surface);
   color: var(--text);
 }
 .app-brand {
@@ -432,7 +393,6 @@ html:has(.app-chrome) { scroll-padding-top: calc(var(--app-top-bar) + 12px); }
   transition:
     background-color 180ms ease-out,
     border-color 180ms ease-out,
-    box-shadow 180ms ease-out,
     transform 180ms var(--ease-out-expo);
 }
 
@@ -443,7 +403,6 @@ button.tile:where(:not(:disabled, [aria-disabled="true"], [data-disabled])):hove
 .tile--interactive:has([data-card-target]:where(:not(:disabled, [aria-disabled="true"], [data-disabled])):hover) {
   background: var(--raised);
   border-color: var(--border-strong);
-  box-shadow: var(--shadow-raised);
 }
 
 .tile--interactive:has([data-card-target]:where(:not(:disabled, [aria-disabled="true"], [data-disabled])):hover) {
@@ -625,20 +584,21 @@ button.tile:where(:not(:disabled, [aria-disabled="true"], [data-disabled])):hove
   --surface: #10151C;
   --sunken: #090C11;
   --border: #1F2732;
-  --border-strong: #323C4A;
+  --border-strong: color-mix(in srgb, var(--text-muted) 80%, var(--background));
   --text: #EEF2F6;
   --text-secondary: #A9B4C1;
   --text-muted: #8592A1;
-  --brand: #5EB6D8;
-  --brand-tint: color-mix(in srgb, #5EB6D8 14%, transparent);
-  --signal-hover: #82C9E4;
-  --signal-ink: #06121A;
-  --field-border: #323C4A;
+  --brand: #EEF2F6;
+  --brand-tint: color-mix(in srgb, #EEF2F6 9%, transparent);
+  --signal-hover: #CFD6DE;
+  --signal-ink: #0B0F15;
+  --field-surface: #0E131A;
+  --field-border: var(--border-strong);
   --status-success: #5FCFA2;
   --status-warning: #F0A84A;
   --status-danger: #F3877A;
-  --status-warning-tint: color-mix(in srgb, #F0A84A 13%, transparent);
-  --status-warning-border: color-mix(in srgb, #F0A84A 40%, transparent);
+  --status-warning-tint: color-mix(in srgb, #F0A84A 5%, transparent);
+  --status-warning-border: color-mix(in srgb, #F0A84A 24%, transparent);
   --danger-tint: color-mix(in srgb, #F3877A 12%, transparent);
   --danger-border: color-mix(in srgb, #F3877A 42%, transparent);
   --color-zone-1: #7F9BB5;
@@ -646,8 +606,6 @@ button.tile:where(:not(:disabled, [aria-disabled="true"], [data-disabled])):hove
   --color-zone-3: #D9B44A;
   --color-zone-4: #EE8A4C;
   --color-zone-5: #E8667E;
-  /* Heart rate is its own series; it never borrows a zone or compliance hue. */
-  --ride-hr: #C08AE8;
   /* Compliance state: below, on, above target. */
   --ride-under: #F3877A;
   --ride-on: #5FCFA2;

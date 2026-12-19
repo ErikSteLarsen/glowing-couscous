@@ -16,7 +16,7 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
       </header>
       <div id="main" className="flex-1">{children}</div>
       <footer className="flex justify-center px-6 pb-8 text-xs text-[var(--text-muted)]">
-        <Link href="/privacy" className="inline-flex min-h-11 items-center rounded-sm underline-offset-4 hover:text-[var(--text)] hover:underline">Privacy</Link>
+        <Link href="/privacy" className="inline-flex min-h-11 items-center rounded-sm underline underline-offset-4 hover:text-[var(--text)]">Privacy</Link>
       </footer>
     </div>
   );

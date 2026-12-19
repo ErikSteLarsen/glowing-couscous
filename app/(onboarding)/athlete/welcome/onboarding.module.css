@@ -88,7 +88,6 @@
   width: 0;
   border-radius: 2px;
   background: var(--brand);
-  box-shadow: 0 0 12px color-mix(in srgb, var(--brand) 60%, transparent);
   transition: width 0.7s var(--ease-out-expo);
 }
 
@@ -183,13 +182,12 @@
   margin-top: -9px;
   border-radius: 50%;
   background: var(--text);
-  box-shadow: 0 0 0 6px color-mix(in srgb, var(--brand) 18%, transparent), 0 4px 14px rgb(0 0 0 / 0.5);
   appearance: none;
-  transition: box-shadow 0.2s;
 }
 
 .range:active::-webkit-slider-thumb {
-  box-shadow: 0 0 0 10px color-mix(in srgb, var(--brand) 25%, transparent), 0 4px 14px rgb(0 0 0 / 0.5);
+  outline: 2px solid var(--brand);
+  outline-offset: 3px;
 }
 
 .range::-moz-range-thumb {
@@ -239,7 +237,7 @@
 
 .choice[aria-pressed="true"] {
   border-color: var(--brand);
-  background: linear-gradient(90deg, var(--brand-tint), transparent 70%);
+  background: var(--brand-tint);
 }
 
 .choice b {
@@ -298,37 +296,12 @@
   overflow: hidden;
 }
 
-.stage::before {
-  content: "";
-  position: absolute;
-  inset: -20%;
-  background: radial-gradient(40% 35% at var(--gx, 70%) var(--gy, 30%), color-mix(in srgb, var(--brand) 10%, transparent), transparent 70%);
-  pointer-events: none;
-  transition: --gx 1.4s var(--ease-out-expo), --gy 1.4s var(--ease-out-expo);
-}
-
-.stage[data-step="1"] { --gx: 80%; --gy: 30%; }
-
-@property --gx { syntax: "<percentage>"; initial-value: 70%; inherits: true; }
-@property --gy { syntax: "<percentage>"; initial-value: 30%; inherits: true; }
-
-.grid {
-  position: absolute;
-  inset: 0;
-  background-image: linear-gradient(var(--border) 1px, transparent 1px), linear-gradient(90deg, var(--border) 1px, transparent 1px);
-  background-size: 56px 56px;
-  opacity: 0.35;
-  mask-image: radial-gradient(ellipse 70% 60% at 60% 45%, #000 20%, transparent 75%);
-  pointer-events: none;
-}
-
 .card {
   position: relative;
   padding: 20px 22px;
   border: 1px solid var(--border);
   border-radius: 16px;
-  background: color-mix(in srgb, var(--surface) 90%, transparent);
-  box-shadow: var(--shadow-inset), var(--shadow-raised);
+  background: var(--surface);
   transition: opacity 0.5s var(--ease-out-expo), transform 0.8s var(--ease-out-expo), filter 0.5s;
 }
 
@@ -418,7 +391,6 @@
   bottom: 0;
   width: 2px;
   background: var(--text);
-  box-shadow: 0 0 8px color-mix(in srgb, var(--brand) 90%, transparent);
   transition: left 0.65s linear;
 }
 
@@ -609,7 +581,6 @@
   .profile > svg,
   .previewPower { animation: none; }
   .rail li::after,
-  .stage::before,
   .card,
   .choice,
   .playhead,

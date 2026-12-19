@@ -69,7 +69,7 @@ export default async function LibraryWorkoutPage({ params, searchParams }: Param
       back={resolveBackTarget({ route: 'library-workout', from })}
       title={workout.name}
       description={workout.summary}
-      badges={[{ label: categoryLabel(workout.category), tone: 'brand' }, { label: levelLabel(workout.level) }]}
+      badges={[{ label: categoryLabel(workout.category) }, { label: levelLabel(workout.level) }]}
       durationSec={metrics.durationSec}
       actions={<LibraryWorkoutActions slug={workout.slug} name={workout.name} durationSec={metrics.durationSec} hasSteps={steps.length > 0} />}
       profile={profile}

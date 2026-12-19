@@ -51,8 +51,8 @@ export function GoogleSignInSection({ page, googleEnabled, disabled }: {
             router.push(`${href}?callbackUrl=${encodeURIComponent(callbackUrl)}`);
           }}
           className={isLogin
-            ? `inline-flex items-center rounded-sm font-medium text-[var(--brand)] underline-offset-4 hover:underline max-md:min-h-11 ${buttonFocusClassName}`
-            : 'font-medium text-[var(--brand)] hover:text-[var(--text)]'}
+            ? `inline-flex items-center rounded-sm font-medium text-[var(--brand)] underline underline-offset-4 hover:decoration-2 max-md:min-h-11 ${buttonFocusClassName}`
+            : 'font-medium text-[var(--brand)] underline underline-offset-4 hover:decoration-2'}
         >
           {isLogin ? 'Sign up' : 'Sign in'}
         </a>

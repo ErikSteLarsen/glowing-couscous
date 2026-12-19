@@ -20,12 +20,12 @@ export default async function ForgotPasswordPage() {
           </p>
           <p className="text-sm text-[var(--text-secondary)]">
             If you’re still signed in on a device, change your password in{' '}
-            <Link href="/profile#account" className="font-medium text-[var(--brand)] underline-offset-4 hover:underline">Profile → Account</Link>.
+            <Link href="/profile#account" className="font-medium text-[var(--brand)] underline underline-offset-4 hover:decoration-2">Profile → Account</Link>.
           </p>
           <p className="text-sm text-[var(--text-secondary)]">Otherwise, contact the person who invited you to TempoBuilder.</p>
         </div>
         <p className="mt-5 text-center text-sm text-[var(--text-secondary)]">
-          Remembered it? <Link href="/login" className="font-medium text-[var(--brand)] underline-offset-4 hover:underline">Sign in</Link>
+          Remembered it? <Link href="/login" className="font-medium text-[var(--brand)] underline underline-offset-4 hover:decoration-2">Sign in</Link>
         </p>
       </Surface>
     </AuthPageShell>

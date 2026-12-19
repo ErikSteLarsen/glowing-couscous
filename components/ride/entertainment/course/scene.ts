@@ -10,43 +10,41 @@ export type SceneFrame = {
   cadenceRpm: number;
   /** Riding position, chosen from speed, gradient and power (see `rider-pose.ts`). */
   position: RiderPosition;
-  /** Jersey colour (the current block's intensity colour). */
-  accent: string;
   reducedMotion: boolean;
 };
 
 const COLORS = {
   skyTop: '#05080C',
-  skyHorizon: '#16263A',
+  skyHorizon: '#323C4A',
   star: '#C9D6E3',
   moon: '#DCE6F0',
-  farHills: '#132033',
-  farRim: '#2A4362',
-  lake: '#0D1B29',
-  lakeShimmer: 'rgba(94, 182, 216, 0.22)',
-  midHills: '#0F2124',
-  midRim: '#24403F',
-  trees: '#0B1B1D',
+  farHills: '#1E2731',
+  farRim: '#3A4656',
+  lake: '#151B24',
+  lakeShimmer: 'rgba(169, 180, 193, 0.22)',
+  midHills: '#151B24',
+  midRim: '#323C4A',
+  trees: '#080B10',
   ground: '#0B0F15',
   groundDeep: '#080B10',
   road: '#1E2731',
-  roadEdge: '#5EB6D8',
-  tuft: '#1C3332',
+  roadEdge: '#A9B4C1',
+  tuft: '#1E2731',
   post: '#3A4656',
-  reflector: '#F0A84A',
+  reflector: '#EEF2F6',
   plate: '#151B24',
   plateBorder: '#323C4A',
   plateText: '#A9B4C1',
-  frame: '#5EB6D8',
+  frame: '#A9B4C1',
   wheel: '#A9B4C1',
   spoke: 'rgba(169, 180, 193, 0.45)',
   limb: '#EEF2F6',
   limbFar: '#7E8B9A',
   head: '#EEF2F6',
   ink: '#0B0F15',
-  helmet: '#5EB6D8',
-  sweat: '#9FD6EA',
-  whoosh: 'rgba(94, 182, 216, 0.55)',
+  helmet: '#A9B4C1',
+  sweat: '#A9B4C1',
+  whoosh: 'rgba(169, 180, 193, 0.55)',
 };
 
 /** Real wheel radius in metres, for wheel rotation. */
@@ -340,7 +338,7 @@ export class CourseScene {
       ctx.fillRect(x - u * 0.06, this.yAt(d, cameraElevation, vScale) - u * 0.9, u * 0.12, u * 0.22);
     }
 
-    // Road band with the cyan trace on top.
+    // Road band with a lighter edge.
     const roadWidth = Math.max(3, u * 0.32);
     ctx.lineJoin = 'round';
     ctx.lineWidth = roadWidth;
@@ -537,7 +535,7 @@ export class CourseScene {
     const handX = p.handX;
     const handY = p.handY;
     if (!stopped) this.limb(ctx, COLORS.limbFar, shoulderX, shoulderY, handX - 0.08, handY + 0.04, ARM, ARM, false, 0.13);
-    ctx.strokeStyle = frame.accent;
+    ctx.strokeStyle = COLORS.limb;
     ctx.lineWidth = 0.26;
     ctx.beginPath();
     ctx.moveTo(hipX, hipY);

@@ -1,6 +1,6 @@
 ---
 name: TempoBuilder
-description: A dark, quiet night instrument for indoor cycling with hairline rules, tabular numbers and one cyan trace.
+description: A dark, quiet night instrument for indoor cycling with hairline rules, tabular numbers and colour reserved for intensity zones.
 colors:
   ground: "#0B0F15"
   raised: "#151B24"
@@ -12,19 +12,13 @@ colors:
   ink-1: "#EEF2F6"
   ink-2: "#A9B4C1"
   ink-3: "#8592A1"
-  trace: "#5EB6D8"
-  trace-hover: "#82C9E4"
-  trace-faint: "#2D4A5A"
-  trace-ink: "#06121A"
-  selection: "#2C6078"
+  ink-hover: "#CFD6DE"
+  action-ink: "#0B0F15"
+  selection: "#3A4452"
   scrollbar-thumb: "#323C4A"
-  scrollbar-thumb-hover: "#4A5666"
   success: "#5FCFA2"
   warning: "#F0A84A"
   danger: "#F3877A"
-  metric-fitness: "#5EB6D8"
-  metric-fatigue: "#C08AE8"
-  metric-form: "#F0A84A"
   zone-1: "#7F9BB5"
   zone-2: "#4FB89F"
   zone-3: "#D9B44A"
@@ -89,8 +83,8 @@ spacing:
   page-inline-lg: "40px"
 components:
   button-primary:
-    backgroundColor: "{colors.trace}"
-    textColor: "{colors.trace-ink}"
+    backgroundColor: "{colors.ink-1}"
+    textColor: "{colors.action-ink}"
     rounded: "{rounded.control}"
     padding: "8px 16px"
     height: "40px"
@@ -101,8 +95,8 @@ components:
     padding: "8px 16px"
     height: "40px"
   button-compact:
-    backgroundColor: "{colors.trace}"
-    textColor: "{colors.trace-ink}"
+    backgroundColor: "{colors.ink-1}"
+    textColor: "{colors.action-ink}"
     rounded: "{rounded.control}"
     padding: "6px 10px"
     height: "32px"
@@ -155,8 +149,8 @@ ride it on a smart trainer, and review the ride. Onboarding, empty states, and
 primary actions lead to the next ride.
 
 The interface is a dark, quiet instrument: one deep ground, hairline rules
-instead of heavy cards, tabular numbers wherever a value is read, and a single
-cyan trace for what is active. It should feel precise and calm to open every day,
+instead of heavy cards, tabular numbers wherever a value is read, and ink (white on
+dark, near-black on light) for what is active. Colour belongs to the training data. It should feel precise and calm to open every day,
 not like a motivational game board.
 
 The authenticated product is the visual authority. `app/globals.css` is the token
@@ -167,7 +161,8 @@ implementation.
 - The workspace offers Light, Auto and Dark. Dark uses one palette across the
   navigation and all workspace pages. The full-screen Ride uses the night palette.
 - Hairline rules and tonal layers over heavy cards, borders, and shadows.
-- One cyan trace owns primary action, active state, focus, and "now".
+- Ink owns primary action, active state, focus, and "now". Intensity zones are the
+  only bright colours on a page.
 - Numbers are the content: large, tabular, with quiet units.
 - Free ride and structured workouts are easy to start from Home.
 - Text-visible states and persistent keyboard focus.
@@ -184,38 +179,41 @@ lift. Color is scarce and always means something.
 - **Surface** (`{colors.surface}`, raised mixed 55% into ground): tile fill.
 - **Field surface** `{colors.field-surface}`: input fill, slightly below ground.
 - **Rule** `{colors.rule}`: ordinary hairline and chart gridline.
-  **Rule strong** `{colors.rule-strong}`: control borders, dashed empties, the
-  lifted option in a switch.
+  **Rule strong** `{colors.rule-strong}`: control borders and dashed empties.
 - **Ink 1** `{colors.ink-1}` primary text and values; **Ink 2** `{colors.ink-2}`
   supporting text and labels; **Ink 3** `{colors.ink-3}` metadata and
   placeholders. Ink 3 on ground passes AA (4.5:1); never go dimmer for text.
 
-### Trace
+### The Zone Colour Rule
 
-`{colors.trace}` is the only accent. It marks the one primary action, the active
-nav item, the focus ring, the "today" or "now" marker, the planned state, and the
-fitness line. Hover is `{colors.trace-hover}`; button text on trace is
-`{colors.trace-ink}`. `--brand` and `--brand-tint` (trace at 14%) are the
-semantic aliases consumed by shared classes; preserve them. `--band` (trace at
-17%) draws the "usual range" band in charts.
+Bright colour means training intensity. Zone colours appear in workouts, recorded
+rides, live power and zone tables, and nowhere as decoration. Everything else is
+ink, grey and hairline borders: buttons, links, navigation, selection, icons,
+illustrations, backgrounds and menus. No glow, coloured shadow, coloured gradient
+or saturated artwork. Illustrations and terrain are thin, quiet neutral lines.
+
+The exceptions are small: signal colours (below), the TempoBuilder mark, and
+partner artwork such as Strava and YouTube.
+
+### Action ink
+
+`--brand` is ink 1 in both themes. It marks the one primary action, the active nav
+item, selection, the focus ring and the "now" marker. Hover is `--signal-hover`;
+text on a filled button is `--signal-ink`. `--brand-tint` (ink 1 at 9%, 7% in light)
+fills selected and hovered controls. Since links no longer differ by colour, links
+inside text are underlined; standalone links use weight, an arrow or a border.
 
 ### Signal colors
 
 - **Green** `{colors.success}`: better than usual, on plan, completed, saved.
 - **Amber** `{colors.warning}`: worse than usual, needs attention, adjusted plan.
 - **Danger** `{colors.danger}`: destructive actions and destructive feedback only.
-- Each has a 13% tint and 40% border derived with `color-mix`
-  (`--status-*-tint`, `--status-*-border`).
+- Keep signals small: a dot, icon, short label or number. Green and amber surfaces
+  use a 5% tint and 24% border (`--status-*-tint`, `--status-*-border`).
 
 **The Signal Rule.** Amber means worse than usual or needs attention; green means
 better or on plan. Neutral metrics (volume, counts, durations with no target)
 show no signal color at all. Never color a number just to decorate it.
-
-### Training load
-
-Fitness (CTL) `{colors.metric-fitness}` is the trace, fatigue (ATL)
-`{colors.metric-fatigue}`, and form (TSB) `{colors.metric-form}`. These three are
-reserved for load charts and their legends.
 
 ### Intensity zones
 
@@ -285,11 +283,11 @@ columns keep `min-width: 0`.
 
 ### Shell
 
-- Use the floating glass top bar across the workspace. It caps at 1180 px and
+- Use the opaque top bar across the workspace. It caps at 1180 px and
   sticks at a safe-area inset above scrolling content. The TempoBuilder mark
   and wordmark link to Ride. Workouts and Activities are quiet tabs with no
-  border of their own: ink 2 text, a faint ink fill on hover, and the trace tint
-  and trace text when current. The bar is their only container. The account
+  border of their own: ink 2 text, a faint ink fill on hover, and an ink tint
+  and ink 1 text when current. The bar is their only container. The account
   menu opens below a 36 px hairline avatar inside a 44 px target.
 - Below 768 px, use the mark and named 44 × 44 px navigation icons. Keep the
   account button the same size.
@@ -300,19 +298,15 @@ columns keep `min-width: 0`.
 
 ## Elevation & Depth
 
-Tiles use a surface and a one-pixel rule. Interactive tiles lift to raised plus
-rule-strong with `--shadow-raised` on hover. The floating bar uses
-`--app-glass`, `--shadow-inset` and `--shadow-raised`.
-`--shadow-overlay` is for menus, dialogs and drawers.
+Tiles and the sticky top bar use opaque theme surfaces with one-pixel borders.
+Interactive tiles use raised and rule-strong on hover. Reserve `--shadow-overlay`
+for menus, dialogs and drawers.
 
-Ride home and its focused setup pages use a terrain hero with sky gradients,
-layered ridges and a perspective floor. Fit the full ridge height at every
-width. On setup pages, fade the ridges into the sky beside the panel and
-keep actions readable where they cross a contour. `--ride-sky-glow`,
-`--ride-sky-middle` and `--ride-sky-horizon` define the sky in each theme.
-`--ride-glass` and `--shadow-ride-glass` style focused setup panels. Ride home uses opaque surfaces with `--shadow-ride-card`.
-`--shadow-ride-sheet` lifts the Recent rides sheet where it overlaps the terrain.
-Keep this treatment within the Ride and setup composition.
+Ride home and focused setup use flat, bordered cards that follow the current
+theme. Neutral line illustrations sit over faint neutral terrain contours.
+Keep contours clear of text and controls. Recent rides retain their recorded
+traces and intensity colours.
+
 
 ## Shapes
 
@@ -330,25 +324,24 @@ Keep this treatment within the Ride and setup composition.
 
 Use the exports in `components/ui.tsx`; do not restyle buttons in a route.
 
-- **Primary:** trace fill, `{colors.trace-ink}` text, 40px. Exactly one forward
+- **Primary:** ink 1 fill, `--signal-ink` text, 40px. Exactly one forward
   action per task.
 - **Secondary:** transparent, rule-strong border, ink 1 text; raised on hover.
 - **Danger:** danger tint, border, and text. Confirm actions that discard work.
-- **Ghost:** trace text, tint on hover, standard or compact.
+- **Ghost:** ink 1 text, tint on hover, standard or compact.
 - **Compact:** 32px, 13px label, for dense lists and command strips. Do not use
   compact buttons beside 40px fields in a form; use the standard tone so the row
   reads as one instrument.
 - **Icon step button:** `iconButtonClassName`, a round 40px outlined button for
   stepping through options. Needs an `aria-label`.
 - **Segmented choice:** `getSegmentedChoiceClassName` for form-like selection;
-  selected uses trace tint and border.
+  selected uses an ink tint and ink border.
 - **Segmented switch:** `switchTrackClassName` (raised track, `p-0.5`, `gap-0.5`)
-  with `getSwitchOptionClassName(selected)`: the active option is lifted on
-  rule-strong with ink 1 text; inactive is ink 3. Use for view and range
+  with `getSwitchOptionClassName(selected)`: the active option uses an ink border and faint ink tint with ink 1 text; inactive is ink 3. Use for view and range
   switching, not for form values. Size counted options to their labels and
   counts with fixed side padding. Wrap whole options when the track runs out of
   room.
-- **Focus and disabled:** every button shows a visible trace ring with offset
+- **Focus and disabled:** every button shows a visible ink ring with offset
   from the ground; disabled stays legible at reduced opacity.
 
 ### Tiles
@@ -373,13 +366,13 @@ Use the exports in `components/ui.tsx`; do not restyle buttons in a route.
   Workouts tabs, Ride and Activity. Its title is the one link or button and
   covers the card; a mini profile, a meta line, an optional summary and a footer
   of metrics with tab-specific actions follow. It raises on hover and takes a
-  trace border on keyboard focus. Grids are 1 column on phones, then 2–4.
+  ink border on keyboard focus. Grids are 1 column on phones, then 2–4.
 
 ### Fields
 
 `formFieldClassName`, `formSelectClassName`, `formTextareaClassName`: 40px,
-`rounded-lg`, field surface, rule-strong border, 14px text, trace border and
-40% trace ring on focus. Labels are explicit (`formLabelClassName`, 13px, ink 2);
+`rounded-lg`, field surface, ink 3 border, 14px text, ink border and
+40% ink ring on focus. Labels are explicit (`formLabelClassName`, 13px, ink 2);
 placeholders are never the only label. Mobile forms keep save and destructive
 actions reachable.
 
@@ -387,7 +380,7 @@ actions reachable.
 
 `AppShell` and `AppProfileMenu` own authenticated navigation. Workouts and Activities have icons and desktop labels. Their accessible
 names stay available when the phone bar shows only icons. The current destination uses `aria-current`,
-a tinted surface and the trace color. The account popover groups Profile,
+a tinted surface and ink 1. The account popover groups Profile,
 Settings, feedback, Admin for admins, theme and sign-out. Auto follows the
 system theme. Light and Dark are saved for the current browser.
 
@@ -475,7 +468,7 @@ remove: every feature stays reachable.
 Charts are hand-written SVG, not a charting library.
 
 - Lines are 2px with `vector-effect: non-scaling-stroke`; gridlines use `--rule`;
-  the usual range is a `--band` fill; fitness, fatigue, and form use the
+  the usual range is a faint neutral fill; fitness, fatigue, and form use the
   metric tokens.
 - On first render the plot sweeps in with `.chart-reveal` (500ms,
   `--ease-out-expo`).
@@ -581,8 +574,8 @@ Put a non-breaking space before the separator dash when it must not start a line
 
 ## Accessibility
 
-- Focus: `:focus-visible` is a 2px trace outline with 2px offset; buttons use a
-  2px trace ring with ground offset. Never remove it.
+- Focus: `:focus-visible` is a 2px ink outline with 2px offset; buttons use a
+  2px ink ring with ground offset. Never remove it.
 - Targets: 40px for ordinary controls, 44px for touch on mobile (avatar and bottom-bar items). 32px compact controls only where the surrounding context
   gives room.
 - Labels: every control has a visible or accessible name; icon-only controls
@@ -604,7 +597,7 @@ Put a non-breaking space before the separator dash when it must not start a line
   button, switch, and field classes.
 - **Do** use semantic CSS variables instead of inline colors or shadows.
 - **Do** keep ride state, recording feedback and the next action together.
-- **Do** reserve trace for one thing per view that is active or primary.
+- **Do** use one filled primary action per task.
 
 ### Don't:
 
@@ -752,7 +745,7 @@ stays above the list with duration, TSS, IF and time in zone.
   Use number fields for each duration, power and repeat count.
 - Drag lifts the row as an elevated copy that follows the pointer (a touch
   drag holds it clear of the finger). The original slot keeps a faint dashed
-  placeholder, a trace-coloured line marks the drop spot and a pill names it
+  placeholder, a neutral ink line marks the drop spot and a pill names it
   (Reorder, Into Repeat 2×). Nothing covers an add or edit control while it
   is open to drop on.
 - Toasts and Undo appear in the status strip only while live; the desktop

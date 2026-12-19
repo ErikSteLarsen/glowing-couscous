@@ -25,7 +25,7 @@ export function Toggle({
         className={`inline-flex h-7 w-12 items-center rounded-full p-1 transition ${checked ? 'bg-[var(--brand)]' : 'bg-[var(--field-border)]'}`}
       >
         <SwitchThumb
-          className={`h-5 w-5 rounded-full bg-[var(--signal-ink)] shadow-[0_1px_2px_rgba(0,0,0,0.16)] transition ${
+          className={`h-5 w-5 rounded-full bg-[var(--signal-ink)] transition ${
             checked ? 'translate-x-5' : 'translate-x-0'
           }`}
         />

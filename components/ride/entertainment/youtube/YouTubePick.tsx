@@ -4,7 +4,7 @@ import { Bookmark, ClipboardPaste, ExternalLink, MousePointerClick } from 'lucid
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 
 import {
-  compactPrimaryButtonClassName,
+  compactSecondaryButtonClassName,
   formFieldClassName,
   ghostButtonClassName,
   noticeBoxClassNames,
@@ -166,7 +166,7 @@ export function YouTubePick({
                   : 'YouTube opens in its own window next to your ride, with your account and recommendations. Bring a video back here and it plays beside your stats.'}
               </p>
             </div>
-            <button type="button" className={`${compactPrimaryButtonClassName} shrink-0`} onClick={onOpenYouTube}>
+            <button type="button" className={`${compactSecondaryButtonClassName} shrink-0`} onClick={onOpenYouTube}>
               <ExternalLink aria-hidden="true" size={14} strokeWidth={1.7} />
               Open YouTube
             </button>

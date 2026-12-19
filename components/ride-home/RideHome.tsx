@@ -6,7 +6,7 @@ import { ViewTransition } from 'react';
 import { ActivityCardTrace } from '@/components/ActivityCardTrace';
 import { StravaPostAction } from '@/components/StravaPostAction';
 import { UnsavedRidesNotice } from '@/components/UnsavedRidesNotice';
-import { compactSecondaryButtonClassName, ghostButtonClassName, primaryButtonClassName } from '@/components/ui';
+import { compactSecondaryButtonClassName, ghostButtonClassName, primaryButtonClassName, secondaryButtonClassName } from '@/components/ui';
 import { RidgeField, RidgeStrip } from '@/components/welcome/RidgeField';
 import { SetupGuide } from '@/components/ride-home/SetupGuide';
 import { TrainerHint } from '@/components/ride-home/TrainerHint';
@@ -24,23 +24,13 @@ function shortDate(day: string, pattern = 'd MMM') {
   return format(fromDayKey(day), pattern);
 }
 
-// Background motion for the Workouts card: interval bars in zone colours, not real data.
-const intervalZones = [1, 2, 3, 2, 4, 2, 4, 2, 5, 2, 5, 2, 3, 1];
-
 function RideChoices({ serverBluetooth }: { serverBluetooth: BluetoothBlocker | null }) {
   return (
     <div className="workspace-container ride-home__choices">
       <div className="ride-home__cards">
         <section className="ride-home__card" aria-labelledby="free-ride-heading">
           <div className="ride-home__motion ride-home__motion--road" aria-hidden="true">
-            <svg viewBox="0 0 260 200" preserveAspectRatio="xMaxYMax slice">
-              <circle cx="197" cy="65" r="32" fill="#ffcd87" />
-              <path fill="#34899b" d="M0 138 93 84 116 92 164 55 188 79 201 75 260 112V200H0Z" />
-              <path fill="#1a6378" d="M0 155 74 102 112 123 145 96 171 106 226 71 260 92V200H0Z" />
-              <path fill="#103f54" d="M0 173 83 125 149 148 212 111 260 102V200H0Z" />
-              <path fill="#082637" d="M0 200Q174 180 260 130V200Z" />
-            </svg>
-            <div><RidgeStrip /><RidgeStrip /></div>
+            <div><RidgeStrip /></div>
           </div>
           <div className="ride-home__card-body">
             <div className="ride-home__card-text">
@@ -55,14 +45,17 @@ function RideChoices({ serverBluetooth }: { serverBluetooth: BluetoothBlocker | 
         </section>
         <section className="ride-home__card" aria-labelledby="workout-heading">
           <div className="ride-home__motion ride-home__motion--intervals" aria-hidden="true">
-            {intervalZones.map((zone, index) => <i key={index} data-zone={zone} style={{ animationDelay: `${index * -0.35}s` }} />)}
+            <svg viewBox="0 0 260 100" preserveAspectRatio="none">
+              <path d="M0 82H32V69H64V54H94V74H116V32H144V74H166V32H194V74H216V32H244V74H260"
+                fill="none" stroke="currentColor" vectorEffect="non-scaling-stroke" />
+            </svg>
           </div>
           <div className="ride-home__card-body">
             <div className="ride-home__card-text">
               <h2 id="workout-heading">Workouts</h2>
               <p>Ride intervals with power targets.</p>
             </div>
-            <Link href={libraryHref} className={`${primaryButtonClassName} relative ride-action ride-home__cta`}>
+            <Link href={libraryHref} className={`${secondaryButtonClassName} relative ride-action ride-home__cta`}>
               Browse workouts <ArrowRight size={14} aria-hidden="true" />
               <LinkProgress />
             </Link>

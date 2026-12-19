@@ -1521,7 +1521,7 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
 
   // One recording, many segments: free ride offers a workout; a workout can end and the ride carry on free.
   const segmentButton = freeRiding ? (
-    <button type="button" className={`${primaryButtonClassName} !h-10 gap-2`} aria-haspopup="dialog" onClick={openPicker}>
+    <button type="button" className={`${secondaryButtonClassName} !h-10 gap-2`} aria-haspopup="dialog" onClick={openPicker}>
       <Play aria-hidden="true" size={16} strokeWidth={1.8} />Start workout
     </button>
   ) : (
@@ -1591,7 +1591,6 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
     blockLeftSec: currentStep ? stepTime : null,
     blockNumber: currentStep ? stepIndex + 1 : null,
     blockCount: plan.steps.length,
-    blockColor: intervalColor,
     course: {
       id: recording.course?.id ?? courseChoice,
       distanceM: recording.distanceMeters,
@@ -1643,7 +1642,7 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
         <span className="text-[var(--text-secondary)]">Keep riding free, start another workout, or save the ride now.</span>
       </p>
       <button type="button" className={`${secondaryButtonClassName} shrink-0`} aria-haspopup="dialog" onClick={openPicker}>Start workout</button>
-      <button type="button" className={`${primaryButtonClassName} shrink-0`} onClick={finish}>Finish and save</button>
+      <button type="button" className={`${secondaryButtonClassName} shrink-0`} onClick={finish}>Finish and save</button>
     </div>
   ) : null;
 
@@ -1660,7 +1659,7 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
         <p className="text-[12px] text-[var(--text-secondary)]">{label}</p>
         <p className="mt-1 flex flex-wrap items-baseline gap-x-3">
           <span className="inline-flex items-baseline gap-1"><span className="ride-numeral text-2xl"><PowerValue watts={power} ftp={plan.ftpWatts} /></span>{power != null ? <span className="text-[12px] text-[var(--text-muted)]">W</span> : null}</span>
-          <span className="inline-flex items-baseline gap-1"><span className="ride-numeral text-2xl" style={{ color: heartRate != null ? 'var(--ride-hr)' : undefined }}>{display(heartRate)}</span>{heartRate != null ? <span className="text-[12px] text-[var(--text-muted)]">bpm</span> : null}</span>
+          <span className="inline-flex items-baseline gap-1"><span className="ride-numeral text-2xl">{display(heartRate)}</span>{heartRate != null ? <span className="text-[12px] text-[var(--text-muted)]">bpm</span> : null}</span>
         </p>
       </div>
     );
@@ -1853,7 +1852,7 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
               {sheetMetric('Max power', display(workout.maxPowerWatts), 'W')}
               {sheetMetric('Block cadence', display(lap?.averageCadenceRpm), 'rpm')}
               {sheetMetric('Avg cadence', display(workout.averageCadenceRpm), 'rpm')}
-              {sheetMetric('Max HR', display(workout.maxHeartRateBpm), 'bpm', workout.maxHeartRateBpm != null ? 'var(--ride-hr)' : undefined)}
+              {sheetMetric('Max HR', display(workout.maxHeartRateBpm), 'bpm')}
               {sheetMetric('Work', display(workout.workKj), 'kJ')}
               {sheetMetric('TSS', display(workout.tss))}
               {sheetMetric('IF', display(workout.intensityFactor, 2))}
@@ -1926,9 +1925,9 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
     );
     const bodyRail = (
       <div className="flex min-w-0 flex-col justify-center-safe gap-4 overflow-y-auto">
-        {show.heart && <div><p className={`${railLabel} mb-1.5`}>Heart rate</p>{nowValue(live.heartRateBpm, 'bpm', 'text-[2.5rem] xl:text-[3rem]', 'var(--ride-hr)')}</div>}
+        {show.heart && <div><p className={`${railLabel} mb-1.5`}>Heart rate</p>{nowValue(live.heartRateBpm, 'bpm', 'text-[2.5rem] xl:text-[3rem]')}</div>}
         {show.cadence && <div className={railCard}><p className={`${railLabel} mb-1.5`}>Cadence</p>{nowValue(live.cadenceRpm, 'rpm', 'text-[2.5rem] xl:text-[3rem]')}{cadenceTarget ? <p className="mt-1">{cadenceTarget}</p> : null}</div>}
-        {show.block && <div className={railCard}><p className={`${railLabel} mb-1.5`}>{currentStep ? 'Block avg HR' : 'Avg HR'}</p>{avgValue(lap?.averageHeartRateBpm, 'bpm', 'var(--ride-hr)')}</div>}
+        {show.block && <div className={railCard}><p className={`${railLabel} mb-1.5`}>{currentStep ? 'Block avg HR' : 'Avg HR'}</p>{avgValue(lap?.averageHeartRateBpm, 'bpm')}</div>}
       </div>
     );
     return frame(stateLabel, desktopControls, (
@@ -1969,7 +1968,7 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
           {withRails ? (
             <section aria-label="Ride metrics" className="flex shrink-0 flex-wrap items-end gap-x-8 gap-y-2 lg:hidden">
               <div className="flex items-baseline gap-3">{nowValue(threeSecond, 'W', 'text-[2.25rem]')}{targetText}</div>
-              {show.heart && nowValue(live.heartRateBpm, 'bpm', 'text-[1.75rem]', 'var(--ride-hr)')}
+              {show.heart && nowValue(live.heartRateBpm, 'bpm', 'text-[1.75rem]')}
               {show.cadence && nowValue(live.cadenceRpm, 'rpm', 'text-[1.75rem]')}
             </section>
           ) : null}

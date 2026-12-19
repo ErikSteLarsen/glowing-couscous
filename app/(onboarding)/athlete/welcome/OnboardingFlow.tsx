@@ -250,8 +250,7 @@ export function OnboardingFlow({ initialFtp, workout, destination }: {
         </div>
       </section>
 
-      <div className={styles.stage} data-step={step}>
-        <div className={styles.grid} aria-hidden="true" />
+      <div className={styles.stage}>
 
         {step === 0 ? (
           <div className={styles.card}>

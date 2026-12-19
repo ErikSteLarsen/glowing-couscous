@@ -66,7 +66,7 @@ export function ForgotPasswordForm() {
           </form>
         )}
         <p className="mt-5 text-center text-sm text-[var(--text-secondary)]">
-          Remembered it? <Link href="/login" className="font-medium text-[var(--brand)] underline-offset-4 hover:underline">Sign in</Link>
+          Remembered it? <Link href="/login" className="font-medium text-[var(--brand)] underline underline-offset-4 hover:decoration-2">Sign in</Link>
         </p>
       </Surface>
     </AuthPageShell>

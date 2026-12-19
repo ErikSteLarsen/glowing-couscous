@@ -68,7 +68,7 @@ export function AppProfileMenu({ user, pathname, theme, onThemeChange }: {
             <div className="flex rounded-lg border border-[var(--nav-border)] p-0.5">
               {themes.map(({ value, label }) => (
                 <button key={value} type="button" aria-pressed={theme === value} onClick={() => onThemeChange(value)}
-                  className={`min-h-11 rounded-md px-2 text-xs aria-pressed:bg-[var(--nav-active)] aria-pressed:text-[var(--nav-signal)] ${buttonFocusClassName}`}>
+                  className={`min-h-11 rounded-md px-2 text-xs border border-transparent aria-pressed:border-[var(--brand)] aria-pressed:bg-[var(--brand-tint)] control-hover:bg-[var(--nav-active)] aria-pressed:text-[var(--nav-signal)] ${buttonFocusClassName}`}>
                   {label}
                 </button>
               ))}

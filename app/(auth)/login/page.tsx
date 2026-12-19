@@ -101,7 +101,7 @@ export default function LoginPage() {
               className={`${formFieldClassName} max-md:min-h-11`}
             />
             <p className="mt-2 flex justify-end text-sm">
-              <Link href="/forgot-password" className={`inline-flex items-center rounded-sm font-medium text-[var(--brand)] underline-offset-4 hover:underline max-md:min-h-11 ${buttonFocusClassName}`}>Forgot password?</Link>
+              <Link href="/forgot-password" className={`inline-flex items-center rounded-sm font-medium text-[var(--brand)] underline underline-offset-4 hover:decoration-2 max-md:min-h-11 ${buttonFocusClassName}`}>Forgot password?</Link>
             </p>
           </div>
           {error && <p className={dangerTextClassName} role="alert">{error}</p>}

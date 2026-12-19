@@ -617,9 +617,8 @@ function destinationText(items: CreatorNode[], { parent, index }: Destination) {
 }
 
 function PieceGlyph({ kind }: { kind: Piece }) {
-  const color = kind === 'rest' || kind === 'cooldown' ? 1 : kind === 'warmup' ? 2 : kind === 'set' || kind === 'repeat' ? 5 : 3;
-  return <svg aria-hidden="true" viewBox="0 0 30 22" width="30" height="22" fill={`var(--color-zone-${color})`}>
-    {kind === 'set' || kind === 'repeat' ? <><path d="M1 21V6h5v15zm10 0V6h5v15zm10 0V6h5v15z" /><path d="M7 21v-5h3v5zm10 0v-5h3v5z" fill="var(--color-zone-1)" /></>
+  return <svg aria-hidden="true" viewBox="0 0 30 22" width="30" height="22" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round">
+    {kind === 'set' || kind === 'repeat' ? <><path d="M1 21V6h5v15zm10 0V6h5v15zm10 0V6h5v15z" /><path d="M7 21v-5h3v5zm10 0v-5h3v5z" stroke="none" fill="currentColor" /></>
       : kind === 'ramp' || kind === 'warmup' ? <path d="M2 21v-5L28 6v15z" />
         : kind === 'cooldown' ? <path d="M2 21V8l26 9v4z" /> : <path d={kind === 'rest' ? 'M2 21v-6h26v6z' : 'M2 21V10h26v11z'} />}
   </svg>;

@@ -169,7 +169,7 @@ function StartControl({ workout, source, triggerClassName, triggerAriaLabel, ini
             <div className="-mx-2 space-y-4 overflow-y-auto overscroll-contain px-2 py-4">
               {hasProgress ? <p className="text-sm text-[var(--text-secondary)]">Switching to a ride keeps your block timer progress here.</p> : null}
               {choices.recommended ? (
-                <div className="overflow-hidden rounded-xl border border-[var(--brand)] bg-[var(--brand-tint)]">
+                <div className="overflow-hidden rounded-xl border border-[var(--brand)]">
                   <OptionRow
                     option={choices.recommended}
                     note={choices.recommended.reason}
@@ -253,7 +253,7 @@ function OptionRow({ option, note, recommended = false, disabled, onChoose }: {
       <span
         aria-hidden="true"
         className={`grid shrink-0 place-items-center rounded-[10px] ${recommended
-          ? 'size-11 bg-[var(--brand)] text-[var(--signal-ink)]'
+          ? 'size-11 border border-[var(--border-strong)] text-[var(--text)]'
           : 'size-10 border border-[var(--border)] bg-[var(--raised)] text-[var(--text)]'}`}
       >
         <Icon size={recommended ? 21 : 19} strokeWidth={1.6} />

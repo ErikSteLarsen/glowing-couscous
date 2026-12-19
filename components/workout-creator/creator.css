@@ -31,7 +31,7 @@
 }
 .creator-name-input:hover { border-color: var(--border); }
 .creator-auto { flex: none; border: 1px solid var(--border-strong); border-radius: 999px; padding: 3px 9px; font-size: 12px; }
-.creator-auto[aria-pressed='true'] { color: var(--brand); background: var(--brand-tint); border-color: transparent; }
+.creator-auto[aria-pressed='true'] { color: var(--brand); background: var(--brand-tint); border-color: var(--brand); }
 .creator-history { gap: 0; order: 2; }
 .creator-history button, .creator-dialog-header > button { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 8px; color: var(--text-secondary); }
 .creator-history button:hover, .creator-dialog-header > button:hover { background: var(--raised); }
@@ -52,6 +52,7 @@
 .creator-chart svg { display: block; width: 100%; }
 .creator-chart text { font-size: 11px; fill: var(--text-muted); font-variant-numeric: tabular-nums; }
 .creator-chart-block, .creator-bracket { cursor: pointer; }
+.creator-chart-block[stroke] { stroke-width: 2; stroke-linejoin: round; }
 /* Unselected blocks keep their zone colour and recede by opacity; the night ground needs more of it to stay readable. */
 .creator-chart path[data-dim] { opacity: .62; }
 :root[data-workspace-theme='light'] .creator-chart path[data-dim] { opacity: .42; }

@@ -47,7 +47,7 @@ export const successTextClassName = 'text-sm text-[var(--status-success)]';
 const noticeBoxClassName = 'rounded-lg border px-4 py-3 text-sm';
 export const noticeBoxClassNames = {
   info: `${noticeBoxClassName} border-[var(--border)] bg-[var(--raised)] text-[var(--text-secondary)]`,
-  warning: `${noticeBoxClassName} border-[var(--status-warning-border)] bg-[var(--status-warning-tint)] text-[var(--text)]`,
+  warning: `${noticeBoxClassName} border-[var(--status-warning-border)] bg-[var(--surface)] text-[var(--text)]`,
   danger: `${noticeBoxClassName} border-[var(--danger-border)] bg-[var(--danger-tint)] text-[var(--status-danger)]`,
 } as const;
 export const overlayPanelClassName = 'bg-[var(--surface)] text-[var(--text)] shadow-[var(--shadow-overlay)]';
@@ -79,15 +79,15 @@ export function getSegmentedChoiceClassName(
 
   return `flex items-center justify-center border transition-colors ${widthClassName} ${sizeClassName} ${buttonFocusClassName} ${
     selected
-      ? 'border-[var(--field-selected-border)] bg-[var(--brand-tint)] text-[var(--field-selected-text)] control-hover:border-[var(--field-focus)]'
-      : 'border-[var(--field-border)] bg-[var(--field-surface)] text-[var(--text-secondary)] control-hover:border-[var(--border-strong)] control-hover:text-[var(--text)]'
+      ? 'border-[var(--field-selected-border)] bg-[var(--brand-tint)] text-[var(--field-selected-text)] control-hover:bg-[var(--surface)]'
+      : 'border-[var(--field-border)] bg-[var(--field-surface)] text-[var(--text-secondary)] control-hover:border-[var(--field-border-hover)] control-hover:text-[var(--text)]'
   }`;
 }
 
-/** Segmented switch in the instrument style: a raised track with a lifted active option. */
+/** Segmented switch with an ink outline on the selected option. */
 export function getSwitchOptionClassName(selected: boolean) {
   return `inline-flex min-h-8 shrink-0 items-center justify-center whitespace-nowrap rounded-md px-3 text-[13px] font-medium transition-colors ${buttonFocusClassName} ${
-    selected ? 'bg-[var(--border-strong)] text-[var(--text)] control-hover:bg-[var(--selection)]' : 'text-[var(--text-muted)] control-hover:text-[var(--text)]'
+    selected ? 'border border-[var(--brand)] bg-[var(--brand-tint)] text-[var(--text)] control-hover:bg-[var(--surface)]' : 'border border-transparent text-[var(--text-muted)] control-hover:text-[var(--text)]'
   }`;
 }
 

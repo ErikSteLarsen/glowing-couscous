@@ -9,15 +9,15 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
 
 ## Latest change
 
-- Ride home (2026-12-16). Free ride and Workouts now have distinct artwork
-  and opaque backgrounds. Setup shows the remaining actions and progress.
-  `pnpm verify:full` passed, including database, browser and desktop checks. Isolated Chromium
-  layout checks covered the choices in both themes at 320, 390, 920 and
-  1152 px. The signed-in page was not exercised.
-  A follow-up removed the mountain artwork's vertical edge and the doubled
-  Free ride card outline, brightened Start free ride and its hover, and gave
-  the recovery-state button light glass. `pnpm verify:full` passed.
-
+- Restrained colour (2026-12-19). Bright colour now means training intensity:
+  zones, workouts and recorded rides. Buttons, links, selection, navigation,
+  illustrations and terrain use ink, grey and hairline borders in both themes;
+  Ride home has two flat cards with line drawings, the course view is grey, and
+  heart rate is neutral with a dashed chart line. See The Zone Colour Rule in
+  [DESIGN.md](../../DESIGN.md). Every page was compared before and after in
+  Chromium: 1440 px in both themes and 390 px in dark. `pnpm verify:full`'s checks
+  passed with 656 tests, and the simulated ride run passed 41 checks. Not tried: physical
+  trainers, live YouTube playback and the signed-in production pages.
 - No link loading bar (2026-12-15). Links no longer draw a line under
   themselves while the next page loads; screen readers still hear "Loading…".
   `pnpm verify:full` passed 656 tests.
