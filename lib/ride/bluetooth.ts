@@ -13,6 +13,7 @@ import {
 } from './ble-parsers.ts';
 import { type ErgCommand, type TrainerControlState, FtmsControlSession } from './ftms-control.ts';
 import { blockedBluetooth, type BluetoothBlocker } from './bluetooth-support.ts';
+import { ergShortfall } from './erg-monitor.ts';
 import { rememberPairedTrainer } from './paired-trainer.ts';
 import type { RideReading } from './recorder.ts';
 
@@ -359,6 +360,14 @@ export class RideDeviceManager {
     if (this.releaseTimer && command === null) this.disconnectAll();
     this.desiredCommand = command;
     this.control?.push();
+  }
+
+  /** A rider request can only resend the current, acknowledged target. */
+  reapplyErg(watts: number) {
+    const state = this.snapshot.trainerControl;
+    if (!this.running || state.kind !== 'applied' || state.command !== this.desiredCommand
+      || state.command.mode !== 'erg' || state.command.watts !== watts || !ergShortfall(watts, this.getReading())) return false;
+    return this.control?.push() ?? false;
   }
 
   retryControl = () => this.control?.retry();

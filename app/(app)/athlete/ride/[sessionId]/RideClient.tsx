@@ -94,6 +94,7 @@ import { RideMenu } from '@/components/ride/RideMenu';
 import { EntertainmentMenu } from '@/components/ride/entertainment/EntertainmentMenu';
 import type { ActivityCheck, EntertainmentMode, EntertainmentRide, TrackActivity } from '@/components/ride/entertainment/types';
 import { useYouTubeInbox, type IncomingYouTubeVideo } from '@/components/ride/entertainment/youtube/use-youtube-inbox';
+import { ErgHint } from '@/components/ride/ErgHint';
 import { RIDE_DEVICE_LABEL, RIDE_DEVICE_ROLES, RideDeviceControls, RideDeviceSetup, RideDeviceStatusButton } from '@/components/ride/RideDevices';
 import { RideSetupPicker } from '@/components/ride/RideSetupPicker';
 import { DEFAULT_COURSE_ID, isCourseId, type CourseId } from '@/lib/ride/virtual-course';
@@ -350,6 +351,7 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
     if (initialWorkout) return createRecording(initialWorkout.sessionId, initialWorkout.title, initialWorkout.plan, remembered);
     return createFreeRideRecording(ftpWatts, remembered);
   }, [initialWorkout, ftpWatts]);
+  const [dismissedErgHint, setDismissedErgHint] = useState<string | null>(null);
   const [manager] = useState(() => new RideDeviceManager());
   const devices = useSyncExternalStore(manager.subscribe, manager.getSnapshot, manager.getSnapshot);
   const browserBlocker = useSyncExternalStore(subscribeNever, currentBluetoothBlocker, () => null);
@@ -876,6 +878,7 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
       setRecovered(null);
       setSaveState({ kind: 'idle' });
       setCheckpointFailed(false);
+      setDismissedErgHint(null);
       commit(newRecording());
       return null;
     } finally {
@@ -1455,6 +1458,7 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
   const ergOn = appliedErgWatts !== null;
   const shownTargetWatts = appliedErgWatts ?? targetWatts;
   const targetLabel = ergOn ? 'ERG target' : 'Workout target';
+  const ergHintKey = `${commandStepIndex}-${appliedErgWatts}`;
   const trainerControlWarning = devices.trainer.dataStatus === 'silent' && status === 'running' ? (
     <div className="flex shrink-0 flex-wrap items-center gap-x-3 border-b border-[var(--status-warning-border)] bg-[var(--status-warning-tint)] px-4 py-1.5 text-sm text-[var(--text)]">
       <p role="status">No trainer power received. The ride is still recording.</p>
@@ -1465,7 +1469,11 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
       <p role="alert">Trainer control failed. The ride is still recording.</p>
       <button type="button" className={secondaryButtonClassName} onClick={manager.retryControl}>Retry trainer control</button>
     </div>
-  ) : null;
+  ) : dismissedErgHint !== ergHintKey && devices.trainer.dataStatus === 'live' && ergEnabled && appliedErgWatts !== null
+    && appliedErgWatts === targetWatts && !currentStep?.controlMode && currentStep?.kind !== 'pause'
+    && currentStep?.startWatts === currentStep?.endWatts ? (
+      <ErgHint key={ergHintKey} manager={manager} watts={appliedErgWatts} onDismiss={() => setDismissedErgHint(ergHintKey)} />
+    ) : null;
   const stepTime = currentStep
     ? currentStep.durationSec - stepElapsedSec
     : timerSec - (recordedLaps.at(-1)?.startSec ?? 0);

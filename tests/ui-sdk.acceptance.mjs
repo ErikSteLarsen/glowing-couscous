@@ -609,3 +609,55 @@ test('silent trainer recovery leaves the current ride and heart strap connected'
     await close();
   }
 });
+
+test('steady ERG shortfall offers a manual resend of the same target', async () => {
+  const { context, errors, close } = await openFixture({ width: 1280, height: 800 });
+  try {
+    const page = await context.newPage();
+    // Playwright runs the page timer fallback on its simulated clock.
+    await page.addInitScript(() => { window.Worker = undefined; });
+    await page.addInitScript(installRideBluetooth, { ftmsTrainer: true });
+    await page.clock.install();
+    await page.goto(`${origin}/?ride&ergPrompt`);
+    await page.clock.pauseAt(new Date(Date.now() + 2000));
+
+    const setup = page.getByRole('region', { name: 'Connect your devices' });
+    await setup.getByRole('button', { name: 'Connect trainer / power', exact: true }).click();
+    await expect(setup.getByRole('button', { name: 'Disconnect trainer / power' })).toBeVisible();
+    await page.clock.runFor(1000);
+    await expect(setup.getByText('Live · 234 W · 75 rpm')).toBeVisible();
+    await setup.getByRole('button', { name: 'Start ride', exact: true }).click();
+    await expect(page.getByRole('button', { name: 'ERG on', exact: true })).toBeVisible();
+
+    const reapply = page.getByRole('button', { name: 'Reapply 265 W', exact: true });
+    const writes = () => page.evaluate(() => window.ftmsControlWrites);
+    const setTargetPower = [0x05, 0x09, 0x01]; // 265 W, little-endian.
+    const initialWrites = [[0x00], [0x07], setTargetPower]; // Request Control, Start, Set Target Power.
+    await page.clock.runFor(5000);
+    await expect(reapply).toHaveCount(0);
+    assert.deepEqual(await writes(), initialWrites);
+
+    await page.clock.runFor(20000);
+    await expect(reapply).toBeVisible();
+    assert.deepEqual(await writes(), initialWrites);
+    await reapply.click();
+    await expect(reapply).toHaveCount(0);
+
+    const manualWrites = [...initialWrites, setTargetPower];
+    assert.deepEqual(await writes(), manualWrites);
+    await page.clock.runFor(25000);
+    await expect(reapply).toHaveCount(0);
+    assert.deepEqual(await writes(), manualWrites);
+
+    await page.getByRole('button', { name: 'Pause', exact: true }).click();
+    await page.getByRole('button', { name: 'Resume', exact: true }).click();
+    await page.clock.runFor(25000);
+    await expect(reapply).toHaveCount(0);
+    await page.keyboard.press('n');
+    await page.clock.runFor(25000);
+    await expect(page.getByRole('button', { name: /^Reapply/ })).toHaveCount(0);
+    assert.deepEqual(errors, []);
+  } finally {
+    await close();
+  }
+});

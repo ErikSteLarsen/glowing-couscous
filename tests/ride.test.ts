@@ -1551,3 +1551,43 @@ test('a hung notification cleanup cannot block reconnecting the same trainer for
   replacement.notify(0x41, 0, 205, 0);
   assert.equal(manager.getReading().powerWatts, 205);
 });
+
+test('manual ERG refresh rejects stale, recovered, paused or superseded targets', async (t) => {
+  const { RideDeviceManager } = await import('../lib/ride/bluetooth.ts');
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+  const control = new MockCharacteristic();
+  const data = new MockCharacteristic();
+  mockBluetooth(t, new Map([[0x2ad2, data], [0x2ad9, control]]));
+  const manager = new RideDeviceManager();
+  t.after(() => manager.dispose());
+  manager.setRunning(true);
+  manager.setCommand({ mode: 'erg', watts: 265 });
+  await manager.connect('trainer');
+  await flushBluetooth();
+  for (const opcode of [0, 7, 5]) {
+    control.notify(0x80, opcode, 1);
+    await flushBluetooth();
+  }
+  const expectIgnored = async () => {
+    manager.reapplyErg(265);
+    await flushBluetooth();
+    assert.equal(control.writes.length, 3);
+  };
+  data.notify(0x45, 0, 150, 0, 234, 0);
+  await advance(t, 3500);
+  await expectIgnored();
+  data.notify(0x45, 0, 150, 0, 9, 1);
+  await expectIgnored();
+  data.notify(0x45, 0, 150, 0, 234, 0);
+  manager.setRunning(false);
+  await expectIgnored();
+  manager.setRunning(true);
+  manager.setCommand({ mode: 'erg', watts: 220 });
+  await flushBluetooth();
+  control.notify(0x80, 5, 1);
+  await flushBluetooth();
+  data.notify(0x45, 0, 150, 0, 180, 0);
+  manager.reapplyErg(265);
+  await flushBluetooth();
+  assert.deepEqual(control.writes.slice(2), [[5, 9, 1], [5, 220, 0]]);
+});

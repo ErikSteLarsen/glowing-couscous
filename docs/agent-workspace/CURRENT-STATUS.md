@@ -9,6 +9,14 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
 
 ## Latest change
 
+- ERG monitoring (2026-12-19). A sustained shortfall at steady cadence can
+  suggest a harder gear or a manual resend of the acknowledged target.
+  `pnpm verify` and the final `pnpm verify:full` passed locally with 673 tests
+  in the database-enabled suite, Chromium and desktop checks. Earlier runs
+  intermittently failed ride-draft streaming and outage checks. Sync code and
+  tests were unchanged. Simulated FTMS covered 234 W at 75 rpm against 265 W,
+  a manual resend, pause, resume and a ramp. Physical hint timing remains open.
+
 - Trainer recovery (2026-12-19). The ride checks power independently of ERG
   acknowledgements, refreshes a silent subscription once and offers trainer-only
   reconnect. Finishing requests free mode and disconnects even on the summary
