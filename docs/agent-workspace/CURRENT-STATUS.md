@@ -32,7 +32,7 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
   back through 35 km/h, easing out to 9.8 m. Checked both laps numerically
   and reviewed a standalone Chromium render on Lakeside. The rider's shoulders
   and sleeves deform as one jersey surface, with a realistic face (CC0 base mesh, see
-  `docs/third-party/rider-head.md`) under a visored aero helmet, on a black-to-blue triathlon bike with
+  `docs/third-party/rider-head.md`) under an aero helmet with a full-length visor, on a dark navy triathlon bike with
   a lettered rear disc. Reviewed in seven poses. `pnpm verify:full`
   and `pnpm sim:ride` (37/37) passed.
   Seated riders use aero bars from 25 km/h on the flat. Workouts show the active

@@ -67,7 +67,7 @@ export function neck(): THREE.Mesh {
   // Deepen it towards the jaw, so the throat stays covered when the rider looks up the road.
   for (let i = 0; i < position.count; i++) {
     const climb = position.getY(i) - 0.565;
-    position.setZ(i, position.getZ(i) * (1 + climb * 3.2) - climb * 0.04);
+    position.setZ(i, position.getZ(i) * (1 + climb * 3.2) - climb * 0.24);
   }
   geometry.computeVertexNormals();
   const mesh = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ color: neckSkin, roughness: 0.76 }));
@@ -166,25 +166,36 @@ export function helmet(): THREE.Mesh {
   return mesh;
 }
 
-/** Clear smoked visor that continues the line of the shell down over the eyes. */
+/** Smoked shield tucked under the brow and swept back to the straps. */
 export function visor(): THREE.Mesh {
-  const lens = surface();
-  const columns = 41, rows = 6, reach = 0.42;
-  for (let i = 0; i < rows; i++) {
-    const t = i / (rows - 1);
+  // Height fraction and setback in millimetres. Round the last few mm into the rim.
+  const profile = [[0, 0], [0.25, 1], [0.5, 3], [0.75, 6], [0.9, 8], [0.95, 9], [0.98, 10.5], [1, 13]];
+  const columns = 65, colors: number[] = [];
+  const geometry = new THREE.PlaneGeometry(1, 1, columns - 1, profile.length - 1);
+  const positions = geometry.getAttribute('position');
+  const smoke = tint(0x393e46);
+  for (const [i, [t, setback]] of profile.entries()) {
+    const edge = i === profile.length - 1;
+    const color = edge ? trim : smoke;
     for (let j = 0; j < columns; j++) {
       const along = j / (columns - 1) * 2 - 1;
-      const top = shellPoint(Math.abs(along) ** 1.4 * reach, along < 0 ? 0 : 1);
-      // Taper the lens into the shell at the temples.
-      const drop = (top.y + 0.036 + 0.01 * Math.sin(Math.PI * Math.abs(along))) * (1 - Math.abs(along) ** 7);
-      lens.vertex(top.x * (1 - 0.05 * t * t), top.y + 0.003 - drop * t, top.z + 0.007 * t * t, i === rows - 1 ? trim : white);
+      const u = Math.abs(along);
+      const top = shellPoint(u * 0.448, along < 0 ? 0 : 1);
+      const taper = 1 - u ** 14;
+      // Rise from 70 mm below the head origin and blend into the temple.
+      const bottom = -0.07 + 0.275 * (top.z + 0.146);
+      const y = THREE.MathUtils.lerp(top.y + 0.002, bottom, t * taper);
+      const bend = setback * 0.001 * taper;
+      positions.setXYZ(i * columns + j, top.x * (1 - 0.06 * t * taper), y, top.z + bend);
+      colors.push(color.r, color.g, color.b, edge ? 0.9 : 0.84 - 0.24 * t);
     }
   }
-  lens.sheet(0, rows, columns);
+  geometry.computeVertexNormals();
+  geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 4));
   const material = new THREE.MeshPhongMaterial({
-    color: 0x4b6685, vertexColors: true, shininess: 90, specular: 0x99aabb,
-    transparent: true, opacity: 0.42, side: THREE.DoubleSide, depthWrite: false,
+    vertexColors: true, shininess: 90, specular: 0x99aabb,
+    transparent: true, side: THREE.DoubleSide, depthWrite: false,
   });
   material.forceSinglePass = true;
-  return new THREE.Mesh(lens.geometry(), material);
+  return new THREE.Mesh(geometry, material);
 }
