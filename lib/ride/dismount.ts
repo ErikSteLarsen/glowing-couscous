@@ -28,8 +28,9 @@ export function walkProgress(seconds: number) {
 // Two forward walks plus the first loaded downstroke. Only the renderer
 // uses this offset. The recorder continues to own the actual ride distance.
 export function pushDistance(seconds: number) {
-  const u = Math.max(0, 1 - seconds / 0.86);
-  return 0.44 * u * u;
+  // A planted-foot scoot: the bike surges, then eases into the first stroke.
+  const u = Math.max(0, 1 - seconds / 0.95);
+  return 0.7 * (2 * u * u - u * u * u);
 }
 
 export function departureDistance(seconds: number) {

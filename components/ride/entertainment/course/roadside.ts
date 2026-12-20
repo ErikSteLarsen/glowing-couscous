@@ -16,6 +16,11 @@ const swing = new T.CatmullRomCurve3([
   [0.33, 0.54, 0.15], [0.315, 0.72, 0.42], [0.16, 0.97, 0.67],
   [-0.07, 1.1, 0.776], [-0.35, 0.95, 0.67], [-0.36, 0.55, 0.42], [-0.26, sole + 0.09, 0.18],
 ].map(([x, y, z]) => new T.Vector3(x, y, z)));
+// Remounting, the bent leg swings lower and quicker, just behind the bottle.
+const remount = new T.CatmullRomCurve3([
+  [0.33, 0.54, 0.15], [0.31, 0.68, 0.42], [0.15, 0.9, 0.7],
+  [-0.07, 0.97, 0.8], [-0.33, 0.85, 0.66], [-0.36, 0.52, 0.42], [-0.26, sole + 0.09, 0.18],
+].map(([x, y, z]) => new T.Vector3(x, y, z)));
 
 export function reflector() {
   const post = new T.Group();
@@ -39,14 +44,15 @@ export function reflector() {
 export function roadsidePose(bike: T.Group, fork: T.Group) {
   const target = new T.Vector3(), ankle = new T.Vector3();
   let t = 0, stride = 0, release = 0, idle = 0, rock = 0;
-  let travel = 0, cross = 0, pivot = 0, contact = 0;
+  let travel = 0, cross = 0, pivot = 0, contact = 0, lift = 0, clock = 0;
   let direction = 1, advance = 0, support = 0, swingWeight = 0, launch = 0;
   const heading = (u: number) => -direction * Math.atan(6 * across * u * (1 - u) / forward);
   const headingShift = (u: number) => 0.5 * Math.sin(heading(u));
-  const lift = (u: number) => 0.5 * (1 - Math.cos(heading(u)));
+  const rise = (u: number) => 0.5 * (1 - Math.cos(heading(u)));
 
   function update(state: typeof riding, time: number, preparation: number) {
     t = state.seconds;
+    clock = time;
     travel = walkProgress(t);
     direction = state.returning ? -1 : 1;
     advance = state.returning ? 2 * forward * (1 - travel) : 0;
@@ -55,28 +61,36 @@ export function roadsidePose(bike: T.Group, fork: T.Group) {
     if (state.returning) stride += 0.14 * Math.sin(Math.PI * Math.min(1, travel / 0.35)) ** 2;
     cross = ease(t, 1.08, 1.78) - ease(t, 1.85, 2.53);
     pivot = ease(t, 0.79, 1.45) - ease(t, 1.88, 2.53);
+    lift = ease(t, 0.75, 1.3) - ease(t, 1.85, 2.25);
     launch = state.returning ? pushDistance(t) : 0;
     support = Math.max(ease(t, 0, 0.8), preparation * 0.18);
     swingWeight = ease(t, 0.45, 1.32) - ease(t, 1.76, 2.55);
     // Trace the rear contact patch. The frame follows its tangent.
-    bike.position.set(across * ease(travel, 0, 1) - headingShift(travel), 0, -forward * travel + lift(travel));
+    bike.position.set(across * ease(travel, 0, 1) - headingShift(travel), 0, -forward * travel + rise(travel));
     contact = Math.sin(Math.PI * ease(t, 6.14, 6.46));
     const park = ease(t, 5.63, 6.24);
-    const tilt = 0.16 * swingWeight + 0.065 * (ease(t, 0.72, 1.34) - ease(t, 1.8, 2.15));
-    bike.rotation.set(0, heading(travel), tilt - lean * park * (1.5 - 0.5 * park), 'YXZ');
+    // Remounting, the frame tips toward the rider while the leg is still swinging.
+    const tilt = 0.16 * swingWeight + 0.065 * (ease(t, 0.72, 1.34) - ease(t, 1.8, 2.15))
+      + (direction < 0 ? 0.07 * (ease(t, 0.95, 1.4) - ease(t, 2.05, 2.5)) : 0);
+    // The lean overshoots a touch into the post and settles back.
+    const overshoot = 0.045 * Math.sin(Math.PI * ease(t, 5.95, 6.6));
+    bike.rotation.set(0, heading(travel), tilt - lean * park * (1.5 - 0.5 * park) - overshoot, 'YXZ');
     release = ease(t, 6.42, 6.9);
     idle = ease(t, 6.38, 7);
-    rock = idle * (0.82 + 0.18 * Math.sin(time * 1.52));
+    rock = idle * (0.72 + 0.28 * Math.sin(time * 1.52));
     const rolling = ease(t, 2.45, 2.99) - ease(t, 5.21, 5.75);
-    return -0.48 * Math.cos(Math.PI * travel) * rolling;
+    return -0.48 * Math.cos(Math.PI * travel) * rolling - 0.2 * ease(t, 5.75, 6.4);
   }
 
   function hip(start: T.Vector3, side: number) {
+    const seat = direction < 0 ? ease(t, 0.95, 1.4) - ease(t, 1.55, 2.0) : 0;
     // The pelvis pivots on the left leg while the shoulders stay over the bars.
     const turn = 0.63 * pivot;
     start.x += side * 0.081 * (Math.cos(turn) - 1);
     start.z -= side * 0.081 * Math.sin(turn);
-    if (side > 0) start.y += 0.05 * (ease(t, 0.9, 1.32) - ease(t, 1.78, 2.12));
+    // Roll toward the stance leg: the free hip rises, the loaded one holds.
+    start.y += side * 0.022 * lift;
+    if (side > 0) start.y += 0.035 * (ease(t, 0.9, 1.32) - ease(t, 1.78, 2.12)) + 0.035 * seat;
   }
 
   function torso(body: T.Mesh, head: T.Mesh, time: number) {
@@ -84,8 +98,8 @@ export function roadsidePose(bike: T.Group, fork: T.Group) {
     const push = ease(t, 5.55, 6.18) - release;
     const turn = Math.sin(Math.PI * travel);
     const balance = Math.sin(Math.PI * (stride + 0.19 * direction * turn));
-    const drive = ease(launch, 0.034, 0.16);
-    const preload = ease(launch, 0, 0.032) - drive;
+    const drive = ease(launch, 0.06, 0.34);
+    const preload = ease(launch, 0, 0.06) - drive;
     const shift = -0.054 * balance + 0.1 * rock;
     const compress = ease(t, 0.34, 0.74) - ease(t, 0.82, 1.31);
     const clearance = 0.058 * (ease(t, 0.8, 1.27) - ease(t, 1.76, 2.1));
@@ -95,16 +109,18 @@ export function roadsidePose(bike: T.Group, fork: T.Group) {
     const finalStep = direction < 0 ? Math.sin(Math.PI * Math.min(1, travel / 0.25)) ** 2 : 0;
     const breath = idle * 0.006 * Math.sin(time * 3);
     const x = bike.position.x + 0.44 * headingShift(travel) - 0.315 - 0.035 * over - 0.027 * cross;
-    const y = 0.914 + 0.031 * swingWeight - kneeFlex - settle - 0.035 * preload + 0.046 * drive;
-    const z = bike.position.z - lift(travel) + 0.063 - 0.156 * drive + 0.017 * cross - clearance;
+    const y = 0.914 + 0.031 * swingWeight + 0.022 * lift - kneeFlex - settle - 0.045 * preload + 0.06 * drive;
+    // Remounting, the hips slide back toward the saddle as the bent leg swings over.
+    const seat = direction < 0 ? ease(t, 0.95, 1.4) - ease(t, 1.55, 2.0) : 0;
+    const z = bike.position.z - rise(travel) + 0.063 - 0.19 * drive + 0.017 * cross - clearance + 0.07 * seat;
     body.position.lerp(target.set(
       x + shift + 0.054 * drive + 0.055 * push + 0.017 * contact - 0.05 * turn - 0.21 * idle,
       y + 0.014 * stand + breath - 0.014 * finalStep,
       z + 0.076 * stand - direction * 0.19 * turn - 0.079 * finalStep,
     ), support);
-    const tilt = -0.8 - 0.24 * swingWeight + 0.27 * stand - 0.16 * turn + 0.47 * release - 0.12 * push - 0.11 * preload;
+    const tilt = -0.8 - 0.24 * swingWeight + 0.27 * stand - 0.16 * turn + 0.47 * release - 0.12 * push - 0.11 * preload - 0.1 * lift;
     body.rotation.set(lerp(body.rotation.x, tilt, support), -0.18 * stand - direction * 0.76 * turn + 0.23 * idle + 0.041 * balance * turn
-      - 0.24 * swingWeight, -0.12 * push - 0.08 * turn - 0.136 * rock + 0.07 * swingWeight, 'YXZ');
+      - 0.24 * swingWeight, -0.12 * push - 0.08 * turn - 0.136 * rock + 0.07 * swingWeight + 0.05 * lift, 'YXZ');
     const check = ease(t, 5.75, 6.28) - ease(t, 6.73, 7);
     head.rotation.y = -0.44 * check - 0.35 * stand - direction * 0.54 * turn + idle * (0.4 + 0.43 * Math.sin(time * 1.1) + 0.16 * Math.sin(time * 2.31));
     head.rotation.x += -0.14 * check + stand * 0.07 - 0.14 * (ease(t, 5.72, 6.2) - ease(t, 6.42, 6.9)) + idle * 0.05 * Math.sin(time * 2);
@@ -112,8 +128,8 @@ export function roadsidePose(bike: T.Group, fork: T.Group) {
 
   function foot(shoe: T.Mesh, side: number, bend: T.Vector3) {
     const left = side < 0;
-    const off = left ? (direction < 0 ? ease(t, 0.13, 0.46) : support) : ease(t, 0.87, 1.23);
-    const arc = ease(t, 1.08, 2.57);
+    const off = left ? (direction < 0 ? ease(t, 0.1, 0.34) : support) : ease(t, 0.87, 1.23);
+    const arc = direction < 0 ? ease(t, 1.12, 2.4) : ease(t, 1.08, 2.57);
     const high = left ? 0 : Math.sin(Math.PI * arc);
     shoe.rotation.y = (left ? -0.33 : 0.18) * Math.sin(Math.PI * off);
     shoe.rotation.x = lerp(shoe.rotation.x, -high * 1.26, off);
@@ -122,7 +138,7 @@ export function roadsidePose(bike: T.Group, fork: T.Group) {
       shoe.position.lerp(target, off);
       shoe.position.y += 0.075 * Math.sin(off * Math.PI);
       // Pivot about the toe as the loaded crank starts to drive the bike.
-      const push = 0.71 * ease(launch, 0.012, 0.116) * off;
+      const push = 0.71 * ease(launch, 0.03, 0.3) * off;
       if (direction < 0) {
         const clip = ease(t, 0.025, 0.14) - ease(t, 0.14, 0.32);
         shoe.position.y += 0.034 * clip;
@@ -133,7 +149,7 @@ export function roadsidePose(bike: T.Group, fork: T.Group) {
       shoe.position.y += soleRise(-push);
       shoe.position.z -= 0.064 * (1 - Math.cos(push));
     } else {
-      swing.getPoint(arc, target);
+      (direction < 0 ? remount : swing).getPoint(arc, target);
       target.sub(ankle.set(0, 0.09, 0.122).applyQuaternion(shoe.quaternion));
       shoe.position.lerp(target, off);
       bend.set(0.04 + (1.45 - 3.3 * ease(arc, 0.32, 0.8)) * high, 1.28 * high, -1);
@@ -149,7 +165,7 @@ export function roadsidePose(bike: T.Group, fork: T.Group) {
     function place(u: number) {
       const turn = Math.sin(Math.PI * u);
       const offset = direction < 0 ? advance - 2 * forward * (1 - u) : 0;
-      return target.set(across * ease(u, 0, 1) - 0.56 * headingShift(u) - 0.35 + side * 0.09 * Math.cos(heading(u)) - 0.05 * turn, sole,
+      return target.set(across * ease(u, 0, 1) - 0.56 * headingShift(u) - 0.35 + side * 0.115 * Math.cos(heading(u)) - 0.05 * turn, sole,
         -forward * u - direction * 0.19 * turn + offset - side * 0.075 * Math.sin(heading(u)) + (left ? -0.07 : 0.058) * (1 - turn));
     }
     shoe.position.copy(place(from)).lerp(place(to), k);
@@ -164,7 +180,8 @@ export function roadsidePose(bike: T.Group, fork: T.Group) {
       ? lerp(-0.43, 0.22, ease(phase, 0.23, 0.81))
       : 0.22 * (1 - ease(phase, 0, 0.32)) - 0.43 * ease(phase, 0.63, 1);
     const walking = ease(stride, 0, 0.34) - ease(stride, steps - 0.34, steps);
-    const pitch = roll * walking - (left ? 0.27 * idle : 0);
+    // At rest the left heel rises and lowers as the weight drifts onto the right leg.
+    const pitch = roll * walking - (left ? idle * (0.15 + 0.25 * (rock / Math.max(idle, 1e-3) - 0.44)) : 0);
     const pivotZ = pitch < 0 ? -0.064 : 0.15;
     const drift = pivotZ * (1 - Math.cos(pitch));
     shoe.rotation.set(pitch, shoe.rotation.y, 0, 'YXZ');
@@ -181,7 +198,7 @@ export function roadsidePose(bike: T.Group, fork: T.Group) {
     end.applyQuaternion(fork.quaternion).add(fork.position).applyQuaternion(bike.quaternion).add(bike.position);
     const free = left ? ease(t, 1.25, 2.04) : release;
     const swing = direction * Math.sin(Math.PI * (stride - 0.45)) * Math.sin(Math.PI * stride / steps);
-    target.set(side * 0.235, -0.083, -0.09 + 0.105 * swing).applyQuaternion(body.quaternion).add(body.position);
+    target.set(side * 0.235, -0.083, -0.09 + 0.105 * swing + 0.025 * idle * Math.sin(clock * 0.83 + side)).applyQuaternion(body.quaternion).add(body.position);
     end.lerp(target, free);
     end.x += side * 0.095 * Math.sin(Math.PI * free);
     end.y += 0.045 * Math.sin(Math.PI * free);
