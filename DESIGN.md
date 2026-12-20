@@ -499,8 +499,8 @@ duration and zone, positioned by time; labels that do not fit drop their detail,
 then their text, and keep a tick and tooltip. Selectable profiles have one tab
 stop with arrow-key movement and show the selected step's target and note.
 On library, community and saved workout detail pages, end the chart labels
-with the phase row. Put the hint or selected block directly below it without a
-divider or previous and next buttons. The selected-block readout puts watts, a zone-tinted %FTP pill and the
+with the phase row. Put the hint or selected block below a thin line, both
+starting at the chart's left edge, without previous and next buttons. The selected-block readout puts watts, a zone-tinted %FTP pill and the
 duration in large numerals, and each key effort (work in Z3 or harder lasting
 at least a minute, `isKeyEffort`) carries its watts, %FTP and duration above its
 bar where they fit, or just the %FTP when the bar is narrow.

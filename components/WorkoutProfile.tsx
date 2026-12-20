@@ -333,7 +333,7 @@ export function WorkoutProfileExplorer({ model, label, ftpWatts = null, hint = '
   return (
     <div className="space-y-3">
       <WorkoutProfile model={model} label={label} ftpWatts={ftpWatts} selectedStep={selected} onSelectStep={setSelected} controlsId={panelId} effortLabels showTimeLabels={false} allowStepper={false} />
-      <div id={panelId} aria-live="polite" className="grid min-h-16 content-center leading-4 sm:min-h-13 lg:min-h-8">
+      <div id={panelId} aria-live="polite" className="ml-11 grid min-h-21 max-[360px]:ml-0 max-[360px]:min-h-25 content-center border-t border-[var(--border)] pt-4 leading-4 sm:min-h-17 lg:min-h-12">
         {step && block && color ? (
           <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 sm:gap-x-4 [overflow-wrap:anywhere]">
             <p className="flex items-center gap-2 text-[13px] max-sm:w-full text-[var(--text-secondary)]">
