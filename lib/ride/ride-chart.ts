@@ -133,3 +133,57 @@ export function rideTimelineBuckets(recording: Pick<RideRecording, 'samples'>, d
   }
   return buckets;
 }
+
+/**
+ * Efforts of about the same power. `durationSec` is set when they all last the same;
+ * `centerSec` is the middle of a lone effort, else of the stretch they span.
+ */
+type SetEffort = { lowWatts: number; highWatts: number; durationSec: number | null; centerSec: number };
+
+type IntervalSet = { durationSec: number; high: SetEffort; low: SetEffort | null };
+
+function setEffort(steps: { watts: number; startSec: number; durationSec: number }[], setCenterSec: number): SetEffort {
+  const watts = steps.map((step) => step.watts);
+  const { startSec, durationSec } = steps[0];
+  return {
+    lowWatts: Math.min(...watts),
+    highWatts: Math.max(...watts),
+    durationSec: steps.every((step) => step.durationSec === durationSec) ? durationSec : null,
+    centerSec: steps.length === 1 ? startSec + durationSec / 2 : setCenterSec,
+  };
+}
+
+/**
+ * Neighbouring steady blocks too narrow for a label of their own, as one set with its efforts
+ * and its recoveries, so short intervals can be named together.
+ */
+export function intervalSets(steps: RidePlanStep[], hasOwnLabel: (index: number) => boolean): IntervalSet[] {
+  const runs: RidePlanStep[][] = [];
+  let run: RidePlanStep[] | null = null;
+  steps.forEach((step, index) => {
+    if (step.startWatts === null || step.startWatts !== step.endWatts || hasOwnLabel(index)) run = null;
+    else if (run) run.push(step);
+    else runs.push(run = [step]);
+  });
+  return runs.map((members) => {
+    const efforts = members.map(({ startWatts, startSec, durationSec }) => ({ watts: Math.round(startWatts ?? 0), startSec, durationSec }));
+    const durationSec = efforts.reduce((sum, effort) => sum + effort.durationSec, 0);
+    const centerSec = efforts[0].startSec + durationSec / 2;
+    const watts = efforts.map((effort) => effort.watts);
+    const middle = (Math.min(...watts) + Math.max(...watts)) / 2;
+    const recoveries = efforts.filter((effort) => effort.watts < middle);
+    return {
+      durationSec,
+      high: setEffort(efforts.filter((effort) => effort.watts >= middle), centerSec),
+      low: recoveries.length ? setEffort(recoveries, centerSec) : null,
+    };
+  });
+}
+
+/** One line for a set's efforts: "40s – 363 W", else "363 W", else the bare watts, else nothing. */
+export function setEffortLabel({ lowWatts, highWatts, durationSec }: Omit<SetEffort, 'centerSec'>, room: { widthPx: number; fontPx: number }): string | null {
+  const watts = lowWatts === highWatts ? `${highWatts}` : `${lowWatts}–${highWatts}`;
+  const forms = [`${watts} W`, watts];
+  if (durationSec !== null) forms.unshift(`${shortDuration(durationSec)} – ${watts} W`);
+  return forms.find((form) => form.length * LABEL_CHAR_EM * room.fontPx + LABEL_PADDING_PX <= room.widthPx) ?? null;
+}

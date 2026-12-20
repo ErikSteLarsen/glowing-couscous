@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { intensityColor } from '@/lib/intensity-color';
 import { pctColor } from '@/lib/workout-profile';
 import { applyBias, type RidePlan } from '@/lib/ride/ride-plan';
-import { blockLabelLines, stepIntensityZone, type RideChartBucket } from '@/lib/ride/ride-chart';
+import { blockLabelLines, intervalSets, setEffortLabel, stepIntensityZone, type RideChartBucket } from '@/lib/ride/ride-chart';
 
 const HEIGHT = 200;
 const WIDTH = 1000;
@@ -11,6 +11,8 @@ const CORNER_PX = 4;
 const TALL_PX = 160;
 const LABEL_PX = 11;
 const TALL_LABEL_PX = 13;
+/** How far the label over a set may reach past it. */
+const SET_OVERHANG_PX = 24;
 
 /** Block outline with softly rounded top corners; rx/ry are in viewBox units so the curve stays circular on screen. */
 function blockPath(x0: number, x1: number, yStart: number, yEnd: number, rxUnits: number, ryUnits: number): string {
@@ -34,7 +36,7 @@ function clockLabel(totalSec: number): string {
  * trace, a heart-rate line on its own scale, and a "now" cursor. Text labels sit in
  * HTML so they do not stretch with the SVG.
  */
-export function WorkoutProfileChart({ plan, positionSec, buckets, domainSec, heartRateMaxBpm = null, activeStepIndex = null, biasPct = 0, className = 'h-40 sm:h-48' }: {
+export function WorkoutProfileChart({ plan, positionSec, buckets, domainSec, heartRateMaxBpm = null, activeStepIndex = null, biasPct = 0, nameSets = false, className = 'h-40 sm:h-48' }: {
   plan: RidePlan;
   positionSec: number | null;
   buckets: RideChartBucket[];
@@ -43,6 +45,8 @@ export function WorkoutProfileChart({ plan, positionSec, buckets, domainSec, hea
   activeStepIndex?: number | null;
   /** The rider's intensity change, applied to the efforts written in blocks still to ride. */
   biasPct?: number;
+  /** Name short intervals too narrow for their own label: efforts above each set, recoveries at its foot. */
+  nameSets?: boolean;
   className?: string;
 }) {
   const gradientPrefix = useId().replace(/[^a-zA-Z0-9_-]/g, '');
@@ -63,7 +67,7 @@ export function WorkoutProfileChart({ plan, positionSec, buckets, domainSec, hea
   const domain = Math.max(1, domainSec);
   const maxTarget = Math.max(...plan.steps.map((step) => Math.max(step.startWatts ?? 0, step.endWatts ?? 0)), 0);
   const maxPower = Math.max(...buckets.map((bucket) => bucket.power ?? 0), 0);
-  const scaleMax = Math.max(maxTarget, maxPower, plan.ftpWatts ?? 0, 100) * 1.12;
+  const scaleMax = Math.max(maxTarget, maxPower, plan.ftpWatts ?? 0, 100) * (nameSets ? 1.2 : 1.12);
   const y = (watts: number) => HEIGHT - (Math.min(watts, scaleMax) / scaleMax) * HEIGHT;
   const x = (sec: number) => (sec / domain) * WIDTH;
   // Free-ride steps draw at a height from their zone so the shape still reads.
@@ -97,6 +101,27 @@ export function WorkoutProfileChart({ plan, positionSec, buckets, domainSec, hea
   const tall = pixelSize !== null && pixelSize.height >= TALL_PX;
   // Whole minutes; a ride shorter than a few minutes has fewer (or no) gridlines rather than repeated ones.
   const ticks = [...new Set([0.25, 0.5, 0.75].map((fraction) => Math.round((domain * fraction) / 60) * 60))].filter((tick) => tick > 0 && tick < domain);
+  const blockLabels = pixelSize ? plan.steps.map((step) => {
+    const done = positionSec !== null && step.startSec + step.durationSec <= positionSec;
+    const lowestWatts = Math.min(step.startWatts ?? zoneWatts(step.zone), step.endWatts ?? zoneWatts(step.zone));
+    const widthPx = (step.durationSec / domain) * pixelSize.width;
+    const heightPx = (1 - y(lowestWatts) / HEIGHT) * pixelSize.height;
+    const linesAt = (size: number) => blockLabelLines(step, { widthPx, heightPx, fontPx: size }, done ? 0 : biasPct);
+    let fontPx = tall ? TALL_LABEL_PX : LABEL_PX;
+    let lines = linesAt(fontPx);
+    if (!lines.length && tall) {
+      fontPx = LABEL_PX;
+      lines = linesAt(fontPx);
+    }
+    return { lines, fontPx };
+  }) : [];
+  const setLabels = nameSets && pixelSize ? intervalSets(plan.steps, (index) => blockLabels[index].lines.length > 0).flatMap(({ durationSec, high, low }) => {
+    const widthPx = (durationSec / domain) * pixelSize.width;
+    return [
+      { sec: high.centerSec, text: setEffortLabel(high, { widthPx: widthPx + SET_OVERHANG_PX, fontPx: LABEL_PX }), bottom: `calc(${100 - (y(high.highWatts) / HEIGHT) * 100}% + 2px)` },
+      ...(low ? [{ sec: low.centerSec, text: setEffortLabel(low, { widthPx, fontPx: LABEL_PX }), bottom: '0.25rem' }] : []),
+    ];
+  }) : [];
   const hasTrace = powerPaths.length > 0 || hrPaths.length > 0;
 
   return (
@@ -146,16 +171,7 @@ export function WorkoutProfileChart({ plan, positionSec, buckets, domainSec, hea
         <div aria-hidden="true" className="data pointer-events-none absolute inset-0 text-center leading-tight text-[var(--text)] [text-shadow:0_0_3px_rgb(0_0_0/80%)]">
           {plan.steps.map((step, index) => {
             const done = positionSec !== null && step.startSec + step.durationSec <= positionSec;
-            const lowestWatts = Math.min(step.startWatts ?? zoneWatts(step.zone), step.endWatts ?? zoneWatts(step.zone));
-            const widthPx = (step.durationSec / domain) * pixelSize.width;
-            const heightPx = (1 - y(lowestWatts) / HEIGHT) * pixelSize.height;
-            const linesAt = (size: number) => blockLabelLines(step, { widthPx, heightPx, fontPx: size }, done ? 0 : biasPct);
-            let fontPx = tall ? TALL_LABEL_PX : LABEL_PX;
-            let lines = linesAt(fontPx);
-            if (!lines.length && tall) {
-              fontPx = LABEL_PX;
-              lines = linesAt(fontPx);
-            }
+            const { lines, fontPx } = blockLabels[index];
             return lines.length ? (
               <span
                 key={step.id}
@@ -166,6 +182,9 @@ export function WorkoutProfileChart({ plan, positionSec, buckets, domainSec, hea
               </span>
             ) : null;
           })}
+          {setLabels.map(({ sec, text, bottom }) => text && (
+            <span key={`${sec}-${bottom}`} className="absolute -translate-x-1/2 whitespace-nowrap" style={{ fontSize: LABEL_PX, left: `${(sec / domain) * 100}%`, bottom }}>{text}</span>
+          ))}
         </div>
       ) : null}
       {plan.ftpWatts ? (

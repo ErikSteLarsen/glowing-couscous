@@ -76,7 +76,7 @@ test('ride setup is one centered column that fits the screen, with the session u
       const context = await newContext({ viewport: { width, height } });
       await context.addInitScript(installRideBluetooth);
       const page = await context.newPage();
-      await page.goto(`${origin}/?${kind}`);
+      await page.goto(`${origin}/?${kind}${kind === 'ride' ? '&courseTargets' : ''}`);
       const at = `${kind} at ${width}x${height}`;
       const card = page.locator('section[aria-labelledby="setup-heading"]');
       const session = page.getByRole('region', { name: 'This ride' });
@@ -85,7 +85,7 @@ test('ride setup is one centered column that fits the screen, with the session u
       await page.getByRole('button', { name: 'Connect trainer / power', exact: true }).click();
       await card.getByText('Live, 210 W').waitFor();
       const places = [];
-      for (const step of ['Devices', 'Screen', 'Route']) {
+      for (const step of ['Devices', kind === 'free' ? 'Settings' : 'Screen', 'Route']) {
         await expect(page.locator('[aria-current="step"]')).toContainText(step);
         const [cardBox, sessionBox, actionBox] = await Promise.all([card, session, action].map((item) => item.boundingBox()));
         assert.ok(Math.abs(cardBox.x + cardBox.width / 2 - width / 2) <= 1, `${step} is centered, ${at}`);
@@ -94,11 +94,11 @@ test('ride setup is one centered column that fits the screen, with the session u
         places.push(Math.round(actionBox.y));
         if (step !== 'Route') await action.click();
       }
-      assert.equal(new Set(places).size, 1, `the main button stays put, ${at}: ${places}`);
+      if (kind === 'free') assert.equal(new Set(places).size, 1, `the main button stays put, ${at}: ${places}`);
+      else assert.ok(places[1] < places[0], `the short Screen step has a shorter card, ${at}: ${places}`);
       if (kind === 'free') {
-        await expect(session).toContainText('Lakeside Loop');
-        await page.getByRole('button', { name: /^Riverside Flats/ }).click();
-        await expect(session).toContainText('Riverside Flats');
+        await expect(session).toHaveText(/^Free ride/);
+        await expect(page.getByRole('group', { name: 'Route' }).getByRole('button')).toHaveText([/^Lakeside Loop/, /^Riverside Flats/]);
       } else await expect(session.getByRole('region', { name: 'Workout profile' })).toBeVisible();
       await context.close();
     })));
@@ -701,9 +701,10 @@ for (const width of [390, 1440]) test(`TempoBuilder controls preserve keyboard, 
       await page.goto(`${origin}/?ride&free`);
       await setup.getByRole('button', { name: 'Connect cadence' }).click();
       await setup.getByText('Garmin Cadence').waitFor();
-      await openRouteStep(page);
+      await page.getByRole('button', { name: 'Next', exact: true }).click();
       await page.getByRole('button', { name: 'Incline', exact: true }).click();
       await page.getByRole('button', { name: 'Increase Incline 0.5%' }).click();
+      await page.getByRole('button', { name: 'Next', exact: true }).click();
       await page.getByRole('button', { name: 'Start free ride', exact: true }).click();
       await page.getByRole('button', { name: 'Devices: Cadence: Garmin Cadence', exact: true }).first().waitFor();
       // The widest phone layout has room for every header menu; narrower ones move them to Ride controls.

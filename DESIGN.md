@@ -630,9 +630,12 @@ The full-screen creator and ride controls use the device inset directly.
 
 - Workout rides and Free ride share one frame and one centered column, up to
   768 px wide: the compact step card, then the session under it. A workout shows
-  its title, stats and a 128 px profile. A free ride shows the chosen route's
-  distance, climb and elevation. From 768 px wide everything fits without
-  scrolling and the main button stays in place between steps.
+  its title, duration, planned TSS and a profile. Short intervals are
+  named as a set on one line each: efforts above it ("40s – 363 W"), recoveries
+  at its foot. A free ride shows only its name and
+  what it means, since the route comes last. From 768 px wide everything fits
+  without scrolling. In Free ride the main button stays in place between steps.
+  The **Screen** step of a workout uses a shorter card instead of empty space.
 - The three steps stay on one page. Show progress,
   summarize completed steps and let riders revisit them with those summaries
   or an outlined **Back** button. Keep choices and connections. Focus the new
@@ -645,9 +648,11 @@ The full-screen creator and ride controls use the device inset directly.
   to Route unless the browser remembers a choice, including Data. Phones omit
   YouTube and show Route for a remembered video view.
   A muted line beside the heading says the view can change during the ride.
-- **Choose your route** compares Lakeside Loop and Riverside Flats with
-  distance, climb and elevation lines on the same scale. Include trainer mode
-  here for Free ride. End with **Start ride**, **Start free ride** or **Start
+  Free ride calls this step **Settings** and adds **Choose your trainer mode**
+  under a divider.
+- **Choose your route** gives Lakeside Loop and Riverside Flats one row each,
+  with distance and climb over a small painting in the ride view's colours. Its
+  foreground is the route's elevation on a shared scale. End with **Start ride**, **Start free ride** or **Start
   without devices**. Keep connection problems and retry controls visible.
   With a trainer, wait for the first watts and offer **Start anyway**.
 - Keep the session visible in every step, with FTP warnings below the chart. Keep unsaved ride notices

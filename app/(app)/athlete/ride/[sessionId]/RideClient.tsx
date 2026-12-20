@@ -99,7 +99,6 @@ import { ErgHint } from '@/components/ride/ErgHint';
 import { RIDE_DEVICE_LABEL, RIDE_DEVICE_ROLES, RideDeviceControls, RideDeviceStatusButton } from '@/components/ride/RideDevices';
 import { RideSetupPicker } from '@/components/ride/RideSetupPicker';
 import { RideSetupSession } from '@/components/ride/RideSetupSession';
-import { RouteProfile } from '@/components/ride/RouteProfile';
 import { COURSES, DEFAULT_COURSE_ID, isCourseId, lapClimbM, type CourseId } from '@/lib/ride/virtual-course';
 import { describeRideDistance } from '@/lib/ride/distance-model';
 
@@ -1374,7 +1373,6 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
   }
 
   if (status === 'ready') {
-    const blockCount = plan.steps.filter((step) => step.kind !== 'pause' && step.durationSec > 0).length;
     const missingFtp = steps.some((step) => step.missingReference === 'ftp');
     const powerTargets = planHasPowerTargets(plan);
     let targetNote: ReactNode = null;
@@ -1407,31 +1405,20 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
         } : null}
       />
     );
-    const course = COURSES[hydrated ? courseChoice : DEFAULT_COURSE_ID];
+    const plannedTss = activeWorkout?.plannedTss;
     const session = freeRiding ? (
-      <RideSetupSession
-        title="Free ride"
-        stats={[
-          { label: course.name, value: `${course.lengthM / 1000}\u00A0km` },
-          { label: 'Climb', value: `${Math.round(lapClimbM(course))}\u00A0m` },
-        ]}
-        note="No set targets. You can start a workout while you ride."
-      >
-        <RouteProfile courseId={course.id} className="h-24 w-full sm:h-28" filled />
-      </RideSetupSession>
+      <RideSetupSession title="Free ride" note="No set targets. You can start a workout while you ride." />
     ) : (
       <RideSetupSession
         title={sessionTitle}
         stats={[
           { label: 'Duration', value: formatClock(plan.totalSec) },
-          { label: blockCount === 1 ? 'Block' : 'Blocks', value: String(blockCount) },
-          { label: 'FTP', value: plan.ftpWatts ? `${plan.ftpWatts}\u00A0W` : '--' },
-          { label: 'TSS', value: display(activeWorkout?.plannedTss ?? 0) },
+          ...(plannedTss ? [{ label: 'TSS', value: display(plannedTss) }] : []),
         ]}
         note={targetNote}
       >
         <section aria-label="Workout profile">
-          <WorkoutProfileChart plan={chartPlan} positionSec={null} buckets={[]} domainSec={plan.totalSec} heartRateMaxBpm={heartRateMaxBpm} className="mb-5 h-28 sm:h-32" />
+          <WorkoutProfileChart plan={chartPlan} positionSec={null} buckets={[]} domainSec={plan.totalSec} heartRateMaxBpm={heartRateMaxBpm} nameSets className="mb-5 h-36 sm:h-[clamp(7rem,calc(40dvh-11rem),11rem)]" />
         </section>
       </RideSetupSession>
     );

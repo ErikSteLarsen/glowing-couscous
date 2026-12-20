@@ -372,7 +372,9 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
 
 - Ride setup (2026-12-20). Both entries use Devices, Screen and Route on one
   page. Route defaults first and remembered Data still applies. The steps are a
-  centered card with the workout, or the free ride's route, under it. Free rides
+  centered card with the workout, or the free ride's name, under it. Free ride
+  sets its trainer mode with the screen, and routes are painted rows.
+  The workout profile in setup names the watts of short interval sets. Free rides
   now use the same header, night palette and full width as workout rides. The Screen
   step says the view can change during the ride. Chromium fixtures checked 320, 390, 768, 1024 and 1440 px.
   `pnpm verify`, UI and recovery acceptance and `pnpm sim:ride` passed. Simulated

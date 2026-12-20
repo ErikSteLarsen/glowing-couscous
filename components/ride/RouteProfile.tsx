@@ -4,11 +4,10 @@ import { COURSES, courseProfile, type CourseId } from '@/lib/ride/virtual-course
 const POINTS = 120;
 
 /** A route's elevation. Every route shares one scale, so the flat one looks flat next to the hilly one. */
-export function RouteProfile({ courseId, selected = true, filled = false, className }: {
+export function RouteProfile({ courseId, ground, className }: {
   courseId: CourseId;
-  selected?: boolean;
-  /** Shade the ground under the line. */
-  filled?: boolean;
+  /** The colour of the land under the line. */
+  ground: string;
   className: string;
 }) {
   const path = useMemo(() => {
@@ -21,8 +20,8 @@ export function RouteProfile({ courseId, selected = true, filled = false, classN
   }, [courseId]);
   return (
     <svg aria-hidden="true" viewBox="0 0 200 40" preserveAspectRatio="none" className={className}>
-      {filled ? <path d={`${path}L200 40L0 40Z`} fill="var(--brand-tint)" /> : null}
-      <path d={path} fill="none" stroke={selected ? 'var(--brand)' : 'var(--text-muted)'} strokeWidth="2" vectorEffect="non-scaling-stroke" />
+      <path d={`${path}L200 40L0 40Z`} fill={ground} />
+      <path d={path} fill="none" stroke="#fff3ce" strokeWidth="1.5" vectorEffect="non-scaling-stroke" />
     </svg>
   );
 }
