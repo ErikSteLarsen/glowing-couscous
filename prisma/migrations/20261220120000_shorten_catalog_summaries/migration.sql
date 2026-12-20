@@ -1,9 +1,12 @@
+-- Built-in workouts used to copy a long description after their one-sentence summary.
+-- Shorten only exact copies. Text a person wrote or edited never matches.
 -- SHA-256 of the entire stored UTF-8 value, including internal whitespace.
 -- Catalog snapshots d04092c7, 5200724e and b44555bc include retired workouts
 -- and both versions of the swim guidance. Copies can lack catalogWorkoutSlug.
-CREATE OR REPLACE FUNCTION is_legacy_catalog_summary(value text) RETURNS boolean
-LANGUAGE sql IMMUTABLE STRICT AS $$
-  SELECT encode(sha256(convert_to(value, 'UTF8')), 'hex') IN (
+-- updatedAt stays as it is for optimistic edit checks.
+UPDATE "Session"
+SET "summary" = split_part("summary", E'\n\n', 1)
+WHERE encode(sha256(convert_to("summary", 'UTF8')), 'hex') IN (
     '4c3f5b8076009fa7f08b8df69571bb23cfd3f20de77001244057c8a666e0844d', -- gentle-spin-30
     '753be0bb97e6a3e408b85c59b567ee1cb6c7e7e06bc72f5790be796eddedc0c2', -- legs-flush-45
     '39e79ab57d240d73d6e2bd76cad92b27f1adef7e4a789f432311d39aad4dcfe0', -- recovery-spin-with-cadence-play-45
@@ -127,24 +130,4 @@ LANGUAGE sql IMMUTABLE STRICT AS $$
     'ff0d5084050c980dc0c5e8379007a1f26443998b8fe90044781ac11be89681e1', -- morning-swim
     '255074dfcc2ecea659b87a580c5c935b118499d2bc339ceab406f74caa4cc05d', -- swim-technique
     '7cbeb01470d6b5c595f9cc52c32c3c595dfd058877a669add9d5aca67d68e394' -- morning-swim
-  );
-$$;
-
--- Old servers and restored editor drafts can still submit the old value.
-CREATE OR REPLACE FUNCTION shorten_catalog_summary() RETURNS trigger
-LANGUAGE plpgsql AS $$
-BEGIN
-  NEW."summary" := split_part(NEW."summary", E'\n\n', 1);
-  RETURN NEW;
-END;
-$$;
-
-CREATE OR REPLACE TRIGGER shorten_catalog_summary
-BEFORE INSERT OR UPDATE OF "summary" ON "Session"
-FOR EACH ROW WHEN (is_legacy_catalog_summary(NEW."summary"))
-EXECUTE FUNCTION shorten_catalog_summary();
-
--- Leave updatedAt intact for optimistic edit checks.
-UPDATE "Session"
-SET "summary" = split_part("summary", E'\n\n', 1)
-WHERE is_legacy_catalog_summary("summary");
+);
