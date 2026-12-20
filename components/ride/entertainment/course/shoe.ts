@@ -19,6 +19,14 @@ const last = [
   [0, 189, 15, 0, 180, 98],
 ];
 
+/** Height gained when the cleat rolls onto the toe or heel. */
+export function soleRise(pitch: number) {
+  const sin = Math.sin(pitch), cos = Math.cos(pitch);
+  let height = 22 * Math.abs(sin) + 2 * cos;
+  for (const [, z, base] of last) height = Math.max(height, z * sin - base * cos);
+  return (height - 2) / 1000;
+}
+
 /** White road shoe with a carbon sole, two dials and a dark collar. */
 export function cyclingShoe(group: THREE.Group, side: number): THREE.Mesh {
   const parts: THREE.BufferGeometry[] = [];

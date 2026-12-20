@@ -53,3 +53,4 @@ here. Keep goal, owners, next steps and blockers concise. On completion/deferral
 put durable rules in their contract and unresolved gates in CURRENT-STATUS.md,
 then remove the brief. Do not create completed-task/handoff/decision archives.
 Small isolated changes need no brief.
+[Roadside movement](tasks/2026-12-20-dismount.md)
