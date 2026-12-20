@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createEmptySessionEditorDraft } from '../../lib/session-editor';
+import { WorkoutProfileExplorer } from '../../components/WorkoutProfile';
+import { buildWorkoutProfile } from '../../lib/workout-profile';
 import { Toggle } from '../../components/tempobuilder/Toggle';
 import { UnsavedRidesNotice } from '../../components/UnsavedRidesNotice';
 import { RideClient } from '../../app/(app)/athlete/ride/[sessionId]/RideClient';
@@ -120,5 +122,9 @@ if (root) createRoot(root).render(location.pathname === '/athlete/activity' ? <>
 </> : (params.has('ride') || params.has('free')) ? (
   params.has('remount') ? <RemountingRide /> : rideClient
 ) : params.has('notice') ? <UnsavedRidesNotice userId={1} />
+  : params.has('profile') ? <WorkoutProfileExplorer label="Intensity" model={buildWorkoutProfile([
+    { id: 1, kind: 'warmup', zone: 1, durationSec: 300, reps: null, target: null },
+    { id: 2, kind: 'work', zone: 4, durationSec: 15, reps: 2, target: null, note: 'Spin smoothly.' },
+  ])} />
   : params.has('onboarding') ? onboarding
   : params.has('live') ? <LiveSessionClient sessionId={2} blocks={liveSteps} isDone={false} title="Live ride" back={resolveBackTarget({ route: 'session-live', sessionId: 2 })} workoutHref="/athlete/session/2" /> : <Fixture />);

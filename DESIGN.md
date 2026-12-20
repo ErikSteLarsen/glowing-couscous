@@ -499,7 +499,8 @@ duration and zone, positioned by time; labels that do not fit drop their detail,
 then their text, and keep a tick and tooltip. Selectable profiles have one tab
 stop with arrow-key movement and show the selected step's target and note.
 On library, community and saved workout detail pages, end the chart labels
-with the phase row. The selected-block readout puts watts, a zone-tinted %FTP pill and the
+with the phase row. Put the hint or selected block directly below it without a
+divider or previous and next buttons. The selected-block readout puts watts, a zone-tinted %FTP pill and the
 duration in large numerals, and each key effort (work in Z3 or harder lasting
 at least a minute, `isKeyEffort`) carries its watts, %FTP and duration above its
 bar where they fit, or just the %FTP when the bar is narrow.
@@ -740,7 +741,11 @@ Workouts are one concept. Both tabs share the `WorkoutCard` grid (the same
 %FTP or zone profile, meta line, TSS, and IF where efforts have power targets), the search, Filters and sort
 toolbar, and the count row. Every card opens a detail page rendered by the
 shared `WorkoutDetail` layout: public at `/athlete/library/<slug>`, saved at
-`/athlete/workouts/<id>`. Below the header it runs: Intensity profile, the
+`/athlete/workouts/<id>`. Align Ride now and More options to the right of
+the title group, level with its badges. On phones, give Ride now the remaining
+width beside the other actions below the badges. Show the expanded block count
+with efforts and work time in one quiet line in the Blocks header.
+Below the header it runs: Intensity profile, the
 headline stat tiles (always visible; tags are not shown), Blocks with Time in
 zone beside it from `xl`. Built-in workouts show one sentence under the title.
 Saved and Community workouts show any additional text under Notes.

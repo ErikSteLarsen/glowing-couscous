@@ -296,6 +296,11 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
   Tested on disposable PostgreSQL 17: exact copies shorten, edited text and
   notes stay, a second run changes nothing.
 
+- Workout detail (2026-12-20). Chromium checked library, saved and Community
+  pages in both themes at 320, 390, 768, 1024, 1280 and 1440 px. Click, tap
+  and keyboard selection worked without the stepper. `pnpm test:ui` passed
+  all 17 tests and `pnpm verify` passed with 625 tests and 45 database skips.
+
 - Foundation and threshold catalog data is grouped by category (2026-12-14).
   The serialized catalog matched byte for byte before and after the split.
   `pnpm verify --fast` and `pnpm verify` passed. Both ran 571 tests with

@@ -69,6 +69,7 @@ export function WorkoutProfile({
   controlsId,
   effortLabels = false,
   showTimeLabels = true,
+  allowStepper = true,
 }: {
   model: WorkoutProfileModel;
   /** Names the chart; the step-by-step description is added automatically. */
@@ -86,6 +87,7 @@ export function WorkoutProfile({
   effortLabels?: boolean;
   /** Show elapsed-time labels below the phase row. */
   showTimeLabels?: boolean;
+  allowStepper?: boolean;
 }) {
   const gradientPrefix = `profile${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`;
   const descriptionId = `${gradientPrefix}-description`;
@@ -116,7 +118,7 @@ export function WorkoutProfile({
   const interactive = Boolean(onSelectStep) && steps.length > 0;
   const focusIndex = selectedStep !== null && selectedStep < steps.length ? selectedStep : 0;
   const narrowestPx = steps.reduce((least, step) => Math.min(least, (step.durationSec / totalSec) * measured), Infinity);
-  const showStepper = interactive && narrowestPx < MIN_TARGET_PX;
+  const showStepper = allowStepper && interactive && narrowestPx < MIN_TARGET_PX;
 
   function stepBy(direction: -1 | 1) {
     if (!onSelectStep) return;
@@ -327,14 +329,14 @@ export function WorkoutProfileExplorer({ model, label, ftpWatts = null, hint = '
   const block = step ? model.blocks[step.blockIndex] : null;
   const target = step && block ? stepTargetPct(block, step, ftpWatts) : null;
   const color = step ? levelColor((step.startLevel + step.endLevel) / 2) : null;
-  const bigNumber = 'data text-[1.625rem] font-medium leading-none tracking-[-0.02em] text-[var(--text)]';
+  const bigNumber = 'data whitespace-nowrap text-xl sm:text-2xl font-medium leading-none tracking-[-0.02em] text-[var(--text)]';
   return (
     <div className="space-y-3">
-      <WorkoutProfile model={model} label={label} ftpWatts={ftpWatts} selectedStep={selected} onSelectStep={setSelected} controlsId={panelId} effortLabels showTimeLabels={false} />
-      <div id={panelId} aria-live="polite" className="min-h-11 border-t border-[var(--border)] pt-3">
+      <WorkoutProfile model={model} label={label} ftpWatts={ftpWatts} selectedStep={selected} onSelectStep={setSelected} controlsId={panelId} effortLabels showTimeLabels={false} allowStepper={false} />
+      <div id={panelId} aria-live="polite" className="grid min-h-16 content-center leading-4 sm:min-h-13 lg:min-h-8">
         {step && block && color ? (
-          <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
-            <p className="flex w-full items-center gap-2 text-[13px] text-[var(--text-secondary)]">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 sm:gap-x-4 [overflow-wrap:anywhere]">
+            <p className="flex items-center gap-2 text-[13px] max-sm:w-full text-[var(--text-secondary)]">
               <span aria-hidden="true" className="size-2.5 shrink-0 rounded-[3px]" style={{ background: color }} />
               <span>{step.repetition ? `Rep ${step.repetition.index} of ${step.repetition.of}, ` : ''}{stepTitle(step)}</span>
               {step.kind === 'pause' ? null : <span className="data text-[var(--text-muted)]">Z{step.zone}</span>}
@@ -342,13 +344,13 @@ export function WorkoutProfileExplorer({ model, label, ftpWatts = null, hint = '
             {target ? (
               <>
                 {ftpWatts ? <span className={bigNumber}>{wattsText(target, ftpWatts)}<span className="ml-1 text-[14px] font-normal text-[var(--text-muted)]">W</span></span> : null}
-                <span className="data inline-flex items-baseline gap-1 rounded-full px-2.5 py-1 text-[17px] font-semibold leading-none" style={{ background: `color-mix(in oklch, ${color} 16%, transparent)`, color: `color-mix(in oklch, ${color} 62%, var(--text))` }}>
+                <span className="data inline-flex items-baseline gap-1 whitespace-nowrap rounded-full px-2.5 py-1 text-[17px] font-semibold leading-none" style={{ background: `color-mix(in oklch, ${color} 16%, transparent)`, color: `color-mix(in oklch, ${color} 62%, var(--text))` }}>
                   {pctText(target)}%<span className="text-[12px] font-medium">FTP</span>
                 </span>
               </>
             ) : block.targetLabel ? <span className="data text-[17px] font-medium text-[var(--text)]">{block.targetLabel}</span> : null}
             <span className={bigNumber}>{formatDurationExact(step.durationSec)}</span>
-            {block.note ? <p className="basis-full text-[13px] text-[var(--text-secondary)]">{block.note}</p> : null}
+            {block.note ? <p className="text-[12px] text-[var(--text-secondary)] sm:text-[13px]">{block.note}</p> : null}
           </div>
         ) : <p className="text-[12px] text-[var(--text-secondary)]">{hint}</p>}
       </div>

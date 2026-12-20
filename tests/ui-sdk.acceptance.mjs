@@ -975,3 +975,26 @@ test('steady ERG shortfall offers a manual resend of the same target', async () 
     await close();
   }
 });
+
+test('workout detail selects narrow bars directly and with the keyboard without a stepper', async () => {
+  const { context, errors, close } = await openFixture({ width: 390, height: 844 }, { styled: true });
+  try {
+    const page = await context.newPage();
+    await page.goto(`${origin}/?profile`);
+    const bars = page.getByRole('group', { name: /Workout blocks/ }).getByRole('button');
+    await expect(bars).toHaveCount(3);
+    await expect(page.getByRole('button')).toHaveCount(3);
+    await page.keyboard.press('Tab');
+    await expect(bars.first()).toBeFocused();
+    await page.keyboard.press('ArrowRight');
+    await expect(bars.nth(1)).toBeFocused();
+    await expect(bars.nth(1)).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByText('Spin smoothly.')).toBeVisible();
+    await bars.last().click();
+    await expect(bars.last()).toHaveAttribute('aria-pressed', 'true');
+    await expect(bars.nth(1)).toHaveAttribute('tabindex', '-1');
+    assert.deepEqual(errors, []);
+  } finally {
+    await close();
+  }
+});
