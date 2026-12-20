@@ -644,6 +644,7 @@ The full-screen creator and ride controls use the device inset directly.
 - **Choose your screen** offers **Route**, **Data**, then **YouTube**. Default
   to Route unless the browser remembers a choice, including Data. Phones omit
   YouTube and show Route for a remembered video view.
+  A muted line beside the heading says the view can change during the ride.
 - **Choose your route** compares Lakeside Loop and Riverside Flats with
   distance, climb and elevation lines on the same scale. Include trainer mode
   here for Free ride. End with **Start ride**, **Start free ride** or **Start

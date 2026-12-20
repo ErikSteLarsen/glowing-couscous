@@ -113,7 +113,10 @@ export function RideSetupPicker({
           );
         })}
       </ol>
-      <h2 ref={heading} tabIndex={-1} id="setup-heading" className="mt-2 text-lg font-medium tracking-tight outline-none">{headings[step]}</h2>
+      <div className="mt-2 flex flex-wrap items-baseline gap-x-3">
+        <h2 ref={heading} tabIndex={-1} id="setup-heading" className="text-lg font-medium tracking-tight outline-none">{headings[step]}</h2>
+        {step === 1 && <p className="text-[13px] text-[var(--text-muted)]">You can switch any time during the ride.</p>}
+      </div>
       <div className="flow-root min-h-48 sm:min-h-37">
         {step === 0 && <RideDeviceControls {...controls} tiles />}
         {step === 1 && (
