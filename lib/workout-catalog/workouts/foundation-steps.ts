@@ -42,5 +42,3 @@ export const easy = (m: number, pct: number, cue?: string, cad?: Cadence) =>
 /** Cooldown falls high -> low. */
 export const cool = (m: number, high: number, low: number, cue?: string) =>
   step("cooldown", m, low, high, cue);
-
-export const paras = (...p: string[]) => p.join("\n\n");

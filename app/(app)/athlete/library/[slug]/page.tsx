@@ -76,7 +76,7 @@ export default async function LibraryWorkoutPage({ params, searchParams }: Param
       profileNote={<FtpProfileNote ftpWatts={ftp} />}
       profileLabel={`${workout.name} intensity profile: ${formatDuration(metrics.durationSec)}, ${steps.length} ${steps.length === 1 ? 'block' : 'blocks'}, peak ${Math.round(metrics.maxPct)}% of FTP. Every block is listed under Blocks below.`}
       ftpWatts={ftp}
-      about={{ heading: 'How to ride it', paragraphs: workout.description.split(/\n\s*\n/).map((paragraph) => paragraph.trim()).filter(Boolean) }}
+      about={null}
       items={workout.items.map((item) => isCatalogRepeat(item) ? { repeat: item.repeat, blocks: item.steps.map(block) } : { repeat: null, blocks: [block(item)] })}
       itemsSummary={`${metrics.intervalCount}\u00A0${metrics.intervalCount === 1 ? 'effort' : 'efforts'}\u00A0– ${formatDuration(metrics.workSec)}\u00A0of work`}
       stats={[

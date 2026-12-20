@@ -20,7 +20,6 @@ function workout(overrides: Partial<CatalogWorkout> = {}): CatalogWorkout {
     category: 'threshold',
     level: 'intermediate',
     summary: 'Two long threshold efforts.',
-    description: 'Ride steady.\n\nStay seated.',
     tags: ['indoor', 'race-prep'],
     items: [
       { kind: 'warmup', durationSec: 600, lowPct: 50, highPct: 75, cue: 'Build gradually', cadence: [85, 95] },
@@ -139,7 +138,7 @@ test('conversion produces valid canonical relative-FTP blocks with notes', () =>
   assert.equal(blocks[2].note, '');
 
   const input = catalogWorkoutToSessionInput(workout());
-  assert.equal(input.summary, 'Two long threshold efforts.\n\nRide steady.\n\nStay seated.');
+  assert.equal(input.summary, workout().summary);
   assert.equal(validateSessionEditorDraft(createEmptySessionEditorDraft(input)), null);
 });
 
@@ -168,9 +167,9 @@ test('ridden catalog workouts ramp warm-ups up and cool-downs down', () => {
 
 test('validation reports schema contract violations', () => {
   assert.deepEqual(validateCatalogWorkout(workout()), []);
-  const broken = workout({ slug: 'Bad Slug', description: ' ', category: 'nope' as CatalogWorkout['category'], items: [{ kind: 'work', durationSec: 0, lowPct: 20, highPct: 10 }, { repeat: 0, steps: [] }] });
+  const broken = workout({ slug: 'Bad Slug', summary: ' ', category: 'nope' as CatalogWorkout['category'], items: [{ kind: 'work', durationSec: 0, lowPct: 20, highPct: 10 }, { repeat: 0, steps: [] }] });
   const errors = validateCatalogWorkout(broken);
-  for (const fragment of ['kebab-case', 'description', 'unknown category', 'positive whole number of seconds', 'lowPct must be', 'must not exceed', 'repeat must be', 'needs steps']) {
+  for (const fragment of ['kebab-case', 'summary', 'unknown category', 'positive whole number of seconds', 'lowPct must be', 'must not exceed', 'repeat must be', 'needs steps']) {
     assert.ok(errors.some((error) => error.includes(fragment)), `expected an error about ${fragment}: ${errors.join('\n')}`);
   }
   assert.ok(validateCatalog([workout(), workout()]).some((error) => error.includes('more than once')));
@@ -185,9 +184,11 @@ test('the shipped catalog satisfies the schema contract', () => {
   }
 });
 
-test('every catalog workout keeps the same planned TSS when copied into a session', () => {
+test('Ride now and Customize copy only the catalog summary and preserve planned TSS', () => {
   for (const workout of workoutCatalog) {
     const draft = createEmptySessionEditorDraft(catalogWorkoutToSessionInput(workout));
+    assert.equal(draft.summary, workout.summary, workout.slug);
+    assert.equal(createCatalogWorkoutDraft(workout).summary, workout.summary, workout.slug);
     assert.equal(deriveSessionEditorMetrics(draft).tss, catalogWorkoutMetrics(workout).tss, workout.name);
   }
 });

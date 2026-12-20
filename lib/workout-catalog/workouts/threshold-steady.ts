@@ -8,11 +8,6 @@ export const steadyThresholdWorkouts: CatalogWorkout[] = [
     category: 'threshold',
     level: 'beginner',
     summary: 'Three six-minute blocks at 95% FTP introduce controlled near-threshold work.',
-    description: [
-      'This is a first threshold session for riders comfortable with sweet spot. At 95% FTP, the efforts increase aerobic demand while keeping the initial exposure brief.',
-      'Keep the same cadence through each interval and use the three easy minutes to settle your breathing. Aim to finish with enough control to ride one more repeat.',
-      'Try it at the start of a build block. Do two repeats if you are stepping up from sweet spot or returning after time off.',
-    ].join('\n\n'),
     tags: ['indoor', 'build', 'steady'],
     items: [
       warmup(12, 83),
@@ -26,11 +21,6 @@ export const steadyThresholdWorkouts: CatalogWorkout[] = [
     category: 'threshold',
     level: 'intermediate',
     summary: 'Six cruise intervals use short recoveries to keep the aerobic demand high.',
-    description: [
-      'Four-minute efforts near threshold are separated by 75 seconds of easy pedaling. Those brief recoveries let you reset your form while breathing remains elevated across much of the set.',
-      'Hold 97% FTP from the first repeat. Keep pedaling lightly in recovery and bring cadence back up before adding pressure at the next start.',
-      'Use this early in build training when you can handle around twenty minutes near threshold. Make it five repeats or extend the breaks to two minutes to lighten the day.',
-    ].join('\n\n'),
     tags: ['indoor', 'build', 'cruise-intervals'],
     items: [
       warmup(12.5, 84),
@@ -44,11 +34,6 @@ export const steadyThresholdWorkouts: CatalogWorkout[] = [
     category: 'threshold',
     level: 'intermediate',
     summary: 'Four ten-minute efforts build forty minutes of work near threshold.',
-    description: [
-      'Ten-minute intervals give you time to find a settled rhythm at 95% FTP. Compact recoveries keep the session dense and make repeatability the main skill.',
-      'Keep the power level on the first effort, then try to match its cadence and posture on the other three. Keep the easy spins genuinely easy.',
-      'Choose this once shorter cruise intervals are repeatable. For an initial attempt, complete three efforts and use the remaining time for easy riding.',
-    ].join('\n\n'),
     tags: ['indoor', 'build', 'steady'],
     items: [
       warmup(9, 82),
@@ -66,11 +51,6 @@ export const steadyThresholdWorkouts: CatalogWorkout[] = [
     category: 'threshold',
     level: 'intermediate',
     summary: 'Three twelve-minute intervals climb in small steps to 101% FTP.',
-    description: [
-      'Each block starts below FTP and ends just above it. The progression makes you practice increasing power after your breathing and cadence are already established.',
-      'Use a small increase in pressure at each step. Keep cadence steady and aim to start the last block with the same control as the first.',
-      'Schedule this during build training when steady 95% work feels manageable. Hold the last step at 98% in each block for a less demanding version.',
-    ].join('\n\n'),
     tags: ['indoor', 'build', 'progression'],
     items: [
       warmup(11, 83),
@@ -92,11 +72,6 @@ export const steadyThresholdWorkouts: CatalogWorkout[] = [
     category: 'threshold',
     level: 'advanced',
     summary: 'Two twenty-minute intervals hold 98% FTP with a full reset between efforts.',
-    description: [
-      'This session builds sustained pacing near your estimated threshold with two long blocks at equal power. The first twenty minutes should leave enough in reserve to repeat them.',
-      'Ride at a familiar cadence and let breathing rise gradually. Use the full easy separation to drink, relax your shoulders, and reset for the second effort.',
-      'Reserve this for a build week after shorter threshold work is well established. Shorten both blocks to sixteen minutes when moving up from intervals of ten to twelve minutes.',
-    ].join('\n\n'),
     tags: ['indoor', 'build', 'steady'],
     items: [
       warmup(12, 84),
@@ -115,11 +90,6 @@ export const steadyThresholdWorkouts: CatalogWorkout[] = [
     category: 'threshold',
     level: 'advanced',
     summary: 'Three fifteen-minute threshold efforts vary power and cadence without changing duration.',
-    description: [
-      'This set accumulates forty-five minutes near threshold and rehearses three ways to pace the same length of effort. The middle block carries the highest aerobic demand.',
-      'Start at your preferred cadence, spin a little faster at 101%, then settle back into your usual rhythm for the final block. Keep each interval level from start to finish.',
-      'Use it in a build block after you can repeat long efforts near FTP. Bring the middle interval down to 97% if its higher target makes the final effort difficult to complete.',
-    ].join('\n\n'),
     tags: ['indoor', 'long', 'build', 'cadence'],
     items: [
       warmup(15, 84),
@@ -137,11 +107,6 @@ export const steadyThresholdWorkouts: CatalogWorkout[] = [
     category: 'threshold',
     level: 'advanced',
     summary: 'Brief surges interrupt four ten-minute threshold blocks before an endurance finish.',
-    description: [
-      'Each block combines steady threshold with two short rises to 112% FTP. The hard part is settling straight back to threshold after each rise, as you might after closing a small gap in a fast group.',
-      'Make the surges firm and smooth. Hold your cadence as the power drops back to the threshold target, then let your breathing settle during the easy spin.',
-      'Ride this in a race-preparation week once steady threshold is reliable. Reduce the set to three blocks or lower the surges to 107% when practicing the changes.',
-    ].join('\n\n'),
     tags: ['indoor', 'long', 'race-prep', 'surges'],
     items: [
       warmup(14, 83),
@@ -166,11 +131,6 @@ export const steadyThresholdWorkouts: CatalogWorkout[] = [
     category: 'threshold',
     level: 'advanced',
     summary: 'Two threshold intervals arrive late in a long aerobic ride.',
-    description: [
-      'Endurance riding and a short sweet-spot bridge precede two sixteen-minute efforts at 96% FTP. The sequence gives you practice reaching steady threshold power after substantial time on the bike.',
-      'Keep the early riding conversational and start drinking and fueling before they feel necessary. At threshold, choose a cadence you can hold even as your legs tire.',
-      'Use this as a long build day once you can ride two hours comfortably and repeat twenty-minute sweet-spot intervals. Replace the second threshold effort with easy endurance when building up to the full ride.',
-    ].join('\n\n'),
     tags: ['indoor', 'long', 'build', 'durability'],
     items: [
       warmup(12),

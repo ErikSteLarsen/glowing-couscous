@@ -24,7 +24,8 @@ account.
   block or start with a template in the workout creator. Save and ride opens
   the same start choices as a saved workout.
 - The built-in **Library** provides ready-to-ride workouts and editable
-  copies. In **Community**, riders can publish a saved workout, make it
+  copies. Ride now and Customize carry over the one-sentence summary and
+  step cues. In **Community**, riders can publish a saved workout, make it
   private and save their own copy of another person's public workout.
 - The ride screen supports trainer control and the optional virtual course
   and YouTube player. The desktop app provides the same ride experience

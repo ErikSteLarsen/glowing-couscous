@@ -32,7 +32,6 @@ export function validateCatalogWorkout(workout: CatalogWorkout): string[] {
   if (!isCatalogCategory(workout.category)) errors.push(`${label}: unknown category "${String(workout.category)}".`);
   if (!isCatalogLevel(workout.level)) errors.push(`${label}: unknown level "${String(workout.level)}".`);
   if (!workout.summary?.trim()) errors.push(`${label}: summary is required.`);
-  if (!workout.description?.trim()) errors.push(`${label}: description is required.`);
   if (!Array.isArray(workout.tags) || workout.tags.some((tag) => typeof tag !== 'string' || !tag.trim())) errors.push(`${label}: tags must be non-empty strings.`);
   if (!Array.isArray(workout.items) || workout.items.length === 0) errors.push(`${label}: at least one item is required.`);
   (workout.items ?? []).forEach((item, itemIndex) => {

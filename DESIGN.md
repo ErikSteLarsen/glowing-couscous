@@ -742,7 +742,8 @@ toolbar, and the count row. Every card opens a detail page rendered by the
 shared `WorkoutDetail` layout: public at `/athlete/library/<slug>`, saved at
 `/athlete/workouts/<id>`. Below the header it runs: Intensity profile, the
 headline stat tiles (always visible; tags are not shown), Blocks with Time in
-zone beside it from `xl`, then How to ride it (Notes for saved workouts).
+zone beside it from `xl`. Built-in workouts show one sentence under the title.
+Saved and Community workouts show any additional text under Notes.
 Blocks name efforts by zone ("Threshold"); key efforts are larger rows with
 watts, %FTP and a bar against FTP, while warm-up, recoveries and cool-down stay
 small. Saved workouts differ only where ownership does: the

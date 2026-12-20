@@ -8,11 +8,6 @@ export const overUnderWorkouts: CatalogWorkout[] = [
     category: 'over-under',
     level: 'beginner',
     summary: 'Short lifts to 105% FTP teach you to settle back into 95% without coasting.',
-    description: [
-      'Brief overs raise the demand before you return to a firm aerobic effort. This is an introduction to changing pace near threshold with enough easy time between pairs to reset.',
-      'Stay seated and keep the cadence nearly unchanged through each transition. Treat 95% as a working effort and save the light pedaling for the breaks.',
-      'Use this early in build training after a few steady threshold rides. Start with three pairs if the thirty-second lifts make it hard to settle back to 95%.',
-    ].join('\n\n'),
     tags: ['indoor', 'build', 'pacing'],
     items: [
       warmup(12, 82),
@@ -34,11 +29,6 @@ export const overUnderWorkouts: CatalogWorkout[] = [
     category: 'over-under',
     level: 'intermediate',
     summary: 'Five sets alternate 88% and 110% FTP with short overs and longer unders.',
-    description: [
-      'The thirty-second overs add a sharp rise in demand to otherwise aerobic work. The longer unders give breathing a chance to settle while you continue producing useful power.',
-      'In each set, ride the first under at a comfortable cadence and lift with smooth pressure. Return directly to 88% after each over and keep the second lift as controlled as the first.',
-      'Use it early in a race-preparation block for repeated changes in pace. Start with four sets or reduce the overs to 105% if the unders stop feeling sustainable.',
-    ].join('\n\n'),
     tags: ['indoor', 'race-prep', 'surges'],
     items: [
       warmup(11, 82),
@@ -62,11 +52,6 @@ export const overUnderWorkouts: CatalogWorkout[] = [
     category: 'over-under',
     level: 'intermediate',
     summary: 'Three sets of paired overs at 106% FTP are linked by steady work at 92%.',
-    description: [
-      'The second over starts while you are still working at 92%. That quick return to a harder pace is the focus of the session, and the longer easy breaks let you practice it three times.',
-      'Start the first over with a slight cadence lift. After each over, stay on the target and use the lower pressure to get breathing back under control.',
-      'Ride this when preparing for variable gradients or a rolling course. Shorten the overs to forty-five seconds to keep the transitions while reducing the load.',
-    ].join('\n\n'),
     tags: ['indoor', 'build', 'race-prep', 'pacing'],
     items: [
       warmup(13, 83),
@@ -90,11 +75,6 @@ export const overUnderWorkouts: CatalogWorkout[] = [
     category: 'over-under',
     level: 'intermediate',
     summary: 'Four blocks progress from a short lift to a longer push while keeping the unders steady.',
-    description: [
-      'The first lift is sharper and the second is longer. The changing demands prepare you to pace a short acceleration and then a sustained rise without losing your rhythm between them.',
-      'Ride the unders at 91% FTP. Stay seated if it helps you keep the changes smooth, and leave enough in reserve to finish the longer over at the prescribed power.',
-      'Use this in a build week once brief overs are familiar. Try three blocks first or trim the longer over to a minute.',
-    ].join('\n\n'),
     tags: ['indoor', 'build', 'race-prep', 'surges'],
     items: [
       warmup(12, 83),
@@ -117,11 +97,6 @@ export const overUnderWorkouts: CatalogWorkout[] = [
     category: 'over-under',
     level: 'advanced',
     summary: 'Three long sets weave 95% and 105% FTP with minimal time away from threshold.',
-    description: [
-      'Each fourteen-minute set places three one-minute overs inside a long near-threshold effort. The unders keep aerobic demand high and leave only a small drop in pressure before the next rise.',
-      'Keep a similar cadence at both targets and spread your effort evenly across all three sets. Take the full easy spin between sets and check that you can start the next one in control.',
-      'Use this late in a build block after you can tolerate long steady threshold work. Complete two sets first or lower the unders to 92%.',
-    ].join('\n\n'),
     tags: ['indoor', 'long', 'build', 'race-prep'],
     items: [
       warmup(13, 84),
@@ -147,11 +122,6 @@ export const overUnderWorkouts: CatalogWorkout[] = [
     category: 'over-under',
     level: 'advanced',
     summary: 'Four twelve-minute sets use repeated 110% pushes to rehearse surges on rolling roads.',
-    description: [
-      'The longer unders at 88% keep you working aerobically between one-minute overs. Repeating two overs per set gives you several chances to practice making the change while already breathing hard.',
-      'Hold a natural cadence in the unders and spin a little faster in the overs. Use the easy stretches to drink and aim for the same power on the final set as the first.',
-      'Place it in race preparation for a rolling course. Start with three sets or shorten the overs to forty-five seconds if the last under becomes difficult to hold.',
-    ].join('\n\n'),
     tags: ['indoor', 'long', 'race-prep', 'surges'],
     items: [
       warmup(14, 83),
@@ -175,11 +145,6 @@ export const overUnderWorkouts: CatalogWorkout[] = [
     category: 'over-under',
     level: 'advanced',
     summary: 'Two sets of rolling efforts are separated by a long endurance stretch.',
-    description: [
-      'The two blocks simulate clusters of rises on a longer ride. The second block asks you to regain the same rhythm after another stretch of aerobic work.',
-      'Keep the endurance riding conversational and drink and fuel through it. In each block, keep your cadence stable at 90% and make the lifts to 108% with deliberate pressure.',
-      'Use this on a long race-preparation day once the first block feels repeatable. Replace the second block with endurance work when introducing the session.',
-    ].join('\n\n'),
     tags: ['indoor', 'long', 'race-prep', 'durability'],
     items: [
       warmup(12, 81),

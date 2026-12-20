@@ -290,6 +290,14 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
 
 ### Workouts and public library (`LIB-001`, `LIB-CATALOG-001`)
 
+- Built-in workouts use one sentence on cards, detail pages and copies
+  (2026-12-20). Saved and Community Notes remain. The migration checks full
+  text against 123 historical catalog values, including copies without a slug.
+  A trigger covers older clients and restored drafts. On disposable PostgreSQL 17
+  the migration shortened 246 of 495 fixtures and zero on rerun. Edited text,
+  athlete notes and edit timestamps survived. Old-client inserts and updates
+  passed. `pnpm verify` passed (625 tests, 45 database cases skipped).
+
 - Foundation and threshold catalog data is grouped by category (2026-12-14).
   The serialized catalog matched byte for byte before and after the split.
   `pnpm verify --fast` and `pnpm verify` passed. Both ran 571 tests with

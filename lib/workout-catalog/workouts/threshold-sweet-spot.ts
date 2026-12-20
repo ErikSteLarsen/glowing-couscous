@@ -8,11 +8,6 @@ export const sweetSpotWorkouts: CatalogWorkout[] = [
     category: 'sweet-spot',
     level: 'beginner',
     summary: 'Two short efforts introduce steady sweet-spot power in half an hour.',
-    description: [
-      'Start here if sustained indoor work is new to you. Six minutes at a time provides a manageable dose of sustained aerobic work below your estimated threshold.',
-      'Settle into a gear you can turn smoothly at 85–95 rpm. The second effort should come up to power as smoothly as the first.',
-      'Use this as an early base session or a short weekday ride. If the second effort feels ragged, shorten it by two minutes and spin easily to the cooldown.',
-    ].join('\n\n'),
     tags: ['indoor', 'short', 'base', 'time-crunched'],
     items: [
       warmup(9),
@@ -26,11 +21,6 @@ export const sweetSpotWorkouts: CatalogWorkout[] = [
     category: 'sweet-spot',
     level: 'beginner',
     summary: 'Three blocks of sweet spot teach you to find the same rhythm after each break.',
-    description: [
-      'Eight-minute efforts at 89% FTP let you accumulate sustained aerobic work while keeping each block short enough to practice pacing.',
-      'Pay attention to the first minute of each repeat. Bring the power up gradually, then ride with a quiet upper body at a cadence you can maintain.',
-      'Slot this into base training after several comfortable endurance rides. Start with two repeats if 24 minutes of sweet spot is a step up.',
-    ].join('\n\n'),
     tags: ['indoor', 'base', 'steady'],
     items: [
       warmup(9),
@@ -44,11 +34,6 @@ export const sweetSpotWorkouts: CatalogWorkout[] = [
     category: 'sweet-spot',
     level: 'beginner',
     summary: 'Work up from six to twelve minutes at the same power across three efforts.',
-    description: [
-      'The intervals get longer while power stays at 90% FTP. That makes this a progression in time under aerobic load and lets you compare how the same watts feel over different durations.',
-      'Keep cadence steady as the intervals lengthen. Use the first two to find a sustainable rhythm you can carry through the full twelve minutes.',
-      'Use it in base training as a bridge to longer repeats. If the final block is too long, repeat the nine-minute effort and finish with an easy spin.',
-    ].join('\n\n'),
     tags: ['indoor', 'base', 'progression'],
     items: [
       warmup(11),
@@ -66,11 +51,6 @@ export const sweetSpotWorkouts: CatalogWorkout[] = [
     category: 'sweet-spot',
     level: 'intermediate',
     summary: 'A five-step pyramid pairs its longest effort with its lowest sweet-spot target.',
-    description: [
-      'The middle interval develops sustained aerobic pacing, while the shorter intervals at either end let you touch the upper edge of sweet spot in small doses.',
-      'Pedal evenly across the 4–6–10–6–4 minute pyramid. When the intervals shorten again, keep the increase in power small and deliberate.',
-      'Ride this late in a base block when steady sweet spot feels familiar. Reduce the middle interval to eight minutes to make the session easier while preserving the pyramid.',
-    ].join('\n\n'),
     tags: ['indoor', 'base', 'pyramid'],
     items: [
       warmup(10),
@@ -92,11 +72,6 @@ export const sweetSpotWorkouts: CatalogWorkout[] = [
     category: 'sweet-spot',
     level: 'intermediate',
     summary: 'Two twenty-minute efforts at 91% FTP reward an even pace from the opening minute.',
-    description: [
-      'Forty minutes of sweet spot divided by a single short break builds practice sustaining firm aerobic power over longer efforts.',
-      'Settle at 85–95 rpm and relax your hands and shoulders. Check your breathing at the halfway point of each effort and keep the last five minutes even.',
-      'Place this late in base training once shorter sets feel repeatable. Try two fifteen-minute efforts with the same break before taking on the full forty.',
-    ].join('\n\n'),
     tags: ['indoor', 'base', 'steady'],
     items: [
       warmup(10, 81),
@@ -112,11 +87,6 @@ export const sweetSpotWorkouts: CatalogWorkout[] = [
     category: 'sweet-spot',
     level: 'intermediate',
     summary: 'Three fifteen-minute efforts each step from 88% to 92% FTP.',
-    description: [
-      'Opening each interval at the low end of sweet spot lets breathing settle before the load rises. Repeating that transition builds experience increasing aerobic power inside a long effort.',
-      'Ride eight minutes at 88% and seven at 92% in each block. Keep your cadence steady and make the step up with a small increase in pedal pressure.',
-      'Use it near the end of base training or as a controlled build session. If the last block feels too demanding, keep that block at 88%.',
-    ].join('\n\n'),
     tags: ['indoor', 'base', 'build', 'progression'],
     items: [
       warmup(12),
@@ -137,11 +107,6 @@ export const sweetSpotWorkouts: CatalogWorkout[] = [
     category: 'sweet-spot',
     level: 'advanced',
     summary: 'Three eighteen-minute blocks bracket a stretch of steady endurance riding.',
-    description: [
-      'The endurance stretch between the first pair and the final block keeps your legs working before the last dose of sweet spot. That final effort tests how well you hold form after accumulated aerobic work.',
-      'Keep the first two blocks at 92% FTP and the endurance stretch conversational. Ride the finale at 90% and use its slightly lower target to preserve cadence and posture.',
-      'Use it as a longer base session when forty minutes of sweet spot feels repeatable. Turn the last block into endurance riding for a lighter week.',
-    ].join('\n\n'),
     tags: ['indoor', 'long', 'base', 'durability'],
     items: [
       warmup(12),
@@ -157,11 +122,6 @@ export const sweetSpotWorkouts: CatalogWorkout[] = [
     category: 'sweet-spot',
     level: 'advanced',
     summary: 'A long endurance ride sets up two twenty-four-minute sweet-spot efforts.',
-    description: [
-      'Ride steady for half an hour after the warmup, then build to two sustained efforts with a long, light spin between them. The main challenge is producing steady aerobic power after spending time on the bike.',
-      'Keep the endurance sections conversational and use a fan. Drink and start fueling during the first endurance stretch so you can stay focused on cadence and pacing in the second effort.',
-      'Use this for a long base day after building tolerance for two-hour rides. To scale the session, ride the second effort at endurance power or shorten the opening endurance stretch.',
-    ].join('\n\n'),
     tags: ['indoor', 'long', 'base', 'durability'],
     items: [
       warmup(12),

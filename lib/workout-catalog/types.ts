@@ -47,10 +47,8 @@ export type CatalogWorkout = {
   name: string;
   category: CatalogCategory;
   level: CatalogLevel;
-  /** One sentence for cards. */
+  /** One sentence for cards, detail pages and session copies. */
   summary: string;
-  /** Purpose, physiology and how to ride it; 2–5 short paragraphs, plain text separated by blank lines. */
-  description: string;
   /** Free-form tags for search/filter, e.g. ['indoor', 'short', 'race-prep']. */
   tags: string[];
   items: CatalogItem[];

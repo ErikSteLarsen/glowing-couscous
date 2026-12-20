@@ -8,11 +8,6 @@ export const climbingWorkouts: CatalogWorkout[] = [
     category: 'climbing',
     level: 'beginner',
     summary: 'Four brief seated efforts introduce the feel of climbing at a lower cadence.',
-    description: [
-      'At the same power, turning the cranks more slowly requires more average torque. These short efforts introduce that feeling at the low end of sweet spot.',
-      'Stay seated and let your cadence fall gradually to 70–78 rpm before adding pressure. Keep your hips quiet and spin faster if the movement starts to feel forced.',
-      'Use it in base training to learn how a heavier gear feels. Start at 75–82 rpm or ride three repeats if lower cadences are new to you.',
-    ].join('\n\n'),
     tags: ['indoor', 'base', 'climbing', 'low-cadence'],
     items: [
       warmup(10),
@@ -26,11 +21,6 @@ export const climbingWorkouts: CatalogWorkout[] = [
     category: 'climbing',
     level: 'beginner',
     summary: 'Short standing spells break up three seated climbing efforts at the same power.',
-    description: [
-      'Changing position alters how you apply force to the pedals. Brief standing spells make it possible to practice the transition while keeping the overall effort at 88% FTP.',
-      'Rise smoothly with the bike stable, let cadence fall slightly, then sit back down without a spike in power. If ERG makes the transition jerky, use resistance mode and ease into it.',
-      'Try this in base training before longer climbing simulations. Stay seated for any standing step that feels unstable and ride at a comfortable cadence.',
-    ].join('\n\n'),
     tags: ['indoor', 'base', 'climbing', 'standing'],
     items: [
       warmup(11),
@@ -52,11 +42,6 @@ export const climbingWorkouts: CatalogWorkout[] = [
     category: 'climbing',
     level: 'intermediate',
     summary: 'Three seated climbs alternate lower cadence and normal cadence at 92% FTP.',
-    description: [
-      'Holding power steady while cadence changes lets you feel the difference in pedal force. The slow portions rehearse using a heavier gear while the faster portions bring you back to a familiar rhythm.',
-      'Keep the first five minutes of each climb at 65–73 rpm and the next five at 83–93 rpm. Build cadence gradually and keep your hips steady.',
-      'Use it in a build block for sustained hills. Start the slow segments at 72–80 rpm or turn the final climb into normal-cadence sweet spot to reduce the torque work.',
-    ].join('\n\n'),
     tags: ['indoor', 'build', 'climbing', 'low-cadence'],
     items: [
       warmup(11),
@@ -77,11 +62,6 @@ export const climbingWorkouts: CatalogWorkout[] = [
     category: 'climbing',
     level: 'intermediate',
     summary: 'Three climbs grow longer and firmer, ending with a sustained block at 96% FTP.',
-    description: [
-      'Each climb is a little longer and harder than the last. The rising aerobic demand makes the first two climbs a lesson in pacing and leaves the final twelve minutes to test your rhythm.',
-      'Use a slightly slower cadence at the start and bring it up as the climbs get harder. Keep the early effort comfortable enough to preserve form for the final block.',
-      'Use this in a hill-focused build week. Hold the final climb at 92% when introducing the longer duration.',
-    ].join('\n\n'),
     tags: ['indoor', 'build', 'climbing', 'progression'],
     items: [
       warmup(12, 82),
@@ -100,11 +80,6 @@ export const climbingWorkouts: CatalogWorkout[] = [
     category: 'climbing',
     level: 'intermediate',
     summary: 'Two long climbing blocks alternate seated work with short standing changes.',
-    description: [
-      'The longer seated portions build sustained aerobic load. The short standing spells ask for a little more power and rehearse changing position without breaking rhythm.',
-      'Ride seated at 89–91% FTP with a cadence you can maintain. Ease up to standing power for thirty seconds, then settle back into the saddle with steady pressure.',
-      'Use this in late base or early build for a long-climb event. Keep power at the seated target during the standing portions or ride only the first block to scale it.',
-    ].join('\n\n'),
     tags: ['indoor', 'long', 'build', 'climbing', 'standing'],
     items: [
       warmup(12),
@@ -133,11 +108,6 @@ export const climbingWorkouts: CatalogWorkout[] = [
     category: 'climbing',
     level: 'advanced',
     summary: 'Three long climbs step from seated torque work to higher-cadence threshold finishes.',
-    description: [
-      'Each climb starts at sweet spot with a lower cadence and finishes with five minutes near threshold. The final change imitates shifting to an easier gear and lifting the pace as a climb opens up.',
-      'Keep the first nine minutes seated with a stable pelvis. Raise cadence before adding pressure and keep the final five minutes level. Use the easy spin to let the legs loosen.',
-      'Use this in a climbing build after you can sustain ten minutes at a moderate cadence and sweet-spot power. Do two climbs or raise the starting cadence for a lighter session.',
-    ].join('\n\n'),
     tags: ['indoor', 'long', 'build', 'climbing', 'low-cadence'],
     items: [
       warmup(14, 82),
@@ -159,11 +129,6 @@ export const climbingWorkouts: CatalogWorkout[] = [
     category: 'climbing',
     level: 'advanced',
     summary: 'Three seated climbs are spaced across two and a half hours of indoor endurance.',
-    description: [
-      'Three climbs at sweet spot punctuate extended endurance riding. Each climb begins at a lower cadence to rehearse steady torque and finishes at a freer cadence to keep the pedaling smooth under fatigue.',
-      'Use a fan and keep the endurance stretches conversational while drinking and fueling. Stay seated through the slower work and shift to a quicker cadence if your form starts to deteriorate.',
-      'Use it as a long simulation for hilly events after building up to similar ride durations. Swap the final climb for endurance riding or shorten the middle endurance section on a lighter week.',
-    ].join('\n\n'),
     tags: ['indoor', 'long', 'race-prep', 'climbing', 'low-cadence', 'durability'],
     items: [
       warmup(14),

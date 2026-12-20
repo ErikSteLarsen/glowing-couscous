@@ -6,7 +6,7 @@ import { workoutLibraryService } from '@/lib/workout-library-service';
 import { accountService } from '@/lib/account-service';
 import { communityService } from '@/lib/community-service';
 import { workoutCatalog } from '@/lib/workout-catalog';
-import { createCatalogListEntries, findCatalogWorkout } from '@/lib/workout-catalog/query';
+import { createCatalogEntries, findCatalogWorkout } from '@/lib/workout-catalog/query';
 import { createCatalogWorkoutDraft } from '@/lib/workout-catalog/session';
 import { FocusWorkouts } from '@/components/FocusWorkouts';
 import { createSessionEditorDraftFromPersisted } from '@/lib/session-editor';
@@ -15,7 +15,7 @@ import { toOwnedWorkoutCard } from '@/lib/workout-card';
 
 const getOwnedWorkout = cache(workoutLibraryService.getForOwner);
 const getSharedWorkout = cache(communityService.getWorkout);
-const catalogEntries = createCatalogListEntries(workoutCatalog);
+const catalogEntries = createCatalogEntries(workoutCatalog);
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 
