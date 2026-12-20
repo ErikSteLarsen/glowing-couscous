@@ -30,7 +30,9 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
 
 - Nordic Pass (2026-12-20). The 3D camera trails bends and stays 9.2 m
   back through 35 km/h, easing out to 9.8 m. Checked both laps numerically
-  and reviewed a standalone Chromium render on Lakeside. `pnpm verify:full`
+  and reviewed a standalone Chromium render on Lakeside. The rider's shoulders
+  and sleeves deform as one jersey surface, on a black triathlon bike with a rear
+  disc. Reviewed in seven poses. `pnpm verify:full`
   and `pnpm sim:ride` (37/37) passed.
   Seated riders use aero bars from 25 km/h on the flat. Workouts show the active
   and next block over the course. Free rides omit this panel. Reduced motion and
