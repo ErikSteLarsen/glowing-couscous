@@ -76,7 +76,7 @@ test('ride setup is one centered column that fits the screen, with the session u
       const context = await newContext({ viewport: { width, height } });
       await context.addInitScript(installRideBluetooth);
       const page = await context.newPage();
-      await page.goto(`${origin}/?${kind}`);
+      await page.goto(`${origin}/?${kind}${kind === 'ride' ? '&courseTargets' : ''}`);
       const at = `${kind} at ${width}x${height}`;
       const card = page.locator('section[aria-labelledby="setup-heading"]');
       const session = page.getByRole('region', { name: 'This ride' });
@@ -85,7 +85,7 @@ test('ride setup is one centered column that fits the screen, with the session u
       await page.getByRole('button', { name: 'Connect trainer / power', exact: true }).click();
       await card.getByText('Live, 210 W').waitFor();
       const places = [];
-      for (const step of ['Devices', 'Screen', 'Route']) {
+      for (const step of ['Devices', kind === 'free' ? 'Settings' : 'Screen', 'Route']) {
         await expect(page.locator('[aria-current="step"]')).toContainText(step);
         const [cardBox, sessionBox, actionBox] = await Promise.all([card, session, action].map((item) => item.boundingBox()));
         assert.ok(Math.abs(cardBox.x + cardBox.width / 2 - width / 2) <= 1, `${step} is centered, ${at}`);
@@ -94,11 +94,11 @@ test('ride setup is one centered column that fits the screen, with the session u
         places.push(Math.round(actionBox.y));
         if (step !== 'Route') await action.click();
       }
-      assert.equal(new Set(places).size, 1, `the main button stays put, ${at}: ${places}`);
+      if (kind === 'free') assert.equal(new Set(places).size, 1, `the main button stays put, ${at}: ${places}`);
+      else assert.ok(places[1] < places[0], `the short Screen step has a shorter card, ${at}: ${places}`);
       if (kind === 'free') {
-        await expect(session).toContainText('Lakeside Loop');
-        await page.getByRole('button', { name: /^Riverside Flats/ }).click();
-        await expect(session).toContainText('Riverside Flats');
+        await expect(session).toHaveText(/^Free ride/);
+        await expect(page.getByRole('group', { name: 'Route' }).getByRole('button')).toHaveText([/^Lakeside Loop/, /^Riverside Flats/]);
       } else await expect(session.getByRole('region', { name: 'Workout profile' })).toBeVisible();
       await context.close();
     })));
@@ -701,9 +701,10 @@ for (const width of [390, 1440]) test(`TempoBuilder controls preserve keyboard, 
       await page.goto(`${origin}/?ride&free`);
       await setup.getByRole('button', { name: 'Connect cadence' }).click();
       await setup.getByText('Garmin Cadence').waitFor();
-      await openRouteStep(page);
+      await page.getByRole('button', { name: 'Next', exact: true }).click();
       await page.getByRole('button', { name: 'Incline', exact: true }).click();
       await page.getByRole('button', { name: 'Increase Incline 0.5%' }).click();
+      await page.getByRole('button', { name: 'Next', exact: true }).click();
       await page.getByRole('button', { name: 'Start free ride', exact: true }).click();
       await page.getByRole('button', { name: 'Devices: Cadence: Garmin Cadence', exact: true }).first().waitFor();
       // The widest phone layout has room for every header menu; narrower ones move them to Ride controls.
@@ -969,6 +970,66 @@ test('steady ERG shortfall offers a manual resend of the same target', async () 
     await page.keyboard.press('n');
     await page.clock.runFor(25000);
     await expect(page.getByRole('button', { name: /^Reapply/ })).toHaveCount(0);
+    assert.deepEqual(errors, []);
+  } finally {
+    await close();
+  }
+});
+
+test('workout detail selects narrow bars directly and with the keyboard without a stepper', async () => {
+  const { context, errors, close } = await openFixture({ width: 390, height: 844 }, { styled: true });
+  try {
+    const page = await context.newPage();
+    await page.goto(`${origin}/?profile`);
+    const bars = page.getByRole('group', { name: /Workout blocks/ }).getByRole('button');
+    await expect(bars).toHaveCount(3);
+    await expect(page.getByRole('button')).toHaveCount(3);
+    await page.keyboard.press('Tab');
+    await expect(bars.first()).toBeFocused();
+    await page.keyboard.press('ArrowRight');
+    await expect(bars.nth(1)).toBeFocused();
+    await expect(bars.nth(1)).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByText('Spin smoothly.')).toBeVisible();
+    await bars.last().click();
+    await expect(bars.last()).toHaveAttribute('aria-pressed', 'true');
+    await expect(bars.nth(1)).toHaveAttribute('tabindex', '-1');
+    assert.deepEqual(errors, []);
+  } finally {
+    await close();
+  }
+});
+
+test('Workouts sorts from the toolbar and announces filter results without resetting the order', async () => {
+  const { context, errors, close } = await openFixture({ width: 320, height: 640 }, { styled: true });
+  try {
+    const page = await context.newPage();
+    await page.goto(`${origin}/?workouts`);
+    const toolbar = page.getByRole('search');
+    const sort = toolbar.getByRole('button', { name: /^Sort:/ });
+    await sort.press('Enter');
+    await page.getByRole('menuitem', { name: 'Longest first' }).press('Enter');
+    await expect(sort).toHaveText('Longest first');
+    await toolbar.getByRole('button', { name: 'Filters', exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: 'Filters' });
+    await expect(dialog.getByRole('combobox')).toHaveCount(0);
+    await expect(dialog.getByRole('button', { name: /^(Show|Sort)/ })).toHaveCount(0);
+    const count = dialog.getByRole('status');
+    const clear = dialog.getByRole('button', { name: 'Clear filters' });
+    await expect(count).toHaveAttribute('aria-live', 'polite');
+    await expect(clear).toBeDisabled();
+    const initial = await dialog.boundingBox();
+    await dialog.getByText('Over 2 h').click();
+    await expect(count).toHaveText('No workouts match');
+    await dialog.getByText('Under 45 min').click();
+    await expect(count).toHaveText('1 of 2 workouts');
+    await clear.click();
+    await expect(count).toHaveText('2 of 2 workouts');
+    await expect(clear).toBeDisabled();
+    assert.deepEqual(await dialog.boundingBox(), initial);
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeHidden();
+    await expect(sort).toHaveText('Longest first');
+    assert.equal(new URL(page.url()).searchParams.get('sort'), 'duration-desc');
     assert.deepEqual(errors, []);
   } finally {
     await close();

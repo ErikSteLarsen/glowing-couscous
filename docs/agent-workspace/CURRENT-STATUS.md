@@ -9,6 +9,15 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
 
 ## Latest change
 
+- Workouts filters (2026-12-20). All three collections share a toolbar sort
+  menu and live dialog count. Local authenticated Chromium checks on demo data
+  confirmed sort across tabs and stable Library dialog height on clear at 320,
+  390, 768, 1024, 1280 and 1440px in both themes. At 320px the existing
+  collection tab labels overlap above the toolbar. `pnpm verify` passed with
+  database cases skipped. All 17 `pnpm test:ui` tests passed. Coverage in `tests/ui-sdk.acceptance.mjs`
+  checks keyboard sorting, live counts through zero and clearing multiple
+  choices while retaining sort.
+
 - ERG monitoring (2026-12-19). A sustained shortfall at steady cadence can
   suggest a harder gear or a manual resend of the acknowledged target.
   `pnpm verify` and the final `pnpm verify:full` passed locally with 674 tests
@@ -290,6 +299,17 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
 
 ### Workouts and public library (`LIB-001`, `LIB-CATALOG-001`)
 
+- Built-in workouts use one sentence on cards, detail pages and copies
+  (2026-12-20). Saved and Community Notes remain. The migration checks full
+  text against 123 historical catalog values, including copies without a slug.
+  Tested on disposable PostgreSQL 17: exact copies shorten, edited text and
+  notes stay, a second run changes nothing.
+
+- Workout detail (2026-12-20). Chromium checked library, saved and Community
+  pages in both themes at 320, 390, 768, 1024, 1280 and 1440 px. Click, tap
+  and keyboard selection worked without the stepper. `pnpm test:ui` passed
+  all 17 tests and `pnpm verify` passed with 625 tests and 45 database skips.
+
 - Foundation and threshold catalog data is grouped by category (2026-12-14).
   The serialized catalog matched byte for byte before and after the split.
   `pnpm verify --fast` and `pnpm verify` passed. Both ran 571 tests with
@@ -372,7 +392,9 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
 
 - Ride setup (2026-12-20). Both entries use Devices, Screen and Route on one
   page. Route defaults first and remembered Data still applies. The steps are a
-  centered card with the workout, or the free ride's route, under it. Free rides
+  centered card with the workout, or the free ride's name, under it. Free ride
+  sets its trainer mode with the screen, and routes are painted rows.
+  The workout profile in setup names the watts of short interval sets. Free rides
   now use the same header, night palette and full width as workout rides. The Screen
   step says the view can change during the ride. Chromium fixtures checked 320, 390, 768, 1024 and 1440 px.
   `pnpm verify`, UI and recovery acceptance and `pnpm sim:ride` passed. Simulated

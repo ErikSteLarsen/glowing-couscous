@@ -5,6 +5,7 @@ import { ArrowLeft, ArrowRight, Bike, Check, Gauge, MonitorPlay, Play } from 'lu
 import { buttonFocusClassName, primaryButtonClassName, secondaryButtonClassName } from '@/components/ui';
 import { RIDE_DEVICE_LABEL, RIDE_DEVICE_ROLES, RideDeviceControls } from './RideDevices';
 import { RouteProfile } from './RouteProfile';
+import { RouteScene } from './RouteScene';
 import { COURSES, lapClimbM, type CourseId } from '@/lib/ride/virtual-course';
 import type { FreeTrainerMode } from '@/lib/ride/recorder';
 import type { EntertainmentMode } from './entertainment/types';
@@ -16,7 +17,6 @@ const screens = [
   { id: 'off', label: 'Data', Icon: Gauge },
   { id: 'youtube', label: 'YouTube', Icon: MonitorPlay },
 ] as const;
-const steps = ['Devices', 'Screen', 'Route'];
 const headings = ['Connect your devices', 'Choose your screen', 'Choose your route'];
 
 function choice(selected: boolean) {
@@ -26,7 +26,7 @@ function choice(selected: boolean) {
   return `flex min-w-0 items-center gap-3 rounded-lg border px-3 text-sm font-medium ${tone} ${buttonFocusClassName}`;
 }
 
-const tile = 'min-h-13 sm:min-h-32 sm:flex-col sm:items-start sm:justify-between sm:p-3.5';
+const routeGround: Record<CourseId, string> = { lakeside: '#96714b', riverside: '#c68647' };
 
 /** The ride setup: devices, screen and route, one step at a time. */
 export function RideSetupPicker({
@@ -51,6 +51,7 @@ export function RideSetupPicker({
   } | null;
 }) {
   const [step, setStep] = useState(0);
+  const steps = ['Devices', trainer ? 'Settings' : 'Screen', 'Route'];
 
   const heading = useRef<HTMLHeadingElement>(null);
   const previousStep = useRef(step);
@@ -64,7 +65,7 @@ export function RideSetupPicker({
   const paired = RIDE_DEVICE_ROLES.filter(role => devices[role].status === 'connected');
   const summaries = [
     paired.length ? devices[paired[0]].name || RIDE_DEVICE_LABEL[paired[0]] : 'No devices',
-    screens.find(item => item.id === screen)?.label,
+    [screens.find(item => item.id === screen)?.label, trainer?.choices.find(item => item.id === trainer.mode)?.label].filter(Boolean).join(', '),
   ];
 
   function goTo(index: number) {
@@ -117,46 +118,59 @@ export function RideSetupPicker({
         <h2 ref={heading} tabIndex={-1} id="setup-heading" className="text-lg font-medium tracking-tight outline-none">{headings[step]}</h2>
         {step === 1 && <p className="text-[13px] text-[var(--text-muted)]">You can switch any time during the ride.</p>}
       </div>
-      <div className="flow-root min-h-48 sm:min-h-37">
+      <div className={`flow-root ${step === 1 && !trainer ? '' : 'min-h-48 sm:min-h-46'}`}>
         {step === 0 && <RideDeviceControls {...controls} tiles />}
         {step === 1 && (
-          <div role="group" aria-label="Screen" className={`mt-3 grid gap-2 ${allowVideo ? 'sm:grid-cols-3' : 'sm:grid-cols-2'}`}>
-            {screens.filter(item => allowVideo || item.id !== 'youtube').map(({ id, label, Icon }) => (
-              <button key={id} type="button" aria-pressed={screen === id} className={`relative ${choice(screen === id)} ${tile}`} onClick={() => onScreen(id)}>
-                <Icon aria-hidden="true" size={20} strokeWidth={1.6} />{label}
-                {screen === id && <Check aria-hidden="true" size={17} className="ml-auto sm:absolute sm:top-3.5 sm:right-3.5" />}
-              </button>
-            ))}
-          </div>
-        )}
-        {step === 2 && (
           <>
-            <div role="group" aria-label="Route" className="mt-3 grid gap-2 sm:grid-cols-2">
-              {Object.values(COURSES).map(course => (
-                <button key={course.id} type="button" aria-pressed={course.id === courseId} title={course.description}
-                  className={`${choice(course.id === courseId)} justify-between text-left ${trainer ? 'min-h-16 sm:min-h-19' : 'min-h-16 sm:min-h-32 sm:flex-col-reverse sm:items-stretch sm:p-3.5'}`} onClick={() => onCourse(course.id)}>
-                  <span className="grid">
-                    {course.name}
-                    <span className="data text-xs font-normal text-[var(--text-secondary)]">{course.lengthM / 1000} km, {Math.round(lapClimbM(course))} m climb</span>
-                  </span>
-                  <RouteProfile courseId={course.id} selected={course.id === courseId} className={`h-10 w-1/3 shrink-0 ${trainer ? '' : 'sm:h-14 sm:w-full'}`} />
+            <div role="group" aria-label="Screen" className={`mt-3 grid gap-2 ${allowVideo ? 'sm:grid-cols-3' : 'grid-cols-2'}`}>
+              {screens.filter(item => allowVideo || item.id !== 'youtube').map(({ id, label, Icon }) => (
+                <button key={id} type="button" aria-pressed={screen === id} className={`min-h-12 ${choice(screen === id)}`} onClick={() => onScreen(id)}>
+                  <Icon aria-hidden="true" size={18} strokeWidth={1.6} />{label}
+                  {screen === id && <Check aria-hidden="true" size={16} className="ml-auto" />}
                 </button>
               ))}
             </div>
             {trainer && (
-              <fieldset className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2">
-                <legend className="sr-only">Trainer</legend>
-                <div role="group" aria-label="Trainer mode" className="flex flex-wrap gap-2">
-                  {trainer.choices.map(({ id, label }) => (
-                    <button key={id} type="button" aria-pressed={id === trainer.mode}
-                      className={`${choice(id === trainer.mode)} min-h-11 !px-2.5 !text-[13px]`} onClick={() => trainer.onChoose(id)}>
-                      {id === 'erg' ? 'ERG at a set power' : label}
-                    </button>
-                  ))}
+              <section aria-labelledby="setup-trainer" className="mt-4 border-t border-[var(--border)] pt-3">
+                <h3 id="setup-trainer" className="text-lg font-medium tracking-tight">Choose your trainer mode</h3>
+                <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2">
+                  <div role="group" aria-label="Trainer mode" className="flex flex-wrap gap-2">
+                    {trainer.choices.map(({ id, label }) => (
+                      <button key={id} type="button" aria-pressed={id === trainer.mode}
+                        className={`${choice(id === trainer.mode)} min-h-11`} onClick={() => trainer.onChoose(id)}>
+                        {id === 'erg' ? 'ERG at a set power' : label}
+                      </button>
+                    ))}
+                  </div>
+                  {trainer.stepper ?? <p className="text-[13px] text-[var(--text-muted)]">Set your effort with your gears.</p>}
                 </div>
-                {trainer.stepper ?? <p className="text-[13px] text-[var(--text-secondary)]">Set your effort with your gears.</p>}
-              </fieldset>
+              </section>
             )}
+          </>
+        )}
+        {step === 2 && (
+          <>
+            <div role="group" aria-label="Route" className="mt-3 grid gap-2">
+              {Object.values(COURSES).map(course => {
+                const selected = course.id === courseId;
+                return (
+                  <button key={course.id} type="button" aria-pressed={selected} title={course.description}
+                    className={`group relative isolate flex min-h-20 items-center overflow-hidden rounded-lg border px-4 text-left text-sm font-medium text-white ${selected ? 'border-[var(--brand)] shadow-[inset_0_0_0_1px_var(--brand)]' : 'border-[var(--border-strong)]'} ${buttonFocusClassName}`}
+                    onClick={() => onCourse(course.id)}>
+                    <span className={`absolute inset-0 -z-10 ${selected ? '' : 'opacity-80 control-hover:group-hover:opacity-100'}`}>
+                      <RouteScene courseId={course.id} className="absolute inset-0 size-full" />
+                      <RouteProfile courseId={course.id} ground={routeGround[course.id]} className="absolute inset-x-0 bottom-0 h-1/2 w-full" />
+                    </span>
+                    <span aria-hidden="true" className="absolute inset-0 -z-10 bg-linear-to-r from-[#0b0f16] from-10% via-[#0b0f16]/70 via-35% to-transparent to-60%" />
+                    <span className="grid">
+                      {course.name}
+                      <span className="data text-xs font-normal text-[#d8e1ea]">{course.lengthM / 1000} km, {Math.round(lapClimbM(course))} m climb</span>
+                    </span>
+                    {selected && <span className="ml-auto grid size-6 place-items-center rounded-full bg-[#0b0f16]/80"><Check aria-hidden="true" size={15} /></span>}
+                  </button>
+                );
+              })}
+            </div>
             <RideDeviceControls {...controls} issuesOnly />
           </>
         )}

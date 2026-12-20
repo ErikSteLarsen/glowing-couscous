@@ -37,16 +37,11 @@ export function catalogWorkoutToEditorBlocks(workout: Pick<CatalogWorkout, 'slug
   });
 }
 
-/** Summary plus the full description, so the copied session keeps the how-to-ride text. */
-function catalogSessionSummary(workout: Pick<CatalogWorkout, 'summary' | 'description'>): string {
-  return [workout.summary.trim(), workout.description.trim()].filter(Boolean).join('\n\n');
-}
-
 /** A session-editor input (title, summary, blocks) shared by Ride now and Customize. */
 export function catalogWorkoutToSessionInput(workout: CatalogWorkout) {
   return {
     title: workout.name,
-    summary: catalogSessionSummary(workout),
+    summary: workout.summary.trim(),
     blocks: catalogWorkoutToEditorBlocks(workout),
   };
 }

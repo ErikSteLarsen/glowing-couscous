@@ -499,7 +499,8 @@ duration and zone, positioned by time; labels that do not fit drop their detail,
 then their text, and keep a tick and tooltip. Selectable profiles have one tab
 stop with arrow-key movement and show the selected step's target and note.
 On library, community and saved workout detail pages, end the chart labels
-with the phase row. The selected-block readout puts watts, a zone-tinted %FTP pill and the
+with the phase row. Put the hint or selected block below a thin line, both
+starting at the chart's left edge, without previous and next buttons. The selected-block readout puts watts, a zone-tinted %FTP pill and the
 duration in large numerals, and each key effort (work in Z3 or harder lasting
 at least a minute, `isKeyEffort`) carries its watts, %FTP and duration above its
 bar where they fit, or just the %FTP when the bar is narrow.
@@ -630,9 +631,12 @@ The full-screen creator and ride controls use the device inset directly.
 
 - Workout rides and Free ride share one frame and one centered column, up to
   768 px wide: the compact step card, then the session under it. A workout shows
-  its title, stats and a 128 px profile. A free ride shows the chosen route's
-  distance, climb and elevation. From 768 px wide everything fits without
-  scrolling and the main button stays in place between steps.
+  its title, duration, planned TSS and a profile. Short intervals are
+  named as a set on one line each: efforts above it ("40s – 363 W"), recoveries
+  at its foot. A free ride shows only its name and
+  what it means, since the route comes last. From 768 px wide everything fits
+  without scrolling. In Free ride the main button stays in place between steps.
+  The **Screen** step of a workout uses a shorter card instead of empty space.
 - The three steps stay on one page. Show progress,
   summarize completed steps and let riders revisit them with those summaries
   or an outlined **Back** button. Keep choices and connections. Focus the new
@@ -645,9 +649,11 @@ The full-screen creator and ride controls use the device inset directly.
   to Route unless the browser remembers a choice, including Data. Phones omit
   YouTube and show Route for a remembered video view.
   A muted line beside the heading says the view can change during the ride.
-- **Choose your route** compares Lakeside Loop and Riverside Flats with
-  distance, climb and elevation lines on the same scale. Include trainer mode
-  here for Free ride. End with **Start ride**, **Start free ride** or **Start
+  Free ride calls this step **Settings** and adds **Choose your trainer mode**
+  under a divider.
+- **Choose your route** gives Lakeside Loop and Riverside Flats one row each,
+  with distance and climb over a small painting in the ride view's colours. Its
+  foreground is the route's elevation on a shared scale. End with **Start ride**, **Start free ride** or **Start
   without devices**. Keep connection problems and retry controls visible.
   With a trainer, wait for the first watts and offer **Start anyway**.
 - Keep the session visible in every step, with FTP warnings below the chart. Keep unsaved ride notices
@@ -708,21 +714,25 @@ The full-screen creator and ride controls use the device inset directly.
 
 ### Athlete Workouts
 
-Keep **My workouts** and **Public library** visible together as a keyboard
-operable tablist with counts and 44px minimum touch targets. Describe the
-active collection in one line. Default to **My workouts** when the athlete
-has saved workouts and **Public library** otherwise. The URL carries the
-explicit tab and any catalog filters.
+Keep **Public library**, **My workouts** and **Community** together in a
+keyboard-operable tablist with counts and 44px minimum touch targets. Describe
+the active collection in one line. Default to **Public library**.
 
 Every workout is a ride, so Workouts has no sport control and cards and detail
 pages carry no sport badge. Older links with a `sport` parameter open the same
 list.
 
-Both tabs share one query (`useCollectionQuery`) and one toolbar
-(`CollectionControls`): search, Filters and New workout on one row, with New
-workout at the right end. On phones the row stays single: Filters becomes an
-icon button with a count badge and New workout a square **+** opening the creator. The query lives in the URL for both tabs, so search and filters
-survive Back, reload and tab switches. Library-only filters (focus, level,
+All three tabs share one query (`useCollectionQuery`) and toolbar
+(`CollectionControls`). Keep search, Filters and the current sort order together
+with New workout at the right. On phones give search its own row above the
+Filters icon, sort menu and square **+**. The Filters badge counts only active
+chips available on this tab. Show the order once, on the sort button.
+
+Apply filters immediately. Pair the polite live count or “No workouts match”
+with **Clear filters** in a fixed-height dialog footer. Disable Clear when no
+chips are active. Keep search, sort and hidden filters when clearing. Close
+with the X, Escape or a click outside. Search, filters and sort survive Back,
+reload and tab switches through the URL. Library-only filters (focus, level,
 tags) skip saved workouts.
 
 Show **New workout** across collections. Catalog cards open a read-only detail page and offer
@@ -731,13 +741,18 @@ More options. Catalog detail links opened from Workouts return to its
 Public library tab.
 
 Hide the list header and tabs while the creator is open. On phones also hide workspace navigation. **Customize** opens an unsaved version of a built-in or Community workout. Show the source name and say that Save adds the version to My workouts.
-Workouts are one concept. Both tabs share the `WorkoutCard` grid (the same
+Workouts are one concept. All three tabs share the `WorkoutCard` grid (the same
 %FTP or zone profile, meta line, TSS, and IF where efforts have power targets), the search, Filters and sort
 toolbar, and the count row. Every card opens a detail page rendered by the
 shared `WorkoutDetail` layout: public at `/athlete/library/<slug>`, saved at
-`/athlete/workouts/<id>`. Below the header it runs: Intensity profile, the
+`/athlete/workouts/<id>`. Align Ride now and More options to the right of
+the title group, level with its badges. On phones, give Ride now the remaining
+width beside the other actions below the badges. Show the expanded block count
+with efforts and work time in one quiet line in the Blocks header.
+Below the header it runs: Intensity profile, the
 headline stat tiles (always visible; tags are not shown), Blocks with Time in
-zone beside it from `xl`, then How to ride it (Notes for saved workouts).
+zone beside it from `xl`. Built-in workouts show one sentence under the title.
+Saved and Community workouts show any additional text under Notes.
 Blocks name efforts by zone ("Threshold"); key efforts are larger rows with
 watts, %FTP and a bar against FTP, while warm-up, recoveries and cool-down stay
 small. Saved workouts differ only where ownership does: the

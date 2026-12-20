@@ -18,18 +18,9 @@ function totalSec(items: CatalogItem[]): number {
     : item.durationSec), 0);
 }
 
-type Details = { category: CatalogCategory; level: CatalogLevel; summary: string; description: string[]; tags: string[] };
-
-function define(slug: string, name: string, details: Details, items: CatalogItem[]): CatalogWorkout {
-  return { slug, name, ...details, description: details.description.join('\n\n'), items };
-}
-
 const EASY_CUE = 'Spin easily.';
 const WARMUP: Effort = [45, 75];
 const COOLDOWN: Effort = [40, 55];
-
-const thresholdNote = 'Threshold here means your second lactate threshold (LT2): the hardest effort you can hold steady while breathing stays under control. Finish the last effort feeling that you could have done one more.';
-const vo2Note = 'The short recoveries keep your oxygen uptake high. Start the first set slightly easier than you think you need to, so the last set is as strong as the first.';
 
 type Set = { key: string; category: 'threshold' | 'vo2max'; label: string; level: CatalogLevel; summary: string; items: CatalogItem[] };
 
@@ -62,33 +53,33 @@ function intervals(minutes: number, extended: boolean, set: Set): CatalogWorkout
   // The set already ends with an easy recovery, so a tight session takes it out of the cool-down.
   const cooldownSec = fullCooldownSec + Math.min(0, spareSec);
   const name = `${set.category === 'threshold' ? 'Threshold' : 'VO2 Max'} Ride ${set.label}${extended ? ' Extended' : ''}`;
-  return define(`bike-intervals-${minutes}-${set.key}`, name, {
+  return {
+    slug: `bike-intervals-${minutes}-${set.key}`,
+    name,
     category: set.category,
     level: set.level,
     summary: set.summary,
-    description: [
-      set.category === 'threshold' ? thresholdNote : vo2Note,
-      extended ? `This is the longer version: the same intervals inside ${minutes} minutes, with more easy riding after the main set.` : '',
-    ].filter(Boolean),
     tags: ['intervals', set.category === 'threshold' ? 'lt2' : 'vo2'],
-  }, [
-    step('warmup', warmupSec, WARMUP, `${EASY_CUE} Build gradually towards the first effort.`),
-    ...set.items,
-    ...(spareSec > 0 ? [step('recovery', spareSec, EASY, EASY_CUE)] : []),
-    step('cooldown', cooldownSec, COOLDOWN, EASY_CUE),
-  ]);
+    items: [
+      step('warmup', warmupSec, WARMUP, `${EASY_CUE} Build gradually towards the first effort.`),
+      ...set.items,
+      ...(spareSec > 0 ? [step('recovery', spareSec, EASY, EASY_CUE)] : []),
+      step('cooldown', cooldownSec, COOLDOWN, EASY_CUE),
+    ],
+  };
 }
 
-function steady(slug: string, name: string, minutes: number, effort: Effort, category: CatalogCategory, level: CatalogLevel, summary: string, description: string[], tags: string[] = []): CatalogWorkout {
-  return define(slug, name, { category, level, summary, description, tags: ['steady', ...tags] }, [
-    step('work', minutes * 60, effort, summary),
-  ]);
+function steady(slug: string, name: string, minutes: number, effort: Effort, category: CatalogCategory, level: CatalogLevel, summary: string): CatalogWorkout {
+  return {
+    slug, name, category, level, summary, tags: ['steady'],
+    items: [step('work', minutes * 60, effort, summary)],
+  };
 }
 
 export const rideWorkouts: CatalogWorkout[] = [
   ...bikeSets.map((set) => intervals(90, false, set)),
   ...bikeSets.map((set) => intervals(120, true, set)),
-  steady('recovery-ride', 'Recovery Ride', 45, EASY, 'recovery', 'beginner', 'A very easy ride to loosen up between harder days.', ['Keep the pressure on the pedals light the whole way. You should be able to chat without pausing for breath.', 'Extend it to 60 minutes if you feel fresh.']),
-  steady('easy-ride', 'Easy Ride', 75, EASY, 'endurance', 'beginner', 'A relaxed ride that adds volume without adding fatigue.', ['Stay relaxed and keep the effort low, even when it feels too easy.', 'Anything from 45 to 90 minutes works.']),
-  steady('long-ride', 'Long Ride', 120, ENDURANCE, 'endurance', 'intermediate', 'Two steady hours at an effort you could hold all day.', ['Settle in and keep the effort even. Eat and drink from the first half hour.', 'Anything from 90 to 150 minutes works.']),
+  steady('recovery-ride', 'Recovery Ride', 45, EASY, 'recovery', 'beginner', 'A very easy ride to loosen up between harder days.'),
+  steady('easy-ride', 'Easy Ride', 75, EASY, 'endurance', 'beginner', 'A relaxed ride that adds volume without adding fatigue.'),
+  steady('long-ride', 'Long Ride', 120, ENDURANCE, 'endurance', 'intermediate', 'Two steady hours at an effort you could hold all day.'),
 ];

@@ -2,8 +2,7 @@ import { LibraryWorkoutMenu } from '@/components/library/LibraryWorkoutMenu';
 import { WorkoutStartChooser } from '@/components/WorkoutStartChooser';
 import { primaryButtonClassName } from '@/components/ui';
 
-/** On phones Start workout takes its own row, so detail actions line up the same for public and saved workouts. */
-export const startTriggerClassName = `${primaryButtonClassName} max-md:min-h-11 max-sm:basis-full`;
+export const startTriggerClassName = `${primaryButtonClassName} max-md:min-h-11 max-md:flex-1`;
 
 export function LibraryWorkoutActions({ slug, name, durationSec, hasSteps }: { slug: string; name: string; durationSec: number; hasSteps: boolean }) {
   const workout = { title: name, durationSec, status: 'planned', hasSteps };

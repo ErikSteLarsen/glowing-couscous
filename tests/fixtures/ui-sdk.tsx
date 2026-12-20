@@ -1,6 +1,11 @@
+import { CollectionControls } from '../../components/library/CollectionToolbar';
+import { useCollectionQuery } from '../../components/library/useCollectionQuery';
+import { parseCatalogQuery } from '../../lib/workout-catalog/query';
 import { useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createEmptySessionEditorDraft } from '../../lib/session-editor';
+import { WorkoutProfileExplorer } from '../../components/WorkoutProfile';
+import { buildWorkoutProfile } from '../../lib/workout-profile';
 import { Toggle } from '../../components/tempobuilder/Toggle';
 import { UnsavedRidesNotice } from '../../components/UnsavedRidesNotice';
 import { RideClient } from '../../app/(app)/athlete/ride/[sessionId]/RideClient';
@@ -93,6 +98,14 @@ function RemountingRide() {
     <div key={mount}>{rideClient}</div>
   </>;
 }
+function WorkoutToolbar() {
+  const [query, onChange] = useCollectionQuery(parseCatalogQuery(params), 'mine');
+  const lengths = ['under-45', '45-75'] as const;
+  const matches = lengths.filter((length) => !query.durations.length || query.durations.includes(length));
+  return <CollectionControls id="mine" query={query} onChange={onChange} filters={['duration']}
+    heading="Workouts" searchLabel="Search workouts" resultCount={matches.length} total={lengths.length} />;
+}
+
 const root = document.getElementById('root');
 // The filters never change after load: a connection too slow to answer before the search debounce.
 const activityFilters = parseActivityFilters(Object.fromEntries(params));
@@ -113,12 +126,16 @@ const onboarding = (
     destination="/athlete"
   />
 );
-if (root) createRoot(root).render(location.pathname === '/athlete/activity' ? <>
+if (root) createRoot(root).render(params.has('workouts') ? <WorkoutToolbar /> : location.pathname === '/athlete/activity' ? <>
   <ActivityFilterBar filters={activityFilters} />
   {/* Like next/link, the click is handled in the page. */}
   <a href="/athlete/activity" onClick={(event) => event.preventDefault()}>Clear search</a>
 </> : (params.has('ride') || params.has('free')) ? (
   params.has('remount') ? <RemountingRide /> : rideClient
 ) : params.has('notice') ? <UnsavedRidesNotice userId={1} />
+  : params.has('profile') ? <WorkoutProfileExplorer label="Intensity" model={buildWorkoutProfile([
+    { id: 1, kind: 'warmup', zone: 1, durationSec: 300, reps: null, target: null },
+    { id: 2, kind: 'work', zone: 4, durationSec: 15, reps: 2, target: null, note: 'Spin smoothly.' },
+  ])} />
   : params.has('onboarding') ? onboarding
   : params.has('live') ? <LiveSessionClient sessionId={2} blocks={liveSteps} isDone={false} title="Live ride" back={resolveBackTarget({ route: 'session-live', sessionId: 2 })} workoutHref="/athlete/session/2" /> : <Fixture />);

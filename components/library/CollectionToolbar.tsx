@@ -3,11 +3,11 @@
 import { useRef, type ReactNode } from 'react';
 import { X } from 'lucide-react';
 import { SearchField } from '@/components/tempobuilder/SearchField';
-import { ActiveFilterChips, FilterChipGroup, FiltersButton, FiltersDialog, SortSelect } from '@/components/library/CollectionFilters';
+import { ActiveFilterChips, FilterChipGroup, FiltersButton, FiltersDialog, SortMenu } from '@/components/library/CollectionFilters';
 import { compactSecondaryButtonClassName, EmptyState, ghostButtonClassName } from '@/components/ui';
 import {
-  CATALOG_SORTS, DURATION_BUCKETS, listCatalogFilters,
-  type CatalogQuery, type CatalogSort, type DurationBucket,
+  CATALOG_SORTS, EMPTY_CATALOG_QUERY, DURATION_BUCKETS, listCatalogFilters,
+  type CatalogQuery, type DurationBucket,
 } from '@/lib/workout-catalog/query';
 
 export type CollectionQueryUpdate = (patch: Partial<CatalogQuery>) => void;
@@ -22,15 +22,12 @@ function collectionFilters(query: CatalogQuery, filters: readonly CollectionFilt
   const chips = listCatalogFilters(query).filter((chip) => filters.includes(chip.key.split(':')[0] as CollectionFilterKind));
   const active = chips.map((chip) => ({ key: chip.key, label: chip.label, onRemove: () => onChange(chip.remove) }));
   // Clearing touches only what this tab shows, so the other tab's hidden filters survive.
-  const clearFilters: Partial<CatalogQuery> = Object.assign({}, ...chips.map((chip) => chip.remove));
+  const clearFilters: Partial<CatalogQuery> = Object.fromEntries(chips.flatMap((chip) =>
+    Object.keys(chip.remove).map((key) => [key, EMPTY_CATALOG_QUERY[key as keyof CatalogQuery]]),
+  ));
   return { active, filtered: Boolean(query.q.trim()) || active.length > 0, clearFilters, clearAll: { ...clearFilters, q: '' } };
 }
 
-/**
- * The one toolbar both Workouts tabs use: search, Filters (icon only on phones)
- * and the tab's action at the right end of the same row, active filter chips,
- * the Filters dialog (the tab's own groups, then Length and Sort) and the count row.
- */
 export function CollectionControls({
   id, query, onChange, filters, searchLabel, resultCount, total, heading, nameSortLabel = 'Name', groups, action,
 }: {
@@ -49,14 +46,16 @@ export function CollectionControls({
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const { active, filtered, clearFilters, clearAll } = collectionFilters(query, filters, onChange);
-  const sortLabel = (sort: CatalogSort) => sort === 'name' ? nameSortLabel : CATALOG_SORTS.find((entry) => entry.id === sort)?.label ?? sort;
+  const sortOptions = CATALOG_SORTS.map((sort) => sort.id === 'name' ? { ...sort, label: nameSortLabel } : sort);
+  const clearLabel = !active.length ? 'Clear search' : query.q.trim() ? 'Clear search and filters' : 'Clear filters';
 
   return (
     <>
       <div role="search" aria-label="Filter workouts" className="flex flex-col gap-3">
-        <div className="flex items-center gap-2">
-          <SearchField value={query.q} onChange={(event) => onChange({ q: event.target.value })} label={searchLabel} placeholder="Search workouts" labelClassName="min-w-0 flex-1 sm:max-w-md" className="max-md:min-h-11" maxLength={80} autoComplete="off" />
+        <div className="flex flex-wrap items-center gap-2">
+          <SearchField value={query.q} onChange={(event) => onChange({ q: event.target.value })} label={searchLabel} placeholder="Search workouts" labelClassName="min-w-0 basis-full sm:flex-1 sm:max-w-md" className="max-md:min-h-11" maxLength={80} autoComplete="off" />
           <FiltersButton activeCount={active.length} onOpen={() => dialog.current?.showModal()} />
+          <SortMenu value={query.sort} options={sortOptions} onChange={(sort) => onChange({ sort })} />
           {action ? <div className="ml-auto flex shrink-0 items-center">{action}</div> : null}
         </div>
         <ActiveFilterChips chips={active} />
@@ -66,21 +65,20 @@ export function CollectionControls({
         dialogRef={dialog}
         titleId={`${id}-filters-title`}
         resultCount={resultCount}
+        total={total}
         clearDisabled={active.length === 0}
         onClear={() => onChange(clearFilters)}
       >
         {groups}
         <FilterChipGroup legend="Length" options={DURATION_BUCKETS} selected={query.durations} onToggle={(bucket) => onChange({ durations: toggleValue<DurationBucket>(query.durations, bucket) })} />
-        <SortSelect value={query.sort} options={CATALOG_SORTS.map((sort) => ({ id: sort.id, label: sortLabel(sort.id) }))} onChange={(sort) => onChange({ sort })} />
       </FiltersDialog>
 
       <CollectionSummary heading={heading} action={filtered && resultCount > 0 ? (
-        <button type="button" className={`${ghostButtonClassName('compact')} max-md:min-h-11`} onClick={() => onChange(active.length ? clearAll : { q: '' })}>
-          <X aria-hidden="true" size={14} strokeWidth={1.7} />{active.length ? 'Clear search and filters' : 'Clear search'}
+        <button type="button" className={`${ghostButtonClassName('compact')} max-md:min-h-11`} onClick={() => onChange(clearAll)}>
+          <X aria-hidden="true" size={14} strokeWidth={1.7} />{clearLabel}
         </button>
       ) : null}>
         {resultCount === total ? `${total} ${total === 1 ? 'workout' : 'workouts'}` : `${resultCount} of ${total} workouts`}
-        {query.sort === 'name' ? null : ` – ${sortLabel(query.sort)}`}
       </CollectionSummary>
     </>
   );

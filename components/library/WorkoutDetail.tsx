@@ -53,14 +53,16 @@ export function WorkoutDetail({
 }) {
   return (
     <PageShell size="wide">
-      <TopBar back={back} title={title} description={description ?? undefined} />
-
-      <div className="-mt-2 flex flex-wrap items-center gap-2">
-        {badges.map((badge) => <Badge key={badge.label} tone={badge.tone}>{badge.label}</Badge>)}
-        <span className="data text-[13px] text-[var(--text-secondary)]">{formatDuration(durationSec)}</span>
+      <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between md:gap-6">
+        <div className="min-w-0 space-y-4 [overflow-wrap:anywhere]">
+          <TopBar back={back} title={title} description={description ?? undefined} />
+          <div className="flex flex-wrap items-center gap-2">
+            {badges.map((badge) => <Badge key={badge.label} tone={badge.tone}>{badge.label}</Badge>)}
+            <span className="data text-[13px] text-[var(--text-secondary)]">{formatDuration(durationSec)}</span>
+          </div>
+        </div>
+        <div className="md:max-w-[45%] md:shrink-0">{actions}</div>
       </div>
-
-      {actions}
 
       {profile.steps.length ? (
         <Surface className="[--profile-gap:var(--surface)] pb-4">
@@ -90,9 +92,11 @@ export function WorkoutDetail({
 
       <div className="grid items-start gap-8 xl:grid-cols-[minmax(0,1.65fr)_minmax(0,1fr)] xl:gap-10">
         <section aria-labelledby="workout-blocks" className="min-w-0">
-          <div className="flex items-baseline justify-between gap-3">
+          <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
             <h2 id="workout-blocks" className={sectionHeadingClassName}>Blocks</h2>
-            <p className="data text-[12px] text-[var(--text-muted)]">{itemsSummary}</p>
+            <p className="data text-[12px] text-[var(--text-muted)]">
+              {profile.steps.length} {profile.steps.length === 1 ? 'block' : 'blocks'}, {itemsSummary}
+            </p>
           </div>
           <ol className="mt-3 divide-y divide-[var(--border)] border-y border-[var(--border)]">
             {items.map((item, itemIndex) => item.repeat ? (
