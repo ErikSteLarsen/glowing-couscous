@@ -50,7 +50,7 @@ rules, and existing service queries retain ownership and authorization checks.
 
 ### Athlete
 
-- `/athlete` - Ride home with Free ride, recent saved or Community workouts, setup progress and three recorded rides
+- `/athlete` - Ride home with Free ride, recent saved or Community workouts, setup progress and recent recorded rides
 - `/athlete/setup/[step]` - focused FTP, Strava, Trainer and Done pages. Account steps come first; pairing is last and optional, and browsers without Bluetooth are told to pair on a computer. FTP uses the Profile API, Strava uses the upload OAuth flow with a fixed setup return key, and trainer pairing is remembered on the current device.
 - `/athlete/welcome` - skippable setup. `lib/onboarding-service.ts` saves optional
   cycling FTP and the once-per-account completion marker in one transaction.

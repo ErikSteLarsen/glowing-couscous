@@ -914,8 +914,11 @@ close the flow. Mark Trainer as optional in the step label. Use the official
 Connect with Strava assets in the two themes.
 Floor motion follows scroll and stays still with reduced motion.
 
-Show up to three recent rides on the sheet below the hero, with the recorded
-trace and measurements where available. The full row highlights on hover and
+On desktop, fill the sheet below the hero with complete recent rides that fit
+without scrolling. On narrow screens, show up to three in normal flow. When
+more rides are available, end the list with a quiet **See all 42 activities**
+link using the actual count. Show the recorded trace and available measurements.
+The full row highlights on hover and
 opens the ride review. Connected riders see independent Strava actions, with
 **On Strava** as a compact secondary link that opens a new tab.
 Put recovery at the top of the hero. While recovery offers a primary

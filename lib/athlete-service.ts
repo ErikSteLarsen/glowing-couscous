@@ -203,16 +203,18 @@ export function createAthleteService({ db = prisma, now = () => new Date() }: At
 
   return {
     async loadHomeDashboard(userId: number, { timeZone = 'UTC' }: { timeZone?: string } = {}) {
+      const rides = { recordedWith: { in: activityRecorders }, session: { athleteId: userId } };
       const athlete = await db.user.findUnique({
         where: { id: userId },
         select: {
           onboardedAt: true,
           performanceProfileJson: true,
           stravaConnection: { select: { id: true } },
+          _count: { select: { activities: { where: rides } } },
           activities: {
-            where: { recordedWith: { in: activityRecorders }, session: { athleteId: userId } },
+            where: rides,
             orderBy: [{ completedAt: 'desc' }, { id: 'desc' }],
-            take: 3,
+            take: 15,
             select: {
               id: true, sessionId: true, importTitle: true, startedAt: true, completedAt: true, durationSec: true,
               traceJson: true, rideExecutionJson: true, recordedWith: true, stravaPostActivityId: true, stravaPostUploadId: true,
@@ -245,6 +247,7 @@ export function createAthleteService({ db = prisma, now = () => new Date() }: At
           day: dayKeyInZone(workout.updatedAt, timeZone),
           edited: workout.updatedAt.getTime() > workout.createdAt.getTime(),
         })),
+        activityCount: athlete._count.activities,
         recentActivities: athlete.activities.map((activity) => {
           const execution = readRideExecution(activity.rideExecutionJson, activity.durationSec);
           const strava = !stravaConnected ? null
