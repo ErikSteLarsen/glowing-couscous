@@ -198,31 +198,12 @@ function bicycle(group: THREE.Group) {
     blade('frame', seat, [0, 0.933, 0.292], 0.025, 0.058);
     oval(black, [0, 0.943, 0.29], [0.078, 0.025, 0.105]);
     oval(black, [0, 0.942, 0.2], [0.035, 0.019, 0.095]);
-    tube(black, head, [0, 0.88, -0.32], 0.019);
-    tube(black, [0, 0.88, -0.32], [0, 0.9, -0.425], 0.019);
-    tube(black, [-0.2, 0.9, -0.425], [0.2, 0.9, -0.425], 0.016);
     for (const side of [-1, 1]) {
-      const mount: Point = [side * pad.x, 0.9, -0.425];
-      tube(graphite, mount, [side * pad.x, pad.y, pad.z], 0.013);
-      oval(black, [side * pad.x, pad.y, pad.z], [0.052, 0.014, 0.068]);
-      const extension: Point = [side * aeroGrip.x, 0.963, -0.585];
-      tube(graphite, mount, extension, 0.012);
-      tube(black, extension, [side * aeroGrip.x, aeroGrip.y, aeroGrip.z], 0.015);
       const rear: Point = [0.056 * side, radius, 0.5];
       tube('frame', rear, [0.027 * side, 0.27, 0.095], 0.01, 0.017);
       const bridge: Point = [side * 0.032, 0.59, 0.254];
       blade('frame', rear, bridge, 0.014, 0.022, 1.3);
       blade('frame', bridge, [0, 0.645, 0.202], 0.018, 0.029);
-      const tip: Point = [side * 0.0432, 0.4395, -0.464];
-      blade('frame', [side * 0.048, radius, -0.5], tip, 0.016, 0.034, 1.24);
-      blade('frame', tip, [side * 0.032, 0.686, -0.38], 0.0198, 0.0422, 1.45);
-      const x = side * 0.2;
-      tube(black, [x, 0.9, -0.425], [x, 0.907, -0.51], 0.017);
-      tube(black, [x, 0.907, -0.51], [x, 0.84, -0.525], 0.017);
-      tube(black, [x, 0.84, -0.525], [x, 0.786, -0.479], 0.017);
-      tube(black, [x, 0.786, -0.479], [x, 0.77, -0.385], 0.017);
-      tube(graphite, [x, 0.887, -0.506], [x, 0.944, -0.542], 0.026, 0.018);
-      tube(steel, [x, 0.913, -0.548], [x, 0.8, -0.552], 0.009);
     }
     blade(graphite, [0, 0.39, 0.031], [0, 0.54, 0.077], 0.064, 0.106, 0.85);
     tube(blue.getHex(), [0, 0.534, 0.075], [0, 0.546, 0.079], 0.035);
@@ -239,7 +220,41 @@ function bicycle(group: THREE.Group) {
     tube(steel, [0.047, 0.17, hub.z], [0.047, radius - 0.11, 0.47], 0.004);
     tube(black, [0.055, radius, 0.5], [0.055, radius - 0.11, 0.47], 0.014);
   });
-  return wheels;
+  // Keep the front end and both hand contacts in one steering frame.
+  const fork = new THREE.Group();
+  group.add(fork);
+  fork.add(wheels[0]);
+  const pivot = new V(0, 0.815, -0.34);
+  const steerAxis = new V(0, 0.15, 0.046).normalize();
+  part(fork, ({ tube, oval, blade }) => {
+    const head: Point = [0, 0.815, -0.34];
+    tube(black, head, [0, 0.88, -0.32], 0.019);
+    tube(black, [0, 0.88, -0.32], [0, 0.9, -0.425], 0.019);
+    tube(black, [-0.2, 0.9, -0.425], [0.2, 0.9, -0.425], 0.016);
+    for (const side of [-1, 1]) {
+      const mount: Point = [side * pad.x, 0.9, -0.425];
+      tube(graphite, mount, [side * pad.x, pad.y, pad.z], 0.013);
+      oval(black, [side * pad.x, pad.y, pad.z], [0.052, 0.014, 0.068]);
+      const extension: Point = [side * aeroGrip.x, 0.963, -0.585];
+      tube(graphite, mount, extension, 0.012);
+      tube(black, extension, [side * aeroGrip.x, aeroGrip.y, aeroGrip.z], 0.015);
+      const tip: Point = [side * 0.0432, 0.4395, -0.464];
+      blade('frame', [side * 0.048, radius, -0.5], tip, 0.016, 0.034, 1.24);
+      blade('frame', tip, [side * 0.032, 0.686, -0.38], 0.0198, 0.0422, 1.45);
+      const x = side * 0.2;
+      tube(black, [x, 0.9, -0.425], [x, 0.907, -0.51], 0.017);
+      tube(black, [x, 0.907, -0.51], [x, 0.84, -0.525], 0.017);
+      tube(black, [x, 0.84, -0.525], [x, 0.786, -0.479], 0.017);
+      tube(black, [x, 0.786, -0.479], [x, 0.77, -0.385], 0.017);
+      tube(graphite, [x, 0.887, -0.506], [x, 0.944, -0.542], 0.026, 0.018);
+      tube(steel, [x, 0.913, -0.548], [x, 0.8, -0.552], 0.009);
+    }
+  });
+  function steer(angle: number) {
+    fork.quaternion.setFromAxisAngle(steerAxis, angle);
+    fork.position.copy(pivot).applyQuaternion(fork.quaternion).negate().add(pivot);
+  }
+  return { wheels, fork, steer };
 }
 
 function curve(y: number) {
@@ -417,8 +432,8 @@ export function createCyclist() {
   const group = new THREE.Group();
   const frame = new THREE.Group();
   group.add(frame);
-  const wheels = bicycle(frame);
-  const stop = roadsidePose(frame);
+  const { wheels, fork, steer } = bicycle(frame);
+  const stop = roadsidePose(frame, fork);
   const contacts = wheels.map((wheel) => new V(0, 0, wheel.position.z));
   const travel = [0, 0];
   const axle = new V(), rolling = new V();
@@ -463,15 +478,20 @@ export function createCyclist() {
     standing += (Number(!paused && (position === 'standing' || position === 'sprint')) - standing) * blend;
     const { seconds } = state;
     preparation += (Number((slowing || paused) && !state.returning) - preparation) * blend;
-    const steer = stop.update(state, time, preparation);
+    steer(stop.update(state, time, preparation));
     wheels.forEach((wheel, i) => {
-      const steering = i === 0 ? steer : 0;
-      axle.set(0, 0, wheel.position.z).applyQuaternion(frame.quaternion).add(frame.position);
+      axle.copy(wheel.position);
+      rolling.set(0, 0, -1);
+      if (i === 0) {
+        axle.applyQuaternion(fork.quaternion).add(fork.position);
+        rolling.applyQuaternion(fork.quaternion);
+      }
+      axle.applyQuaternion(frame.quaternion).add(frame.position);
       axle.z -= distanceM;
-      rolling.set(0, 0, -1).applyAxisAngle(up, steering + frame.rotation.y);
+      rolling.applyQuaternion(frame.quaternion).setY(0).normalize();
       travel[i] += axle.dot(rolling) - contacts[i].dot(rolling);
       contacts[i].copy(axle);
-      wheel.rotation.set(-travel[i] / radius, steering, 0, 'YXZ');
+      wheel.rotation.x = -travel[i] / radius;
     });
     if (state.returning) pushOff = 1 - THREE.MathUtils.smoothstep(seconds, 0.12, 0.89);
     if (!paused) pushOff *= Math.exp(-dt * 2.2);
@@ -517,10 +537,11 @@ export function createCyclist() {
 
       start.set(side * (0.166 - 0.014 * aero), 0.498, 0.014).applyQuaternion(body.quaternion).add(body.position);
       end.set(side * grip.x, grip.y, grip.z);
-      if (seconds) stop.hand(end, side, body);
+
       // The loaded elbow opens a little while the opposite arm relaxes. Grips stay fixed.
       const load = side * pull * (0.03 + standing * 0.045);
       bend.set(side * (0.32 + load), -0.45 + load, 1);
+      if (seconds) stop.hand(end, side, body, bend);
       solveJoint(0.303, 0.316, aero);
       arm.fit(body, start, joint, aero);
       orient(forearm, joint, end, 0.316);
