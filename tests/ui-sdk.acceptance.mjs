@@ -35,6 +35,7 @@ test('ride setup keeps the workout visible and remembers devices, screen and rou
     await button('Next').press('Enter');
     await expect(current).toContainText('Screen');
     await expect(page.getByRole('heading', { name: 'Choose your screen' })).toBeFocused();
+    await expect(page.getByText('You can switch any time during the ride.')).toBeVisible();
     await expect(profile).toBeVisible();
     await expect(screens).toHaveText(['Route', 'Data', 'YouTube']);
     await expect(button('Route')).toHaveAttribute('aria-pressed', 'true');
