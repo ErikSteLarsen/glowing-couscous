@@ -9,6 +9,8 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
 
 ## Latest change
 
+- Nordic Pass (2026-12-20). The 3D rider dismounts after a sustained stop or pause, walks to a reflector and remounts when riding resumes. Chromium frame review covered a simulated stop and restart. Unit tests cover the dwell, pause and interrupted transitions. Local `pnpm verify` passed with database cases skipped. Live trainer timing and clearance on steep bends remain unverified.
+
 - Library block notes (2026-12-20). Built-in workouts no longer give each block
   riding advice; a note keeps only its cadence target. Migration
   `20261220150000_drop_catalog_block_cues` rewrites exact earlier copies in

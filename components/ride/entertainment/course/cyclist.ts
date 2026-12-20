@@ -1,3 +1,4 @@
+import { roadsidePose } from './roadside';
 import * as THREE from 'three';
 import { cyclingShoe } from './shoe';
 import { face, helmet, neck, visor } from './rider-head';
@@ -413,12 +414,16 @@ const poses = {
 
 export function createCyclist() {
   const group = new THREE.Group();
-  const wheels = bicycle(group);
+  const frame = new THREE.Group();
+  group.add(frame);
+  const wheels = bicycle(frame);
+  const stop = roadsidePose(frame);
   const { body, head } = rider(group);
   const sides = [-1, 1].map((side) => limbs(group, side));
+  for (const { crank } of sides) frame.add(crank);
   const grip = poses.hoods.grip.clone();
   let pedalling = 0, aero = 0;
-  let phase = Math.PI / 2, angle = poses.hoods.angle, standing = 0, wave = 0, time = 0;
+  let phase = Math.PI / 2, angle = poses.hoods.angle, standing = 0, time = 0;
 
   const axis = new V(), bend = new V(), joint = new V(), start = new V(), end = new V();
   function orient(mesh: THREE.Mesh, from: THREE.Vector3, to: THREE.Vector3, length: number) {
@@ -443,7 +448,7 @@ export function createCyclist() {
     }
   }
 
-  function update(position: RiderPosition, cadenceRpm: number, distanceM: number, dt: number, paused = false) {
+  function update(position: RiderPosition, cadenceRpm: number, distanceM: number, dt: number, paused = false, seconds = 0) {
     time += dt;
     const pose = poses[paused ? 'tops' : position];
     const blend = 1 - Math.exp(-7 * dt);
@@ -451,8 +456,8 @@ export function createCyclist() {
     aero += (Number(!paused && (position === 'drops' || position === 'tuck')) - aero) * blend;
     angle += ((paused ? 40.5 : pose.angle) - angle) * blend;
     standing += (Number(!paused && (position === 'standing' || position === 'sprint')) - standing) * blend;
-    wave += (Number(paused) - wave) * blend;
-    for (const wheel of wheels) wheel.rotation.x = -distanceM / radius;
+    const walked = stop.update(seconds, time);
+    for (const wheel of wheels) wheel.rotation.x = -(distanceM + walked) / radius;
     if (cadenceRpm >= 1 && !paused) phase = (phase + cadenceRpm * tau * dt / 60) % tau;
     else phase += (Math.round((phase - Math.PI / 2) / Math.PI) * Math.PI + Math.PI / 2 - phase) * blend;
 
@@ -464,29 +469,28 @@ export function createCyclist() {
     body.position.set(sway, 1.035 + lift - 0.004 * Math.cos(phase * 2), 0.258 - standing * 0.143);
     body.rotation.set(-angle * Math.PI / 180, 0, -sway * 0.95, 'ZXY');
     body.rotateY(-pull * (0.026 + standing * 0.046));
+    head.rotation.set(0.05 - angle * 0.004 - 0.21 * aero, 0, 0);
+    if (seconds) stop.torso(body, head, time);
     // Tuck the head down between the shoulders on the aero bars.
     head.position.set(0, 0.708 - aero * 0.03, -0.008 - aero * 0.062).applyQuaternion(body.quaternion).add(body.position);
-    head.rotation.x = 0.05 - angle * 0.004 - 0.21 * aero;
+
     for (const { side, crank, shoe, thigh, shin, arm, forearm } of sides) {
       const stroke = phase + (side < 0 ? Math.PI : 0);
       crank.rotation.x = -stroke;
       shoe.position.set(side * 0.11, hub.y + 0.172 * Math.cos(stroke), hub.z - 0.172 * Math.sin(stroke));
       shoe.rotation.x = -0.16 + 0.14 * Math.sin(stroke) - standing * 0.17;
+      bend.set(side * 0.04, 0, -1);
+      if (seconds) stop.foot(shoe, side, bend);
       start.copy(body.position);
       start.x += side * 0.081;
       end.set(0, 0.09, 0.122).applyQuaternion(shoe.quaternion).add(shoe.position);
-      bend.set(side * 0.04, 0, -1);
       solveJoint(0.45, 0.44);
       orient(thigh, start, joint, 0.45);
       orient(shin, joint, end, 0.44);
 
       start.set(side * (0.166 - 0.014 * aero), 0.498, 0.014).applyQuaternion(body.quaternion).add(body.position);
       end.set(side * grip.x, grip.y, grip.z);
-      if (side > 0 && wave > 0) {
-        end.x += (0.52 + 0.09 * Math.sin(time * 7) - end.x) * wave;
-        end.y += (start.y + 0.32 - end.y) * wave;
-        end.z += (start.z - 0.08 - end.z) * wave;
-      }
+      if (seconds) stop.hand(end, side, body);
       // The loaded elbow opens a little while the opposite arm relaxes. Grips stay fixed.
       const load = side * pull * (0.03 + standing * 0.045);
       bend.set(side * (0.32 + load), -0.45 + load, 1);
@@ -497,5 +501,5 @@ export function createCyclist() {
   }
 
   update('hoods', 0, 0, 0);
-  return { group, update };
+  return { group, frame, update };
 }

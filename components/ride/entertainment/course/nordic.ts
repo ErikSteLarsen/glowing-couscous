@@ -1,3 +1,5 @@
+import { advanceStop, riding } from '@/lib/ride/dismount';
+import { reflector } from './roadside';
 import * as T from 'three';
 import { courseCamera } from '@/lib/ride/course-camera';
 import { curvatureAt, gradientAt, headingAt, type VirtualCourse } from '@/lib/ride/virtual-course';
@@ -29,7 +31,12 @@ export function nordicPass(canvas: HTMLCanvasElement, course: VirtualCourse) {
   scene.add(sun.target);
   const bike = new T.Group();
   const cyclist = createCyclist();
-  bike.add(cyclist.group);
+  const marker = reflector();
+  bike.add(cyclist.group, marker.post);
+  let stop = riding;
+  let distance: number | undefined;
+  let focus = 0, opacity = 0;
+  const close = new T.Vector3();
   const shadow = new T.Mesh(
     new T.CircleGeometry(1, 24),
     new T.MeshBasicMaterial({ color: '#131429', opacity: 0.52, transparent: true, depthWrite: false }),
@@ -71,7 +78,21 @@ export function nordicPass(canvas: HTMLCanvasElement, course: VirtualCourse) {
       renderer.setSize(width, height, false);
     },
     draw(frame: SceneFrame, dt: number, paused: boolean) {
-      const { distanceM: d, speedMps: s } = frame;
+      stop = advanceStop(stop, frame.speedMps, frame.powerWatts, paused, dt);
+      const resting = paused || stop.waiting > 0 || stop.seconds > 0;
+      // The trainer can already be advancing during remount. Keep feet anchored
+      // and repay the visual distance gradually once clipped in.
+      distance ??= frame.distanceM;
+      if (!stop.seconds) {
+        const gap = frame.distanceM - distance;
+        distance = gap > frame.speedMps * dt + 0.1
+          ? distance + Math.min(gap, (frame.speedMps + Math.min(5, gap * 0.6)) * dt)
+          : frame.distanceM;
+      }
+      const d = distance, s = resting ? 0 : frame.speedMps;
+      focus += (Number(resting) - focus) * (1 - Math.exp(-dt * 1.5));
+      opacity += (Number(stop.waiting > 0 || stop.seconds > 1) - opacity) * (1 - Math.exp(-dt * 4));
+      marker.fade(T.MathUtils.smoothstep(opacity, 0.08, 0.95));
       const base = Math.floor(d / SECTION) * SECTION;
       for (const [key, section] of sections)
         if (key < base - SECTION || key > base + SECTION * 3) {
@@ -94,8 +115,12 @@ export function nordicPass(canvas: HTMLCanvasElement, course: VirtualCourse) {
       sun.position.copy(sun.target.position).add(new T.Vector3(-46, 32, -24));
       bike.rotation.set(grade, -yaw, 0, 'YXZ');
       cyclist.group.rotation.z = -Math.atan((s * s * curvatureAt(d, course)) / 9.81);
-      cyclist.update(frame.position, frame.cadenceRpm, d, dt, paused);
-      const view = updateCamera(frame, dt, paused);
+      cyclist.update(frame.position, frame.cadenceRpm, d, dt, resting, stop.seconds);
+      const parked = cyclist.frame;
+      shadow.position.set(parked.position.x + 0.09, 0.014, parked.position.z);
+      shadow.rotation.order = 'YXZ';
+      shadow.rotation.y = parked.rotation.y;
+      const view = updateCamera({ distanceM: d, speedMps: s }, dt, paused);
       follow.set(view.pitch, -view.yaw, 0);
       camera.fov = 41.5 + Math.max(0, 1.4 - camera.aspect) * 16;
       camera.updateProjectionMatrix();
@@ -106,6 +131,16 @@ export function nordicPass(canvas: HTMLCanvasElement, course: VirtualCourse) {
       aim.x += ahead * Math.sin(yaw);
       aim.z -= ahead * Math.cos(yaw);
       aim.y += 2 - 0.16 * ahead;
+      const zoom = T.MathUtils.smoothstep(focus, 0, 1);
+      close.copy(parked.position);
+      close.x -= 0.18;
+      close.y = 0.91;
+      close.applyQuaternion(bike.quaternion).add(bike.position);
+      aim.lerp(close, zoom);
+      const orbit = 0.85 + 1.24 * T.MathUtils.smoothstep(stop.seconds, 2.45, 6.5);
+      const range = 4.05 / Math.min(1, Math.max(0.55, camera.aspect));
+      cameraOffset.set(-range * Math.sin(orbit), 0.65, range * Math.cos(orbit)).applyQuaternion(bike.quaternion);
+      camera.position.lerp(close.add(cameraOffset), zoom);
       camera.lookAt(aim);
       sky.position.copy(camera.position);
       renderer.render(scene, camera);

@@ -123,7 +123,6 @@ export function CourseView({ ride, trackActivity, profileChart }: { ride: Entert
     const render = (now: number, dtSec: number) => {
       const current = rideRef.current;
       const power = livePower(current) ?? 0;
-      // Paused: the rider stands still, sits up and waves (the scene's stopped pose).
       const speed = shownSpeed();
       // A cadence sensor wins; otherwise the virtual gears set it.
       const sensorCadence = current.reading.cadenceRpm;
