@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { face, helmet, neck, visor } from './rider-head';
+import { wordmark } from './wordmark';
 import type { RiderPosition } from '@/lib/ride/rider-pose';
 
 const V = THREE.Vector3;
@@ -8,6 +10,7 @@ const radius = 2.1 / tau;
 const hub = new V(0, 0.27, 0.095);
 const ink = 0x192330, carbon = 0x303e50, steel = 0x93a6ac, black = 0x20242a, rubber = 0x14171b, graphite = 0x343a42;
 const coral = 0xff674b, red = 0xd83d2b, cream = 0xfff4da, white = 0xfffdf4, skin = 0xcc8460;
+const hair = 0x432f2b, eyeWhite = 0xe6dccf, iris = 0x523625, pupil = 0x161720;
 
 // Contact points in bike space, mirrored for the left arm.
 const pad = new V(0.11, 0.937, -0.338);
@@ -81,33 +84,19 @@ function shapes(add: (geometry: THREE.BufferGeometry, tint: Paint) => void) {
   function band(tint: number, ...points: [radius: number, offset: number][]) {
     add(new THREE.LatheGeometry(points.map(([r, x]) => new THREE.Vector2(r, x)), 64).rotateZ(-Math.PI / 2), tint);
   }
-  // Block lettering in a ten-unit cap height, wrapped onto each face.
+  // The wordmark, wrapped three times onto each face.
   function tempo(side: number) {
-    const offsets = [0, 12, 23, 38, 50];
-    const glyphs = [
-      [[0,10, 11,10, 11,7, 7.3,7, 7.3,0, 3.7,0, 3.7,7, 0,7]],
-      [[0,10, 10,10, 10,7.4, 3.5,7.4, 3.5,6.3, 9,6.3, 9,3.7, 3.5,3.7, 3.5,2.6, 10,2.6, 10,0, 0,0]],
-      [[0,0, 0,10, 4.5,10, 7,5.8, 9.5,10, 14,10, 14,0, 10.5,0, 10.5,5.2, 8,1, 6,1, 3.5,5.2, 3.5,0]],
-      [[0,0, 0,10, 9.5,10, 11,8.5, 11,4.5, 9.5,3, 3.6,3, 3.6,0], [3.6,7.4, 7.5,7.4, 7.5,5.6, 3.6,5.6]],
-      [[0,1.6, 0,8.4, 1.6,10, 10.4,10, 12,8.4, 12,1.6, 10.4,0, 1.6,0], [3.6,7, 8.4,7, 8.4,3, 3.6,3]],
-    ];
-    const path = (coords: number[]) => Array.from({ length: coords.length / 2 },
-      (_, i) => new THREE.Vector2(coords[i * 2], coords[i * 2 + 1]));
-    glyphs.forEach(([outline, ...holes], i) => {
-      const shape = new THREE.Shape(path(outline));
-      shape.holes = holes.map((hole) => new THREE.Path(path(hole)));
-      const letter = new THREE.ShapeGeometry(shape);
-      const pos = letter.getAttribute('position');
-      for (let j = 0; j < pos.count; j++) {
-        const y = pos.getY(j);
-        const angle = (offsets[i] + pos.getX(j) + y * 0.14 - 31) * 0.021;
-        const r = 0.249 + y * 0.0061;
-        pos.setXYZ(j, 0.017, r * Math.cos(angle), -r * Math.sin(angle));
-      }
-      if (side < 0) letter.rotateY(Math.PI);
-      for (let n = 0; n < 3; n++) add(letter.clone().rotateX((n - 0.19) * tau / 3), 0xffffff);
-      letter.dispose();
-    });
+    const letters = wordmark();
+    const pos = letters.getAttribute('position');
+    for (let i = 0; i < pos.count; i++) {
+      const y = pos.getY(i);
+      const angle = (pos.getX(i) + y * 0.14 - 31) * 0.021;
+      const r = 0.249 + y * 0.0061;
+      pos.setXYZ(i, 0.017, r * Math.cos(angle), -r * Math.sin(angle));
+    }
+    if (side < 0) letters.rotateY(Math.PI);
+    for (let n = 0; n < 3; n++) add(letters.clone().rotateX((n - 0.19) * tau / 3), 0xffffff);
+    letters.dispose();
   }
   function blade(tint: Paint, a: Point, b: Point, width: number, depth: number, taper = 1) {
     const axis = new V(...b).sub(new V(...a));
@@ -302,7 +291,6 @@ function rider(group: THREE.Group) {
       [0.35, 0.16, 0.119, coral], [0.418, 0.175, 0.124, cream], [0.49, 0.188, 0.113, coral, true],
       [0.57, 0.068, 0.067, coral, true]);
     tube(red, [0, 0.55, 0], [0, 0.588, 0], 0.077, 0.07);
-    tube(skin, [0, 0.571, 0], [0, 0.685, 0.024], 0.062, 0.057);
     for (const side of [-1, 1]) {
       tube(red, [0, 0.229, 0.115], [side * 0.054, 0.229, 0.105], 0.005);
       tube(red, [side * 0.054, 0.229, 0.105], [side * 0.113, 0.229, 0.067], 0.005);
@@ -316,20 +304,22 @@ function rider(group: THREE.Group) {
     torso.setZ(i, torso.getZ(i) + curve(torso.getY(i)));
   }
   body.geometry.computeVertexNormals();
+  body.add(neck());
   const head = part(group, ({ oval, tube }) => {
-    oval(skin, [0, 0, 0], [0.085, 0.116, 0.095]);
-    oval(skin, [0, -0.066, -0.043], [0.065, 0.059, 0.059]);
-    oval(0x432f2b, [0, 0.009, 0.051], [0.087, 0.087, 0.064]);
-    oval(0x20394e, [0, -0.01, -0.071], [0.094, 0.034, 0.044]);
-    oval(ink, [0, 0.042, 0.01], [0.107, 0.079, 0.144], -0.16);
-    oval(cream, [0, 0.06, 0.008], [0.114, 0.088, 0.15], -0.16);
+    oval(hair, [0, 0.016, 0.051], [0.085, 0.078, 0.064]);
     for (const side of [-1, 1]) {
-      oval(skin, [side * 0.081, -0.018, 0.014], [0.016, 0.03, 0.018]);
-      tube(ink, [side * 0.09, 0.041, -0.031], [side * 0.056, -0.1, -0.041], 0.007);
-      oval(carbon, [side * 0.036, 0.128, 0.014], [0.014, 0.018, 0.078], -0.16);
-      oval(ink, [side * 0.044, 0.065, 0.137], [0.022, 0.022, 0.016], -0.35);
+      oval(eyeWhite, [side * 0.034, -0.014, -0.073], [0.016, 0.015, 0.016]);
+      oval(iris, [side * 0.034, -0.0135, -0.0878], [0.0074, 0.0074, 0.002]);
+      tube(pupil, [side * 0.034, -0.0135, -0.089], [side * 0.034, -0.0135, -0.091], 0.0038);
+      tube(white, [side * 0.034 + 0.002, -0.011, -0.091], [side * 0.034 + 0.002, -0.011, -0.092], 0.0012);
+      const buckle: Point = [side * 0.07, -0.082, -0.016];
+      tube(ink, [side * 0.09, -0.02, -0.02], buckle, 0.0035);
+      tube(ink, [side * 0.088, -0.03, 0.045], buckle, 0.0035);
+      tube(ink, buckle, [side * 0.044, -0.113, -0.034], 0.0035);
+      tube(ink, [side * 0.044, -0.113, -0.034], [0, -0.129, -0.049], 0.0035);
     }
   });
+  head.add(face(), helmet(), visor());
   return { body, head };
 }
 

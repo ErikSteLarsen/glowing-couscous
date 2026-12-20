@@ -1,0 +1,190 @@
+import * as THREE from 'three';
+import { indices, vertices } from './portrait';
+import { wordmark } from './wordmark';
+
+const tint = (hex: number) => new THREE.Color(hex);
+const neckSkin = tint(0xc47d59), trim = tint(0x10131b), black = tint(0x171a22), accent = tint(0x1649ea), white = tint(0xffffff);
+
+// Coloured triangles collected in head space, in metres.
+function surface() {
+  const positions: number[] = [], colors: number[] = [], index: number[] = [];
+  return {
+    count: () => positions.length / 3,
+    vertex(x: number, y: number, z: number, color: THREE.Color) {
+      positions.push(x, y, z);
+      colors.push(color.r, color.g, color.b);
+    },
+    triangle(...corners: [number, number, number]) {
+      index.push(...corners);
+    },
+    // Join consecutive rows of equal length into a smooth sheet.
+    sheet(start: number, rows: number, columns: number) {
+      for (let i = 0; i < rows - 1; i++) {
+        for (let j = 0; j < columns - 1; j++) {
+          const a = start + i * columns + j, b = a + columns;
+          index.push(a, b, a + 1, b, b + 1, a + 1);
+        }
+      }
+    },
+    geometry() {
+      const geometry = new THREE.BufferGeometry();
+      geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+      geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+      geometry.setIndex(index);
+      geometry.computeVertexNormals();
+      return geometry;
+    },
+  };
+}
+
+function decode(data: string): DataView {
+  return new DataView(Uint8Array.from(atob(data), (char) => char.charCodeAt(0)).buffer);
+}
+
+/** The face, ears and upper neck, from the packed head in portrait.ts. */
+export function face(): THREE.Mesh {
+  const skin = surface();
+  const records = decode(vertices), triangles = decode(indices);
+  const color = new THREE.Color();
+  for (let i = 0; i < records.byteLength; i += 9) {
+    color.setRGB(records.getUint8(i + 6) / 255, records.getUint8(i + 7) / 255, records.getUint8(i + 8) / 255, THREE.SRGBColorSpace);
+    const [x, y, z] = [0, 2, 4].map((offset) => records.getInt16(i + offset, true) / 100000);
+    skin.vertex(x, y, z, color);
+  }
+  for (let i = 0; i < triangles.byteLength; i += 6) {
+    skin.triangle(triangles.getUint16(i, true), triangles.getUint16(i + 2, true), triangles.getUint16(i + 4, true));
+  }
+  const mesh = new THREE.Mesh(skin.geometry(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.76 }));
+  mesh.castShadow = true;
+  return mesh;
+}
+
+/** Smooth neck in body space, rounded off inside the head so every head angle joins cleanly. */
+export function neck(): THREE.Mesh {
+  const outline = [[0.064, 0.565], [0.06, 0.6], [0.056, 0.64], [0.053, 0.675], [0.046, 0.7], [0.03, 0.718], [0, 0.726]];
+  const geometry = new THREE.LatheGeometry(outline.map(([r, y]) => new THREE.Vector2(r, y)), 28);
+  const position = geometry.getAttribute('position');
+  // Deepen it towards the jaw, so the throat stays covered when the rider looks up the road.
+  for (let i = 0; i < position.count; i++) {
+    const climb = position.getY(i) - 0.565;
+    position.setZ(i, position.getZ(i) * (1 + climb * 3.2) - climb * 0.04);
+  }
+  geometry.computeVertexNormals();
+  const mesh = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ color: neckSkin, roughness: 0.76 }));
+  mesh.castShadow = true;
+  return mesh;
+}
+
+// Helmet sections from brow to tail, in millimetres: half width, crown height, lower edge, distance behind the face.
+const sections = [
+  [0, 38, 21, -146], [27, 50, 20, -144], [51, 71, 17, -135], [75, 98, 13, -112], [93, 121, 5, -70], [102, 133, -20, -20], [103, 134, -46, 30],
+  [93, 125, -42, 80], [72, 108, -14, 130], [46, 86, 10, 180], [22, 63, 26, 222], [0, 43, 40, 234],
+];
+const crown = new THREE.CatmullRomCurve3(sections.map(([w, top, , z]) => new THREE.Vector3(w, top, z)), false, 'catmullrom');
+const rim = new THREE.CatmullRomCurve3(sections.map(([w, , edge, z]) => new THREE.Vector3(w, edge, z)), false, 'catmullrom');
+
+// A point on the shell: u runs from brow to tail, v from the left edge over the crown to the right edge.
+function shellPoint(u: number, v: number, lift = 0): THREE.Vector3 {
+  const { x: half, y: top, z } = crown.getPoint(u);
+  const edge = rim.getPoint(u).y;
+  const waist = edge + (top - edge) * 0.36;
+  const side = v < 0.5 ? -1 : 1, climb = Math.min(v, 1 - v) / 0.5;
+  let x = half, y = waist;
+  if (climb < 0.3) {
+    const drop = 1 - climb / 0.3;
+    x = half * (1 - 0.09 * drop * drop);
+    y = waist + (edge - waist) * drop;
+  } else {
+    const angle = (climb - 0.3) / 0.7 * Math.PI / 2;
+    x = half * Math.cos(angle) ** 0.88;
+    y = waist + (top - waist) * Math.sin(angle) ** 0.94;
+  }
+  return new THREE.Vector3(side * (x + lift), y, z).multiplyScalar(0.001);
+}
+
+/** Long-tailed aero shell, black at the brow and royal blue at the tail. */
+export function helmet(): THREE.Mesh {
+  const shell = surface();
+  const rows = 44, columns = 41;
+  const color = new THREE.Color();
+  // Rows sit closer together where the brow and tail round off.
+  const along = (row: number) => (1 - Math.cos(Math.PI * row / (rows - 1))) / 2;
+  for (let i = 0; i < rows; i++) {
+    const u = along(i);
+    for (let j = 0; j < columns; j++) {
+      const point = shellPoint(u, j / (columns - 1));
+      color.lerpColors(black, accent, THREE.MathUtils.smoothstep(point.z - point.y * 0.5, -0.02, 0.17));
+      shell.vertex(point.x, point.y, point.z, color);
+    }
+  }
+  shell.sheet(0, rows, columns);
+  // Turn the lower edge inwards, and close the tail behind the head.
+  const lining = shell.count();
+  for (let i = 0; i < rows; i++) {
+    const u = along(i);
+    const left = shellPoint(u, 0), right = shellPoint(u, 1);
+    const inner = 0.86 * (1 - THREE.MathUtils.smoothstep(left.z, 0.06, 0.12));
+    shell.vertex(right.x, right.y, right.z, trim);
+    shell.vertex(right.x * inner, right.y + 0.014 * inner, right.z, trim);
+    shell.vertex(left.x * inner, left.y + 0.014 * inner, left.z, trim);
+    shell.vertex(left.x, left.y, left.z, trim);
+  }
+  for (let i = 0; i < rows - 1; i++) {
+    const a = lining + i * 4, b = a + 4;
+    const closed = shellPoint(along(i), 0).z > 0.1;
+    for (const j of closed ? [0, 1, 2] : [0, 2]) {
+      shell.triangle(a + j, b + j, a + j + 1);
+      shell.triangle(b + j, b + j + 1, a + j + 1);
+    }
+  }
+  // Slim intakes at the brow and exhausts above the tail, laid onto the surface.
+  for (const side of [-1, 1]) {
+    for (const [from, to, v, width] of [[0.25, 0.365, 0.13, 0.016], [0.69, 0.855, 0.1, 0.018]]) {
+      const start = shell.count(), steps = 20;
+      for (let i = 0; i <= steps; i++) {
+        const spread = width * Math.sin(Math.PI * i / steps) ** 0.6;
+        for (const offset of [-spread, -spread / 2, 0, spread / 2, spread]) {
+          const point = shellPoint(from + (to - from) * i / steps, 0.5 + side * (v + offset), 0.6);
+          shell.vertex(point.x, point.y + 0.0008, point.z, trim);
+        }
+      }
+      shell.sheet(start, steps + 1, 5);
+    }
+    const letters = wordmark(), flat = letters.getAttribute('position'), order = letters.getIndex()!;
+    const start = shell.count();
+    for (let i = 0; i < flat.count; i++) {
+      const letterX = (flat.getX(i) + flat.getY(i) * 0.2 - 31) * -side;
+      const climb = 0.085 + flat.getY(i) * 0.0085;
+      const point = shellPoint(0.6 + letterX * 0.0047, side < 0 ? climb : 1 - climb, 1.3);
+      shell.vertex(point.x, point.y, point.z, white);
+    }
+    for (let i = 0; i < order.count; i += 3) shell.triangle(start + order.getX(i), start + order.getX(i + 1), start + order.getX(i + 2));
+    letters.dispose();
+  }
+  const mesh = new THREE.Mesh(shell.geometry(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.52, side: THREE.DoubleSide }));
+  mesh.castShadow = true;
+  return mesh;
+}
+
+/** Clear smoked visor that continues the line of the shell down over the eyes. */
+export function visor(): THREE.Mesh {
+  const lens = surface();
+  const columns = 41, rows = 6, reach = 0.42;
+  for (let i = 0; i < rows; i++) {
+    const t = i / (rows - 1);
+    for (let j = 0; j < columns; j++) {
+      const along = j / (columns - 1) * 2 - 1;
+      const top = shellPoint(Math.abs(along) ** 1.4 * reach, along < 0 ? 0 : 1);
+      // Taper the lens into the shell at the temples.
+      const drop = (top.y + 0.036 + 0.01 * Math.sin(Math.PI * Math.abs(along))) * (1 - Math.abs(along) ** 7);
+      lens.vertex(top.x * (1 - 0.05 * t * t), top.y + 0.003 - drop * t, top.z + 0.007 * t * t, i === rows - 1 ? trim : white);
+    }
+  }
+  lens.sheet(0, rows, columns);
+  const material = new THREE.MeshPhongMaterial({
+    color: 0x4b6685, vertexColors: true, shininess: 90, specular: 0x99aabb,
+    transparent: true, opacity: 0.42, side: THREE.DoubleSide, depthWrite: false,
+  });
+  material.forceSinglePass = true;
+  return new THREE.Mesh(lens.geometry(), material);
+}
