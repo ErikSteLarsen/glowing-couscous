@@ -15,16 +15,21 @@ const aeroGrip = new V(0.052, 1.044, -0.64);
 
 type Point = [number, number, number];
 
+// The frame fades from midnight at the rear to royal blue at the fork.
+const midnight = new THREE.Color(0x131829), royal = new THREE.Color(0x1649ea);
+type Paint = number | 'fade';
+
 // Bake the facets of each rigid part into one draw call, including the colour changes.
 function part(parent: THREE.Object3D, draw: (tools: ReturnType<typeof shapes>) => void) {
   const positions: number[] = [], colors: number[] = [];
   const color = new THREE.Color();
   draw(shapes((geometry, tint) => {
     const vertices = geometry.getAttribute('position');
-    color.setHex(tint);
+    if (tint !== 'fade') color.setHex(tint);
     for (let i = 0; i < (geometry.index?.count ?? vertices.count); i++) {
       const j = geometry.index?.getX(i) ?? i;
       positions.push(vertices.getX(j), vertices.getY(j), vertices.getZ(j));
+      if (tint === 'fade') color.lerpColors(midnight, royal, THREE.MathUtils.smoothstep(-vertices.getZ(j), -0.1, 0.4));
       colors.push(color.r, color.g, color.b);
     }
     geometry.dispose();
@@ -39,7 +44,7 @@ function part(parent: THREE.Object3D, draw: (tools: ReturnType<typeof shapes>) =
   return mesh;
 }
 
-function shapes(add: (geometry: THREE.BufferGeometry, tint: number) => void) {
+function shapes(add: (geometry: THREE.BufferGeometry, tint: Paint) => void) {
   function oval(tint: number, center: Point, size: Point, tilt = 0) {
     add(new THREE.SphereGeometry(1, 12, 8).scale(...size).rotateX(tilt).translate(...center), tint);
   }
@@ -76,11 +81,35 @@ function shapes(add: (geometry: THREE.BufferGeometry, tint: number) => void) {
   function band(tint: number, ...points: [radius: number, offset: number][]) {
     add(new THREE.LatheGeometry(points.map(([r, x]) => new THREE.Vector2(r, x)), 64).rotateZ(-Math.PI / 2), tint);
   }
-  function sweep(side: number) {
-    const edge = [new THREE.Vector2(0.269, side * 0.015), new THREE.Vector2(0.252, side * 0.016)];
-    add(new THREE.LatheGeometry(side > 0 ? edge : edge.reverse(), 12, 2.8, 1.12).rotateZ(-Math.PI / 2), white);
+  // Block lettering in a ten-unit cap height, wrapped onto each face.
+  function tempo(side: number) {
+    const offsets = [0, 12, 23, 38, 50];
+    const glyphs = [
+      [[0,10, 11,10, 11,7, 7.3,7, 7.3,0, 3.7,0, 3.7,7, 0,7]],
+      [[0,10, 10,10, 10,7.4, 3.5,7.4, 3.5,6.3, 9,6.3, 9,3.7, 3.5,3.7, 3.5,2.6, 10,2.6, 10,0, 0,0]],
+      [[0,0, 0,10, 4.5,10, 7,5.8, 9.5,10, 14,10, 14,0, 10.5,0, 10.5,5.2, 8,1, 6,1, 3.5,5.2, 3.5,0]],
+      [[0,0, 0,10, 9.5,10, 11,8.5, 11,4.5, 9.5,3, 3.6,3, 3.6,0], [3.6,7.4, 7.5,7.4, 7.5,5.6, 3.6,5.6]],
+      [[0,1.6, 0,8.4, 1.6,10, 10.4,10, 12,8.4, 12,1.6, 10.4,0, 1.6,0], [3.6,7, 8.4,7, 8.4,3, 3.6,3]],
+    ];
+    const path = (coords: number[]) => Array.from({ length: coords.length / 2 },
+      (_, i) => new THREE.Vector2(coords[i * 2], coords[i * 2 + 1]));
+    glyphs.forEach(([outline, ...holes], i) => {
+      const shape = new THREE.Shape(path(outline));
+      shape.holes = holes.map((hole) => new THREE.Path(path(hole)));
+      const letter = new THREE.ShapeGeometry(shape);
+      const pos = letter.getAttribute('position');
+      for (let j = 0; j < pos.count; j++) {
+        const y = pos.getY(j);
+        const angle = (offsets[i] + pos.getX(j) + y * 0.14 - 31) * 0.021;
+        const r = 0.249 + y * 0.0061;
+        pos.setXYZ(j, 0.017, r * Math.cos(angle), -r * Math.sin(angle));
+      }
+      if (side < 0) letter.rotateY(Math.PI);
+      for (let n = 0; n < 3; n++) add(letter.clone().rotateX((n - 0.19) * tau / 3), 0xffffff);
+      letter.dispose();
+    });
   }
-  function blade(tint: number, a: Point, b: Point, width: number, depth: number, taper = 1) {
+  function blade(tint: Paint, a: Point, b: Point, width: number, depth: number, taper = 1) {
     const axis = new V(...b).sub(new V(...a));
     const center = new V(...a).addScaledVector(axis, 0.5);
     const geometry = new THREE.CylinderGeometry(taper, 1, axis.length(), 8)
@@ -89,24 +118,22 @@ function shapes(add: (geometry: THREE.BufferGeometry, tint: number) => void) {
       .rotateX(Math.atan2(axis.z, axis.y));
     add(geometry.translate(center.x, center.y, center.z), tint);
   }
-  return { oval, tube, ring, profile, band, sweep, blade };
+  return { oval, tube, ring, profile, band, tempo, blade };
 }
 
 function bicycle(group: THREE.Group) {
   const wheels = [-0.5, 0.5].map((z) => {
-    const wheel = part(group, ({ band, sweep, tube }) => {
+    const wheel = part(group, ({ band, tempo, tube }) => {
       band(rubber, [0.323, -0.014], [0.331, -0.009], [radius, 0], [0.331, 0.009], [0.323, 0.014]);
       for (const side of [-1, 1]) {
         const face = (tint: number, ...points: [number, number][]) =>
           band(tint, ...(side > 0 ? points : points.reverse()).map(([r, x]): [number, number] => [r, side * x]));
-        face(rubber, [0.323, 0.014], [0.315, 0.014]);
-        face(white, [0.315, 0.014], [0.309, 0.014]);
+        tempo(side);
         if (z > 0) {
-          sweep(side);
-          face(black, [0.309, 0.014], [0.28, 0.013]);
+          face(black, [0.323, 0.014], [0.28, 0.013]);
           face(0x252a31, [0.28, 0.013], [0.14, 0.021], [0.016, 0.024]);
         } else {
-          face(black, [0.309, 0.014], [0.257, 0.012], [0.24, 0.006], [0.238, 0]);
+          face(black, [0.323, 0.014], [0.257, 0.012], [0.24, 0.006], [0.238, 0]);
         }
       }
       tube(graphite, [-0.05, 0, 0], [0.05, 0, 0], 0.019);
@@ -124,21 +151,13 @@ function bicycle(group: THREE.Group) {
     const bb: Point = [hub.x, hub.y, hub.z];
     const seat: Point = [0, 0.78, 0.247], head: Point = [0, 0.815, -0.34];
     const bend: Point = [0, 0.455, 0.122];
-    blade(black, bb, [0, 0.47, 0.124], 0.045, 0.098);
-    blade(black, bend, seat, 0.045, 0.098, 0.72);
-    // The jersey's wide and narrow stripe, repeated on the down tube.
-    const stripe = (from: number, to: number) => {
-      const at = (t: number): Point => [0, 0.27 + 0.468 * t, 0.095 - 0.454 * t];
-      const size = (t: number) => 1.03 - 0.206 * t;
-      blade(white, at(from), at(to), 0.052 * size(from), 0.102 * size(from), size(to) / size(from));
-    };
-    stripe(0.6, 0.68);
-    stripe(0.7, 0.715);
-    blade(black, [0, 0.723, 0.225], head, 0.021, 0.029, 1.5);
-    blade(black, bb, [0, 0.738, -0.359], 0.052, 0.102, 0.8);
-    blade(black, [0, 0.665, -0.386], head, 0.05, 0.091);
-    blade(black, [0, 0.793, -0.131], [0, 0.837, -0.326], 0.022, 0.025, 1.9);
-    blade(black, seat, [0, 0.933, 0.292], 0.025, 0.058);
+    blade('fade', bb, [0, 0.47, 0.124], 0.045, 0.098);
+    blade('fade', bend, seat, 0.045, 0.098, 0.72);
+    blade('fade', [0, 0.723, 0.225], head, 0.021, 0.029, 1.5);
+    blade('fade', bb, [0, 0.738, -0.359], 0.052, 0.102, 0.8);
+    blade('fade', [0, 0.665, -0.386], head, 0.05, 0.091);
+    oval(black, [0, 0.824, -0.235], [0.022, 0.031, 0.11], 0.14);
+    blade('fade', seat, [0, 0.933, 0.292], 0.025, 0.058);
     oval(black, [0, 0.943, 0.29], [0.078, 0.025, 0.105]);
     oval(black, [0, 0.942, 0.2], [0.035, 0.019, 0.095]);
     tube(black, head, [0, 0.88, -0.32], 0.019);
@@ -154,11 +173,11 @@ function bicycle(group: THREE.Group) {
       const rear: Point = [0.056 * side, radius, 0.5];
       tube(black, rear, [0.027 * side, 0.27, 0.095], 0.01, 0.017);
       const bridge: Point = [side * 0.032, 0.59, 0.254];
-      blade(black, rear, bridge, 0.014, 0.022, 1.3);
-      blade(black, bridge, [0, 0.645, 0.202], 0.018, 0.029);
+      blade('fade', rear, bridge, 0.014, 0.022, 1.3);
+      blade('fade', bridge, [0, 0.645, 0.202], 0.018, 0.029);
       const tip: Point = [side * 0.0432, 0.4395, -0.464];
-      blade(white, [side * 0.048, radius, -0.5], tip, 0.016, 0.034, 1.24);
-      blade(black, tip, [side * 0.032, 0.686, -0.38], 0.0198, 0.0422, 1.45);
+      blade('fade', [side * 0.048, radius, -0.5], tip, 0.016, 0.034, 1.24);
+      blade('fade', tip, [side * 0.032, 0.686, -0.38], 0.0198, 0.0422, 1.45);
       const x = side * 0.2;
       tube(black, [x, 0.9, -0.425], [x, 0.907, -0.51], 0.017);
       tube(black, [x, 0.907, -0.51], [x, 0.84, -0.525], 0.017);
@@ -167,8 +186,14 @@ function bicycle(group: THREE.Group) {
       tube(graphite, [x, 0.887, -0.506], [x, 0.944, -0.542], 0.026, 0.018);
       tube(steel, [x, 0.913, -0.548], [x, 0.8, -0.552], 0.009);
     }
-    tube(cream, [0, 0.395, 0.033], [0, 0.54, 0.077], 0.037);
+    blade(graphite, [0, 0.39, 0.031], [0, 0.54, 0.077], 0.064, 0.106, 0.85);
+    tube(royal.getHex(), [0, 0.534, 0.075], [0, 0.546, 0.079], 0.035);
     tube(black, [0, 0.54, 0.077], [0, 0.568, 0.085], 0.034, 0.018);
+    // Rear hydration tucked into the saddle rails.
+    blade(black, [0, 0.92, 0.33], [0, 0.936, 0.469], 0.028, 0.025);
+    tube(graphite, [0, 0.968, 0.395], [0, 1.008, 0.545], 0.036);
+    tube(royal.getHex(), [0, 1.008, 0.545], [0, 1.011, 0.556], 0.036);
+    tube(black, [0, 1.011, 0.556], [0, 1.02, 0.59], 0.035, 0.012);
     tube(black, [0.041, hub.y, hub.z], [0.052, hub.y, hub.z], 0.095);
     ring(graphite, [0.047, hub.y, hub.z], 0.096, 0.009);
     tube(steel, [0.025, radius, 0.5], [0.056, radius, 0.5], 0.064, 0.035);
