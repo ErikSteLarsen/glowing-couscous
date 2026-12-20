@@ -1,6 +1,6 @@
 import * as T from 'three';
-import { SNAP_M } from '@/lib/ride/course-follow';
-import { curvatureAt, gradientAt, headingAt, POSITION_THRESHOLDS, type VirtualCourse } from '@/lib/ride/virtual-course';
+import { courseCamera } from '@/lib/ride/course-camera';
+import { curvatureAt, gradientAt, headingAt, type VirtualCourse } from '@/lib/ride/virtual-course';
 import { createCyclist } from './cyclist';
 import { landscape, roadPath, SECTION } from './terrain';
 import { panorama } from './panorama';
@@ -49,9 +49,7 @@ export function nordicPass(canvas: HTMLCanvasElement, course: VirtualCourse) {
   const follow = new T.Euler(0, 0, 0, 'YXZ');
   const cameraOffset = new T.Vector3();
   const aim = new T.Vector3();
-  let lastDistance: number | undefined;
-  let zoom = 0;
-  let swing = 0;
+  const updateCamera = courseCamera(course);
   function release(root: T.Object3D) {
     root.traverse((o) => {
       if (o instanceof T.Mesh || o instanceof T.Sprite) {
@@ -92,29 +90,22 @@ export function nordicPass(canvas: HTMLCanvasElement, course: VirtualCourse) {
       const grade = Math.atan(gradientAt(d, course));
       const yaw = headingAt(d, course);
       bike.position.copy(at(d, 1.22, 0.012));
-      sun.target.position.copy(at(d + 17));
+      sun.target.position.copy(at(d + 13));
       sun.position.copy(sun.target.position).add(new T.Vector3(-46, 32, -24));
       bike.rotation.set(grade, -yaw, 0, 'YXZ');
       cyclist.group.rotation.z = -Math.atan((s * s * curvatureAt(d, course)) / 9.81);
       cyclist.update(frame.position, frame.cadenceRpm, d, dt, paused);
-      // Follow the rider immediately, easing only the camera angles and framing.
-      // The two ends of the speed range match Chase and Summit.
-      const reset = lastDistance === undefined || Math.abs(d - lastDistance) > SNAP_M;
-      lastDistance = d;
-      const targetZoom = T.MathUtils.smoothstep(s, POSITION_THRESHOLDS.dropsSpeedMps, 52 / 3.6);
-      const turn = T.MathUtils.clamp(curvatureAt(d, course) * 48, -1, 1);
-      if (reset || !paused) {
-        zoom = reset ? targetZoom : T.MathUtils.damp(zoom, targetZoom, 1.25, dt);
-        swing = reset ? turn : T.MathUtils.damp(swing, turn, 2.5, dt);
-        follow.x = reset ? grade : T.MathUtils.damp(follow.x, grade, 3, dt);
-        follow.y = reset ? -yaw : T.MathUtils.damp(follow.y, -yaw, 4, dt);
-      }
-      camera.fov = 38 + zoom * 6 + Math.max(0, 1.4 - camera.aspect) * 16;
+      const view = updateCamera(frame, dt, paused);
+      follow.set(view.pitch, -view.yaw, 0);
+      camera.fov = 41.5 + Math.max(0, 1.4 - camera.aspect) * 16;
       camera.updateProjectionMatrix();
-      cameraOffset.set(-swing * (1 + zoom * 1.7), 2.03 + zoom * 2.77, 6.6 + zoom * 4.4);
+      cameraOffset.set(0, 3.65, view.back);
       camera.position.copy(bike.position).add(cameraOffset.applyEuler(follow));
       aim.copy(bike.position);
-      aim.y += 1.48 + zoom * 0.87;
+      const ahead = 2.5 * Math.min(1, camera.aspect);
+      aim.x += ahead * Math.sin(yaw);
+      aim.z -= ahead * Math.cos(yaw);
+      aim.y += 2 - 0.16 * ahead;
       camera.lookAt(aim);
       sky.position.copy(camera.position);
       renderer.render(scene, camera);
