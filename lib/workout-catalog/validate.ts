@@ -19,7 +19,6 @@ function validateStep(step: CatalogStep, where: string): string[] {
     const [low, high] = Array.isArray(step.cadence) ? step.cadence : [NaN, NaN];
     if (!Number.isInteger(low) || !Number.isInteger(high) || low < 30 || high > 200 || low > high) errors.push(`${where}: cadence must be [low, high] rpm between 30 and 200.`);
   }
-  if (step.cue !== undefined && (typeof step.cue !== 'string' || !step.cue.trim())) errors.push(`${where}: cue must be non-empty text when present.`);
   return errors;
 }
 

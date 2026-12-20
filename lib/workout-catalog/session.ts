@@ -1,18 +1,17 @@
 import { createEmptySessionEditorDraft, type SessionEditorBlock } from '../session-editor.ts';
 import { zoneForTarget } from '../workout-zone-intensity.ts';
 import type { WorkoutTarget } from '../workout-targets.ts';
-import { expandCatalogItems, type CatalogFlatStep } from './metrics.ts';
+import { expandCatalogItems } from './metrics.ts';
 import type { CatalogStep, CatalogWorkout } from './types.ts';
 
 function catalogStepTarget(step: Pick<CatalogStep, 'lowPct' | 'highPct'>): WorkoutTarget {
   return { metric: 'power', mode: 'relative', reference: 'ftp', low: step.lowPct, high: step.highPct };
 }
 
-/** Rider-facing note for a block: the step cue, then the cadence cue, as sentences. */
-export function catalogStepNote(step: Pick<CatalogFlatStep, 'cue' | 'cadence'>): string {
-  const cadence = step.cadence ? (step.cadence[0] === step.cadence[1] ? `${step.cadence[0]} rpm` : `${step.cadence[0]}–${step.cadence[1]} rpm`) : null;
-  const cue = step.cue && cadence && !/[.!?]$/.test(step.cue) ? `${step.cue}.` : step.cue;
-  return [cue, cadence ? `Cadence ${cadence}` : null].filter(Boolean).join(' ');
+/** A block's note: only its cadence target, e.g. "85–95 rpm". */
+export function catalogStepNote({ cadence }: { cadence?: [number, number] | null }): string {
+  if (!cadence) return '';
+  return cadence[0] === cadence[1] ? `${cadence[0]} rpm` : `${cadence[0]}–${cadence[1]} rpm`;
 }
 
 /**

@@ -22,7 +22,7 @@ function workout(overrides: Partial<CatalogWorkout> = {}): CatalogWorkout {
     summary: 'Two long threshold efforts.',
     tags: ['indoor', 'race-prep'],
     items: [
-      { kind: 'warmup', durationSec: 600, lowPct: 50, highPct: 75, cue: 'Build gradually', cadence: [85, 95] },
+      { kind: 'warmup', durationSec: 600, lowPct: 50, highPct: 75, cadence: [85, 95] },
       { repeat: 2, steps: [{ kind: 'work', durationSec: 1200, lowPct: 95, highPct: 100 }, { kind: 'recovery', durationSec: 300, lowPct: 55, highPct: 55 }] },
       { kind: 'cooldown', durationSec: 600, lowPct: 40, highPct: 65 },
     ],
@@ -133,8 +133,8 @@ test('conversion produces valid canonical relative-FTP blocks with notes', () =>
   assert.equal(blocks[0].kind, 'warmup');
   assert.equal(blocks[0].zone, 1);
   assert.equal(blocks[1].zone, 4);
-  assert.equal(blocks[0].note, 'Build gradually. Cadence 85–95 rpm');
-  assert.equal(catalogStepNote({ cue: null, cadence: [100, 100] }), 'Cadence 100 rpm');
+  assert.equal(blocks[0].note, '85–95 rpm');
+  assert.equal(catalogStepNote({ cadence: [100, 100] }), '100 rpm');
   assert.equal(blocks[2].note, '');
 
   const input = catalogWorkoutToSessionInput(workout());

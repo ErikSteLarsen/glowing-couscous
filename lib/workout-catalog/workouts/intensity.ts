@@ -6,9 +6,8 @@ function step(
   lowPct: number,
   highPct: number,
   cadence: CatalogStep['cadence'],
-  cue: string,
 ): CatalogStep {
-  return { kind, durationSec, lowPct, highPct, cadence, cue };
+  return { kind, durationSec, lowPct, highPct, cadence };
 }
 
 function repeat(count: number, ...steps: CatalogStep[]): CatalogRepeat {
@@ -16,40 +15,40 @@ function repeat(count: number, ...steps: CatalogStep[]): CatalogRepeat {
 }
 
 function easy(seconds: number, pct = 50): CatalogStep {
-  return step('recovery', seconds, pct, pct, [80, 95], 'Pedal lightly and let your breathing settle.');
+  return step('recovery', seconds, pct, pct, [80, 95]);
 }
 
-function aerobic(seconds: number, pct: number, cue = 'Stay seated and keep the pressure even.'): CatalogStep {
-  return step('work', seconds, pct, pct, [95, 105], cue);
+function aerobic(seconds: number, pct: number): CatalogStep {
+  return step('work', seconds, pct, pct, [95, 105]);
 }
 
-function attack(seconds: number, pct: number, cue = 'Build power smoothly and hold it through the end.'): CatalogStep {
-  return step('work', seconds, pct, pct, [95, 110], cue);
+function attack(seconds: number, pct: number): CatalogStep {
+  return step('work', seconds, pct, pct, [95, 110]);
 }
 
 function sprint(seconds: number, low: number, high: number, standing = false): CatalogStep {
   return standing
-    ? step('work', seconds, low, high, [85, 105], 'Rise smoothly from a rolling start and keep the bike steady.')
-    : step('work', seconds, low, high, [100, 120], 'Stay seated and accelerate with quiet hips.');
+    ? step('work', seconds, low, high, [85, 105])
+    : step('work', seconds, low, high, [100, 120]);
 }
 
 function cruise(minutes: number, pct: number): CatalogStep {
-  return step('work', minutes * 60, pct, pct, [85, 95], 'Settle into a smooth rhythm and hold the target.');
+  return step('work', minutes * 60, pct, pct, [85, 95]);
 }
 
 function warmup(rampMinutes: number, openers: number): CatalogItem[] {
   return [
-    step('warmup', rampMinutes * 60, 45, 75, [80, 95], 'Build pressure gradually as your legs loosen up.'),
+    step('warmup', rampMinutes * 60, 45, 75, [80, 95]),
     repeat(
       openers,
-      step('work', 20, 100, 100, [95, 105], 'Spin up smoothly for the opener.'),
+      step('work', 20, 100, 100, [95, 105]),
       easy(100),
     ),
   ];
 }
 
 function cooldown(minutes: number): CatalogStep {
-  return step('cooldown', minutes * 60, 40, 55, [75, 90], 'Ease the pressure down and keep turning the pedals.');
+  return step('cooldown', minutes * 60, 40, 55, [75, 90]);
 }
 
 function intervals(count: number, work: CatalogStep, restSeconds: number, restPct = 50): CatalogRepeat {
@@ -168,8 +167,8 @@ export const intensityWorkouts: CatalogWorkout[] = [
     summary: 'Five hard-start efforts open briskly before settling into sustained VO2 power.',
     tags: ['indoor', 'build', 'hard-start', 'erg-off'],
     items: [
-      repeat(5, aerobic(25, 125, 'Open firmly and leave room to settle.'),
-        aerobic(185, 109, 'Ease into steady power and keep your cadence.'), easy(210)),
+      repeat(5, aerobic(25, 125),
+        aerobic(185, 109), easy(210)),
     ],
   }),
   cycling({

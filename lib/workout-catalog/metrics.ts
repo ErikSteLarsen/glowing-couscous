@@ -15,7 +15,6 @@ export type CatalogFlatStep = {
   endPct: number;
   ramp: boolean;
   cadence: [number, number] | null;
-  cue: string | null;
   /** Index of the source item in `workout.items`, and the repetition within a set (1-based) when repeated. */
   itemIndex: number;
   set: { repetition: number; of: number } | null;
@@ -62,7 +61,6 @@ export function expandCatalogItems(items: readonly CatalogItem[]): CatalogFlatSt
       highPct: step.highPct,
       ...stepEndpoints(step),
       cadence: step.cadence ? [step.cadence[0], step.cadence[1]] : null,
-      cue: step.cue?.trim() || null,
       itemIndex,
       set,
     });

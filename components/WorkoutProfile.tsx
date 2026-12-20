@@ -322,7 +322,7 @@ function textWidth(text: string, fontPx: number): number {
 }
 
 /** A profile with its own selection readout, for read-only pages that have no separate inspector. */
-export function WorkoutProfileExplorer({ model, label, ftpWatts = null, hint = 'Select a block to see its target and cue.' }: { model: WorkoutProfileModel; label: string; ftpWatts?: number | null; hint?: string }) {
+export function WorkoutProfileExplorer({ model, label, ftpWatts = null, hint = 'Select a block to see its target.' }: { model: WorkoutProfileModel; label: string; ftpWatts?: number | null; hint?: string }) {
   const [selected, setSelected] = useState<number | null>(null);
   const panelId = useId();
   const step = selected === null ? null : model.steps[selected];

@@ -24,34 +24,34 @@ async function main() {
   const { activityImportService } = await import('../lib/activity-import-service.ts');
   const { createStep, easyBetween, repeat, flattenCreatorTree } = await import('../lib/workout-creator/tree.ts');
 
-  const steady = (duration, power, cue) => ({ ...createStep('steady', duration, power), ...(cue ? { cue } : {}) });
-  const warmup = (duration = 600) => ({ ...createStep('ramp', duration, 50, 75, 'warmup'), cue: 'Spin easy and settle in' });
+  const steady = (duration, power) => createStep('steady', duration, power);
+  const warmup = (duration = 600) => createStep('ramp', duration, 50, 75, 'warmup');
   const cooldown = (duration = 600) => createStep('ramp', duration, 65, 45, 'cooldown');
 
   const workouts = {
     endurance: {
       title: 'Endurance 75 min', summary: 'Steady zone 2. Keep the pedals turning smoothly.',
-      items: [createStep('ramp', 300, 50, 65, 'warmup'), steady(3900, 68, 'Settle into a rhythm'), createStep('ramp', 300, 60, 45, 'cooldown')],
+      items: [createStep('ramp', 300, 50, 65, 'warmup'), steady(3900, 68), createStep('ramp', 300, 60, 45, 'cooldown')],
     },
     sweetSpot: {
       title: 'Sweet spot 3 × 12 min', summary: 'Hard enough to count, easy enough to repeat.',
-      items: [warmup(), repeat(3, [steady(720, 90, 'Hold it steady')], easyBetween(240, 55)), cooldown()],
+      items: [warmup(), repeat(3, [steady(720, 90)], easyBetween(240, 55)), cooldown()],
     },
     overUnders: {
       title: 'Over-unders 3 × 9 min', summary: 'Surge over threshold, then settle just under it.',
-      items: [warmup(), repeat(3, [repeat(3, [steady(120, 95), steady(60, 105, 'Over')])], easyBetween(240, 55)), cooldown()],
+      items: [warmup(), repeat(3, [repeat(3, [steady(120, 95), steady(60, 105)])], easyBetween(240, 55)), cooldown()],
     },
     vo2: {
       title: 'VO2 max 5 × 3 min', summary: 'Short, hard efforts with full recovery.',
-      items: [warmup(900), repeat(5, [steady(180, 115, 'Go hard, stay smooth')], easyBetween(180)), cooldown()],
+      items: [warmup(900), repeat(5, [steady(180, 115)], easyBetween(180)), cooldown()],
     },
     threshold: {
       title: 'Threshold 2 × 20 min', summary: 'Two long efforts just under FTP.',
-      items: [warmup(), repeat(2, [steady(1200, 98, 'Even pressure')], easyBetween(300, 55)), cooldown()],
+      items: [warmup(), repeat(2, [steady(1200, 98)], easyBetween(300, 55)), cooldown()],
     },
     recovery: {
       title: 'Recovery spin 35 min', summary: 'Very easy. Flush the legs.',
-      items: [steady(2100, 50, 'Keep it easy')],
+      items: [steady(2100, 50)],
     },
   };
 

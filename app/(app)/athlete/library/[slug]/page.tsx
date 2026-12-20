@@ -11,7 +11,7 @@ import { catalogStepZone, catalogWorkoutMetrics, expandCatalogItems, isCatalogRe
 import { getTempoZoneMeta } from '@/lib/tempo-blocks';
 import { categoryLabel, findCatalogWorkout, levelLabel } from '@/lib/workout-catalog/query';
 import type { CatalogStep } from '@/lib/workout-catalog/types';
-import { catalogWorkoutToEditorBlocks } from '@/lib/workout-catalog/session';
+import { catalogStepNote, catalogWorkoutToEditorBlocks } from '@/lib/workout-catalog/session';
 import { buildWorkoutProfile, isKeyEffort, pctColor } from '@/lib/workout-profile';
 import { formatResolvedWorkoutTarget, formatWorkoutTarget } from '@/lib/workout-target-resolution';
 
@@ -56,7 +56,7 @@ export default async function LibraryWorkoutPage({ params, searchParams }: Param
       label: label(step),
       key: key(step),
       pct: { low: step.lowPct, high: step.highPct },
-      note: [step.cue, step.cadence ? `${step.cadence[0]}–${step.cadence[1]} rpm` : null].filter(Boolean).join(' – ') || null,
+      note: catalogStepNote(step) || null,
       durationSec: step.durationSec,
       target: ramp ? `${pct(start)} → ${pct(end)}` : ranged ? `${pct(step.lowPct)}–${pct(step.highPct)}` : pct(step.lowPct),
       unit: pctUnit,
