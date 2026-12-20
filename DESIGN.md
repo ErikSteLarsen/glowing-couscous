@@ -396,7 +396,8 @@ system theme. Light and Dark are saved for the current browser.
   (the `.page-back` wrapper in `app/globals.css`), so
   it is in the same place on every page (on full-bleed pages,
   such as a ride that can't open, it stays in flow above the title): a 16px arrow and the destination name ("Workouts"),
-  with "Back to Workouts" as its accessible name. It is 40px tall, 44px on
+  with "Back to Workouts" as its accessible name. Every back control is outlined
+  (`--border-strong`), in all its forms, so it reads as a button. It is 40px tall, 44px on
   mobile, and uses the shared focus ring.
 - **The destination is deterministic.** `resolveBackTarget` in
   `lib/app-navigation.ts` maps (route, `from`) to `{ href, label, destination }`.

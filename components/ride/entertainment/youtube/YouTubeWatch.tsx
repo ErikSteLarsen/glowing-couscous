@@ -3,7 +3,7 @@
 import { ArrowLeft, ExternalLink } from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 
-import { buttonFocusClassName, compactSecondaryButtonClassName, ghostButtonClassName } from '@/components/ui';
+import { buttonFocusClassName, compactSecondaryButtonClassName } from '@/components/ui';
 import { youTubeWatchUrl } from '@/lib/youtube/youtube-url';
 import { connectYouTubePlayer, PLAYER_STATE, youTubeEmbedUrl, type YouTubePlayer } from './iframe-api';
 import type { TrackActivity } from '../types';
@@ -300,7 +300,7 @@ export function YouTubeWatch({
   return (
     <div ref={rootRef} tabIndex={-1} className="flex h-full w-full min-w-0 flex-col outline-none">
       <div className="@container flex min-h-10 shrink-0 items-center gap-2 pb-1.5">
-        <button type="button" className={`${ghostButtonClassName('compact')} shrink-0 text-[var(--text-secondary)]`} onClick={onBack}>
+        <button type="button" className={`${compactSecondaryButtonClassName} shrink-0`} onClick={onBack}>
           <ArrowLeft aria-hidden="true" size={15} strokeWidth={1.6} />
           Change video
         </button>
