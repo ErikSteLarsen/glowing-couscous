@@ -1,6 +1,6 @@
 # Current status
 
-Last verified locally on **2026-12-19** and in production on **2026-12-03**.
+Last verified locally on **2026-12-20** and in production on **2026-12-03**.
 Source code and tests are authoritative.
 This is a snapshot, not a changelog: the latest evidence per capability and the
 gates that are still open. Ownership is in [WORK-INDEX.md](WORK-INDEX.md),
@@ -28,13 +28,16 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
   the complete saved recording. Physical trainer recovery and resistance
   release still need validation.
 
-- Nordic Pass (2026-12-19). The 3D rear camera widens between 25 and 52 km/h.
+- Nordic Pass (2026-12-20). The 3D camera trails bends and stays 9.2 m
+  back through 35 km/h, easing out to 9.8 m. Checked both laps numerically
+  and reviewed a standalone Chromium render on Lakeside. `pnpm verify:full`
+  and `pnpm sim:ride` (37/37) passed.
   Seated riders use aero bars from 25 km/h on the flat. Workouts show the active
   and next block over the course. Free rides omit this panel. Reduced motion and
   unavailable WebGL use the original canvas renderer. The recorder and camera
   share the new bends and braking. Lakeside gains 177 m over 12 km, Riverside
   23 m over 10 km. Older checkpoints retain their original course profiles.
-  `pnpm verify` and `pnpm verify:full` passed, including 663 database-enabled
+  On 2026-12-19, `pnpm verify` and `pnpm verify:full` passed with 663 database-enabled
   suite tests, Chromium ride and recovery checks and desktop tests. Tested the
   overlay at 320, 375, 1024 and 1280 px, 3D context restoration and reduced
   motion. A separate simulated ride at 1440 px confirmed target changes and pause.

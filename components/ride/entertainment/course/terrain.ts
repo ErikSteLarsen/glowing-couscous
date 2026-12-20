@@ -77,7 +77,7 @@ export function landscape(start: number, course: VirtualCourse, at: ReturnType<t
   }
   // Timber huts sit above the uphill verge, with the gable facing the road.
   function hut(d: number) {
-    const origin = verge(d, 9);
+    const origin = verge(d, 11.5);
     const yaw = -headingAt(d, course);
     const local = (x: number, y: number, z: number) => new T.Vector3(x, y, z).applyAxisAngle(new T.Vector3(0, 1, 0), yaw).add(origin);
     function board(x: number, y: number, z: number, w: number, h: number, tint: string) {
@@ -164,12 +164,13 @@ export function landscape(start: number, course: VirtualCourse, at: ReturnType<t
         );
       }
     }
+    // Huts and trees stand back from the road, so the swinging camera never passes through them.
     if (metre % 500 === 247) hut(d);
     if (Math.abs((metre % 500) - 247) > 9) {
       if (d % 2 === 0) pine(d, 10 + random() * 17, 4 + random() * 10);
-      if (random() < 0.18) pine(d, 5 + random() * 5, 3 + random() * 7);
+      if (random() < 0.18) pine(d, 9.5 + random() * 3, 3 + random() * 7);
     }
-    if (random() < 0.09 && sin(d * 0.048) > 0.1) pine(d, -6 - random() * 6, 4 + random() * 6);
+    if (random() < 0.09 && sin(d * 0.048) > 0.1) pine(d, -8 - random() * 6, 4 + random() * 6);
     if (d % 5 === 0) {
       const b = verge(d, 4.5 + random() * 3);
       const size = 0.32 + random() * 0.85;
