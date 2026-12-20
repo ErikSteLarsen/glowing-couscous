@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { cyclingShoe } from './shoe';
 import { face, helmet, neck, visor } from './rider-head';
 import { wordmark } from './wordmark';
 import type { RiderPosition } from '@/lib/ride/rider-pose';
@@ -9,8 +10,15 @@ const tau = Math.PI * 2;
 const radius = 2.1 / tau;
 const hub = new V(0, 0.27, 0.095);
 const ink = 0x192330, carbon = 0x303e50, steel = 0x93a6ac, black = 0x20242a, rubber = 0x14171b, graphite = 0x343a42;
-const coral = 0xff674b, red = 0xd83d2b, cream = 0xfff4da, white = 0xfffdf4, skin = 0xcc8460;
+const white = 0xfffdf4, skin = 0xcc8460;
 const hair = 0x432f2b, eyeWhite = 0xe6dccf, iris = 0x523625, pupil = 0x161720;
+
+// Royal blue jersey fading to midnight, with a black collar.
+const kit = {
+  yoke: 0x1649ea, sleeve: 0x1649ea, cuff: 0x131829, edge: 0xffffff, collar: 0x131829,
+  mid: 0x1649ea, line: 0x91dfff, band: 0x1649ea,
+  base: 0x131829, pocket: 0x284592, tab: 0xffffff, hem: 0x131829, bandTop: 0x1649ea,
+};
 
 // Contact points in bike space, mirrored for the left arm.
 const pad = new V(0.11, 0.937, -0.338);
@@ -18,9 +26,42 @@ const aeroGrip = new V(0.052, 1.044, -0.64);
 
 type Point = [number, number, number];
 
-// The frame fades from midnight at the rear to royal blue at the fork.
-const midnight = new THREE.Color(0x131829), royal = new THREE.Color(0x1649ea);
-type Paint = number | 'fade';
+const navy = new THREE.Color(0x0c1120), blue = new THREE.Color(0x123dba);
+// Airbrushed spots in bike space (metres). Narrower across the bike to separate the two sides.
+const spots: [x: number, y: number, z: number, radius: number, strength: number][] = [
+  [-0.004, 0.847, 0.295, 0.043, 0.94],
+  [0.025, 0.465, -0.117, 0.053, 1],
+  [-0.023, 0.585, -0.19, 0.061, 0.94],
+  [0.02, 0.764, -0.044, 0.053, 0.72],
+  [-0.015, 0.74, 0.13, 0.042, 0.8],
+  [0.023, 0.76, -0.402, 0.041, 0.85],
+  [0.043, 0.535, -0.444, 0.05, 0.94],
+  [-0.045, 0.415, -0.48, 0.032, 0.65],
+  [0.013, 0.625, 0.221, 0.057, 0.85],
+  [-0.024, 0.39, 0.14, 0.046, 0.8],
+  [0.042, 0.5, 0.354, 0.067, 1],
+  [-0.046, 0.46, 0.39, 0.047, 0.94],
+  [0.04, 0.309, 0.31, 0.042, 0.75],
+  [-0.05, 0.32, 0.39, 0.04, 0.86],
+  [-0.029, 0.58, 0.27, 0.034, 0.79],
+  [0.015, 0.52, -0.128, 0.029, 0.55],
+  [-0.023, 0.42, -0.092, 0.035, 0.81],
+  [0.024, 0.61, -0.275, 0.046, 0.76],
+  [-0.02, 0.78, -0.22, 0.061, 0.9],
+  [-0.022, 0.68, 0.17, 0.048, 0.68],
+  [0.02, 0.37, 0.08, 0.04, 0.76],
+];
+
+function frameBlue(x: number, y: number, z: number) {
+  let amount = 0;
+  for (const [cx, cy, cz, r, strength] of spots) {
+    const distanceSq = ((x - cx) * 2.4) ** 2 + (y - cy) ** 2 + (z - cz) ** 2;
+    amount += strength * Math.exp(-distanceSq / (r * r));
+  }
+  return Math.min(1, amount);
+}
+
+type Paint = number | 'frame' | [bottom: number, top: number];
 
 // Bake the facets of each rigid part into one draw call, including the colour changes.
 function part(parent: THREE.Object3D, draw: (tools: ReturnType<typeof shapes>) => void) {
@@ -28,11 +69,14 @@ function part(parent: THREE.Object3D, draw: (tools: ReturnType<typeof shapes>) =
   const color = new THREE.Color();
   draw(shapes((geometry, tint) => {
     const vertices = geometry.getAttribute('position');
-    if (tint !== 'fade') color.setHex(tint);
+    const uv = geometry.getAttribute('uv');
+    if (typeof tint === 'number') color.setHex(tint);
     for (let i = 0; i < (geometry.index?.count ?? vertices.count); i++) {
       const j = geometry.index?.getX(i) ?? i;
-      positions.push(vertices.getX(j), vertices.getY(j), vertices.getZ(j));
-      if (tint === 'fade') color.lerpColors(midnight, royal, THREE.MathUtils.smoothstep(-vertices.getZ(j), -0.1, 0.4));
+      const x = vertices.getX(j), y = vertices.getY(j), z = vertices.getZ(j);
+      positions.push(x, y, z);
+      if (tint === 'frame') color.lerpColors(navy, blue, frameBlue(x, y, z));
+      if (typeof tint === 'object') color.setHex(tint[uv.getY(j)]);
       colors.push(color.r, color.g, color.b);
     }
     geometry.dispose();
@@ -51,18 +95,21 @@ function shapes(add: (geometry: THREE.BufferGeometry, tint: Paint) => void) {
   function oval(tint: number, center: Point, size: Point, tilt = 0) {
     add(new THREE.SphereGeometry(1, 12, 8).scale(...size).rotateX(tilt).translate(...center), tint);
   }
-  function tube(tint: number, a: Point, b: Point, width: number, end = width) {
+  function segments(tint: Paint, length: number) {
+    return tint === 'frame' ? Math.ceil(length / 0.014) : 1;
+  }
+  function tube(tint: number | 'frame', a: Point, b: Point, width: number, end = width) {
     const axis = new V(...b).sub(new V(...a));
     const center = new V(...a).addScaledVector(axis, 0.5);
-    const geometry = new THREE.CylinderGeometry(end, width, axis.length(), 9);
+    const geometry = new THREE.CylinderGeometry(end, width, axis.length(), 9, segments(tint, axis.length()));
     geometry.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(up, axis.normalize()));
     add(geometry.translate(center.x, center.y, center.z), tint);
   }
   function ring(tint: number, center: Point, r: number, thickness: number) {
     add(new THREE.TorusGeometry(r, thickness, 8, 56).rotateY(Math.PI / 2).translate(...center), tint);
   }
-  // A stack of elliptical sections along the local Y axis. The last value colours the band below.
-  function profile(...sections: [height: number, width: number, depth: number, tint: number, armholes?: boolean][]) {
+  // Each section colours the band below it. Cylinder UVs run from 0 at the bottom to 1 at the top.
+  function profile(...sections: [height: number, width: number, depth: number, tint: Paint, armholes?: boolean][]) {
     for (let i = 1; i < sections.length; i++) {
       const [y, x, z, tint, armholes] = sections[i];
       const [base, w, d] = sections[i - 1];
@@ -101,7 +148,7 @@ function shapes(add: (geometry: THREE.BufferGeometry, tint: Paint) => void) {
   function blade(tint: Paint, a: Point, b: Point, width: number, depth: number, taper = 1) {
     const axis = new V(...b).sub(new V(...a));
     const center = new V(...a).addScaledVector(axis, 0.5);
-    const geometry = new THREE.CylinderGeometry(taper, 1, axis.length(), 8)
+    const geometry = new THREE.CylinderGeometry(taper, 1, axis.length(), 8, segments(tint, axis.length()))
       .scale(width / 2, 1, depth / 2)
       .rotateZ(-Math.asin(axis.x / axis.length()))
       .rotateX(Math.atan2(axis.z, axis.y));
@@ -140,13 +187,13 @@ function bicycle(group: THREE.Group) {
     const bb: Point = [hub.x, hub.y, hub.z];
     const seat: Point = [0, 0.78, 0.247], head: Point = [0, 0.815, -0.34];
     const bend: Point = [0, 0.455, 0.122];
-    blade('fade', bb, [0, 0.47, 0.124], 0.045, 0.098);
-    blade('fade', bend, seat, 0.045, 0.098, 0.72);
-    blade('fade', [0, 0.723, 0.225], head, 0.021, 0.029, 1.5);
-    blade('fade', bb, [0, 0.738, -0.359], 0.052, 0.102, 0.8);
-    blade('fade', [0, 0.665, -0.386], head, 0.05, 0.091);
+    blade('frame', bb, [0, 0.47, 0.124], 0.045, 0.098);
+    blade('frame', bend, seat, 0.045, 0.098, 0.72);
+    blade('frame', [0, 0.723, 0.225], head, 0.021, 0.029, 1.5);
+    blade('frame', bb, [0, 0.738, -0.359], 0.052, 0.102, 0.8);
+    blade('frame', [0, 0.665, -0.386], head, 0.05, 0.091);
     oval(black, [0, 0.824, -0.235], [0.022, 0.031, 0.11], 0.14);
-    blade('fade', seat, [0, 0.933, 0.292], 0.025, 0.058);
+    blade('frame', seat, [0, 0.933, 0.292], 0.025, 0.058);
     oval(black, [0, 0.943, 0.29], [0.078, 0.025, 0.105]);
     oval(black, [0, 0.942, 0.2], [0.035, 0.019, 0.095]);
     tube(black, head, [0, 0.88, -0.32], 0.019);
@@ -160,13 +207,13 @@ function bicycle(group: THREE.Group) {
       tube(graphite, mount, extension, 0.012);
       tube(black, extension, [side * aeroGrip.x, aeroGrip.y, aeroGrip.z], 0.015);
       const rear: Point = [0.056 * side, radius, 0.5];
-      tube(black, rear, [0.027 * side, 0.27, 0.095], 0.01, 0.017);
+      tube('frame', rear, [0.027 * side, 0.27, 0.095], 0.01, 0.017);
       const bridge: Point = [side * 0.032, 0.59, 0.254];
-      blade('fade', rear, bridge, 0.014, 0.022, 1.3);
-      blade('fade', bridge, [0, 0.645, 0.202], 0.018, 0.029);
+      blade('frame', rear, bridge, 0.014, 0.022, 1.3);
+      blade('frame', bridge, [0, 0.645, 0.202], 0.018, 0.029);
       const tip: Point = [side * 0.0432, 0.4395, -0.464];
-      blade('fade', [side * 0.048, radius, -0.5], tip, 0.016, 0.034, 1.24);
-      blade('fade', tip, [side * 0.032, 0.686, -0.38], 0.0198, 0.0422, 1.45);
+      blade('frame', [side * 0.048, radius, -0.5], tip, 0.016, 0.034, 1.24);
+      blade('frame', tip, [side * 0.032, 0.686, -0.38], 0.0198, 0.0422, 1.45);
       const x = side * 0.2;
       tube(black, [x, 0.9, -0.425], [x, 0.907, -0.51], 0.017);
       tube(black, [x, 0.907, -0.51], [x, 0.84, -0.525], 0.017);
@@ -176,12 +223,12 @@ function bicycle(group: THREE.Group) {
       tube(steel, [x, 0.913, -0.548], [x, 0.8, -0.552], 0.009);
     }
     blade(graphite, [0, 0.39, 0.031], [0, 0.54, 0.077], 0.064, 0.106, 0.85);
-    tube(royal.getHex(), [0, 0.534, 0.075], [0, 0.546, 0.079], 0.035);
+    tube(blue.getHex(), [0, 0.534, 0.075], [0, 0.546, 0.079], 0.035);
     tube(black, [0, 0.54, 0.077], [0, 0.568, 0.085], 0.034, 0.018);
     // Rear hydration tucked into the saddle rails.
     blade(black, [0, 0.92, 0.33], [0, 0.936, 0.469], 0.028, 0.025);
     tube(graphite, [0, 0.968, 0.395], [0, 1.008, 0.545], 0.036);
-    tube(royal.getHex(), [0, 1.008, 0.545], [0, 1.011, 0.556], 0.036);
+    tube(blue.getHex(), [0, 1.008, 0.545], [0, 1.011, 0.556], 0.036);
     tube(black, [0, 1.011, 0.556], [0, 1.02, 0.59], 0.035, 0.012);
     tube(black, [0.041, hub.y, hub.z], [0.052, hub.y, hub.z], 0.095);
     ring(graphite, [0.047, hub.y, hub.z], 0.096, 0.009);
@@ -219,8 +266,8 @@ function sleeve(group: THREE.Group, side: number) {
   ].map(([x, y, z]) => new V(side * x, y, z).multiplyScalar(0.001));
   // Duplicate rings at the cuff to keep the colours crisp with indexed faces.
   const bands = [
-    [0.081, 0.057, coral], [0.124, 0.052, coral], [0.164, 0.05, coral],
-    [0.164, 0.05, cream], [0.193, 0.048, cream], [0.193, 0.048, red], [0.211, 0.047, red],
+    [0.081, 0.057, kit.yoke], [0.124, 0.052, kit.sleeve], [0.164, 0.05, kit.sleeve],
+    [0.164, 0.05, kit.cuff], [0.193, 0.048, kit.cuff], [0.193, 0.048, kit.edge], [0.211, 0.047, kit.edge],
     [0.211, 0.047, skin], [0.237, 0.046, skin], [0.279, 0.037, skin], [0.303, 0.036, skin],
   ];
   const geometry = new THREE.BufferGeometry();
@@ -228,10 +275,10 @@ function sleeve(group: THREE.Group, side: number) {
   geometry.setAttribute('position', position.setUsage(THREE.DynamicDrawUsage));
   const index: number[] = [], colors: number[] = [];
   for (let row = 0; row < 4 + bands.length; row++) {
-    const color = new THREE.Color(bands[row - 4]?.[2] ?? coral);
+    const color = new THREE.Color(bands[row - 4]?.[2] ?? kit.yoke);
     for (let i = 0; i < 12; i++) {
       colors.push(color.r, color.g, color.b);
-      if (!row || (row > 4 && bands[row - 4][2] !== bands[row - 5][2])) continue;
+      if (!row || (row > 4 && bands[row - 4][0] === bands[row - 5][0])) continue;
       const a = (row - 1) * 12 + i, b = (row - 1) * 12 + (i + 1) % 12;
       index.push(a, b, a + 12, b, b + 12, a + 12);
     }
@@ -286,17 +333,17 @@ function sleeve(group: THREE.Group, side: number) {
 function rider(group: THREE.Group) {
   const body = part(group, ({ profile, oval, tube }) => {
     oval(ink, [0, 0.012, 0], [0.158, 0.135, 0.124]);
-    profile([0.04, 0.145, 0.111, ink], [0.1, 0.145, 0.117, ink], [0.12, 0.144, 0.117, red],
-      [0.2, 0.138, 0.107, coral], [0.32, 0.154, 0.116, coral], [0.334, 0.157, 0.117, cream],
-      [0.35, 0.16, 0.119, coral], [0.418, 0.175, 0.124, cream], [0.49, 0.188, 0.113, coral, true],
-      [0.57, 0.068, 0.067, coral, true]);
-    tube(red, [0, 0.55, 0], [0, 0.588, 0], 0.077, 0.07);
+    profile([0.04, 0.145, 0.111, ink], [0.1, 0.145, 0.117, ink], [0.12, 0.144, 0.117, kit.hem],
+      [0.2, 0.138, 0.107, kit.base], [0.32, 0.154, 0.116, [kit.base, kit.mid]], [0.334, 0.157, 0.117, kit.line],
+      [0.35, 0.16, 0.119, kit.mid], [0.418, 0.175, 0.124, [kit.band, kit.bandTop]], [0.49, 0.188, 0.113, kit.yoke, true],
+      [0.57, 0.068, 0.067, kit.yoke, true]);
+    tube(kit.collar, [0, 0.55, 0], [0, 0.588, 0], 0.077, 0.07);
     for (const side of [-1, 1]) {
-      tube(red, [0, 0.229, 0.115], [side * 0.054, 0.229, 0.105], 0.005);
-      tube(red, [side * 0.054, 0.229, 0.105], [side * 0.113, 0.229, 0.067], 0.005);
-      tube(red, [side * 0.043, 0.229, 0.107], [side * 0.043, 0.12, 0.112], 0.004);
+      tube(kit.pocket, [0, 0.229, 0.115], [side * 0.054, 0.229, 0.105], 0.005);
+      tube(kit.pocket, [side * 0.054, 0.229, 0.105], [side * 0.113, 0.229, 0.067], 0.005);
+      tube(kit.pocket, [side * 0.043, 0.229, 0.107], [side * 0.043, 0.12, 0.112], 0.004);
     }
-    tube(cream, [-0.021, 0.152, 0.115], [0.021, 0.152, 0.115], 0.006);
+    tube(kit.tab, [-0.021, 0.152, 0.115], [0.021, 0.152, 0.115], 0.006);
   });
   // Curve the jersey and its seams together from the lower back to the shoulders.
   const torso = body.geometry.getAttribute('position');
@@ -330,12 +377,7 @@ function limbs(group: THREE.Group, side: number) {
     tube(graphite, [0, 0.172, 0], [side * 0.068, 0.172, 0], 0.013);
   });
   crank.position.set(side * 0.064, hub.y, hub.z);
-  const shoe = part(group, ({ oval }) => {
-    oval(ink, [0, 0.016, 0.05], [0.054, 0.018, 0.14]);
-    oval(white, [0, 0.04, 0.05], [0.055, 0.039, 0.139]);
-    oval(white, [0, 0.063, 0.123], [0.05, 0.04, 0.067]);
-    oval(red, [0, 0.052, 0.18], [0.033, 0.019, 0.012]);
-  });
+  const shoe = cyclingShoe(group, side);
   const thigh = part(group, ({ profile, oval }) => {
     oval(ink, [0, 0, 0], [0.083, 0.092, 0.091]);
     profile([0, 0.082, 0.09, ink], [0.118, 0.085, 0.094, ink], [0.28, 0.068, 0.079, ink],
@@ -344,9 +386,9 @@ function limbs(group: THREE.Group, side: number) {
   const shin = part(group, ({ profile, oval }) => {
     oval(skin, [0, 0, 0], [0.052, 0.055, 0.056]);
     profile([0, 0.05, 0.051, skin], [0.123, 0.057, 0.064, skin], [0.224, 0.046, 0.048, skin],
-      [0.251, 0.045, 0.046, white], [0.264, 0.044, 0.045, coral], [0.39, 0.034, 0.036, white],
-      [0.457, 0.038, 0.04, white]);
-    oval(white, [0, 0.44, 0], [0.036, 0.039, 0.038]);
+      [0.251, 0.045, 0.046, 0xffffff], [0.264, 0.044, 0.045, 0xffffff], [0.39, 0.034, 0.036, 0xffffff],
+      [0.457, 0.038, 0.04, 0xffffff]);
+    oval(0xffffff, [0, 0.44, 0], [0.036, 0.039, 0.038]);
   });
   const arm = sleeve(group, side);
   const forearm = part(group, ({ profile, oval }) => {
@@ -422,7 +464,8 @@ export function createCyclist() {
     body.position.set(sway, 1.035 + lift - 0.004 * Math.cos(phase * 2), 0.258 - standing * 0.143);
     body.rotation.set(-angle * Math.PI / 180, 0, -sway * 0.95, 'ZXY');
     body.rotateY(-pull * (0.026 + standing * 0.046));
-    head.position.set(0, 0.713, -0.008 - aero * 0.047).applyQuaternion(body.quaternion).add(body.position);
+    // Tuck the head down between the shoulders on the aero bars.
+    head.position.set(0, 0.708 - aero * 0.03, -0.008 - aero * 0.062).applyQuaternion(body.quaternion).add(body.position);
     head.rotation.x = 0.05 - angle * 0.004 - 0.21 * aero;
     for (const { side, crank, shoe, thigh, shin, arm, forearm } of sides) {
       const stroke = phase + (side < 0 ? Math.PI : 0);
