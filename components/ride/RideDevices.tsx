@@ -1,9 +1,9 @@
 'use client';
 
-import { useEffect, useId, useRef, useState } from 'react';
-import { Bike, Bluetooth, Check, Heart, Play, RotateCw } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { Bike, Bluetooth, Check, Heart, RotateCw } from 'lucide-react';
 import { BluetoothNotice } from '@/components/BluetoothNotice';
-import { buttonFocusClassName, primaryButtonClassName, secondaryButtonClassName } from '@/components/ui';
+import { buttonFocusClassName, secondaryButtonClassName } from '@/components/ui';
 import type { RideDeviceManager, RideDeviceRole, RideDeviceState, RideDevicesSnapshot } from '@/lib/ride/bluetooth';
 import { usePairedTrainer } from '@/lib/ride/paired-trainer';
 import type { BluetoothBlocker } from '@/lib/ride/bluetooth-support';
@@ -39,17 +39,17 @@ function TrainerReading({ manager }: { manager: RideDeviceManager }) {
 
   return (
     <p className="text-sm tabular-nums text-[var(--text)]">
-      Live{powerWatts !== null && ` · ${Math.round(powerWatts)} W`}
-      {cadenceRpm !== null && ` · ${Math.round(cadenceRpm)} rpm`}
+      Live{powerWatts !== null && `, ${Math.round(powerWatts)} W`}
+      {cadenceRpm !== null && `, ${Math.round(cadenceRpm)} rpm`}
     </p>
   );
 }
 
-function RideDeviceRow({ role, state, manager, emphasized }: {
+function RideDeviceRow({ role, state, manager, tile }: {
   role: RideDeviceRole;
   state: RideDeviceState;
   manager: RideDeviceManager;
-  emphasized: boolean;
+  tile: boolean;
 }) {
   const actionRef = useRef<HTMLButtonElement>(null);
   const trainer = usePairedTrainer();
@@ -58,17 +58,18 @@ function RideDeviceRow({ role, state, manager, emphasized }: {
   const connected = state.status === 'connected';
   const idle = state.status === 'disconnected' || state.status === 'error';
   const action = idle ? 'Connect' : 'Disconnect';
-  const button = idle && emphasized ? primaryButtonClassName : secondaryButtonClassName;
   const status = state.status === 'connecting' ? 'Connecting…'
     : state.status === 'reconnecting' ? 'Reconnecting…'
       : state.status === 'error' ? 'Connection failed' : null;
 
   return (
-    <li className="py-2">
-      <div className="flex items-center gap-2.5">
-        <Icon aria-hidden="true" size={17} strokeWidth={1.7} className={`shrink-0 ${deviceColor(role, state)}`} />
+    <li className={`py-2 ${tile ? 'sm:flex sm:min-h-32 sm:flex-col sm:rounded-lg sm:border sm:border-[var(--border)] sm:p-3' : ''}`}>
+      <div className={`flex items-center gap-2.5 ${tile ? 'sm:grid sm:flex-1 sm:grid-cols-[auto_minmax(0,1fr)] sm:content-between sm:items-start' : ''}`}>
+        <Icon aria-hidden="true" size={17} strokeWidth={1.7} className={`shrink-0 ${tile ? 'sm:mt-0.5' : ''} ${deviceColor(role, state)}`} />
         <div className="min-w-0 flex-1">
-          <p className="text-sm font-medium text-[var(--text)]">{label}</p>
+          <p className="text-sm font-medium text-[var(--text)]">
+            {label}{role === 'cadence' && idle ? <span className="ml-1.5 text-xs font-normal text-[var(--text-muted)]">Optional</span> : null}
+          </p>
           <p role="status" className="wrap-break-word text-[13px] text-[var(--text-secondary)]">
             {connected ? (
               <>
@@ -85,22 +86,23 @@ function RideDeviceRow({ role, state, manager, emphasized }: {
           </p>
           {connected && role === 'trainer' && state.dataStatus === 'live' && <TrainerReading manager={manager} />}
           {role === "trainer" && idle && trainer ? <p className="break-words text-xs text-[var(--text-muted)]">Last used: {trainer.name}</p> : null}
+          {role === 'cadence' && idle ? <p className="text-xs text-[var(--text-muted)]">Your trainer may send this</p> : null}
         </div>
-        <button ref={actionRef} type="button" className={`${button} shrink-0 !px-3`} aria-label={`${action} ${label.toLowerCase()}`} onClick={() => {
+        <button ref={actionRef} type="button" className={`${secondaryButtonClassName} max-md:min-h-11 shrink-0 !px-3 ${tile ? 'sm:col-span-2 sm:w-full' : ''}`} aria-label={`${action} ${label.toLowerCase()}`} onClick={() => {
           if (idle) void manager.connect(role);
           else manager.disconnect(role);
         }}>{action}</button>
       </div>
       {connected && role === 'trainer' && state.dataStatus === 'silent' && (
-        <button type="button" className={`${secondaryButtonClassName} ml-7 mt-2`} onClick={() => {
+        <button type="button" className={`${secondaryButtonClassName} mt-2 ml-7 ${tile ? 'sm:ml-0' : ''}`} onClick={() => {
           actionRef.current?.focus();
           void manager.reconnectTrainer();
         }}>Reconnect trainer</button>
       )}
       {idle && state.offerAllDevices ? (
-        <p className="ml-7 mt-1 flex flex-wrap items-center gap-x-1 text-[13px] text-[var(--text-secondary)]">
+        <p className={`mt-1 ml-7 flex flex-wrap items-center gap-x-1 text-[13px] text-[var(--text-secondary)] ${tile ? 'sm:ml-0' : ''}`}>
           Not in the list?
-          <button type="button" className={`inline-flex min-h-8 items-center rounded underline underline-offset-2 hover:text-[var(--text)] ${buttonFocusClassName}`} aria-label={`Show all devices for ${label.toLowerCase()}`} onClick={() => {
+          <button type="button" className={`inline-flex min-h-11 items-center rounded underline underline-offset-2 hover:text-[var(--text)] ${buttonFocusClassName}`} aria-label={`Show all devices for ${label.toLowerCase()}`} onClick={() => {
             // Pairing removes this button. The row action stays available.
             actionRef.current?.focus();
             void manager.connect(role, { allDevices: true });
@@ -111,58 +113,27 @@ function RideDeviceRow({ role, state, manager, emphasized }: {
   );
 }
 
-export function RideDeviceControls({ devices, manager, blocker, notice, emphasizeTrainer = false }: DeviceControlsProps & {
-  emphasizeTrainer?: boolean;
+export function RideDeviceControls({ devices, manager, blocker, notice, issuesOnly = false, tiles = false }: DeviceControlsProps & {
+  issuesOnly?: boolean;
+  /** Side by side from `sm`, as the ride setup shows them. */
+  tiles?: boolean;
 }) {
+  const roles = RIDE_DEVICE_ROLES.filter((role) => !issuesOnly || devices[role].status === 'reconnecting'
+    || devices[role].status === 'error' || (role === 'trainer' && devices.trainer.status === 'connected' && devices.trainer.dataStatus === 'silent'));
+  if (issuesOnly && !roles.length) return null;
   return (
     <>
       <div role="status">
         {notice ? <BluetoothNotice blocker={notice} live={false} className="mt-3" /> : null}
       </div>
       {blocker ? null : (
-        <ul className="mt-3 divide-y divide-[var(--border)] border-y border-[var(--border)]">
-          {RIDE_DEVICE_ROLES.map((role) => (
-            <RideDeviceRow key={role} role={role} state={devices[role]} manager={manager} emphasized={emphasizeTrainer && role === 'trainer'} />
+        <ul className={`mt-3 divide-y divide-[var(--border)] border-y border-[var(--border)] ${tiles ? 'sm:grid sm:grid-cols-3 sm:gap-2 sm:divide-y-0 sm:border-y-0' : ''}`}>
+          {roles.map((role) => (
+            <RideDeviceRow key={role} role={role} state={devices[role]} manager={manager} tile={tiles} />
           ))}
         </ul>
       )}
     </>
-  );
-}
-
-export function RideDeviceSetup({ onStart, startLabel = 'Start ride', waitingForPower, onStartAnyway, ...controls }: DeviceControlsProps & {
-  onStart: () => void;
-  /** Start was pressed with a trainer connected; the ride begins at its first watts. */
-  waitingForPower: boolean;
-  onStartAnyway: () => void;
-  startLabel?: string;
-}) {
-  const titleId = useId();
-  const startRef = useRef<HTMLButtonElement>(null);
-  const { devices, blocker } = controls;
-  const hasDevice = RIDE_DEVICE_ROLES.some((role) => devices[role].status === 'connected');
-  const startStyle = hasDevice || blocker ? primaryButtonClassName : secondaryButtonClassName;
-
-  useEffect(() => {
-    // A browser refusal removes the Connect button that initiated pairing.
-    if (devices.blocker && document.activeElement === document.body) startRef.current?.focus();
-  }, [devices.blocker]);
-
-  return (
-    <section aria-labelledby={titleId} className="rounded-xl border border-[var(--border-strong)] bg-[var(--surface)] p-4 sm:p-5">
-      <h2 id={titleId} className="text-lg font-medium text-[var(--text)]">Connect your devices</h2>
-      {blocker ? null : <p className="mt-1 text-sm text-[var(--text-secondary)]">Pair a trainer or sensors to record your data.</p>}
-      <RideDeviceControls {...controls} emphasizeTrainer={!hasDevice} />
-      <p role="status" className="mt-4 text-sm text-[var(--text)] empty:hidden">
-        {waitingForPower ? 'Start pedalling. The ride begins when your trainer sends power.' : null}
-      </p>
-      <div className="mt-4 flex flex-wrap justify-end gap-2">
-        {waitingForPower ? <button type="button" className={`${secondaryButtonClassName} min-h-11`} onClick={onStartAnyway}>Start anyway</button> : null}
-        <button ref={startRef} type="button" className={`${startStyle} min-h-11`} aria-disabled={waitingForPower || undefined} onClick={waitingForPower ? undefined : onStart}>
-          {waitingForPower ? 'Waiting for power…' : hasDevice ? <><Play aria-hidden="true" size={16} />{startLabel}</> : 'Start without devices'}
-        </button>
-      </div>
-    </section>
   );
 }
 

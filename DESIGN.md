@@ -396,7 +396,8 @@ system theme. Light and Dark are saved for the current browser.
   (the `.page-back` wrapper in `app/globals.css`), so
   it is in the same place on every page (on full-bleed pages,
   such as a ride that can't open, it stays in flow above the title): a 16px arrow and the destination name ("Workouts"),
-  with "Back to Workouts" as its accessible name. It is 40px tall, 44px on
+  with "Back to Workouts" as its accessible name. Every back control is outlined
+  (`--border-strong`), in all its forms, so it reads as a button. It is 40px tall, 44px on
   mobile, and uses the shared focus ring.
 - **The destination is deterministic.** `resolveBackTarget` in
   `lib/app-navigation.ts` maps (route, `from`) to `{ href, label, destination }`.
@@ -627,11 +628,29 @@ The full-screen creator and ride controls use the device inset directly.
 
 ### Ride device setup
 
-- Workout rides and Free ride open with **Connect your devices** in the setup
-  screen. Show trainer / power, heart rate and cadence together. Emphasize
-  trainer pairing when no device is connected and offer **Start without devices**
-  in the same panel. Once a device is connected, emphasize starting the ride.
-  Show Bluetooth blockers in the setup panel and in **Devices** during the ride.
+- Workout rides and Free ride share one frame and one centered column, up to
+  768 px wide: the compact step card, then the session under it. A workout shows
+  its title, stats and a 128 px profile. A free ride shows the chosen route's
+  distance, climb and elevation. From 768 px wide everything fits without
+  scrolling and the main button stays in place between steps.
+- The three steps stay on one page. Show progress,
+  summarize completed steps and let riders revisit them with those summaries
+  or an outlined **Back** button. Keep choices and connections. Focus the new
+  heading. Only **Next** and **Start** use the filled action style.
+- **Connect your devices** lists trainer / power, heart rate and cadence with
+  matching outlined buttons, side by side from 640 px. Mark cadence optional,
+  since most trainers send it. Show Bluetooth blockers here and in **Devices**
+  during the ride. **Next** always works.
+- **Choose your screen** offers **Route**, **Data**, then **YouTube**. Default
+  to Route unless the browser remembers a choice, including Data. Phones omit
+  YouTube and show Route for a remembered video view.
+- **Choose your route** compares Lakeside Loop and Riverside Flats with
+  distance, climb and elevation lines on the same scale. Include trainer mode
+  here for Free ride. End with **Start ride**, **Start free ride** or **Start
+  without devices**. Keep connection problems and retry controls visible.
+  With a trainer, wait for the first watts and offer **Start anyway**.
+- Keep the session visible in every step, with FTP warnings below the chart. Keep unsaved ride notices
+  outside these steps.
 - Keep device controls in one header button on the active ride. Show the device
   icons and names on desktop, the connected roles as icons on a phone, and a
   Bluetooth icon with the number connected where the phone header is narrow.

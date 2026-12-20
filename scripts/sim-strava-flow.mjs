@@ -3,6 +3,7 @@
 // Strava simulator received. Needs `pnpm sim:strava` running, and the dev server started with
 // STRAVA_OAUTH_BASE_URL / STRAVA_API_BASE_URL pointing at it (docs/SIMULATORS.md).
 // Usage: pnpm sim:strava-flow -- --base http://localhost:3317 --strava http://127.0.0.1:5175 --out ./sim-out
+import { openRouteStep } from './ride-setup.mjs';
 import {
   bodyText, connectDevices, finishAndSave, launch, parseCommon, Report, screenshot, signIn, sleep,
 } from './sim-common.mjs';
@@ -25,6 +26,7 @@ try {
   await page.evaluate(() => window.__tempoSim.reset());
   await page.goto(new URL('/athlete/ride/free?sim=1', args.base).href, { waitUntil: 'networkidle' });
   await connectDevices(page, ['trainer / power', 'heart rate', 'cadence']);
+  await openRouteStep(page, 'Data');
   await page.getByRole('button', { name: 'Start free ride' }).click();
   await page.getByRole('button', { name: 'Pause' }).waitFor({ timeout: 15_000 });
   await sleep(25_000);

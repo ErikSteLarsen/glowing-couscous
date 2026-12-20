@@ -7,6 +7,7 @@ import { createRideDraftService } from '../lib/ride-draft-service.ts';
 import { decodeRows, parseRideDraftWrite } from '../lib/ride/ride-draft.ts';
 import { disposableDatabaseSkip, withDisposableDatabase } from './disposable-postgres.ts';
 import { formatDuration } from '../lib/format-duration.ts';
+import { openRouteStep } from '../scripts/ride-setup.mjs';
 import { installRideBluetooth } from './fixtures/ride-bluetooth.mjs';
 import { openFixture, origin } from './fixtures/open-fixture.mjs';
 
@@ -97,7 +98,8 @@ test('a ride kept online survives a crash and a lost device, continues on anothe
       await setup.getByRole('button', { name: 'Connect trainer / power', exact: true }).click();
       await setup.getByText(/Tacx Flux/).first().waitFor();
       await page.clock.pauseAt(new Date(Date.now() + 60_000));
-      await setup.getByRole('button', { name: 'Start free ride', exact: true }).click();
+      await openRouteStep(page, 'Data');
+      await page.getByRole('button', { name: 'Start free ride', exact: true }).click();
       await page.getByRole('button', { name: 'Pause', exact: true }).waitFor();
 
       // Two minutes on the trainer: the server follows about every ten seconds.
@@ -158,6 +160,7 @@ test('a ride kept online survives a crash and a lost device, continues on anothe
       const second = await tablet.newPage();
       await second.clock.install();
       await second.goto(`${origin}/?free&server`);
+      await openRouteStep(second, 'Data');
       await second.getByRole('button', { name: /^Start (free ride|without devices)$/ }).first().click();
       // A hard crash with no page hide: the server is at most one interval behind.
       await second.clock.runFor(41_000);

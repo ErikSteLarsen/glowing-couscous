@@ -117,8 +117,8 @@ export function AuthPageShell({ children }: { children: ReactNode }) {
 }
 
 
-const backTextClassName = `-ml-2 inline-flex min-h-10 max-w-full items-center gap-1.5 self-start rounded-lg px-2 text-[13px] font-medium text-[var(--text-secondary)] transition-colors control-hover:bg-[var(--raised)] control-hover:text-[var(--text)] max-md:min-h-11 ${buttonFocusClassName}`;
-const backIconClassName = `inline-flex size-10 shrink-0 items-center justify-center rounded-lg text-[var(--text-secondary)] transition-colors control-hover:bg-[var(--raised)] control-hover:text-[var(--text)] max-md:size-11 ${buttonFocusClassName}`;
+const backTextClassName = `inline-flex min-h-10 max-w-full items-center gap-1.5 self-start rounded-lg border border-[var(--border-strong)] px-3 text-[13px] font-medium text-[var(--text-secondary)] transition-colors control-hover:bg-[var(--raised)] control-hover:text-[var(--text)] max-md:min-h-11 ${buttonFocusClassName}`;
+const backIconClassName = `inline-flex size-10 shrink-0 items-center justify-center rounded-lg border border-[var(--border-strong)] text-[var(--text-secondary)] transition-colors control-hover:bg-[var(--raised)] control-hover:text-[var(--text)] max-md:size-11 ${buttonFocusClassName}`;
 
 function BackLinkContent({ destination }: { destination: string }) {
   return (
@@ -204,7 +204,7 @@ export function TopBar({
   return (
     <header className={`min-h-[64px] ${isCentered ? 'text-center' : 'flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between'}`}>
       {back ? (
-        <div className="flex min-w-0 flex-col gap-1">
+        <div className="flex min-w-0 flex-col gap-3">
           <div className="page-back"><BackLink target={back} /></div>
           {titleBlock}
         </div>

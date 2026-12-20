@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Screenshots of the simulator panel at phone and desktop widths in light and dark, on the ride screen.
 // Usage: pnpm exec node scripts/sim-screenshots.mjs --out ./shots
+import { openRouteStep } from './ride-setup.mjs';
 import { connectDevices, launch, parseCommon, screenshot, signIn, sleep } from './sim-common.mjs';
 
 const args = parseCommon();
@@ -12,6 +13,7 @@ for (const [width, height, label] of [[390, 844, '390'], [1280, 860, '1280']]) {
     await page.goto(new URL('/athlete/ride/free?sim=1', args.base).href, { waitUntil: 'networkidle' });
     await sleep(800);
     await connectDevices(page, ['trainer / power', 'heart rate']);
+    await openRouteStep(page, 'Data');
     await page.getByRole('button', { name: 'Start free ride' }).click();
     await page.getByRole('button', { name: 'Pause' }).waitFor();
     await sleep(6000);

@@ -296,7 +296,7 @@
 @media (768px <= width < 1100px) {
   .creator-scroll { padding-inline: 16px; }
   .creator-header { display: grid; grid-template-columns: 44px minmax(0, 1fr) max-content max-content; gap: 2px 8px; align-items: center; padding-block: 6px 8px; }
-  .creator-header > button { justify-self: start; min-width: 44px; min-height: 44px; margin-left: -10px; justify-content: center; }
+  .creator-header > button { justify-self: start; min-width: 44px; min-height: 44px; justify-content: center; }
   .creator-header > button > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .creator-header .creator-name { grid-area: 1 / 2 / 2 / -1; justify-content: flex-start; }
   .creator-header .creator-name-input { flex: 0 1 auto; field-sizing: content; max-width: calc(100% - 64px); min-width: 8ch; }
