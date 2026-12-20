@@ -146,7 +146,15 @@ interaction/persistence checks; they do not replace them.
 Check at 390px and 1440px with local Athlete accounts with and without saved
 workouts. Verify the default tab, arrow-key selection, explicit tab URLs, browser
 Back, and Workouts access from the top bar. Search and filter the Public
-library, then reload and check the selected tab and filters. Check that a catalog card opens its detail and that Ride now opens ride setup. From a detail opened through Workouts, Back returns to Public library.
+library, then reload and check the selected tab and filters. At 320, 390, 768,
+1024 and 1440px in light and dark themes, choose Longest first with the
+keyboard beside Filters. Check the badge excludes sort. Select multiple
+filters, including two in one group, and check the dialog count through zero
+matches. Clear filters should leave search and sort intact without resizing
+the dialog. Check X, Escape and outside dismissal. Switch collections and
+check the order persists and only applicable chips appear.
+
+Check that a catalog card opens its detail and that Ride now opens ride setup. From a detail opened through Workouts, Back returns to Public library.
 
 Open **Customize** from a card and a detail page. Check the title, notes,
 blocks, and unsaved draft status. Close a clean draft and confirm the owned

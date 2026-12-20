@@ -58,9 +58,9 @@ export function LibraryBrowser({
         groups={<>
           <FilterChipGroup
             legend="Focus"
-            options={CATALOG_CATEGORIES.flatMap((category) => {
+            options={CATALOG_CATEGORIES.map((category) => {
               const count = categoryCounts.get(category.id) ?? 0;
-              return count === 0 && !query.categories.includes(category.id) ? [] : [{ id: category.id, label: category.label, count }];
+              return { ...category, count };
             })}
             selected={query.categories}
             onToggle={(id) => onChange({ categories: toggleValue(query.categories, id) })}

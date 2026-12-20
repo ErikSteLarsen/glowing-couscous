@@ -9,6 +9,15 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
 
 ## Latest change
 
+- Workouts filters (2026-12-20). All three collections share a toolbar sort
+  menu and live dialog count. Local authenticated Chromium checks on demo data
+  confirmed sort across tabs and stable Library dialog height on clear at 320,
+  390, 768, 1024, 1280 and 1440px in both themes. At 320px the existing
+  collection tab labels overlap above the toolbar. `pnpm verify` passed with
+  database cases skipped. All 17 `pnpm test:ui` tests passed. Coverage in `tests/ui-sdk.acceptance.mjs`
+  checks keyboard sorting, live counts through zero and clearing multiple
+  choices while retaining sort.
+
 - ERG monitoring (2026-12-19). A sustained shortfall at steady cadence can
   suggest a harder gear or a manual resend of the acknowledged target.
   `pnpm verify` and the final `pnpm verify:full` passed locally with 674 tests

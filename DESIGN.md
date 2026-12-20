@@ -714,21 +714,25 @@ The full-screen creator and ride controls use the device inset directly.
 
 ### Athlete Workouts
 
-Keep **My workouts** and **Public library** visible together as a keyboard
-operable tablist with counts and 44px minimum touch targets. Describe the
-active collection in one line. Default to **My workouts** when the athlete
-has saved workouts and **Public library** otherwise. The URL carries the
-explicit tab and any catalog filters.
+Keep **Public library**, **My workouts** and **Community** together in a
+keyboard-operable tablist with counts and 44px minimum touch targets. Describe
+the active collection in one line. Default to **Public library**.
 
 Every workout is a ride, so Workouts has no sport control and cards and detail
 pages carry no sport badge. Older links with a `sport` parameter open the same
 list.
 
-Both tabs share one query (`useCollectionQuery`) and one toolbar
-(`CollectionControls`): search, Filters and New workout on one row, with New
-workout at the right end. On phones the row stays single: Filters becomes an
-icon button with a count badge and New workout a square **+** opening the creator. The query lives in the URL for both tabs, so search and filters
-survive Back, reload and tab switches. Library-only filters (focus, level,
+All three tabs share one query (`useCollectionQuery`) and toolbar
+(`CollectionControls`). Keep search, Filters and the current sort order together
+with New workout at the right. On phones give search its own row above the
+Filters icon, sort menu and square **+**. The Filters badge counts only active
+chips available on this tab. Show the order once, on the sort button.
+
+Apply filters immediately. Pair the polite live count or “No workouts match”
+with **Clear filters** in a fixed-height dialog footer. Disable Clear when no
+chips are active. Keep search, sort and hidden filters when clearing. Close
+with the X, Escape or a click outside. Search, filters and sort survive Back,
+reload and tab switches through the URL. Library-only filters (focus, level,
 tags) skip saved workouts.
 
 Show **New workout** across collections. Catalog cards open a read-only detail page and offer
@@ -737,7 +741,7 @@ More options. Catalog detail links opened from Workouts return to its
 Public library tab.
 
 Hide the list header and tabs while the creator is open. On phones also hide workspace navigation. **Customize** opens an unsaved version of a built-in or Community workout. Show the source name and say that Save adds the version to My workouts.
-Workouts are one concept. Both tabs share the `WorkoutCard` grid (the same
+Workouts are one concept. All three tabs share the `WorkoutCard` grid (the same
 %FTP or zone profile, meta line, TSS, and IF where efforts have power targets), the search, Filters and sort
 toolbar, and the count row. Every card opens a detail page rendered by the
 shared `WorkoutDetail` layout: public at `/athlete/library/<slug>`, saved at

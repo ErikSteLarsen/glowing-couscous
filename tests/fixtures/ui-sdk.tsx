@@ -1,3 +1,6 @@
+import { CollectionControls } from '../../components/library/CollectionToolbar';
+import { useCollectionQuery } from '../../components/library/useCollectionQuery';
+import { parseCatalogQuery } from '../../lib/workout-catalog/query';
 import { useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createEmptySessionEditorDraft } from '../../lib/session-editor';
@@ -95,6 +98,14 @@ function RemountingRide() {
     <div key={mount}>{rideClient}</div>
   </>;
 }
+function WorkoutToolbar() {
+  const [query, onChange] = useCollectionQuery(parseCatalogQuery(params), 'mine');
+  const lengths = ['under-45', '45-75'] as const;
+  const matches = lengths.filter((length) => !query.durations.length || query.durations.includes(length));
+  return <CollectionControls id="mine" query={query} onChange={onChange} filters={['duration']}
+    heading="Workouts" searchLabel="Search workouts" resultCount={matches.length} total={lengths.length} />;
+}
+
 const root = document.getElementById('root');
 // The filters never change after load: a connection too slow to answer before the search debounce.
 const activityFilters = parseActivityFilters(Object.fromEntries(params));
@@ -115,7 +126,7 @@ const onboarding = (
     destination="/athlete"
   />
 );
-if (root) createRoot(root).render(location.pathname === '/athlete/activity' ? <>
+if (root) createRoot(root).render(params.has('workouts') ? <WorkoutToolbar /> : location.pathname === '/athlete/activity' ? <>
   <ActivityFilterBar filters={activityFilters} />
   {/* Like next/link, the click is handled in the page. */}
   <a href="/athlete/activity" onClick={(event) => event.preventDefault()}>Clear search</a>
