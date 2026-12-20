@@ -1,4 +1,4 @@
-import { advanceStop, riding } from '@/lib/ride/dismount';
+import { advanceStop, riding, departureDistance } from '@/lib/ride/dismount';
 import { reflector } from './roadside';
 import * as T from 'three';
 import { courseCamera } from '@/lib/ride/course-camera';
@@ -32,7 +32,10 @@ export function nordicPass(canvas: HTMLCanvasElement, course: VirtualCourse) {
   const bike = new T.Group();
   const cyclist = createCyclist();
   const marker = reflector();
-  bike.add(cyclist.group, marker.post);
+  bike.add(cyclist.group);
+  const verge = new T.Group();
+  verge.add(marker.post);
+  scene.add(verge);
   let stop = riding;
   let distance: number | undefined;
   let focus = 0, opacity = 0;
@@ -78,20 +81,24 @@ export function nordicPass(canvas: HTMLCanvasElement, course: VirtualCourse) {
       renderer.setSize(width, height, false);
     },
     draw(frame: SceneFrame, dt: number, paused: boolean) {
+      const previous = stop;
       stop = advanceStop(stop, frame.speedMps, frame.powerWatts, paused, dt);
       const resting = paused || stop.waiting > 0 || stop.seconds > 0;
       // The trainer can already be advancing during remount. Keep feet anchored
       // and repay the visual distance gradually once clipped in.
       distance ??= frame.distanceM;
+      if (previous.returning && !stop.seconds) distance += departureDistance(0);
       if (!stop.seconds) {
         const gap = frame.distanceM - distance;
-        distance = gap > frame.speedMps * dt + 0.1
-          ? distance + Math.min(gap, (frame.speedMps + Math.min(5, gap * 0.6)) * dt)
-          : frame.distanceM;
+        const step = frame.speedMps * dt;
+        if (gap < 0 && gap > -6) distance += step * 0.8;
+        else if (gap > step + 0.1) distance += Math.min(gap, step + Math.min(5, gap * 0.6) * dt);
+        else distance = frame.distanceM;
       }
-      const d = distance, s = resting ? 0 : frame.speedMps;
+      const advance = stop.returning ? departureDistance(stop.seconds) : 0;
+      const d = distance + advance, s = resting ? 0 : frame.speedMps;
       focus += (Number(resting) - focus) * (1 - Math.exp(-dt * 1.5));
-      opacity += (Number(stop.waiting > 0 || stop.seconds > 1) - opacity) * (1 - Math.exp(-dt * 4));
+      opacity += (Number(stop.waiting > 0 || stop.seconds > 2.5) - opacity) * (1 - Math.exp(-dt * 4));
       marker.fade(T.MathUtils.smoothstep(opacity, 0.08, 0.95));
       const base = Math.floor(d / SECTION) * SECTION;
       for (const [key, section] of sections)
@@ -114,8 +121,12 @@ export function nordicPass(canvas: HTMLCanvasElement, course: VirtualCourse) {
       sun.target.position.copy(at(d + 13));
       sun.position.copy(sun.target.position).add(new T.Vector3(-46, 32, -24));
       bike.rotation.set(grade, -yaw, 0, 'YXZ');
+      if (marker.post.visible && !advance) {
+        verge.position.copy(bike.position);
+        verge.quaternion.copy(bike.quaternion);
+      }
       cyclist.group.rotation.z = -Math.atan((s * s * curvatureAt(d, course)) / 9.81);
-      cyclist.update(frame.position, frame.cadenceRpm, d, dt, resting, stop.seconds);
+      cyclist.update(frame.position, frame.cadenceRpm, d, dt, resting, stop, !frame.powerWatts && s < 1.5);
       const parked = cyclist.frame;
       shadow.position.set(parked.position.x + 0.09, 0.014, parked.position.z);
       shadow.rotation.order = 'YXZ';

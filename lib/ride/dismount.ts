@@ -1,6 +1,6 @@
-// Seconds along one reversible path. Reversing preserves every contact point.
+// A partial dismount can reverse in place. Once parked, depart along a forward arc.
 export const stopTiming = { wait: 1.7, walk: 2.6, park: 5.6, idle: 7 };
-export const riding = { seconds: 0, rate: 0, waiting: 0 };
+export const riding = { seconds: 0, rate: 0, waiting: 0, returning: false };
 
 export function advanceStop(state: typeof riding, speedMps: number, powerWatts: number, paused: boolean, dt: number) {
   const stopped = paused || (powerWatts <= 0 && speedMps < (state.seconds ? 0.45 : 0.12));
@@ -10,5 +10,28 @@ export function advanceStop(state: typeof riding, speedMps: number, powerWatts: 
   const target = stopped ? 1 : -1.25;
   const rate = state.rate + Math.max(-10 * dt, Math.min(10 * dt, target - state.rate));
   const seconds = Math.max(0, Math.min(stopTiming.idle, state.seconds + rate * dt));
-  return { waiting, seconds, rate: seconds === 0 || seconds === stopTiming.idle ? 0 : rate };
+  const returning = seconds > 0 && (state.returning || (!stopped && state.seconds >= stopTiming.park));
+  return { waiting, seconds, returning, rate: seconds === 0 || seconds === stopTiming.idle ? 0 : rate };
+}
+
+export const walkLength = 2.4;
+
+export function walkProgress(seconds: number) {
+  const p = Math.min(1, Math.max(0, (seconds - stopTiming.walk) / (stopTiming.park - stopTiming.walk)));
+  const ramp = 0.12;
+  const edge = Math.min(p, 1 - p);
+  if (edge >= ramp) return (p - ramp / 2) / (1 - ramp);
+  const d = edge * edge / (2 * ramp * (1 - ramp));
+  return p < 0.5 ? d : 1 - d;
+}
+
+// Two forward walks plus the first loaded downstroke. Only the renderer
+// uses this offset. The recorder continues to own the actual ride distance.
+export function pushDistance(seconds: number) {
+  const u = Math.max(0, 1 - seconds / 0.86);
+  return 0.44 * u * u;
+}
+
+export function departureDistance(seconds: number) {
+  return 2 * walkLength * (1 - walkProgress(seconds)) + pushDistance(seconds);
 }

@@ -1,3 +1,4 @@
+import { riding } from '@/lib/ride/dismount';
 import { roadsidePose } from './roadside';
 import * as THREE from 'three';
 import { cyclingShoe } from './shoe';
@@ -418,6 +419,10 @@ export function createCyclist() {
   group.add(frame);
   const wheels = bicycle(frame);
   const stop = roadsidePose(frame);
+  const contacts = wheels.map((wheel) => new V(0, 0, wheel.position.z));
+  const travel = [0, 0];
+  const axle = new V(), rolling = new V();
+  let preparation = 0, pushOff = 0;
   const { body, head } = rider(group);
   const sides = [-1, 1].map((side) => limbs(group, side));
   for (const { crank } of sides) frame.add(crank);
@@ -448,7 +453,7 @@ export function createCyclist() {
     }
   }
 
-  function update(position: RiderPosition, cadenceRpm: number, distanceM: number, dt: number, paused = false, seconds = 0) {
+  function update(position: RiderPosition, cadenceRpm: number, distanceM: number, dt: number, paused = false, state = riding, slowing = false) {
     time += dt;
     const pose = poses[paused ? 'tops' : position];
     const blend = 1 - Math.exp(-7 * dt);
@@ -456,10 +461,25 @@ export function createCyclist() {
     aero += (Number(!paused && (position === 'drops' || position === 'tuck')) - aero) * blend;
     angle += ((paused ? 40.5 : pose.angle) - angle) * blend;
     standing += (Number(!paused && (position === 'standing' || position === 'sprint')) - standing) * blend;
-    const walked = stop.update(seconds, time);
-    for (const wheel of wheels) wheel.rotation.x = -(distanceM + walked) / radius;
+    const { seconds } = state;
+    preparation += (Number((slowing || paused) && !state.returning) - preparation) * blend;
+    const steer = stop.update(state, time, preparation);
+    wheels.forEach((wheel, i) => {
+      const steering = i === 0 ? steer : 0;
+      axle.set(0, 0, wheel.position.z).applyQuaternion(frame.quaternion).add(frame.position);
+      axle.z -= distanceM;
+      rolling.set(0, 0, -1).applyAxisAngle(up, steering + frame.rotation.y);
+      travel[i] += axle.dot(rolling) - contacts[i].dot(rolling);
+      contacts[i].copy(axle);
+      wheel.rotation.set(-travel[i] / radius, steering, 0, 'YXZ');
+    });
+    if (state.returning) pushOff = 1 - THREE.MathUtils.smoothstep(seconds, 0.12, 0.89);
+    if (!paused) pushOff *= Math.exp(-dt * 2.2);
     if (cadenceRpm >= 1 && !paused) phase = (phase + cadenceRpm * tau * dt / 60) % tau;
-    else phase += (Math.round((phase - Math.PI / 2) / Math.PI) * Math.PI + Math.PI / 2 - phase) * blend;
+    else if (paused) {
+      const drive = 0.91 + (state.returning ? 2.12 * (1 - THREE.MathUtils.smoothstep(seconds, 0, 0.95)) : 0);
+      phase += Math.atan2(Math.sin(drive - phase), Math.cos(drive - phase)) * blend;
+    } else phase += (Math.round((phase - Math.PI / 2) / Math.PI) * Math.PI + Math.PI / 2 - phase) * blend;
 
     // Let the shoulders counter the hips slightly, with more weight transfer out of the saddle.
     pedalling += (Number(!paused && cadenceRpm >= 1) - pedalling) * blend;
@@ -470,7 +490,9 @@ export function createCyclist() {
     body.rotation.set(-angle * Math.PI / 180, 0, -sway * 0.95, 'ZXY');
     body.rotateY(-pull * (0.026 + standing * 0.046));
     head.rotation.set(0.05 - angle * 0.004 - 0.21 * aero, 0, 0);
-    if (seconds) stop.torso(body, head, time);
+    body.position.y += 0.06 * pushOff;
+    body.position.z -= 0.11 * pushOff;
+    if (seconds || preparation > 0.001) stop.torso(body, head, time);
     // Tuck the head down between the shoulders on the aero bars.
     head.position.set(0, 0.708 - aero * 0.03, -0.008 - aero * 0.062).applyQuaternion(body.quaternion).add(body.position);
 
@@ -480,7 +502,12 @@ export function createCyclist() {
       shoe.position.set(side * 0.11, hub.y + 0.172 * Math.cos(stroke), hub.z - 0.172 * Math.sin(stroke));
       shoe.rotation.x = -0.16 + 0.14 * Math.sin(stroke) - standing * 0.17;
       bend.set(side * 0.04, 0, -1);
-      if (seconds) stop.foot(shoe, side, bend);
+      shoe.rotation.y = 0;
+      if (seconds) {
+        shoe.position.applyQuaternion(frame.quaternion);
+        shoe.rotation.z = side > 0 ? frame.rotation.z * (1 - THREE.MathUtils.smoothstep(seconds, 0.86, 1.23)) : 0;
+      } else shoe.rotation.z = 0;
+      if (seconds || preparation > 0.001) stop.foot(shoe, side, bend);
       start.copy(body.position);
       start.x += side * 0.081;
       end.set(0, 0.09, 0.122).applyQuaternion(shoe.quaternion).add(shoe.position);
