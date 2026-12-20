@@ -494,10 +494,10 @@ export function createCyclist() {
       wheel.rotation.x = -travel[i] / radius;
     });
     if (state.returning) pushOff = 1 - THREE.MathUtils.smoothstep(seconds, 0.12, 0.89);
-    if (!paused) pushOff *= Math.exp(-dt * 2.2);
+    if (!paused) pushOff *= Math.exp(-dt * 1.55);
     if (cadenceRpm >= 1 && !paused) phase = (phase + cadenceRpm * tau * dt / 60) % tau;
     else if (paused) {
-      const drive = 0.91 + (state.returning ? 2.12 * (1 - THREE.MathUtils.smoothstep(seconds, 0, 0.95)) : 0);
+      const drive = 0.91 + (state.returning ? 2.34 * (1 - THREE.MathUtils.smoothstep(seconds, 0.08, 0.9)) : 0);
       phase += Math.atan2(Math.sin(drive - phase), Math.cos(drive - phase)) * blend;
     } else phase += (Math.round((phase - Math.PI / 2) / Math.PI) * Math.PI + Math.PI / 2 - phase) * blend;
 
@@ -511,7 +511,7 @@ export function createCyclist() {
     body.rotateY(-pull * (0.026 + standing * 0.046));
     head.rotation.set(0.05 - angle * 0.004 - 0.21 * aero, 0, 0);
     body.position.y += 0.06 * pushOff;
-    body.position.z -= 0.11 * pushOff;
+    body.position.z -= 0.178 * pushOff;
     if (seconds || preparation > 0.001) stop.torso(body, head, time);
     // Tuck the head down between the shoulders on the aero bars.
     head.position.set(0, 0.708 - aero * 0.03, -0.008 - aero * 0.062).applyQuaternion(body.quaternion).add(body.position);
@@ -530,6 +530,7 @@ export function createCyclist() {
       if (seconds || preparation > 0.001) stop.foot(shoe, side, bend);
       start.copy(body.position);
       start.x += side * 0.081;
+      if (seconds) stop.hip(start, side);
       end.set(0, 0.09, 0.122).applyQuaternion(shoe.quaternion).add(shoe.position);
       solveJoint(0.45, 0.44);
       orient(thigh, start, joint, 0.45);
