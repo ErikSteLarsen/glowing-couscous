@@ -45,10 +45,11 @@ function TrainerReading({ manager }: { manager: RideDeviceManager }) {
   );
 }
 
-function RideDeviceRow({ role, state, manager }: {
+function RideDeviceRow({ role, state, manager, tile }: {
   role: RideDeviceRole;
   state: RideDeviceState;
   manager: RideDeviceManager;
+  tile: boolean;
 }) {
   const actionRef = useRef<HTMLButtonElement>(null);
   const trainer = usePairedTrainer();
@@ -62,11 +63,13 @@ function RideDeviceRow({ role, state, manager }: {
       : state.status === 'error' ? 'Connection failed' : null;
 
   return (
-    <li className="py-2">
-      <div className="flex items-center gap-2.5">
-        <Icon aria-hidden="true" size={17} strokeWidth={1.7} className={`shrink-0 ${deviceColor(role, state)}`} />
+    <li className={`py-2 ${tile ? 'sm:flex sm:min-h-32 sm:flex-col sm:rounded-lg sm:border sm:border-[var(--border)] sm:p-3' : ''}`}>
+      <div className={`flex items-center gap-2.5 ${tile ? 'sm:grid sm:flex-1 sm:grid-cols-[auto_minmax(0,1fr)] sm:content-between sm:items-start' : ''}`}>
+        <Icon aria-hidden="true" size={17} strokeWidth={1.7} className={`shrink-0 ${tile ? 'sm:mt-0.5' : ''} ${deviceColor(role, state)}`} />
         <div className="min-w-0 flex-1">
-          <p className="text-sm font-medium text-[var(--text)]">{label}</p>
+          <p className="text-sm font-medium text-[var(--text)]">
+            {label}{role === 'cadence' && idle ? <span className="ml-1.5 text-xs font-normal text-[var(--text-muted)]">Optional</span> : null}
+          </p>
           <p role="status" className="wrap-break-word text-[13px] text-[var(--text-secondary)]">
             {connected ? (
               <>
@@ -83,20 +86,21 @@ function RideDeviceRow({ role, state, manager }: {
           </p>
           {connected && role === 'trainer' && state.dataStatus === 'live' && <TrainerReading manager={manager} />}
           {role === "trainer" && idle && trainer ? <p className="break-words text-xs text-[var(--text-muted)]">Last used: {trainer.name}</p> : null}
+          {role === 'cadence' && idle ? <p className="text-xs text-[var(--text-muted)]">Your trainer may send this</p> : null}
         </div>
-        <button ref={actionRef} type="button" className={`${secondaryButtonClassName} min-h-11 shrink-0 !px-3`} aria-label={`${action} ${label.toLowerCase()}`} onClick={() => {
+        <button ref={actionRef} type="button" className={`${secondaryButtonClassName} max-md:min-h-11 shrink-0 !px-3 ${tile ? 'sm:col-span-2 sm:w-full' : ''}`} aria-label={`${action} ${label.toLowerCase()}`} onClick={() => {
           if (idle) void manager.connect(role);
           else manager.disconnect(role);
         }}>{action}</button>
       </div>
       {connected && role === 'trainer' && state.dataStatus === 'silent' && (
-        <button type="button" className={`${secondaryButtonClassName} ml-7 mt-2`} onClick={() => {
+        <button type="button" className={`${secondaryButtonClassName} mt-2 ml-7 ${tile ? 'sm:ml-0' : ''}`} onClick={() => {
           actionRef.current?.focus();
           void manager.reconnectTrainer();
         }}>Reconnect trainer</button>
       )}
       {idle && state.offerAllDevices ? (
-        <p className="ml-7 mt-1 flex flex-wrap items-center gap-x-1 text-[13px] text-[var(--text-secondary)]">
+        <p className={`mt-1 ml-7 flex flex-wrap items-center gap-x-1 text-[13px] text-[var(--text-secondary)] ${tile ? 'sm:ml-0' : ''}`}>
           Not in the list?
           <button type="button" className={`inline-flex min-h-11 items-center rounded underline underline-offset-2 hover:text-[var(--text)] ${buttonFocusClassName}`} aria-label={`Show all devices for ${label.toLowerCase()}`} onClick={() => {
             // Pairing removes this button. The row action stays available.
@@ -109,8 +113,10 @@ function RideDeviceRow({ role, state, manager }: {
   );
 }
 
-export function RideDeviceControls({ devices, manager, blocker, notice, issuesOnly = false }: DeviceControlsProps & {
+export function RideDeviceControls({ devices, manager, blocker, notice, issuesOnly = false, tiles = false }: DeviceControlsProps & {
   issuesOnly?: boolean;
+  /** Side by side from `sm`, as the ride setup shows them. */
+  tiles?: boolean;
 }) {
   const roles = RIDE_DEVICE_ROLES.filter((role) => !issuesOnly || devices[role].status === 'reconnecting'
     || devices[role].status === 'error' || (role === 'trainer' && devices.trainer.status === 'connected' && devices.trainer.dataStatus === 'silent'));
@@ -121,9 +127,9 @@ export function RideDeviceControls({ devices, manager, blocker, notice, issuesOn
         {notice ? <BluetoothNotice blocker={notice} live={false} className="mt-3" /> : null}
       </div>
       {blocker ? null : (
-        <ul className="mt-3 divide-y divide-[var(--border)] border-y border-[var(--border)]">
+        <ul className={`mt-3 divide-y divide-[var(--border)] border-y border-[var(--border)] ${tiles ? 'sm:grid sm:grid-cols-3 sm:gap-2 sm:divide-y-0 sm:border-y-0' : ''}`}>
           {roles.map((role) => (
-            <RideDeviceRow key={role} role={role} state={devices[role]} manager={manager} />
+            <RideDeviceRow key={role} role={role} state={devices[role]} manager={manager} tile={tiles} />
           ))}
         </ul>
       )}

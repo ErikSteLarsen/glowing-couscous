@@ -1,10 +1,11 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ComponentProps, type ReactNode } from 'react';
 import { ArrowLeft, ArrowRight, Bike, Check, Gauge, MonitorPlay, Play } from 'lucide-react';
 import { buttonFocusClassName, primaryButtonClassName, secondaryButtonClassName } from '@/components/ui';
 import { RIDE_DEVICE_LABEL, RIDE_DEVICE_ROLES, RideDeviceControls } from './RideDevices';
-import { COURSES, courseProfile, lapClimbM, type CourseId } from '@/lib/ride/virtual-course';
+import { RouteProfile } from './RouteProfile';
+import { COURSES, lapClimbM, type CourseId } from '@/lib/ride/virtual-course';
 import type { FreeTrainerMode } from '@/lib/ride/recorder';
 import type { EntertainmentMode } from './entertainment/types';
 
@@ -25,21 +26,9 @@ function choice(selected: boolean) {
   return `flex min-w-0 items-center gap-3 rounded-lg border px-3 text-sm font-medium ${tone} ${buttonFocusClassName}`;
 }
 
-function Sparkline({ courseId, selected }: { courseId: CourseId; selected: boolean }) {
-  const path = useMemo(() => {
-    const course = COURSES[courseId];
-    // One shared scale, so the flat route looks flat next to the hilly one.
-    const min = Math.min(...Object.values(COURSES).map((entry) => entry.minElevationM));
-    const max = Math.max(...Object.values(COURSES).map((entry) => entry.maxElevationM));
-    return courseProfile(40, course).map((point, index) => `${index ? 'L' : 'M'}${(index * 200) / 39} ${(36 - ((point.elevationM - min) / (max - min)) * 32).toFixed(1)}`).join(' ');
-  }, [courseId]);
-  return (
-    <svg aria-hidden="true" viewBox="0 0 200 40" preserveAspectRatio="none" className="h-10 w-1/3 shrink-0">
-      <path d={path} fill="none" stroke={selected ? 'var(--brand)' : 'var(--text-muted)'} strokeWidth="2" vectorEffect="non-scaling-stroke" />
-    </svg>
-  );
-}
+const tile = 'min-h-13 sm:min-h-32 sm:flex-col sm:items-start sm:justify-between sm:p-3.5';
 
+/** The ride setup: devices, screen and route, one step at a time. */
 export function RideSetupPicker({
   controls, onStart, waitingForPower, onStartAnyway, onCancelStart,
   courseId, onCourse, screen, onScreen, allowVideo, trainer,
@@ -90,7 +79,7 @@ export function RideSetupPicker({
 
   function mainActionLabel(): ReactNode {
     if (step < 2) return <>Next<ArrowRight aria-hidden="true" size={16} /></>;
-    if (waitingForPower) return 'Waiting for power…';
+    if (waitingForPower) return <span>Waiting<span className="max-sm:hidden"> for power</span>…</span>;
     if (!paired.length) return 'Start without devices';
     return <><Play aria-hidden="true" size={16} />{trainer ? 'Start free ride' : 'Start ride'}</>;
   }
@@ -101,13 +90,13 @@ export function RideSetupPicker({
   }, [devices.blocker]);
 
   return (
-    <section aria-labelledby="setup-heading" className="rounded-xl border border-[var(--border-strong)] bg-[var(--surface)] p-4 text-[var(--text)] sm:p-6">
+    <section aria-labelledby="setup-heading" className="rounded-xl border border-[var(--border-strong)] bg-[var(--surface)] p-4 text-[var(--text)] sm:p-5">
       <ol aria-label="Ride setup" className="grid grid-cols-3 gap-2">
         {steps.map((label, index) => {
           const done = index < step;
           const content = (
             <>
-              <span className="flex items-center gap-1.5 text-[13px] font-medium">
+              <span className="flex shrink-0 items-center gap-1.5 text-[13px] font-medium">
                 {done ? <Check aria-hidden="true" size={14} /> : <span>{index + 1}</span>}
                 {label}
               </span>
@@ -118,75 +107,68 @@ export function RideSetupPicker({
             <li key={label} aria-current={step === index ? 'step' : undefined}
               className={`min-w-0 border-t-2 ${step === index ? 'border-[var(--brand)]' : 'border-[var(--border)] text-[var(--text-muted)]'}`}>
               {done ? (
-                <button type="button" onClick={() => goTo(index)} className={`h-12 w-full pt-2 pb-1 align-top text-left text-[var(--text-secondary)] hover:underline ${buttonFocusClassName}`}>{content}</button>
-              ) : <div className="h-12 pt-2">{content}</div>}
+                <button type="button" onClick={() => goTo(index)} className={`h-12 w-full pt-2 pb-1 align-top text-left text-[var(--text-secondary)] hover:underline sm:flex sm:h-9 sm:items-center sm:gap-2 max-md:sm:h-11 ${buttonFocusClassName}`}>{content}</button>
+              ) : <div className="h-12 pt-2 pb-1 sm:flex sm:h-9 sm:items-center max-md:sm:h-11">{content}</div>}
             </li>
           );
         })}
       </ol>
-      <h2 ref={heading} tabIndex={-1} id="setup-heading" className="mt-3 text-xl font-medium tracking-tight outline-none">{headings[step]}</h2>
-      <div className={trainer ? 'flow-root min-h-76 max-[374px]:min-h-90 [&_li]:py-4' : 'flow-root min-h-56'}>
-        {step === 0 && <RideDeviceControls {...controls} />}
+      <h2 ref={heading} tabIndex={-1} id="setup-heading" className="mt-2 text-lg font-medium tracking-tight outline-none">{headings[step]}</h2>
+      <div className="flow-root min-h-48 sm:min-h-37">
+        {step === 0 && <RideDeviceControls {...controls} tiles />}
         {step === 1 && (
-          <div role="group" aria-label="Screen" className="mt-4 grid gap-2">
+          <div role="group" aria-label="Screen" className={`mt-3 grid gap-2 ${allowVideo ? 'sm:grid-cols-3' : 'sm:grid-cols-2'}`}>
             {screens.filter(item => allowVideo || item.id !== 'youtube').map(({ id, label, Icon }) => (
-              <button key={id} type="button" aria-pressed={screen === id} className={`${choice(screen === id)} ${trainer ? 'h-20' : 'h-14'}`} onClick={() => onScreen(id)}>
+              <button key={id} type="button" aria-pressed={screen === id} className={`relative ${choice(screen === id)} ${tile}`} onClick={() => onScreen(id)}>
                 <Icon aria-hidden="true" size={20} strokeWidth={1.6} />{label}
-                {screen === id && <Check aria-hidden="true" size={17} className="ml-auto" />}
+                {screen === id && <Check aria-hidden="true" size={17} className="ml-auto sm:absolute sm:top-3.5 sm:right-3.5" />}
               </button>
             ))}
           </div>
         )}
         {step === 2 && (
           <>
-            <div role="group" aria-label="Route" className="mt-4 grid gap-2">
+            <div role="group" aria-label="Route" className="mt-3 grid gap-2 sm:grid-cols-2">
               {Object.values(COURSES).map(course => (
                 <button key={course.id} type="button" aria-pressed={course.id === courseId} title={course.description}
-                  className={`${choice(course.id === courseId)} min-h-19 justify-between text-left`} onClick={() => onCourse(course.id)}>
+                  className={`${choice(course.id === courseId)} justify-between text-left ${trainer ? 'min-h-16 sm:min-h-19' : 'min-h-16 sm:min-h-32 sm:flex-col-reverse sm:items-stretch sm:p-3.5'}`} onClick={() => onCourse(course.id)}>
                   <span className="grid">
                     {course.name}
                     <span className="data text-xs font-normal text-[var(--text-secondary)]">{course.lengthM / 1000} km, {Math.round(lapClimbM(course))} m climb</span>
                   </span>
-                  <Sparkline courseId={course.id} selected={course.id === courseId} />
+                  <RouteProfile courseId={course.id} selected={course.id === courseId} className={`h-10 w-1/3 shrink-0 ${trainer ? '' : 'sm:h-14 sm:w-full'}`} />
                 </button>
               ))}
             </div>
             {trainer && (
-              <fieldset className="mt-4">
-                <legend className="mb-1.5 text-[11px] font-medium uppercase tracking-[0.08em] text-[var(--text-muted)]">Trainer</legend>
-                <div className="flex flex-wrap items-center gap-2">
-                  <div role="group" aria-label="Trainer mode" className="flex flex-wrap gap-2">
-                    {trainer.choices.map(({ id, label }) => (
-                      <button key={id} type="button" aria-pressed={id === trainer.mode}
-                        className={`${choice(id === trainer.mode)} min-h-11 !px-2 !text-[13px]`} onClick={() => trainer.onChoose(id)}>
-                        {id === 'erg' ? 'ERG at a set power' : label}
-                      </button>
-                    ))}
-                  </div>
-                  {trainer.stepper}
+              <fieldset className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2">
+                <legend className="sr-only">Trainer</legend>
+                <div role="group" aria-label="Trainer mode" className="flex flex-wrap gap-2">
+                  {trainer.choices.map(({ id, label }) => (
+                    <button key={id} type="button" aria-pressed={id === trainer.mode}
+                      className={`${choice(id === trainer.mode)} min-h-11 !px-2.5 !text-[13px]`} onClick={() => trainer.onChoose(id)}>
+                      {id === 'erg' ? 'ERG at a set power' : label}
+                    </button>
+                  ))}
                 </div>
-                <p className="mt-2 text-[13px] text-[var(--text-secondary)]">
-                  {trainer.mode === 'erg' ? 'The trainer holds your chosen power.'
-                    : trainer.mode === 'incline' ? 'Set the slope and shift gears to change your effort.'
-                      : 'Set your effort with gears and cadence on a flat road.'}
-                </p>
+                {trainer.stepper ?? <p className="text-[13px] text-[var(--text-secondary)]">Set your effort with your gears.</p>}
               </fieldset>
             )}
             <RideDeviceControls {...controls} issuesOnly />
-            <p role="status" className="mt-4 text-sm empty:hidden">
-              {waitingForPower ? 'Start pedalling. The ride begins when your trainer sends power.' : null}
-            </p>
           </>
         )}
       </div>
-      <div className="mt-5 flex flex-wrap items-center justify-end gap-2">
+      <div className="mt-4 flex flex-wrap items-center justify-end gap-2">
         {step > 0 && (
           <button type="button" className={`${secondaryButtonClassName} mr-auto min-h-11 !px-2.5`} onClick={() => goTo(step - 1)}>
             <ArrowLeft aria-hidden="true" size={16} className="max-[375px]:hidden" />Back
           </button>
         )}
+        <p role="status" className="text-sm text-[var(--text-secondary)] empty:hidden max-sm:order-first max-sm:basis-full sm:min-w-0 sm:flex-1 sm:px-2">
+          {waitingForPower ? 'Start pedalling. The ride begins when your trainer sends power.' : null}
+        </p>
         {waitingForPower && <button type="button" className={`${secondaryButtonClassName} min-h-11`} onClick={onStartAnyway}>Start anyway</button>}
-        <button ref={next} type="button" className={`${primaryButtonClassName} min-h-11 min-w-28 max-[375px]:!px-2`}
+        <button ref={next} type="button" className={`${primaryButtonClassName} min-h-11 min-w-28 aria-disabled:cursor-default aria-disabled:opacity-60 max-sm:aria-disabled:min-w-0 max-[375px]:!px-2`}
           aria-disabled={waitingForPower || undefined} onClick={mainAction}>
           {mainActionLabel()}
         </button>

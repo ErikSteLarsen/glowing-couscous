@@ -67,6 +67,46 @@ test('ride setup keeps the workout visible and remembers devices, screen and rou
   }
 });
 
+test('ride setup is one centered column that fits the screen, with the session under the steps', async () => {
+  const { newContext, errors, close } = await openFixture({ width: 1440, height: 900 }, { styled: true });
+  try {
+    // A profile each: one browser allows one ride at a time.
+    await Promise.all(['ride', 'free'].flatMap((kind) => [[1440, 900], [1280, 720], [768, 1024]].map(async ([width, height]) => {
+      const context = await newContext({ viewport: { width, height } });
+      await context.addInitScript(installRideBluetooth);
+      const page = await context.newPage();
+      await page.goto(`${origin}/?${kind}`);
+      const at = `${kind} at ${width}x${height}`;
+      const card = page.locator('section[aria-labelledby="setup-heading"]');
+      const session = page.getByRole('region', { name: 'This ride' });
+      const action = card.getByRole('button').last();
+      await expect(card.getByText('Your trainer may send this')).toBeVisible();
+      await page.getByRole('button', { name: 'Connect trainer / power', exact: true }).click();
+      await card.getByText('Live, 210 W').waitFor();
+      const places = [];
+      for (const step of ['Devices', 'Screen', 'Route']) {
+        await expect(page.locator('[aria-current="step"]')).toContainText(step);
+        const [cardBox, sessionBox, actionBox] = await Promise.all([card, session, action].map((item) => item.boundingBox()));
+        assert.ok(Math.abs(cardBox.x + cardBox.width / 2 - width / 2) <= 1, `${step} is centered, ${at}`);
+        assert.ok(sessionBox.y >= cardBox.y + cardBox.height, `the session sits under ${step}, ${at}`);
+        assert.ok(sessionBox.y + sessionBox.height <= height, `the session fits under ${step}, ${at}`);
+        places.push(Math.round(actionBox.y));
+        if (step !== 'Route') await action.click();
+      }
+      assert.equal(new Set(places).size, 1, `the main button stays put, ${at}: ${places}`);
+      if (kind === 'free') {
+        await expect(session).toContainText('Lakeside Loop');
+        await page.getByRole('button', { name: /^Riverside Flats/ }).click();
+        await expect(session).toContainText('Riverside Flats');
+      } else await expect(session.getByRole('region', { name: 'Workout profile' })).toBeVisible();
+      await context.close();
+    })));
+    assert.deepEqual(errors, []);
+  } finally {
+    await close();
+  }
+});
+
 test('course shows the active workout and next block, then clears them in free ride', async () => {
   const { context, errors, close } = await openFixture({ width: 1280, height: 800 });
   try {

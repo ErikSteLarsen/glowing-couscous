@@ -628,12 +628,18 @@ The full-screen creator and ride controls use the device inset directly.
 
 ### Ride device setup
 
-- Workout rides and Free ride share three steps on one page. Show progress,
+- Workout rides and Free ride share one frame and one centered column, up to
+  768 px wide: the compact step card, then the session under it. A workout shows
+  its title, stats and a 128 px profile. A free ride shows the chosen route's
+  distance, climb and elevation. From 768 px wide everything fits without
+  scrolling and the main button stays in place between steps.
+- The three steps stay on one page. Show progress,
   summarize completed steps and let riders revisit them with those summaries
   or an outlined **Back** button. Keep choices and connections. Focus the new
   heading. Only **Next** and **Start** use the filled action style.
 - **Connect your devices** lists trainer / power, heart rate and cadence with
-  matching outlined buttons. Show Bluetooth blockers here and in **Devices**
+  matching outlined buttons, side by side from 640 px. Mark cadence optional,
+  since most trainers send it. Show Bluetooth blockers here and in **Devices**
   during the ride. **Next** always works.
 - **Choose your screen** offers **Route**, **Data**, then **YouTube**. Default
   to Route unless the browser remembers a choice, including Data. Phones omit
@@ -643,8 +649,7 @@ The full-screen creator and ride controls use the device inset directly.
   here for Free ride. End with **Start ride**, **Start free ride** or **Start
   without devices**. Keep connection problems and retry controls visible.
   With a trainer, wait for the first watts and offer **Start anyway**.
-- Keep the workout title, Duration, Blocks, FTP, TSS and large profile in
-  every step, with FTP warnings below the chart. Keep unsaved ride notices
+- Keep the session visible in every step, with FTP warnings below the chart. Keep unsaved ride notices
   outside these steps.
 - Keep device controls in one header button on the active ride. Show the device
   icons and names on desktop, the connected roles as icons on a phone, and a
