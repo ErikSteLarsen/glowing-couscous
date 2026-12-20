@@ -9,6 +9,12 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
 
 ## Latest change
 
+- Library block notes (2026-12-20). Built-in workouts no longer give each block
+  riding advice; a note keeps only its cadence target. Migration
+  `20261220150000_drop_catalog_block_cues` rewrites exact earlier copies in
+  saved workouts and creator layouts and leaves edited or own notes alone.
+  Tested on a copy of the local preview database, including a second run.
+
 - Workouts filters (2026-12-20). All three collections share a toolbar sort
   menu and live dialog count. Local authenticated Chromium checks on demo data
   confirmed sort across tabs and stable Library dialog height on clear at 320,

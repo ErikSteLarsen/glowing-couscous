@@ -30,10 +30,8 @@ export type CatalogStep = {
   /** % of FTP, integers 30–200 (sprints may go to 300). */
   lowPct: number;
   highPct: number;
-  /** Optional cadence cue in rpm, e.g. [95, 105]. */
+  /** Optional cadence target in rpm, e.g. [95, 105]. */
   cadence?: [number, number];
-  /** Short rider-facing cue shown during the step. */
-  cue?: string;
 };
 
 /** A repeated set: `steps` are repeated `times` times in order (e.g. 5 × [work, recovery]). */

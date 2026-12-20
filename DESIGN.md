@@ -752,6 +752,8 @@ with efforts and work time in one quiet line in the Blocks header.
 Below the header it runs: Intensity profile, the
 headline stat tiles (always visible; tags are not shown), Blocks with Time in
 zone beside it from `xl`. Built-in workouts show one sentence under the title.
+Their blocks carry no riding advice ("Stay conversational", "Loose grip"); the
+zone name says how hard, and a block note holds only a cadence target ("85–95 rpm").
 Saved and Community workouts show any additional text under Notes.
 Blocks name efforts by zone ("Threshold"); key efforts are larger rows with
 watts, %FTP and a bar against FTP, while warm-up, recoveries and cool-down stay

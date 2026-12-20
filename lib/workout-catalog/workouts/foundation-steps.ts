@@ -7,7 +7,6 @@ function step(
   minutes: number,
   lowPct: number,
   highPct: number,
-  cue?: string,
   cadence?: Cadence,
 ): CatalogStep {
   return {
@@ -16,7 +15,6 @@ function step(
     lowPct,
     highPct,
     ...(cadence ? { cadence } : {}),
-    ...(cue ? { cue } : {}),
   };
 }
 
@@ -25,20 +23,18 @@ export const warm = (
   m: number,
   low: number,
   high: number,
-  cue?: string,
   cad?: Cadence,
-) => step("warmup", m, low, high, cue, cad);
+) => step("warmup", m, low, high, cad);
 /** Steady (or ranged) work. */
 export const work = (
   m: number,
   pct: number,
-  cue?: string,
   cad?: Cadence,
   highPct: number = pct,
-) => step("work", m, pct, highPct, cue, cad);
+) => step("work", m, pct, highPct, cad);
 /** Easy riding between efforts. */
-export const easy = (m: number, pct: number, cue?: string, cad?: Cadence) =>
-  step("recovery", m, pct, pct, cue, cad);
+export const easy = (m: number, pct: number, cad?: Cadence) =>
+  step("recovery", m, pct, pct, cad);
 /** Cooldown falls high -> low. */
-export const cool = (m: number, high: number, low: number, cue?: string) =>
-  step("cooldown", m, low, high, cue);
+export const cool = (m: number, high: number, low: number) =>
+  step("cooldown", m, low, high);
