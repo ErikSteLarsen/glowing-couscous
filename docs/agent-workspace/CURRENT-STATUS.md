@@ -364,6 +364,11 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
 
 ### Indoor ride (`RIDE-001`, `RIDE-ENT-001`)
 
+- Ride setup (2026-12-20). Both entries use Devices, Screen and Route on one
+  page. Route defaults first and remembered Data still applies. Workout details
+  stay visible. Chromium fixtures checked 320, 390, 768, 1024 and 1440 px.
+  `pnpm verify`, UI and recovery acceptance and `pnpm sim:ride` passed. Simulated
+  devices only.
 - Course view (2026-12-19). On desktop the scene reaches both sides and the bottom
   of the window. ERG, the stepper, Previous, Skip, Pause and Finish share one row
   above it, and the profile chart floats over it. The strip listing workouts and

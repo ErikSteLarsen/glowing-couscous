@@ -14,7 +14,6 @@ import Link from 'next/link';
 import { ChevronDown, ChevronUp, CircleMinus, CirclePlus, Info, Maximize, Minimize, Minus, Pause, Play, Plus, SkipBack, SkipForward, Square, X } from 'lucide-react';
 import { BackLink, buttonFocusClassName, getSegmentedChoiceClassName, iconButtonClassName, pageHeadingClassName, primaryButtonClassName, secondaryButtonClassName } from '@/components/ui';
 import type { BackTarget } from '@/lib/app-navigation';
-import { UnsavedRidesNotice } from '@/components/UnsavedRidesNotice';
 import { DiscardRideDialog } from '@/components/ride/DiscardRideDialog';
 import { MAX_ACTIVITY_IMPORT_DURATION_SEC } from '@/lib/activity-import-limits';
 import { formatDistance } from '@/lib/format-distance';
@@ -97,7 +96,7 @@ import { EntertainmentMenu } from '@/components/ride/entertainment/Entertainment
 import type { ActivityCheck, EntertainmentMode, EntertainmentRide, TrackActivity } from '@/components/ride/entertainment/types';
 import { useYouTubeInbox, type IncomingYouTubeVideo } from '@/components/ride/entertainment/youtube/use-youtube-inbox';
 import { ErgHint } from '@/components/ride/ErgHint';
-import { RIDE_DEVICE_LABEL, RIDE_DEVICE_ROLES, RideDeviceControls, RideDeviceSetup, RideDeviceStatusButton } from '@/components/ride/RideDevices';
+import { RIDE_DEVICE_LABEL, RIDE_DEVICE_ROLES, RideDeviceControls, RideDeviceStatusButton } from '@/components/ride/RideDevices';
 import { RideSetupPicker } from '@/components/ride/RideSetupPicker';
 import { DEFAULT_COURSE_ID, isCourseId, type CourseId } from '@/lib/ride/virtual-course';
 import { describeRideDistance } from '@/lib/ride/distance-model';
@@ -159,9 +158,9 @@ function readCourse(): CourseId {
 function readEntertainment(): EntertainmentSetting {
   try {
     const value = typeof window === 'undefined' ? null : window.localStorage.getItem(ENTERTAINMENT_KEY);
-    return value === 'youtube' || value === 'course' ? value : 'off';
+    return value === 'youtube' || value === 'off' ? value : 'course';
   } catch {
-    return 'off';
+    return 'course';
   }
 }
 
@@ -476,8 +475,6 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
     shortcutsRef.current = node;
     if (!node) setShortcutsOpen(false);
   }, []);
-  // The setup screen renders on the server, so remembered choices show only after hydration.
-  const hydrated = useSyncExternalStore(subscribeNever, () => true, () => false);
   const [courseChoice, setCourseChoice] = useState<CourseId>(readCourse);
   const chooseCourse = useCallback((id: CourseId) => {
     try { window.localStorage.setItem(COURSE_KEY, id); } catch { /* preference only */ }
@@ -1377,105 +1374,55 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
     ), 'Ride summary');
   }
 
-  if (status === 'ready' && freeRiding) {
-    return frame('Ready to ride', null, (
-      <div className="flex w-full flex-col gap-6 pb-8">
-        <div className="grid items-start gap-5 md:grid-cols-[minmax(16rem,22rem)_minmax(0,1fr)] lg:gap-10">
-          <RideDeviceSetup {...deviceControls} onStart={start} startLabel="Start free ride" waitingForPower={waitingForPower} onStartAnyway={begin} />
-          <div>
-            <p className="max-w-2xl text-[14px] text-[var(--text-secondary)]">Ride as long as you like. Start a workout from the ride screen at any time, and go back to free riding when it ends. Everything is saved as one activity.</p>
-            <fieldset className="mt-6">
-              <legend className="mb-1.5 text-[11px] font-medium uppercase tracking-[0.08em] text-[var(--text-muted)]">Trainer</legend>
-              {/* The remembered setting is read on the client only. */}
-              {hydrated ? (
-                <div className="flex flex-wrap items-center gap-2">
-                  <div role="group" aria-label="Trainer mode" className="flex flex-wrap gap-2">
-                    {TRAINER_CHOICES.map(({ id, label }) => {
-                      const selected = id === freeTrainerMode;
-                      return (
-                        <button
-                          key={id}
-                          type="button"
-                          className={`${getSegmentedChoiceClassName(selected, 'default', 'content')} !min-h-11 !px-3 !bg-transparent ${selected ? '!border-[var(--brand)] !text-[var(--text)] shadow-[inset_0_0_0_1px_var(--brand)]' : '!border-[var(--border)] control-hover:!bg-[var(--raised)]'}`}
-                          aria-pressed={selected}
-                          onClick={() => chooseFreeMode(id)}
-                        >
-                          {id === 'erg' ? 'ERG at a set power' : label}
-                        </button>
-                      );
-                    })}
-                  </div>
-                  {freeAdjustment ? (
-                    <div className="flex items-center gap-2">
-                      <span aria-hidden="true" className="hidden h-6 w-px bg-[var(--border)] sm:block" />
-                      <TrainerStepper adjustment={freeAdjustment} onAdjust={adjustTrainer} setup />
-                    </div>
-                  ) : null}
-                </div>
-              ) : <div className="h-11" />}
-              <p className="mt-2 text-[13px] text-[var(--text-secondary)]">
-                {freeTrainerMode === 'erg' ? 'The trainer holds this power whatever your cadence. Change it with + and − while you ride.'
-                  : freeTrainerMode === 'incline' ? 'The trainer rides like a road at this incline: 0 % is flat. Shift gears to change your effort. Change it any time while riding.'
-                    : 'The trainer rides like a flat road: you set the effort with your gears and cadence.'}
-              </p>
-            </fieldset>
-            <div className="mt-6">
-              <RideSetupPicker
-                courseId={hydrated ? courseChoice : DEFAULT_COURSE_ID}
-                onCourse={chooseCourse}
-                screen={!hydrated ? 'off' : isPhone && entertainment === 'youtube' ? 'course' : entertainment}
-                onScreen={setEntertainment}
-                allowVideo={!isPhone}
-              />
-            </div>
-            <p className="mt-4 text-[13px] text-[var(--text-secondary)]">Saving adds the ride to My activities. A workout is marked as done when you ride at least half of its timed duration.</p>
-          </div>
-        </div>
-        <UnsavedRidesNotice userId={userId} excludeSessionId={null} />
-      </div>
-    ), 'Ride setup');
-  }
-
   if (status === 'ready') {
+    const setup = (
+      <RideSetupPicker
+        controls={deviceControls}
+        onStart={start}
+        waitingForPower={waitingForPower}
+        onStartAnyway={begin}
+        onCancelStart={() => setStartRequested(false)}
+        courseId={courseChoice}
+        onCourse={chooseCourse}
+        screen={isPhone && entertainment === 'youtube' ? 'course' : entertainment}
+        onScreen={setEntertainment}
+        allowVideo={!isPhone}
+        trainer={freeRiding ? {
+          mode: freeTrainerMode,
+          choices: TRAINER_CHOICES,
+          onChoose: chooseFreeMode,
+          stepper: freeAdjustment && <TrainerStepper adjustment={freeAdjustment} onAdjust={adjustTrainer} setup />,
+        } : null}
+      />
+    );
+    if (freeRiding) {
+      return frame('Ready to ride', null, <div className="mx-auto w-full max-w-xl py-4 sm:py-10">{setup}</div>, 'Ride setup');
+    }
+
     const blockCount = plan.steps.filter((step) => step.kind !== 'pause' && step.durationSec > 0).length;
     const plannedTss = activeWorkout?.plannedTss ?? 0;
     return frame('Ready to ride', null, (
-      <div className="mx-auto flex w-full max-w-[1400px] flex-col gap-6 px-4 py-6 sm:px-8 sm:py-8">
-        <div className="grid items-start gap-5 lg:grid-cols-[22rem_minmax(0,1fr)] lg:gap-10">
-          <RideDeviceSetup {...deviceControls} onStart={start} waitingForPower={waitingForPower} onStartAnyway={begin} />
-          <div>
-            <h2 className="text-[clamp(1.75rem,1.3rem+1.6vw,3rem)] font-medium leading-tight tracking-[-0.025em] text-[var(--text)]">{sessionTitle}</h2>
-            <div className="mt-4 grid max-w-2xl grid-cols-2 gap-4 sm:grid-cols-4">
-              <Stat label="Duration" value={formatClock(plan.totalSec)} />
-              <Stat label="Blocks" value={String(blockCount)} />
-              <Stat label="FTP" value={display(plan.ftpWatts)} unit={plan.ftpWatts ? 'W' : undefined} />
-              <Stat label="TSS" value={display(plannedTss)} />
-            </div>
-            <div className="mt-6">
-              <RideSetupPicker
-                courseId={hydrated ? courseChoice : DEFAULT_COURSE_ID}
-                onCourse={chooseCourse}
-                screen={!hydrated ? 'off' : isPhone && entertainment === 'youtube' ? 'course' : entertainment}
-                onScreen={setEntertainment}
-                allowVideo={!isPhone}
-              />
-            </div>
-            <p className="mt-4 text-[13px] text-[var(--text-secondary)]">
-              Ride at least half of this workout to mark it as done when you save.
-            </p>
+      <div className="mx-auto grid w-full max-w-[1440px] items-start gap-6 px-3 py-4 sm:px-8 sm:py-8 lg:grid-cols-[minmax(24rem,34%)_minmax(0,1fr)] xl:gap-10">
+        <div className="mx-auto w-full max-w-xl">{setup}</div>
+        <div className="min-w-0">
+          <h2 className="text-[clamp(1.75rem,1.3rem+1.6vw,3rem)] font-medium leading-tight tracking-[-0.025em] text-[var(--text)]">{sessionTitle}</h2>
+          <div className="mt-4 grid max-w-2xl grid-cols-[1.55fr_1fr_1fr_1fr] gap-2 sm:grid-cols-4 sm:gap-4">
+            <Stat label="Duration" value={formatClock(plan.totalSec)} />
+            <Stat label="Blocks" value={String(blockCount)} />
+            <Stat label="FTP" value={display(plan.ftpWatts)} unit={plan.ftpWatts ? 'W' : undefined} />
+            <Stat label="TSS" value={display(plannedTss)} />
           </div>
+          <section aria-label="Workout profile" className="mt-6 flex flex-col pb-9">
+            <WorkoutProfileChart plan={chartPlan} positionSec={null} buckets={[]} domainSec={plan.totalSec} heartRateMaxBpm={heartRateMaxBpm} className="h-[clamp(180px,35dvh,360px)]" />
+          </section>
+          {steps.some((step) => step.missingReference === 'ftp') ? (
+            <p className="text-[14px] text-[var(--status-warning)]">
+              <Link href={PROFILE_FTP_HREF} className="underline underline-offset-2 hover:text-[var(--text)]">Add FTP in Profile</Link> to turn %FTP targets into watts. Until then {planHasPowerTargets(plan) ? 'those blocks stay' : 'the trainer stays'} in free ride.
+            </p>
+          ) : !planHasPowerTargets(plan) ? (
+            <p className="text-[14px] text-[var(--status-warning)]">This workout has no power targets, so the trainer stays in free ride.</p>
+          ) : null}
         </div>
-        <UnsavedRidesNotice userId={userId} excludeSessionId={initialSessionId} />
-        <section aria-label="Workout profile" className="flex flex-col pb-4">
-          <WorkoutProfileChart plan={chartPlan} positionSec={null} buckets={[]} domainSec={plan.totalSec} heartRateMaxBpm={heartRateMaxBpm} className="h-[clamp(180px,35dvh,360px)]" />
-        </section>
-        {steps.some((step) => step.missingReference === 'ftp') ? (
-          <p className="text-[14px] text-[var(--status-warning)]">
-            <Link href={PROFILE_FTP_HREF} className="underline underline-offset-2 hover:text-[var(--text)]">Add FTP in Profile</Link> to turn %FTP targets into watts. Until then {planHasPowerTargets(plan) ? 'those blocks stay' : 'the trainer stays'} in free ride.
-          </p>
-        ) : !planHasPowerTargets(plan) ? (
-          <p className="text-[14px] text-[var(--status-warning)]">This workout has no power targets, so the trainer stays in free ride.</p>
-        ) : null}
       </div>
     ), 'Ride setup');
   }

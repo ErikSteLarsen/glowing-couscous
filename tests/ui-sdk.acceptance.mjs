@@ -5,8 +5,67 @@ import { readFile } from 'node:fs/promises';
 import postcss from 'postcss';
 import tailwindcss from '@tailwindcss/postcss';
 import { expect } from '@playwright/test';
+import { openRouteStep } from '../scripts/ride-setup.mjs';
 import { installRideBluetooth } from './fixtures/ride-bluetooth.mjs';
 import { openFixture, origin } from './fixtures/open-fixture.mjs';
+
+test('ride setup keeps the workout visible and remembers devices, screen and route across steps', async () => {
+  const { context, errors, close } = await openFixture({ width: 1440, height: 900 }, { styled: true });
+  try {
+    await context.addInitScript(installRideBluetooth);
+    const page = await context.newPage();
+    await page.goto(`${origin}/?ride`);
+    const button = name => page.getByRole('button', { name, exact: true });
+    const profile = page.getByRole('region', { name: 'Workout profile' });
+    const screens = page.getByRole('group', { name: 'Screen' }).getByRole('button');
+    const current = page.locator('[aria-current="step"]');
+    await expect(current).toContainText('Devices');
+    await expect(profile).toBeVisible();
+    const connect = page.getByRole('button', { name: /^Connect / });
+    await expect(connect).toHaveCount(3);
+    const styles = await connect.evaluateAll(nodes => nodes.map(node => {
+      const { backgroundColor, border, color } = getComputedStyle(node);
+      return { backgroundColor, border, color };
+    }));
+    assert.equal(styles[0].backgroundColor, 'rgba(0, 0, 0, 0)');
+    assert.match(styles[0].border, /^1px solid/);
+    assert.deepEqual(styles, Array(3).fill(styles[0]));
+    await button('Connect trainer / power').click();
+    await page.getByText(/Tacx Flux/).waitFor();
+    await button('Next').press('Enter');
+    await expect(current).toContainText('Screen');
+    await expect(page.getByRole('heading', { name: 'Choose your screen' })).toBeFocused();
+    await expect(profile).toBeVisible();
+    await expect(screens).toHaveText(['Route', 'Data', 'YouTube']);
+    await expect(button('Route')).toHaveAttribute('aria-pressed', 'true');
+    await button('Data').press('Space');
+    await button('Next').click();
+    await expect(current).toContainText('Route');
+    await expect(profile).toBeVisible();
+    const flats = page.getByRole('button', { name: /^Riverside Flats/ });
+    await flats.click();
+    await button('Back').click();
+    await expect(button('Data')).toHaveAttribute('aria-pressed', 'true');
+    await page.getByRole('button', { name: /Devices.*Tacx Flux/ }).click();
+    await expect(button('Disconnect trainer / power')).toBeVisible();
+    await openRouteStep(page);
+    await expect(flats).toHaveAttribute('aria-pressed', 'true');
+    await button('Start ride').click();
+    await expect(button('View: Data only')).toBeVisible();
+    await page.close();
+
+    const phone = await context.newPage();
+    await phone.setViewportSize({ width: 390, height: 844 });
+    await phone.goto(`${origin}/?free`);
+    await phone.getByRole('button', { name: 'Next', exact: true }).click();
+    const choices = phone.getByRole('group', { name: 'Screen' }).getByRole('button');
+    await expect(choices).toHaveText(['Route', 'Data']);
+    await expect(choices.last()).toHaveAttribute('aria-pressed', 'true');
+    assert.deepEqual(errors, []);
+  } finally {
+    await close();
+  }
+});
 
 test('course shows the active workout and next block, then clears them in free ride', async () => {
   const { context, errors, close } = await openFixture({ width: 1280, height: 800 });
@@ -26,7 +85,7 @@ test('course shows the active workout and next block, then clears them in free r
     const from = join(process.cwd(), 'app/globals.css');
     const { css } = await postcss([tailwindcss()]).process(await readFile(from, 'utf8'), { from });
     await page.addStyleTag({ content: css });
-    await page.getByRole('button', { name: 'Route', exact: true }).click();
+    await openRouteStep(page, 'Route');
     await page.getByRole('button', { name: 'Start without devices' }).click();
     const course = page.getByRole('group', { name: /Virtual course/ });
     const panel = course.getByRole('region', { name: 'Course workout' });
@@ -100,7 +159,8 @@ test('the ride header stays on one row and moves what does not fit into the menu
       await setup.getByRole('button', { name: 'Connect heart rate' }).click();
       await setup.getByText('HRM-Pro').waitFor();
       await setup.getByText('Live', { exact: false }).waitFor();
-      await setup.getByRole('button', { name: /^Start (free )?ride$/ }).click();
+      await openRouteStep(page, 'Data');
+      await page.getByRole('button', { name: /^Start (free )?ride$/ }).click();
       await page.getByRole('button', { name: 'Pause', exact: true }).first().waitFor();
 
       const header = () => page.evaluate(() => {
@@ -180,8 +240,8 @@ test('the desktop course fills the screen below one row of controls, with the pr
       const setup = page.getByRole('region', { name: 'Connect your devices' });
       await setup.getByRole('button', { name: 'Connect trainer / power', exact: true }).click();
       await setup.getByText('Live', { exact: false }).waitFor();
-      await page.getByRole('button', { name: 'Route', exact: true }).click();
-      await setup.getByRole('button', { name: /^Start (free )?ride$/ }).click();
+      await openRouteStep(page, 'Route');
+      await page.getByRole('button', { name: /^Start (free )?ride$/ }).click();
       const course = page.getByRole('group', { name: /Virtual course/ });
       const controls = page.getByRole('region', { name: 'Current block' });
       const profile = course.getByRole('region', { name: /profile$/ });
@@ -284,9 +344,11 @@ test('a ride screen that remounts in the same tab keeps its own lock instead of 
     const page = await context.newPage();
     await page.goto(`${origin}/?free&remount`);
     const start = page.getByRole('button', { name: 'Start without devices' });
+    await openRouteStep(page);
     await start.waitFor();
     for (let round = 0; round < 3; round += 1) {
       await page.getByRole('button', { name: 'Remount ride' }).click();
+      await openRouteStep(page);
       await start.waitFor();
       assert.equal(await page.getByText('This ride is open in another tab.', { exact: false }).count(), 0);
     }
@@ -375,7 +437,8 @@ for (const width of [390, 1440]) test(`TempoBuilder controls preserve keyboard, 
     assert.equal(await setup.getByRole('button', { name: 'Connect cadence' }).isVisible(), true);
     await page.clock.install();
     await page.clock.pauseAt(new Date(Date.now() + 2000));
-    await setup.getByRole('button', { name: 'Start without devices' }).click();
+    await openRouteStep(page, 'Data');
+    await page.getByRole('button', { name: 'Start without devices' }).click();
     const pause = page.getByRole('button', { name: 'Pause', exact: true });
     await pause.waitFor();
 
@@ -510,6 +573,7 @@ for (const width of [390, 1440]) test(`TempoBuilder controls preserve keyboard, 
     await readCheckpoint(page, null);
 
     await page.reload();
+    await openRouteStep(page, 'Data');
     await page.getByRole('button', { name: 'Start without devices' }).click();
     await page.clock.fastForward(1000);
     await readCheckpoint(page, 1);
@@ -520,6 +584,7 @@ for (const width of [390, 1440]) test(`TempoBuilder controls preserve keyboard, 
     await discardDialog.waitFor({ state: 'hidden' });
     await readCheckpoint(page, null);
     await page.goto(rideUrl);
+    await openRouteStep(page, 'Data');
     await page.getByRole('button', { name: 'Start without devices' }).waitFor();
 
     if (width >= 640) {
@@ -562,6 +627,7 @@ for (const width of [390, 1440]) test(`TempoBuilder controls preserve keyboard, 
       await page.goto(rideUrl);
       await readCheckpoint(page, 1);
       await page.getByRole('button', { name: 'Remove device copy' }).click();
+      await openRouteStep(page, 'Data');
       await page.getByRole('button', { name: 'Start without devices' }).waitFor();
       await readCheckpoint(page, null);
     }
@@ -577,13 +643,13 @@ for (const width of [390, 1440]) test(`TempoBuilder controls preserve keyboard, 
       await showAll.focus();
       await page.keyboard.press('Enter');
       await setup.getByText(/Tacx Flux.*power only/).waitFor();
-      await expect(setup.getByText('Live · 210 W')).toBeVisible();
+      await expect(setup.getByText('Live, 210 W')).toBeVisible();
       const disconnectTrainer = setup.getByRole('button', { name: 'Disconnect trainer / power' });
       assert.equal(await disconnectTrainer.evaluate(el => el === document.activeElement), true);
       await setup.getByRole('button', { name: 'Connect heart rate' }).click();
       await setup.getByText('HRM-Pro').waitFor();
-      await page.getByRole('button', { name: 'Route', exact: true }).click();
-      await setup.getByRole('button', { name: 'Start ride', exact: true }).click();
+      await openRouteStep(page, 'Route');
+      await page.getByRole('button', { name: 'Start ride', exact: true }).click();
       await page.getByRole('group', { name: /Virtual course/ }).waitFor();
       const paired = page.getByRole('button', { name: 'Devices: Trainer / power: Tacx Flux (live), Heart rate: HRM-Pro' }).first();
       await paired.click();
@@ -594,9 +660,10 @@ for (const width of [390, 1440]) test(`TempoBuilder controls preserve keyboard, 
       await page.goto(`${origin}/?ride&free`);
       await setup.getByRole('button', { name: 'Connect cadence' }).click();
       await setup.getByText('Garmin Cadence').waitFor();
+      await openRouteStep(page);
       await page.getByRole('button', { name: 'Incline', exact: true }).click();
       await page.getByRole('button', { name: 'Increase Incline 0.5%' }).click();
-      await setup.getByRole('button', { name: 'Start free ride', exact: true }).click();
+      await page.getByRole('button', { name: 'Start free ride', exact: true }).click();
       await page.getByRole('button', { name: 'Devices: Cadence: Garmin Cadence', exact: true }).first().waitFor();
       // The widest phone layout has room for every header menu; narrower ones move them to Ride controls.
       if (width < 640) await page.setViewportSize({ width: 700, height: 900 });
@@ -695,6 +762,7 @@ test('Center keeps live power, block time and pause accessible with optional sta
     const page = await context.newPage();
     await page.goto(`${origin}/?ride`);
     const button = name => page.getByRole('button', { name, exact: true });
+    await openRouteStep(page, 'Data');
     await button('Start without devices').click();
     await button('Pause').click();
     await expect(page.getByRole('button', { name: /^Trainer mode:/ })).toHaveCount(0);
@@ -726,6 +794,7 @@ test('Center keeps live power, block time and pause accessible with optional sta
     const next = await context.newPage();
     await page.close();
     await next.goto(`${origin}/?free`);
+    await openRouteStep(next);
     await next.getByRole('button', { name: 'Start without devices' }).click();
     await next.getByRole('button', { name: 'Display' }).click();
     await expect(next.getByRole('checkbox', { name: 'Ride averages' })).not.toBeChecked();
@@ -748,9 +817,10 @@ test('silent trainer recovery leaves the current ride and heart strap connected'
     await setup.getByRole('button', { name: 'Connect trainer / power', exact: true }).click();
     await expect(setup.getByText('Pedal to check trainer data.')).toBeVisible();
     await setup.getByRole('button', { name: 'Connect heart rate' }).click();
-    await setup.getByRole('button', { name: 'Start free ride' }).click();
+    await openRouteStep(page, 'Data');
+    await page.getByRole('button', { name: 'Start free ride' }).click();
     // The ride waits for the trainer's first watts; a silent trainer offers Reconnect before any time is recorded.
-    await expect(setup.getByText('Start pedalling. The ride begins when your trainer sends power.')).toBeVisible();
+    await expect(page.getByText('Start pedalling. The ride begins when your trainer sends power.')).toBeVisible();
     await page.clock.runFor(11000);
     await expect(page.getByRole('button', { name: 'Pause', exact: true })).toHaveCount(0);
     const reconnect = page.getByRole('button', { name: 'Reconnect trainer' });
@@ -781,12 +851,13 @@ test('with a trainer the ride clock starts at the first watts, or at Start anywa
       await setup.getByRole('button', { name: 'Connect trainer / power', exact: true }).click();
       await expect(setup.getByRole('button', { name: 'Disconnect trainer / power' })).toBeVisible();
       await page.clock.runFor(1000);
-      await expect(setup.getByText('Live · 0 W')).toBeVisible();
-      await setup.getByRole('button', { name: /^Start (free )?ride$/ }).click();
+      await expect(setup.getByText('Live, 0 W')).toBeVisible();
+      await openRouteStep(page, 'Data');
+      await page.getByRole('button', { name: /^Start (free )?ride$/ }).click();
       // Getting on the bike: the trainer talks, but nobody pedals yet.
       await page.clock.runFor(20_000);
-      await expect(setup.getByRole('button', { name: 'Waiting for power…' })).toBeVisible();
-      return { page, setup, pause: page.getByRole('button', { name: 'Pause', exact: true }) };
+      await expect(page.getByRole('button', { name: 'Waiting for power…' })).toBeVisible();
+      return { page, setup: page.getByRole('region', { name: 'Choose your route' }), pause: page.getByRole('button', { name: 'Pause', exact: true }) };
     };
     const finishedTime = async (page) => {
       await page.getByRole('button', { name: 'Finish', exact: true }).click();
@@ -825,8 +896,9 @@ test('steady ERG shortfall offers a manual resend of the same target', async () 
     await setup.getByRole('button', { name: 'Connect trainer / power', exact: true }).click();
     await expect(setup.getByRole('button', { name: 'Disconnect trainer / power' })).toBeVisible();
     await page.clock.runFor(1000);
-    await expect(setup.getByText('Live · 234 W · 75 rpm')).toBeVisible();
-    await setup.getByRole('button', { name: 'Start ride', exact: true }).click();
+    await expect(setup.getByText('Live, 234 W, 75 rpm')).toBeVisible();
+    await openRouteStep(page, 'Data');
+    await page.getByRole('button', { name: 'Start ride', exact: true }).click();
     await expect(page.getByRole('button', { name: 'ERG on', exact: true })).toBeVisible();
 
     const reapply = page.getByRole('button', { name: 'Reapply 265 W', exact: true });

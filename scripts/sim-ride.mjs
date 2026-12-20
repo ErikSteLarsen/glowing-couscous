@@ -5,6 +5,7 @@
 //   3. a trainer disconnect in the middle of a ride.
 // Usage: pnpm sim:ride -- --base http://localhost:3317 --out ./sim-out
 // Development only. Opt-in: not part of `pnpm test`. Exits non-zero when a check fails.
+import { openRouteStep } from './ride-setup.mjs';
 import {
   bodyText, connectDevices, finishAndSave, launch, parseCommon, Report, screenshot, signIn, simLog, simState, sleep,
 } from './sim-common.mjs';
@@ -63,6 +64,7 @@ async function freeRide(page) {
   await screenshot(page, args.out, 'free-1-paired');
   const devices = await simState(page);
   report.check('trainer, strap and cadence sensor all connected', devices.connected.trainer && devices.connected.hrm && devices.connected.cadence);
+  await openRouteStep(page, 'Data');
   await page.getByRole('button', { name: 'Start free ride' }).click();
   await page.getByRole('button', { name: 'Pause' }).waitFor({ timeout: 15_000 });
 
@@ -106,6 +108,7 @@ async function workoutRide(page) {
   const ftp = shownNumber(await bodyText(page), /FTP\s+(\d+)\s*W/i);
   if (!ftp) throw new Error('The workout needs a rider with FTP set.');
   await page.evaluate(() => window.__tempoSim.clearLog());
+  await openRouteStep(page, 'Data');
   await page.getByRole('button', { name: /^Start/ }).first().click();
 
   const seen = new Map();
@@ -187,6 +190,7 @@ async function disconnectRide(page) {
   await page.goto(new URL('/athlete/ride/free?sim=1', args.base).href, { waitUntil: 'networkidle' });
   await connectDevices(page, ['trainer / power']);
   await page.evaluate(() => window.__tempoSim.clearLog());
+  await openRouteStep(page, 'Data');
   await page.getByRole('button', { name: 'Start free ride' }).click();
   await page.getByRole('button', { name: 'Pause' }).waitFor({ timeout: 15_000 });
   await page.getByRole('button', { name: 'Trainer mode: No ERG' }).click();

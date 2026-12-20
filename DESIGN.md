@@ -628,11 +628,24 @@ The full-screen creator and ride controls use the device inset directly.
 
 ### Ride device setup
 
-- Workout rides and Free ride open with **Connect your devices** in the setup
-  screen. Show trainer / power, heart rate and cadence together. Emphasize
-  trainer pairing when no device is connected and offer **Start without devices**
-  in the same panel. Once a device is connected, emphasize starting the ride.
-  Show Bluetooth blockers in the setup panel and in **Devices** during the ride.
+- Workout rides and Free ride share three steps on one page. Show progress,
+  summarize completed steps and let riders revisit them with those summaries
+  or an outlined **Back** button. Keep choices and connections. Focus the new
+  heading. Only **Next** and **Start** use the filled action style.
+- **Connect your devices** lists trainer / power, heart rate and cadence with
+  matching outlined buttons. Show Bluetooth blockers here and in **Devices**
+  during the ride. **Next** always works.
+- **Choose your screen** offers **Route**, **Data**, then **YouTube**. Default
+  to Route unless the browser remembers a choice, including Data. Phones omit
+  YouTube and show Route for a remembered video view.
+- **Choose your route** compares Lakeside Loop and Riverside Flats with
+  distance, climb and elevation lines on the same scale. Include trainer mode
+  here for Free ride. End with **Start ride**, **Start free ride** or **Start
+  without devices**. Keep connection problems and retry controls visible.
+  With a trainer, wait for the first watts and offer **Start anyway**.
+- Keep the workout title, Duration, Blocks, FTP, TSS and large profile in
+  every step, with FTP warnings below the chart. Keep unsaved ride notices
+  outside these steps.
 - Keep device controls in one header button on the active ride. Show the device
   icons and names on desktop, the connected roles as icons on a phone, and a
   Bluetooth icon with the number connected where the phone header is narrow.
