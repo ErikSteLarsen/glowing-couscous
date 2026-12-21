@@ -1,75 +1,12 @@
 import * as T from 'three';
 import type { VirtualCourse } from '@/lib/ride/virtual-course';
 
-function lakeLevel(course: VirtualCourse) {
+export function lakeLevel(course: VirtualCourse) {
   return course.minElevationM - 2.5;
 }
 
-// Both routes always advance towards -Z. Extending west from the verge keeps
-// the rows ordered even when the slope is wider than the bend radius.
-function waterline(top: T.Vector3, d: number, level: number) {
-  const h = top.y - level;
-  const reach = 5 + 1.24 * h + (2 + h * 0.17) * Math.sin(d * 0.067)
-    + 1.25 * Math.sin(d * 0.27) + 0.56 * Math.sin(d * 0.8);
-  return new T.Vector3(top.x - reach, level, top.z);
-}
-
-type Point = T.Vector3;
-type Face = (tint: string, light: number, ...points: Point[]) => void;
-
-export function shoreline(
-  start: number,
-  length: number,
-  course: VirtualCourse,
-  verge: (d: number, side: number) => Point,
-  face: Face,
-) {
-  const level = lakeLevel(course);
-  const edges: Point[] = [];
-  const rows = Array.from({ length: length + 1 }, (_, i) => {
-    const d = start + i;
-    const top = verge(d, -6.5);
-    const edge = waterline(top, d, level);
-    const beach = edge.clone().add(new T.Vector3(1, 0.46, 0));
-    const ledge = top.clone().lerp(beach, 0.32 + 0.08 * Math.sin(d * 0.19));
-    const rock = top.clone().lerp(beach, 0.69 + 0.08 * Math.cos(d * 0.12));
-    const relief = (top.y - level) * 0.09;
-    ledge.y += relief * Math.sin(d * 0.14);
-    rock.y -= relief * Math.cos(d * 0.21);
-    return [verge(d, -3.5), verge(d, -5), top, ledge, rock, beach, edge, edge.clone().add(new T.Vector3(-2, -1, 0))];
-  });
-  const tints = ['#c68647', '#ae7948', '#956c49', '#705953', '#625459', '#483d43', '#38434a'];
-  function panel(a: Point[], b: Point[], i: number, shade: number) {
-    face(tints[i], shade, a[i], a[i + 1], b[i]);
-    face(tints[i], shade * 0.91, a[i + 1], b[i + 1], b[i]);
-  }
-  let anchor = rows[0];
-  return {
-    edges,
-    pine(d: number, fraction: number) {
-      return rows[d - start][2].clone().lerp(anchor[3], fraction);
-    },
-    draw(d: number, random: () => number) {
-      const j = d - start;
-      const a = rows[j], b = rows[j + 1];
-      const shade = () => 0.82 + 0.12 * Math.sin(d * 0.16) + random() * 0.18;
-      panel(a, b, 0, shade());
-      panel(a, b, 1, shade());
-      // Fan the metre-spaced verge into broad facets on the high cliffs.
-      const step = rows[j - j % 5][2].y > level + 18 ? 5 : 1;
-      if (j % step === 0) anchor = a;
-      face(tints[2], shade(), a[2], anchor[3], b[2]);
-      const light = shade();
-      if ((j + 1) % step === 0) {
-        face(tints[2], light, anchor[3], b[3], b[2]);
-        for (let i = 3; i < tints.length; i++) panel(anchor, b, i, light);
-        edges.push(anchor[6]);
-        if (j + 1 === length) edges.push(b[6]);
-      }
-      return { left: a[0], right: b[0], stone: step === 1 ? a[6] : null };
-    },
-  };
-}
+/** One unbroken waterline: [x, z] per row. */
+export type Shore = { edges: Array<[number, number]>; out: number };
 
 export function water(course: VirtualCourse) {
   const level = lakeLevel(course);
@@ -123,17 +60,24 @@ export function water(course: VirtualCourse) {
       time.value += dt;
       mesh.position.copy(camera.position).y = level;
     },
-    shallows(edges: Point[]) {
+    /** Foam and shallows along each run of waterline. The bank is at `x`, the water towards `out`. */
+    shallows(runs: Shore[]) {
       // Share the bank's exact waterline and bias the coplanar strip towards
       // the viewer so the deep surface never overwrites the foam.
-      const strip = new T.PlaneGeometry(1, 1, 1, edges.length - 1);
-      for (const [i, edge] of edges.entries()) {
-        for (const j of [0, 1]) {
-          const offset = j ? 5 : -0.5;
-          strip.attributes.position.setXYZ(i * 2 + j, edge.x - offset, level, edge.z);
-          strip.attributes.uv.setX(i * 2 + j, offset);
+      const position: number[] = [], uv: number[] = [], index: number[] = [];
+      for (const { edges, out } of runs)
+        for (const [i, [x, z]] of edges.entries()) {
+          const n = uv.length / 2;
+          for (const offset of [-0.5, 5]) {
+            position.push(x + out * offset, level, z);
+            uv.push(offset, 0);
+          }
+          if (i) index.push(n - 2, n - 1, n, n - 1, n + 1, n);
         }
-      }
+      const strip = new T.BufferGeometry();
+      strip.setAttribute('position', new T.Float32BufferAttribute(position, 3));
+      strip.setAttribute('uv', new T.Float32BufferAttribute(uv, 2));
+      strip.setIndex(index);
       const shallow = material.clone();
       shallow.uniforms.time = time;
       shallow.side = T.DoubleSide;

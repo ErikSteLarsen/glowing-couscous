@@ -4,7 +4,8 @@ import { advanceStop, departureDistance, pushSpeed, riding } from '@/lib/ride/di
 import { curvatureAt, gradientAt, headingAt, type VirtualCourse } from '@/lib/ride/virtual-course';
 import { createCyclist } from './cyclist';
 import { reflector } from './roadside';
-import { landscape, roadPath, SECTION } from './terrain';
+import { courseMap } from './maps';
+import { countryside, roadPath, SECTION } from './terrain';
 import { panorama } from './panorama';
 import { water } from './water';
 import type { SceneFrame } from './scene';
@@ -54,7 +55,9 @@ export function nordicPass(canvas: HTMLCanvasElement, course: VirtualCourse) {
   const at = roadPath(course);
   const lake = water(course);
   scene.add(lake.mesh);
-  const sections = new Map<number, T.Group>();
+  const build = countryside(course, courseMap(course), at, lake);
+  const sections = new Map<number, ReturnType<typeof build>>();
+  let clock = 0;
   const follow = new T.Euler(0, 0, 0, 'YXZ');
   const cameraOffset = new T.Vector3();
   const aim = new T.Vector3();
@@ -118,15 +121,18 @@ export function nordicPass(canvas: HTMLCanvasElement, course: VirtualCourse) {
       const base = Math.floor(d / SECTION) * SECTION;
       for (const [key, section] of sections)
         if (key < base - SECTION || key > base + SECTION * 3) {
-          release(section);
+          release(section.group);
           sections.delete(key);
         }
       for (let key = base - SECTION; key <= base + SECTION * 3; key += SECTION)
         if (!sections.has(key)) {
-          const terrain = landscape(key, course, at, lake);
-          sections.set(key, terrain);
-          scene.add(terrain);
+          const section = build(key);
+          sections.set(key, section);
+          scene.add(section.group);
         }
+      clock += dt;
+      for (const { movers } of sections.values())
+        for (const { object, at, update } of movers) update(object, clock, at - d);
       const grade = Math.atan(gradientAt(d, course));
       const yaw = headingAt(d, course);
       bike.position.copy(at(d, 1.22, 0.012));
