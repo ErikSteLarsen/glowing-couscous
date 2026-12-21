@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { riding } from '@/lib/ride/dismount';
 import { roadsidePose } from './roadside';
+import { riderHand } from './rider-hand';
 import { cyclingShoe } from './shoe';
 import { face, helmet, neck, visor } from './rider-head';
 import { wordmark } from './wordmark';
@@ -413,9 +414,9 @@ function limbs(group: THREE.Group, side: number) {
     profile([0, 0.036, 0.037, skin], [0.056, 0.043, 0.045, skin], [0.104, 0.04, 0.042, skin],
       [0.186, 0.030, 0.033, skin], [0.255, 0.027, 0.029, skin],
       [0.287, 0.032, 0.033, ink]);
-    oval(ink, [0, 0.316, 0], [0.042, 0.061, 0.044]);
+    oval(ink, [0, 0.278, 0], [0.031, 0.021, 0.032]);
   });
-  return { side, crank, shoe, thigh, shin, arm, forearm };
+  return { side, crank, shoe, thigh, shin, arm, forearm, hand: riderHand(side, ink, skin) };
 }
 
 const poses = {
@@ -441,8 +442,9 @@ export function createCyclist() {
   const { body, head } = rider(group);
   const sides = [-1, 1].map((side) => limbs(group, side));
   for (const { crank } of sides) frame.add(crank);
+  for (const { hand } of sides) group.add(hand.mesh);
   const grip = poses.hoods.grip.clone();
-  let pedalling = 0, aero = 0;
+  let pedalling = 0, aero = 0, hood = 1, drop = 0;
   let phase = Math.PI / 2, angle = poses.hoods.angle, standing = 0, time = 0;
 
   const axis = new V(), bend = new V(), joint = new V(), start = new V(), end = new V();
@@ -476,6 +478,8 @@ export function createCyclist() {
     const blend = 1 - Math.exp(-7 * dt);
     grip.lerp(pose.grip, blend);
     aero += (Number(!paused && (position === 'drops' || position === 'tuck')) - aero) * blend;
+    hood += (Number(pose === poses.hoods || pose === poses.standing) - hood) * blend;
+    drop += (Number(pose === poses.sprint) - drop) * blend;
     // After a remount, settle on the saddle before lowering into the ride position.
     angle += ((paused ? 40.5 : pose.angle) - angle) * blend * (1 - 0.8 * pushOff);
     standing += (Number(!paused && (position === 'standing' || position === 'sprint')) - standing) * blend;
@@ -519,7 +523,7 @@ export function createCyclist() {
     // Tuck the head down between the shoulders on the aero bars.
     head.position.set(0, 0.708 - aero * 0.03, -0.008 - aero * 0.062).applyQuaternion(body.quaternion).add(body.position);
 
-    for (const { side, crank, shoe, thigh, shin, arm, forearm } of sides) {
+    for (const { side, crank, shoe, thigh, shin, arm, forearm, hand } of sides) {
       const stroke = phase + (side < 0 ? Math.PI : 0);
       crank.rotation.x = -stroke;
       shoe.position.set(side * 0.11, hub.y + 0.172 * Math.cos(stroke), hub.z - 0.172 * Math.sin(stroke));
@@ -545,10 +549,13 @@ export function createCyclist() {
       // The loaded elbow opens a little while the opposite arm relaxes. Grips stay fixed.
       const load = side * pull * (0.03 + standing * 0.045);
       bend.set(side * (0.32 + load), -0.45 + load, 1);
-      if (seconds) stop.hand(end, side, body, bend);
+      const free = seconds ? stop.hand(end, side, body, bend) : 0;
       solveJoint(0.303, 0.316, aero);
       arm.fit(body, start, joint, aero);
       orient(forearm, joint, end, 0.316);
+      const contact = seconds ? stop.contactPoint : grip;
+      const onHood = seconds ? (1 - aero - drop) * THREE.MathUtils.smoothstep(-contact.z, 0.44, 0.505) : hood;
+      hand.fit(end, forearm, frame, fork, body, contact, onHood, aero, drop, free);
     }
   }
 
