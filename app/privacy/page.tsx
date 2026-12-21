@@ -43,6 +43,12 @@ export default function PrivacyPage() {
           <h2 className={sectionHeadingClassName}>Sharing</h2>
           <p>When you make a workout public, every signed-in TempoBuilder athlete can see it in Community and save their own copy: its title, notes, and blocks, with your first name and last initial. You can make it private again at any time; copies others already saved stay theirs.</p>
         </section>
+        {process.env.RIDE_TOGETHER_URL && (
+          <section className="space-y-2">
+            <h2 className={sectionHeadingClassName}>Riding with others</h2>
+            <p>This is off until you turn it on. While you ride, others on the same route see the name you chose, your position and speed, and your power if you allow it. They never see your email address, weight or heart rate. Positions pass through Cloudflare while you ride and are not kept afterwards. Choose Ride privately to stop at any time.</p>
+          </section>
+        )}
         <section className="space-y-2">
           <h2 className={sectionHeadingClassName}>Deleting your account</h2>
           <p>Go to <Link href="/profile#account" className={linkClassName}>Profile → Account</Link> and choose Delete account. This deletes your account, training, activities, feedback, and Strava connection. Copies other athletes saved from Community stay in their accounts.</p>

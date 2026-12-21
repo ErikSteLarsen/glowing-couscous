@@ -2,7 +2,7 @@ import * as T from 'three';
 import { riding } from '@/lib/ride/dismount';
 import { createRiderPose, updateRiderPose } from '@/lib/ride/rider-pose';
 import { curvatureAt, gradientAt, headingAt, type VirtualCourse } from '@/lib/ride/virtual-course';
-import { createCyclist } from './cyclist';
+import { createCyclist, type PartShelf } from './cyclist';
 import type { roadPath } from './terrain';
 
 /** Another rider to draw. */
@@ -31,10 +31,20 @@ function repaint(group: T.Object3D, jersey: number) {
   group.traverse((object) => {
     if (!(object instanceof T.Mesh)) return;
     object.castShadow = false;
-    const colors = object.geometry.getAttribute('color');
-    if (!colors) return;
+    const shared = object.geometry.getAttribute('color');
+    if (!shared) return;
+    // Parts are shared between riders, so only a part with jersey on it gets its own colours.
+    const colors = shared.clone();
+    let painted = false;
     for (let i = 0; i < colors.count; i++) {
-      if (Math.abs(colors.getX(i) - ownBlue.r) + Math.abs(colors.getY(i) - ownBlue.g) + Math.abs(colors.getZ(i) - ownBlue.b) < 0.01) colors.setXYZ(i, tint.r, tint.g, tint.b);
+      if (Math.abs(colors.getX(i) - ownBlue.r) + Math.abs(colors.getY(i) - ownBlue.g) + Math.abs(colors.getZ(i) - ownBlue.b) < 0.01) {
+        colors.setXYZ(i, tint.r, tint.g, tint.b);
+        painted = true;
+      }
+    }
+    if (painted) {
+      object.geometry = object.geometry.clone();
+      object.geometry.setAttribute('color', colors);
     }
   });
 }
@@ -42,12 +52,16 @@ function repaint(group: T.Object3D, jersey: number) {
 /** Watts that hold a speed on a slope, to choose a riding position for someone who shares no power. */
 const holdingWatts = (speedMps: number, gradient: number) => Math.max(0, speedMps * (0.21 * speedMps * speedMps + (RIDER_KG + 9) * 9.81 * (gradient + 0.005)));
 
+/** Riders nearer the camera than this carry their name, metres. */
+const NAMED_M = 90;
+
 /** The other riders in the picture. They keep to the outside while level with the rider, so nobody rides through anyone. */
 export function peloton(scene: T.Scene, course: VirtualCourse, at: ReturnType<typeof roadPath>) {
   const blob = new T.CircleGeometry(1, 20).rotateX(-Math.PI / 2).scale(0.2, 1, 1.05);
+  const parts: PartShelf = [];
   const seats = Array.from({ length: MOST }, () => null as null | ReturnType<typeof seat>);
   function seat(index: number) {
-    const cyclist = createCyclist();
+    const cyclist = createCyclist(parts);
     repaint(cyclist.group, JERSEYS[index % JERSEYS.length]);
     const bike = new T.Group();
     const shade = new T.Mesh(blob, new T.MeshBasicMaterial({ color: '#131429', opacity: 0.45, transparent: true, depthWrite: false }));
@@ -99,10 +113,18 @@ export function peloton(scene: T.Scene, course: VirtualCourse, at: ReturnType<ty
       const tags: { id: number; x: number; y: number }[] = [];
       for (const taken of seats) {
         if (!taken?.id) continue;
+        // Further off a hill or a house often hides the rider, and the name would hang in the air.
+        if (taken.top.distanceTo(camera.position) > NAMED_M) continue;
         const { x, y, z } = taken.top.clone().project(camera);
         if (z < 1 && Math.abs(x) < 1 && Math.abs(y) < 1) tags.push({ id: taken.id, x: (x + 1) * width / 2, y: (1 - y) * height / 2 });
       }
-      return tags;
+      // Lower in the picture is nearer. A name that would cover a nearer one is left out.
+      tags.sort((a, b) => b.y - a.y);
+      const shown: typeof tags = [];
+      for (const tag of tags) {
+        if (!shown.some((near) => Math.abs(near.x - tag.x) < 70 && Math.abs(near.y - tag.y) < 22)) shown.push(tag);
+      }
+      return shown;
     },
   };
 }

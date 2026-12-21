@@ -9,6 +9,11 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
 
 ## Latest change
 
+- Riding with others (2026-12-21), a prototype that is off and not deployed. Riders on the same
+  route see the nearest 20 live. In local simulations with 100 ms delay each way the shown position was within
+  0.4–0.6 m for 95% of the time. Two Chromium riders saw each other, and with the service stopped
+  for over 12 seconds mid-ride both saved every second and met again about 5 seconds after it returned.
+  Real internet delay, a physical phone and a physical trainer are untested.
 - Courses worth looking at (2026-12-21). Lakeside Loop and Riverside Flats have
   land on both sides for the whole lap, their own sky and light, and a landmark
   at least every 260 m. A third route, World Tour, passes landmarks from

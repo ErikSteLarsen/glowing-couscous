@@ -66,8 +66,21 @@ function frameBlue(x: number, y: number, z: number) {
 
 type Paint = number | 'frame' | [bottom: number, top: number];
 
+/** Baked parts in the order a cyclist is built, shared by cyclists in one scene. */
+export type PartShelf = THREE.BufferGeometry[];
+let shelf: PartShelf = [], shelved = 0;
+
 // Bake the facets of each rigid part into one draw call, including the colour changes.
 function part(parent: THREE.Object3D, draw: (tools: ReturnType<typeof shapes>) => void) {
+  const geometry = shelf[shelved] ??= bake(draw);
+  shelved++;
+  const mesh = new THREE.Mesh(geometry, new THREE.MeshLambertMaterial({ vertexColors: true }));
+  mesh.castShadow = true;
+  parent.add(mesh);
+  return mesh;
+}
+
+function bake(draw: (tools: ReturnType<typeof shapes>) => void) {
   const positions: number[] = [], colors: number[] = [];
   const color = new THREE.Color();
   draw(shapes((geometry, tint) => {
@@ -88,10 +101,7 @@ function part(parent: THREE.Object3D, draw: (tools: ReturnType<typeof shapes>) =
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
   geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
   geometry.computeVertexNormals();
-  const mesh = new THREE.Mesh(geometry, new THREE.MeshLambertMaterial({ vertexColors: true }));
-  mesh.castShadow = true;
-  parent.add(mesh);
-  return mesh;
+  return geometry;
 }
 
 function shapes(add: (geometry: THREE.BufferGeometry, tint: Paint) => void) {
@@ -364,11 +374,14 @@ function rider(group: THREE.Group) {
     tube(kit.tab, [-0.021, 0.152, 0.115], [0.021, 0.152, 0.115], 0.006);
   });
   // Curve the jersey and its seams together from the lower back to the shoulders.
-  const torso = body.geometry.getAttribute('position');
-  for (let i = 0; i < torso.count; i++) {
-    torso.setZ(i, torso.getZ(i) + curve(torso.getY(i)));
+  if (!body.geometry.userData.curved) {
+    const torso = body.geometry.getAttribute('position');
+    for (let i = 0; i < torso.count; i++) {
+      torso.setZ(i, torso.getZ(i) + curve(torso.getY(i)));
+    }
+    body.geometry.computeVertexNormals();
+    body.geometry.userData.curved = true;
   }
-  body.geometry.computeVertexNormals();
   body.add(neck());
   const head = part(group, ({ oval, tube }) => {
     oval(hair, [0, 0.016, 0.051], [0.085, 0.078, 0.064]);
@@ -429,7 +442,10 @@ const poses = {
   tuck: { angle: 68, grip: aeroGrip },
 } satisfies Record<RiderPosition, { angle: number; grip: THREE.Vector3 }>;
 
-export function createCyclist() {
+/** Pass the same `parts` for every cyclist in a scene, so only the first one takes time to build. */
+export function createCyclist(parts: PartShelf = []) {
+  shelf = parts;
+  shelved = 0;
   const group = new THREE.Group();
   const frame = new THREE.Group();
   group.add(frame);
