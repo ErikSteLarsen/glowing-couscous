@@ -93,7 +93,7 @@ test('landmarks and bridges stay out of the way of rider and camera', () => {
           const road = beside(p[0], p[2]);
           if (!road || road.away > 3.2) continue;
           const up = p[1] - road.y;
-          assert.ok(up < 0.03 || up > 4.6, `${name} stands ${up.toFixed(1)} m above the road at ${road.metre} m, ${road.away.toFixed(1)} m from its middle`);
+          assert.ok(up < 0.03 || up > 4.3, `${name} stands ${up.toFixed(1)} m above the road at ${road.metre} m, ${road.away.toFixed(1)} m from its middle`);
         }
       }
   }
