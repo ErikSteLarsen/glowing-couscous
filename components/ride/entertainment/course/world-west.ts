@@ -1,5 +1,9 @@
-import type { CourseMap, Side } from './land';
+import type { CourseMap } from './land';
+import { westAreas } from './world-west-areas';
+import { gizaSights } from './world-west-giza';
+import { goldenGateSights } from './world-west-golden-gate';
+import { kyotoSights } from './world-west-kyoto';
+import { lisbonSights } from './world-west-lisbon';
+import { petraSights } from './world-west-petra';
 
-const bank: Side = { land: [[27, 0], [45, 3], [75, 8], [100, 14], [200, 30]], tints: ['#dcc3a0', '#c59372', '#946d60'] };
-
-export const worldWest: CourseMap = { areas: [{ name: 'Lisbon', from: 0, left: bank, right: bank }], sights: [] };
+export const worldWest: CourseMap = { areas: westAreas, sights: [...lisbonSights, ...gizaSights, ...kyotoSights, ...goldenGateSights, ...petraSights] };
