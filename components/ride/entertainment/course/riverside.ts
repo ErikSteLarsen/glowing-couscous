@@ -52,7 +52,7 @@ const gardenQuay: Side = { ...quay, land: [[5, 0], [9, -0.6], [12, -1.4], [16, -
 
 // The same land under another crop, so neighbouring stretches differ.
 const buttercups: Side = { ...dairy, tints: ['#b4cc50', '#d9cf52', '#86ad4f'] };
-const clover: Side = { ...dairy, tints: ['#a3c766', '#b7bb78', '#6d9d5c'] };
+const clover: Side = { ...dairy, tints: ['#a3c766', '#a9c56a', '#6d9d5c'] };
 const barley: Side = { ...parkland, tints: ['#b9c25c', '#dcc873', '#9dab5d'], grass: ['#d2b04a', '#e8c65a', '#9cbe51', '#f2dc8a'] };
 const marsh: Side = { ...dairy, tints: ['#8abf74', '#78ae82', '#558f78'], grass: REEDS };
 const fairground: Side = { ...town, tints: ['#b2c564', '#c4c677', '#7ea25c'] };
