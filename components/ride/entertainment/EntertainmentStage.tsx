@@ -2,6 +2,7 @@
 
 import { lazy, Suspense, useState, type ReactNode } from 'react';
 import { EntertainmentErrorBoundary } from './EntertainmentErrorBoundary';
+import type { RideTogether } from '../together/use-ride-together';
 import type { EntertainmentMode, EntertainmentRide, TrackActivity } from './types';
 import type { IncomingYouTubeVideo } from './youtube/use-youtube-inbox';
 
@@ -24,10 +25,12 @@ type ViewProps = {
   trackActivity: TrackActivity;
   /** The workout or ride profile, drawn over the bottom of the course. */
   courseProfile?: ReactNode;
+  /** The others on the course, when the rider rides with others. */
+  together: RideTogether | null;
 };
 
 /** The chosen view. Its code loads lazily, afresh on each mount, so Try again retries a failed load. */
-function EntertainmentView({ mode, ride, inbox, trackActivity, courseProfile }: ViewProps) {
+function EntertainmentView({ mode, ride, inbox, trackActivity, courseProfile, together }: ViewProps) {
   const [YouTubePanel] = useState(() => lazy(loadYouTube));
   const [CourseView] = useState(() => lazy(loadCourse));
   return (
@@ -45,17 +48,17 @@ function EntertainmentView({ mode, ride, inbox, trackActivity, courseProfile }: 
             trackActivity={trackActivity}
           />
         )
-        : <CourseView ride={ride} trackActivity={trackActivity} profileChart={courseProfile} />}
+        : <CourseView ride={ride} trackActivity={trackActivity} profileChart={courseProfile} together={together} />}
     </Suspense>
   );
 }
 
 /** The middle area of the ride screen while entertainment is on. The header chooses the view. */
-export function EntertainmentStage({ mode, ride, inbox, trackActivity, courseProfile, onClose }: ViewProps & { onClose: () => void }) {
+export function EntertainmentStage({ mode, ride, inbox, trackActivity, courseProfile, together, onClose }: ViewProps & { onClose: () => void }) {
   return (
     <section aria-label="Entertainment" className="relative h-full min-h-0 w-full">
       <EntertainmentErrorBoundary key={mode} onTurnOff={onClose}>
-        <EntertainmentView mode={mode} ride={ride} inbox={inbox} trackActivity={trackActivity} courseProfile={courseProfile} />
+        <EntertainmentView mode={mode} ride={ride} inbox={inbox} trackActivity={trackActivity} courseProfile={courseProfile} together={together} />
       </EntertainmentErrorBoundary>
     </section>
   );

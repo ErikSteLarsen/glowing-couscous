@@ -93,6 +93,8 @@ import { WorkoutProfileChart } from './WorkoutProfileChart';
 import { StravaPostAction } from '@/components/StravaPostAction';
 import { EntertainmentStage, type YouTubeInbox } from '@/components/ride/entertainment/EntertainmentStage';
 import { RideMenu } from '@/components/ride/RideMenu';
+import { TogetherSetup } from '@/components/ride/together/TogetherSetup';
+import { useRideTogether, useTogetherOverview } from '@/components/ride/together/use-ride-together';
 import { EntertainmentMenu } from '@/components/ride/entertainment/EntertainmentMenu';
 import type { ActivityCheck, EntertainmentMode, EntertainmentRide, TrackActivity } from '@/components/ride/entertainment/types';
 import { useYouTubeInbox, type IncomingYouTubeVideo } from '@/components/ride/entertainment/youtube/use-youtube-inbox';
@@ -596,6 +598,12 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
 
   const status = recording.status;
   const active = status === 'running' || status === 'paused';
+  const { overview: togetherOverview, save: saveTogether } = useTogetherOverview(status === 'ready');
+  // A page whose ride goes on elsewhere leaves its place to that device.
+  const together = useRideTogether({
+    recording, live, on: active && syncState.kind !== 'stopped' && togetherOverview?.settings.enabled === true,
+    sharePower: togetherOverview?.settings.sharePower === true,
+  });
 
   // A YouTube video brought in from outside TempoBuilder (Send to TempoBuilder bookmark, a link sent to the
   // desktop app, a dropped or pasted link) turns on the YouTube view and waits there until the
@@ -1392,6 +1400,8 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
         screen={isPhone && entertainment === 'youtube' ? 'course' : entertainment}
         onScreen={setEntertainment}
         allowVideo={!isPhone}
+        riding={togetherOverview?.riding}
+        together={togetherOverview && <TogetherSetup settings={togetherOverview.settings} onSave={saveTogether} />}
         trainer={freeRiding ? {
           mode: freeTrainerMode,
           choices: TRAINER_CHOICES,
@@ -1659,6 +1669,7 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
       inbox={youTubeInbox}
       trackActivity={trackActivity}
       courseProfile={courseProfile}
+      together={together}
       onClose={() => setEntertainment('off')}
     />
   ) : null;
