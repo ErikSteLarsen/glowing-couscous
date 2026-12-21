@@ -18,8 +18,8 @@ const scenes: Record<CourseId, {
   water: string[];
   trees: Tree[];
   hills?: { lit: string; dark: string };
-  /** The snail courier with its letter. */
-  snail?: [x: number, y: number];
+  /** Drawn in front of the hills, like a skyline. */
+  landmarks?: () => React.JSX.Element;
 }> = {
   lakeside: {
     sky: ['#275176', '#6899ad', '#f6b59e'],
@@ -40,16 +40,16 @@ const scenes: Record<CourseId, {
     water: ['#b9dfe2', '#4f97b5'],
     trees: [[270, 80, 34], [284, 80, 44], [299, 80, 30], [404, 80, 28], [560, 80, 36], [575, 80, 46], [591, 80, 34], [648, 80, 42], [664, 80, 32]],
   },
-  delivery: {
-    sky: ['#171037', '#794882', '#ff9a6a'],
-    sun: [390, 20],
-    horizon: 50,
-    far: [[300, 14, 60], [455, 8, 76], [570, 18, 60], [665, 10, 70]],
+  world: {
+    sky: ['#263c63', '#a499aa', '#f8bf92'],
+    sun: [395, 24],
+    horizon: 52,
+    far: [[300, 30, 90], [470, 26, 110], [640, 30, 90]],
     near: [],
-    hills: { lit: '#b04b9e', dark: '#4a2f78' },
-    water: ['#995790', '#242457'],
+    hills: { lit: '#8b7f98', dark: '#6b6787' },
+    water: ['#72a9ae', '#226979'],
     trees: [],
-    snail: [560, 60],
+    landmarks: WorldLandmarks,
   },
 };
 
@@ -75,16 +75,23 @@ function Mountain({ peak: [x, top, half], horizon, tint, snow = false }: {
   );
 }
 
-function Snail({ at: [x, y] }: { at: [number, number] }) {
+/** Pyramids, a red suspension bridge and a pagoda. */
+function WorldLandmarks() {
   return (
-    <g transform={`translate(${x} ${y})`}>
-      <path d="M-20 10H22C27 10 28 -6 24 -8S17 -2 13 3L-20 10Z" fill="#82e1ad" />
-      <path d="M22 -6L20 -15M25 -6L28 -15" stroke="#82e1ad" strokeWidth="2" />
-      <circle cx="0" cy="-3" r="11" fill="#ff7544" />
-      <path d="M0 -3m-6 0a6 6 0 1 1 6 6a4 4 0 1 1 3 -7" fill="none" stroke="#fff1ca" strokeWidth="2" />
-      <rect x="28" y="-5" width="16" height="11" rx="1" fill="#79daff" />
-      <path d="M28 -5L36 1L44 -5" fill="none" stroke="#3655cb" />
-      <circle cx="36" cy="1" r="2.5" fill="#ff395d" />
+    <g>
+      <path d="M262 56L296 22L304 56Z" fill="#eacba2" />
+      <path d="M296 22L330 56H304Z" fill="#b88562" />
+      <path d="M322 56L342 36L347 56Z" fill="#eacba2" />
+      <path d="M342 36L362 56H347Z" fill="#b88562" />
+      <path d="M405 53H565M420 53Q436 48 448 19Q487 68 526 19Q538 48 554 53" fill="none" stroke="#b95032" strokeWidth="2.5" />
+      <path d="M448 14V62M526 14V62" stroke="#b95032" strokeWidth="5" />
+      {[0, 1, 2, 3, 4].map((storey) => (
+        <g key={storey}>
+          <rect x={612 + storey} y={49 - storey * 8} width={22 - storey * 2} height="8" fill="#4c3b41" />
+          <path d={`M${603 + storey * 1.5} ${51 - storey * 8}L${611 + storey} ${46 - storey * 8}H${635 - storey}L${643 - storey * 1.5} ${51 - storey * 8}Z`} fill="#27414d" />
+        </g>
+      ))}
+      <path d="M623 14V3" stroke="#27414d" strokeWidth="1.5" />
     </g>
   );
 }
@@ -106,7 +113,7 @@ function ConeTree({ tree: [x, base, height, autumn] }: { tree: Tree }) {
 
 /** A small painting of a route in the colours of its ride view. */
 export function RouteScene({ courseId, className }: { courseId: CourseId; className: string }) {
-  const { sky, sun, horizon, far, near, water, trees, hills = FAR, snail } = scenes[courseId];
+  const { sky, sun, horizon, far, near, water, trees, hills = FAR, landmarks: Landmarks } = scenes[courseId];
   const skyId = `route-sky-${courseId}`;
   const waterId = `route-water-${courseId}`;
   return (
@@ -130,7 +137,7 @@ export function RouteScene({ courseId, className }: { courseId: CourseId; classN
           fill={index % 3 ? '#adc9ce' : '#ffdb9f'} opacity="0.5" />
       ))}
       {trees.map((tree) => <ConeTree key={tree[0]} tree={tree} />)}
-      {snail && <Snail at={snail} />}
+      {Landmarks && <Landmarks />}
     </svg>
   );
 }

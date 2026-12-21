@@ -86,24 +86,25 @@ const riversideFlats: VirtualCourse = {
   bends: [[0.45, 39], [0.27, 11]],
 };
 
-/** A made-up world: rollers, one 700 m climb and a long descent. */
-const SPECIAL_DELIVERY_POINTS: ReadonlyArray<readonly [number, number]> = [
-  [0, 60], [400, 68], [900, 52], [1350, 42], [1800, 54], [2250, 46], [2700, 60], [3150, 49], [3500, 55], [3800, 50],
-  [4500, 90], [5200, 50], [5600, 44], [6050, 55], [6500, 45], [6950, 57], [7400, 50], [7800, 59], [8200, 51], [8600, 52], [9000, 60],
+/** Rolling between famous places, with short ramps up to 6.5 %. */
+const WORLD_TOUR_POINTS: ReadonlyArray<readonly [number, number]> = [
+  [0, 45], [300, 48], [700, 44], [900, 46], [1300, 70], [1500, 72], [1800, 57], [2100, 63], [2450, 49], [2700, 44],
+  [3000, 50], [3300, 50], [3600, 44], [4000, 70], [4150, 73], [4500, 52], [4700, 44], [5100, 46], [5400, 43], [5850, 72],
+  [6000, 75], [6300, 57], [6550, 42], [6900, 45], [7200, 43], [7500, 58], [7750, 61], [8100, 44], [8400, 47], [8700, 42], [9000, 45],
 ];
 
-const specialDelivery: VirtualCourse = {
-  ...createCourse('Special Delivery', SPECIAL_DELIVERY_POINTS, 5, 120),
+const worldTour: VirtualCourse = {
+  ...createCourse('World Tour', WORLD_TOUR_POINTS, 5, 120),
   bends: [[0.5, 25], [0.22, 9], [0.1, 4]],
 };
 
-export type CourseId = 'lakeside' | 'riverside' | 'delivery';
+export type CourseId = 'lakeside' | 'riverside' | 'world';
 
 /** The routes a rider can choose. Every indoor ride is ridden on one of them. */
 export const COURSES: Record<CourseId, VirtualCourse & { id: CourseId; description: string }> = {
   lakeside: { ...lakesideLoop, id: 'lakeside', description: 'Four short hills around a 1.5 km climb at 6 %.' },
   riverside: { ...riversideFlats, id: 'riverside', description: 'Almost flat along the river. Gentle drags under 2 %.' },
-  delivery: { ...specialDelivery, id: 'delivery', description: 'Chase a snail courier through ten worlds and one 700 m climb.' },
+  world: { ...worldTour, id: 'world', description: 'Lisbon to London by way of the pyramids, an Alpine pass and Sydney.' },
 };
 
 // A checkpoint without a revision started on the original routes. Its next sample
@@ -121,7 +122,7 @@ const originalCourses: typeof COURSES = {
     ]),
   },
   riverside: { ...COURSES.riverside, bends: undefined },
-  delivery: COURSES.delivery,
+  world: COURSES.world,
 };
 
 export function courseForRide({ id, revision }: CourseSelection) {
