@@ -298,9 +298,11 @@ test('the desktop course fills the screen below the header, with the controls an
             chartInside: chart.y > scene.y && chart.y + chart.height <= scene.y + scene.height,
           };
         }, { message: at }).toEqual({ edgeToEdge: true, toTheBottom: true, behindTheControls: true, readingsBelowControls: true, tall: true, chartInside: true });
-        for (const button of await controls.getByRole('button').all()) {
-          const box = await button.boundingBox();
-          assert.ok(box.x >= 0 && box.x + box.width <= width, `controls stay on screen, ${at}`);
+        // Measured together: the trainer message closes by itself and takes its buttons with it.
+        const boxes = await controls.getByRole('button').evaluateAll((buttons) => buttons.map((button) => { const { left, right } = button.getBoundingClientRect(); return { left, right }; }));
+        assert.ok(boxes.length > 0);
+        for (const { left, right } of boxes) {
+          assert.ok(left >= 0 && right <= width, `controls stay on screen, ${at}`);
         }
         if (width >= 1280) assert.ok((await controls.boundingBox()).height <= 72, `one row of controls, ${at}`);
         if (process.env.UI_SCREENSHOT_DIR) await page.screenshot({ path: join(process.env.UI_SCREENSHOT_DIR, `stage-${kind}-${width}.png`) });
