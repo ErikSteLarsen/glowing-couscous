@@ -214,8 +214,9 @@ test('My activities and ride review show the saved Strava upload status', async 
     'components/StravaUploadStatus.tsx',
   ].map(read));
   assert.match(page, /title="My activities"/);
-  assert.match(page, /<ActivityFilterBar filters=\{filters\} \/>/);
-  assert.match(page, /<StravaUploadStatus url=\{activity\.stravaPostActivityId/);
+  assert.match(page, /<ActivityFilterBar filters=\{filters\} view=/);
+  assert.match(page, /const url = activity\.stravaPostActivityId \? stravaActivityUrl\(activity\.stravaPostActivityId\) : null/);
+  assert.match(page, /<StravaUploadStatus url=\{url\} compact/);
   assert.match(detail, /<StravaUploadStatus url=\{stravaPost\.posted\.url\}/);
   assert.match(detail, /<StravaUploadStatus url=\{null\}/);
   assert.match(status, /Not uploaded to Strava/);

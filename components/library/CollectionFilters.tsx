@@ -70,7 +70,7 @@ export function FilterChipGroup<T extends string>({ legend, options, selected, o
   );
 }
 
-export function SortMenu<T extends string>({ value, options, onChange }: { value: T; options: readonly { id: T; label: string }[]; onChange: (value: T) => void }) {
+export function SortMenu<T extends string>({ value, options, onChange, menuLabel = 'Sort workouts' }: { menuLabel?: string; value: T; options: readonly { id: T; label: string }[]; onChange: (value: T) => void }) {
   const label = options.find((option) => option.id === value)?.label;
   return (
     <Menu>
@@ -78,7 +78,7 @@ export function SortMenu<T extends string>({ value, options, onChange }: { value
         <ArrowDownUp aria-hidden="true" size={16} strokeWidth={1.6} />
         {label}
       </MenuTrigger>
-      <MenuContent align="start" aria-label="Sort workouts">
+      <MenuContent align="start" aria-label={menuLabel}>
         {options.map((option) => (
           <MenuItem key={option.id} aria-current={option.id === value} onSelect={() => onChange(option.id)}>
             {option.label}

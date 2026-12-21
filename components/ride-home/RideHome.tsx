@@ -72,7 +72,7 @@ function RecentRides({ activityCount, recentActivities, ftpWatts }: Pick<HomeDas
   return (
     <section aria-labelledby="ride-home-recent" className="workspace-container ride-home__recent">
       <div className="ride-home__recent-heading">
-        <h2 id="ride-home-recent">Recent rides</h2>
+        <h2 id="ride-home-recent">Most recent rides</h2>
       </div>
       {recentActivities.length === 0 ? <p className="ride-home__empty">No saved rides yet.</p> : (
         <RecentRideList total={activityCount} more={

@@ -4,10 +4,10 @@ import { useLayoutEffect, useRef, type CSSProperties, type ReactNode } from 'rea
 import { Menu as MenuIcon } from 'lucide-react';
 import { buttonFocusClassName } from '@/components/ui';
 
-export type RideHeaderControl = 'shortcuts' | 'fullscreen' | 'display' | 'switch' | 'trainer' | 'view' | 'workout' | 'devices';
+export type RideHeaderControl = 'fullscreen' | 'settings' | 'switch' | 'trainer' | 'view' | 'workout' | 'devices';
 
 /** First to leave the row comes first; devices, the workout button and the view stay longest. */
-const COLLAPSE_ORDER: readonly RideHeaderControl[] = ['shortcuts', 'fullscreen', 'display', 'switch', 'trainer', 'view', 'workout', 'devices'];
+const COLLAPSE_ORDER: readonly RideHeaderControl[] = ['fullscreen', 'settings', 'switch', 'trainer', 'view', 'workout', 'devices'];
 
 /** Square side of the hamburger button, in px. */
 const MORE_WIDTH = 44;

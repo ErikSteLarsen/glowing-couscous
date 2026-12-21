@@ -155,8 +155,8 @@ export function YouTubePick({
 
   return (
     <div className="@container relative h-full min-w-0">
-      <div ref={scrollRef} className="h-full overflow-y-auto overscroll-contain pr-1 [scrollbar-gutter:stable]">
-        <div className="mx-auto flex max-w-3xl flex-col gap-4 py-1 @3xl:gap-5 @3xl:py-3">
+      <div ref={scrollRef} className="flex h-full flex-col overflow-y-auto overscroll-contain">
+        <div className="m-auto flex w-full max-w-3xl flex-col gap-4 py-1 @3xl:gap-5 @3xl:py-3">
           <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
             <div className="min-w-0 max-w-md">
               <h2 className="text-base font-medium text-[var(--text)]">Pick a video on YouTube</h2>
@@ -194,7 +194,7 @@ export function YouTubePick({
           {checking ? <p role="status" className="text-[13px] text-[var(--text-muted)]">Checking the video…</p> : null}
 
           {playerBlocked ? null : (
-            <ol aria-label="Ways to bring a video here" className="grid gap-3 rounded-xl border border-[var(--border)] p-3 @2xl:grid-cols-3 @2xl:gap-5 @2xl:p-4">
+            <ol aria-label="Ways to bring a video here" className="grid gap-3 rounded-lg bg-[var(--surface)] p-3 @2xl:grid-cols-3 @2xl:gap-5 @2xl:p-4">
               <Way icon={<Bookmark size={15} strokeWidth={1.7} />} title="Send it with a bookmark">
                 {desktopApp ? (
                   <>

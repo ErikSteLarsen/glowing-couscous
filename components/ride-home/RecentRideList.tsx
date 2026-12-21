@@ -15,12 +15,15 @@ export function RecentRideList({ children, total, more }: { children: ReactNode;
 
     function fit() {
       // Keep every row measurable, including wrapped titles, when the panel grows again.
-      const bottom = area.getBoundingClientRect().bottom;
+      const { top, bottom } = area.getBoundingClientRect();
       const ends = rows.map(row => row.getBoundingClientRect().bottom);
       const overflow = total > rows.length || ends[ends.length - 1] > bottom;
       const limit = overflow ? bottom - link.getBoundingClientRect().height : bottom;
       rows.forEach((row, index) => row.toggleAttribute('data-fits', ends[index] <= limit));
       area.toggleAttribute('data-overflow', overflow);
+      // The link follows the last ride shown, not the bottom of the panel.
+      const lastEnd = ends.findLast(end => end <= limit) ?? top;
+      area.style.setProperty('--rides-end', `${lastEnd - top}px`);
     }
 
     const observer = new ResizeObserver(fit);

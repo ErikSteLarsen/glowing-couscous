@@ -3,12 +3,12 @@ import { secondaryButtonClassName } from '@/components/ui';
 
 const labels = {
   heart: 'Heart rate', cadence: 'Cadence', ftp: '% of FTP',
-  clocks: 'Workout time', block: 'Block stats', averages: 'Ride averages',
-  advanced: 'Advanced data', profile: 'Workout profile',
+  clocks: 'Ride time', block: 'Block stats', averages: 'Ride averages',
+  advanced: 'Advanced data', profile: 'Profile chart',
 };
-type Key = keyof typeof labels;
-type Options = Record<Key, boolean>;
-const keys = Object.keys(labels) as Key[];
+export type RideDisplayKey = keyof typeof labels;
+type Options = Record<RideDisplayKey, boolean>;
+const keys = Object.keys(labels) as RideDisplayKey[];
 const defaults: Options = {
   heart: true, cadence: true, ftp: true, clocks: true,
   block: false, averages: false, advanced: false, profile: true,
@@ -34,10 +34,10 @@ export function useRideDisplay() {
     setOptions(next);
     try { localStorage.setItem(storageKey, JSON.stringify(next)); } catch { /* Keep in memory. */ }
   }
-  function toggle(key: Key) {
+  function toggle(key: RideDisplayKey) {
     change({ ...options, [key]: !options[key] });
   }
-  function preset(show: boolean, visible: Key[]) {
+  function preset(show: boolean, visible: RideDisplayKey[]) {
     const next = { ...options };
     for (const key of visible) next[key] = show;
     change(next);
@@ -47,11 +47,11 @@ export function useRideDisplay() {
 
 export function RideDisplay({ settings, visible = keys }: {
   settings: ReturnType<typeof useRideDisplay>;
-  visible?: Key[];
+  visible?: RideDisplayKey[];
 }) {
   return (
     <fieldset>
-      <legend className="mb-3 text-base font-medium">Display</legend>
+      <legend className="mb-3 text-base font-medium">Show on screen</legend>
       <div className="mb-3 flex gap-2">
         <button type="button" className={secondaryButtonClassName} onClick={() => settings.preset(false, visible)}>Essentials</button>
         <button type="button" className={secondaryButtonClassName} onClick={() => settings.preset(true, visible)}>Show all</button>

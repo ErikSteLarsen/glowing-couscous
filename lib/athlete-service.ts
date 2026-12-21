@@ -306,13 +306,20 @@ export function createAthleteService({ db = prisma, now = () => new Date() }: At
         const count = Number(summary.count);
         const totalPages = Math.max(1, Math.ceil(count / ACTIVITY_PAGE_SIZE));
         const page = Math.min(filters.page, totalPages);
+        const newest = Prisma.sql`a."completedAt" DESC, a."id" DESC`;
+        const order = {
+          newest,
+          oldest: Prisma.sql`a."completedAt" ASC, a."id" ASC`,
+          duration: Prisma.sql`a."durationSec" DESC NULLS LAST, ${newest}`,
+          tss: Prisma.sql`a."tss" DESC NULLS LAST, ${newest}`,
+          distance: Prisma.sql`a."distanceMeters" DESC NULLS LAST, ${newest}`,
+        }[filters.sort];
         const matches = await tx.$queryRaw<Array<{ id: number }>>(Prisma.sql`
-          SELECT a."id" ${scope} ORDER BY a."completedAt" DESC, a."id" DESC
+          SELECT a."id" ${scope} ORDER BY ${order}
           LIMIT ${ACTIVITY_PAGE_SIZE} OFFSET ${(page - 1) * ACTIVITY_PAGE_SIZE}
         `);
         const activities = await tx.activity.findMany({
           where: { id: { in: matches.map((match) => match.id) }, athleteId: userId },
-          orderBy: [{ completedAt: 'desc' }, { id: 'desc' }],
           select: {
             id: true,
             sessionId: true,
@@ -333,6 +340,8 @@ export function createAthleteService({ db = prisma, now = () => new Date() }: At
             session: { select: { title: true, source: true } },
           },
         });
+        const positions = new Map(matches.map(({ id }, index) => [id, index]));
+        activities.sort((a, b) => positions.get(a.id)! - positions.get(b.id)!);
         return {
           ftpWatts: parsePerformanceProfileJson(athlete.performanceProfileJson).cycling.ftpWatts,
           athlete: {

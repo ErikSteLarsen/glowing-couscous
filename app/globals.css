@@ -628,6 +628,17 @@ button.tile:where(:not(:disabled, [aria-disabled="true"], [data-disabled])):hove
   background: repeating-linear-gradient(to right, transparent 0 calc(4% - 2px), var(--background) calc(4% - 2px) 4%);
 }
 
+/* A paused ride asks for Resume: a slow pulse, or a steady ring with reduced motion. */
+.ride-resume { box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand) 35%, transparent); }
+@media (prefers-reduced-motion: no-preference) {
+  .ride-resume { animation: ride-resume-pulse 1.8s ease-in-out infinite; }
+  .ride-notice { animation: home-arrive 180ms var(--ease-out-expo) both; }
+}
+@keyframes ride-resume-pulse {
+  0%, 100% { opacity: 1; box-shadow: 0 0 0 0 color-mix(in srgb, var(--brand) 55%, transparent); }
+  50% { opacity: 0.68; box-shadow: 0 0 0 7px transparent; }
+}
+
 .ride-state-bar {
   transition: background-color 200ms ease-out, width 400ms var(--ease-out-expo);
 }

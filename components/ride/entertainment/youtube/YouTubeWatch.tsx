@@ -298,8 +298,8 @@ export function YouTubeWatch({
   );
 
   return (
-    <div ref={rootRef} tabIndex={-1} className="flex h-full w-full min-w-0 flex-col outline-none">
-      <div className="@container flex min-h-10 shrink-0 items-center gap-2 pb-1.5">
+    <div ref={rootRef} tabIndex={-1} className="flex h-full w-full min-w-0 flex-col outline-none lg:h-[calc(100%+2.75rem)]">
+      <div className="@container order-last flex h-11 shrink-0 items-center gap-2">
         <button type="button" className={`${compactSecondaryButtonClassName} shrink-0`} onClick={onBack}>
           <ArrowLeft aria-hidden="true" size={15} strokeWidth={1.6} />
           Change video

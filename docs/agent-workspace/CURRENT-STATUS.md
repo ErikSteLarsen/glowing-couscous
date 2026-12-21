@@ -9,6 +9,15 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
 
 ## Latest change
 
+- Ride views (2026-12-21). The course, data and YouTube views share one bar, so
+  the clocks, Previous, Skip, Pause and Finish keep their place when the view
+  changes. Messages show in that bar instead of strips under the header, Resume
+  pulses while paused, and pedalling a paused ride asks for Resume. One Settings
+  dialog replaces Display and Keyboard shortcuts. Picking a workout mid-ride now
+  closes the picker. `tests/ui-sdk.acceptance.mjs` checks the positions, the
+  message and the header height. A live YouTube video and a physical trainer
+  remain untested.
+
 - Course scenery (2026-12-21). The lake is real geometry with a shoreline
   instead of paint on the backdrop, trees, rocks, huts and grass have slightly
   more detail, and the glowing motes and kilometre signs are gone. Road stripes
@@ -21,7 +30,7 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
   showed 2, 2, 4 and 6 whole rows at 1024×768, 1280×720, 1440×900 and
   1920×1080 in both themes without desktop scrolling. At 390×844 three
   rows flowed normally. A resize fixture checked that the history link
-  disappears when all rides fit. `pnpm verify` passed with disposable PostgreSQL.
+  disappears when all rides fit. The link follows the last ride shown. `pnpm verify` passed with disposable PostgreSQL.
 
 - Library block notes (2026-12-20). Built-in workouts no longer give each block
   riding advice; a note keeps only its cadence target. Migration
@@ -434,7 +443,7 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
   while waiting, and **Start anyway** skips the wait. Without a trainer the ride
   starts at once. Simulated devices only; a physical trainer remains open.
 - Ride controls (2026-12-19). Free riding puts trainer mode before Devices.
-  Both rides show the current view and open keyboard shortcuts from the header.
+  Both rides show the current view and open Settings, with the keyboard shortcuts, from the header.
   Authenticated Chromium checked simulated devices, long names, all five widths
   (390, 768, 1024, 1440 and 1920 px), full screen, recovery and saving.
   `pnpm test:ui` passed all 8 tests and `pnpm sim:ride` passed all 41 checks.
