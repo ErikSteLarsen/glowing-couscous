@@ -24,15 +24,15 @@ const names = ['frame', 'body', 'head', 'shoeL', 'thighL', 'shinL', 'armL', 'for
   'shoeR', 'thighR', 'shinR', 'armR', 'forearmR'];
 
 /** Calls `visit` for every frame of a stop, a rest at the post and the ride away. */
-export function play({ createCyclist, advanceStop, riding, departureDistance }, visit, fps = 30) {
+export function play({ createCyclist, advanceStop, riding, departureDistance }, visit, { fps = 30, back = 18 } = {}) {
   const cyclist = createCyclist();
   let state = riding;
   for (let n = 0; n < 36 * fps; n++) {
-    const time = n / fps, power = time < 1 || time >= 18 ? 200 : 0;
+    const time = n / fps, power = time < 1 || time >= back ? 200 : 0;
     state = advanceStop(state, 0, power, false, 1 / fps);
     const advance = state.returning ? departureDistance(state.seconds) : 0;
     cyclist.update('hoods', power ? 88 : 0, advance, 1 / fps, state.waiting > 0 || state.seconds > 0, state, !power);
-    if (time > 18 && !state.seconds) return;
+    if (time > back && !state.seconds) return;
     if (!state.seconds) continue;
     cyclist.group.updateMatrixWorld(true);
     const parts = Object.fromEntries(names.map((name, i) => [name, cyclist.group.children[i]]));

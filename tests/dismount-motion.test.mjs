@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { Line3, Vector3 } from 'three';
+import { Box3, Line3, Quaternion, Vector3 } from 'three';
 import { bikeGaps, gap, loadRider, play, points, rightLeg } from './rider-clearance.mjs';
 
 const rider = await loadRider();
@@ -16,7 +16,11 @@ test('both leg swings clear the rider and bicycle at every film frame', () => {
     const min = least[way(state)] ??= { torso: Infinity, arms: Infinity, thighs: Infinity, leg: Infinity, saddle: Infinity, bottle: Infinity, wheel: Infinity };
     const leg = rightLeg(parts);
     // The tops of the thighs hang side by side, so they pass closer than the rest.
-    min.thighs = gap(leg, parts.thighL, min.thighs);
+    const separation = gap(leg, parts.thighL, state.seconds <= walk + 0.6 ? Math.max(min.thighs, 0.011) : min.thighs);
+    min.thighs = Math.min(min.thighs, separation);
+    if (state.seconds <= walk + 0.6) {
+      assert.ok(separation > 0.01, way(state) + ' swing thigh gap ' + separation);
+    }
     for (const part of ['shinL', 'shoeL']) min.leg = gap(leg, parts[part], min.leg);
     if (state.seconds > walk) return;
     if (state.seconds >= 2.18 && state.seconds <= 2.38) {
@@ -117,4 +121,70 @@ test('the ride home is under way within about ten seconds', () => {
   let state = { ...rider.riding, seconds: idle }, frames = 0;
   do { state = rider.advanceStop(state, 0, 200, false, 1 / 30); frames++; } while (state.seconds);
   assert.ok(frames / 30 < 10.4);
+});
+
+// Undo the shortest rotation from vertical to the femur. The remaining
+// shin direction gives the twist about the femur, without Euler singularities.
+function angles(thigh, shin, inverse, side) {
+  const down = new Vector3(0, -1, 0);
+  const femur = axis(thigh).applyQuaternion(inverse);
+  const calf = axis(shin).applyQuaternion(inverse);
+  const swing = new Quaternion().setFromUnitVectors(down, femur);
+  const degrees = 180 / Math.PI;
+  const scale = down.angleTo(femur) * degrees / (Math.hypot(swing.x, swing.z) || 1);
+  const knee = femur.angleTo(calf) * degrees;
+  calf.applyQuaternion(swing.clone().invert());
+  return { flex: swing.x * scale, out: side * swing.z * scale, twist: Math.atan2(calf.x, calf.z) * degrees, knee };
+}
+
+/** Anatomical limits, whole thighs and shoes above the road for one frame. */
+function checkBody(parts, label) {
+  const inverse = parts.body.userData.pelvis.clone().invert();
+  const chest = inverse.clone().multiply(parts.body.quaternion);
+  const spine = 2 * Math.atan2(chest.y, chest.w) * 180 / Math.PI;
+  assert.ok(Math.abs(spine) < 40, `${label} spine ${spine}`);
+  for (const side of ['L', 'R']) {
+    const thigh = parts[`thigh${side}`], shin = parts[`shin${side}`], leg = `${label} ${side}`;
+    const { flex, out, twist, knee } = angles(thigh, shin, inverse, side === 'L' ? -1 : 1);
+    assert.ok(flex >= -15 && flex <= 110, `${leg} flex ${flex}`);
+    assert.ok(out >= -20 && out <= 45.001, `${leg} abduction ${out}`);
+    assert.ok(out <= 40 || flex >= -5, `${leg} combined extension`);
+    // A straight knee has no plane to measure the rotation from.
+    assert.ok(knee < 5 || Math.abs(twist) <= 40, `${leg} rotation ${twist}`);
+    assert.ok(knee <= 130, `${leg} knee ${knee}`);
+    // The shorts and hem are elliptical mesh rings along local +Y.
+    // Their centres must lie on the line from the hip to the knee.
+    const end = new Vector3(0, 0.45, 0).applyMatrix4(thigh.matrixWorld);
+    assert.ok(end.distanceTo(shin.position) < 1e-6, `${leg} thigh to knee`);
+    const vertices = points(thigh), local = thigh.matrixWorld.clone().invert();
+    for (const height of [0.118, 0.315]) {
+      const ring = vertices.filter((p) => Math.abs(p.clone().applyMatrix4(local).y - height) < 1e-5);
+      const centre = new Box3().setFromPoints(ring).getCenter(new Vector3());
+      assert.ok(centre.distanceTo(thigh.position.clone().lerp(end, height / 0.45)) < 1e-5, `${leg} shorts`);
+    }
+    // Nordic Pass places the cyclist group 12 mm above the road.
+    const ground = Math.min(...points(parts[`shoe${side}`]).map((p) => p.y)) + 0.012;
+    assert.ok(ground >= 0, `${leg} shoe height ${ground}`);
+  }
+}
+
+test('the visible legs fold within the hip, knee and spine limits through the whole stop and return', () => {
+  const seen = new Set();
+  play(rider, ({ state, parts }) => {
+    const { seconds } = state;
+    checkBody(parts, `${way(state)} ${seconds.toFixed(3)}`);
+    seen.add(seconds === idle ? 'idle' : way(state) + (seconds > park ? ' park' : seconds > walk ? ' walk' : ' swing'));
+    if (seconds < walk || seconds > park) return;
+    for (const side of ['L', 'R']) {
+      const { matrixWorld, position } = parts[`shin${side}`];
+      const reach = new Vector3(0, 0.44, 0).applyMatrix4(matrixWorld).distanceTo(position);
+      assert.ok(reach < 0.4401, `${way(state)} ${seconds.toFixed(3)} ${side} overreaches`);
+    }
+  });
+  assert.equal(seen.size, 7);
+});
+
+test('the limits also hold when power returns early', () => {
+  for (let after = 0.6; after <= idle; after += 0.8)
+    play(rider, ({ state, parts }) => checkBody(parts, `power after ${after.toFixed(1)} s, ${way(state)} ${state.seconds.toFixed(3)}`), { back: 2.7 + after });
 });
