@@ -110,8 +110,8 @@ function WorldLandmarks() {
 function DrammenLandmarks() {
   return (
     <g>
-      <path d="M200 56V34Q260 12 330 22T460 18T590 26T680 20V56Z" fill="#6f9a78" />
-      <path d="M200 56V44Q280 30 370 37T540 34T680 40V56Z" fill="#547f5c" />
+      <path d="M150 56Q230 12 330 22T460 18T590 26T680 20V56Z" fill="#6f9a78" />
+      <path d="M120 56Q240 28 370 37T540 34T680 40V56Z" fill="#547f5c" />
       <path d="M352 56V40H384V56ZM361 40V26H375V40Z" fill="#a9553f" />
       <path d="M359 26L368 6L377 26Z" fill="#4c5a55" />
       {['#f2ede2', '#e6bd6e', '#a8463a', '#f2ede2', '#b9bfbf', '#dcaa58', '#f4f0e8'].map((wall, index) => (
