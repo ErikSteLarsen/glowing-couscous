@@ -188,3 +188,44 @@ test('the limits also hold when power returns early', () => {
   for (let after = 0.6; after <= idle; after += 0.8)
     play(rider, ({ state, parts }) => checkBody(parts, `power after ${after.toFixed(1)} s, ${way(state)} ${state.seconds.toFixed(3)}`), { back: 2.7 + after });
 });
+
+test('the pelvis leads the shoulders over a grounded support foot in both swings', () => {
+  const peaks = {};
+  play(rider, ({ state, time, parts }) => {
+    if (state.seconds < 1.2 || state.seconds > 3.15) return;
+    const peak = peaks[way(state)] ??= { hip: 0, shoulder: 0, hinge: 0 };
+    const heel = new Vector3(0, 0.014, 0.184).applyMatrix4(parts.shoeL.matrixWorld);
+    assert.ok(heel.y + 0.012 < 0.085, `${way(state)} support heel at ${time} s`);
+    const spine = axis(parts.body);
+    peak.hinge = Math.max(peak.hinge, Math.atan2(-spine.z, spine.y));
+    const hips = parts.thighR.position.clone().sub(parts.thighL.position);
+    const shoulders = new Vector3(1, 0, 0).applyQuaternion(parts.body.quaternion);
+    for (const [joint, line] of [['hip', hips], ['shoulder', shoulders]]) {
+      const yaw = Math.atan2(line.z, line.x);
+      if (yaw > peak[joint]) {
+        peak[joint] = yaw;
+        peak[joint + 'Time'] = time;
+      }
+    }
+  });
+  for (const phase of ['dismount', 'mount']) {
+    const { hinge, hipTime, shoulderTime } = peaks[phase];
+    assert.ok(hinge > Math.PI / 4, phase + ' forward hinge');
+    const delay = shoulderTime - hipTime;
+    assert.ok(delay > 0.05 && delay < 0.25, `${phase} shoulder delay ${delay} s`);
+  }
+});
+
+test('the planted right shoe supports the first passing step', () => {
+  let landing, previous, passed = false;
+  play(rider, ({ state, parts }) => {
+    if (state.returning || state.seconds < 3.3 || state.seconds > walk) return;
+    landing ??= parts.shoeR.position.clone();
+    assert.ok(parts.shoeR.position.distanceTo(landing) < 0.003);
+    const hips = parts.body.position.z;
+    if (previous !== undefined) assert.ok(hips < previous, 'hips should advance through touchdown');
+    previous = hips;
+    if (parts.shoeL.position.z < landing.z - 0.1) passed = true;
+  });
+  assert.ok(passed);
+});
