@@ -109,6 +109,7 @@ export function roadsidePose(bike: T.Group, fork: T.Group) {
   let strolling = 0, cruising = 0, balance = 0, counter = 0;
   let direction = 1, advance = 0, support = 0, launch = 0;
   let swingTime = 0, pivot = 0, turning = false;
+  let resumed = 0, brace = 0, away = 0;
   const pelvis = new T.Quaternion(), joint = new T.Quaternion(), local = new T.Quaternion();
   const lateral = new T.Vector3(), neutral = new T.Quaternion();
   const radians = (column: number) => leg(swingTime, column) * Math.PI / 180;
@@ -130,8 +131,16 @@ export function roadsidePose(bike: T.Group, fork: T.Group) {
   // Once rolling, the rider falls back beside the cranks, clear of the front wheel.
   const cruise = (u: number) => ease(u, 0, 0.42) - ease(u, 0.58, 1);
 
+  /** A single swell between two moments, soft at both ends. */
+  const hump = (from: number, to: number) => Math.sin(Math.PI * ease(t, from, to));
+  /** A hop between two moments, with a knock at both ends. */
+  const arc = (from: number, to: number) => Math.sin(Math.PI * T.MathUtils.clamp((t - from) / (to - from), 0, 1));
+
   function update(state: typeof riding, time: number, preparation: number) {
     t = state.seconds;
+    // Picking the bike up has its own timing. Fade over to it, since power can return halfway through parking.
+    const change = 6 * (time - clock) * (state.returning ? 1 : -1);
+    resumed = t ? T.MathUtils.clamp(resumed + change, 0, 1) : 0;
     clock = time;
     direction = state.returning ? -1 : 1;
     // The first step grows out of the landing. Coming back, the bike stops first.
@@ -147,14 +156,16 @@ export function roadsidePose(bike: T.Group, fork: T.Group) {
     launch = state.returning ? pushDistance(t) : 0;
     support = Math.max(ease(t, 0, 0.9), preparation * 0.18);
     swingTime = state.returning && t < walk ? mount(t, 1) : t;
-    release = ease(t, park + 0.98, rest);
-    idle = ease(t, park + 0.78, rest);
-    // Weight settles on one leg and crosses over now and then, never on a beat.
-    shift = idle * Math.tanh(2 * Math.sin(time * 0.8 + 0.9 * Math.sin(time * 0.31)));
+    release = ease(t, park + 1.25, rest - 0.05);
+    idle = ease(t, park + 1.15, rest);
+    away = ease(t, park + 1.7, rest);
+    // The rider hangs on the left leg, eases it a little, and once in a while changes over.
+    shift = idle * (-0.72 + 0.32 * Math.sin(time * 0.9 + 0.8 * Math.sin(time * 0.37))
+      + 1.6 * ease(Math.sin(time * 0.19 + 1.2), 0.75, 0.97));
     // The gaze rests, drifts a little, and once in a while looks along the road.
     glance = idle * (0.03 * Math.sin(time * 0.7) + 0.15 * ease(Math.sin(time * 0.55 + 3.47), 0.6, 0.92));
     // Waiting, the hip over the free leg sinks and its knee goes soft.
-    const pelvisDrop = 0.06 * balance - 0.02 * shift;
+    const pelvisDrop = 0.06 * balance - 0.11 * shift;
     const pelvisYaw = heading(travel) - 0.3 * ease(swingTime, 3.15, walk) - radians(1)
       + 0.12 * cruising - 0.095 * counter + 0.2 * idle;
     pivot = -0.86 * radians(1);
@@ -162,15 +173,20 @@ export function roadsidePose(bike: T.Group, fork: T.Group) {
     lateral.set(0.081, 0, 0).applyQuaternion(pelvis);
     // Trace the rear contact patch. The frame follows its tangent.
     bike.position.set(lane(travel).at - headingShift(travel), 0, -forward * travel + rise(travel));
-    contact = Math.sin(Math.PI * ease(t, park + 0.46, park + 0.82));
-    // The bike tips over, then settles its last degrees against the post.
-    const settle = 0.05 * (1 - ease(t, park + 0.5, park + 0.8));
-    const tip = ease(t, park + 0.06, park + 0.58);
+    // The rider carries the bike over until it knocks against the post, and it bounces twice.
+    // Coming back, it starts heavily and swings a touch past upright.
+    const lower = T.MathUtils.clamp((t - park - 0.06) / 0.74, 0, 1);
+    const tip = lerp(lower * lower * (2.1 - 1.1 * lower), ease(t, park + 0.04, park + 0.86), resumed);
+    const bounce = (1 - resumed) * (0.016 * arc(park + 0.8, park + 1.03) + 0.006 * arc(park + 1.03, park + 1.18));
+    const past = 0.035 * resumed * hump(park - 0.12, park + 0.4);
+    contact = hump(park + 0.2, park + 1.05);
+    // Knees and hips take the weight before the bike leaves the post.
+    brace = resumed * hump(park + 0.25, park + 1.2);
     const tipIn = state.returning ? 0.115 * (ease(swingTime, 2.68, 3.12) - ease(swingTime, 3.12, walk)) : 0;
     const tilt = (swing(swingTime, 7) + tipIn + 0.03 * strolling + 0.02 * cruising) * ease(t, 0, 0.9) * (1 - tip);
-    bike.rotation.set(0, heading(travel), tilt - (lean - settle) * tip * (1.5 - 0.5 * tip), 'YXZ');
+    bike.rotation.set(0, heading(travel), tilt + past - lean * tip + bounce, 'YXZ');
     steering = steer(travel);
-    return steering - 0.2 * ease(t, park + 0.15, park + 0.8);
+    return steering - 0.2 * ease(t, park + 0.15, park + 0.8) + 2 * bounce;
   }
 
   function hip(start: T.Vector3, side: number, body: T.Mesh) {
@@ -178,20 +194,21 @@ export function roadsidePose(bike: T.Group, fork: T.Group) {
   }
 
   function torso(body: T.Mesh, head: T.Mesh, time: number) {
-    const push = ease(t, park - 0.05, park + 0.58) - release;
+    // Pulling the bike up, the hips drop back first and the arms draw it after them.
+    const push = ease(t, park - 0.05, park + lerp(0.7, 1.1, resumed)) - release;
     // The near shoulder goes first and takes the weight of the bike.
-    const lead = ease(t, park - 0.09, park + 0.38) - release;
+    const lead = ease(t, park - 0.09, park + lerp(0.42, 1, resumed)) - release;
     const drive = ease(launch, 0.06, 0.34);
     const preload = ease(launch, 0, 0.06) - drive;
-    const breath = idle * 0.0065 * Math.sin(time * 2.3 + 0.4 * Math.sin(time * 0.5));
+    const breath = idle * 0.006 * Math.sin(time * 2.3 + 0.4 * Math.sin(time * 0.5));
     // Highest over the planted foot, lowest with both feet down.
     // Coming down late lets the knee and ankle give under the new weight.
     const bob = 0.0155 * strolling * (1 + Math.cos(2 * Math.PI * (stride - 0.05 * direction)));
     beside(travel,
-      swing(swingTime, 1) - 0.02 * cruising - 0.025 * balance + 0.037 * shift
-        - 0.138 * ease(t, park + 0.98, rest) + 0.15 * push + 0.017 * contact,
-      swing(swingTime, 2) - 0.015 * strolling - bob - 0.012 * contact - 0.04 * preload + 0.02 * drive
-        + breath - 0.015 * push - 0.12 * idle * (1 - idle) - 0.006 * idle + 0.006 * Math.abs(shift),
+      swing(swingTime, 1) - 0.02 * cruising - 0.025 * balance + 0.055 * shift
+        - 0.138 * ease(t, park + 1.25, rest) + 0.15 * push + 0.01 * contact - 0.03 * brace,
+      swing(swingTime, 2) - 0.015 * strolling - bob - 0.02 * contact - 0.03 * brace - 0.04 * preload + 0.02 * drive
+        + breath - 0.015 * push - 0.17 * idle * (1 - idle) - 0.013 * idle + 0.006 * Math.abs(shift),
       swing(swingTime, 3) + 0.1 * cruising - 0.07 * drive);
     // Solve height above the planted ankle for a softly bent support knee.
     if (swingTime > 0.9 && swingTime < 3.18) {
@@ -210,9 +227,9 @@ export function roadsidePose(bike: T.Group, fork: T.Group) {
     }
     body.position.lerp(target, support);
     euler.set(swing(swingTime, 4) - 0.01 * strolling - 0.04 * cruising - 1.8 * (0.03 * strolling - bob)
-      - 0.16 * lead + 0.04 * idle - 0.12 * preload,
+      - 0.16 * lead + 0.04 * idle + 1.8 * breath - 0.12 * preload,
       heading(travel) + swing(swingTime, 5) + 0.42 * idle + 0.25 * glance + 0.03 * counter + 0.35 * steering,
-      swing(swingTime, 6) - 0.06 * cruising - 0.04 * balance - 0.18 * lead - 0.04 * idle + 0.03 * shift, 'YXZ');
+      swing(swingTime, 6) - 0.06 * cruising - 0.04 * balance - 0.18 * lead - 0.04 * idle + 0.1 * shift + 0.05 * brace, 'YXZ');
     // Compensate for the pitch and roll coupling in YXZ so that the
     // shoulder line carries the intended yaw in the horizontal plane.
     const crossing = ease(swingTime, 1.2, 1.9) - ease(swingTime, 2.64, 3.18);
@@ -241,8 +258,7 @@ export function roadsidePose(bike: T.Group, fork: T.Group) {
       body.geometry.computeVertexNormals();
     }
     // The eyes find the bike before the hands do, and leave it last.
-    const away = ease(t, park + 1.2, rest);
-    const check = ease(t, park + 0.05, park + 0.55) - away;
+    const check = ease(t, park + 0.02, park + 0.55) - away;
     const watch = direction > 0
       ? ease(swingTime, 1.05, 1.82) - ease(swingTime, 2.82, 3.48)
       : ease(swingTime, 0.98, 1.58) - ease(swingTime, 2.6, 3.42);
@@ -275,7 +291,7 @@ export function roadsidePose(bike: T.Group, fork: T.Group) {
     const leaning = (left.error * right.turn - right.error * left.turn) / scale;
     const turning = (left.lean * right.error - right.lean * left.error) / scale;
     // A little play stays in the elbows once the walk is steady.
-    const firm = strolling * (1 - 0.45 * (ease(stride, 1.5, 3) - ease(stride, steps - 3, steps - 1.5)));
+    const firm = strolling * (1 - 0.6 * (ease(stride, 1.5, 3) - ease(stride, steps - 3, steps - 1.5)));
     const leaned = firm * 0.1 * Math.tanh(leaning / 0.1);
     // The hips give way for a third of it.
     body.position.x += 0.17 * leaned * Math.sin(euler.y);
@@ -387,9 +403,10 @@ export function roadsidePose(bike: T.Group, fork: T.Group) {
     if (!left) bend.x += direction > 0 ? 0.12 * (1 - ease(stride, 0.55, 1)) : 0.31 * (1 - ease(stride, 0, 0.35));
     // A half step towards the post carries the bike over. Then both feet step back.
     const reach = left ? 0 : ease(t, park + 0.08, park + 0.5);
-    const away = left ? ease(t, park + 0.98, park + 1.32) : ease(t, park + 1.14, rest);
-    shoe.position.x += 0.05 * reach - 0.21 * away;
-    shoe.position.z += left ? 0 : 0.13 * away - 0.17 * reach;
+    const back = left ? ease(t, park + 1.2, park + 1.6) : ease(t, park + 1.6, park + 2.05);
+    shoe.position.x += 0.05 * reach - (left ? 0.21 : 0.15) * back;
+    // The free foot rests a little ahead.
+    shoe.position.z += left ? 0.03 * back : 0.04 * back - 0.17 * reach;
     // Roll across each shoe through double support, with the heel and toe
     // anchored in road space on either side of the airborne interval.
     const phase = direction > 0 ? step - beat : 1 - (step - beat);
@@ -409,14 +426,15 @@ export function roadsidePose(bike: T.Group, fork: T.Group) {
     const pivotZ = pitch < 0 ? -0.064 : 0.15;
     const drift = pivotZ * (1 - Math.cos(pitch));
     // Planted feet point a little outward. They straighten to pass each other.
-    const outward = 0.08 * lerp(Number(from > 0 && from < 1), Number(to > 0 && to < 1), k) * (1 - Math.sin(Math.PI * k));
+    const outward = 0.08 * lerp(Number(from > 0 && from < 1), Number(to > 0 && to < 1), k) * (1 - Math.sin(Math.PI * k))
+      + (left ? 0.1 : 0.34) * back;
     shoe.rotation.set(pitch, yaw - side * outward, 0, 'YXZ');
     // Turn near the ankle, so the legs keep their distance and the right heel stays off the pedal.
     const aside = (left ? -0.122 : 0.075) * outward;
     shoe.position.x += aside * Math.cos(yaw) + drift * Math.sin(yaw);
     shoe.position.z += drift * Math.cos(yaw) - aside * Math.sin(yaw);
     shoe.position.y += soleRise(pitch) + 0.06 * Math.sin(Math.PI * k)
-      + 0.046 * Math.sin(Math.PI * away) + 0.04 * Math.sin(Math.PI * reach);
+      + 0.046 * Math.sin(Math.PI * back) + 0.04 * Math.sin(Math.PI * reach);
   }
 
   function grip(end: T.Vector3, side: number) {
@@ -435,12 +453,17 @@ export function roadsidePose(bike: T.Group, fork: T.Group) {
 
   function hand(end: T.Vector3, side: number, body: T.Mesh, bend: T.Vector3) {
     grip(end, side);
-    target.set(side * 0.235, -0.083, -0.09 + 0.025 * idle * Math.sin(clock * 0.83 + side)).applyQuaternion(body.quaternion).add(body.position);
-    // The hand nearest the post steadies the bike a moment longer.
-    const free = side < 0 ? ease(t, park + 0.98, rest - 0.14) : ease(t, park + 1.07, rest);
+    target.set(side < 0 ? -0.24 : 0.265, -0.083, -0.09 + 0.012 * idle * Math.sin(clock * 0.83 + side)).applyQuaternion(body.quaternion).add(body.position);
+    // The hand nearest the post steadies the bike a moment longer, and takes hold of it first.
+    const free = side < 0
+      ? lerp(ease(t, park + 1.2, park + 1.8), ease(t, park + 0.98, rest - 0.15), resumed)
+      : lerp(ease(t, park + 1.45, park + 2.2), ease(t, park + 1.05, rest), resumed);
     end.lerp(target, free);
-    end.x += side * 0.095 * Math.sin(Math.PI * free);
-    end.y += 0.045 * Math.sin(Math.PI * free);
+    // The left hand passes in front of the body on its way.
+    const swell = Math.sin(Math.PI * free);
+    end.x += side * (side < 0 ? 0.12 : 0.095) * swell;
+    end.y += 0.045 * swell;
+    if (side < 0) end.z -= 0.05 * swell;
     // Soft elbows, pointing down and a little out.
     target.set(side * lerp(0.6, 0.41, free), -0.9 * (1 - free), lerp(0.55, 1, free)).applyAxisAngle(T.Object3D.DEFAULT_UP, body.rotation.y);
     bend.lerp(target, ease(t, 0.2, 0.9));

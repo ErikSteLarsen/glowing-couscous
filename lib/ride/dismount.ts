@@ -1,11 +1,13 @@
 // A partial dismount can reverse in place. Once parked, depart along a forward arc.
-export const stopTiming = { wait: 1.7, walk: 3.6, park: 8.6, idle: 10.2 };
+export const stopTiming = { wait: 1.7, walk: 3.6, park: 8.6, idle: 10.9 };
 export const riding = { seconds: 0, rate: 0, waiting: 0, returning: false };
 
 /** Collect the bike briskly, walk it back at a walking pace, then swing on unhurried. */
 function resumeRate({ seconds, returning }: typeof riding) {
   if (!returning) return -1.25;
-  if (seconds > stopTiming.park) return -1.4;
+  // Step in and take hold, then pull the bike upright more slowly.
+  if (seconds > stopTiming.park + 0.95) return -2.4;
+  if (seconds > stopTiming.park) return -1.6;
   if (seconds > stopTiming.walk) return -0.95;
   return seconds > 0.95 ? -0.86 : -1.25;
 }
