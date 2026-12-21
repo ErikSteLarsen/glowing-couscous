@@ -67,7 +67,7 @@ function shell(k: Shapes, f: Frame, { back, tip, h, half }: Shell) {
   for (const side of [-1, 1]) {
     for (let i = 0; i < ribs; i++) for (let j = 0; j < steps; j++) {
       const [t, next] = [i / ribs, (i + 1) / ribs], [u, up] = [j / steps, (j + 1) / steps];
-      k.quad(TILE[i % 2], f(...rib(t, side, u)), f(...rib(next, side, u)), f(...rib(next, side, up)), f(...rib(t, side, up)), side > 0 ? 1.02 : 0.95);
+      k.quad(TILE[i % 2], f(...rib(t, side, u)), f(...rib(next, side, u)), f(...rib(next, side, up)), f(...rib(t, side, up)), side > 0 ? 1.4 : 1.25);
     }
     for (let j = 0; j < steps; j++) k.beam(f, rib(1, side, j / steps), rib(1, side, (j + 1) / steps), 0.5, '#fffaf0');
   }
@@ -226,7 +226,7 @@ const terraces = [
 
 export const sydney: Sight[] = [
   { name: 'Ferry wharf', at: 6350, clear: [[-10, 30, 8, 26]], build(k) {
-    harbourside(k, { from: -62 });
+    harbourside(k, { from: -88 });
     ferryWharf(k);
     gums(k, 8, 24, 50, -10, 48);
     for (let d = 28; d < 48; d += 6) planter(k, beside(k, d, 6.6, 0, 0.1), '#a98962', GUM_LEAVES);
@@ -302,7 +302,7 @@ export const sydney: Sight[] = [
     gardenWall(k, 26, 50, 12.5);
   } },
   { name: 'Sandstone landing', at: 7150, build(k) {
-    harbourside(k, { to: 20 });
+    harbourside(k, { to: 28 });
     gardenWall(k, -50, 38, 12.5, 2);
     gums(k, 9, 16, 44);
     for (let i = 0; i < 7; i++) k.box(floating(k, 6, -QUAY_EDGE - 0.6 - i * 0.7), 0, -4, 0, 0.75, 4.4 - waterRise(k, 6) - 0.55 * (i + 1), 8, SANDSTONE[i % 2]);

@@ -7,7 +7,7 @@ import {
 
 const BRICK = '#8f4f41', YELLOW_BRICK = '#a98a64', PORTLAND = '#cfc4b0', SLATE = '#3f4a5c', GOLD = '#e2b04e';
 const STEEL_BLUE = '#4f8fb8', PALE_BLUE = '#a9cfe0', WHITE = '#eee9de';
-const YORK_STONE = ['#8f857a', '#857c73'] as const, GRANITE = '#958e86';
+const YORK_STONE = ['#8d8479', '#878077'] as const, GRANITE = '#958e86';
 const AMBER = '#ffbe63';
 const QUAY_EDGE = 10.5;
 /** The bridge: metres along the road from the first tower. */
@@ -165,6 +165,13 @@ function bridgeTower(k: Kit, f: Frame, foot: number) {
   for (const side of [-1, 1]) {
     const flank: Wall = (u, y, out = 0) => f(side * (outer + out), y, u);
     for (const y of [3, 9, 15, 24]) for (const u of [-2.8, 0, 2.8]) sash(k, flank, u, y, 1, 3.2, k.random() < 0.4, GOTHIC);
+    // Blind arches line the passage over the road.
+    const passage: Wall = (u, y, out = 0) => f(side * (inner - out), y, u);
+    for (const u of [-3.2, 0, 3.2]) {
+      archPanel(k, passage, u, 1.2, 2.3, 7.2, '#e6dac2', 0.06, true);
+      archPanel(k, passage, u, 1.2, 1.7, 6.5, '#8d8479', 0.1, true);
+    }
+    for (const y of [0.5, 9.2]) panel(k, passage, 0, y, depth, 0.45, '#e6dac2', 0.12);
     // Turrets at the corners rise past the roof line.
     for (const end of [-1, 1]) {
       const [x, z] = [side * outer, end * half];
@@ -240,6 +247,8 @@ function abutment(k: Kit, along: number) {
       archPanel(k, wall, 0, 1, 2, 5, '#5b5550', 0.1, true);
       k.glow(() => archPanel(k, wall, 0, 7.4, 0.9, 2, AMBER, 0.08, true));
     }
+    archPanel(k, (u, y, out = 0) => f(side * (10.7 - out), y, u), 0, 1, 2.8, 6, '#eee3cc', 0.06, true);
+    archPanel(k, (u, y, out = 0) => f(side * (10.7 - out), y, u), 0, 1, 2.1, 5.3, '#5b5550', 0.1, true);
     k.box(f, x, 11, 0, 5.8, 0.5, 6.8, '#eee3cc');
     for (const u of [-2, 2]) for (const z of [-2.5, 2.5]) k.pillar(f, x + u, 11.5, z, 0.6, 1.8, '#d9cdb7', 0.05, 6);
     k.poly(f, SLATE, [[x - 2.4, 11.5, 2.8], [x + 2.4, 11.5, 2.8], [x, 16, 0]], 1.1);
@@ -356,6 +365,7 @@ function clockTower(k: Kit, along: number, x: number) {
     for (const y of [1, 6, 11]) sash(k, front, z - 1.95, y, 1.7, 3.3, k.random() < 0.45, { frame: pale, glass: '#3c4250', lit: AMBER, pointed: true });
   }
   k.box(f, 5, 16, -38, 11, 0.6, 66, pale);
+  for (const u of [-3.6, 0, 3.6]) for (const y of [1, 6, 11]) sash(k, endWall(f, -5, 5), u, y, 1.9, 3.3, k.random() < 0.6, { frame: pale, glass: '#3c4250', lit: AMBER, pointed: true });
 }
 function coffeeKiosk(k: Kit, f: Frame) {
   const green = '#24483c', front = roadWall(f, 0);
@@ -385,8 +395,8 @@ export const london: Sight[] = [
   } },
   { name: 'River bus', at: 8240, build(k) {
     londonStreet(k, -40, 8);
-    embankment(k, -1, 8, 22, false);
-    embankment(k, 1, -40, 22, true);
+    embankment(k, -1, 8, 24, false);
+    embankment(k, 1, -40, 24, true);
     wharves(k, -40, 60, 74);
     wharves(k, 0, 60, -78);
     k.moving(floating(k, 30, 34, -0.1), riverBus, (object, seconds, gap) => { object.position.set(0, 0.06 * Math.sin(seconds), 12 - 16 * cue(gap)); });
@@ -399,8 +409,8 @@ export const london: Sight[] = [
   } },
   { name: 'Working barge', at: 8560, build(k) {
     k.moving(floating(k, 6, -34, 0.15), barge, (object, seconds, gap) => { object.position.set(0, 0.07 * Math.sin(seconds * 0.8), 6 - 10 * cue(gap)); });
-    embankment(k, -1, -54, 40);
-    embankment(k, 1, -54, 40);
+    embankment(k, -1, -58, 40);
+    embankment(k, 1, -58, 40);
     wharves(k, -100, 40, -80);
     wharves(k, -100, -20, 78);
   } },

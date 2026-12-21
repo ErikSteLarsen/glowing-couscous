@@ -34,10 +34,13 @@ function forest(k: Kit, o: { from: number; to: number; side: 1 | -1; count: numb
     if (keep(d, x)) snowFir(k, stand(k, d, x), Math.abs(x) < 16 ? h * 0.7 : h);
   }
 }
-/** Rounded snow thrown up by the plough, along the shoulder. */
-function snowbank(k: Kit, from: number, to: number, side: 1 | -1) {
+/** Rounded snow thrown up by the plough, along the shoulder. It can start or stop gradually. */
+function snowbank(k: Kit, from: number, to: number, side: 1 | -1, ends?: 'start' | 'stop') {
   const ring = (d: number) => {
-    const swell = 0.75 + 0.3 * Math.sin(d * 0.37 + side) + 0.15 * Math.sin(d * 0.9);
+    let left = 1;
+    if (ends === 'start') left = Math.min(1, (d - from) / 16);
+    if (ends === 'stop') left = Math.min(1, (to - d) / 16);
+    const swell = left * (0.75 + 0.3 * Math.sin(d * 0.37 + side) + 0.15 * Math.sin(d * 0.9)) - 0.35 * (1 - left);
     return [[3.75, -0.1], [4.25, 0.45 * swell], [5, 0.7 * swell], [6.1, 0.4 * swell], [7.4, -0.5]].map(([x, y]) => k.along(d, side * x, y));
   };
   let last = ring(from);
@@ -51,10 +54,10 @@ function snowRock(k: Kit, f: Frame, size: number) {
   k.ball(f, 0, 0, 0, size, pick(k, [SLATE, '#6d737a', '#7a7578']), size * 0.8, 7, 4);
   k.ball(f, 0, size * 0.42, 0, size * 0.78, SNOW, size * 0.5, 7, 4);
 }
-function wayside(k: Kit, o: { rocks?: number; firs?: number; keep?: (d: number, x: number) => boolean } = {}) {
-  const { rocks = 7, firs = 34, keep } = o;
+function wayside(k: Kit, o: { rocks?: number; firs?: number; keep?: (d: number, x: number) => boolean; ends?: 'start' } = {}) {
+  const { rocks = 7, firs = 34, keep, ends } = o;
   for (const side of [-1, 1] as const) {
-    snowbank(k, -50, 50, side);
+    snowbank(k, -50, 50, side, ends);
     forest(k, { from: -50, to: 50, side, count: firs, keep });
     for (let i = 0; i < rocks; i++) {
       const d = -48 + k.random() * 96, x = side * (9 + k.random() * 13);
@@ -128,7 +131,14 @@ function cableway(k: Kit) {
 }
 function frozenFall(k: Kit, f: Frame) {
   const ice = ['#9fd0de', '#c4e4ea', '#7fbcd0', '#e4f4f4'];
-  for (let i = 0; i < 9; i++) k.ball(f, 2.5 + (i % 3), -0.5 + (i % 4) * 2.3, -5 + i * 1.25, 2.1 + (i % 3) * 0.4, i % 2 ? SLATE : '#6d737a', 2, 7, 4);
+  // A broken rock step, lower towards its ends, with snow on every ledge.
+  for (let i = 0; i < 15; i++) {
+    const z = -14 + i * 2, h = Math.max(1.6, 7.4 - Math.abs(z) * 0.42 + Math.sin(i * 2.3)), x = 4.6 + Math.sin(i * 1.7) * 0.8;
+    k.pillar(f, x, -3, z, 3.4, h + 3, i % 2 ? SLATE : '#72777c', 2.1, 6);
+    k.ball(f, x, h, z, 2.3, SNOW, 0.75, 7, 4);
+    k.pillar(f, x - 2.1, -3, z + 0.7, 2.2, h * 0.5 + 3, i % 3 ? '#666c73' : '#7a7a7d', 1.3, 6);
+    k.ball(f, x - 2.1, h * 0.5, z + 0.7, 1.45, SNOW, 0.5, 7, 4);
+  }
   for (let step = 0; step < 3; step++) {
     const y = 7.2 - step * 2.5, x = 1.6 - step * 1.1, wide = 5.2 + step * 1.4;
     for (let i = 0; i < 11; i++) {
@@ -165,7 +175,7 @@ function viaduct(k: Kit) {
       for (const out of [-half, half]) {
         // Wedge-shaped stones round the opening, then level courses up to the track.
         k.quad(i % 2 ? '#c5bfb2' : '#b3ada3', at(a, ay, out * 1.02), at(b, by, out * 1.02), at(d, dy, out * 1.02), at(c, cy, out * 1.02));
-        const rows = 4, [e, g] = [c, d].map((s) => Math.max(middle - span / 2, Math.min(middle + span / 2, s)));
+        const rows = 4, e = i === 0 ? middle - span / 2 : c, g = i === steps - 1 ? middle + span / 2 : d;
         for (let row = 0; row < rows; row++) {
           const level = (y: number, n: number) => y + ((deck - y) * n) / rows;
           k.quad(STONE[(row + i + arch) % 4], at(e, level(cy, row), out), at(g, level(dy, row), out), at(g, level(dy, row + 1), out), at(e, level(cy, row + 1), out));
@@ -216,16 +226,21 @@ function viaduct(k: Kit) {
 function tunnelCrag(k: Kit) {
   const f = k.road(0), mouth = -2.5 * VIADUCT.span - 13;
   const at = (s: number, y: number, out: number) => viaductPoint(f, s, y, out);
+  // A solid wall carries the track from the last arch to the rock.
+  for (const out of [-VIADUCT.half, VIADUCT.half]) for (let row = 0; row < 12; row++) for (let i = 0; i < 4; i++) {
+    const [a, b] = [i, i + 1].map((n) => mouth - 1 + (n * 15) / 4), y = VIADUCT.deck - 24 + row * 2;
+    k.quad(STONE[(row + i) % 4], at(a, y, out), at(b, y, out), at(b, y + 2, out), at(a, y + 2, out));
+  }
   const rock = ['#77757b', '#6a6a72', '#868288', '#5f626b'];
   // Leaning slabs of rock, highest behind the portal.
   const slabs = [[-9, 10, 35, 15], [-19, -2, 42, 20], [-7, -13, 31, 15], [-24, 16, 34, 16], [-11, 25, 25, 14], [-9, -26, 24, 13], [-34, 3, 47, 22]];
   for (const [n, [s, out, top, wide]] of slabs.entries()) {
     const ring = (y: number, share: number) => Array.from({ length: 7 }, (_, i) => {
       const angle = (i * 2 * Math.PI) / 7 + n;
-      return at(mouth + s - (1 - share) * 4 + Math.cos(angle) * wide * share * 0.62, y + (y > 20 ? 3 * Math.sin(i * 2.1 + n) : 0), out + Math.sin(angle) * wide * share * 0.6);
+      return at(mouth + 4 + s - (1 - share) * 4 + Math.cos(angle) * wide * share * 0.62, y + (y > 20 ? 3 * Math.sin(i * 2.1 + n) : 0), out + Math.sin(angle) * wide * share * 0.6);
     });
     const [low, ledge, shelf, high] = [ring(-10, 1.15), ring(top * 0.55, 0.92), ring(top * 0.58, 0.8), ring(top, 0.45)];
-    const peak = at(mouth + s - 2.2, top + 3, out);
+    const peak = at(mouth + 1.8 + s, top + 3, out);
     for (let i = 0; i < 7; i++) {
       const j = (i + 1) % 7;
       k.quad(rock[(i + n) % 4], low[i], low[j], ledge[j], ledge[i]);
@@ -262,7 +277,7 @@ function redTrain(k: Kit) {
   const f = k.road(0);
   for (let car = 0; car < 3; car++)
     k.moving(f, (s, o) => coach(s, shift(o, 0, 0, 0, Math.PI / 2), car === 0), (object, _seconds, gap) => {
-      const s = 42 - 72 * cue(gap - 20) + car * 16, angle = s / VIADUCT.radius;
+      const s = 60 - 160 * cue(gap - 75) + car * 16, angle = s / VIADUCT.radius;
       object.position.set(VIADUCT.radius * Math.sin(angle), VIADUCT.deck + 0.15, VIADUCT.radius * (1 - Math.cos(angle)));
       object.rotation.y = -angle;
     });
@@ -318,7 +333,7 @@ const openValley = (d: number, x: number) => Math.abs(d) > 30 || Math.abs(x) > 3
 
 export const alps: Sight[] = [
   { name: 'Mountain chalets', at: 5450, build(k) {
-    wayside(k, { firs: 24, keep: (d, x) => x > 0 || d < -15 || Math.abs(x) > 34 });
+    wayside(k, { firs: 24, ends: 'start', keep: (d, x) => x > 0 || d < -15 || Math.abs(x) > 34 });
     chalet(k, stand(k, 2, -14.5, -0.15));
     chalet(k, stand(k, 24, -15.5, -0.1), { w: 9, depth: 8, wood: LOG_LIGHT, shutter: '#9b3c33' });
     chalet(k, stand(k, 44, 17, 0.2), { w: 8.5, depth: 7, storeys: 1 });
@@ -360,7 +375,7 @@ export const alps: Sight[] = [
   { name: 'Snow plough', at: 6245, build(k) {
     snowPlough(k, stand(k, 5, 11.5, 0.5));
     for (const side of [-1, 1] as const) {
-      snowbank(k, -45, 18, side);
+      snowbank(k, -45, 14, side, 'stop');
       forest(k, { from: -45, to: 25, side, count: 16, keep: (d, x) => x < 0 || Math.abs(d - 5) > 9 });
     }
   } },

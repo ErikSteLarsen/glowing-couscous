@@ -5,7 +5,7 @@ import {
 } from './world-east-parts';
 
 const CLAY = ['#cf8158', '#c27350', '#d9936a', '#b96a4d'], SANDSTONE = '#d29a68', DEEP = '#8f4c3a', TEAL = '#2f8a86', GREEN = '#3f7f5f';
-const PATH = ['#cf9a72', '#c58c66'] as const;
+const PATH = ['#cd9770', '#c8906a'] as const;
 const FRUIT = ['#e8862f', '#f0a53c'];
 
 /** A date palm with a skirt of old leaves and drooping fronds. */
@@ -263,7 +263,7 @@ function lanternStall(k: Kit, f: Frame) {
 
 export const marrakech: Sight[] = [
   { name: 'Garden pavilion', at: 7250, build(k) {
-    gardens(k, { from: -70, palms: 6, oranges: false });
+    gardens(k, { from: -72, palms: 6, oranges: false });
     pavilion(k, stand(k, 10, 17));
     for (const [d, x] of [[-4, 13], [24, 13], [32, 18], [40, 13], [47, 19]]) orangeTree(k, stand(k, d, x));
     rampart(k, { from: -58, to: 50, x: -16, h: 5 });
@@ -285,6 +285,8 @@ export const marrakech: Sight[] = [
     medinaRow(k, -50, 4, -14);
     wallFountain(k, stand(k, 10, -13));
     rampart(k, { from: 15, to: 48, x: -21, h: 4.5 });
+    gardenBed(k, 15, 50, -12.5);
+    gardenBed(k, 15, 50, -17);
     for (const d of [18, 27, 36, 45]) palm(k, stand(k, d, -15), 9 + k.random() * 3);
     bench(k, beside(k, 24, -8.6, Math.PI, 0.1), '#8b5a3c');
   } },
@@ -293,11 +295,14 @@ export const marrakech: Sight[] = [
     gardens(k, { palms: 8, people: 10 });
     for (const [d, x] of [[-44, -14], [-34, -19], [-24, -13.5], [-12, -16], [40, -13], [47, -17]]) palm(k, stand(k, d, x), 8 + k.random() * 4);
     for (let d = -42; d < 48; d += 6) orangeTree(k, stand(k, d, -12 - (Math.abs(d) % 4)), 3.2);
+    gardenBed(k, -50, -14, -15);
+    gardenBed(k, -50, -14, -20);
+    gardenBed(k, 38, 50, -15);
     for (let d = -46; d < 48; d += 4) planter(k, beside(k, d, -7, 0, 0.1), '#c0714a', ['#5a7a45', '#d2517a', '#6b8a4d'], 0.55);
   } },
   { name: 'Hedge walk', at: 7750, build(k) {
     gardens(k, { palms: 6, oranges: false });
-    for (const x of [12, 15, 19, 22]) for (let d = -30; d < 40; d += 1.5) k.box(stand(k, d, x), 0, -0.5, 0, 1, 1.5, 1.56, d % 3 ? '#557a48' : '#5f8650');
+    for (const x of [12, 15, 19, 22]) for (let d = -30; d < 40; d += 1.5) k.box(stand(k, d, x), 0, -0.5, 0, 1, 1.5, 2, d % 3 ? '#557a48' : '#5f8650');
     for (const d of [-20, -4, 12, 28]) {
       const f = stand(k, d, 17);
       k.box(f, 0, -0.3, 0, 0.5, 0.9, 0.5, '#d9b083');

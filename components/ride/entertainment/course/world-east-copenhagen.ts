@@ -7,7 +7,7 @@ import {
 
 const OCHRE = '#d79a3c', OXBLOOD = '#9c3f34', CHALK = '#e6dccb', BLUE = '#5f86a0', RUST = '#c4693f', SAGE = '#8b9b7c', ROSE = '#c98a78';
 const TILES = '#8e4a3c', SLATE = '#4b5563';
-const COBBLES = ['#8d8486', '#837b80'] as const;
+const COBBLES = ['#8b8285', '#857d81'] as const;
 const GRANITE = '#8f8a8c';
 /** The houses line the left pavement; the canal lies beyond the right one. */
 const HOUSE_LINE = -13, QUAY_EDGE = 7.6, BERTH = 19;
