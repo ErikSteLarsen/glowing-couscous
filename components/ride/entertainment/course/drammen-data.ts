@@ -83,6 +83,8 @@ function index<Item extends Box>(items: Item[]) {
 }
 
 const NEAREST = 24;
+/** Metres of forest floor around each tree. */
+export const FLOOR = 11;
 
 export function cityData(file: MapFile, course: VirtualCourse, at: ReturnType<typeof roadPath>) {
   const { nx, nz, step, x: west, z: north, rise } = file.ground;
@@ -197,6 +199,8 @@ export function cityData(file: MapFile, course: VirtualCourse, at: ReturnType<ty
     footprints: index(buildings),
     buildings: own(buildings),
     trees: index(trees),
+    /** Trees up the hills, for the forest floor under them. */
+    woods: index(trees.filter(({ x, z }) => natural(x, z) > 32).map(({ x, z }) => ({ x, z, x0: x - FLOOR, x1: x + FLOOR, z0: z - FLOOR, z1: z + FLOOR }))),
     cars: index(cars),
   };
 }

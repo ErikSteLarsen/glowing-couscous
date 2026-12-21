@@ -1,9 +1,9 @@
 import * as T from 'three';
-import { COVER, HOUSE, STREET, TILE, type City, type Outline } from './drammen-data';
+import { COVER, FLOOR, HOUSE, STREET, TILE, type City, type Outline } from './drammen-data';
 import type { water } from './water';
 
 const COVERS: Record<number, string> = {
-  [COVER.wood]: '#54754a', [COVER.grass]: '#86a95c', [COVER.farm]: '#b3b169', [COVER.paved]: '#b5aea4', [COVER.pitch]: '#5f9a55',
+  [COVER.wood]: '#5a7d4c', [COVER.grass]: '#86a95c', [COVER.farm]: '#b3b169', [COVER.paved]: '#b5aea4', [COVER.pitch]: '#5f9a55',
   [COVER.sand]: '#d6c193', [COVER.bed]: '#b0675c', [COVER.pond]: '#4d8ba3', [COVER.works]: '#a5a099', [COVER.platform]: '#a29a90', [COVER.town]: '#b1a99e',
 };
 const SURFACES: Record<number, string> = {
@@ -40,6 +40,13 @@ function paint(p: CanvasRenderingContext2D, city: City, i: number, j: number, pi
     p.fill();
     if (kind === COVER.pitch && detailed) stroke(line, 0.3, PAINT, true);
   }
+  p.fillStyle = COVERS[COVER.wood];
+  p.beginPath();
+  for (const { x, z } of city.woods(i, j)) {
+    p.moveTo(x + FLOOR, z);
+    p.arc(x, z, FLOOR, 0, Math.PI * 2);
+  }
+  p.fill();
   const buildings = city.footprints(i, j);
   const apron: Partial<Record<number, number>> = { [HOUSE.block]: 11, [HOUSE.office]: 16, [HOUSE.shop]: 18, [HOUSE.works]: 18, [HOUSE.school]: 9, [HOUSE.church]: 6, [HOUSE.home]: 1.6 };
   for (const { kind, outline } of buildings) if (apron[kind]) stroke(outline, apron[kind], PAVING, true);

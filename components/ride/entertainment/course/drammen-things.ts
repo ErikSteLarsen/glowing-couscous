@@ -12,7 +12,7 @@ export function standing(x: number, y: number, z: number, yaw = 0): Frame {
   return (u, up, v) => new T.Vector3(x + u * c - v * s, y + up, z + u * s + v * c);
 }
 
-const KINDS: TreeKind[] = ['oak', 'oak', 'willow', 'poplar'];
+const KINDS: TreeKind[] = ['oak', 'oak', 'willow', 'oak', 'poplar'];
 const CROWNS = ['#4f8248', '#5d8f4c', '#6a9e4a', '#47834f', '#7da355', '#3f7a45'];
 const NEEDLES = ['#2b5a4c', '#33644f', '#264f47'];
 

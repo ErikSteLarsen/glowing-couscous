@@ -57,7 +57,7 @@ test('houses and trees leave the road and the camera clear', () => {
   for (const tile of everyTile) {
     for (const { id, outline } of city.buildings(...tile)) {
       houses++;
-      if (replaced.has(id)) continue;
+      if (replaced.has(Math.abs(id))) continue;
       for (let n = 0; n < outline.length; n += 2) {
         const m = (n + 2) % outline.length;
         for (const t of [0, 0.25, 0.5, 0.75]) {

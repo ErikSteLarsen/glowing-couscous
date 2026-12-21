@@ -64,7 +64,7 @@ export function realTown(options: {
     if (foam) group.add(foam);
     let count = 0;
     for (const building of town.buildings(i, j)) {
-      if (replaced.has(building.id)) continue;
+      if (replaced.has(Math.abs(building.id))) continue;
       house(k, town, building, x0, z0, near);
       if (++count % (near ? 3 : 14) === 0) yield;
     }
