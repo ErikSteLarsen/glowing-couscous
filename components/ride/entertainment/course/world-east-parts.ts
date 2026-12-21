@@ -45,6 +45,9 @@ export function shift(f: Frame, x: number, y: number, z: number, turn = 0, scale
 const world: Frame = (x, y, z) => new Vector3(x, y, z);
 export const link = (k: Shapes, a: Point, b: Point, thick: number, tint: string) => k.beam(world, [a.x, a.y, a.z], [b.x, b.y, b.z], thick, tint);
 
+/** The same frame with other proportions: `wide` along x and `tall` up. */
+export const stretch = (f: Frame, wide: number, tall: number): Frame => (x, y, z) => f(x * wide, y * tall, z);
+
 /** The wall of a box towards the road, and the end the approaching rider sees. */
 export const roadWall = (f: Frame, x: number, z = 0): Wall => (u, y, out = 0) => f(x - out, y, z + u);
 export const endWall = (f: Frame, z: number, x = 0): Wall => (u, y, out = 0) => f(x + u, y, z + out);

@@ -143,7 +143,7 @@ function frozenFall(k: Kit, f: Frame) {
 }
 
 /** The bridge deck: metres along it from the road (right is positive), height above the road, and outwards from its middle. */
-const VIADUCT = { radius: 125, span: 24, pier: 3, spring: 24, deck: 38, half: 2.4 };
+const VIADUCT = { radius: 115, span: 20, pier: 2.8, spring: 9.5, deck: 20.5, half: 2.1 };
 function viaductPoint(f: Frame, along: number, up: number, out: number) {
   const angle = along / VIADUCT.radius, r = VIADUCT.radius - out;
   return f(r * Math.sin(angle), up, VIADUCT.radius - r * Math.cos(angle));
@@ -161,7 +161,7 @@ function viaduct(k: Kit) {
         const angle = Math.PI * (1 - n / steps);
         return [middle + Math.cos(angle) * (radius + grow), spring + Math.sin(angle) * (radius + grow)] as const;
       };
-      const [[a, ay], [b, by]] = [curve(i), curve(i + 1)], [[c, cy], [d, dy]] = [curve(i, 1.1), curve(i + 1, 1.1)];
+      const [[a, ay], [b, by]] = [curve(i), curve(i + 1)], [[c, cy], [d, dy]] = [curve(i, 0.8), curve(i + 1, 0.8)];
       for (const out of [-half, half]) {
         // Wedge-shaped stones round the opening, then level courses up to the track.
         k.quad(i % 2 ? '#c5bfb2' : '#b3ada3', at(a, ay, out * 1.02), at(b, by, out * 1.02), at(d, dy, out * 1.02), at(c, cy, out * 1.02));
@@ -182,7 +182,7 @@ function viaduct(k: Kit) {
     const courses = 14;
     for (let row = 0; row < courses; row++) {
       const level = (n: number) => ground + ((spring + 2.5 - ground) * n) / courses;
-      const reach = (y: number) => 1 + Math.max(0, spring - y) * 0.018;
+      const reach = (y: number) => 1 + Math.max(0, spring - y) * 0.022;
       const ring = (y: number) => {
         const [w, d] = [(pier / 2) * reach(y), half * reach(y)];
         return [at(s - w, y, -d), at(s + w, y, -d), at(s + w, y, d), at(s - w, y, d)];
@@ -206,9 +206,9 @@ function viaduct(k: Kit) {
     const [a, b] = slab(deck + 0.1, -half), [c, d] = slab(deck + 0.1, half);
     k.quad('#dfe7ea', a, b, d, c);
     if (Math.round((s - first) / 4) % 6 === 0) {
-      const top = at(s, deck + 6, half + 0.2);
+      const top = at(s, deck + 5, half + 0.2);
       link(k, at(s, deck, half + 0.2), top, 0.18, '#525c63');
-      link(k, top, at(s, deck + 5.7, -0.4), 0.1, '#525c63');
+      link(k, top, at(s, deck + 4.7, -0.4), 0.1, '#525c63');
     }
   }
 }
@@ -218,11 +218,11 @@ function tunnelCrag(k: Kit) {
   const at = (s: number, y: number, out: number) => viaductPoint(f, s, y, out);
   const rock = ['#77757b', '#6a6a72', '#868288', '#5f626b'];
   // Leaning slabs of rock, highest behind the portal.
-  const slabs = [[-9, 9, 58, 16], [-20, -4, 66, 20], [-7, -13, 50, 15], [-24, 14, 57, 16], [-11, 23, 42, 14], [-9, -25, 38, 13], [-34, 3, 72, 22]];
+  const slabs = [[-9, 10, 35, 15], [-19, -2, 42, 20], [-7, -13, 31, 15], [-24, 16, 34, 16], [-11, 25, 25, 14], [-9, -26, 24, 13], [-34, 3, 47, 22]];
   for (const [n, [s, out, top, wide]] of slabs.entries()) {
     const ring = (y: number, share: number) => Array.from({ length: 7 }, (_, i) => {
       const angle = (i * 2 * Math.PI) / 7 + n;
-      return at(mouth + s - (1 - share) * 4 + Math.cos(angle) * wide * share * 0.62, y + (y > 30 ? 3 * Math.sin(i * 2.1 + n) : 0), out + Math.sin(angle) * wide * share * 0.6);
+      return at(mouth + s - (1 - share) * 4 + Math.cos(angle) * wide * share * 0.62, y + (y > 20 ? 3 * Math.sin(i * 2.1 + n) : 0), out + Math.sin(angle) * wide * share * 0.6);
     });
     const [low, ledge, shelf, high] = [ring(-10, 1.15), ring(top * 0.55, 0.92), ring(top * 0.58, 0.8), ring(top, 0.45)];
     const peak = at(mouth + s - 2.2, top + 3, out);
@@ -262,7 +262,7 @@ function redTrain(k: Kit) {
   const f = k.road(0);
   for (let car = 0; car < 3; car++)
     k.moving(f, (s, o) => coach(s, shift(o, 0, 0, 0, Math.PI / 2), car === 0), (object, _seconds, gap) => {
-      const s = 46 - 64 * cue(gap - 15) + car * 16, angle = s / VIADUCT.radius;
+      const s = 42 - 72 * cue(gap - 20) + car * 16, angle = s / VIADUCT.radius;
       object.position.set(VIADUCT.radius * Math.sin(angle), VIADUCT.deck + 0.15, VIADUCT.radius * (1 - Math.cos(angle)));
       object.rotation.y = -angle;
     });

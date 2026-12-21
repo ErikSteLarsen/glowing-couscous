@@ -156,7 +156,7 @@ function minaretFace(k: Kit, wall: Wall, variant: number) {
   }
 }
 function koutoubia(k: Kit) {
-  const f = stand(k, 0, -30, -0.4), stone = '#d8a06e', w = 9, h = 37;
+  const f = shift(stand(k, 0, -27, -0.4), 0, 0, 0, 0, 0.62), stone = '#d8a06e', w = 9, h = 37;
   k.box(f, 0, -4, 0, w, h + 4, w, stone);
   for (const u of [-1, 1]) for (const v of [-1, 1]) k.box(f, u * (w / 2 - 0.35), 0, v * (w / 2 - 0.35), 0.85, h, 0.85, '#e0ab7a');
   minaretFace(k, roadWall(f, -w / 2), 0);
@@ -263,10 +263,10 @@ function lanternStall(k: Kit, f: Frame) {
 
 export const marrakech: Sight[] = [
   { name: 'Garden pavilion', at: 7250, build(k) {
-    gardens(k, { from: -20, palms: 5, oranges: false });
+    gardens(k, { from: -70, palms: 6, oranges: false });
     pavilion(k, stand(k, 10, 17));
     for (const [d, x] of [[-4, 13], [24, 13], [32, 18], [40, 13], [47, 19]]) orangeTree(k, stand(k, d, x));
-    rampart(k, { from: -5, to: 50, x: -17, h: 5 });
+    rampart(k, { from: -58, to: 50, x: -16, h: 5 });
     for (const d of [4, 22, 38]) palm(k, stand(k, d, -13), 8 + k.random() * 3);
   } },
   { name: 'City ramparts', at: 7350, build(k) {
@@ -318,8 +318,9 @@ export const marrakech: Sight[] = [
     k.moving(stand(k, 9, 15), (s, o) => s.poly(o, '#efdcb4', [[0.5, 8.4, -4], [0.5, 8.4, 4], [6, 9.4, 4], [6, 9.4, -4]]), (object, seconds) => { object.rotation.z = 0.05 * Math.sin(seconds * 0.9); });
   } },
   { name: 'Lantern stall', at: 8045, build(k) {
-    gardens(k, { palms: 4, people: 6, oranges: false, to: 25 });
+    gardens(k, { palms: 4, people: 6, oranges: false, to: 42 });
     medinaRow(k, -45, 8, -14);
+    medinaRow(k, 22, 40, -14);
     lanternStall(k, stand(k, 14, -12.6));
     fruitCart(k, beside(k, -8, 10.6, 0, 0.1));
     k.moving(stand(k, 2, 14), (s, o) => s.glow(() => { for (let i = 0; i < 5; i++) s.ball(o, 0, 0.5, -8 + i * 4, 0.16, '#ffc062', 0.24, 6, 4); }), (object, _seconds, gap) => { object.scale.setScalar(0.7 + 0.3 * cue(gap)); });

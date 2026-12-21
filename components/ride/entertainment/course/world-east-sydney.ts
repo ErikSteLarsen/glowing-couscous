@@ -5,7 +5,7 @@ import {
   railing, roadWall, endWall, shift, stand, streetLamp, terrace, waterRise, type Wall,
 } from './world-east-parts';
 
-const SANDSTONE = ['#d3b48a', '#c7a67c'] as const, SAND_EDGE = '#c0a077';
+const SANDSTONE = ['#cdb18b', '#c8ab84'] as const, SAND_EDGE = '#c0a077', MASONRY = ['#cbaa7e', '#bf9d72', '#d5b78c'];
 const GUM_LEAVES = ['#6d8a6a', '#5f7f66', '#7d9870', '#567560'];
 const RUSSET = '#b98a78', TILE = ['#f7f1e2', '#ece4d2'], GLASS = '#5a4a3f';
 const QUAY_EDGE = 12;
@@ -96,23 +96,23 @@ function hall(k: Shapes, f: Frame) {
   shell(k, f, { back: 13, tip: 31, h: 14.5, half: 8.2 });
 }
 function operaHouse(k: Kit) {
-  const f = beside(k, 0, -58, -0.34), depth = waterRise(k, 0) - 2, top = 5;
-  k.box(f, 0, depth, 0, 74, top - depth, 50, RUSSET);
-  k.box(f, 0, top, 0, 74.6, 0.4, 50.6, '#c99d8a');
-  for (const [wall, length] of [[endWall(f, 25), 70], [roadWall(f, -37), 46]] as ReadonlyArray<readonly [Wall, number]>) {
-    for (let i = 0; i < length / 1.6; i++) panel(k, wall, -length / 2 + i * 1.6, 0.4, 0.12, top - 0.6, '#9b6f60');
-    panel(k, wall, 0, 2, length * 0.8, 1.3, '#4a4442', 0.08);
+  const f = beside(k, 0, -46, -0.3), depth = waterRise(k, 0) - 2, top = 3.6;
+  k.box(f, 0, depth, 0, 56, top - depth, 38, RUSSET);
+  k.box(f, 0, top, 0, 56.6, 0.4, 38.6, '#c99d8a');
+  for (const [wall, length] of [[endWall(f, 19), 52], [roadWall(f, -28), 34]] as ReadonlyArray<readonly [Wall, number]>) {
+    for (let i = 0; i < length / 1.6; i++) panel(k, wall, -length / 2 + i * 1.6, 0.3, 0.12, top - 0.5, '#9b6f60');
+    panel(k, wall, 0, 1.3, length * 0.8, 1.1, '#4a4442', 0.08);
   }
   // The great stairs climb from the promenade.
-  const steps = 14;
-  for (let i = 0; i < steps; i++) k.box(f, -37 - (steps - i) * 0.62, -3, 0, 0.66, 3 + ((i + 1) * top) / steps, 38, i % 2 ? '#c4968a' : '#b88a7c');
-  hall(k, shift(f, 1, top, -11));
-  hall(k, shift(f, 5, top, 13.5, 0, 0.78));
-  const restaurant = shift(f, -29, top, 17, 0.2, 0.38);
+  const steps = 9;
+  for (let i = 0; i < steps; i++) k.box(f, -28 - (steps - i) * 0.55, -3, 0, 0.6, 3 + ((i + 1) * top) / steps, 28, i % 2 ? '#c4968a' : '#b88a7c');
+  hall(k, shift(f, 1, top, -8.5, 0, 0.76));
+  hall(k, shift(f, 4, top, 10, 0, 0.6));
+  const restaurant = shift(f, -21.5, top, 13, 0.2, 0.28);
   shell(k, restaurant, { back: 2, tip: -20, h: 21, half: 10 });
   shell(k, restaurant, { back: -4, tip: 16, h: 24, half: 10 });
-  for (let i = 0; i < 22; i++) passerby(k, shift(f, -34.5 + k.random() * 7, top + 0.4, -18 + k.random() * 30, k.random() * 6));
-  for (let i = 0; i < 6; i++) streetLamp(k, shift(f, -35.8, top + 0.4, -22 + i * 8.6), { h: 3, light: '#fff6dc', tint: '#6b5a54' });
+  for (let i = 0; i < 22; i++) passerby(k, shift(f, -26.5 + k.random() * 4, top + 0.4, -14 + k.random() * 20, k.random() * 6));
+  for (let i = 0; i < 6; i++) streetLamp(k, shift(f, -27.2, top + 0.4, -17 + i * 6.8), { h: 3, light: '#fff6dc', tint: '#6b5a54' });
 }
 /** The great steel arch across the harbour, with a pair of stone pylons at each end. */
 function harbourBridge(k: Kit) {
@@ -213,7 +213,7 @@ function figTree(k: Kit, f: Frame) {
 function gardenWall(k: Kit, from: number, to: number, x: number, h = 1.6) {
   for (let d = from; d < to; d += 3) {
     const f = stand(k, d + 1.5, x);
-    for (let row = 0; row < 4; row++) k.box(f, 0, -1.2 + (row * (h + 1.2)) / 4, 0, 0.6, (h + 1.2) / 4, 3.06, SANDSTONE[(row + Math.round(d)) % 2], 0.92 + 0.04 * row);
+    for (let row = 0; row < 4; row++) k.box(f, 0, -1.2 + (row * (h + 1.2)) / 4, 0, 0.6, (h + 1.2) / 4, 3.06, MASONRY[Math.abs(row + Math.round(d)) % 3], 0.92 + 0.04 * row);
     k.box(f, 0, h, 0, 0.85, 0.16, 3.1, '#e2c9a2');
   }
 }
@@ -226,7 +226,7 @@ const terraces = [
 
 export const sydney: Sight[] = [
   { name: 'Ferry wharf', at: 6350, clear: [[-10, 30, 8, 26]], build(k) {
-    harbourside(k, { from: -20 });
+    harbourside(k, { from: -62 });
     ferryWharf(k);
     gums(k, 8, 24, 50, -10, 48);
     for (let d = 28; d < 48; d += 6) planter(k, beside(k, d, 6.6, 0, 0.1), '#a98962', GUM_LEAVES);
@@ -259,7 +259,7 @@ export const sydney: Sight[] = [
       cafeTable(k, f, '#3d7f8c');
     }
   } },
-  { name: 'Sydney Opera House', at: 6770, clear: [[-60, 60, -110, -11]], build(k) {
+  { name: 'Sydney Opera House', at: 6865, clear: [[-60, 60, -110, -11]], build(k) {
     operaHouse(k);
   } },
   { name: 'Bennelong promenade', at: 6750, build(k) {

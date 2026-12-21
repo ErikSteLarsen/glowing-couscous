@@ -10,7 +10,7 @@ const TILES = '#8e4a3c', SLATE = '#4b5563';
 const COBBLES = ['#8d8486', '#837b80'] as const;
 const GRANITE = '#8f8a8c';
 /** The houses line the left pavement; the canal lies beyond the right one. */
-const HOUSE_LINE = -13, QUAY_EDGE = 10;
+const HOUSE_LINE = -13, QUAY_EDGE = 7.6, BERTH = 19;
 
 const quayHouses: Array<Omit<TownHouse, 'width' | 'floors'>> = [
   { wall: OCHRE, roof: TILES, ground: 'shop', accent: '#2f5a52' },
@@ -51,7 +51,7 @@ function bicycleRack(k: Kit, along: number, x: number, count = 6) {
 function strollers(k: Kit, from: number, to: number, count: number) {
   for (let i = 0; i < count; i++) {
     const left = k.random() < 0.6;
-    passerby(k, beside(k, from + k.random() * (to - from), left ? -6.6 - k.random() * 2.2 : 6.2 + k.random() * 2, k.random() * 6, 0.1));
+    passerby(k, beside(k, from + k.random() * (to - from), left ? -6.6 - k.random() * 2.2 : 5.2 + k.random(), k.random() * 6, 0.1));
   }
 }
 
@@ -160,15 +160,15 @@ export const copenhagen: Sight[] = [
     bicycleRack(k, 24, -11.6);
     terraceCafe(k, 4, 3, '#d8a04c');
     strollers(k, -20, 48, 6);
-    moored(k, floating(k, 6, 14), (s, o) => woodenShip(s, o, { tint: '#2f5660', length: 15, width: 4.2, masts: [[-1, 11]] }));
-    moored(k, floating(k, 32, 14, 0.04), (s, o) => fishingBoat(s, o), 2);
+    moored(k, floating(k, 6, BERTH), (s, o) => woodenShip(s, o, { tint: '#2f5660', length: 15, width: 4.2, masts: [[-1, 11]] }));
+    moored(k, floating(k, 32, BERTH), (s, o) => fishingBoat(s, o), 2);
   } },
   { name: 'Canal boat', at: 4650, build(k) {
     quayside(k);
     strollers(k, -45, 48, 9);
-    k.moving(floating(k, 0, 28), canalBoat, (object, _seconds, gap) => { object.position.z = 14 - 14 * cue(gap); });
-    moored(k, floating(k, -28, 14), (s, o) => woodenShip(s, o, { tint: '#8c3f35', belt: '#ecdfc6', length: 14, width: 4, masts: [[-1.5, 10]] }));
-    moored(k, floating(k, 38, 14.2), (s, o) => woodenShip(s, o, { tint: '#33434c', length: 17, width: 4.4, masts: [[-4, 11], [3, 9]] }), 1);
+    k.moving(floating(k, 0, 33), canalBoat, (object, _seconds, gap) => { object.position.z = 14 - 14 * cue(gap); });
+    moored(k, floating(k, -28, BERTH), (s, o) => woodenShip(s, o, { tint: '#8c3f35', belt: '#ecdfc6', length: 14, width: 4, masts: [[-1.5, 10]] }));
+    moored(k, floating(k, 38, BERTH), (s, o) => woodenShip(s, o, { tint: '#33434c', length: 17, width: 4.4, masts: [[-4, 11], [3, 9]] }), 1);
     terraceCafe(k, -34, 4, '#efe2c8');
     for (let i = 0; i < 4; i++) plant(k, -5 + i * 9, -8.8, 'oak', 5.2, 0.1);
     bicycleRack(k, 34, -11.6, 8);
@@ -178,14 +178,14 @@ export const copenhagen: Sight[] = [
     flowerStall(k, 6, -10.6);
     strollers(k, -45, 48, 10);
     terraceCafe(k, 22, 5, '#b65a42');
-    moored(k, floating(k, -12, 14), (s, o) => woodenShip(s, o, { tint: '#d2a552', belt: '#7a3d33', length: 13, width: 3.8, masts: [[-1, 9.5]] }), 3);
-    moored(k, floating(k, 14, 14), (s, o) => fishingBoat(s, o), 1);
+    moored(k, floating(k, -12, BERTH), (s, o) => woodenShip(s, o, { tint: '#d2a552', belt: '#7a3d33', length: 13, width: 3.8, masts: [[-1, 9.5]] }), 3);
+    moored(k, floating(k, 14, BERTH), (s, o) => fishingBoat(s, o), 1);
     bicycleRack(k, -30, -11.6, 7);
   } },
   { name: 'Schooner', at: 4850, build(k) {
     quayside(k);
-    moored(k, floating(k, 16, 15.2), (s, o) => woodenShip(s, o, { tint: '#262b30', belt: '#a84a38', length: 24, width: 5.4, masts: [[-5.5, 17], [3.2, 14.5]] }));
-    moored(k, floating(k, -14, 14), (s, o) => woodenShip(s, o, { tint: '#4c7a72', length: 14, width: 4, masts: [[-1, 10.5]] }), 2);
+    moored(k, floating(k, 16, BERTH), (s, o) => woodenShip(s, o, { tint: '#262b30', belt: '#a84a38', length: 24, width: 5.4, masts: [[-5.5, 17], [3.2, 14.5]] }));
+    moored(k, floating(k, -14, BERTH), (s, o) => woodenShip(s, o, { tint: '#4c7a72', length: 14, width: 4, masts: [[-1, 10.5]] }), 2);
     terraceCafe(k, -20, 5, '#e6c06a');
     strollers(k, -45, 48, 11);
     bicycleRack(k, 30, -11.6, 9);
@@ -196,13 +196,13 @@ export const copenhagen: Sight[] = [
     terraceCafe(k, -26, 5, '#efe2c8');
     terraceCafe(k, 2, 6, '#b04f3c');
     strollers(k, -45, 48, 14);
-    moored(k, floating(k, 0, 14.6), (s, o) => woodenShip(s, o, { tint: '#efe3cb', belt: '#2f5a6b', length: 16, width: 4.6, masts: [[-1.5, 14]], cabin: '#a8683c' }), 1);
-    moored(k, floating(k, 27, 14.6), (s, o) => woodenShip(s, o, { tint: '#2d5148', belt: '#d8b25c', length: 18, width: 4.6, masts: [[-4, 14], [3, 11.5]] }), 2);
-    moored(k, floating(k, -28, 14.4), (s, o) => woodenShip(s, o, { tint: '#8f3b33', belt: '#ecdfc6', length: 15, width: 4.2, masts: [[-1, 12]] }), 3);
+    moored(k, floating(k, 0, BERTH), (s, o) => woodenShip(s, o, { tint: '#efe3cb', belt: '#2f5a6b', length: 16, width: 4.6, masts: [[-1.5, 14]], cabin: '#a8683c' }), 1);
+    moored(k, floating(k, 27, BERTH), (s, o) => woodenShip(s, o, { tint: '#2d5148', belt: '#d8b25c', length: 18, width: 4.6, masts: [[-4, 14], [3, 11.5]] }), 2);
+    moored(k, floating(k, -28, BERTH), (s, o) => woodenShip(s, o, { tint: '#8f3b33', belt: '#ecdfc6', length: 15, width: 4.2, masts: [[-1, 12]] }), 3);
   } },
   { name: 'Timber landing', at: 5050, build(k) {
     quayside(k);
-    const f = floating(k, 4, 13.6, 0, 1.4);
+    const f = floating(k, 4, 11.4, 0, 1.4);
     for (let i = 0; i < 16; i++) k.box(f, 0, 0, -4 + i * 0.52, 6, 0.14, 0.48, i % 3 ? '#a77c56' : '#916a4a');
     for (const u of [-2.7, 2.7]) for (const z of [-3.8, 0, 3.8]) k.pillar(f, u, -4, z, 0.2, 5.1, '#5c463a', 0.18, 7);
     for (const u of [-0.25, 0.25]) k.beam(f, [u - 2.9, 3.6, -2], [u - 2.9, -0.2, -2], 0.07, '#39434a');
@@ -210,8 +210,8 @@ export const copenhagen: Sight[] = [
       const ring = (n: number) => [2.75, 1.2 + 0.4 * Math.sin(n * 0.7), 1.9 + 0.4 * Math.cos(n * 0.7)] as const;
       k.beam(f, ring(i), ring(i + 1), 0.13, i % 3 ? '#f0e4cc' : '#c0503a');
     }
-    moored(k, floating(k, 28, 14.2), (s, o) => woodenShip(s, o, { tint: '#54748a', length: 14, width: 4, masts: [[-1, 11]] }));
-    moored(k, floating(k, -24, 14.2), (s, o) => fishingBoat(s, o), 2);
+    moored(k, floating(k, 28, BERTH), (s, o) => woodenShip(s, o, { tint: '#54748a', length: 14, width: 4, masts: [[-1, 11]] }));
+    moored(k, floating(k, -24, BERTH), (s, o) => fishingBoat(s, o), 2);
     terraceCafe(k, 12, 4, '#4f7480');
     strollers(k, -45, 48, 8);
   } },
@@ -225,14 +225,14 @@ export const copenhagen: Sight[] = [
     }
     strollers(k, -45, 48, 9);
     bicycleRack(k, 30, -11.6, 8);
-    moored(k, floating(k, 10, 14.2), (s, o) => woodenShip(s, o, { tint: '#a35a37', length: 15, width: 4.2, masts: [[-1, 11]] }));
+    moored(k, floating(k, 10, BERTH), (s, o) => woodenShip(s, o, { tint: '#a35a37', length: 15, width: 4.2, masts: [[-1, 11]] }));
   } },
   { name: 'Fishing boat', at: 5250, build(k) {
     quayside(k);
-    moored(k, floating(k, 8, 14.5), (s, o) => fishingBoat(s, o));
-    moored(k, floating(k, -20, 14.5), (s, o) => woodenShip(s, o, { tint: '#2b333a', belt: '#c89a4c', length: 16, width: 4.4, masts: [[-1, 12]] }), 1);
+    moored(k, floating(k, 8, BERTH), (s, o) => fishingBoat(s, o));
+    moored(k, floating(k, -20, BERTH), (s, o) => woodenShip(s, o, { tint: '#2b333a', belt: '#c89a4c', length: 16, width: 4.4, masts: [[-1, 12]] }), 1);
     // Nets and crates drying on the quay.
-    for (let i = 0; i < 9; i++) k.box(beside(k, 2 + (i % 5) * 1.1, 8 + (i % 2) * 0.8, k.random() * 0.3, 0.1 + Math.floor(i / 5) * 0.5), 0, 0, 0, 0.9, 0.48, 0.7, i % 2 ? '#4a7688' : '#c07a45');
+    for (let i = 0; i < 9; i++) k.box(beside(k, 2 + (i % 5) * 1.1, 5.9 + (i % 2) * 0.8, k.random() * 0.3, 0.1 + Math.floor(i / 5) * 0.5), 0, 0, 0, 0.9, 0.48, 0.7, i % 2 ? '#4a7688' : '#c07a45');
     strollers(k, -45, 48, 7);
   } },
   { name: 'Old warehouse', at: 5350, build(k) {
@@ -245,7 +245,7 @@ export const copenhagen: Sight[] = [
     streetLamp(k, beside(k, -30, -5.4));
     streetLamp(k, beside(k, 12, -5.4));
     for (let d = -44; d < 28; d += 11) bollard(k, beside(k, d, QUAY_EDGE - 1.1));
-    moored(k, floating(k, -18, 14.5), (s, o) => woodenShip(s, o, { tint: '#8c3f35', length: 15, width: 4.2, masts: [[-1, 12]] }));
+    moored(k, floating(k, -18, BERTH), (s, o) => woodenShip(s, o, { tint: '#8c3f35', length: 15, width: 4.2, masts: [[-1, 12]] }));
     strollers(k, -45, 25, 6);
   } },
 ];

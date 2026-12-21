@@ -1,8 +1,8 @@
 import type { Frame, Kit, Point, Shapes } from './kit';
 import type { Sight } from './land';
 import {
-  archPanel, beside, bench, bollard, cue, deckhouse, endWall, farQuay, floating, hull, link, moored, panel, passerby, paving, plant,
-  railing, roadWall, sash, shift, terrace, townHouse, waterRise, windows, type Glazing, type TownHouse, type Wall,
+  archPanel, beside, bench, bollard, cue, deckhouse, endWall, farQuay, floating, hull, link, moored, panel, passerby, paving, pick, plant,
+  railing, roadWall, sash, shift, stretch, terrace, townHouse, waterRise, windows, type Glazing, type TownHouse, type Wall,
 } from './world-east-parts';
 
 const BRICK = '#8f4f41', YELLOW_BRICK = '#a98a64', PORTLAND = '#cfc4b0', SLATE = '#3f4a5c', GOLD = '#e2b04e';
@@ -11,7 +11,9 @@ const YORK_STONE = ['#8f857a', '#857c73'] as const, GRANITE = '#958e86';
 const AMBER = '#ffbe63';
 const QUAY_EDGE = 10.5;
 /** The bridge: metres along the road from the first tower. */
-const SECOND_TOWER = 90, WALKWAY = 25;
+const SECOND_TOWER = 86, WALKWAY = 25;
+/** The towers are built at their true proportions, then drawn in to fit the view from the saddle. */
+const TOWER_WIDE = 0.86, TOWER_TALL = 0.68;
 
 const streetHouses: Array<Omit<TownHouse, 'width' | 'floors'>> = [
   { wall: YELLOW_BRICK, trim: WHITE, roof: SLATE, top: 'parapet', ground: 'door', accent: '#1f2c33' },
@@ -75,6 +77,19 @@ function wharves(k: Kit, from: number, to: number, x: number) {
     d += w;
   }
 }
+/** Plain blocks of the city beyond, which the haze turns into silhouettes. */
+function skyline(k: Kit, from: number, to: number, x: number) {
+  for (let d = from; d < to; d += 9 + k.random() * 7) {
+    const w = 9 + k.random() * 9, h = 12 + 26 * k.random() ** 2, f = beside(k, d, x + (k.random() - 0.5) * 30, 0, -4);
+    const tint = pick(k, ['#5d6675', '#6d6467', '#55607a', '#746b66']), front = roadWall(f, 0), end = endWall(f, w / 2, 5);
+    k.box(f, 5, -3, 0, 10, h + 3, w, tint);
+    if (k.random() < 0.4) k.box(f, 5, h, 0, 6, 3, w * 0.6, tint);
+    k.glow(() => {
+      for (let y = 2; y < h - 2; y += 2.8) for (let u = -w / 2 + 1.2; u < w / 2 - 0.6; u += 1.8) if (k.random() < 0.28) panel(k, front, u, y, 0.8, 1.2, '#d9a765', 0.06);
+      for (let y = 2; y < h - 2; y += 2.8) for (let u = -3.6; u < 4; u += 1.8) if (k.random() < 0.28) panel(k, end, u, y, 0.8, 1.2, '#cfa06a', 0.06);
+    });
+  }
+}
 /** A red double-deck bus waiting at the kerb. */
 function bus(k: Kit, f: Frame) {
   const red = '#c2332c', cream = '#efe2c4';
@@ -124,7 +139,7 @@ function towerFace(k: Kit, wall: Wall) {
 }
 /** One of the two great towers. The road runs through its pointed arch. */
 function bridgeTower(k: Kit, f: Frame, foot: number) {
-  const depth = 12, half = depth / 2, inner = 10.5, outer = 16.5, eaves = 32, stone = PORTLAND;
+  const depth = 11, half = depth / 2, inner = 10.5, outer = 16.5, eaves = 32, stone = PORTLAND;
   for (const side of [-1, 1]) {
     k.box(f, side * 13.5, foot, 0, 9, -foot - 0.6, depth + 5, '#8d867c');
     for (const end of [-1, 1]) k.pillar(f, side * 13.5, foot, end * (half + 2.5), 4.4, -foot - 0.6, '#837c73', 4.4, 8);
@@ -199,10 +214,10 @@ function walkways(k: Kit, a: Frame, b: Frame) {
 /** A stiffened chain from a tower down to its abutment, with hangers to the deck. */
 function chains(k: Kit, tower: number, shore: number) {
   const bays = 18;
-  for (const x of [-11.6, 11.6]) {
+  for (const x of [-10.6, 10.6]) {
     const chord = (t: number, deep: number) => {
-      const y = 3.4 + 21 * (1 - Math.min(1, t / 0.8)) ** 2 + 4.2 * Math.max(0, (t - 0.8) / 0.2) ** 1.5;
-      return k.along(tower + (shore - tower) * t, x, y + deep * 2.6 * Math.sin(Math.PI * Math.min(1, t / 0.8)));
+      const y = 2.6 + 14 * (1 - Math.min(1, t / 0.8)) ** 2 + 2.6 * Math.max(0, (t - 0.8) / 0.2) ** 1.5;
+      return k.along(tower + (shore - tower) * t, x, y + deep * 2.1 * Math.sin(Math.PI * Math.min(1, t / 0.8)));
     };
     for (let i = 0; i < bays; i++) {
       const [t, next] = [i / bays, (i + 1) / bays];
@@ -214,7 +229,7 @@ function chains(k: Kit, tower: number, shore: number) {
   }
 }
 function abutment(k: Kit, along: number) {
-  const f = beside(k, along, 0.001), foot = waterRise(k, along) - 2;
+  const f = stretch(beside(k, along, 0.001), 1, 0.75), foot = (waterRise(k, along) - 2) / 0.75;
   for (const side of [-1, 1]) {
     const x = side * 13.2;
     k.box(f, x, foot, 0, 7, -foot, 9, '#8d867c');
@@ -234,9 +249,9 @@ function abutment(k: Kit, along: number) {
   }
 }
 function towerBridge(k: Kit) {
-  const [first, second] = [beside(k, 0, 0.001, 0.1), beside(k, SECOND_TOWER, 0.001, -0.1)];
-  bridgeTower(k, first, waterRise(k, 0) - 2);
-  bridgeTower(k, second, waterRise(k, SECOND_TOWER) - 2);
+  const [first, second] = [beside(k, 0, 0.001, 0.1), beside(k, SECOND_TOWER, 0.001, -0.1)].map((f) => stretch(f, TOWER_WIDE, TOWER_TALL));
+  bridgeTower(k, first, (waterRise(k, 0) - 2) / TOWER_TALL);
+  bridgeTower(k, second, (waterRise(k, SECOND_TOWER) - 2) / TOWER_TALL);
   walkways(k, first, second);
   chains(k, -6, -74);
   chains(k, SECOND_TOWER + 6, SECOND_TOWER + 74);
@@ -267,7 +282,7 @@ function launch(k: Shapes, f: Frame) {
 }
 /** A slender glass spire of leaning planes that do not quite meet at the tip. */
 function glassSpire(k: Kit, along: number, x: number) {
-  const f = beside(k, along, x, 0.3, -4), h = 88, r = 13;
+  const f = beside(k, along, x, 0.3, -4), h = 58, r = 10;
   const corners = [[-1, -0.7], [-0.75, 1], [0.9, 0.85], [1, -0.9]], floors = 22;
   for (const [side, [x0, z0]] of corners.entries()) {
     const [x1, z1] = corners[(side + 1) % 4], top = h * [1, 0.95, 0.98, 0.92][side];
@@ -288,7 +303,7 @@ function glassSpire(k: Kit, along: number, x: number) {
 }
 /** The clock tower of Parliament and part of the long riverside front beside it. */
 function clockTower(k: Kit, along: number, x: number) {
-  const f = beside(k, along, x, 0.25, -3), stone = '#c9ac78', pale = '#e0c896', w = 8;
+  const f = shift(beside(k, along, x, 0.25, -3), 0, 0, 0, 0, 0.56), stone = '#c9ac78', pale = '#e0c896', w = 8;
   k.box(f, 0, -5, 0, w, 49, w, stone);
   const faces: Wall[] = [roadWall(f, -w / 2), endWall(f, w / 2)];
   for (const wall of faces) {
@@ -361,8 +376,8 @@ function mooringPosts(k: Kit, from: number, to: number) {
 
 export const london: Sight[] = [
   { name: 'London street', at: 8150, build(k) {
-    londonStreet(k, -42, 50);
-    embankment(k, 1, -40, 50);
+    londonStreet(k, -60, 50);
+    embankment(k, 1, -58, 50);
     bus(k, beside(k, 6, -8.8, 0, 0.1));
     telephoneKiosk(k, beside(k, -10, -10.4, 0, 0.1));
     telephoneKiosk(k, beside(k, -11.6, -10.4, 0, 0.1));
@@ -380,6 +395,7 @@ export const london: Sight[] = [
   { name: 'Tower Bridge wharves', at: 8380, build(k) {
     wharves(k, -80, 80, 78);
     wharves(k, -80, 80, -80);
+    for (const x of [-125, 125]) skyline(k, -120, 100, x);
   } },
   { name: 'Working barge', at: 8560, build(k) {
     k.moving(floating(k, 6, -34, 0.15), barge, (object, seconds, gap) => { object.position.set(0, 0.07 * Math.sin(seconds * 0.8), 6 - 10 * cue(gap)); });
@@ -391,16 +407,18 @@ export const london: Sight[] = [
   { name: 'Glass spire', at: 8660, build(k) {
     embankment(k, -1, -60, 40);
     embankment(k, 1, -60, 40);
-    glassSpire(k, 24, 104);
+    for (const x of [-125, 130]) skyline(k, -80, 100, x);
+    glassSpire(k, 24, 100);
     wharves(k, -120, 40, 78);
     wharves(k, -60, 0, -80);
-    moored(k, floating(k, 0, 17), (s, o) => barge(s, o));
+    moored(k, floating(k, 0, 25), (s, o) => barge(s, o));
   } },
   { name: 'Clock tower', at: 8750, build(k) {
     embankment(k, -1, -50, 6);
     embankment(k, 1, -50, 50);
-    clockTower(k, 28, -74);
-    farQuay(k, { from: -50, to: 100, x: -62, depth: 40, up: -3, tint: '#6d655c', top: '#7a7268' });
+    clockTower(k, 24, -54);
+    for (const x of [-120, 125]) skyline(k, 10, 170, x);
+    farQuay(k, { from: -50, to: 100, x: -48, depth: 50, up: -3, tint: '#6d655c', top: '#7a7268' });
     wharves(k, -50, 50, 78);
     moored(k, floating(k, 18, -26, 0.1), (s, o) => riverBus(s, o));
   } },
@@ -408,14 +426,17 @@ export const london: Sight[] = [
     embankment(k, -1, -94, 0);
     londonStreet(k, 0, 50);
     embankment(k, 1, -50, 50);
-    moored(k, floating(k, 14, 17), (s, o) => launch(s, o));
-    moored(k, floating(k, -16, 18), (s, o) => launch(s, o), 2);
-    wharves(k, -50, 30, 82);
+    moored(k, floating(k, 14, 25), (s, o) => launch(s, o));
+    moored(k, floating(k, -16, 27), (s, o) => launch(s, o), 2);
+    wharves(k, -50, 50, 82);
   } },
   { name: 'Coffee kiosk', at: 8950, build(k) {
     paving(k, { from: -50, to: 50, far: 14, side: -1, tints: YORK_STONE });
     paving(k, { from: -50, to: 50, far: QUAY_EDGE, side: 1, tints: YORK_STONE, edge: GRANITE, drop: 6 });
     mooringPosts(k, -46, 50);
+    wharves(k, -50, 40, 84);
+    // The square is closed by houses set well back, so the start of the next lap stays open.
+    terrace(k, { from: -48, to: 50, x: -27, styles: streetHouses, width: [7, 10], floors: [3, 4], grounded: true });
     townHouse(k, beside(k, -44, -13, 0, 0.1), { ...streetHouses[2], width: 11, floors: 4 });
     coffeeKiosk(k, beside(k, 2, -11.5, 0, 0.1));
     const shutter = beside(k, 2, -11.5, 0, 0.1);
