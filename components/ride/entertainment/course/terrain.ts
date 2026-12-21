@@ -1,3 +1,4 @@
+import { shoreline, type water } from './water';
 import * as T from 'three';
 import { elevationAt, gradientAt, headingAt, lapDistance, type VirtualCourse } from '@/lib/ride/virtual-course';
 import { boulder, crown } from './flora';
@@ -48,7 +49,7 @@ function layer() {
 }
 
 export const SECTION = 100;
-export function landscape(start: number, course: VirtualCourse, at: ReturnType<typeof roadPath>) {
+export function landscape(start: number, course: VirtualCourse, at: ReturnType<typeof roadPath>, lake: ReturnType<typeof water>) {
   const group = new T.Group();
   // Ground only receives shadows. Casting its own from a low sun would stripe the road.
   const ground = layer(),
@@ -92,8 +93,9 @@ export function landscape(start: number, course: VirtualCourse, at: ReturnType<t
     const rise = side < 0 ? -0.36 : 0.34 + 0.22 * sin(d * 0.046) + 0.13 * cos(d * 0.099);
     return at(d, side, -0.06 + r * rise + (side < 0 ? 0.12 : 0.036) * sin(d * 0.7 + side) * Math.min(r, 2));
   }
+  const shore = shoreline(start, SECTION, course, verge, face);
   function pine(d: number, x: number, h: number) {
-    const root = verge(d, x);
+    const root = x < 0 ? shore.pine(d, (-x - 7) / 7) : verge(d, x);
     root.y -= 0.35;
     cone(root, 0.022 * h, h * 0.55, '#483637', h * 0.014, x < 15 ? 5 : 4);
     const autumn = random() < 0.16;
@@ -178,11 +180,22 @@ export function landscape(start: number, course: VirtualCourse, at: ReturnType<t
       paint = ground;
       band(d, side * 2.8 - 0.055, 0.11, 0.014, '#efe4d5');
       band(d, side < 0 ? -3.5 : 3.05, 0.45, -0.004, '#987868');
-      const widths = side < 0 ? [3.5, 5, 8, 15, 24] : [3.5, 5, 8, 13, 20, 31];
+      if (side < 0) {
+        const { left, right, stone } = shore.draw(d, random);
+        quad('#977563', at(d, -3.5, -0.004), left, right, at(d + 1, -3.5, -0.004));
+        if (stone && sin(d * 31.4) * cos(d * 0.41) > 0.71) {
+          const base = stone.clone().add(new T.Vector3(-0.7 - sin(d * 1.8), -0.24, 0));
+          const size = 0.55 + 0.32 * sin(d * 3.7);
+          cone(base, size, size * 0.9, '#48404a', size * 0.58, 5);
+          base.y += size * 0.9;
+          cone(base, size * 0.58, 0.14, '#7c6965', 0, 5);
+        }
+      }
+      const widths = side < 0 ? [] : [3.5, 5, 8, 13, 20, 31];
       for (let i = 1; i < widths.length; i++) {
         const a = side * widths[i - 1],
           b = side * widths[i];
-        const tint = i < 3 ? '#c68647' : side < 0 ? '#495664' : '#96714b';
+        const tint = i < 3 ? '#c68647' : '#96714b';
         const u = verge(d, a),
           v = verge(d, b),
           q = verge(d + 1, b),
@@ -229,6 +242,6 @@ export function landscape(start: number, course: VirtualCourse, at: ReturnType<t
       boulder(face, b, size);
     }
   }
-  group.add(ground.mesh(false), objects.mesh(true));
+  group.add(ground.mesh(false), objects.mesh(true), lake.shallows(shore.edges));
   return group;
 }

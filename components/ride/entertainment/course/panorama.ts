@@ -85,19 +85,12 @@ export function panorama() {
       y = bottom;
     }
   }
-  const water = p.createLinearGradient(0, horizon, 0, horizon + 300);
-  water.addColorStop(0, '#efa694');
-  water.addColorStop(0.14, '#6b96a7');
-  water.addColorStop(0.55, '#30687a');
-  water.addColorStop(1, '#143549');
-  p.fillStyle = water;
+  // Match the distant water by depression angle, including beyond the far clip.
+  const haze = p.createLinearGradient(0, horizon, 0, horizon + 156);
+  haze.addColorStop(0, '#e4aaa0');
+  haze.addColorStop(1, '#839ba7');
+  p.fillStyle = haze;
   p.fillRect(0, horizon, w, horizon);
-  for (let i = 0; i < 12500; i++) {
-    const x = random() * w,
-      y = random() ** 2 * 400;
-    p.fillStyle = Math.abs(x - sunX) < random() * (55 + y * 0.7) ? '#ffdb9fa0' : random() < 0.5 ? '#adc9ce38' : '#1b405933';
-    p.fillRect(x, horizon + y, 2 + random() * (14 + y * 0.2), 1 + y * 0.009);
-  }
   const map = new T.CanvasTexture(canvas);
   map.colorSpace = T.SRGBColorSpace;
   // At the front of the cylinder, +X is to the right.

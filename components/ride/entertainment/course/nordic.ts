@@ -1,3 +1,4 @@
+import { water } from './water';
 import * as T from 'three';
 import { courseCamera } from '@/lib/ride/course-camera';
 import { advanceStop, departureDistance, pushSpeed, riding } from '@/lib/ride/dismount';
@@ -51,6 +52,8 @@ export function nordicPass(canvas: HTMLCanvasElement, course: VirtualCourse) {
   bike.add(shadow);
   scene.add(sky, sun, new T.HemisphereLight('#fff6ed', '#bfa2ab', 1.65), bike);
   const at = roadPath(course);
+  const lake = water(course);
+  scene.add(lake.mesh);
   const sections = new Map<number, T.Group>();
   const follow = new T.Euler(0, 0, 0, 'YXZ');
   const cameraOffset = new T.Vector3();
@@ -120,7 +123,7 @@ export function nordicPass(canvas: HTMLCanvasElement, course: VirtualCourse) {
         }
       for (let key = base - SECTION; key <= base + SECTION * 3; key += SECTION)
         if (!sections.has(key)) {
-          const terrain = landscape(key, course, at);
+          const terrain = landscape(key, course, at, lake);
           sections.set(key, terrain);
           scene.add(terrain);
         }
@@ -163,6 +166,7 @@ export function nordicPass(canvas: HTMLCanvasElement, course: VirtualCourse) {
       camera.position.lerp(close.add(cameraOffset), zoom);
       camera.lookAt(aim);
       sky.position.copy(camera.position);
+      lake.update(camera, dt);
       renderer.render(scene, camera);
     },
     dispose() {
