@@ -55,7 +55,7 @@ function corners(mesh) {
 }
 
 /** Vertices in world space. */
-function points(object) {
+export function points(object) {
   const list = [];
   object.traverse((mesh) => {
     if (!mesh.isMesh) return;
@@ -64,6 +64,49 @@ function points(object) {
     }
   });
   return list;
+}
+
+/** The right leg, with rings between the thigh's own widely spaced rows, beyond the hip socket. */
+export function rightLeg({ thighR, shinR, shoeR }) {
+  const list = [...points(shinR), ...points(shoeR)];
+  for (let y = 0.16; y <= 0.45; y += 0.02) {
+    const radius = y < 0.28 ? 0.094 - (y - 0.118) * 0.09 : 0.08 - (y - 0.28) * 0.16;
+    for (let j = 0; j < 16; j++) {
+      const a = j * Math.PI / 8;
+      list.push(new T.Vector3((radius - 0.009) * Math.cos(a), y, radius * Math.sin(a)).applyMatrix4(thighR.matrixWorld));
+    }
+  }
+  return list;
+}
+
+// Gaps wider than `least` are not worth measuring.
+// Measure vertex-to-face distances in world space, including the moving jersey
+// and sleeves. Only use the face normal for points near the surface (open cuffs).
+export function gap(points, mesh, least = Infinity) {
+  const { index, attributes } = mesh.geometry;
+  const faces = [];
+  const box = new T.Box3();
+  const vertex = (i) => new T.Vector3().fromBufferAttribute(attributes.position, index?.getX(i) ?? i)
+    .applyMatrix4(mesh.matrixWorld);
+  for (let i = 0; i < (index?.count ?? attributes.position.count); i += 3) {
+    const face = new T.Triangle(vertex(i), vertex(i + 1), vertex(i + 2));
+    box.expandByPoint(face.a).expandByPoint(face.b).expandByPoint(face.c);
+    if (face.getArea() > 1e-8) faces.push(face);
+  }
+  const nearest = new T.Vector3(), normal = new T.Vector3();
+  for (const p of points) {
+    if (box.distanceToPoint(p) > Math.max(0, least)) continue;
+    let distance = Infinity, side = 0;
+    for (const face of faces) {
+      face.closestPointToPoint(p, nearest);
+      const d = nearest.distanceToSquared(p);
+      if (d >= distance) continue;
+      distance = d;
+      side = nearest.sub(p).dot(face.getNormal(normal));
+    }
+    least = Math.min(least, Math.sqrt(distance) * (side > 0 && distance < 0.0036 ? -1 : 1));
+  }
+  return least;
 }
 
 /** Both lower legs against the wheels, frame, cranks and pedals. */

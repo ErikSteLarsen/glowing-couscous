@@ -17,7 +17,7 @@ test('coasting, brief stops and powered starts stay mounted', () => {
 test('pause overrides stale telemetry and motion resumes from idle', () => {
   const idle = run(14, 8, 200, true);
   assert.equal(idle.seconds, stopTiming.idle);
-  assert.deepEqual(run(10, 1, 0, false, idle), riding);
+  assert.deepEqual(run(12, 1, 0, false, idle), riding);
 });
 
 test('power reverses each phase without jumping', () => {
@@ -25,7 +25,7 @@ test('power reverses each phase without jumping', () => {
     const before = run(t);
     const after = run(1 / 60, 0, 1, false, before);
     assert.ok(Math.abs(after.seconds - before.seconds) <= 1.25 / 60);
-    assert.deepEqual(run(10, 0, 1, false, after), riding);
+    assert.deepEqual(run(12, 0, 1, false, after), riding);
   }
 });
 
@@ -45,4 +45,13 @@ test('the return advances from the post and the first downstroke starts before c
     const progress = departureDistance(t - 0.01) - departureDistance(t);
     assert.ok(progress >= 0 && progress < 0.025);
   }
+});
+
+test('a power drop during the crossing brakes the mount in place and can resume', () => {
+  const crossing = run(7.9, 0, 200, false, run(14));
+  assert.ok(crossing.seconds > 2 && crossing.seconds < 2.6);
+  const stopped = run(0.25, 0, 0, false, crossing);
+  assert.ok(stopped.returning && stopped.rate > 0);
+  assert.ok(Math.abs(stopped.seconds - crossing.seconds) < 0.15);
+  assert.deepEqual(run(4, 0, 200, false, stopped), riding);
 });
