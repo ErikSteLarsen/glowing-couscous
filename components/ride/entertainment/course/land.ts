@@ -3,6 +3,7 @@ import { elevationAt, lapDistance, type VirtualCourse } from '@/lib/ride/virtual
 import type { roadPath } from './terrain';
 import { lakeLevel } from './water';
 import type { Kit } from './kit';
+import type { Mood } from './mood';
 
 /** Metres from the road centre, then height above the road, or above the water with 'water'. */
 export type LandPoint = readonly [x: number, y: number] | readonly [x: number, y: number, from: 'water'];
@@ -36,6 +37,8 @@ export type Area = {
   blend?: number;
   /** White posts along the road, true unless given. */
   posts?: boolean;
+  /** Its own sky, fog, light and water, instead of the course's. */
+  mood?: Mood;
 };
 export type Sight = {
   name: string;

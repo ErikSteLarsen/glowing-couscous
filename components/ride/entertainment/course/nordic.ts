@@ -5,9 +5,8 @@ import { curvatureAt, gradientAt, headingAt, type VirtualCourse } from '@/lib/ri
 import { createCyclist } from './cyclist';
 import { reflector } from './roadside';
 import { courseMap } from './maps';
-import { countryside, roadPath, SECTION } from './terrain';
-import { courseMood } from './mood';
-import { panorama } from './panorama';
+import { countryside, finish, roadPath, SECTION, type Section } from './terrain';
+import { atmosphere } from './atmosphere';
 import { water } from './water';
 import type { SceneFrame } from './scene';
 
@@ -16,15 +15,16 @@ export function nordicPass(canvas: HTMLCanvasElement, course: VirtualCourse) {
   if (!context) return null;
   context.pixelStorei(context.UNPACK_FLIP_Y_WEBGL, false);
   context.pixelStorei(context.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
-  const mood = courseMood(course);
-  const sky = panorama(mood);
+  const map = courseMap(course);
+  const lake = water(course);
+  const air = atmosphere(course, map, lake);
   const renderer = new T.WebGLRenderer({ canvas, context, antialias: true });
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = T.PCFShadowMap;
   const scene = new T.Scene();
-  scene.fog = new T.FogExp2(mood.fog, 0.0078);
+  scene.fog = air.fog;
   const camera = new T.PerspectiveCamera(38, 1, 0.075, 650);
-  const sun = new T.DirectionalLight(mood.light.sun, mood.light.strength);
+  const { sun } = air;
   sun.castShadow = true;
   const shadowSize = canvas.clientWidth < 768 ? 512 : 1024;
   sun.shadow.mapSize.set(shadowSize, shadowSize);
@@ -53,12 +53,13 @@ export function nordicPass(canvas: HTMLCanvasElement, course: VirtualCourse) {
   shadow.scale.set(0.18, 1.05, 1);
   shadow.position.set(0.09, 0.014, 0);
   bike.add(shadow);
-  scene.add(sky, sun, new T.HemisphereLight(mood.light.above, mood.light.below, mood.light.fill), bike);
+  scene.add(air.group, sun, air.fill, bike);
   const at = roadPath(course);
-  const lake = water(course, mood);
   scene.add(lake.mesh);
-  const build = countryside(course, courseMap(course), at, lake);
-  const sections = new Map<number, ReturnType<typeof build>>();
+  const build = countryside(course, map, at, lake);
+  const sections = new Map<number, Section>();
+  /** The section after the last one in view, built a little every frame. */
+  let upcoming: { key: number; work: ReturnType<typeof build>; section?: Section } | undefined;
   let clock = 0;
   const follow = new T.Euler(0, 0, 0, 'YXZ');
   const cameraOffset = new T.Vector3();
@@ -128,10 +129,16 @@ export function nordicPass(canvas: HTMLCanvasElement, course: VirtualCourse) {
         }
       for (let key = base - SECTION; key <= base + SECTION * 3; key += SECTION)
         if (!sections.has(key)) {
-          const section = build(key);
+          const section = upcoming?.key === key ? upcoming.section ?? finish(upcoming.work) : finish(build(key));
           sections.set(key, section);
           scene.add(section.group);
         }
+      const next = base + SECTION * 4;
+      if (upcoming?.key !== next) upcoming = { key: next, work: build(next) };
+      if (!upcoming.section) {
+        const { done, value } = upcoming.work.next();
+        if (done) upcoming.section = value;
+      }
       clock += dt;
       for (const { movers } of sections.values())
         for (const { object, at, update } of movers) update(object, clock, at - d);
@@ -173,7 +180,8 @@ export function nordicPass(canvas: HTMLCanvasElement, course: VirtualCourse) {
       cameraOffset.set(-range * Math.sin(orbit), 0.65, range * Math.cos(orbit)).applyQuaternion(bike.quaternion);
       camera.position.lerp(close.add(cameraOffset), zoom);
       camera.lookAt(aim);
-      sky.position.copy(camera.position);
+      air.group.position.copy(camera.position);
+      air.update(d);
       lake.update(camera, dt);
       renderer.render(scene, camera);
     },

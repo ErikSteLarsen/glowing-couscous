@@ -4,9 +4,13 @@ import type { VirtualCourse } from '@/lib/ride/virtual-course';
 export type Mood = {
   /** Sky colours from the top (0) to the horizon (1). */
   sky: ReadonlyArray<readonly [number, string]>;
-  sun: { disc: string; glow: readonly [string, string, string] };
-  clouds: 'streaks' | 'puffs';
-  horizon: 'peaks' | 'hills';
+  /** The sun or moon. Leave it out for a sky without one. Higher is further above the horizon, 229 unless given. */
+  sun?: { disc: string; glow: readonly [string, string, string]; size?: number; height?: number };
+  stars?: boolean;
+  clouds: 'streaks' | 'puffs' | 'none';
+  horizon: 'peaks' | 'hills' | 'city' | 'none';
+  /** Colours of the hills or city, farthest first. */
+  ridges?: readonly string[];
   /** Far water at the horizon, and nearer below it. They also tint the lake into the distance. */
   haze: readonly [string, string];
   /** Water close by and further out, and the foam along the shore. */
@@ -14,6 +18,8 @@ export type Mood = {
   /** Colour of the sun's path on the water. */
   glitter: string;
   fog: string;
+  /** How thick the fog is, 0.0078 unless given. */
+  density?: number;
   light: { sun: string; strength: number; above: string; below: string; fill: number };
 };
 

@@ -9,15 +9,14 @@ export function lakeLevel(course: VirtualCourse) {
 /** One unbroken waterline: [x, z] per row. */
 export type Shore = { edges: Array<[number, number]>; out: number };
 
-export function water(course: VirtualCourse, mood: Mood) {
+export function water(course: VirtualCourse) {
   const level = lakeLevel(course);
   const time = { value: 0 };
   // The shader mixes display colours directly, like the backdrop it has to meet.
-  const raw = (tint: string) => ({ value: new T.Color().setStyle(tint, T.LinearSRGBColorSpace) });
-  const [near, far, foam] = mood.water.map(raw);
-  const [horizon, below] = mood.haze.map(raw);
+  const raw = (tint: string) => new T.Color().setStyle(tint, T.LinearSRGBColorSpace);
+  const tints = Object.fromEntries(['near', 'far', 'foam', 'horizon', 'below', 'glitter'].map((name) => [name, { value: new T.Color() }]));
   const material = new T.ShaderMaterial({
-    uniforms: { time, level: { value: level }, near, far, foam, horizon, below, glitter: raw(mood.glitter) },
+    uniforms: { time, level: { value: level }, ...tints },
     vertexShader: `
       varying vec3 lake;
       void main() {
@@ -62,6 +61,15 @@ export function water(course: VirtualCourse, mood: Mood) {
   mesh.renderOrder = 2;
   return {
     mesh,
+    /** Takes the water colours part of the way from one mood to another. */
+    tint(from: Mood, to: Mood, mix: number) {
+      const colours = ({ water, haze, glitter }: Mood) => [...water, ...haze, glitter];
+      const target = colours(to);
+      for (const [i, tint] of colours(from).entries()) {
+        const { value } = Object.values(tints)[i];
+        value.copy(raw(tint)).lerp(raw(target[i]), mix);
+      }
+    },
     update(camera: T.Camera, dt: number) {
       time.value += dt;
       mesh.position.copy(camera.position).y = level;
@@ -85,7 +93,7 @@ export function water(course: VirtualCourse, mood: Mood) {
       strip.setAttribute('uv', new T.Float32BufferAttribute(uv, 2));
       strip.setIndex(index);
       const shallow = material.clone();
-      shallow.uniforms.time = time;
+      shallow.uniforms = material.uniforms;
       shallow.side = T.DoubleSide;
       shallow.polygonOffset = true;
       shallow.polygonOffsetFactor = shallow.polygonOffsetUnits = -1;

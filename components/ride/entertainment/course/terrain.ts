@@ -32,10 +32,15 @@ export const SECTION = 100;
 /** Metres between rows of ground. */
 const ROW = 2;
 
-/** Builds the scenery of one course, 100 m at a time. Each lap repeats the first exactly. */
+export type Section = { group: T.Group; movers: Mover[] };
+
+/**
+ * Builds the scenery of one course, 100 m at a time. Each lap repeats the first exactly.
+ * The work pauses between small steps, so it can be spread over many frames.
+ */
 export function countryside(course: VirtualCourse, map: CourseMap, at: ReturnType<typeof roadPath>, lake: ReturnType<typeof water>) {
   const land = courseLand(course, map, at);
-  return (start: number) => {
+  return function* build(start: number): Generator<void, Section> {
     const group = new T.Group();
     const movers: Mover[] = [];
     const lap = start - lapDistance(start, course);
@@ -98,7 +103,9 @@ export function countryside(course: VirtualCourse, map: CourseMap, at: ReturnTyp
             .multiplyScalar(0.94 + 0.05 * land.wave(d, 52, j * 0.5) + 0.05 * land.wave(d, 23, j * 1.7))),
         };
       });
+      yield;
       for (let i = 1; i < rows.length; i++) field(rows[i - 1], rows[i]);
+      yield;
       // Where the land first goes under water, and where it comes up again on a far bank.
       const sea = land.level - origin.y;
       for (const rising of [false, true]) {
@@ -118,6 +125,7 @@ export function countryside(course: VirtualCourse, map: CourseMap, at: ReturnTyp
     const flat = (d: number, x: number, width: number, h: number, tint: string) =>
       earth.quad(tint, local(d, x, h), local(d, x + width, h), local(d + 1, x + width, h), local(d + 1, x, h));
     for (let d = start; d < start + SECTION; d++) {
+      if (d % 20 === 0) yield;
       const metre = lapDistance(d, course);
       const { here } = land.areaAt(d);
       flat(d, -3.05, 6.1, 0, '#434758');
@@ -151,7 +159,8 @@ export function countryside(course: VirtualCourse, map: CourseMap, at: ReturnTyp
       }
     }
     for (const side of [-1, 1] as const)
-      for (let i = 0; i < 100; i += 5) {
+      for (let i = 0; i < SECTION; i += 5) {
+        if (i % 20 === 0) yield;
         const { here } = land.areaAt(start + i);
         for (const woods of (side < 0 ? here.left : here.right).woods ?? []) {
           const wanted = woods.count / 20;
@@ -172,11 +181,21 @@ export function countryside(course: VirtualCourse, map: CourseMap, at: ReturnTyp
     for (const sight of map.sights) {
       const metre = lapDistance(sight.at, course);
       if (metre < start - lap || metre >= start - lap + SECTION) continue;
+      yield;
       sight.build(sightKit({ shapes: things, group, origin, movers, land, course, distance: lap + metre, at }));
     }
+    yield;
     group.add(ground.mesh('ground'), objects.mesh('object'));
     if (light.vertices.length) group.add(light.mesh('glow'));
     if (shores.length) group.add(lake.shallows(shores));
     return { group, movers };
   };
+}
+
+/** Does all the work that is left at once. */
+export function finish(work: Generator<void, Section>): Section {
+  for (;;) {
+    const { done, value } = work.next();
+    if (done) return value;
+  }
 }
