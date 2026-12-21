@@ -369,11 +369,10 @@ export class CourseScene {
     // Kilometre boards and course landmarks.
     ctx.font = `500 ${Math.round(Math.max(10, u * 0.55))}px ${this.font}`;
     ctx.textBaseline = 'middle';
-    for (let d = Math.ceil((viewStartD - 30) / 1000) * 1000; d <= viewEndD + 30; d += 1000) {
-      const lap = Math.round(lapDistance(d, course));
-      this.drawSign(ctx, toX(d), this.yAt(d, cameraElevation, vScale), lap === 0 ? 'Lap' : `${lap / 1000} km`, lap === 0);
-    }
     const lapStart = riderD - lapDistance(riderD, course);
+    for (const d of [lapStart, lapStart + course.lengthM]) {
+      if (d >= viewStartD - 30 && d <= viewEndD + 30) this.drawSign(ctx, toX(d), this.yAt(d, cameraElevation, vScale), 'Lap', true);
+    }
     for (const [at, label] of LANDMARKS) {
       for (const d of [lapStart + at - course.lengthM, lapStart + at, lapStart + at + course.lengthM]) {
         if (d < viewStartD - 60 || d > viewEndD + 10) continue;
@@ -701,6 +700,6 @@ export class CourseScene {
 
 /** Signs at fixed lap distances (metres). */
 const LANDMARKS: ReadonlyArray<readonly [number, string]> = [
-  [4380, 'Climb – 1.7 km'],
+  [4380, 'Climb'],
   [6200, 'Summit'],
 ];

@@ -25,19 +25,41 @@ export function roadPath(course: VirtualCourse) {
   };
 }
 
-export const SECTION = 100;
-export function landscape(start: number, course: VirtualCourse, at: ReturnType<typeof roadPath>, flies: T.Texture) {
-  const group = new T.Group();
+/** Coloured triangles that become one mesh, so a section takes few draw calls. */
+function layer() {
   const vertices: number[] = [],
     colors: number[] = [];
+  return {
+    vertices,
+    colors,
+    mesh(castShadow: boolean) {
+      const geometry = new T.BufferGeometry();
+      geometry.setAttribute('position', new T.Float32BufferAttribute(vertices, 3));
+      geometry.setAttribute('color', new T.Float32BufferAttribute(colors, 3));
+      geometry.computeVertexNormals();
+      const mesh = new T.Mesh(geometry, new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide }));
+      mesh.castShadow = castShadow;
+      mesh.receiveShadow = true;
+      return mesh;
+    },
+  };
+}
+
+export const SECTION = 100;
+export function landscape(start: number, course: VirtualCourse, at: ReturnType<typeof roadPath>) {
+  const group = new T.Group();
+  // Ground only receives shadows. Casting its own from a low sun would stripe the road.
+  const ground = layer(),
+    objects = layer();
+  let paint = ground;
   let seed = lapDistance(start, course) + 71;
   const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   const color = new T.Color();
   function face(tint: string, light: number, ...points: Point[]) {
     color.set(tint).multiplyScalar(light);
     for (const v of points) {
-      vertices.push(v.x, v.y, v.z);
-      colors.push(color.r, color.g, color.b);
+      paint.vertices.push(v.x, v.y, v.z);
+      paint.colors.push(color.r, color.g, color.b);
     }
   }
   function quad(tint: string, a: Point, b: Point, c: Point, d: Point, shade = 1) {
@@ -66,13 +88,13 @@ export function landscape(start: number, course: VirtualCourse, at: ReturnType<t
     root.y -= 0.35;
     cone(root, 0.022 * h, h * 0.55, '#483637', h * 0.014, 4);
     const autumn = random() < 0.16;
-    const paint = autumn
+    const tints = autumn
       ? ['#a44624', '#c96026', '#f49a37']
       : random() < 0.5
         ? ['#122f39', '#174049', '#255456']
         : ['#1b3d43', '#275455', '#3d6860'];
     for (let i = 0; i < 3; i++) {
-      cone(root.clone().add(new T.Vector3(0, h * (0.14 + 0.185 * i), 0)), h * (0.19 - 0.03 * i), h * 0.5, paint[i]);
+      cone(root.clone().add(new T.Vector3(0, h * (0.14 + 0.185 * i), 0)), h * (0.19 - 0.03 * i), h * 0.5, tints[i]);
     }
   }
   // Timber huts sit above the uphill verge, with the gable facing the road.
@@ -123,13 +145,15 @@ export function landscape(start: number, course: VirtualCourse, at: ReturnType<t
     group.add(plate);
   }
   for (let d = start; d < start + SECTION; d++) {
+    paint = ground;
     const metre = lapDistance(d, course);
-    if (metre % 1000 === 0) sign(d, metre ? metre / 1000 + ' km' : 'Lap');
-    if (course.name === 'Lakeside Loop' && (metre === 4380 || metre === 6200)) sign(d, metre === 4380 ? 'Climb – 1.7 km' : 'Summit');
+    if (metre === 0) sign(d, 'Lap');
+    if (course.name === 'Lakeside Loop' && (metre === 4380 || metre === 6200)) sign(d, metre === 4380 ? 'Climb' : 'Summit');
     band(d, -3.05, 6.1, 0, '#434758');
     band(d, -0.045, 0.09, 0.012, '#edba75');
     if (metre % 8 < 4) band(d, 0.12, 0.085, 0.012, '#edba75');
     for (const side of [-1, 1]) {
+      paint = ground;
       band(d, side * 2.8 - 0.055, 0.11, 0.014, '#efe4d5');
       band(d, side < 0 ? -3.5 : 3.05, 0.45, -0.004, '#987868');
       const widths = side < 0 ? [3.5, 5, 8, 15, 24] : [3.5, 5, 8, 13, 20, 31];
@@ -146,6 +170,7 @@ export function landscape(start: number, course: VirtualCourse, at: ReturnType<t
         face(tint, shade * 0.91, v, q, r);
         if (i === 1) quad('#977563', at(d, side * 3.5, -0.004), u, r, at(d + 1, side * 3.5, -0.004));
       }
+      paint = objects;
       if (d % 12 === 0) {
         const stake = at(d, 3.27 * side, -0.12);
         cone(stake, 0.08, 0.83, '#e5d9bc', 0.08, 4);
@@ -178,28 +203,7 @@ export function landscape(start: number, course: VirtualCourse, at: ReturnType<t
       cone(b, size, size * 0.85, '#71626a', size * 0.54, 5);
       cone(b.clone().setY(b.y + size * 0.85), size * 0.54, size * 0.24, '#95807c', 0, 5);
     }
-    if (d % 25 === 0) {
-      const fx = new T.Sprite(
-        new T.SpriteMaterial({
-          map: flies,
-          fog: false,
-          opacity: 0.64,
-          transparent: true,
-          depthWrite: false,
-          blending: T.AdditiveBlending,
-        }),
-      );
-      fx.scale.set(4, 2.25, 1);
-      fx.position.copy(at(d, d % 50 === 0 ? 4.9 : -4.9, 0.87));
-      group.add(fx);
-    }
   }
-  const geo = new T.BufferGeometry();
-  geo.setAttribute('position', new T.Float32BufferAttribute(vertices, 3));
-  geo.setAttribute('color', new T.Float32BufferAttribute(colors, 3));
-  geo.computeVertexNormals();
-  const mesh = new T.Mesh(geo, new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide }));
-  mesh.castShadow = mesh.receiveShadow = true;
-  group.add(mesh);
+  group.add(ground.mesh(false), objects.mesh(true));
   return group;
 }
