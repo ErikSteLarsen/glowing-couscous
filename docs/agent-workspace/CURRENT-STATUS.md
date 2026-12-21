@@ -1,6 +1,6 @@
 # Current status
 
-Last verified locally on **2026-12-20** and in production on **2026-12-03**.
+Last verified locally on **2026-12-21** and in production on **2026-12-03**.
 Source code and tests are authoritative.
 This is a snapshot, not a changelog: the latest evidence per capability and the
 gates that are still open. Ownership is in [WORK-INDEX.md](WORK-INDEX.md),
@@ -9,6 +9,12 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
 
 ## Latest change
 
+- Course scenery (2026-12-21). The lake is real geometry with a shoreline
+  instead of paint on the backdrop, trees, rocks, huts and grass have slightly
+  more detail, and the glowing motes and kilometre signs are gone. Road stripes
+  were ground shadowing itself, so only objects cast shadows now. On desktop the
+  course also fills the area behind the ride controls. Checked with local
+  renders of both routes; an old integrated GPU remains untested.
 - Nordic Pass (2026-12-21). After 3 seconds at zero power the rider brakes to a stop, gets off, leans the bike on a reflector post and waits. Power brings them back onto the bike. The recorder and the view share the braking, so distance and speed agree. A descent steeper than 2% allows 10 seconds of freewheeling first, and missing power readings never start the braking. Real trainer timing and clearance on steep bends remain unverified.
 - Home recent rides (2026-12-20). Home reads the newest 15 recordings and
   their total using the same ownership filter. Chromium with setup visible

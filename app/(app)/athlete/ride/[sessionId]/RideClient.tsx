@@ -266,6 +266,15 @@ function RideClock({ label, value, primary = false }: { label: string; value: st
   );
 }
 
+/** Tells the course how much of its top the controls cover, so its own readings start below them. */
+function trackCourseControls(controls: HTMLElement | null) {
+  const stage = controls?.parentElement;
+  if (!controls || !stage) return;
+  const observer = new ResizeObserver(() => stage.style.setProperty('--course-controls', `${controls.offsetHeight}px`));
+  observer.observe(controls);
+  return () => observer.disconnect();
+}
+
 function ProgressBar({ value, label, color = 'var(--brand)', className = 'h-2' }: { value: number; label: string; color?: string; className?: string }) {
   const percent = Math.round(Math.min(1, Math.max(0, value)) * 100);
   return (
@@ -1590,10 +1599,15 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
     </span>
   );
 
+  const totalClocks = show.clocks ? (
+    <>
+      <RideClock label="Elapsed" value={formatClock(timerSec)} />
+      {remainingSec > 0 ? <RideClock label="Workout left" value={formatClock(remainingSec)} /> : null}
+    </>
+  ) : null;
   const rideClocks = (
     <dl aria-label="Time" className="flex shrink-0 items-end gap-5">
-      {show.clocks && <RideClock label="Elapsed" value={formatClock(timerSec)} />}
-      {show.clocks && remainingSec > 0 ? <RideClock label="Workout left" value={formatClock(remainingSec)} /> : null}
+      {totalClocks}
       <RideClock label={currentStep ? 'Block left' : 'Free ride'} value={formatClock(stepTime)} primary />
     </dl>
   );
@@ -2008,29 +2022,39 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
     );
     const profileLabel = timeline ? 'Ride profile' : 'Workout profile';
 
-    // The course fills everything below one row of controls; the profile floats over it like the other readings.
+    // The course fills everything below the header. The controls and the profile float over it like the other readings.
     if (entertainmentMode === 'course') {
+      // During a workout, the course's own panel names the block and counts it down.
+      let courseClocks: ReactNode = rideClocks;
+      if (currentStep) courseClocks = totalClocks && <dl aria-label="Time" className="flex shrink-0 items-end gap-5">{totalClocks}</dl>;
+      const panel = 'rounded-lg bg-[rgb(11_15_21/0.72)]';
       return frame(stateLabel, desktopControls, (
         <>
           {banners}
-          <section aria-label="Current block" className="@container shrink-0 px-3 sm:px-5">
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-2 py-2 @min-[72rem]:flex-nowrap @min-[72rem]:gap-x-5">
-              <div className="min-w-32 flex-1 basis-40 @min-[72rem]:max-w-max @min-[72rem]:basis-auto">{blockTitle(noTrainerNote ?? freeRideDetail)}</div>
-              <div className="shrink-0">{freeRiding ? freeStepper : trainerControls}</div>
-              <div className="ml-auto shrink-0">{rideClocks}</div>
-              <div className="ml-auto flex shrink-0 items-center gap-2 @min-[72rem]:ml-0">
-                {freeRiding ? null : blockNavigation('sr-only @min-[88rem]:not-sr-only')}
-                {pauseButton('!h-11 min-w-28')}
-                {finishButton}
+          <div className="relative min-h-0 flex-1">
+            <div className="h-full overflow-y-auto">
+              <div className={`h-full ${show.profile ? 'min-h-[470px]' : 'min-h-[406px]'}`}>
+                {entertainmentStage(show.profile ? (
+                  <section aria-label={profileLabel}>{profileChart('mb-5 h-16 [@media(min-height:760px)]:h-24')}</section>
+                ) : null)}
               </div>
             </div>
-          </section>
-          <div className="min-h-0 flex-1 overflow-y-auto">
-            <div className={`h-full ${show.profile ? 'min-h-[400px]' : 'min-h-[336px]'}`}>
-              {entertainmentStage(show.profile ? (
-                <section aria-label={profileLabel}>{profileChart('mb-5 h-16 [@media(min-height:760px)]:h-24')}</section>
-              ) : null)}
-            </div>
+            <section ref={trackCourseControls} aria-label="Current block" className="@container pointer-events-none absolute inset-x-0 top-0 px-3 pt-3 sm:px-5 sm:pt-4">
+              <div className="flex flex-wrap items-start justify-between gap-2 [&>*]:pointer-events-auto">
+                <div className={`flex min-h-14 min-w-0 flex-wrap items-center gap-x-5 gap-y-1 px-3 py-1.5 ${panel}`}>
+                  {currentStep ? null : <div className="min-w-0">{blockTitle(noTrainerNote ?? freeRideDetail)}</div>}
+                  {freeRiding ? freeStepper : trainerControls}
+                </div>
+                <div className={`ml-auto flex min-h-14 flex-wrap items-center justify-end gap-x-5 gap-y-1 py-1.5 pl-3 pr-1.5 ${panel}`}>
+                  {courseClocks}
+                  <div className="flex items-center gap-2">
+                    {freeRiding ? null : blockNavigation('sr-only @min-[88rem]:not-sr-only')}
+                    {pauseButton('!h-11 min-w-28')}
+                    {finishButton}
+                  </div>
+                </div>
+              </div>
+            </section>
           </div>
         </>
       ), 'Ride', true);

@@ -6,6 +6,7 @@ import { createCyclist } from './cyclist';
 import { reflector } from './roadside';
 import { landscape, roadPath, SECTION } from './terrain';
 import { panorama } from './panorama';
+import { water } from './water';
 import type { SceneFrame } from './scene';
 
 export function nordicPass(canvas: HTMLCanvasElement, course: VirtualCourse) {
@@ -18,7 +19,7 @@ export function nordicPass(canvas: HTMLCanvasElement, course: VirtualCourse) {
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = T.PCFShadowMap;
   const scene = new T.Scene();
-  scene.fog = new T.FogExp2('#b09b9e', 0.0105);
+  scene.fog = new T.FogExp2('#b09b9e', 0.0078);
   const camera = new T.PerspectiveCamera(38, 1, 0.075, 650);
   const sun = new T.DirectionalLight('#ffdcad', 2.35);
   sun.castShadow = true;
@@ -27,7 +28,7 @@ export function nordicPass(canvas: HTMLCanvasElement, course: VirtualCourse) {
   Object.assign(sun.shadow.camera, { left: -32, right: 32, top: 32, bottom: -32, near: 1, far: 125 });
   sun.shadow.camera.updateProjectionMatrix();
   sun.shadow.bias = -0.00035;
-  sun.shadow.normalBias = 0.025;
+  sun.shadow.normalBias = 0.06;
   scene.add(sun.target);
   const bike = new T.Group();
   const cyclist = createCyclist();
@@ -51,22 +52,19 @@ export function nordicPass(canvas: HTMLCanvasElement, course: VirtualCourse) {
   bike.add(shadow);
   scene.add(sky, sun, new T.HemisphereLight('#fff6ed', '#bfa2ab', 1.65), bike);
   const at = roadPath(course);
+  const lake = water(course);
+  scene.add(lake.mesh);
   const sections = new Map<number, T.Group>();
-  const flies = new T.TextureLoader().load('/nordic-motes.png');
-  flies.colorSpace = T.SRGBColorSpace;
-  flies.minFilter = flies.magFilter = T.NearestFilter;
-  flies.repeat.set(1 / 7, 0.8 / 11);
-  let clock = 0;
   const follow = new T.Euler(0, 0, 0, 'YXZ');
   const cameraOffset = new T.Vector3();
   const aim = new T.Vector3();
   const updateCamera = courseCamera(course);
   function release(root: T.Object3D) {
     root.traverse((o) => {
-      if (o instanceof T.Mesh || o instanceof T.Sprite) {
-        if (o instanceof T.Mesh) o.geometry.dispose();
+      if (o instanceof T.Mesh) {
+        o.geometry.dispose();
         for (const m of Array.isArray(o.material) ? o.material : [o.material]) {
-          if (m.map && m.map !== flies) m.map.dispose();
+          m.map?.dispose();
           m.dispose();
         }
       }
@@ -125,13 +123,10 @@ export function nordicPass(canvas: HTMLCanvasElement, course: VirtualCourse) {
         }
       for (let key = base - SECTION; key <= base + SECTION * 3; key += SECTION)
         if (!sections.has(key)) {
-          const terrain = landscape(key, course, at, flies);
+          const terrain = landscape(key, course, at, lake);
           sections.set(key, terrain);
           scene.add(terrain);
         }
-      if (!paused) clock += dt;
-      const index = Math.floor(clock * 6) % 72;
-      flies.offset.set((index % 7) / 7, 1 - (Math.floor(index / 7) + 0.8) / 11);
       const grade = Math.atan(gradientAt(d, course));
       const yaw = headingAt(d, course);
       bike.position.copy(at(d, 1.22, 0.012));
@@ -171,12 +166,12 @@ export function nordicPass(canvas: HTMLCanvasElement, course: VirtualCourse) {
       camera.position.lerp(close.add(cameraOffset), zoom);
       camera.lookAt(aim);
       sky.position.copy(camera.position);
+      lake.update(camera, dt);
       renderer.render(scene, camera);
     },
     dispose() {
       sun.shadow.dispose();
       release(scene);
-      flies.dispose();
       renderer.dispose();
     },
   };
