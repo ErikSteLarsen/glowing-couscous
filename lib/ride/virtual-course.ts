@@ -318,20 +318,31 @@ function applyCornerBraking(state: RiderState, course: VirtualCourse, accelerati
   return Math.min(accelerationMps2, Math.max(-3, limit));
 }
 
+const STOP_DECELERATION = 1.8;
+const FREEWHEEL_GRADIENT = -0.02;
+
+/** Whether a rider who has not pushed for `unpoweredSec` stops, or still freewheels down a descent. */
+export function stopsRiding(unpoweredSec: number, gradient: number): boolean {
+  return unpoweredSec >= (gradient < FREEWHEEL_GRADIENT ? 10 : 3);
+}
+
 /**
  * Advances the rider by `dtSec` at a constant power, in sub-steps of at most
  * `maxStepSec` so the result does not depend on the frame rate. Gaps longer than
  * `maxSimulatedSec` are cut short. Mutates and returns `state`; speed never goes
  * below zero (a rider without power on a climb stops rather than rolling back).
+ * `unpoweredSec` is how long the rider has given no power: after a moment they brake to a stop.
  */
-export function step(state: RiderState, powerWatts: number, dtSec: number, course: VirtualCourse = lakesideLoop, physics: RiderPhysics = defaultRiderPhysics): RiderState {
+export function step(state: RiderState, powerWatts: number, dtSec: number, course: VirtualCourse = lakesideLoop, physics: RiderPhysics = defaultRiderPhysics, unpoweredSec = 0): RiderState {
   const duration = Math.min(Math.max(0, Number.isFinite(dtSec) ? dtSec : 0), physics.maxSimulatedSec);
   if (duration === 0) return state;
   const power = Number.isFinite(powerWatts) ? Math.max(0, powerWatts) : 0;
   const steps = Math.ceil(duration / physics.maxStepSec);
   const h = duration / steps;
   for (let i = 0; i < steps; i++) {
-    const a = acceleration(state.speedMps, power, gradientAt(state.distanceM, course), physics);
+    const gradient = gradientAt(state.distanceM, course);
+    const free = acceleration(state.speedMps, power, gradient, physics);
+    const a = power === 0 && stopsRiding(unpoweredSec, gradient) ? Math.min(free, -STOP_DECELERATION) : free;
     const speed = Math.max(0, state.speedMps + applyCornerBraking(state, course, a) * h);
     state.distanceM += (state.speedMps + speed) * 0.5 * h;
     state.speedMps = speed;

@@ -7,6 +7,8 @@ export type RideCoursePosition = CourseSelection & {
   speedMps: number;
   /** Body weight the ride's bike model uses, kg; null before the recording has a course. */
   riderKg: number | null;
+  /** Whole seconds without power; after a few the rider brakes to a stop. */
+  unpoweredSec: number;
   /** Wall-clock time (Date.now) of that second; null while paused or before the start. */
   atMs: number | null;
 };

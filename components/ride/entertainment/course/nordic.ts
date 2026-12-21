@@ -1,9 +1,9 @@
-import { advanceStop, riding, departureDistance, pushSpeed } from '@/lib/ride/dismount';
-import { reflector } from './roadside';
 import * as T from 'three';
 import { courseCamera } from '@/lib/ride/course-camera';
+import { advanceStop, departureDistance, pushSpeed, riding } from '@/lib/ride/dismount';
 import { curvatureAt, gradientAt, headingAt, type VirtualCourse } from '@/lib/ride/virtual-course';
 import { createCyclist } from './cyclist';
+import { reflector } from './roadside';
 import { landscape, roadPath, SECTION } from './terrain';
 import { panorama } from './panorama';
 import type { SceneFrame } from './scene';

@@ -9,7 +9,13 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
 
 ## Latest change
 
-- Nordic Pass (2026-12-20). The 3D rider dismounts after a sustained stop or pause, walks to a reflector and takes a forward path back to the riding line before pushing off. Chromium frame review covered the simulated stop and restart, including elbow clearance, coordinated steering, the lower knee sweep, walking foot placement and push-off. Unit tests cover the dwell, pause, interrupted transitions and forward departure. Local `pnpm verify` passed with database cases skipped. Live trainer timing and clearance on steep bends remain unverified.
+- Nordic Pass (2026-12-21). After 3 seconds at zero power the rider brakes to a stop, gets off, leans the bike on a reflector post and waits. Power brings them back onto the bike. The recorder and the view share the braking, so distance and speed agree. A descent steeper than 2% allows 10 seconds of freewheeling first, and missing power readings never start the braking. Real trainer timing and clearance on steep bends remain unverified.
+- Home recent rides (2026-12-20). Home reads the newest 15 recordings and
+  their total using the same ownership filter. Chromium with setup visible
+  showed 2, 2, 4 and 6 whole rows at 1024×768, 1280×720, 1440×900 and
+  1920×1080 in both themes without desktop scrolling. At 390×844 three
+  rows flowed normally. A resize fixture checked that the history link
+  disappears when all rides fit. `pnpm verify` passed with disposable PostgreSQL.
 
 - Library block notes (2026-12-20). Built-in workouts no longer give each block
   riding advice; a note keeps only its cadence target. Migration

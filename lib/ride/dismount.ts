@@ -1,6 +1,7 @@
 // A partial dismount can reverse in place. Once parked, depart along a forward arc.
-export const stopTiming = { wait: 1.7, walk: 3.6, park: 8.6, idle: 10.9 };
-export const riding = { seconds: 0, rate: 0, waiting: 0, returning: false };
+// `wait` is the time without power before getting off, `settle` the part of it spent at a standstill.
+export const stopTiming = { wait: 3, settle: 0.8, walk: 3.6, park: 8.6, idle: 10.9 };
+export const riding = { seconds: 0, rate: 0, waiting: 0, unpowered: 0, returning: false };
 
 /** Collect the bike briskly, walk it back at a walking pace, then swing on unhurried. */
 function resumeRate({ seconds, returning }: typeof riding) {
@@ -14,14 +15,15 @@ function resumeRate({ seconds, returning }: typeof riding) {
 
 export function advanceStop(state: typeof riding, speedMps: number, powerWatts: number, paused: boolean, dt: number) {
   const stopped = paused || (powerWatts <= 0 && speedMps < (state.seconds ? 0.45 : 0.12));
-  const waiting = stopped ? Math.min(stopTiming.wait, state.waiting + dt) : 0;
-  if (!state.seconds && waiting < stopTiming.wait) return { ...riding, waiting };
+  const waiting = stopped ? Math.min(stopTiming.settle, state.waiting + dt) : 0;
+  const unpowered = paused || powerWatts <= 0 ? Math.min(stopTiming.wait, state.unpowered + dt) : 0;
+  if (!state.seconds && (waiting < stopTiming.settle || unpowered < stopTiming.wait)) return { ...riding, waiting, unpowered };
 
   const target = stopped ? 1 : resumeRate(state);
   const rate = state.rate + Math.max(-10 * dt, Math.min(10 * dt, target - state.rate));
   const seconds = Math.max(0, Math.min(stopTiming.idle, state.seconds + rate * dt));
   const returning = seconds > 0 && (state.returning || (!stopped && state.seconds >= stopTiming.park));
-  return { waiting, seconds, returning, rate: seconds === 0 || seconds === stopTiming.idle ? 0 : rate };
+  return { waiting, unpowered, seconds, returning, rate: seconds === 0 || seconds === stopTiming.idle ? 0 : rate };
 }
 
 export const walkLength = 4.75;

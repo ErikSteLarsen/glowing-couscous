@@ -8,6 +8,7 @@ import { StravaPostAction } from '@/components/StravaPostAction';
 import { UnsavedRidesNotice } from '@/components/UnsavedRidesNotice';
 import { compactSecondaryButtonClassName, ghostButtonClassName, primaryButtonClassName, secondaryButtonClassName } from '@/components/ui';
 import { RidgeField, RidgeStrip } from '@/components/welcome/RidgeField';
+import { RecentRideList } from '@/components/ride-home/RecentRideList';
 import { SetupGuide } from '@/components/ride-home/SetupGuide';
 import { TrainerHint } from '@/components/ride-home/TrainerHint';
 import type { athleteService } from '@/lib/athlete-service';
@@ -67,15 +68,18 @@ function RideChoices({ serverBluetooth }: { serverBluetooth: BluetoothBlocker | 
   );
 }
 
-function RecentRides({ recentActivities, ftpWatts }: Pick<HomeDashboard, 'recentActivities' | 'ftpWatts'>) {
+function RecentRides({ activityCount, recentActivities, ftpWatts }: Pick<HomeDashboard, 'activityCount' | 'recentActivities' | 'ftpWatts'>) {
   return (
-    <section aria-labelledby="ride-home-recent" className="workspace-container">
+    <section aria-labelledby="ride-home-recent" className="workspace-container ride-home__recent">
       <div className="ride-home__recent-heading">
         <h2 id="ride-home-recent">Recent rides</h2>
-        {recentActivities.length > 0 ? <Link href="/athlete/activity" className={quiet}>All activities <ArrowRight size={14} aria-hidden="true" /></Link> : null}
       </div>
       {recentActivities.length === 0 ? <p className="ride-home__empty">No saved rides yet.</p> : (
-        <ul className="ride-home__rides">
+        <RecentRideList total={activityCount} more={
+          <Link href="/athlete/activity" className={quiet}>
+            See all {activityCount} {activityCount === 1 ? 'activity' : 'activities'} <ArrowRight size={14} aria-hidden="true" />
+          </Link>
+        }>
           {recentActivities.map((ride) => {
             const href = `/athlete/session/${ride.sessionId}?from=home`;
             const watts = ride.trace?.averagePowerWatts ?? null;
@@ -114,7 +118,7 @@ function RecentRides({ recentActivities, ftpWatts }: Pick<HomeDashboard, 'recent
               </li>
             );
           })}
-        </ul>
+        </RecentRideList>
       )}
     </section>
   );

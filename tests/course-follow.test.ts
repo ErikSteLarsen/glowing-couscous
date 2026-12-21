@@ -7,7 +7,7 @@ import { createCourse, createRiderState, lakesideLoop, riderPhysics, step } from
 const climb = createCourse('Climb', [[0, 0], [50_000, 3_000], [100_000, 0]]);
 /** The recorder's last whole second carried forward at its speed, as the view sees it. */
 const carried = (recorder: { distanceM: number; speedMps: number }, frame: number) => recorder.distanceM + recorder.speedMps * ((frame % 60) / 60);
-const riding = (distanceM: number, speedMps: number, powerWatts: number | null): RecorderPosition => ({ distanceM, speedMps, holding: false, paused: false, powerWatts, riderKg: 75 });
+const riding = (distanceM: number, speedMps: number, powerWatts: number | null): RecorderPosition => ({ distanceM, speedMps, holding: false, paused: false, powerWatts, riderKg: 75, unpoweredSec: 0 });
 
 test('the view never slides backwards while riding, even when power drops on a climb', () => {
   const state = createRiderState(1_000, 5);
@@ -56,6 +56,19 @@ test('a large gap snaps to the recorder; a small one closes within a few seconds
   }
   const gap = carried(recorder, 60 * 8 - 1) - near.distanceM;
   assert.ok(Math.abs(gap) < 3, `gap ${gap} m`);
+});
+
+test('the view brakes with the recorder and stands still where it stopped', () => {
+  const state = createRiderState(1_000, 9);
+  const recorder = createRiderState(1_000, 9);
+  for (let frame = 0; frame < 60 * 15; frame++) {
+    const unpoweredSec = Math.floor(frame / 60) + 1;
+    if (frame % 60 === 0) step(recorder, 0, 1, lakesideLoop, riderPhysics(75), unpoweredSec);
+    followRecorder(state, { ...riding(carried(recorder, frame), recorder.speedMps, 0), unpoweredSec }, 1 / 60, lakesideLoop);
+  }
+  assert.equal(recorder.speedMps, 0);
+  assert.ok(state.speedMps < 0.05, `view still at ${state.speedMps} m/s`);
+  assert.ok(Math.abs(state.distanceM - recorder.distanceM) < 3, `view ${state.distanceM} m, recorder ${recorder.distanceM} m`);
 });
 
 test('paused holds the recorder position at zero speed; without power the recorder speed carries the rider', () => {
