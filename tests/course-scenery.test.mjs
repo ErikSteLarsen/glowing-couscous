@@ -119,31 +119,39 @@ test('something new turns up all the way round, across the lap line too', () => 
   }
 });
 
-test('nothing stands on the road or in the way of the camera', () => {
-  const point = new T.Vector3();
+test('nothing stands on the road or hangs low over it', () => {
+  const matrix = new T.Matrix4();
   for (const { course, at, section } of courses) {
     const blocked = new Map();
     for (let start = 0; start < course.lengthM; start += SECTION) {
       const { group, movers } = finish(section(start));
-      const centres = Array.from({ length: SECTION + 81 }, (_, i) => ({ d: start - 40 + i, p: at(start - 40 + i) }));
-      for (const [seconds, gap] of [[0, 200], [7, 60], [19, 0]]) {
+      const centres = Array.from({ length: SECTION + 201 }, (_, i) => ({ d: start - 100 + i, p: at(start - 100 + i) }));
+      const meshes = [];
+      group.traverse((mesh) => { if (mesh.isMesh && !mesh.receiveShadow && mesh.geometry.attributes.color) meshes.push(mesh); });
+      for (const [moment, [seconds, gap]] of [[0, 200], [7, 60], [19, 10], [31, -5]].entries()) {
         for (const { object, update } of movers) update(object, seconds, gap);
         group.updateMatrixWorld(true);
-        group.traverse((mesh) => {
-          if (!mesh.isMesh || !mesh.castShadow || mesh.geometry.attributes.position.count > 3e6) return;
-          const { position } = mesh.geometry.attributes;
-          for (let i = 0; i < position.count; i++) {
-            point.fromBufferAttribute(position, i).applyMatrix4(mesh.matrixWorld);
-            // Road points are a metre apart and advance towards -Z.
-            let near = centres[0], best = Infinity;
-            for (const c of centres) {
-              const gapSq = (c.p.x - point.x) ** 2 + (c.p.z - point.z) ** 2;
-              if (gapSq < best) { best = gapSq; near = c; }
+        for (const mesh of meshes) {
+          // Only moving things change between the moments.
+          if (moment && mesh.parent === group) continue;
+          const { array } = mesh.geometry.attributes.position;
+          const m = matrix.copy(mesh.matrixWorld).elements;
+          for (let i = 0; i < array.length; i += 3) {
+            const [u, v, w] = [array[i], array[i + 1], array[i + 2]];
+            const x = m[0] * u + m[4] * v + m[8] * w + m[12], y = m[1] * u + m[5] * v + m[9] * w + m[13], z = m[2] * u + m[6] * v + m[10] * w + m[14];
+            // The road always advances towards -Z, so only a few of its points can be close.
+            let low = 0, high = centres.length - 1;
+            while (low < high) {
+              const middle = (low + high) >> 1;
+              if (centres[middle].p.z > z + 3) low = middle + 1;
+              else high = middle;
             }
-            const up = point.y - near.p.y;
-            if (best < 2.9 ** 2 && up > 0.1 && up < 6.5) blocked.set(Math.round(near.d / 5) * 5, `${Math.sqrt(best).toFixed(1)} m out, ${up.toFixed(1)} m up`);
+            for (; low < centres.length && centres[low].p.z > z - 3; low++) {
+              const { d, p } = centres[low], out = Math.hypot(p.x - x, p.z - z), up = y - p.y;
+              if (out < 2.9 && up > 0.1 && up < 6.5) blocked.set(Math.round(d / 5) * 5, `${out.toFixed(1)} m from the centre, ${up.toFixed(1)} m up`);
+            }
           }
-        });
+        }
       }
     }
     assert.deepEqual([...blocked], [], course.name);

@@ -26,9 +26,9 @@ export function nordicPass(canvas: HTMLCanvasElement, course: VirtualCourse) {
   const camera = new T.PerspectiveCamera(38, 1, 0.075, 650);
   const { sun } = air;
   sun.castShadow = true;
-  const shadowSize = canvas.clientWidth < 768 ? 512 : 1024;
+  const shadowSize = canvas.clientWidth < 768 ? 1024 : 2048;
   sun.shadow.mapSize.set(shadowSize, shadowSize);
-  Object.assign(sun.shadow.camera, { left: -32, right: 32, top: 32, bottom: -32, near: 1, far: 125 });
+  Object.assign(sun.shadow.camera, { left: -56, right: 56, top: 56, bottom: -56, near: 1, far: 190 });
   sun.shadow.camera.updateProjectionMatrix();
   sun.shadow.bias = -0.00035;
   sun.shadow.normalBias = 0.06;
@@ -145,8 +145,8 @@ export function nordicPass(canvas: HTMLCanvasElement, course: VirtualCourse) {
       const grade = Math.atan(gradientAt(d, course));
       const yaw = headingAt(d, course);
       bike.position.copy(at(d, 1.22, 0.012));
-      sun.target.position.copy(at(d + 13));
-      sun.position.copy(sun.target.position).add(new T.Vector3(-46, 32, -24));
+      sun.target.position.copy(at(d + 26));
+      sun.position.copy(sun.target.position).add(new T.Vector3(-74, 51.5, -38.6));
       bike.rotation.set(grade, -yaw, 0, 'YXZ');
       if (marker.post.visible && !advance) {
         verge.position.copy(bike.position);

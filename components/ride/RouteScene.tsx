@@ -49,7 +49,7 @@ const scenes: Record<CourseId, {
     hills: { lit: '#b04b9e', dark: '#4a2f78' },
     water: ['#995790', '#242457'],
     trees: [],
-    snail: [560, 66],
+    snail: [560, 60],
   },
 };
 
