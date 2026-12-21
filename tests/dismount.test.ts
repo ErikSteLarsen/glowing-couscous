@@ -8,16 +8,24 @@ function run(seconds: number, speed = 0, watts = 0, paused = false, state = ridi
 }
 
 test('coasting, brief stops and powered starts stay mounted', () => {
-  assert.deepEqual(run(10, 3), riding);
+  assert.equal(run(10, 3).seconds, 0);
   assert.deepEqual(run(10, 0, 1), riding);
-  assert.equal(run(1.6).seconds, 0);
-  assert.ok(run(2).seconds > 0);
+  assert.equal(run(2.9).seconds, 0);
+  assert.ok(run(3.2).seconds > 0);
+});
+
+test('a brief dip restarts the wait, and braking time counts toward it', () => {
+  const dip = run(1 / 60, 0, 120, false, run(2.9));
+  assert.equal(run(2.9, 0, 0, false, dip).seconds, 0);
+  const braked = run(5, 6);
+  assert.equal(run(0.7, 0, 0, false, braked).seconds, 0);
+  assert.ok(run(1, 0, 0, false, braked).seconds > 0);
 });
 
 test('pause overrides stale telemetry and motion resumes from idle', () => {
   const idle = run(14, 8, 200, true);
   assert.equal(idle.seconds, stopTiming.idle);
-  assert.deepEqual(run(12, 1, 0, false, idle), riding);
+  assert.equal(run(12, 1, 0, false, idle).seconds, 0);
 });
 
 test('power reverses each phase without jumping', () => {

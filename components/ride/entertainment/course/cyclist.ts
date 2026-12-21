@@ -1,6 +1,6 @@
+import * as THREE from 'three';
 import { riding } from '@/lib/ride/dismount';
 import { roadsidePose } from './roadside';
-import * as THREE from 'three';
 import { riderHand } from './rider-hand';
 import { cyclingShoe } from './shoe';
 import { face, helmet, neck, visor } from './rider-head';

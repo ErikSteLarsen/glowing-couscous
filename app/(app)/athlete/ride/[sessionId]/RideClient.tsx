@@ -68,6 +68,7 @@ import {
   type FreeTrainerMode,
   type RideReading,
   type RideRecording,
+  unpoweredSeconds,
 } from '@/lib/ride/recorder';
 import {
   createRideCheckpointWriter,
@@ -1634,6 +1635,7 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
       distanceM: recording.distanceMeters,
       speedMps: recording.course?.speedMps ?? recording.samples.at(-1)?.spd ?? 0,
       riderKg: recording.course?.riderKg ?? null,
+      unpoweredSec: unpoweredSeconds(recording.samples),
       atMs: status === 'running' ? recording.lastTickAtMs : null,
     },
   };

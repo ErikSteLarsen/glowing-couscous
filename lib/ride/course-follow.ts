@@ -20,6 +20,8 @@ export type RecorderPosition = {
   /** Live power; null without a power source (the recorder then moves the rider on trainer speed). */
   powerWatts: number | null;
   riderKg: number | null;
+  /** Whole seconds without power, as the recorder counts them. */
+  unpoweredSec: number;
 };
 
 /**
@@ -44,7 +46,7 @@ export function followRecorder(state: RiderState, recorder: RecorderPosition, dt
     return state;
   }
   const before = state.distanceM;
-  step(state, recorder.powerWatts, dtSec, course, riderPhysics(recorder.riderKg));
+  step(state, recorder.powerWatts, dtSec, course, riderPhysics(recorder.riderKg), recorder.unpoweredSec);
   const pull = Math.min(1, dtSec / CATCH_UP_SEC);
   state.distanceM = Math.max(before, state.distanceM + (recorder.distanceM - state.distanceM) * pull);
   state.speedMps = Math.max(0, state.speedMps + (recorder.speedMps - state.speedMps) * pull * 0.5);

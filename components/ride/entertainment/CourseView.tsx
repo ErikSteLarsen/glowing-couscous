@@ -98,6 +98,7 @@ export function CourseView({ ride, trackActivity, profileChart }: { ride: Entert
         paused: ride.status === 'paused',
         powerWatts: livePower(ride),
         riderKg: ride.course.riderKg,
+        unpoweredSec: ride.course.unpoweredSec,
       }, dtSec, course);
     };
     const shownSpeed = () => (rideRef.current.status === 'paused' ? 0 : state.speedMps);

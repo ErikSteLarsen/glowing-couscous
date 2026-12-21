@@ -548,7 +548,7 @@ export function tick(recording: RideRecording, plan: RidePlan, nowMs: number, la
     const anySensor = reading.powerWatts !== null || reading.cadenceRpm !== null || trainerSpeed !== null;
     sensed ||= anySensor;
     const moving = !sensed || (reading.powerWatts ?? 0) > 0 || (reading.cadenceRpm ?? 0) > 0 || (trainerSpeed ?? 0) > 0.3;
-    const moved = next.course ? rideCourseSecond(next.course, next.distanceMeters, reading) : null;
+    const moved = next.course ? rideCourseSecond(next.course, next.distanceMeters, reading, unpoweredSeconds(samples)) : null;
     // Capped at the importer's limit, so the saved total, every point and the TCX keep the same distance.
     const distanceMeters = Math.min(MAX_ACTIVITY_IMPORT_DISTANCE_METERS, moved ? moved.distanceMeters : next.distanceMeters + (trainerSpeed ?? 0));
     samples.push({
@@ -576,10 +576,24 @@ export function tick(recording: RideRecording, plan: RidePlan, nowMs: number, la
 }
 
 /**
+ * How long the rider has given no power, in whole seconds up to 10. Counts from a measured zero;
+ * missing readings continue the count but never start it, so a sensor dropout does not stop the rider.
+ */
+export function unpoweredSeconds(samples: readonly RideSample[]): number {
+  let seconds = 0;
+  for (let back = 1; back <= Math.min(10, samples.length); back += 1) {
+    const power = samples[samples.length - back].p;
+    if (power !== null && power > 0) break;
+    if (power === 0) seconds = back;
+  }
+  return seconds;
+}
+
+/**
  * One second on the course. Measured power drives the bike model; without power the trainer's
  * speed moves the rider instead; with neither the rider coasts to a stop.
  */
-function rideCourseSecond(course: RideCourse, distanceMeters: number, reading: RideReading) {
+function rideCourseSecond(course: RideCourse, distanceMeters: number, reading: RideReading, unpoweredSec: number) {
   const route = courseForRide(course);
   let speedMps: number;
   let nextDistance: number;
@@ -587,7 +601,7 @@ function rideCourseSecond(course: RideCourse, distanceMeters: number, reading: R
     speedMps = Math.max(0, reading.speedMetersPerSecond);
     nextDistance = distanceMeters + speedMps;
   } else {
-    const state = stepRider(createRiderState(distanceMeters, course.speedMps), reading.powerWatts ?? 0, 1, route, riderPhysics(course.riderKg));
+    const state = stepRider(createRiderState(distanceMeters, course.speedMps), reading.powerWatts ?? 0, 1, route, riderPhysics(course.riderKg), unpoweredSec);
     speedMps = state.speedMps;
     nextDistance = state.distanceM;
   }
