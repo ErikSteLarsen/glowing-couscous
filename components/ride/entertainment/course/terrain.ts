@@ -1,7 +1,7 @@
-import { shoreline, type water } from './water';
 import * as T from 'three';
 import { elevationAt, gradientAt, headingAt, lapDistance, type VirtualCourse } from '@/lib/ride/virtual-course';
 import { boulder, crown } from './flora';
+import { shoreline, type water } from './water';
 
 const { sin, cos, PI } = Math;
 type Point = T.Vector3;
@@ -191,21 +191,19 @@ export function landscape(start: number, course: VirtualCourse, at: ReturnType<t
           cone(base, size * 0.58, 0.14, '#7c6965', 0, 5);
         }
       }
-      const widths = side < 0 ? [] : [3.5, 5, 8, 13, 20, 31];
-      for (let i = 1; i < widths.length; i++) {
-        const a = side * widths[i - 1],
-          b = side * widths[i];
+      const widths = [3.5, 5, 8, 13, 20, 31];
+      for (let i = 1; side > 0 && i < widths.length; i++) {
+        const a = widths[i - 1],
+          b = widths[i];
         const tint = i < 3 ? '#c68647' : '#96714b';
         const u = verge(d, a),
           v = verge(d, b),
           q = verge(d + 1, b),
           r = verge(d + 1, a);
-        const shade = side < 0
-          ? 0.82 + 0.12 * sin(d * 0.16) + random() * 0.18
-          : 0.89 + 0.05 * sin(d * 0.12 + i) + random() * 0.016;
+        const shade = 0.89 + 0.05 * sin(d * 0.12 + i) + random() * 0.016;
         face(tint, shade, u, v, r);
-        face(tint, side < 0 ? shade * 0.91 : shade, v, q, r);
-        if (i === 1) quad('#977563', at(d, side * 3.5, -0.004), u, r, at(d + 1, side * 3.5, -0.004));
+        face(tint, shade, v, q, r);
+        if (i === 1) quad('#977563', at(d, 3.5, -0.004), u, r, at(d + 1, 3.5, -0.004));
       }
       paint = objects;
       if (d % 12 === 0) {

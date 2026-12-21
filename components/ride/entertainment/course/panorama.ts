@@ -86,9 +86,12 @@ export function panorama() {
     }
   }
   // Match the distant water by depression angle, including beyond the far clip.
-  const haze = p.createLinearGradient(0, horizon, 0, horizon + 156);
+  const haze = p.createLinearGradient(0, horizon, 0, horizon + 260);
   haze.addColorStop(0, '#e4aaa0');
-  haze.addColorStop(1, '#839ba7');
+  haze.addColorStop(0.25, '#cca39d');
+  haze.addColorStop(0.5, '#979298');
+  haze.addColorStop(0.75, '#628293');
+  haze.addColorStop(1, '#4a7a8f');
   p.fillStyle = haze;
   p.fillRect(0, horizon, w, horizon);
   const map = new T.CanvasTexture(canvas);

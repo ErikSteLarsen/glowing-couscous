@@ -2025,6 +2025,8 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
     // The course fills everything below the header. The controls and the profile float over it like the other readings.
     if (entertainmentMode === 'course') {
       // During a workout, the course's own panel names the block and counts it down.
+      let courseClocks: ReactNode = rideClocks;
+      if (currentStep) courseClocks = totalClocks && <dl aria-label="Time" className="flex shrink-0 items-end gap-5">{totalClocks}</dl>;
       const panel = 'rounded-lg bg-[rgb(11_15_21/0.72)]';
       return frame(stateLabel, desktopControls, (
         <>
@@ -2044,7 +2046,7 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
                   {freeRiding ? freeStepper : trainerControls}
                 </div>
                 <div className={`ml-auto flex min-h-14 flex-wrap items-center justify-end gap-x-5 gap-y-1 py-1.5 pl-3 pr-1.5 ${panel}`}>
-                  {currentStep ? totalClocks && <dl aria-label="Time" className="flex shrink-0 items-end gap-5">{totalClocks}</dl> : rideClocks}
+                  {courseClocks}
                   <div className="flex items-center gap-2">
                     {freeRiding ? null : blockNavigation('sr-only @min-[88rem]:not-sr-only')}
                     {pauseButton('!h-11 min-w-28')}

@@ -1,4 +1,3 @@
-import { water } from './water';
 import * as T from 'three';
 import { courseCamera } from '@/lib/ride/course-camera';
 import { advanceStop, departureDistance, pushSpeed, riding } from '@/lib/ride/dismount';
@@ -7,6 +6,7 @@ import { createCyclist } from './cyclist';
 import { reflector } from './roadside';
 import { landscape, roadPath, SECTION } from './terrain';
 import { panorama } from './panorama';
+import { water } from './water';
 import type { SceneFrame } from './scene';
 
 export function nordicPass(canvas: HTMLCanvasElement, course: VirtualCourse) {
@@ -19,7 +19,7 @@ export function nordicPass(canvas: HTMLCanvasElement, course: VirtualCourse) {
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = T.PCFShadowMap;
   const scene = new T.Scene();
-  scene.fog = new T.FogExp2('#b09b9e', 0.0105);
+  scene.fog = new T.FogExp2('#b09b9e', 0.0078);
   const camera = new T.PerspectiveCamera(38, 1, 0.075, 650);
   const sun = new T.DirectionalLight('#ffdcad', 2.35);
   sun.castShadow = true;

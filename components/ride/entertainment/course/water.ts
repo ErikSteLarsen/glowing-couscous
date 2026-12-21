@@ -98,16 +98,18 @@ export function water(course: VirtualCourse) {
                    + sin(p.y * 8. + p.x * .7 + time * .54);
         float detail = (1. - smoothstep(35., 140., d)) * (1. - smoothstep(.12,.54,length(fwidth(p))));
         float light = max(0., dot(ray / range, vec2(-.1376, -.9905)));
-        float sun = smoothstep(.989, 1., light);
+        float sun = pow(smoothstep(.95, 1., light), 3.);
         vec3 color = mix(vec3(.08,.25,.31), vec3(.26,.51,.57), smoothstep(0.,96.,d));
         color += (.024 * wave + .12 * smoothstep(1.7,2.8,wave)) * detail;
-        color += vec3(1.,.56,.22) * sun * (.12 + .73 * smoothstep(1.35,2.5,wave) * detail);
+        color += vec3(1.,.56,.22) * sun * (.2 + .73 * smoothstep(1.35,2.5,wave) * detail);
         float edge = lake.z + .045 * wave;
         color = mix(color, vec3(.32,.63,.6), .48 * (1. - smoothstep(0.,3.5,edge)));
         color += .22 * (1. - smoothstep(.03,.27 + .08*sin(time + lake.x),edge));
-        color = mix(color, vec3(.69,.608,.62), smoothstep(40.,175.,d) * .92);
-        vec3 haze = mix(vec3(.894,.667,.627), vec3(.514,.608,.655), min(1.,height / (.12 * range)));
-        color = mix(color, haze, smoothstep(145.,340.,d));
+        // Broad bands of wind keep the far lake from turning into flat sky.
+        float breeze = sin(p.y * .33 + 2. * sin(p.x * .045 + time * .05)) * sin(p.y * .1 - p.x * .03);
+        color += .035 * breeze * smoothstep(20.,90.,d) * (1. - smoothstep(1.5,5.,length(fwidth(p))));
+        vec3 haze = mix(vec3(.894,.667,.627), vec3(.29,.48,.56), smoothstep(0.,1.,height / (.2 * range)));
+        color = mix(color, haze, smoothstep(60.,330.,d));
         gl_FragColor = vec4(color, 1.);
       }`,
   });
