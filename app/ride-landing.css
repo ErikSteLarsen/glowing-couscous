@@ -290,7 +290,7 @@
   .ride-home__list { position: relative; flex: 1; min-height: 0; container-type: size; }
   .ride-home__rides { max-height: 100%; overflow: clip; }
   .ride-home__ride:not([data-fits]) { visibility: hidden; }
-  .ride-home__more { position: absolute; inset: auto 0 0; visibility: hidden; }
+  .ride-home__more { position: absolute; inset: var(--rides-end, auto) 0 auto; visibility: hidden; }
   .ride-home__list[data-overflow] .ride-home__more { visibility: visible; }
   @container (height < 48px) {
     .ride-home__more { inset: -52px 0 auto auto; }

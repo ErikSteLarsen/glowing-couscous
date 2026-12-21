@@ -7,8 +7,8 @@ import type { EntertainmentMode } from './types';
 export type ViewChoice = EntertainmentMode | 'off';
 
 export const VIEW_CHOICES = [
-  { id: 'off', label: 'Data only', Icon: Gauge },
   { id: 'course', label: 'Ride a course', Icon: Bike },
+  { id: 'off', label: 'Data only', Icon: Gauge },
   { id: 'youtube', label: 'YouTube', Icon: Clapperboard },
 ] as const;
 export const PHONE_VIEW_CHOICES = VIEW_CHOICES.filter(choice => choice.id !== 'youtube');
@@ -27,7 +27,6 @@ export function EntertainmentMenu({ value, phone, ...props }: {
       value={value}
       choices={phone ? PHONE_VIEW_CHOICES : VIEW_CHOICES}
       align={phone ? 'end' : 'start'}
-      reset={!phone && value !== 'off' ? { label: 'Back to data only', value: 'off' } : undefined}
       {...props}
     />
   );

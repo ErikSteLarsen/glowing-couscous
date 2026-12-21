@@ -3,11 +3,13 @@
 import { useEffect, useRef, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 
+import { LayoutGrid, List } from 'lucide-react';
+import { SortMenu } from '@/components/library/CollectionFilters';
 import { SearchField } from '@/components/tempobuilder/SearchField';
-import { createActivitySearch, type ActivityFilters } from '@/lib/activity-navigation';
+import { activitySorts, activityViewCookie, createActivitySearch, type ActivityFilters } from '@/lib/activity-navigation';
 
 /** The activity name search applies as you type and stays in the URL. */
-export function ActivityFilterBar({ filters }: { filters: ActivityFilters }) {
+export function ActivityFilterBar({ filters, view = 'cards' }: { filters: ActivityFilters; view?: 'cards' | 'list' }) {
   const router = useRouter();
   const [query, setQuery] = useState(filters.query);
   const [, startTransition] = useTransition();
@@ -49,13 +51,33 @@ export function ActivityFilterBar({ filters }: { filters: ActivityFilters }) {
   }, [search]);
 
   return (
-    <SearchField
-      label="Search activities"
-      placeholder="Search by name"
-      maxLength={100}
-      value={query}
-      onChange={(event) => search.type(event.target.value)}
-      labelClassName="min-w-0 max-md:[&_input]:min-h-11"
-    />
+    <div className="flex flex-wrap items-center justify-between gap-2 max-[370px]:[&>button]:px-2 max-[370px]:[&>button]:text-xs">
+      <SearchField
+        label="Search activities"
+        placeholder="Search by name"
+        maxLength={100}
+        value={query}
+        onChange={(event) => search.type(event.target.value)}
+        labelClassName="min-w-0 grow basis-full sm:basis-40 max-md:[&_input]:min-h-11"
+      />
+      <SortMenu menuLabel="Sort activities" options={activitySorts} value={filters.sort} onChange={(sort) => search.sort(sort, query)} />
+      <div role="group" aria-label="Activity view" className="flex rounded-xl border border-[var(--border-strong)] bg-[var(--field-surface)] p-0.5">
+        {([['cards', 'Cards', LayoutGrid], ['list', 'List', List]] as const).map(([id, name, Icon]) => (
+          <button
+            key={id}
+            type="button"
+            aria-pressed={view === id}
+            className="flex min-h-11 min-w-11 items-center justify-center gap-1.5 rounded-lg px-2 text-sm max-[370px]:gap-1 max-[370px]:px-1 max-[370px]:text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text)] aria-pressed:bg-[var(--border-strong)] aria-pressed:text-[var(--text)] md:min-h-8 md:px-3"
+            onClick={() => {
+              document.cookie = `${activityViewCookie}=${id}; Path=/; Max-Age=31536000; SameSite=Lax`;
+              router.refresh();
+            }}
+          >
+            <Icon size={16} aria-hidden="true" />
+            {name}
+          </button>
+        ))}
+      </div>
+    </div>
   );
 }

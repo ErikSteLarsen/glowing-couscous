@@ -189,7 +189,7 @@ test('course shows the active workout and next block, then clears them in free r
 
 test('the ride header stays on one row and moves what does not fit into the menu', async () => {
   const { context, errors, close } = await openFixture({ width: 1440, height: 800 }, { styled: true });
-  const order = ['shortcuts', 'fullscreen', 'display', 'switch', 'trainer', 'view', 'workout', 'devices'];
+  const order = ['fullscreen', 'settings', 'switch', 'trainer', 'view', 'workout', 'devices'];
   try {
     await context.addInitScript(installRideBluetooth);
     await Promise.all(['?ride', '?free'].map(async (url) => {
@@ -240,16 +240,12 @@ test('the ride header stays on one row and moves what does not fit into the menu
         const before = await page.getByRole('heading', { level: 2 }).first().textContent().catch(() => null);
         await page.keyboard.press('b');
         assert.equal(await page.getByRole('heading', { level: 2 }).first().textContent().catch(() => null), before);
-        await menu.getByRole('menuitem', { name: 'Keyboard shortcuts' }).click();
-        const shortcuts = page.getByRole('dialog', { name: 'Keyboard shortcuts' });
-        await expect(shortcuts).toBeVisible();
+        await menu.getByRole('menuitem', { name: 'Settings' }).click();
+        const settings = page.getByRole('dialog', { name: 'Settings' });
+        await expect(settings.getByRole('region', { name: 'Keyboard shortcuts' })).toBeVisible();
+        await expect(settings.getByRole('checkbox', { name: 'Coaching cues' })).toHaveCount(0);
         await page.keyboard.press('Escape');
         await expect(more).toBeFocused();
-        await more.click();
-        await menu.getByRole('menuitem', { name: 'Display' }).click();
-        await expect(page.getByRole('dialog', { name: 'Ride display' })).toBeVisible();
-        await expect(page.getByRole('checkbox', { name: 'Coaching cues' })).toHaveCount(0);
-        await page.getByRole('button', { name: 'Done', exact: true }).click();
         await expect(block.or(page.locator('main')).first()).toBeVisible();
       }
       if (url === '?free') {
@@ -259,8 +255,7 @@ test('the ride header stays on one row and moves what does not fit into the menu
         await sheet.getByRole('group', { name: 'Trainer mode' }).getByRole('button', { name: 'Incline' }).click();
         await expect(sheet.getByRole('button', { name: 'Incline', exact: true })).toHaveAttribute('aria-pressed', 'true');
         if (process.env.UI_SCREENSHOT_DIR) await page.screenshot({ path: join(process.env.UI_SCREENSHOT_DIR, 'header-sheet.png') });
-        await sheet.getByRole('button', { name: 'Keyboard shortcuts' }).click();
-        await expect(page.getByRole('dialog', { name: 'Keyboard shortcuts' })).toBeVisible();
+        await expect(sheet.getByRole('region', { name: 'Keyboard shortcuts' })).toBeAttached();
       }
       await page.close();
     }));
@@ -284,7 +279,7 @@ test('the desktop course fills the screen below the header, with the controls an
       await openRouteStep(page, 'Route');
       await page.getByRole('button', { name: /^Start (free )?ride$/ }).click();
       const course = page.getByRole('group', { name: /Virtual course/ });
-      const controls = page.getByRole('region', { name: 'Current block' });
+      const controls = page.getByRole('region', { name: 'Ride controls' });
       const profile = course.getByRole('region', { name: /profile$/ });
       const pause = controls.getByRole('button', { name: 'Pause', exact: true });
       await pause.waitFor();
@@ -529,7 +524,9 @@ for (const width of [390, 1440]) test(`TempoBuilder controls preserve keyboard, 
       await page.getByRole('button', { name: 'Start workout', exact: true }).click();
       const picker = page.getByRole('dialog', { name: 'Start a workout' });
       await picker.getByRole('button', { name: 'Start', exact: true }).click();
-      await picker.waitFor({ state: 'hidden' });
+      // The picker is named Switch workout once a workout runs, so look for any open dialog.
+      await expect(page.getByRole('button', { name: 'End workout' })).toBeVisible();
+      await expect(page.locator('dialog[open]')).toHaveCount(0);
     }
     // The two-second warm-up ends one second later when starting from free ride.
     // This lap boundary resets the periodic writer's five-second deadline.
@@ -739,25 +736,26 @@ for (const width of [390, 1440]) test(`TempoBuilder controls preserve keyboard, 
       await view.click();
       const views = page.getByRole('menu', { name: 'View' });
       await expect(views.getByRole('menuitemradio')).toHaveText(width < 768
-        ? ['Data only', 'Ride a course'] : ['Data only', 'Ride a course', 'YouTube']);
+        ? ['Ride a course', 'Data only'] : ['Ride a course', 'Data only', 'YouTube']);
       await page.keyboard.press('e');
       await expect(mode).toHaveAccessibleName('Trainer mode: ERG');
       await views.getByRole('menuitemradio', { name: 'Data only' }).click();
       await expect(view).toHaveAccessibleName('View: Data only');
 
-      const info = page.getByRole('button', { name: 'Keyboard shortcuts' });
-      const shortcuts = page.getByRole('dialog', { name: 'Keyboard shortcuts' });
+      // The phone layout keeps the settings in its Ride controls sheet.
+      const gear = page.getByRole('button', { name: width < 768 ? 'More controls and data' : 'Settings' });
+      const settings = page.getByRole('dialog', { name: width < 768 ? 'Ride controls' : 'Settings' });
       await expect(page.locator('kbd:visible')).toHaveCount(0);
-      await info.click();
-      await expect(shortcuts.locator('kbd')).toHaveText(['Space', 'B', 'N', 'E', '+', '−', 'V', 'F']);
+      await gear.click();
+      await expect(settings.locator('kbd')).toHaveText(['Space', 'B', 'N', 'E', '+', '−', 'V', 'F']);
       for (const key of ['e', '+', 'v', 'f']) await page.keyboard.press(key);
-      await expect(shortcuts).toBeVisible();
-      await shortcuts.getByRole('button', { name: 'Close' }).click();
-      await expect(info).toBeFocused();
-      await info.press('Enter');
-      await expect(shortcuts).toBeVisible();
+      await expect(settings).toBeVisible();
+      await settings.getByRole('button', { name: 'Close' }).click();
+      await expect(gear).toBeFocused();
+      await gear.press('Enter');
+      await expect(settings).toBeVisible();
       await page.keyboard.press('Escape');
-      await expect(info).toBeFocused();
+      await expect(gear).toBeFocused();
       await expect(mode).toHaveAccessibleName('Trainer mode: ERG');
       await expect(page.getByRole('group', { name: 'ERG power' })).toContainText('150 W');
       await expect(view).toHaveAccessibleName('View: Data only');
@@ -810,38 +808,85 @@ test('Center keeps live power, block time and pause accessible with optional sta
     await button('Pause').click();
     await expect(page.getByRole('button', { name: /^Trainer mode:/ })).toHaveCount(0);
     await expect(button('View: Data only')).toBeVisible();
-    await button('Keyboard shortcuts').click();
-    await expect(page.getByRole('dialog', { name: 'Keyboard shortcuts' })).toContainText('Toggle ERG');
+    await button('Settings').click();
+    await expect(page.getByRole('dialog', { name: 'Settings' })).toContainText('Toggle ERG');
     await page.keyboard.press('Escape');
-    await expect(button('Keyboard shortcuts')).toBeFocused();
+    await expect(button('Settings')).toBeFocused();
     await expect(button('Resume')).toBeVisible();
     await button('Block stats').click();
     await expect(page.getByText('Block elapsed')).toBeVisible();
-    await button('Display').click();
+    await button('Settings').click();
     await expect(page.getByRole('checkbox', { name: 'Keyboard shortcuts' })).toHaveCount(0);
     await button('Essentials').click();
-    await button('Done').click();
+    await button('Close').click();
     await expect(page.getByText('Block elapsed')).toHaveCount(0);
     await expect(page.getByRole('region', { name: 'Live readings' })).toBeVisible();
     await expect(page.getByText('Block left', { exact: true })).toBeVisible();
     await button('Resume').click();
-    await button('Display').click();
+    await button('Settings').click();
     await button('Show all').click();
-    await button('Done').click();
+    await button('Close').click();
     await expect(page.getByText('Block elapsed')).toBeVisible();
     await expect(page.getByText('Normalized', { exact: true })).toBeVisible();
     await expect(button('Pause')).toBeVisible();
-    await button('Display').click();
+    await button('Settings').click();
     await page.getByRole('checkbox', { name: 'Ride averages' }).uncheck();
-    await button('Done').click();
+    await button('Close').click();
     const next = await context.newPage();
     await page.close();
     await next.goto(`${origin}/?free`);
     await openRouteStep(next);
     await next.getByRole('button', { name: 'Start without devices' }).click();
-    await next.getByRole('button', { name: 'Display' }).click();
+    await next.getByRole('button', { name: 'Settings' }).click();
     await expect(next.getByRole('checkbox', { name: 'Ride averages' })).not.toBeChecked();
     await expect(next.getByRole('checkbox', { name: 'Block stats' })).toBeChecked();
+    assert.deepEqual(errors, []);
+  } finally {
+    await close();
+  }
+});
+
+test('the ride buttons stay put across views, and pedalling while paused asks for Resume', async () => {
+  const { context, errors, close } = await openFixture({ width: 1440, height: 900 }, { styled: true });
+  try {
+    await context.addInitScript(installRideBluetooth);
+    await Promise.all(['ride', 'free'].map(async (kind) => {
+      const page = await context.newPage();
+      await page.goto(`${origin}/?${kind}`);
+      const setup = page.getByRole('region', { name: 'Connect your devices' });
+      await setup.getByRole('button', { name: 'Connect trainer / power', exact: true }).click();
+      await setup.getByText('Live', { exact: false }).waitFor();
+      await openRouteStep(page, 'Route');
+      await page.getByRole('button', { name: /^Start (free )?ride$/ }).click();
+      const controls = page.getByRole('region', { name: 'Ride controls' });
+      const button = (name) => controls.getByRole('button', { name, exact: true });
+      const view = page.getByRole('button', { name: /^View:/ });
+      const header = page.locator('header');
+      await button('Pause').waitFor();
+      await expect(view).toHaveAccessibleName('View: Ride a course');
+      const headerHeight = (await header.boundingBox()).height;
+      const places = [];
+      for (const name of ['Ride a course', 'Data only', 'YouTube']) {
+        if (await view.getAttribute('aria-label') !== `View: ${name}`) {
+          await view.click();
+          await page.getByRole('menuitemradio', { name }).click();
+          await expect(view).toHaveAccessibleName(`View: ${name}`);
+        }
+        const running = [await button('Pause').boundingBox(), await button('Finish').boundingBox()];
+        await button('Pause').click();
+        const resume = await button('Resume').boundingBox();
+        assert.deepEqual(resume, running[0], `Resume takes the place of Pause, ${kind} ${name}`);
+        await expect(controls.getByText('Resume to keep recording', { exact: false })).toBeVisible();
+        assert.deepEqual(await button('Resume').boundingBox(), resume, `the message moves nothing, ${kind} ${name}`);
+        assert.equal((await header.boundingBox()).height, headerHeight);
+        await button('Resume').click();
+        await expect(controls.getByText('Resume to keep recording', { exact: false })).toHaveCount(0);
+        places.push(running);
+      }
+      assert.deepEqual(places[1], places[0]);
+      assert.deepEqual(places[2], places[0]);
+      await page.close();
+    }));
     assert.deepEqual(errors, []);
   } finally {
     await close();

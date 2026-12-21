@@ -1,7 +1,7 @@
 'use client';
 
 import type { RefObject } from 'react';
-import { ArrowLeftRight, Bluetooth, Check, Info, Maximize, Minimize, Play, SkipForward, SlidersHorizontal } from 'lucide-react';
+import { ArrowLeftRight, Bluetooth, Check, Maximize, Minimize, Play, Settings, SkipForward } from 'lucide-react';
 import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from '@/components/tempobuilder/Menu';
 import type { RideDevicesSnapshot } from '@/lib/ride/bluetooth';
 import { RIDE_DEVICE_ROLES } from './RideDevices';
@@ -12,8 +12,8 @@ type Choices<Value extends string> = { value: Value; onChoose: (choice: Value) =
 
 /** The ride header's hamburger menu: every control that no longer fits on the row, in the row's order. */
 export function RideMoreMenu<TrainerMode extends string>({
-  buttonRef, open, onOpenChange, collapsed, trainer, view, devices, onDevices, onDisplay,
-  freeRiding, onPickWorkout, onEndWorkout, fullscreen, onFullscreen, onShortcuts,
+  buttonRef, open, onOpenChange, collapsed, trainer, view, devices, onDevices, onSettings,
+  freeRiding, onPickWorkout, onEndWorkout, fullscreen, onFullscreen,
 }: {
   buttonRef: RefObject<HTMLButtonElement | null>;
   open: boolean;
@@ -23,13 +23,12 @@ export function RideMoreMenu<TrainerMode extends string>({
   view: Choices<ViewChoice>;
   devices: RideDevicesSnapshot;
   onDevices: () => void;
-  onDisplay: () => void;
+  onSettings: () => void;
   freeRiding: boolean;
   onPickWorkout: () => void;
   onEndWorkout: () => void;
   fullscreen: boolean;
   onFullscreen: () => void;
-  onShortcuts: () => void;
 }) {
   const has = (id: RideHeaderControl) => collapsed.includes(id);
   // Dialogs return focus to what was focused when they opened; the menu item is gone by then.
@@ -60,13 +59,12 @@ export function RideMoreMenu<TrainerMode extends string>({
           ))}
           <MenuSeparator />
         </> : null}
-        {has('display') ? <MenuItem onSelect={openDialog(onDisplay)}><SlidersHorizontal {...icon} />Display</MenuItem> : null}
         {has('switch') ? <MenuItem onSelect={openDialog(onPickWorkout)}><ArrowLeftRight {...icon} />Switch workout</MenuItem> : null}
         {has('workout') ? freeRiding
           ? <MenuItem onSelect={openDialog(onPickWorkout)}><Play {...icon} />Start workout</MenuItem>
           : <MenuItem onSelect={onEndWorkout}><SkipForward {...icon} />End workout</MenuItem> : null}
         {has('fullscreen') ? <MenuItem onSelect={onFullscreen}>{fullscreen ? <Minimize {...icon} /> : <Maximize {...icon} />}{fullscreen ? 'Exit full screen' : 'Full screen'}</MenuItem> : null}
-        {has('shortcuts') ? <MenuItem onSelect={openDialog(onShortcuts)}><Info {...icon} />Keyboard shortcuts</MenuItem> : null}
+        {has('settings') ? <MenuItem onSelect={openDialog(onSettings)}><Settings {...icon} />Settings</MenuItem> : null}
       </MenuContent>
     </Menu>
   );

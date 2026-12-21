@@ -2,21 +2,34 @@ export const ACTIVITY_PAGE_SIZE = 12;
 const ACTIVITY_PATH = '/athlete/activity';
 const SEARCH_DEBOUNCE_MS = 300;
 
+export const activitySorts = [
+  { id: 'newest', label: 'Newest first' },
+  { id: 'oldest', label: 'Oldest first' },
+  { id: 'duration', label: 'Longest' },
+  { id: 'tss', label: 'Highest load' },
+  { id: 'distance', label: 'Farthest' },
+] as const;
+
+export const activityViewCookie = 'tempo-activity-view';
+
 export type ActivityFilters = {
+  sort: typeof activitySorts[number]['id'];
   page: number;
   query: string;
 };
 
-export function parseActivityFilters(params: { page?: unknown; q?: unknown }): ActivityFilters {
+export function parseActivityFilters(params: { page?: unknown; q?: unknown; sort?: unknown }): ActivityFilters {
   const page = typeof params.page === 'string' && /^[1-9]\d{0,8}$/.test(params.page) ? Number(params.page) : 1;
   const query = typeof params.q === 'string' ? params.q.trim().slice(0, 100) : '';
-  return { page, query };
+  const sort = activitySorts.find((option) => option.id === params.sort)?.id ?? 'newest';
+  return { page, query, sort };
 }
 
 /** The feed URL for `filters`; changing a filter passes page 1. */
 export function getActivityHref(filters: ActivityFilters, page = filters.page) {
   const params = new URLSearchParams();
   if (filters.query) params.set('q', filters.query);
+  if (filters.sort !== 'newest') params.set('sort', filters.sort);
   if (page > 1) params.set('page', String(page));
   const query = params.toString();
   return `${ACTIVITY_PATH}${query ? `?${query}` : ''}`;
@@ -47,13 +60,18 @@ export function createActivitySearch(
 
   return {
     cancel,
+    sort(sort: ActivityFilters['sort'], draft: string) {
+      cancel();
+      requested = { page: 1, query: draft.trim().slice(0, 100), sort };
+      navigate(getActivityHref(requested));
+    },
     type(draft: string) {
       cancel();
       showDraft(draft);
       const query = draft.trim().slice(0, 100);
       if (query === requested.query) return;
       timer = setTimeout(() => {
-        requested = { page: 1, query };
+        requested = { ...requested, page: 1, query };
         navigate(getActivityHref(requested));
       }, SEARCH_DEBOUNCE_MS);
     },

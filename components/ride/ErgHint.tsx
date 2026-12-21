@@ -2,6 +2,7 @@
 
 import { useEffect, useEffectEvent, useState } from 'react';
 import { buttonFocusClassName, secondaryButtonClassName } from '@/components/ui';
+import { RideNotice } from '@/components/ride/RideNotice';
 import type { RideDeviceManager } from '@/lib/ride/bluetooth';
 import { createErgMonitor } from '@/lib/ride/erg-monitor';
 
@@ -21,15 +22,18 @@ export function ErgHint({ manager, watts, onDismiss }: { manager: RideDeviceMana
   }, [skipped, manager, watts]);
 
   if (!visible) return null;
-  if (skipped) return <p role="status" className="px-4 py-2 text-sm">Ride conditions changed. No ERG command sent.</p>;
+  if (skipped) return <RideNotice>Ride conditions changed. No ERG command sent.</RideNotice>;
   return (
-    <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-b border-[var(--border)] bg-[var(--surface)] px-4 py-1.5 text-sm text-[var(--text)]">
-      <p role="status">Below ERG target at steady cadence. Try one harder gear.</p>
-      <button type="button" className={secondaryButtonClassName} onClick={() => {
-        if (manager.reapplyErg(watts)) onDismiss();
-        else setSkipped(true);
-      }}>Reapply {watts} W</button>
-      <button type="button" className={`min-h-10 text-[var(--text-secondary)] ${buttonFocusClassName}`} onClick={onDismiss}>Dismiss</button>
-    </div>
+    <RideNotice action={(
+      <div className="flex shrink-0 items-center gap-3">
+        <button type="button" className={secondaryButtonClassName} onClick={() => {
+          if (manager.reapplyErg(watts)) onDismiss();
+          else setSkipped(true);
+        }}>Reapply {watts} W</button>
+        <button type="button" className={`min-h-10 text-[var(--text-secondary)] ${buttonFocusClassName}`} onClick={onDismiss}>Dismiss</button>
+      </div>
+    )}>
+      Below ERG target at steady cadence. Try one harder gear.
+    </RideNotice>
   );
 }

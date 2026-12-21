@@ -6,13 +6,17 @@ import { createActivitySearch, getActivityHref, parseActivityFilters } from '../
 import { disposableDatabaseSkip, withDisposableDatabase } from './disposable-postgres.ts';
 
 test('activity navigation validates query values and preserves filters between pages', () => {
-  assert.deepEqual(parseActivityFilters({ page: ['2'], q: ['run'] }), { page: 1, query: '' });
+  assert.deepEqual(parseActivityFilters({ page: ['2'], q: ['run'] }), { page: 1, query: '', sort: 'newest' });
   for (const page of ['-1', '0', '1.5', 'Infinity', '99999999999999']) {
     assert.equal(parseActivityFilters({ page }).page, 1);
   }
-  const filters = parseActivityFilters({ page: '2', q: '  hills & tempo  ' });
+  for (const sort of ['unknown', ['tss'], 'newest']) {
+    assert.equal(getActivityHref(parseActivityFilters({ sort })), '/athlete/activity');
+  }
+  const filters = parseActivityFilters({ sort: 'duration', page: '2', q: '  hills & tempo  ' });
   const url = new URL(getActivityHref(filters, 3), 'http://localhost');
   assert.equal(url.searchParams.get('q'), 'hills & tempo');
+  assert.equal(url.searchParams.get('sort'), 'duration');
   assert.equal(url.searchParams.get('page'), '3');
   assert.equal(getActivityHref(parseActivityFilters({})), '/athlete/activity');
 });
@@ -24,6 +28,17 @@ function startSearch(t: TestContext, params: Parameters<typeof parseActivityFilt
   const visit = (href: string) => search.leave(new URL(href, 'http://localhost'));
   return { search, field, visit, wait: (ms = 300) => t.mock.timers.tick(ms) };
 }
+
+test('sorting applies a pending draft once, resets the page and survives later searches', (t) => {
+  const { search, field, wait } = startSearch(t, { page: '2' });
+  search.type(' hills ');
+  search.sort('tss', field.draft);
+  wait();
+  assert.deepEqual(field.sent, ['/athlete/activity?q=hills&sort=tss']);
+  search.type('tempo');
+  wait();
+  assert.equal(field.sent.at(-1), '/athlete/activity?q=tempo&sort=tss');
+});
 
 test('a search is sent once typing settles for 300 ms', (t) => {
   const { search, field, wait } = startSearch(t, { page: '2' });
@@ -160,6 +175,21 @@ test('activity history pages and filtered totals retain outcomes and athlete iso
       assert.equal(stale.activities.length, 2);
       assert.equal(await service.loadActivityFeed(missingAccount.id), null);
       assert.equal(await service.loadActivityFeed(9999), null);
+    });
+
+    await t.test('sorts precede pagination and put missing metrics last', async () => {
+      const titles = async (sort: string, page = '1', q = '') => {
+        const feed = await service.loadActivityFeed(athlete.id, parseActivityFilters({ sort, page, q }));
+        assert.ok(feed);
+        return feed.activities.map((activity) => activity.title);
+      };
+      assert.deepEqual(await titles('oldest', '2', 'endurance'), ['Endurance 24']);
+      assert.deepEqual((await titles('duration', '2')).slice(0, 2), ['Ride 1', 'Endurance 24']);
+      await db.activity.updateMany({ where: { athleteId: athlete.id, notes: 'Saved outcome 25' }, data: { tss: null } });
+      await db.activity.updateMany({ where: { athleteId: athlete.id, notes: 'Saved outcome 2' }, data: { distanceMeters: 1000, tss: 75 } });
+      assert.deepEqual((await titles('tss')).slice(0, 2), ['Endurance 2', 'Ride 23']);
+      assert.deepEqual(await titles('tss', '3'), ['Endurance 0', 'Ride 25']);
+      assert.deepEqual((await titles('distance')).slice(0, 2), ['Endurance 2', 'Ride 25']);
     });
 
     await t.test('workout name searches treat percent, underscore, and backslash literally', async () => {
