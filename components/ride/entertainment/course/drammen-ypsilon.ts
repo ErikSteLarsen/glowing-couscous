@@ -52,4 +52,4 @@ function build(k: Shapes, f: Frame) {
   k.pillar(f, 0, 0.7, 0, 3.6, 0.35, '#c8c5bc', 3.6, 12);
   for (const [i, wide] of [[0, 6], [1, 4.5], [2, 4.5]]) { const [x, z] = LEGS[i].to; k.box(f, x, -3, z, wide, LEGS[i].y + 2.4, wide * 0.7, '#bdb9af'); }
 }
-export const ypsilon: Landmark = { name: 'Ypsilon', at: [-371, -410], base: 0, reach: 95, build };
+export const ypsilon: Landmark = { name: 'Ypsilon', at: [-371, -410], base: 0, reach: 100, build };

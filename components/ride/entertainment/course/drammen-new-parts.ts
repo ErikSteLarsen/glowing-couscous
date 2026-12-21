@@ -15,6 +15,11 @@ export function grow(outline: Outline, d: number): Outline {
     return [x + (mx + nx) * scale, z + (mz + nz) * scale] as const;
   });
 }
+/** The same outline shrunk towards its middle: the set-back storey on a roof. */
+export function inner(outline: Outline, keep: number): Outline {
+  const x = outline.reduce((sum, p) => sum + p[0], 0) / outline.length, z = outline.reduce((sum, p) => sum + p[1], 0) / outline.length;
+  return outline.map((p) => [x + (p[0] - x) * keep, z + (p[1] - z) * keep] as const);
+}
 export function lid(k: Shapes, f: Frame, outline: Outline, y: number, tint: string, shade = 1) {
   const corners = outline.map(([x, z]) => new Vector2(x, z));
   for (const [a, b, c] of ShapeUtils.triangulateShape(corners, [])) {
@@ -75,9 +80,9 @@ type Along = number | ((i: number) => number);
 const value = (a: Along, i: number) => (typeof a === 'number' ? a : a(i));
 
 /** A line of points (x, z, height, ...) to build a deck along; `u` is metres to the right of travel. */
-export function track(line: Line) {
+export function track(line: Line, from?: readonly [number, number]) {
   const xs = line.map((p) => p[0]), zs = line.map((p) => p[1]);
-  const middle = [(Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...zs) + Math.max(...zs)) / 2] as const;
+  const middle = from ?? [(Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...zs) + Math.max(...zs)) / 2] as const;
   const far = [0];
   for (let i = 1; i < line.length; i++) far.push(far[i - 1] + Math.hypot(xs[i] - xs[i - 1], zs[i] - zs[i - 1]));
   const side = line.map((_, i) => {
@@ -128,4 +133,25 @@ export function lamp(k: Shapes, f: Frame, t: Track, s: number, u: number, h: num
   k.beam(f, t.spot(s, u, 0), t.spot(s, u, h), 0.16, tint, 0.1);
   k.beam(f, t.spot(s, u, h - 0.1), t.spot(s, u + reach, h + 0.15), 0.09, tint);
   k.beam(f, t.spot(s, u + reach, h + 0.1), t.spot(s, u + reach * 1.5, h + 0.18), 0.2, '#e9ecea');
+}
+
+/** Capitals on a wall, five dots high and three wide, read line by line from the top. */
+const DOTS: Record<string, string> = {
+  A: '010101111101101', C: '011100100100011', D: '110101101101110', E: '111100110100111', F: '111100110100100', H: '101101111101101', I: '010010010010010',
+  L: '100100100100111', M: '101111111101101', N: '110101101101101', O: '111101101101111', P: '110101110100100', R: '110101110101101', S: '011100010001110',
+  T: '111010010010010', U: '101101101101111', Y: '101101010010010', ' ': '000000000000000',
+};
+/** Plain letters `h` metres high, centred on the wall between two corners and readable from outside. */
+export function lettering(k: Shapes, f: Frame, from: Outline[number], to: Outline[number], y: number, h: number, text: string, tint: string) {
+  const long = Math.hypot(to[0] - from[0], to[1] - from[1]), dot = h / 5, start = long / 2 + (text.length * 4 - 1) * dot / 2;
+  [...text].forEach((letter, n) => {
+    for (let line = 0; line < 5; line++) for (let c = 0; c < 3; c++) {
+      if (DOTS[letter][line * 3 + c] !== '1') continue;
+      let end = c;
+      while (end < 2 && DOTS[letter][line * 3 + end + 1] === '1') end++;
+      const s = start - (n * 4 + c) * dot;
+      panel(k, f, from, to, s - (end - c + 1) * dot, s, { y: y + (4 - line) * dot, h: dot * 1.02 }, tint, 0.16);
+      c = end;
+    }
+  });
 }

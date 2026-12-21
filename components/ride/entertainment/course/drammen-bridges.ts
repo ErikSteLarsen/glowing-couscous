@@ -1,6 +1,7 @@
 import type { Frame, Shapes } from './kit';
 import type { Landmark } from './drammen-landmark';
 import { BYBRUA, HOLMEN, LANDFALL, OVRESUND, TELTHUS } from './drammen-new-outlines';
+import { boatsAt } from './drammen-long-bridges';
 import { lamp, railing, ribbon, track, type Track } from './drammen-new-parts';
 
 const STEEL = '#eceef0', CONCRETE = '#b9b6ad', ASPHALT = '#565a5e', RAIL = '#9aa2a6', PAVING = '#b7b0a6', KERB = '#cfcac0';
@@ -149,7 +150,7 @@ const every = (t: Track, gap: number) => Array.from({ length: Math.floor((t.leng
 const landfall = track(LANDFALL), holmen = track(HOLMEN), telthus = track(TELTHUS);
 
 export const riddenBridges: readonly Landmark[] = [
-  { name: 'Bybrua', at: city.middle, base: 0, reach: city.reach, build: cityBridge },
+  { name: 'Bybrua', at: city.middle, base: 0, reach: city.reach, build: cityBridge, moving: boatsAt(city.middle) },
   { name: 'Øvre Sund bru', at: sund.middle, base: 0, reach: sund.reach, build: sundBridge },
   { name: 'Landfalløybrua', at: landfall.middle, base: 0, reach: landfall.reach, build: slab(landfall, { deep: 1.3, piers: every(landfall, 24), build: wall(landfall, 1.3, 0.6), lamps: 34 }) },
   { name: 'Holmenbrua', at: holmen.middle, base: 0, reach: holmen.reach, build: slab(holmen, { deep: 1.35, piers: every(holmen, 23), build: wall(holmen, 1.35, 0.7), lamps: 36 }) },
