@@ -279,7 +279,37 @@
   background: var(--status-warning);
 }
 
+.ride-home__more { display: flex; justify-content: center; padding-top: 4px; }
+
+@media (width > 900px) {
+  /* At least two rides; only very short windows scroll. */
+  .ride-home { display: grid; height: 100dvh; grid-template-rows: max-content minmax(210px, 1fr); }
+  .ride-home__sheet { padding-block: 20px calc(8px + env(safe-area-inset-bottom)); }
+  .ride-home__recent { display: flex; flex-direction: column; height: 100%; }
+  .ride-home__recent-heading { margin-bottom: 8px; }
+  .ride-home__list { position: relative; flex: 1; min-height: 0; container-type: size; }
+  .ride-home__rides { max-height: 100%; overflow: clip; }
+  .ride-home__ride:not([data-fits]) { visibility: hidden; }
+  .ride-home__more { position: absolute; inset: auto 0 0; visibility: hidden; }
+  .ride-home__list[data-overflow] .ride-home__more { visibility: visible; }
+  @container (height < 48px) {
+    .ride-home__more { inset: -52px 0 auto auto; }
+  }
+
+  /* Ease back to full spacing as the viewport grows from 900 to 1080px. */
+  .ride-home__hero {
+    --space: clamp(0px, (100dvh - 900px) / 15, 12px);
+    padding-block: calc(98px + var(--space) + env(safe-area-inset-top)) calc(68px + var(--space));
+  }
+  .ride-home__guide { padding-block: calc(10px + var(--space) / 2); }
+  .ride-home__card-body {
+    min-height: calc(176px + 3 * var(--space));
+    padding-block: min(26px, 18px + var(--space));
+    gap: min(30px, 16px + 1.2 * var(--space));
+  }
+}
 @media (max-width: 900px) {
+  .ride-home__ride:nth-child(n+4), .ride-home__list:not([data-more-mobile]) .ride-home__more { display: none; }
   .ride-home__cards { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 767px) {

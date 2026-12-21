@@ -9,6 +9,13 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
 
 ## Latest change
 
+- Home recent rides (2026-12-20). Home reads the newest 15 recordings and
+  their total using the same ownership filter. Chromium with setup visible
+  showed 2, 2, 4 and 6 whole rows at 1024×768, 1280×720, 1440×900 and
+  1920×1080 in both themes without desktop scrolling. At 390×844 three
+  rows flowed normally. A resize fixture checked that the history link
+  disappears when all rides fit. `pnpm verify` passed with disposable PostgreSQL.
+
 - Library block notes (2026-12-20). Built-in workouts no longer give each block
   riding advice; a note keeps only its cadence target. Migration
   `20261220150000_drop_catalog_block_cues` rewrites exact earlier copies in

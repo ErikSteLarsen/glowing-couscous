@@ -14,7 +14,7 @@ test('Home does not query outcomes for an absent account', async () => {
   assert.equal(await service.loadHomeDashboard(123), null);
 });
 
-test('Home lists the three newest owned workouts and rides',
+test('Home lists three owned workouts and counts rides beyond the newest fifteen',
   { skip: disposableDatabaseSkip }, async () => {
     await withDisposableDatabase(async (db) => {
       const rider = await db.user.create({ data: { email: 'rider@home.test', onboardedAt: when(1) } });
@@ -67,7 +67,7 @@ test('Home lists the three newest owned workouts and rides',
       const ridesOnly = await athlete.loadHomeDashboard(rider.id);
       assert.equal(ridesOnly?.newRider, false);
       assert.deepEqual(ridesOnly?.workouts, []);
-      assert.equal(ridesOnly?.recentActivities.length, 3);
+      assert.equal(ridesOnly?.activityCount, 4);
 
       const missing = await db.activity.update({ where: { sessionId: freeIds[3] }, data: { traceJson: null } });
       const firstRead = await athlete.loadHomeDashboard(rider.id);
@@ -88,14 +88,23 @@ test('Home lists the three newest owned workouts and rides',
       const home = await athlete.loadHomeDashboard(rider.id, { timeZone: 'Europe/Oslo' });
       assert.equal(home?.newRider, false);
       assert.deepEqual(home?.workouts.map(({ title }) => title), [original.title, 'Saved 8', 'Saved 7']);
-      assert.deepEqual(home?.recentActivities.map(({ sessionId }) => sessionId), freeIds.slice(1).reverse());
+      assert.deepEqual(home?.recentActivities.map(({ sessionId }) => sessionId), [...freeIds].reverse().concat(ridden.id));
       assert.ok(home?.recentActivities.every((ride) => ride.strava === null && ride.trace?.averagePowerWatts === 206));
 
       await db.stravaConnection.create({ data: {
         userId: rider.id, athleteId: '41', accessTokenEncrypted: 'fixture', refreshTokenEncrypted: 'fixture', scopes: 'activity:write', expiresAt: 1,
       } });
       const connected = await athlete.loadHomeDashboard(rider.id);
-      assert.deepEqual(connected?.recentActivities.map(({ strava }) => strava?.kind), ['posted', 'processing', 'ready']);
+      assert.deepEqual(connected?.recentActivities.slice(0, 3).map(({ strava }) => strava?.kind), ['posted', 'processing', 'ready']);
+      for (let day = 8; day <= 18; day++) {
+        const session = await db.session.create({ data: { athleteId: rider.id, title: 'Free ride', source: 'activity-import', date: when(day) } });
+        await record(session.id, when(day));
+      }
+      const full = await athlete.loadHomeDashboard(rider.id);
+      assert.equal(full?.activityCount, 16);
+      assert.equal(full?.recentActivities.length, 15);
+      assert.equal(full?.recentActivities.at(-1)?.sessionId, freeIds[0]);
+
       // A completed activity cannot be used as a saved-workout source.
       assert.deepEqual(await starter.start(rider.id, { id: ridden.id, kind: 'workout' }), { ok: false, error: 'Workout not found.', status: 404 });
       assert.equal(home?.workouts[0].edited, false);
