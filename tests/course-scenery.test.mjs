@@ -25,7 +25,8 @@ const { countryside, finish, roadPath, SECTION, courseLand, courseMap, lakeLevel
 const context = new Proxy({}, { get: () => () => {}, set: () => true });
 globalThis.document = { createElement: () => ({ getContext: () => context }) };
 
-const courses = Object.values(COURSES).map((course) => {
+// Drammen is built from a map instead of sections; see drammen.test.mjs.
+const courses = Object.values(COURSES).filter(({ road }) => !road).map((course) => {
   const at = roadPath(course), map = courseMap(course);
   return { course, at, map, land: courseLand(course, map, at), section: countryside(course, map, at, water(course)) };
 });
@@ -176,7 +177,8 @@ test('nothing stands on the road or hangs low over it', () => {
 });
 
 test('rides started on the original routes get scenery too', () => {
-  for (const id of Object.keys(COURSES)) {
+  for (const { id, road } of Object.values(COURSES)) {
+    if (road) continue;
     const course = courseForRide({ id });
     const at = roadPath(course);
     const { group } = finish(countryside(course, courseMap(course), at, water(course))(0));

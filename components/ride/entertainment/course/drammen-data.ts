@@ -36,6 +36,10 @@ type MapFile = {
   signs: Array<[number, number, string]>;
   lamps: number[];
   cars: number[];
+  /** Where someone walks up and down beside the road: metre, side in decimetres and how far. */
+  people: number[];
+  /** Where the street dips between walls, under another road. */
+  cut: [number, number];
   ride: Array<[number, string, number, number]>;
 };
 
@@ -97,10 +101,13 @@ export function cityData(file: MapFile, course: VirtualCourse, at: ReturnType<ty
   /** Whether the ride is on a bridge there. */
   const bridged = (metre: number) => file.spans.some(([from, to]) => from < to ? metre >= from && metre < to : metre >= from || metre < to);
 
+  /** Whether the ride runs between walls, under another road. */
+  const sunken = (metre: number) => metre >= file.cut[0] && metre < file.cut[1];
+
   const samples: Array<{ x: number; y: number; z: number; metre: number; bridge: boolean }> = [];
   const road = new Map<number, number[]>();
   const cell = (metres: number) => Math.floor(metres / NEAREST);
-  for (let metre = 0; metre < course.lengthM; metre += 2) {
+  for (let metre = 0; metre < course.lengthM; metre++) {
     const { x, z } = at(metre);
     const k = key(cell(x), cell(z));
     const here = road.get(k);
@@ -125,7 +132,9 @@ export function cityData(file: MapFile, course: VirtualCourse, at: ReturnType<ty
   function height(x: number, z: number) {
     const own = natural(x, z), near = nearestRoad(x, z, false);
     if (!near) return own;
-    return T.MathUtils.lerp(near.y - 0.12, own, T.MathUtils.smoothstep(near.away, 9, 22));
+    const walled = sunken(near.metre);
+    const [level, open] = walled ? [7.5, 10] : [9, 22];
+    return T.MathUtils.lerp(near.y - 0.12, own, T.MathUtils.smoothstep(near.away, level, open));
   }
 
   const trees: Array<Tree & Box> = [];
@@ -161,8 +170,10 @@ export function cityData(file: MapFile, course: VirtualCourse, at: ReturnType<ty
     natural,
     nearestRoad,
     bridged,
+    sunken,
     hills: file.hills,
     signs: file.signs,
+    people: Array.from({ length: file.people.length / 3 }, (_, i) => ({ metre: file.people[i * 3], side: file.people[i * 3 + 1] / 10, length: file.people[i * 3 + 2] })),
     lamps: file.lamps,
     ride: file.ride.map(([from, name, kind, width]): RiddenStreet => ({ from, name, kind, width: width / 10 })),
     areas: index(file.areas.map(([kind, steps]): Cover => {

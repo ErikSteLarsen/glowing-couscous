@@ -171,6 +171,7 @@ export function RideSetupPicker({
                 );
               })}
             </div>
+            {COURSES[courseId].credit && <p className="mt-2 text-xs text-[var(--text-muted)]">{COURSES[courseId].credit}</p>}
             <RideDeviceControls {...controls} issuesOnly />
           </>
         )}

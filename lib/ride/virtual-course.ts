@@ -149,11 +149,11 @@ const drammen = realCourse('Drammen', DRAMMEN_ROAD);
 export type CourseId = 'lakeside' | 'riverside' | 'world' | 'drammen';
 
 /** The routes a rider can choose. Every indoor ride is ridden on one of them. */
-export const COURSES: Record<CourseId, VirtualCourse & { id: CourseId; description: string }> = {
+export const COURSES: Record<CourseId, VirtualCourse & { id: CourseId; description: string; credit?: string }> = {
   lakeside: { ...lakesideLoop, id: 'lakeside', description: 'Four short hills around a 1.5 km climb at 6 %.' },
   riverside: { ...riversideFlats, id: 'riverside', description: 'Almost flat along the river. Gentle drags under 2 %.' },
   world: { ...worldTour, id: 'world', description: 'Lisbon to London by way of the pyramids, an Alpine pass and Sydney.' },
-  drammen: { ...drammen, id: 'drammen', description: 'Real streets and bridges on both sides of the river in Drammen, Norway.' },
+  drammen: { ...drammen, id: 'drammen', description: 'Real streets and bridges on both sides of the river in Drammen, Norway.', credit: 'Map data © OpenStreetMap contributors. Heights © Kartverket.' },
 };
 
 // A checkpoint without a revision started on the original routes. Its next sample

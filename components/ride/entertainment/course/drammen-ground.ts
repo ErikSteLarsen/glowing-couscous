@@ -48,7 +48,7 @@ function paint(p: CanvasRenderingContext2D, city: City, i: number, j: number, pi
     if (kind === STREET.road) stroke(line, width + 4.4, WALK);
   if (detailed) for (const { kind, width, line } of streets) if (kind === STREET.road) stroke(line, width + 0.5, '#8f8a88');
   for (const { kind, width, line } of streets) {
-    stroke(line, width, SURFACES[kind]);
+    stroke(line, kind === STREET.rail ? 6 : width, SURFACES[kind]);
     if (kind !== STREET.rail || !detailed) continue;
     p.lineCap = 'butt';
     p.setLineDash([0.3, 0.5]);

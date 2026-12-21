@@ -3,6 +3,7 @@ import { MAIN, STREET, type Car, type City, type Deck, type RiddenStreet, type T
 import { tree } from './flora';
 import { layer, shapes, type Frame, type Shapes } from './kit';
 import type { TreeKind } from './land';
+import { person } from './props';
 import type { roadPath } from './terrain';
 
 /** A frame at a point, turned `yaw` radians clockwise from north. */
@@ -23,7 +24,7 @@ export function cityTree(k: Shapes, city: City, t: Tree, x0: number, z0: number,
   const road = near ? city.nearestRoad(t.x, t.z) : undefined;
   if (road) {
     const kind = spruce ? 'pine' : (t.h < 4.5 ? 'hedge' : KINDS[Math.floor(random * 97) % KINDS.length]);
-    tree(k.face, new T.Vector3(x, y, z), kind, Math.min(t.h, 20), 30, spruce ? 0.17 + random * 0.8 : (random * 7) % 1);
+    tree(k.face, new T.Vector3(x, y, z), kind, Math.min(t.h, 20), 30, spruce ? 0.17 + random * 0.8 : ((random * 7) % 1) * (kind === 'poplar' ? 0.49 : 1));
     return;
   }
   const f = standing(x, y, z, random * 6);
@@ -95,8 +96,17 @@ export function riddenRoad(at: ReturnType<typeof roadPath>, lengthM: number, cit
     const long = Math.min(2, end - d), [a, b] = [half(d), half(d + long === lengthM ? 0 : d + long)];
     earth.quad(tint, local(d, -a, 0), local(d, a, 0), local(d + long, b, 0), local(d + long, -b, 0));
     if (!bridge) for (const s of [-1, 1]) earth.quad(paved ? tint : '#8f8a88', local(d, s * a, 0), local(d, s * (a + 0.7), -0.16), local(d + long, s * (b + 0.7), -0.16), local(d + long, s * b, 0));
+    if (city?.sunken(d)) for (const s of [-1, 1]) {
+      const top = (metre: number) => {
+        const p = at(metre, s * 10);
+        return local(metre, s * 7.2, 0).setY(Math.max(at(metre).y, city.natural(p.x, p.z)) + 0.35 - origin.y);
+      };
+      k.quad('#a7a39c', local(d, s * 7.2, -0.6), local(d + long, s * 7.2, -0.6), top(d + long), top(d));
+      const lip = (metre: number) => top(metre).add(local(metre, s * 3.4, 0)).sub(local(metre, 0, 0)).setY(top(metre).y);
+      k.quad('#bdb8af', top(d), top(d + long), lip(d + long), lip(d));
+    }
     if (kind === MAIN && d % 8 < 4) strip(d, -0.06, 0.12, 0.012, '#edba75', long);
-    if (kind === MAIN || bridge) for (const s of [-1, 1]) strip(d, s * (Math.min(a, b) - 0.3) - 0.05, 0.1, 0.012, '#efe4d5', long);
+    if (kind === MAIN || bridge) for (const s of [-1, 1]) earth.quad('#efe4d5', local(d, s * (a - 0.35), 0.012), local(d, s * (a - 0.25), 0.012), local(d + long, s * (b - 0.25), 0.012), local(d + long, s * (b - 0.35), 0.012));
   }
   if (city) {
     for (const metre of city.lamps) {
@@ -109,9 +119,29 @@ export function riddenRoad(at: ReturnType<typeof roadPath>, lengthM: number, cit
     }
     for (const [metre, side, name] of city.signs) if (metre >= start && metre < end) nameplate(group, k, local(metre, side * (half(metre) + 1.3), -0.12), at(metre, 1).sub(at(metre)), name);
   }
+  const walkers: Walker[] = [];
+  for (const { metre, side, length } of city?.people ?? []) {
+    if (metre < start || metre >= end) continue;
+    const parts = shapes(), object = new T.Group(), pickOf = (tints: string[]) => tints[Math.floor(metre / 3) % tints.length];
+    person(parts.kit, standing(0, 0, 0, Math.PI / 2), 0, 0, { top: pickOf(['#c8553d', '#38618c', '#e8dfca', '#4f7b5b', '#caa24a', '#6b5876', '#2f3540']), legs: pickOf(['#2c3448', '#6d6558', '#3d4247']), hair: pickOf(['#3a2a28', '#b98d53', '#d9bf8b', '#5b3b2a']) });
+    object.add(parts.solid.mesh('object'));
+    group.add(object);
+    const from = at(metre, side), to = at(metre + length, side);
+    for (const point of [from, to]) point.setY(city!.height(point.x, point.z)).sub(origin);
+    walkers.push({ object, from, to });
+  }
   group.add(ground.mesh('ground'));
   if (objects.vertices.length) group.add(objects.mesh('object'));
-  return group;
+  return { group, walkers };
+}
+
+type Walker = { object: T.Group; from: T.Vector3; to: T.Vector3 };
+/** Strolls to one end, turns and strolls back. */
+export function walk({ object, from, to }: Walker, seconds: number) {
+  const length = from.distanceTo(to), trip = (seconds * 1.25 + from.x * 3 + 1000) % (2 * length), out = trip < length;
+  object.position.lerpVectors(from, to, (out ? trip : 2 * length - trip) / length);
+  object.position.y += 0.03 * Math.abs(Math.sin(seconds * 6));
+  object.rotation.y = Math.atan2(to.x - from.x, to.z - from.z) + (out ? 0 : Math.PI);
 }
 
 /** A white street sign with dark letters, square to the road. */

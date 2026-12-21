@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { courseCamera } from '../lib/ride/course-camera.ts';
-import { COURSES, headingAt, lakesideLoop } from '../lib/ride/virtual-course.ts';
+import { COURSES, createRiderState, headingAt, lakesideLoop, step } from '../lib/ride/virtual-course.ts';
 
 test('normal speeds share the old 40 km/h framing and descents pull back only slightly', () => {
   const back = (kmh: number) => courseCamera(lakesideLoop)({ distanceM: 0, speedMps: kmh / 3.6 }, 0, false).back;
@@ -12,7 +12,7 @@ test('normal speeds share the old 40 km/h framing and descents pull back only sl
 });
 
 test('both laps show both sides of the rider and pass the lap line smoothly', () => {
-  for (const course of Object.values(COURSES)) {
+  for (const course of Object.values(COURSES).filter(({ road }) => !road)) {
     for (const kmh of [20, 30, 40]) {
       const camera = courseCamera(course);
       const speedMps = kmh / 3.6;
@@ -33,6 +33,29 @@ test('both laps show both sides of the rider and pass the lap line smoothly', ()
       assert.ok(left > frames / 4 && right > frames / 4);
     }
   }
+});
+
+test('between real houses the camera stays over the street it came along', () => {
+  const course = COURSES.drammen;
+  const camera = courseCamera(course);
+  const rider = createRiderState(0, 5);
+  const trail: Array<[number, number]> = [];
+  let x = 0, z = 0, previous: number | undefined, worst = 0;
+  while (rider.distanceM < course.lengthM) {
+    const before = rider.distanceM;
+    step(rider, 220, 1 / 30, course);
+    const heading = headingAt((before + rider.distanceM) / 2, course), run = rider.distanceM - before;
+    x += Math.sin(heading) * run;
+    z -= Math.cos(heading) * run;
+    trail.push([x, z]);
+    const { yaw, back } = camera(rider, 1 / 30, false);
+    if (previous !== undefined) assert.ok(Math.abs(yaw - previous) < 0.05);
+    previous = yaw;
+    if (trail.length < 200) continue;
+    const eye = [x - Math.sin(yaw) * back, z + Math.cos(yaw) * back];
+    worst = Math.max(worst, Math.min(...trail.slice(-200).map(([u, v]) => Math.hypot(u - eye[0], v - eye[1]))));
+  }
+  assert.ok(worst < 2.6, `${worst.toFixed(2)} m from the street`);
 });
 
 test('a straight settles behind, pause holds and a jump resets', () => {

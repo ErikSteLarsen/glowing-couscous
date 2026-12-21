@@ -6,7 +6,7 @@ import { house } from './drammen-houses';
 import type { Landmark } from './drammen-landmark';
 import { newTown } from './drammen-new-town';
 import { oldTown } from './drammen-old-town';
-import { cityTree, parkedCar, plainBridge, riddenRoad, standing } from './drammen-things';
+import { cityTree, parkedCar, plainBridge, riddenRoad, standing, walk } from './drammen-things';
 import { layer, shapes, type Update } from './kit';
 import { release } from './release';
 import type { roadPath } from './terrain';
@@ -33,7 +33,7 @@ export function realTown(options: {
 }) {
   const { course, at, lake, scene, renderer, small } = options;
   const loading = new AbortController();
-  const tiles = new Map<string, Tile>(), roads = new Map<number, T.Group>(), sights = new Map<Landmark, Sight>();
+  const tiles = new Map<string, Tile>(), roads = new Map<number, ReturnType<typeof riddenRoad>>(), sights = new Map<Landmark, Sight>();
   let city: City | undefined;
   let ground: ReturnType<typeof cityGround> | undefined;
   let hills: ReturnType<ReturnType<typeof cityGround>['hills']> | undefined;
@@ -47,7 +47,7 @@ export function realTown(options: {
     ground = cityGround(city, renderer, lake, small);
     hills = ground.hills();
     scene.add(hills.mesh);
-    for (const road of roads.values()) release(road);
+    for (const road of roads.values()) release(road.group);
     roads.clear();
   }).catch((error: unknown) => {
     // Without the map the road is still there to ride.
@@ -168,14 +168,14 @@ export function realTown(options: {
     }
     for (const [start, road] of roads)
       if (!wanted.has(start)) {
-        release(road);
+        release(road.group);
         roads.delete(start);
       }
     for (const start of wanted)
       if (!roads.has(start)) {
         const road = riddenRoad(at, course.lengthM, city, start, STRETCH);
         roads.set(start, road);
-        scene.add(road);
+        scene.add(road.group);
       }
   }
 
@@ -183,6 +183,7 @@ export function realTown(options: {
     update(d: number, seconds: number) {
       const p = at(d);
       pave(d);
+      for (const { walkers } of roads.values()) for (const walker of walkers) walk(walker, seconds);
       if (!city || !ground) return;
       forget(p);
       // The first view appears complete; after that the town is built ahead of the rider within a few milliseconds a frame.

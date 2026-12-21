@@ -9,6 +9,7 @@ const SHEDS = ['#c9cdca', '#a9b3b6', '#d8d4c8', '#8e9a9e', '#b9a78f', '#9c4b3d']
 const TILES = ['#a5553e', '#8f4637', '#4d4a50', '#3f4147', '#6d625d', '#56585f'];
 const FLAT = ['#6f6d6e', '#7d7a76', '#5f6065', '#8b867f'];
 const GLASS = ['#4a6379', '#56718a', '#3f5568', '#6b8798'];
+
 const TRIM = '#f7f3ea';
 const FRONTS = ['#7a3b34', '#2f5648', '#34506e', '#8d6a3a', '#53475f', '#3d4247'];
 
@@ -118,7 +119,7 @@ export function house(k: Shapes, city: City, b: Building, x0: number, z0: number
           pane(TRIM, u, up + h * 0.6, w, 0.07, 0.14);
         }
       }
-    if (kind === HOUSE.block && storeys > 2 && random() < 0.55 && length > 12)
+    if (kind === HOUSE.block && storeys > 2 && random() < 0.55 && length > 12 && (street?.away ?? 99) > 9)
       for (let s = 1; s < storeys; s++)
         for (let i = 1; i < columns; i += 3) {
           const u = gap * (i + 0.5) - 1.5, up = s * floor - 0.05;
