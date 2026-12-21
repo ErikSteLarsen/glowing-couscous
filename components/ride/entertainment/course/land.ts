@@ -6,7 +6,8 @@ import type { Kit } from './kit';
 
 /** Metres from the road centre, then height above the road, or above the water with 'water'. */
 export type LandPoint = readonly [x: number, y: number] | readonly [x: number, y: number, from: 'water'];
-export type TreeKind = 'pine' | 'birch' | 'maple' | 'poplar' | 'bush';
+/** Birch, maple and bush are in autumn colours; oak, willow, blossom and hedge in summer ones. */
+export type TreeKind = 'pine' | 'birch' | 'maple' | 'poplar' | 'bush' | 'oak' | 'willow' | 'blossom' | 'hedge';
 export type Woods = {
   kinds: readonly TreeKind[];
   /** Trees per 100 m of road. */

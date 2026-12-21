@@ -1,5 +1,6 @@
 import * as T from 'three';
 import type { VirtualCourse } from '@/lib/ride/virtual-course';
+import type { Mood } from './mood';
 
 export function lakeLevel(course: VirtualCourse) {
   return course.minElevationM - 2.5;
@@ -8,11 +9,15 @@ export function lakeLevel(course: VirtualCourse) {
 /** One unbroken waterline: [x, z] per row. */
 export type Shore = { edges: Array<[number, number]>; out: number };
 
-export function water(course: VirtualCourse) {
+export function water(course: VirtualCourse, mood: Mood) {
   const level = lakeLevel(course);
   const time = { value: 0 };
+  // The shader mixes display colours directly, like the backdrop it has to meet.
+  const raw = (tint: string) => ({ value: new T.Color().setStyle(tint, T.LinearSRGBColorSpace) });
+  const [near, far, foam] = mood.water.map(raw);
+  const [horizon, below] = mood.haze.map(raw);
   const material = new T.ShaderMaterial({
-    uniforms: { time, level: { value: level } },
+    uniforms: { time, level: { value: level }, near, far, foam, horizon, below, glitter: raw(mood.glitter) },
     vertexShader: `
       varying vec3 lake;
       void main() {
@@ -22,6 +27,7 @@ export function water(course: VirtualCourse) {
       }`,
     fragmentShader: `
       uniform float time, level;
+      uniform vec3 near, far, foam, horizon, below, glitter;
       varying vec3 lake;
       void main() {
         vec2 ray = lake.xy - cameraPosition.xz;
@@ -36,16 +42,16 @@ export function water(course: VirtualCourse) {
         float detail = (1. - smoothstep(35., 140., d)) * (1. - smoothstep(.12,.54,length(fwidth(p))));
         float light = max(0., dot(ray / range, vec2(-.1376, -.9905)));
         float sun = pow(smoothstep(.95, 1., light), 3.);
-        vec3 color = mix(vec3(.08,.25,.31), vec3(.26,.51,.57), smoothstep(0.,96.,d));
+        vec3 color = mix(near, far, smoothstep(0.,96.,d));
         color += (.024 * wave + .12 * smoothstep(1.7,2.8,wave)) * detail;
-        color += vec3(1.,.56,.22) * sun * (.2 + .73 * smoothstep(1.35,2.5,wave) * detail);
+        color += glitter * sun * (.2 + .73 * smoothstep(1.35,2.5,wave) * detail);
         float edge = lake.z + .045 * wave;
-        color = mix(color, vec3(.32,.63,.6), .48 * (1. - smoothstep(0.,3.5,edge)));
+        color = mix(color, foam, .48 * (1. - smoothstep(0.,3.5,edge)));
         color += .22 * (1. - smoothstep(.03,.27 + .08*sin(time + lake.x),edge));
         // Broad bands of wind keep the far lake from turning into flat sky.
         float breeze = sin(p.y * .33 + 2. * sin(p.x * .045 + time * .05)) * sin(p.y * .1 - p.x * .03);
         color += .035 * breeze * smoothstep(20.,90.,d) * (1. - smoothstep(1.5,5.,length(fwidth(p))));
-        vec3 haze = mix(vec3(.894,.667,.627), vec3(.29,.48,.56), smoothstep(0.,1.,height / (.2 * range)));
+        vec3 haze = mix(horizon, below, smoothstep(0.,1.,height / (.2 * range)));
         color = mix(color, haze, smoothstep(60.,330.,d));
         gl_FragColor = vec4(color, 1.);
       }`,

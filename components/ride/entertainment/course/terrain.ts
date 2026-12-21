@@ -2,7 +2,7 @@ import * as T from 'three';
 import { elevationAt, gradientAt, headingAt, lapDistance, type VirtualCourse } from '@/lib/ride/virtual-course';
 import { boulder, tree } from './flora';
 import { colour, layer, shapes, sightKit, type Mover, type Point } from './kit';
-import { courseLand, STATIONS, type CourseMap } from './land';
+import { courseLand, STATIONS, type CourseMap, type Side } from './land';
 import type { Shore, water } from './water';
 
 const { sin, cos } = Math;
@@ -58,25 +58,27 @@ export function countryside(course: VirtualCourse, map: CourseMap, at: ReturnTyp
       });
     }
 
-    const mixed = new T.Color();
-    function field(side: -1 | 1, row: { d: number; points: Point[] }, next: { d: number; points: Point[] }) {
-      const { here, other, mix } = land.areaAt(row.d + ROW / 2);
-      const key = side < 0 ? 'left' : 'right';
+    const mixed = new T.Color(), tone = new T.Color();
+    const { smoothstep } = T.MathUtils;
+    /** Ground colour at a distance from the road: verge, then field, then far land, without hard lines. */
+    function turf(into: T.Color, { tints }: Side, x: number) {
+      return into.copy(colour(tints[0])).lerp(colour(tints[1]), smoothstep(x, 4, 13)).lerp(colour(tints[2]), smoothstep(x, 30, 90));
+    }
+    type Row = { d: number; points: Point[]; tints: T.Color[] };
+    function field(row: Row, next: Row) {
       const sea = land.level - origin.y;
       for (let i = 1; i < STATIONS.length; i++) {
-        const a = row.points[i - 1], b = row.points[i], c = next.points[i], e = next.points[i - 1];
-        const reach = STATIONS[i];
-        const band = reach <= 6.5 ? 0 : reach <= 45 ? 1 : 2;
-        const steep = Math.abs(a.y - b.y) / Math.abs(a.x - b.x || 1);
+        const [a, b, c, e] = [row.points[i - 1], row.points[i], next.points[i], next.points[i - 1]];
+        const [p, q, r, s] = [row.tints[i - 1], row.tints[i], next.tints[i], next.tints[i - 1]];
+        const steep = STATIONS[i] > 6.5 ? Math.abs(a.y - b.y) / Math.abs(a.x - b.x || 1) : 0;
         const low = (a.y + b.y + c.y + e.y) / 4 - sea;
-        mixed.copy(colour(here[key].tints[band]));
-        if (mix) mixed.lerp(colour(other[key].tints[band]), mix);
-        if (reach > 6.5 && steep > 0.9) mixed.lerp(colour('#6d5c5e'), Math.min(1, (steep - 0.9) * 2.4));
-        if (low < 0.9) mixed.lerp(colour(low < -0.6 ? '#38434a' : '#a98a68'), Math.min(1, (0.9 - low) * 1.6));
-        for (const [j, triangle] of [[a, b, e], [b, c, e]].entries()) {
-          const shade = 0.9 + 0.05 * land.wave(row.d, 52, i) + (random() - 0.5) * 0.05 - j * 0.02;
-          for (const p of triangle) {
-            ground.vertices.push(p.x, p.y, p.z);
+        for (const [j, corners] of [[[a, p], [b, q], [e, s]], [[b, q], [c, r], [e, s]]].entries()) {
+          const shade = 1 + (random() - 0.5) * 0.05 - j * 0.02;
+          for (const [point, tint] of corners as Array<[Point, T.Color]>) {
+            mixed.copy(tint);
+            if (steep > 0.9) mixed.lerp(colour('#6d5c5e'), Math.min(1, (steep - 0.9) * 2.4));
+            if (low < 0.9) mixed.lerp(colour(low < -0.6 ? '#38434a' : '#a98a68'), Math.min(1, (0.9 - low) * 1.6));
+            ground.vertices.push(point.x, point.y, point.z);
             ground.colors.push(mixed.r * shade, mixed.g * shade, mixed.b * shade);
           }
         }
@@ -87,9 +89,16 @@ export function countryside(course: VirtualCourse, map: CourseMap, at: ReturnTyp
     for (const side of [-1, 1] as const) {
       const rows = Array.from({ length: SECTION / ROW + 1 }, (_, i) => {
         const d = start + i * ROW;
-        return { d, points: STATIONS.map((x) => land.ground(d, side * x).sub(origin)) };
+        const { here, other, mix } = land.areaAt(d), key = side < 0 ? 'left' : 'right';
+        return {
+          d,
+          points: STATIONS.map((x) => land.ground(d, side * x).sub(origin)),
+          tints: STATIONS.map((x, j) => turf(new T.Color(), here[key], x)
+            .lerp(turf(tone, other[key], x), mix)
+            .multiplyScalar(0.94 + 0.05 * land.wave(d, 52, j * 0.5) + 0.05 * land.wave(d, 23, j * 1.7))),
+        };
       });
-      for (let i = 1; i < rows.length; i++) field(side, rows[i - 1], rows[i]);
+      for (let i = 1; i < rows.length; i++) field(rows[i - 1], rows[i]);
       // Where the land first goes under water, and where it comes up again on a far bank.
       const sea = land.level - origin.y;
       for (const rising of [false, true]) {
@@ -150,8 +159,9 @@ export function countryside(course: VirtualCourse, map: CourseMap, at: ReturnTyp
             const d = start + i + random() * 5, [near, far] = woods.between;
             const x = side * (near + (far - near) * random() ** 1.4), h = woods.height[0] + (woods.height[1] - woods.height[0]) * random();
             const kind = woods.kinds[Math.floor(random() * woods.kinds.length)], tint = random();
+            const low = kind === 'bush' || kind === 'hedge';
             // Trees stand back from the road, so the swinging camera never passes through them.
-            if ((kind !== 'bush' && Math.abs(x) < 9.5) || !clear(lapDistance(d, course), x, kind === 'bush' ? 0.8 : h * 0.2)) continue;
+            if ((!low && Math.abs(x) < 9.5) || !clear(lapDistance(d, course), x, low ? 0.8 : h * 0.2)) continue;
             const root = land.ground(d, x).sub(origin);
             if (root.y < land.level - origin.y + 0.3) continue;
             tree(things.face, root, kind, h, Math.abs(x), tint);

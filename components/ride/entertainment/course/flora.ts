@@ -61,15 +61,24 @@ const LEAVES = {
   maple: ['#b5452a', '#d2622b', '#e08434', '#8d3a30'],
   poplar: ['#5f7f4a', '#7d9450', '#c0a03e', '#4f7350'],
   bush: ['#4b6a4a', '#7a7a3e', '#b06a34', '#5c5a48'],
+  oak: ['#3f7a45', '#528c46', '#6a9e4a', '#47834f'],
+  willow: ['#86ad55', '#9dbd62', '#78a35a', '#a8c06c'],
+  blossom: ['#f2a7bd', '#f7c4cf', '#e98fae', '#fbe0e0'],
+  hedge: ['#3f7244', '#4f8248', '#5d8f4c', '#477a4b'],
 };
 
 // Sideways offset, height, width and half-height of each clump, as shares of the tree's height.
-const ROUND = [[0, 0.68, 0.24, 0.3], [0.17, 0.52, 0.17, 0.19], [-0.17, 0.56, 0.16, 0.18]];
+const ROUND = [[0, 0.68, 0.24, 0.3], [0.14, 0.58, 0.18, 0.19], [-0.15, 0.61, 0.17, 0.18]];
+const SHRUB = [[0, 0.4, 0.6, 0.45], [0.5, 0.3, 0.4, 0.32]];
 const CLUMPS = {
   birch: ROUND,
   maple: ROUND,
   poplar: [[0, 0.55, 0.12, 0.42]],
-  bush: [[0, 0.4, 0.6, 0.45], [0.5, 0.3, 0.4, 0.32]],
+  oak: ROUND,
+  blossom: ROUND,
+  willow: [[0, 0.62, 0.27, 0.32], [0.16, 0.45, 0.16, 0.3], [-0.16, 0.45, 0.16, 0.3]],
+  bush: SHRUB,
+  hedge: SHRUB,
 };
 
 /** `tint` from 0 to 1 picks the colour. */
@@ -89,7 +98,7 @@ export function tree(face: Face, root: Vector3, kind: TreeKind, h: number, dista
     const autumn = tint < 0.16;
     return crown(face, root, h, distance, autumn ? PINES[2] : PINES[Number(tint > 0.58)]);
   }
-  if (kind !== 'bush') trunk(0.02 * h, h * 0.6, kind === 'birch' ? '#d9d0c4' : '#4b3a37');
+  if (CLUMPS[kind] !== SHRUB) trunk(0.02 * h, h * 0.6, kind === 'birch' ? '#d9d0c4' : '#4b3a37');
   const color = LEAVES[kind][Math.floor(tint * 4)];
   const phase = h * 17;
   // Overlapping clumps of leaves, each a lumpy ball lit from the low sun on the left.
