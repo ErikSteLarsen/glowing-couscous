@@ -36,15 +36,15 @@ function track(keys: number[][]) {
 const swing = track([
   [0.9, -0.15, 0.935, -0.08, -0.24, 0, 0.02, 0.1, 0],
   [1.05, -0.165, 0.95, -0.08, -0.26, 0, 0.03, 0.11, 0],
-  [1.35, -0.22, 0.964, -0.08, -0.33, -0.025, 0.15, 0.13, 0],
-  [1.75, -0.278, 1, -0.065, -0.47, -0.135, 0.25, 0.16, 0.23],
-  [2.08, -0.303, 1.03, -0.087, -0.55, -0.21, 0.27, 0.17, 0.58],
-  [2.32, -0.317, 1.04, -0.1, -0.59, -0.25, 0.285, 0.112, 0.66],
-  [2.55, -0.368, 1.02, -0.128, -0.565, -0.23, 0.255, -0.004, 0.58],
-  [2.84, -0.35, 0.98, -0.09, -0.42, -0.15, 0.14, 0.039, 0.07],
-  [3.1, -0.333, 0.935, -0.132, -0.29, -0.08, 0.045, 0.04, 0],
-  [3.28, -0.321, 0.935, -0.145, -0.25, -0.1, 0.03, 0.04, 0],
-  [3.45, -0.302, 0.94, -0.16, -0.2, -0.22, 0.01, 0.04, 0],
+  [1.35, -0.22, 0.964, -0.08, -0.35, -0.025, 0.15, 0.13, 0],
+  [1.75, -0.278, 1, -0.1, -0.62, -0.135, 0.25, 0.09, 0.08],
+  [2.08, -0.303, 1.03, -0.217, -0.79, -0.21, 0.27, 0.055, 0.275],
+  [2.32, -0.317, 1.04, -0.24, -0.86, -0.25, 0.285, -0.044, 0.30],
+  [2.55, -0.355, 1.02, -0.214, -0.82, -0.23, 0.255, -0.11, 0.21],
+  [2.84, -0.35, 0.98, -0.15, -0.56, -0.15, 0.14, 0.006, 0.05],
+  [3.1, -0.333, 0.935, -0.155, -0.31, -0.08, 0.045, 0.04, 0],
+  [3.28, -0.321, 0.935, -0.162, -0.25, -0.1, 0.03, 0.04, 0],
+  [3.45, -0.302, 0.94, -0.171, -0.2, -0.22, 0.01, 0.04, 0],
   [walk, -0.3, 0.945, -0.17, -0.16, -0.3, 0, 0.04, 0],
 ]);
 // Pelvic turn, hike and forward tilt, then hip flexion, abduction,
@@ -53,12 +53,12 @@ const leg = track([
   [0.9, 0, 0, 12, 48, 18, 0, 110],
   [1.2, 0, 0, 15, 52, 17, 0, 107],
   [1.5, 12, 13, 20, 57, 39, -14, 96],
-  [1.8, 25, 29, 30, 54, 44, 8, 90],
-  [2.06, 36, 34, 35, 38, 45, 3, 98],
-  [2.28, 44, 35.7, 34, 23, 45, -7, 111],
-  [2.405, 55, 36.7, 31, 12, 45, -18, 119],
-  [2.6, 64, 23, 14, 1, 23, -35, 100],
-  [2.78, 51, 18, 10, -1, 17, -30, 74],
+  [1.8, 25, 31, 35, 54, 44, 15, 89],
+  [2.06, 36, 40, 37, 32, 45, 10, 95],
+  [2.28, 45, 42.8, 27, 17, 45, -9, 101],
+  [2.405, 55, 40, 20, 10, 45, -24, 95],
+  [2.63, 63, 25, 11, 3, 25, -24, 59],
+  [2.82, 46, 16, 10, 1, 17, -21, 58],
   [3.06, 24, 9, 9, 15, 7, -16, 48],
   [3.23, 0, 1, 10, 26, 3, -5, 32],
   [3.5, 0, 0, 10, 32, 3, 0, 30],
@@ -67,7 +67,7 @@ const leg = track([
 // Return clock runs backwards. Load the brakes and dip before lifting,
 // then leave half a second astride before driving the crank.
 const mount = track([
-  [0, 0], [0.95, 0.95], [1.43, 1.2], [1.87, 1.65], [2.36, 2.235],
+  [0, 0], [0.95, 0.95], [1.36, 1.2], [1.83, 1.65], [2.36, 2.235],
   [2.78, 2.655], [3.2, 3.15], [walk, walk],
 ]);
 
@@ -200,25 +200,29 @@ export function roadsidePose(bike: T.Group, fork: T.Group) {
       const dx = target.x - lateral.x + 0.385 - reach * Math.sin(pivot);
       const dz = target.z - lateral.z + 0.234 - reach * Math.cos(pivot);
       const ankle = sole + soleRise(-heel) + 0.09 * Math.cos(heel) + 0.122 * Math.sin(heel);
-      const height = ankle + lateral.y + Math.sqrt(0.885 ** 2 - dx * dx - dz * dz);
+      const height = ankle + lateral.y + Math.sqrt(0.883 ** 2 - dx * dx - dz * dz);
       target.y = lerp(target.y, height, ease(swingTime, 0.9, 1.35) - ease(swingTime, 2.86, 3.18));
     }
     if (direction < 0) {
       const load = Math.sin(Math.PI * ease(swingTime, 2.88, walk));
       target.x -= 0.035 * load;
-      target.y -= 0.006 * load;
+      target.y -= 0.012 * load;
+      // On the return, move from the supporting foot toward the loaded crank.
+      target.z += 0.038 * load - 0.032 * (ease(swingTime, 0.9, 1.5) - ease(swingTime, 1.65, 2.12));
     }
     body.position.lerp(target, support);
+    // Let the shoulders follow the hip turn in either direction.
+    const follow = swingTime - direction * 0.13;
+    const turn = ease(swingTime, 1.15, 1.7) - ease(swingTime, 2.85, 3.24);
+    const shoulderYaw = lerp(swing(swingTime, 5), -0.69 * leg(follow, 1) * Math.PI / 180, turn);
     euler.set(swing(swingTime, 4) - 0.01 * strolling - 0.04 * cruising - 1.8 * (0.03 * strolling - bob)
       - 0.16 * lead + 0.04 * idle - 0.12 * preload,
-      heading(travel) + swing(swingTime, 5) + 0.42 * idle + 0.25 * glance + 0.03 * counter + 0.35 * steering,
+      heading(travel) + shoulderYaw + 0.42 * idle + 0.25 * glance + 0.03 * counter + 0.35 * steering,
       swing(swingTime, 6) - 0.06 * cruising - 0.04 * balance - 0.18 * lead - 0.04 * idle + 0.03 * shift, 'YXZ');
     // Compensate for the pitch and roll coupling in YXZ so that the
     // shoulder line carries the intended yaw in the horizontal plane.
     const crossing = ease(swingTime, 1.2, 1.9) - ease(swingTime, 2.64, 3.18);
     euler.y += crossing * Math.atan(Math.sin(euler.x) * Math.tan(euler.z));
-    const delay = direction < 0 ? 0.15 : 0;
-    euler.y -= 0.4 * (ease(swingTime, 1.15 + delay, 2.18 + delay) - ease(swingTime, 2.5 + delay, 3.25 + delay));
     body.quaternion.slerp(turned.setFromEuler(euler), support);
     if (strolling) steadyArms(body);
     // The shorts share a mesh with the jersey. They follow the pelvis,
@@ -291,16 +295,20 @@ export function roadsidePose(bike: T.Group, fork: T.Group) {
     // Turn on the ball of the planted foot. The heel sweeps around it.
     const stance = left ? -0.385 : -0.235, ahead = left ? -0.17 : -0.13;
     const landing = left ? ahead : direction > 0 ? -0.264 : 0;
+    // Clear the spindle vertically before the shoe moves sideways.
+    if (!left) shoe.position.y += 0.017 * ease(t, 0, 0.1);
     if (left) {
       const off = direction < 0 ? ease(t, 0.06, 0.52) : ease(t, 0, 0.8);
       shoe.rotation.y = 0.2 * Math.sin(Math.PI * off);
       shoe.rotation.x = lerp(shoe.rotation.x, 0, off);
       shoe.position.lerp(target.set(stance, sole, ahead + launch), off);
       shoe.position.x -= 0.05 * Math.sin(off * Math.PI);
-      shoe.position.y += 0.06 * Math.sin(off * Math.PI);
+      shoe.position.y += 0.06 * Math.sin(off * Math.PI)
+        + 0.046 * Math.sin(Math.PI * ease(off, 0, 0.24))
+        + 0.018 * ease(t, 0, 0.09) * (1 - off);
       // Pivot about the ball of the foot: up onto the toes as the leg crosses,
       // and again as the loaded crank starts to drive the bike.
-      const heel = swing(swingTime, 8) + 0.9 * ease(launch, 0.03, 0.3) * off;
+      const heel = swing(swingTime, 8) + 0.9 * ease(launch, 0.03, 0.3) * off ** 4;
       shoe.rotation.x -= heel;
       shoe.position.y += soleRise(-heel);
       shoe.position.z -= 0.064 * (1 - Math.cos(heel));
@@ -341,6 +349,10 @@ export function roadsidePose(bike: T.Group, fork: T.Group) {
       hipJoint.addScaledVector(thigh, 0.45).addScaledVector(shin, 0.44);
       target.lerp(hipJoint, free);
       if (landed) target.y += 0.039 * Math.sin(Math.PI * free);
+      else {
+        target.y += 0.098 * Math.sin(Math.PI * free);
+        target.x += 0.035 * Math.sin(Math.PI * free);
+      }
       shoe.quaternion.slerp(turned, ease(swingTime, 1.2, 1.55) - ease(swingTime, 2.4, 2.94));
       shoe.position.copy(target).sub(hipJoint.set(0, 0.09, 0.122).applyQuaternion(shoe.quaternion));
       bend.x += (direction > 0 ? 0.32 : 0.31) * ease(swingTime, 2.77, 3.1);
@@ -420,15 +432,13 @@ export function roadsidePose(bike: T.Group, fork: T.Group) {
   }
 
   function grip(end: T.Vector3, side: number) {
-    // Brace the right hand on the aero pad while turning over the bars.
+    // Slide in from the hood to the tops as the rider folds over the bars.
     // Rolling, the near hand holds the tops.
     end.lerp(target.set(side * 0.2, 0.936, -0.505), ease(t, 0.2, 0.9));
     if (side > 0) {
       const back = ease(swingTime, 2.88, 3.35);
       const reach = ease(swingTime, 1.28, 1.6) - back;
-      // The hood is out of reach at the deepest turn. The hand lifts off the pad on its way back.
-      const lift = 0.03 * Math.sin(Math.PI * back);
-      end.lerp(target.set(0.1 - 0.015 * reach, 0.923 + 0.042 * reach + lift, -0.43 + 0.079 * reach), ease(swingTime, 1.28, 2.1));
+      end.lerp(target.set(0.1 - 0.015 * reach, 0.923 + 0.01 * reach, -0.43 + 0.005 * reach), ease(swingTime, 1.28, 2.1));
     } else end.lerp(target.set(-0.15, 0.922, -0.44), ease(t, 3, walk + 0.2));
     return end.applyQuaternion(fork.quaternion).add(fork.position).applyQuaternion(bike.quaternion).add(bike.position);
   }
