@@ -3,7 +3,7 @@ import type { Sight } from './land';
 import { hull } from './riverside-boats';
 import {
   arch, bench, beside, bollard, cafeTable, CHALK, crate, cue, end, floating, front, hillside, hip, INK, IRON, lamp, link, merlons, onWater, panel, passer, pick, placeIn, plant, pot,
-  prism, quay, rail, shift, stoneSeat, stretches, strip, terrace, townhouse, wallFrame, type House, type Spot,
+  prism, quay, rail, shift, stoneSeat, stretches, strip, terrace, townhouse, wallFrame, wallRun, type House, type Spot,
 } from './world-west-parts';
 
 const LIOZ = '#f0dfbf', LIOZ_SHADE = '#d9c4a0', TILE = '#b9553a', CALCADA = '#e2d2b4', BASALT = '#59595c';
@@ -31,7 +31,7 @@ function cityStretch(k: Kit, from: number, to: number, metre: number) {
   // Bands of darker stone across the river terrace.
   for (let d = Math.ceil(at(from) / 7) * 7 - metre; d < to; d += 7) {
     const f = on(d + 3.5, 11.8);
-    k.box(f, 0, -0.1, 0, 10.2, 0.2, 0.3, '#b9a68a');
+    k.box(f, 0, -0.1, 0, 10.2, 0.135, 0.34, '#cbb898');
   }
   rail(k, from, to, -6.4, 0.08, 0.3, '#c9b594');
   for (const x of [TRAM - 0.72, TRAM + 0.72]) rail(k, from, to, x, 0.18, 0.1, '#6c6a68');
@@ -45,6 +45,7 @@ function cityStretch(k: Kit, from: number, to: number, metre: number) {
   for (let d = Math.ceil(at(from) / 7) * 7 - metre; d < to; d += 7) bollard(k, on(d, 11 + (EDGE - 11.6)));
   for (let d = Math.ceil(at(from) / 28) * 28 - metre; d < to; d += 28) {
     if (at(d) > 60 && at(d) < 860) lamp(k, on(d, 8.2), { arms: 2 });
+    if (at(d) > 880) continue;
     const bank = on(d + 11, 13.6);
     stoneSeat(k, bank);
     pot(k, bank, 0, 2.2, { ball: true, h: 1.5 });
@@ -281,6 +282,54 @@ function fountain(k: Kit) {
   k.box(face, 0, 0, 0.85, 3.2, 0.75, 1.3, LIOZ);
   k.box(face, 0, 0.62, 0.85, 2.7, 0.16, 0.9, '#6fa3a6');
 }
+/** Walled terraces with orange trees below the first houses of the old town. */
+function terracedGarden(k: Kit) {
+  for (const [x, h] of [[-17, 1.3], [-23.5, 2.1]]) wallRun(k, -30, 42, x, h, '#e6d2ae', LIOZ);
+  strip(k, -30, 42, -17.4, -23.2, '#8ea068', 0.7);
+  strip(k, -30, 42, -24, -31, '#9aa36c', 1);
+  for (let d = -26; d < 42; d += 6.5) {
+    const tree = beside(k, d, -20.3 - k.random()), high = beside(k, d + 3, -27);
+    for (const [f, h] of [[tree, 2.6], [high, 3.4]] as const) {
+      k.pillar(f, 0, 0, 0, 0.13, h, '#6b4d3a', 0.1, 6);
+      k.ball(f, 0, h + 0.6, 0, 1.35, pick(k, ['#4f7a4b', '#5d8751', '#436c48']), 1.2, 8, 5);
+      for (let i = 0; i < 18; i++) k.ball(f, Math.cos(i * 2.4) * 1.2, h - 0.1 + ((i * 5) % 9) * 0.13, Math.sin(i * 2.4) * 1.2, 0.1, '#e08a35', 0.1, 5, 3);
+    }
+  }
+}
+/** An old iron refreshment kiosk with a domed roof, and tables around it. */
+function kiosk(k: Kit) {
+  const f = beside(k, 0, 12.8), green = '#2f5e4e';
+  f.base.y += 0.25;
+  k.pillar(f, 0, -0.3, 0, 1.75, 0.5, LIOZ, 1.75, 8);
+  k.pillar(f, 0, 0.2, 0, 1.45, 1.1, green, 1.45, 8);
+  k.pillar(f, 0, 1.3, 0, 1.25, 1.3, '#8aa79c', 1.25, 8);
+  k.pillar(f, 0, 1.28, 0, 1.6, 0.1, CHALK, 1.6, 8);
+  for (let i = 0; i < 8; i++) { const a = (i * Math.PI) / 4; k.box(f, Math.cos(a) * 1.36, 0.2, Math.sin(a) * 1.36, 0.14, 2.5, 0.14, green); }
+  k.pillar(f, 0, 2.6, 0, 2.5, 0.35, green, 1.5, 8);
+  k.pillar(f, 0, 2.52, 0, 2.52, 0.1, CHALK, 2.52, 8);
+  k.ball(f, 0, 2.95, 0, 1.45, '#3a705d', 1, 8, 6);
+  k.pillar(f, 0, 3.9, 0, 0.12, 0.7, '#d9a441', 0.03, 6);
+  for (const [x, z] of [[0.4, 4], [-1.2, 5.6], [0.8, 7.2], [0, -4.2]]) cafeTable(k, f, x, z, CHALK, green);
+  for (const z of [4.6, -3.2]) { k.pillar(f, 1.4, 0, z, 0.05, 2.7, '#7a5236', 0.05, 6); k.pillar(f, 1.4, 2.3, z, 1.6, 0.6, '#efe0c0', 0.05, 8); }
+  passer(k, shift(f, -2.2, 0, 0.6), 0); passer(k, shift(f, 0.5, 0, 3), 2);
+}
+/** Painted fishing boats made fast along the quay, with their nets drying above. */
+function mooredBoats(k: Kit) {
+  for (const [i, d] of [-16, -5, 7, 18].entries()) {
+    const tint = ['#b8472f', '#2f6a86', '#e0b04a', '#3f7a5e'][i];
+    floating(k, onWater(k, d, 23.5 + (i % 2) * 3, 0.1 * i), (s, f) => {
+      hull(s, f, 7.5, 2.3, 0.9, tint, '#a97b52', CHALK);
+      s.pillar(f, 0, 0.6, -0.6, 0.07, 6.6, '#7a5236', 0.05, 5);
+      s.beam(f, [0, 1.6, -0.6], [0, 5, 2.6], 0.07, '#7a5236');
+      for (const z of [-3.4, 3.2]) s.beam(f, [0, 6.6, -0.6], [0, 1, z], 0.025, IRON);
+      s.box(f, 0, 0.7, 1.5, 1.2, 0.9, 1.3, CHALK); s.box(f, 0, 1.6, 1.5, 1.4, 0.1, 1.5, tint);
+    });
+  }
+  const f = beside(k, 2, 15);
+  for (const z of [-2, 0, 2]) k.pillar(f, 0, -0.2, z, 0.06, 2.6, '#7a5236', 0.05, 5);
+  for (let i = 0; i < 9; i++) k.beam(f, [0, 2.2 - 0.2 * Math.abs(Math.sin(i * 0.8)), -2 + i * 0.5], [0.2, 0.5, -2 + i * 0.5], 0.03, '#5f7f86');
+  for (const [z, n] of [[4, 2], [5.2, 3]]) for (let i = 0; i < n; i++) crate(k, f, 0, 0.1 + i * 0.4, z, 0.8, 0.38, 1);
+}
 /** The last houses give way to broad limestone steps up the bank. */
 function limestoneSteps(k: Kit) {
   for (let i = 0; i < 7; i++) {
@@ -294,10 +343,16 @@ function limestoneSteps(k: Kit) {
 export const lisbonSights: Sight[] = [
   ...stretches('Lisbon quay and hill', 4, 900, cityStretch),
   { name: 'Yellow tram', at: 45, build: (k) => k.moving(beside(k, 0, TRAM), tram, (object, _, gap) => { object.position.z = 4.5 - 9 * cue(gap); object.position.y = 0.12; }) },
+  { name: 'Terraced garden', at: 34, build: terracedGarden },
   { name: 'Lisbon street', at: 140, build: (k) => { terrace(k, -62, 72, STREET, cityHouse(k)); for (const d of [-40, -8, 25, 60]) passer(k, beside(k, d, -14.8)); } },
   { name: 'River launch', at: 145, build: (k) => floating(k, onWater(k, 0, 30, 0.25), launch) },
   { name: 'Blue tiled houses', at: 245, build: tiledHouses },
   { name: 'Upper street', at: 305, build: (k) => { terrace(k, -44, 78, STREET, cityHouse(k)); for (const d of [-30, 12, 40]) passer(k, beside(k, d, -14.8)); } },
+  { name: 'Fishing boats', at: 215, build: mooredBoats },
+  { name: 'Iron kiosk', at: 186, build: kiosk },
+  { name: 'More fishing boats', at: 612, build: mooredBoats },
+  { name: 'River kiosk', at: 628, build: kiosk },
+  { name: 'Ferry launch', at: 760, build: (k) => floating(k, onWater(k, 0, 31, 0.3), launch) },
   { name: 'Landing stair', at: 345, build: landingStair },
   { name: 'Belém Tower', at: 550, build: belemTower },
   { name: 'Garden square', at: 456, build: gardenSquare },

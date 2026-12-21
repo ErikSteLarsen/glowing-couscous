@@ -182,7 +182,7 @@ function gardenPine(k: Kit) {
 }
 /** The five-storey pagoda of Tō-ji. */
 function pagoda(k: Kit) {
-  const f = beside(k, 0, 31, 0.25);
+  const f = shift(beside(k, 0, 30, 0.25), 0, 0, 0, 0, 0.78);
   k.box(f, 0, -3, 0, 17, 4.2, 17, '#cfcab8');
   k.box(f, 0, 1.2, 0, 17.5, 0.28, 17.5, '#e4dfcd');
   for (let i = 0; i < 5; i++) k.box(f, -8.9 - i * 0.42, -1.4, 0, 0.45, 2.5 - i * 0.26, 4.2, '#d8d2bf');
@@ -222,6 +222,10 @@ function pagoda(k: Kit) {
   for (const d of [-7, 8.5]) stoneLantern(k, beside(k, d, 13.4), 2.8);
   cloudPine(k, beside(k, 17, 19), 6.2, 1.4); cloudPine(k, beside(k, -18, 20), 5.6, 3.1);
   for (const [d, x, h] of [[26, 24, 7], [-30, 26, 6.4], [36, 21, 6]]) plant(k, d, x, 'maple', h, 0.1);
+  // The garden beyond the pagoda.
+  for (const [d, x, h] of [[54, 15, 5.4], [66, 19, 6.4], [80, 14, 4.8]]) cloudPine(k, beside(k, d, x), h, d);
+  for (const [d, x, h] of [[58, 25, 7], [70, 27, 6], [76, 21, 6.6], [48, 28, 6.8]]) plant(k, d, x, 'maple', h, k.random());
+  for (const d of [62, 73]) stoneLantern(k, beside(k, d, 12), 2.4);
   for (const d of [-2, 0.6, 3]) passer(k, beside(k, d, 13 + d));
 }
 function carpentersYard(k: Kit) {
@@ -319,7 +323,7 @@ export const kyotoSights: Sight[] = [
   { name: 'Shrine path', at: 2010, clear: [[-10, 10, -34, 0]], build: shrinePath },
   { name: 'Temple gate', at: 2060, clear: [[-48, 48, 0, 34]], build: templeGate },
   { name: 'Garden pine', at: 2160, clear: [[-48, 48, -32, 0]], build: gardenPine },
-  { name: 'Tō-ji pagoda', at: 2330, clear: [[-48, 48, 0, 42]], build: pagoda },
+  { name: 'Tō-ji pagoda', at: 2330, clear: [[-48, 84, 0, 42]], build: pagoda },
   { name: 'Carpenter’s yard', at: 2360, clear: [[-48, 48, -24, 0]], build: carpentersYard },
   { name: 'Garden bridge', at: 2460, clear: [[-44, 24, -24, 32]], build: gardenBridge },
   { name: 'Tea house', at: 2560, clear: [[-48, 36, -24, 25]], build: teaHouse },

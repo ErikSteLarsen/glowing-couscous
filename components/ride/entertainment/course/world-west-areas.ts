@@ -84,12 +84,12 @@ export const westAreas: Area[] = [
   },
   {
     name: 'The Siq', from: 3620, mood: lateAfternoon, posts: false, blend: 24,
-    left: { land: [[14, 0], [18, 8], [23, 28], [37, 42], [58, 34], [100, 58], [200, 44]], tints: ROSE, ...bare },
-    right: { land: [[15, 0], [19, 8], [24, 24], [37, 34], [58, 34], [100, 48], [200, 59]], tints: ROSE_RIGHT, ...bare },
+    left: { land: [[15, 0], [20, 8], [28, 28], [41, 42], [58, 34], [100, 58], [200, 44]], tints: ROSE, ...bare },
+    right: { land: [[15, 0], [20, 8], [28, 24], [41, 34], [58, 34], [100, 48], [200, 59]], tints: ROSE_RIGHT, ...bare },
   },
   {
     name: 'Petra', from: 3975, mood: lateAfternoon, posts: false, blend: 22,
-    left: { land: [[14, 0], [18, 8], [23, 28], [37, 42], [58, 31], [100, 58], [200, 44]], tints: ROSE, ...bare },
-    right: { land: [[16, 0], [27, 1], [52, 1], [64, 36], [75, 51], [140, 29], [200, 59]], tints: ROSE_RIGHT, ...bare },
+    left: { land: [[15, 0], [20, 8], [28, 28], [41, 42], [58, 31], [100, 58], [200, 44]], tints: ROSE, ...bare },
+    right: { land: [[16, 0], [27, 1], [58, 1], [70, 36], [80, 51], [140, 29], [200, 59]], tints: ROSE_RIGHT, ...bare },
   },
 ];

@@ -16,7 +16,7 @@ function strata(k: Shapes, columns: readonly number[], levels: readonly number[]
   const { rough = 1, phase = 0 } = o;
   const point = (c: number, l: number) => {
     const [across, y] = [columns[c], levels[l]], slab = l % 4 === 1 ? 0.55 : 0;
-    return at(across, y, rough * (1.1 * uneven(across + phase, y * 0.16) + slab + 0.45 * uneven(across * 2.3 + phase, y)));
+    return at(across, y, rough * (1.1 * uneven(across + phase, y * 0.16) + slab + 0.45 * uneven((across + phase) * 2.3, y)));
   };
   for (let c = 1; c < columns.length; c++) for (let l = 1; l < levels.length; l++) {
     const middle = (columns[c] + columns[c - 1]) / 2 + phase;
@@ -37,7 +37,7 @@ function cliffFoot(metre: number, side: number) {
 /** Uneven beds of rock, thin seams between thick ones. */
 const CLIFF_LEVELS = [-1.5, 0.9, 2.4, 2.9, 4.6, 6.6, 7.2, 9.2, 11.8, 12.4, 14.6, 17, 17.7, 20, 22.8, 23.5, 26, 29, 30, 34];
 /** The cliffs rise out of the headlands and sink again at the mouth of the valley. */
-const rockHeight = (metre: number) => 0.2 + 0.8 * smoothstep(metre, 3592, 3632) * (1 - 0.8 * smoothstep(metre, 4455, 4500));
+const rockHeight = (metre: number) => 0.02 + 0.98 * smoothstep(metre, 3590, 3634) * (1 - 0.94 * smoothstep(metre, 4455, 4500));
 /** Both walls of the gorge, with scree at their feet. */
 function gorge(k: Kit, from: number, to: number, metre: number) {
   for (const side of [-1, 1]) {
@@ -54,7 +54,7 @@ function gorge(k: Kit, from: number, to: number, metre: number) {
     strata(k, along, levels, place, { phase: metre + side * 50 });
     // The cliff top runs back over the land behind it.
     for (let i = 1; i < along.length; i++) {
-      const [a, b] = [place(along[i - 1], 34, 0), place(along[i], 34, 0)], back = (d: number) => { const f = k.ground(d, side * (cliffFoot(metre + d, side) + 26)); f.base.y = base(d) + 44 * rockHeight(metre + d); return f.base; };
+      const [a, b] = [place(along[i - 1], 34, 0), place(along[i], 34, 0)], back = (d: number) => { const f = k.ground(d, side * (cliffFoot(metre + d, side) + 2 + 24 * rockHeight(metre + d))); f.base.y = base(d) + 44 * rockHeight(metre + d); return f.base; };
       k.quad(STRATA[i % 5], a, b, back(along[i]), back(along[i - 1]), 1.02);
     }
     for (let i = 0; i < 22; i++) {
@@ -122,7 +122,7 @@ function column(k: Shapes, g: Frame, u: number, y: number, h: number, r: number,
 }
 /** Al-Khazneh, cut into its own cliff. */
 function treasury(k: Kit) {
-  const f = k.ground(0, 41, 0.42), g = front(f);
+  const f = k.ground(0, 42, 0.42), g = front(shift(f, 0, 0, 0, 0, 0.76));
   // The cliff around a deep rectangular recess.
   const wall = (from: number, to: number, low: number, high: number) => strata(k, steps(from, to, 3.2), steps(low, high, 3), (u, y, out) => g(u, y, 2.6 + out * 0.9), { phase: 300 });
   wall(-44, -14.6, -2, 47); wall(14.6, 46, -2, 47); wall(-14.6, 14.6, 38.5, 47);

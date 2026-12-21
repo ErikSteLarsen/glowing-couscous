@@ -2,7 +2,7 @@ import type { Frame, Kit, Shapes } from './kit';
 import type { Sight } from './land';
 import { boulder } from './flora';
 import { hull } from './riverside-boats';
-import { beside, CHALK, cue, end, floating, front, INK, IRON, link, onWater, panel, passer, pick, placeIn, prism, rail, shift, stretches, strip, wallRun, type Spot } from './world-west-parts';
+import { bench, beside, CHALK, cue, end, floating, front, INK, IRON, lamp, link, onWater, panel, passer, pick, placeIn, prism, rail, shift, stretches, strip, wallRun, type Spot } from './world-west-parts';
 
 const ORANGE = '#c0492f', DEEP = '#9c3a28', LIGHT = '#d45a3b', CONCRETE = '#b9b3a4', CONCRETE_DARK = '#979285';
 /** Lap metres of the bridge and its two towers. */
@@ -113,7 +113,7 @@ function anchorage(k: Kit, forward: 1 | -1) {
     const x = side * 14;
     k.box(f, x, low, 0, 9.4, 2.6, 13, CONCRETE_DARK);
     k.box(f, x, low + 2.6, 0, 8, -low - 2.6 + 0.8, 11, CONCRETE);
-    const slope: Spot[] = [[-5, 0.8], [5, 0.8], [forward * 5, 4.4], [forward * 0.5, 4.4]];
+    const slope: Spot[] = [[-forward * 5, 0.8], [forward * 5, 0.8], [forward * 5, 4.4], [forward * 0.5, 4.4]];
     for (const u of [-4, 4]) k.poly(f, CONCRETE, slope.map(([z, y]) => [x + u, y, z]));
     k.quad('#c9c3b3', f(x - 4, 0.8, -forward * 5), f(x + 4, 0.8, -forward * 5), f(x + 4, 4.4, forward * 0.5), f(x - 4, 4.4, forward * 0.5));
     k.quad('#d2ccbc', f(x - 4, 4.4, forward * 0.5), f(x + 4, 4.4, forward * 0.5), f(x + 4, 4.4, forward * 5), f(x - 4, 4.4, forward * 5));
@@ -186,6 +186,11 @@ function bayShore(k: Kit) {
   wallRun(k, -98, 86, -10.8, 0.75, CONCRETE, '#cdc7b7');
   wallRun(k, -98, 46, 10.8, 0.75, CONCRETE, '#cdc7b7');
   for (const side of [-1, 1]) strip(k, -98, 88, side * 6.4, side * 10.6, '#c2bba9', 0.13);
+  for (let d = -86; d < 84; d += 24) for (const side of [-1, 1]) {
+    lamp(k, beside(k, d + side * 6, side * 10), { h: 4.4, tint: '#3d5153' });
+    if (d % 48 < 24) bench(k, beside(k, d + 8, side * 9.6), '#9a7658');
+    if (k.random() < 0.6) passer(k, beside(k, d + 13, side * (7.6 + k.random() * 1.6)));
+  }
   for (let d = -72; d < 30; d += 12) { const f = beside(k, d, 17.5); for (const [x, z, h] of [[0, 0, 2.6], [1.2, 1, 1.9], [0.4, 2, 2.3]]) k.pillar(onWater(k, d, 21), x, -2, z, 0.28, h + 2, '#6a5446', 0.24, 7); if (d % 24 === 0) k.ball(f, 0, 0, 0, 0.6, '#8f8a7c', 0.4, 6, 3); }
 }
 /** A timber pier with sheds, standing in the bay. */

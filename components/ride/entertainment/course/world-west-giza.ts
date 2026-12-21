@@ -122,7 +122,7 @@ function flatHouse(k: Kit, f: Frame, o: { w: number; h: number; depth?: number; 
   k.box(face, -w * 0.24, 0, 0.04, 1.7, 2.7, 0.24, PLASTER);
   panel(k, face, -w * 0.24, 0, 0.18, 1.15, 2.35, door);
   windows(k, face, { columns: 2, rows: h > 5 ? 2 : 1, span: w * 0.6, y: 1.2, storey: 2.8, w: 0.8, h: 1.1, frame: PLASTER, glass: '#5b6a68', bars: false });
-  windows(k, end(f, w / 2), { columns: 2, rows: h > 5 ? 2 : 1, span: depth * 0.8, y: 1.2, storey: 2.8, w: 0.75, h: 1.1, frame: PLASTER, glass: '#5b6a68', bars: false });
+  windows(k, end(shift(f, depth / 2, 0, 0), w / 2), { columns: 2, rows: h > 5 ? 2 : 1, span: depth * 0.8, y: 1.2, storey: 2.8, w: 0.75, h: 1.1, frame: PLASTER, glass: '#5b6a68', bars: false });
   for (let i = 0; i < 5; i++) k.beam(face, [-w * 0.4 + i * w * 0.2, h - 0.5, 0], [-w * 0.4 + i * w * 0.2, h - 0.5, 0.45], 0.16, '#7a5638');
   if (stairs) for (let i = 0; i < 9; i++) k.box(f, 0.8 + i * 0.6, -0.5, w / 2 + 0.55, 0.62, 0.8 + i * (h / 9.5), 1, wall, 0.94 + (i % 2) * 0.05);
 }
@@ -246,15 +246,23 @@ function camels(k: Kit) {
   }
   passer(k, beside(k, 1.8, 13.6));
 }
+/** Date palms round a small well house, where the ground holds some water. */
+function palmGrove(k: Kit, along: number, x: number) {
+  for (let i = 0; i < 11; i++) palm(k, beside(k, along + (k.random() - 0.5) * 30, x + (k.random() - 0.5) * 14), 6 + k.random() * 4, { date: i % 3 === 0, lean: (k.random() - 0.4) * 1.4 });
+  for (let i = 0; i < 16; i++) k.ball(beside(k, along + (k.random() - 0.5) * 30, x + (k.random() - 0.5) * 14), 0, 0.1, 0, 0.6 + k.random() * 0.6, pick(k, ['#7f8a50', '#8f9458', '#6d7f4c']), 0.5, 7, 4);
+  flatHouse(k, beside(k, along + 4, x), { w: 6, h: 3.4, depth: 5, wall: PLASTER, door: '#3f7a6c' });
+}
 
 export const gizaSights: Sight[] = [
   ...stretches('Rocky plateau', 900, 1800, plateau),
   { name: 'Edge of town', at: 960, build: edgeOfTown },
   { name: 'Bus shelter', at: 1060, build: busStop },
+  { name: 'Palm grove', at: 1100, build: (k) => { palmGrove(k, 0, -30); palmGrove(k, 14, 38); } },
+  { name: 'Well and palms', at: 1550, build: (k) => { palmGrove(k, 0, 27); palmGrove(k, 60, -36); } },
   { name: 'Mastaba', at: 1160, build: mastaba },
   { name: 'Camel stand', at: 1212, build: camels },
   { name: 'Survey camp', at: 1260, build: surveyCamp },
-  { name: 'Pyramids of Giza', at: 1435, build: gizaGroup },
+  { name: 'Pyramids of Giza', at: 1402, build: gizaGroup },
   { name: 'Temple ruins', at: 1325, build: templeRuins },
   { name: 'Rest stop', at: 1470, build: restStop },
   { name: 'Cut stone', at: 1570, build: quarryWall },

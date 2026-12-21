@@ -9,7 +9,7 @@ import { link, pick, shift, type Place } from './riverside-parts';
 export { link, pick, shift, type Place };
 export type Spot = readonly [x: number, z: number];
 export type Corner = [number, number, number];
-export const INK = '#193541', CHALK = '#f8ebd2', VERMILION = '#c64d32', IRON = '#26343c';
+export const INK = '#193541', CHALK = '#f8ebd2', IRON = '#26343c';
 const { cos, sin, PI, hypot, max, sign } = Math;
 const { smoothstep } = T.MathUtils;
 
@@ -215,7 +215,7 @@ export type House = {
 /** A town house whose front stands at x = 0 of its frame and which reaches back from the road. */
 export function townhouse(k: Kit, f: Frame, o: House) {
   const { w, h, depth = 9, wall, roof, trim = CHALK, storeys = 3, columns = 3, shape = 'eaves', pitch = 0.32, glass, shutters, balconies, shop, door = '#3f4a45', base = '#a99a86', lit = 0, ends = true, dormers = 0, chimney = true, panes = {} } = o;
-  const storey = (h - 0.5) / storeys, face = front(f), side = end(f, w / 2), upper = { w: panes.w ?? 0.9, h: panes.h ?? storey * 0.52 };
+  const storey = (h - 0.5) / storeys, face = front(f), side = end(shift(f, depth / 2, 0, 0), w / 2), upper = { w: panes.w ?? 0.9, h: panes.h ?? storey * 0.52 };
   k.box(f, depth / 2, -5, 0, depth, 5 + h, w, wall);
   k.box(f, depth / 2, -5, 0, depth + 0.16, 5.7, w + 0.04, base);
   k.box(f, depth / 2, storey + 0.1, 0, depth + 0.14, 0.16, w + 0.02, trim);
