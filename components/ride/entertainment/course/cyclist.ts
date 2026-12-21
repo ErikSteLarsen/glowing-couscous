@@ -446,11 +446,13 @@ export function createCyclist() {
   let phase = Math.PI / 2, angle = poses.hoods.angle, standing = 0, time = 0;
 
   const axis = new V(), bend = new V(), joint = new V(), start = new V(), end = new V();
+  const down = new V(0, -1, 0), flip = new THREE.Quaternion(1, 0, 0, 0);
   function orient(mesh: THREE.Mesh, from: THREE.Vector3, to: THREE.Vector3, length: number) {
     axis.subVectors(to, from);
     mesh.position.copy(from);
     mesh.scale.y = axis.length() / length;
-    mesh.quaternion.setFromUnitVectors(up, axis.normalize());
+    // Measured from straight down, where legs and arms hang, so they never spin there.
+    mesh.quaternion.setFromUnitVectors(down, axis.normalize()).multiply(flip);
   }
   // Solve the two segments in the plane through their endpoints and the bend direction.
   function solveJoint(a: number, b: number, support = 0) {
@@ -474,7 +476,8 @@ export function createCyclist() {
     const blend = 1 - Math.exp(-7 * dt);
     grip.lerp(pose.grip, blend);
     aero += (Number(!paused && (position === 'drops' || position === 'tuck')) - aero) * blend;
-    angle += ((paused ? 40.5 : pose.angle) - angle) * blend;
+    // After a remount, settle on the saddle before lowering into the ride position.
+    angle += ((paused ? 40.5 : pose.angle) - angle) * blend * (1 - 0.8 * pushOff);
     standing += (Number(!paused && (position === 'standing' || position === 'sprint')) - standing) * blend;
     const { seconds } = state;
     preparation += (Number((slowing || paused) && !state.returning) - preparation) * blend;
@@ -525,12 +528,12 @@ export function createCyclist() {
       shoe.rotation.set(shoe.rotation.x, 0, 0, 'XYZ');
       if (seconds) {
         shoe.position.applyQuaternion(frame.quaternion);
-        shoe.rotation.z = side > 0 ? frame.rotation.z * (1 - THREE.MathUtils.smoothstep(seconds, 0.86, 1.23)) : 0;
+        shoe.rotation.z = side > 0 ? frame.rotation.z * (1 - THREE.MathUtils.smoothstep(seconds, 1.2, 1.55)) : 0;
       } else shoe.rotation.z = 0;
-      if (seconds || preparation > 0.001) stop.foot(shoe, side, bend);
+      if (seconds || preparation > 0.001) stop.foot(shoe, side, bend, body);
       start.copy(body.position);
       start.x += side * 0.081;
-      if (seconds) stop.hip(start, side);
+      if (seconds) stop.hip(start, side, body);
       end.set(0, 0.09, 0.122).applyQuaternion(shoe.quaternion).add(shoe.position);
       solveJoint(0.45, 0.44);
       orient(thigh, start, joint, 0.45);

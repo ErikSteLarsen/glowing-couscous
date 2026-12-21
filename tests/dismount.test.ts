@@ -17,15 +17,15 @@ test('coasting, brief stops and powered starts stay mounted', () => {
 test('pause overrides stale telemetry and motion resumes from idle', () => {
   const idle = run(12, 8, 200, true);
   assert.equal(idle.seconds, stopTiming.idle);
-  assert.deepEqual(run(6, 1, 0, false, idle), riding);
+  assert.deepEqual(run(8, 1, 0, false, idle), riding);
 });
 
 test('power reverses each phase without jumping', () => {
-  for (const t of [2.3, 3.5, 6, 8, 12]) {
+  for (const t of [2.3, 3.5, 4.4, 6, 8, 12]) {
     const before = run(t);
     const after = run(1 / 60, 0, 1, false, before);
     assert.ok(Math.abs(after.seconds - before.seconds) <= 1.25 / 60);
-    assert.deepEqual(run(6, 0, 1, false, after), riding);
+    assert.deepEqual(run(8, 0, 1, false, after), riding);
   }
 });
 

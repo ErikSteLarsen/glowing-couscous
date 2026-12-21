@@ -1,5 +1,5 @@
 // A partial dismount can reverse in place. Once parked, depart along a forward arc.
-export const stopTiming = { wait: 1.7, walk: 2.6, park: 5.6, idle: 7 };
+export const stopTiming = { wait: 1.7, walk: 3.6, park: 7.2, idle: 8.6 };
 export const riding = { seconds: 0, rate: 0, waiting: 0, returning: false };
 
 export function advanceStop(state: typeof riding, speedMps: number, powerWatts: number, paused: boolean, dt: number) {
@@ -14,11 +14,16 @@ export function advanceStop(state: typeof riding, speedMps: number, powerWatts: 
   return { waiting, seconds, returning, rate: seconds === 0 || seconds === stopTiming.idle ? 0 : rate };
 }
 
-export const walkLength = 2.4;
+export const walkLength = 2.7;
+
+/** Steps are even in time, while the bike eases in and out of motion. */
+export function walkPhase(seconds: number) {
+  return Math.min(1, Math.max(0, (seconds - stopTiming.walk) / (stopTiming.park - stopTiming.walk)));
+}
 
 export function walkProgress(seconds: number) {
-  const p = Math.min(1, Math.max(0, (seconds - stopTiming.walk) / (stopTiming.park - stopTiming.walk)));
-  const ramp = 0.12;
+  const p = walkPhase(seconds);
+  const ramp = 0.2;
   const edge = Math.min(p, 1 - p);
   if (edge >= ramp) return (p - ramp / 2) / (1 - ramp);
   const d = edge * edge / (2 * ramp * (1 - ramp));
@@ -32,6 +37,9 @@ export function pushDistance(seconds: number) {
   const u = Math.max(0, 1 - seconds / 0.95);
   return 0.7 * (2 * u * u - u * u * u);
 }
+
+/** How fast the push leaves the bike rolling as the last foot clips in. */
+export const pushSpeed = 0.92;
 
 export function departureDistance(seconds: number) {
   return 2 * walkLength * (1 - walkProgress(seconds)) + pushDistance(seconds);
