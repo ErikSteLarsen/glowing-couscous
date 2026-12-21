@@ -70,15 +70,16 @@ test('the land joins up at the lap line and between all sections', () => {
       const jump = land.ground(course.lengthM - 0.01, x).distanceTo(land.ground(course.lengthM + 0.01, x));
       assert.ok(jump < 0.1, `${course.name} jumps ${jump} m at ${x} m from the road`);
     }
-    const line = course.lengthM;
-    const [before, after] = [line - SECTION, line].map((start) => {
-      const { positions } = contents(finish(section(start))).find(({ ground }) => ground);
-      const origin = at(start).sub(at(line)), rows = new Set();
-      for (let i = 0; i < positions.length; i += 3)
-        rows.add([positions[i] + origin.x, positions[i + 1] + origin.y, positions[i + 2] + origin.z].map((v) => v.toFixed(1)).join());
-      return rows;
-    });
-    const shared = [...before].filter((point) => after.has(point)).length;
+    // The ground drawn before the line ends on exactly the points the next lap starts from.
+    const line = course.lengthM, offset = at(line).sub(at(line - SECTION));
+    const ground = (start) => contents(finish(section(start))).find((mesh) => mesh.ground).positions;
+    const point = (values, i, shift) => [values[i] - shift.x, values[i + 1] - shift.y, values[i + 2] - shift.z].map((v) => Math.round(v * 5)).join();
+    const [before, after] = [ground(line - SECTION), ground(line)];
+    const start = new Set(), none = new T.Vector3();
+    for (let i = 0; i < after.length; i += 3) start.add(point(after, i, none));
+    const seen = new Set();
+    for (let i = 0; i < before.length; i += 3) if (start.has(point(before, i, offset))) seen.add(point(before, i, offset));
+    const shared = seen.size;
     assert.ok(shared > 25, `${course.name} shares only ${shared} points across the lap line`);
   }
 });
@@ -150,7 +151,7 @@ test('nothing stands on the road or in the way of the camera', () => {
 });
 
 test('rides started on the original routes get scenery too', () => {
-  for (const id of ['lakeside', 'riverside']) {
+  for (const id of Object.keys(COURSES)) {
     const course = courseForRide({ id });
     const at = roadPath(course);
     const { group } = finish(countryside(course, courseMap(course), at, water(course))(0));

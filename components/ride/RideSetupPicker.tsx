@@ -26,7 +26,7 @@ function choice(selected: boolean) {
   return `flex min-w-0 items-center gap-3 rounded-lg border px-3 text-sm font-medium ${tone} ${buttonFocusClassName}`;
 }
 
-const routeGround: Record<CourseId, string> = { lakeside: '#96714b', riverside: '#c68647' };
+const routeGround: Record<CourseId, string> = { lakeside: '#96714b', riverside: '#6f9a56', delivery: '#5d4688' };
 
 /** The ride setup: devices, screen and route, one step at a time. */
 export function RideSetupPicker({

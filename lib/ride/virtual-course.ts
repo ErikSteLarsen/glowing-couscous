@@ -86,12 +86,24 @@ const riversideFlats: VirtualCourse = {
   bends: [[0.45, 39], [0.27, 11]],
 };
 
-export type CourseId = 'lakeside' | 'riverside';
+/** A made-up world: rollers, one 700 m climb and a long descent. */
+const SPECIAL_DELIVERY_POINTS: ReadonlyArray<readonly [number, number]> = [
+  [0, 60], [400, 68], [900, 52], [1350, 42], [1800, 54], [2250, 46], [2700, 60], [3150, 49], [3500, 55], [3800, 50],
+  [4500, 90], [5200, 50], [5600, 44], [6050, 55], [6500, 45], [6950, 57], [7400, 50], [7800, 59], [8200, 51], [8600, 52], [9000, 60],
+];
+
+const specialDelivery: VirtualCourse = {
+  ...createCourse('Special Delivery', SPECIAL_DELIVERY_POINTS, 5, 120),
+  bends: [[0.5, 25], [0.22, 9], [0.1, 4]],
+};
+
+export type CourseId = 'lakeside' | 'riverside' | 'delivery';
 
 /** The routes a rider can choose. Every indoor ride is ridden on one of them. */
 export const COURSES: Record<CourseId, VirtualCourse & { id: CourseId; description: string }> = {
   lakeside: { ...lakesideLoop, id: 'lakeside', description: 'Four short hills around a 1.5 km climb at 6 %.' },
   riverside: { ...riversideFlats, id: 'riverside', description: 'Almost flat along the river. Gentle drags under 2 %.' },
+  delivery: { ...specialDelivery, id: 'delivery', description: 'Chase a snail courier through ten worlds and one 700 m climb.' },
 };
 
 // A checkpoint without a revision started on the original routes. Its next sample
@@ -109,6 +121,7 @@ const originalCourses: typeof COURSES = {
     ]),
   },
   riverside: { ...COURSES.riverside, bends: undefined },
+  delivery: COURSES.delivery,
 };
 
 export function courseForRide({ id, revision }: CourseSelection) {
@@ -118,7 +131,7 @@ export function courseForRide({ id, revision }: CourseSelection) {
 export const DEFAULT_COURSE_ID: CourseId = 'lakeside';
 
 export function isCourseId(value: unknown): value is CourseId {
-  return value === 'lakeside' || value === 'riverside';
+  return typeof value === 'string' && Object.hasOwn(COURSES, value);
 }
 
 /** Climbing in one lap, metres: the sum of rises along the smoothed profile. */

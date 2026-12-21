@@ -98,7 +98,7 @@ test('ride setup is one centered column that fits the screen, with the session u
       else assert.ok(places[1] < places[0], `the short Screen step has a shorter card, ${at}: ${places}`);
       if (kind === 'free') {
         await expect(session).toHaveText(/^Free ride/);
-        await expect(page.getByRole('group', { name: 'Route' }).getByRole('button')).toHaveText([/^Lakeside Loop/, /^Riverside Flats/]);
+        await expect(page.getByRole('group', { name: 'Route' }).getByRole('button')).toHaveText([/^Lakeside Loop/, /^Riverside Flats/, /^Special Delivery/]);
       } else await expect(session.getByRole('region', { name: 'Workout profile' })).toBeVisible();
       await context.close();
     })));
