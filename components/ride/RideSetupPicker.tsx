@@ -150,7 +150,7 @@ export function RideSetupPicker({
         )}
         {step === 2 && (
           <>
-            <div role="group" aria-label="Route" className="mt-3 grid min-h-42 auto-rows-fr gap-2">
+            <div role="group" aria-label="Route" className="mt-3 grid min-h-36 auto-rows-fr gap-2 sm:grid-cols-2">
               {Object.values(COURSES).map(course => {
                 const selected = course.id === courseId;
                 return (
