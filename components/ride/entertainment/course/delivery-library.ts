@@ -1,6 +1,6 @@
 import type { Frame, Kit, Shapes } from './kit';
 import { pip } from './delivery-pip';
-import { BRASS, CREAM, INK, body, book, cue, disc, dome, eye, limb, pivot, posed, type Place, type Ring, type Spot } from './delivery-land-and-sea-tools';
+import { BRASS, CREAM, INK, body, book, cluster, cue, disc, dome, eye, limb, pivot, posed, type Ring, type Spot } from './delivery-land-and-sea-tools';
 
 const { sin, cos, PI } = Math;
 const BOOKS = ['#e95147', '#ffb829', '#57dbbb', '#9275ff', '#ff80b3', '#3f8fd8'];
@@ -132,15 +132,15 @@ function whaleBody(s: Shapes, p: Frame, cabin: boolean) {
 export function libraryWhale(k: Kit) {
   const across = (gap: number) => -13 + 27 * cue(gap, 115, 12);
   const f = k.road(0);
-  k.moving(pivot(f, 0, 19.5, 0), (s, p) => whaleBody(s, p, true), (object, t, gap) => {
+  k.moving(pivot(f, 0, 17.8, 0), (s, p) => whaleBody(s, p, true), (object, t, gap) => {
     object.position.set(across(gap), 0.8 * sin(t * 0.9), 0);
     object.rotation.y = 0.05 * sin(t * 0.7);
   });
-  k.moving(pivot(f, 0, 33, -10), (s, p) => whaleBody(s, posed(p, [0, 0, 0], { scale: 0.42 }), false), (object, t, gap) => {
+  k.moving(pivot(f, 0, 30, -14), (s, p) => whaleBody(s, posed(p, [0, 0, 0], { scale: 0.42 }), false), (object, t, gap) => {
     object.position.set(across(gap + 25) - 10, sin(t * 1.4), 0);
     object.rotation.z = 0.08 * cos(t * 1.4);
   });
-  k.moving(pivot(f, 0, 11, 10), (s, p) => {
+  k.moving(pivot(f, 0, 10.6, 11), (s, p) => {
     for (const [x, y, z] of [[9, 0, 0], [4, 1, 1.5], [-0.5, 0.2, -0.5]] as const) smallFish(s, posed(p, [x, y, z], { yaw: PI }), '#ff8a3c');
   }, (object, t, gap) => {
     object.position.set(across(gap), 0.4 * sin(t * 2), 0);
@@ -211,7 +211,7 @@ export function wreckedShelf(k: Kit, x: number) {
 }
 
 export function octopus(k: Kit, x: number) {
-  const f = k.ground(0, x), mint = '#57dbbb', pale = '#b6ffe6';
+  const f = k.ground(0, x), mint = '#ff7f6e', pale = '#ffd2a8';
   k.ball(f, 0.4, 8.2, -0.6, 4, mint, 4.4, 12, 8);
   k.ball(f, 0, 4.4, 0, 3.3, mint, 2.6, 12, 6);
   for (const u of [-1.4, 1.4]) eye(k, f, u, 5.8, 2.9, 0.95);
@@ -221,7 +221,7 @@ export function octopus(k: Kit, x: number) {
   for (const u of [-1.4, 1.4]) limb(k, f, Array.from({ length: 9 }, (_, i): Spot => [u + 1.2 * cos((i * PI) / 4), 5.8 + 1.2 * sin((i * PI) / 4), 3.9]), 0.2, 0.2, BRASS);
   for (const [i, angle] of [0.2, 1.1, 1.9, 2.8, 4, 5.3].entries()) {
     const c = cos(angle), s = sin(angle), long = 1 - 0.18 * Math.max(0, -c);
-    limb(k, f, [[c * 2, 3, s * 2], [c * 4.2 * long, 1.4, s * 4], [c * 5.8 * long, 0.4, s * 5.6], [c * 7 * long, 0.9 + 0.3 * (i % 2), s * 6.6], [c * 7 * long, 2.2, s * 7.4]], 1.7, 0.4, i % 2 ? '#48c9ab' : mint);
+    limb(k, f, [[c * 2, 3, s * 2], [c * 4.2 * long, 1.4, s * 4], [c * 5.8 * long, 0.4, s * 5.6], [c * 7 * long, 0.9 + 0.3 * (i % 2), s * 6.6], [c * 7 * long, 2.2, s * 7.4]], 1.7, 0.4, i % 2 ? '#e8606a' : mint);
   }
   for (const side of [-1, 1])
     k.moving(pivot(f, side * 2.4, 4, 1.2), (s, p) => {
@@ -261,25 +261,44 @@ export function ribArches(k: Kit) {
   }
 }
 
-/** Corals, tube sponges and kelp between the landmarks. */
-export function reef(k: Kit, x: number) {
-  const f: Place = k.ground(0, x);
-  const h = 2.2 + k.random() * 2.6, lean = (k.random() - 0.5) * 1.4;
-  const salmon = k.random() < 0.5 ? '#ff786a' : '#ffb06a';
-  limb(k, f, [[0, -0.8, 0], [lean * 0.4, h * 0.5, 0], [lean, h, 0]], 0.75, 0.3, salmon);
-  for (const [v, u] of [[-1, 0.35], [1, 0.5], [-1, 0.68]] as const) {
-    const from: Spot = [lean * u, h * u, 0];
-    limb(k, f, [from, [from[0] + v * h * 0.32, h * (u + 0.12), 0.3], [from[0] + v * h * 0.38, h * (u + 0.42), 0.3]], 0.5, 0.22, salmon);
-    k.ball(f, from[0] + v * h * 0.38, h * (u + 0.44), 0.3, 0.28, '#ffe0c8', 0.28, 6, 3);
+/** Corals, tube sponges, kelp and lost books between the landmarks. */
+export function reef(k: Kit, x: number, scale = 1) {
+  const f = cluster(k, x, scale), kind = Math.floor(k.random() * 5);
+  const salmon = ['#ff786a', '#ffb06a', '#ff80b3'][Math.floor(k.random() * 3)];
+  if (kind < 2) {
+    const h = 2.8 + k.random() * 2.6, lean = (k.random() - 0.5) * 1.4;
+    limb(k, f, [[0, -0.8, 0], [lean * 0.4, h * 0.5, 0], [lean, h, 0]], 0.95, 0.35, salmon);
+    for (const [v, u] of [[-1, 0.35], [1, 0.5], [-1, 0.68]] as const) {
+      const from: Spot = [lean * u, h * u, 0];
+      limb(k, f, [from, [from[0] + v * h * 0.32, h * (u + 0.12), 0.3], [from[0] + v * h * 0.38, h * (u + 0.42), 0.3]], 0.6, 0.28, salmon);
+      k.ball(f, from[0] + v * h * 0.38, h * (u + 0.44), 0.3, 0.34, '#ffe0c8', 0.34, 6, 3);
+    }
+  } else if (kind === 2) {
+    // A fan coral with its veins.
+    const at = (i: number, r: number): Spot => [r * sin(-1.2 + i * 0.3), 0.4 + r * cos(-1.2 + i * 0.3), 0.3 * (i % 2)];
+    for (let i = 0; i < 8; i++) k.poly(f, i % 2 ? '#b565d8' : '#cf86ea', [[0, -0.4, 0], at(i, 3.6 + (i % 3) * 0.4), at(i + 1, 3.6 + ((i + 1) % 3) * 0.4)]);
+    for (let i = 0; i < 9; i += 2) k.beam(f, [0, -0.4, 0.2], at(i, 3.9), 0.28, '#7e3b9d', 0.12);
+  } else if (kind === 3) {
+    k.ball(f, 0, 0.5, 0, 1.9, '#ffc45e', 1.5, 9, 5);
+    k.ball(f, 2.3, 0.2, 0.8, 1.2, '#ff80b3', 1, 8, 5);
+    // A starfish has settled on the round coral.
+    const star = posed(f, [0, 1.4, 1.2], { pitch: 0.75 });
+    for (let i = 0; i < 5; i++) {
+      const a = (i * 2 * PI) / 5;
+      k.poly(star, '#ff5f57', [[0.45 * cos(a - 0.63), 0.45 * sin(a - 0.63), 0.45], [1.5 * cos(a), 1.5 * sin(a), 0.2], [0.45 * cos(a + 0.63), 0.45 * sin(a + 0.63), 0.45], [0, 0, 0.65]]);
+    }
+  } else {
+    for (let i = 0; i < 2; i++) book(k, posed(f, [i * 0.5, i * 1.1 - 0.4, 0], { yaw: k.random() - 0.5, roll: 0.1 - i * 0.16 }), 4.2, 1.1, 3.2, BOOKS[Math.floor(k.random() * 6)]);
+    k.poly(f, CREAM, [[-3.6, 0.2, 1.5], [-2.2, 1.2, 1.3], [-0.9, 0.5, 2.2], [-2.3, -0.2, 2.6]]);
   }
   for (let i = 0; i < 3; i++) {
-    const u = 2.2 + i * 1.1, tall = 1.2 + k.random() * 2.4, w = (k.random() - 0.5) * 3;
-    k.pillar(f, u, -0.8, w, 0.5, tall + 0.8, '#b59be8', 0.68, 7, false);
-    k.pillar(f, u, tall - 0.15, w, 0.6, 0.05, '#3d2a6d', 0.6, 7);
+    const u = 2.8 + i * 1.1, tall = 1.2 + k.random() * 2.4, w = (k.random() - 0.5) * 3;
+    k.pillar(f, u, -0.8, w, 0.5, tall + 0.8, '#b59be8', 0.72, 7, false);
+    k.pillar(f, u, tall - 0.15, w, 0.64, 0.05, '#3d2a6d', 0.64, 7);
   }
   for (let i = 0; i < 3; i++) {
-    const u = -1.4 - i * 0.7, tall = 3 + k.random() * 4;
-    k.poly(f, i % 2 ? '#37bda0' : '#1f9c86', [[u - 0.3, -0.5, -1], [u + 0.3, -0.5, -1], [u + 0.9, tall * 0.5, -1.2], [u + 0.2, tall, -1], [u - 0.1, tall * 0.5, -0.8]]);
+    const u = -2.4 - i * 0.8, tall = 3 + k.random() * 4;
+    for (const v of [-1, 1]) k.poly(f, v < 0 ? '#1f9c86' : '#2cb597', [[u, -0.5, 0], [u + v * 0.45, tall * 0.25, 0.1], [u + 0.5 + v * 0.4, tall * 0.55, 0], [u + 0.1, tall, 0.1], [u + 0.5, tall * 0.55, 0]]);
   }
 }
 

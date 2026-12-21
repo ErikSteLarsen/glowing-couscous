@@ -87,3 +87,9 @@ export function book(k: Shapes, f: Frame, w: number, h: number, depth: number, c
   for (const u of [-0.36, 0.36]) k.box(f, w * u, 0, depth * 0.505, w * 0.035, h, 0.08, trim);
   k.box(f, 0, h * 0.35, depth * 0.505, w * 0.42, h * 0.3, 0.08, trim);
 }
+
+/** Where a small roadside cluster stands, and dice for its variant. The first few numbers of a sight are always low. */
+export function cluster(k: Kit, x: number, scale: number) {
+  for (let i = 0; i < 4; i++) k.random();
+  return posed(k.ground(0, x), [0, 0, 0], { scale });
+}

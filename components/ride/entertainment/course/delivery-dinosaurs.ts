@@ -1,6 +1,6 @@
 import type { Frame, Kit, Shapes } from './kit';
 import { pip } from './delivery-pip';
-import { CREAM, INK, body, cue, disc, eye, limb, pivot, posed, type Spot } from './delivery-land-and-sea-tools';
+import { CREAM, INK, body, cluster, cue, disc, eye, limb, pivot, posed, type Spot } from './delivery-land-and-sea-tools';
 
 const { sin, cos, PI, abs } = Math;
 
@@ -111,7 +111,7 @@ export function nest(k: Kit, x: number) {
 /** Three pterosaurs circle over the road in formation. */
 export function pterosaurs(k: Kit) {
   const clay = '#d65f44';
-  for (const [i, height] of [17, 23, 19].entries())
+  for (const [i, height] of [14, 18.5, 16].entries())
     k.moving(pivot(k.road(0), 0, height, 0), (s, p) => {
       body(s, p, [[-3.2, 0, 0.1, 0.1], [-1.5, 0, 0.7, 0.6], [1, 0, 0.9, 0.8], [2.4, 0.3, 0.4, 0.4]], clay, '#ffd0a0', 8);
       s.ball(p, 0, 0.8, 3, 0.8, clay, 0.7, 8, 5);
@@ -257,24 +257,47 @@ export function umbrellaFerns(k: Kit) {
   }
 }
 
-/** Giant ferns and seed cones between the landmarks. */
-export function undergrowth(k: Kit, x: number) {
-  const f = k.ground(0, x), size = 0.75 + k.random() * 0.6, start = k.random();
+function fern(k: Kit, f: Frame, tint: string) {
+  const start = k.random();
   for (let j = 0; j < 8; j++) {
     const a = start + (j * 2 * PI) / 8;
-    const at = (r: number, y: number, da: number): Spot => [size * r * cos(a + da), size * y, size * r * sin(a + da)];
-    k.poly(f, j % 2 ? '#4c9a4c' : '#79bd4e', [at(0, -0.3, 0), at(2, 2.2, -0.28), at(4, 1.1, 0), at(2, 2.2, 0.28)]);
-    k.beam(f, at(0, 0, 0), at(2, 2.3, 0), 0.16, '#d8e87a');
+    const at = (r: number, y: number, da: number): Spot => [r * cos(a + da), y, r * sin(a + da)];
+    k.poly(f, j % 2 ? '#4c9a4c' : tint, [at(0, -0.3, 0), at(2, 2.4, -0.28), at(4, 1.1, 0), at(2, 2.4, 0.28)]);
+    k.beam(f, at(0, 0, 0), at(2, 2.5, 0), 0.16, '#d8e87a');
   }
-  if (k.random() < 0.6) {
-    const cone = posed(f, [4 * size, 0.5, 1], { roll: -0.8 - k.random() * 0.5, yaw: k.random() });
+}
+/** Giant ferns, seed cones and what is left of breakfast, between the landmarks. */
+export function undergrowth(k: Kit, x: number, scale = 1) {
+  const f = cluster(k, x, scale), kind = Math.floor(k.random() * 6), turn = k.random();
+  if (kind < 2) fern(k, f, '#79bd4e');
+  if (kind === 0) {
+    const cone = posed(f, [4, 0.5, 1], { roll: -0.8 - turn * 0.5, yaw: turn });
     for (let i = 0; i < 4; i++) k.pillar(cone, 0, i * 0.75, 0, 1.15 - i * 0.24, 0.9, i % 2 ? '#c9683a' : '#9c4a2c', 0.75 - i * 0.2, 8);
-  } else {
-    for (const [u, w, h] of [[-2.8, 1.5, 1.7], [-3.6, 0.4, 1.1]] as const) {
-      k.pillar(f, u, -0.4, w, 0.3, h + 0.4, CREAM, 0.24, 6, false);
-      k.ball(f, u, h, w, 0.9, '#f08a4b', 0.55, 8, 5);
+  } else if (kind === 1 || kind === 2) {
+    for (const [u, w, h] of [[-2.8, 1.5, 2], [-4.1, 0.4, 1.2], [-1.2, 2.4, 0.9]] as const) {
+      k.pillar(f, u, -0.4, w, 0.34, h + 0.4, CREAM, 0.26, 6, false);
+      k.ball(f, u, h, w, 1.1, kind === 1 ? '#f08a4b' : '#e2566a', 0.6, 8, 5);
     }
+  } else if (kind === 3) {
+    // A strawberry the size of a car.
+    const berry = posed(f, [0, 1.7, 0], { roll: 2.5 + turn * 0.4 });
+    k.pillar(berry, 0, -1.2, 0, 1.9, 1.1, '#e8394c', 1.75, 9);
+    k.pillar(berry, 0, -0.1, 0, 1.75, 2.6, '#e8394c', 0.3, 9);
+    for (let i = 0; i < 12; i++) k.ball(berry, 1.45 * cos(i * 1.3), -0.6 + (i % 3) * 0.75, 1.45 * sin(i * 1.3) * (1 - (i % 3) * 0.18), 0.17, '#ffe08a', 0.2, 5, 3);
+    for (let i = 0; i < 6; i++) k.poly(berry, '#5ba852', [[0, -1.5, 0], [1.9 * cos(i * 1.05 - 0.3), -1.1, 1.9 * sin(i * 1.05 - 0.3)], [2.5 * cos(i * 1.05), -1.6, 2.5 * sin(i * 1.05)]]);
+  } else if (kind === 4) {
+    k.pillar(f, 0, -0.5, 0, 3.4, 0.85, '#fffaf0', 3, 11);
+    k.pillar(f, 2.2, -0.5, 1.2, 1.8, 0.8, '#fffaf0', 1.5, 9);
+    k.ball(f, 0, 0.5, 0, 1.5, '#ffc23a', 1.1, 11, 6);
+    k.ball(f, -0.4, 1.3, 0.7, 0.3, '#fff3c0', 0.2, 6, 3);
+  } else {
+    // A honey dipper left standing in the grass.
+    const dipper = posed(f, [0, 0, 0], { roll: 0.25 - turn * 0.5 });
+    k.pillar(dipper, 0, -0.5, 0, 0.3, 3.2, '#b9773e', 0.3, 7, false);
+    for (let i = 0; i < 4; i++) k.pillar(dipper, 0, 2.6 + i * 0.62, 0, [1, 1.35, 1.35, 0.95][i], 0.42, i % 2 ? '#e2a04f' : '#ffb829', [1.1, 1.4, 1.3, 0.7][i], 10);
+    k.pillar(f, 0.4, -0.3, 0.4, 1.9, 0.5, '#ffb829', 1.7, 10);
   }
+  if (kind > 2) fern(k, posed(f, [3.8, 0, -1.2], { scale: 0.7 }), '#9fd05a');
 }
 
 /** Breakfast mountains: egg-topped hills far behind the valley. */

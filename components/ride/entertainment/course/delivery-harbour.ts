@@ -160,10 +160,10 @@ const harbourSights: Sight[] = [
     },
   },
   {
-    name: 'Fish crossing', at: 6690, clear: [[-14, 24, -24, -9], [-14, 24, 9, 24]],
+    name: 'Fish crossing', at: 6690, clear: [[-14, 40, -24, -9], [-14, 40, 9, 24]],
     build(k) {
-      for (const along of [0, 11]) {
-        const high = along ? 38 : 25;
+      for (const along of [0, 34]) {
+        const high = along ? 30 : 21.5;
         const ends = [-17, 17].map((x) => {
           const f = k.ground(along, x);
           k.pillar(f, 0, -2, 0, 0.8, 4, INK, 0.6, 8);
@@ -174,13 +174,13 @@ const harbourSights: Sight[] = [
         });
         for (const drop of [0, 0.7]) k.quad('#9ff6f0', ...[0, 0.12].flatMap((up) => (up ? [...ends].reverse() : ends).map((p) => p.clone().setY(p.y - drop + up))) as [typeof ends[0], typeof ends[0], typeof ends[0], typeof ends[0]]);
       }
-      const lower = (gap: number, t: number) => 30 - 60 * cue(gap, 120, 5) + 1.2 * swing(t, 9);
+      const lower = (gap: number, t: number) => 34 - 58 * cue(gap, 170, 30) + 1.2 * swing(t, 9);
       k.moving(k.road(0), (s, f) => koi(s, f, '#ff5238', '#fff0d0', '#ff9d4a'), (o, t, gap) => {
-        o.position.set(lower(gap, t), 16.6 + 0.6 * swing(t, 4), 0);
+        o.position.set(lower(gap, t), 14.9 + 0.5 * swing(t, 4), 0);
         o.rotation.y = 0.07 * swing(t, 3);
       });
-      k.moving(k.road(11), (s, f) => koi(s, (x, y, z) => f(-x, y, z), '#3478f0', '#ffd257', '#ffc233'), (o, t, gap) => {
-        o.position.set(-34 + 62 * cue(gap, 125, 5), 29 - 0.6 * swing(t, 4), 0);
+      k.moving(k.road(34), (s, f) => koi(s, (x, y, z) => f(-x, y, z), '#3478f0', '#ffd257', '#ffc233'), (o, t, gap) => {
+        o.position.set(-36 + 62 * cue(gap, 190, 40), 22.5 - 0.6 * swing(t, 4), 0);
         o.rotation.y = 0.07 * swing(t, 3, 0.3);
       });
       // A small fry in overalls hurries after them with its ladder.
@@ -225,7 +225,7 @@ const harbourSights: Sight[] = [
   {
     name: 'Jazz cat', at: 6920, clear: room(-22, 10),
     build(k) {
-      const f = k.ground(0, -21);
+      const f = k.ground(0, -20, 0, -3.6);
       k.box(f, 0, -3, 0, 14, 9, 10, '#493a86');
       k.box(f, 0, 6, 0, 15, 0.7, 11, '#8a6bd0');
       k.glow(() => { for (const x of [-4.6, -1.5, 1.6, 4.7]) for (const y of [0.9, 3.4]) k.box(f, x, y, 5.05, 1.9, 1.7, 0.1, (x > 0) === (y > 2) ? '#ffc35c' : CYAN); });
@@ -244,14 +244,14 @@ const harbourSights: Sight[] = [
       k.pillar(f, 0, 17.3, 0.3, 3, 0.3, INK, 3, 10);
       k.pillar(f, 0, 17.5, 0.3, 1.9, 1.7, INK, 1.8, 10);
       k.pillar(f, 0, 17.6, 0.3, 1.98, 0.5, ROSE, 1.98, 10, false);
-      k.moving(k.ground(0, -21, 0, 13.4), (s, g) => {
+      k.moving(k.ground(0, -20, 0, 9.8), (s, g) => {
         chain(s, g, [[0, 0, 3.1], [-0.3, -0.6, 4.2], [-0.8, -3.6, 4.6], [-1.6, -5, 4.8], [-2.8, -4.8, 5]], 0.55, BRASS, 1.1);
         chain(s, g, [[-2.8, -4.8, 5], [-3.6, -3.4, 5.4]], 1.2, '#ffcf5c', 2.6);
         s.box(g, -3.7, -3.4, 5.4, 1.9, 0.12, 1.9, '#8a4a1f');
         for (const y of [-1.4, -2.3, -3.2]) s.ball(g, -0.5, y, 5, 0.25, CREAM, 0.25, 6, 3);
         for (const x of [-1, 1]) s.beam(g, [x * 2.6, -1.8, 1.4], [-0.4 + x * 0.5, -2.5 - x * 0.6, 4.6], 1.2, fur, 0.9);
       }, (o, t) => { o.rotation.x = -0.16 - 0.14 * swing(t, 1.6); });
-      k.moving(k.ground(0, -21, 0, 7), (s, g) => chain(s, g, [[2.6, 0, -1], [5, 0.4, 0], [6.6, 2, 0.4], [6.6, 4.4, 0.6], [5.6, 5.8, 0.6]], 1, fur, 0.7), (o, t) => { o.rotation.y = 0.35 * swing(t, 1.6); });
+      k.moving(k.ground(0, -20, 0, 3.4), (s, g) => chain(s, g, [[2.6, 0, -1], [5, 0.4, 0], [6.6, 2, 0.4], [6.6, 4.4, 0.6], [5.6, 5.8, 0.6]], 1, fur, 0.7), (o, t) => { o.rotation.y = 0.35 * swing(t, 1.6); });
     },
   },
   {
@@ -301,7 +301,7 @@ const harbourSights: Sight[] = [
 
 export const electricHarbour: Sight[] = [
   ...harbourSights,
-  ...fringe('Towers and bollards', 6318, 7185, 38, harbourSights, (k, side, n) => {
+  ...fringe('Towers and bollards', 6316, 7185, 32, harbourSights, (k, side, n) => {
     const tints = ['#2d2c63', '#3b2f73', '#243a70'];
     const near = k.ground(0, side * (12.5 + k.random() * 2));
     if (n % 4 < 2) {
@@ -311,13 +311,26 @@ export const electricHarbour: Sight[] = [
     } else for (const [i, tint] of [ROSE, LEMON, MINT].entries())
       k.poly(near, tint, [[i * 0.9 - 0.8, -0.4, i * 0.3], [i * 0.9 + 1.4, -0.4, i * 0.3], [i * 0.9 - 0.5, 4.8 - i * 1.1, i * 0.3 - 0.4]], 0.95);
   }),
+  // A lit railing follows the quay.
+  ...Array.from({ length: 18 }, (_, n): Sight => ({
+    name: 'Quay railing', at: 6325 + n * 48,
+    build(k) {
+      const point = (along: number, up: number) => k.ground(along, 15.6, 0, up)(0, 0, 0);
+      for (let d = -24; d < 24; d += 4) {
+        k.beam(k.ground(d, 15.6), [0, -0.6, 0], [0, 1.5, 0], 0.24, '#7d6aa5');
+        k.quad('#7d6aa5', point(d, 0.8), point(d + 4, 0.8), point(d + 4, 0.95), point(d, 0.95));
+        k.glow(() => k.quad(n % 2 ? '#ff79ad' : '#58f5ea', point(d, 1.5), point(d + 4, 1.5), point(d + 4, 1.74), point(d, 1.74)));
+      }
+    },
+  })),
   // Behind the sights too, so the town never stops. The canal on the right stays open.
   ...Array.from({ length: 41 }, (_, n): Sight => ({
     name: 'Skyline', at: 6312 + n * 21.5,
     build(k) {
       const tint = (i: number) => ['#2d2c63', '#3f3179', '#243a70'][i % 3];
       const left = k.ground(0, -(38 + ((n * 17) % 24)));
-      tower(k, left, 15 + ((n * 23) % 27), 8 + (n % 3) * 1.6, tint(n), n % 2 ? CYAN : ROSE);
+      const low = n > 14 && n < 23 ? 0.5 : 1;
+      tower(k, left, (15 + ((n * 23) % 27)) * low, 8 + (n % 3) * 1.6, tint(n), n % 2 ? CYAN : ROSE);
       if (n % 2) tower(k, k.ground(4, 88 + ((n * 13) % 22)), 20 + ((n * 19) % 26), 10 + (n % 3) * 2, tint(n + 1), n % 4 === 1 ? ROSE : CYAN);
     },
   })),

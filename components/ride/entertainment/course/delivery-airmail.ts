@@ -124,7 +124,7 @@ const airSights: Sight[] = [
     },
   },
   {
-    name: 'For you', at: 8720, clear: [[-12, 14, -30, -9], [-12, 14, 9, 30]],
+    name: 'For you', at: 8720, clear: [[-12, 14, -30, -9], [-22, 8, 9, 30]],
     build(k) {
       const road = k.road(0);
       for (const x of [-14.5, 14.5]) {
@@ -138,24 +138,24 @@ const airSights: Sight[] = [
         k.box(f, 0, 3.4, 2.65, 1.8, 0.3, 0.1, INDIGO);
       }
       // The pocket of the envelope: back sheet, then the front with its seams.
-      const [low, high, wide] = [10.5, 20.5, 16];
+      const [low, high, wide] = [9.4, 16.8, 16];
       k.poly(road, '#4d9fd4', [[-wide, low, -1.6], [wide, low, -1.6], [wide, high, -1.6], [-wide, high, -1.6]]);
       k.box(road, 0, low - 0.1, -0.4, wide * 2, 0.4, 2.6, INDIGO);
       for (const x of [-1, 1]) {
-        k.poly(road, SKY, [[x * wide, low, 0.6], [x * wide, high, 0.6], [x * 1.4, low + 4.6, 0.7]]);
-        k.beam(road, [x * wide, high, 0.8], [0, low + 4.4, 1], 0.36, INDIGO);
-        k.beam(road, [x * wide, low + 0.2, 1], [x * 1.6, low + 4.9, 1.1], 0.26, '#58b3e6');
+        k.poly(road, SKY, [[x * wide, low, 0.6], [x * wide, high, 0.6], [x * 1.4, low + 3.6, 0.7]]);
+        k.beam(road, [x * wide, high, 0.8], [0, low + 3.4, 1], 0.36, INDIGO);
+        k.beam(road, [x * wide, low + 0.2, 1], [x * 1.6, low + 3.9, 1.1], 0.26, '#58b3e6');
         k.beam(road, [x * wide, low, 0.7], [x * wide, high, 0.7], 0.5, CREAM);
       }
-      k.poly(road, '#92e4ff', [[-wide, low, 0.8], [wide, low, 0.8], [0, low + 5.6, 0.95]]);
+      k.poly(road, '#92e4ff', [[-wide, low, 0.8], [wide, low, 0.8], [0, low + 4.5, 0.95]]);
       // The flap swings up, then the card rises in front of it.
       k.moving(k.road(0), (s, f) => {
-        s.poly(f, '#58c4ef', [[-wide, 0, 0.1], [wide, 0, 0.1], [0, -7.4, 0.1]]);
-        s.poly(f, '#ffdf9a', [[-wide, 0, -0.1], [wide, 0, -0.1], [0, -7.4, -0.1]]);
-        for (const x of [-1, 1]) s.beam(f, [x * wide, 0, 0.2], [0, -7.4, 0.2], 0.4, INDIGO);
-        heart(s, f, [0, -6.2, 0.6], 4.6);
-        heart(s, f, [0, -6.2, -0.6], 4.6);
-      }, (o, t, gap) => { o.position.set(0, high, 1.1 - 2.4 * cue(gap, 105, 70)); o.rotation.x = -PI * cue(gap, 105, 70); });
+        s.poly(f, '#58c4ef', [[-wide, 0, 0.1], [wide, 0, 0.1], [0, -5.6, 0.1]]);
+        s.poly(f, '#ffdf9a', [[-wide, 0, -0.1], [wide, 0, -0.1], [0, -5.6, -0.1]]);
+        for (const x of [-1, 1]) s.beam(f, [x * wide, 0, 0.2], [0, -5.6, 0.2], 0.4, INDIGO);
+        heart(s, f, [0, -4.6, 0.6], 4);
+        heart(s, f, [0, -4.6, -0.6], 4);
+      }, (o, t, gap) => { o.position.set(0, high, 1.1 - 2.4 * cue(gap, 190, 145)); o.rotation.x = -PI * cue(gap, 190, 145); });
       k.moving(k.road(0), (s, f) => {
         s.poly(f, WHITE, [[-9.5, 0, 0], [9.5, 0, 0], [9.5, 9.4, 0], [-9.5, 9.4, 0]]);
         for (const [a, b] of [[[-9, 0.5], [-9, 8.9]], [[-9, 8.9], [9, 8.9]], [[9, 8.9], [9, 0.5]]] as const) s.beam(f, [a[0], a[1], 0.1], [b[0], b[1], 0.1], 0.25, BRASS);
@@ -167,17 +167,17 @@ const airSights: Sight[] = [
         chain(s, f, [front, head, [-2.6, 6.9, 0.5], [-3.9, 7, 0.5], [-4.3, 6.4, 0.5]], 0.45, CORAL);
         s.box(f, 2.1, 6.6, 0.5, 2, 0.4, 0.3, INK);
         heart(s, f, [-0.2, 7.5, 0.4], 1.9);
-      }, (o, t, gap) => { o.position.set(0, 11 + 9.2 * cue(gap, 72, 30), -0.5); });
+      }, (o, t, gap) => { o.position.set(0, 9.8 + 6 * cue(gap, 150, 100), -0.5); o.scale.setScalar(0.72 + 0.28 * cue(gap, 150, 100)); });
       // Pip has arrived, with empty hands, and takes a bow.
       const ledge = k.ground(9, -15);
       k.box(ledge, 0, -1, 0, 8, 4.4, 4.6, BLUE);
       k.box(ledge, 0, 3.4, 0, 8.6, 0.6, 5.2, CREAM);
       k.moving(k.ground(9, -15, 0.15, 4), (s, f) => pip(s, f, { x: 0.3, carrying: false, scale: 1.15 }), (o, t) => { o.rotation.z = 0.32 * Math.max(0, swing(t, 3.2)); });
       for (const [i, top] of ['#e4b675', '#57dbbb', '#7ba544', '#9376b8', '#ff501c', '#63bfff', '#c8bdd1', '#ff508a', '#ffc04d'].entries())
-        person(k, k.ground(5 + i * 1.3, 11.6 + (i % 2) * 1.2), 0, 0, { top, cheer: i % 3 !== 1, scale: 1.45, legs: INDIGO, skin: ['#e0a37e', '#8a5a3c', '#f0c39e'][i % 3] });
+        person(k, k.ground(-6 - i * 1.5, 10.4 + (i % 2) * 1.3), 0, 0, { top, cheer: i % 3 !== 1, scale: 1.45, legs: INDIGO, skin: ['#e0a37e', '#8a5a3c', '#f0c39e'][i % 3] });
       // Coming back the other way, the desk lamp is on the envelope.
-      chain(k, road, [[3, low + 1.2, -1.9], [-1, low + 4.8, -1.9], [3, low + 7.6, -1.9]], 0.5, '#f1a632');
-      k.poly(road, CREAM, [[2, low + 8.4, -1.9], [5.4, low + 7.8, -1.9], [4.6, low + 5, -1.9]]);
+      chain(k, road, [[3, low + 1.2, -1.9], [-1, low + 4.8, -1.9], [3, low + 6.4, -1.9]], 0.5, '#f1a632');
+      k.poly(road, CREAM, [[2, low + 7, -1.9], [5.4, low + 6.4, -1.9], [4.6, low + 5, -1.9]]);
     },
   },
   {
@@ -205,7 +205,7 @@ const airSights: Sight[] = [
     },
   },
   {
-    name: 'Tape rolls', at: 8940, clear: [[-6, 6, -26, -9], [-40, 6, 9, 26]],
+    name: 'Tape rolls', at: 8940, clear: [[-6, 6, -26, -9], [-6, 8, 9, 26]],
     build(k) {
       for (const x of [-18, 18]) {
         const f = k.ground(0, x, x < 0 ? 0.2 : -0.2);
@@ -220,7 +220,7 @@ const airSights: Sight[] = [
         }
       }
       // The end of the tape rolls out along the shelf, towards the pencil case and the next lap.
-      for (let d = 4; d < 34; d += 2) {
+      for (let d = 4; d < 58; d += 2) {
         const edge = (along: number, x: number) => k.ground(along, x, 0, 0.12)(0, 0, 0);
         k.quad(SKY, edge(d, 14), edge(d, 17), edge(d + 2, 17), edge(d + 2, 14));
         for (const [a, b] of [[14, 14.5], [16.5, 17]]) k.quad(d % 4 ? HEART : INDIGO, edge(d, a).setY(edge(d, a).y + 0.05), edge(d, b).setY(edge(d, b).y + 0.05), edge(d + 2, b).setY(edge(d + 2, b).y + 0.05), edge(d + 2, a).setY(edge(d + 2, a).y + 0.05));
@@ -231,7 +231,7 @@ const airSights: Sight[] = [
 
 export const airMail: Sight[] = [
   ...airSights,
-  ...fringe('Mailboxes and paper birds', 8114, 8815, 36, airSights, (k, side, n) => {
+  ...fringe('Mailboxes and paper birds', 8112, 8815, 28, airSights, (k, side, n) => {
     const f = k.ground(0, side * (13.5 + k.random() * 9), (k.random() - 0.5) * 0.7), h = 3.2 + k.random() * 2;
     if (n % 3) {
       const tint = n % 3 === 1 ? VERMILION : BLUE;
@@ -247,8 +247,20 @@ export const airMail: Sight[] = [
       goose(k, f, x, h + 0.4 - i, i);
     }
   }),
-  ...fringe('Desk stationery', 8850, 8995, 34, airSights, (k, side, n) => {
-    const f = k.ground(0, side * (14 + k.random() * 6), k.random() - 0.5);
+  // The striped edge of an airmail envelope runs along both sides of the road.
+  ...Array.from({ length: 14 }, (_, n): Sight => ({
+    name: 'Airmail border', at: 8125 + n * 48,
+    build(k) {
+      for (const side of [-1, 1]) for (let i = 0; i < 16; i++) {
+        const d = -24 + i * 3, edge = (along: number, x: number) => k.ground(along, side * x, 0, 0.09)(0, 0, 0);
+        k.quad(CREAM, edge(d, 7.4), edge(d, 9.1), edge(d + 3, 9.1), edge(d + 3, 7.4));
+        const lift = (along: number, x: number) => k.ground(along, side * x, 0, 0.13)(0, 0, 0);
+        k.quad(i % 2 ? '#e8503f' : '#3a78c9', lift(d, 7.4), lift(d + 1, 9.1), lift(d + 2.6, 9.1), lift(d + 1.6, 7.4));
+      }
+    },
+  })),
+  ...fringe('Desk stationery', 8848, 8998, 22, airSights, (k, side, n) => {
+    const f = k.ground(0, side * (12.5 + k.random() * 9), k.random() - 0.5);
     if (n % 2) for (const [i, tint] of ['#ffc93f', CORAL, TEAL].entries()) {
       const h = 1.4 + k.random() * 2;
       k.pillar(f, i * 1.6, -0.4, i % 2, 0.7, h, tint, 0.7, 6);

@@ -52,8 +52,8 @@ export const spaceAndHome: CourseMap = {
     },
     {
       name: 'Electric harbour', from: 6300, mood: harbourMood, posts: false,
-      left: { land: [[6.5, 0], [21, 0], [35, 1], [58, 4], [75, 2], [100, 15], [140, 4], [200, 24]], tints: ['#575074', '#343451', '#242343'], grass: [] },
-      right: { land: [[6.5, 0], [16, 0], [21, -4, 'water'], [58, -6, 'water'], [75, 1, 'water'], [100, 3], [140, 6], [200, 19]], tints: ['#605576', '#3c395d', '#282c50'], grass: [] },
+      left: { land: [[6.5, 0], [21, 0], [35, 1], [58, 4], [75, 2], [100, 15], [140, 4], [200, 24]], tints: ['#7a6c9c', '#4a4775', '#2b2950'], grass: [] },
+      right: { land: [[6.5, 0], [16, 0], [21, -4, 'water'], [58, -6, 'water'], [75, 1, 'water'], [100, 3], [140, 6], [200, 19]], tints: ['#84739f', '#524a7c', '#2f3360'], grass: [] },
     },
     {
       name: 'Borrowed time', from: 7200, mood: clockworkMood, posts: false,

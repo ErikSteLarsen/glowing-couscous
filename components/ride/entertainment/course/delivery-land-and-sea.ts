@@ -27,7 +27,7 @@ export const libraryMood: Mood = {
   water: ['#074462', '#11849c', '#74ffdc'],
   glitter: '#84ffe7',
   fog: '#247d93',
-  density: 0.009,
+  density: 0.0078,
   light: { sun: '#a1ffed', strength: 2.05, above: '#b4f9ff', below: '#427aad', fill: 2.05 },
 };
 export const breakfastMood: Mood = {
@@ -52,8 +52,8 @@ const areas: CourseMap['areas'] = [
   { name: 'The desk', from: 0, blend: 60, posts: false, mood: deskMood, ...desk },
   {
     name: 'The drowned library', from: 900, blend: 60, posts: false, mood: libraryMood,
-    left: { land: [[6.5, 0], [16, -0.5], [21, -3, 'water'], [58, -5, 'water'], [75, 3, 'water'], [100, 9], [140, 2], [200, 23]], tints: ['#83d8bf', '#358f91', '#245674'], grass: reefGrass },
-    right: { land: [[6.5, 0.2], [21, 1], [35, 6], [45, 3], [75, 21], [100, 4], [140, 29], [200, 13]], tints: ['#91dfca', '#4ba9a3', '#334f80'], grass: reefGrass },
+    left: { land: [[6.5, 0], [16, -0.5], [21, -3, 'water'], [58, -5, 'water'], [75, 3, 'water'], [100, 9], [140, 2], [200, 23]], tints: ['#6cc7b0', '#2f8791', '#245674'], grass: reefGrass },
+    right: { land: [[6.5, 0.2], [21, 1], [35, 6], [45, 3], [75, 21], [100, 4], [140, 29], [200, 13]], tints: ['#7ccfba', '#3f9a9c', '#3b4f8c'], grass: reefGrass },
   },
   {
     name: 'Breakfast valley', from: 1800, blend: 60, posts: false, mood: breakfastMood,
@@ -108,13 +108,14 @@ const landmarks: Sight[] = [
 
 const taken = (at: number, x: number) => landmarks.some((sight) => (sight.clear ?? []).some(([from, to, left, right]) =>
   at > sight.at + from - 5 && at < sight.at + to + 5 && x > left - 3 && x < right + 3));
-/** Small clusters along both sides, wherever no landmark stands. */
-function fringe(name: string, from: number, to: number, build: (k: Kit, x: number) => void, near: readonly [left: number, right: number], spread: readonly [left: number, right: number]): Sight[] {
+type Cluster = (k: Kit, x: number, scale: number) => void;
+/** Small clusters along both sides, wherever no landmark stands. Spots run from near to far, negative on the left. */
+function fringe(name: string, from: number, to: number, build: Cluster, spots: ReadonlyArray<readonly [near: number, far: number]>, step: number, scale = 1): Sight[] {
   const found: Sight[] = [];
-  for (let i = 0; from + i * 18 < to; i++) {
-    const at = from + i * 18, right = i % 2;
-    const x = (right ? 1 : -1) * (near[right] + spread[right] * ((i * 0.37) % 1));
-    if (!taken(at, x)) found.push({ name, at, build: (k) => build(k, x) });
+  for (let i = 0; from + i * step < to; i++) {
+    const at = from + i * step, [near, far] = spots[i % spots.length];
+    const x = near + (far - near) * ((i * 0.37) % 1), size = scale * (0.85 + 0.4 * ((i * 0.61) % 1));
+    if (!taken(at, x)) found.push({ name, at, clear: [[-3 * size, 3 * size, x - 3 * size, x + 3 * size]], build: (k) => build(k, x, size) });
   }
   return found;
 }
@@ -126,9 +127,12 @@ export const landAndSea: CourseMap = {
   areas,
   sights: [
     ...landmarks,
-    ...fringe('Stationery', 18, 880, stationery, [13, 13], [8, 10]),
-    ...fringe('Reef', 916, 1790, reef, [12, 13], [2, 14]),
-    ...fringe('Undergrowth', 1816, 2690, undergrowth, [14, 12], [11, 2]),
+    ...fringe('Stationery', 18, 880, stationery, [[-14, -22], [14, 23]], 17),
+    ...fringe('Large stationery', 32, 860, stationery, [[-34, -50], [32, 46]], 26, 2.2),
+    ...fringe('Reef', 916, 1790, reef, [[-13, -15], [14, 27]], 17),
+    ...fringe('Large reef', 940, 1770, reef, [[34, 52], [-30, -44]], 28, 2),
+    ...fringe('Undergrowth', 1816, 2690, undergrowth, [[-14, -25], [13, 15]], 17),
+    ...fringe('Large undergrowth', 1835, 2680, undergrowth, [[-30, -44], [-36, -52]], 30, 2),
     ...backdrop('Bookshelf mountains', farBooks, [[110, 78], [240, -80], [400, 82], [540, -78], [680, 80], [790, -84]]),
     ...backdrop('Sunken stacks', sunkenStacks, [[1010, 74], [1150, -92], [1260, 78], [1380, -90], [1580, 76], [1690, -90]]),
     ...backdrop('Egg hills', eggHill, [[1900, 108], [2050, -100], [2230, 104], [2380, -104], [2560, 106], [2680, -98]]),

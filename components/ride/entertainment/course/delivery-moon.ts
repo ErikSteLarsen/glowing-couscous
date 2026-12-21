@@ -214,7 +214,7 @@ const moonSights: Sight[] = [
   {
     name: 'Mixing bowl satellite', at: 6130, clear: room(-23, 10),
     build(k) {
-      k.moving(k.ground(0, -23, 0, 13), (s, f) => {
+      k.moving(k.ground(0, -21, 0, 10), (s, f) => {
         s.pillar(f, 0, -3.4, 0, 1.6, 3.4, STEEL, 5, 14, false);
         s.pillar(f, 0, 0, 0, 5.2, 0.6, '#eef3ff', 5.2, 14, false);
         s.pillar(f, 0, 0.2, 0, 4.8, 0.05, '#ffe6b0', 4.8, 14);
@@ -226,7 +226,7 @@ const moonSights: Sight[] = [
           for (const y of [-3, -0.9, 1.2]) s.box(f, side * 10.6, y, 0, 7.1, 0.18, 0.42, '#c7eeff');
         }
       }, (o, t) => { o.rotation.set(0.34, t * 0.22, 0.2 * swing(t, 9)); o.position.y = swing(t, 5); });
-      k.moving(k.ground(5, -14, 0, 9.5), (s, f) => {
+      k.moving(k.ground(5, -14, 0, 7.5), (s, f) => {
         s.beam(f, [0, -3, 0], [0, 0, 0], 0.55, RED);
         for (let i = 0; i < 4; i++) {
           const a = (i * PI) / 2, loop = [[0, 0], [0.9, 1.3], [0.95, 2.6], [0, 3.4]].map(([r, y]): Spot => [r * cos(a), y, r * sin(a)]);
@@ -266,7 +266,7 @@ const moonSights: Sight[] = [
 
 export const moonDairy: Sight[] = [
   ...moonSights,
-  ...fringe('Craters and cheese', 5412, 6290, 38, moonSights, (k, side, n) => {
+  ...fringe('Craters and cheese', 5410, 6290, 30, moonSights, (k, side, n) => {
     const x = side * (15 + k.random() * 12), f = k.ground(0, x, k.random()), r = 2.6 + k.random() * 2;
     if (n % 5 === 2) {
       const s = 1 + k.random() * 0.6;

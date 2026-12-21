@@ -1,6 +1,6 @@
 import type { Frame, Kit, Shapes } from './kit';
 import { pip, letter } from './delivery-pip';
-import { BRASS, CREAM, INK, book, cue, disc, eye, limb, pencil, pivot, posed, type Spot } from './delivery-land-and-sea-tools';
+import { BRASS, CREAM, INK, book, cluster, cue, disc, eye, limb, pencil, pivot, posed, type Spot } from './delivery-land-and-sea-tools';
 
 const { sin, cos, PI, abs } = Math;
 const BOOKS = ['#4a4fb0', '#e95147', '#57c9a0', '#f1a632', '#3a86c8'];
@@ -259,11 +259,11 @@ export function popUpBook(k: Kit) {
     k.moving(pivot(road, side * 10.6, -0.5, 2), (s, p) => {
       paperWave(s, (u, v, w) => p(u * side, v, w), 4);
     }, (object, t, gap) => {
-      const open = cue(gap, 125, 55);
+      const open = cue(gap, 130, 60);
       object.rotation.z = -side * (1.25 * (1 - open) + 0.018 * sin(t * 1.3));
     });
   }
-  k.moving(pivot(road, 0, 19.6, 0.5), (s, p) => {
+  k.moving(pivot(road, 0, 18.4, 1), (s, p) => {
     s.poly(p, '#ffffff', [[-5.4, 1.6, 0], [5.4, 1.6, 0], [3, -1.6, 0.9], [-3, -1.6, 0.9]]);
     s.poly(p, '#cfdcf5', [[-5.4, 1.6, 0], [0, 1.2, 1.6], [5.4, 1.6, 0], [3, -1.6, 0.9], [-3, -1.6, 0.9]]);
     s.poly(p, '#f6f9ff', [[-2.7, 1.3, 0.2], [0, 6, 0], [0, 1.3, 1]]);
@@ -273,7 +273,7 @@ export function popUpBook(k: Kit) {
     pip(s, p, { x: -2.8, y: 1.3, z: 1.6, scale: 0.62, carrying: false });
     letter(s, p, 2.6, 1.5, 1.8, 0.8);
   }, (object, t, gap) => {
-    const open = cue(gap, 100, 50);
+    const open = cue(gap, 135, 85);
     object.scale.setScalar(0.02 + 0.98 * open);
     object.position.y = 0.5 * sin(t * 1.5);
     object.rotation.z = 0.12 * sin(t * 1.2);
@@ -308,23 +308,35 @@ export function wireFish(k: Kit, x: number) {
 }
 
 /** Small things left on the desk, one cluster for each stretch of road side. */
-export function stationery(k: Kit, x: number) {
-  const f = k.ground(0, x), tints = ['#ff786a', '#ffcf4d', '#335dc9', '#42be96'];
+export function stationery(k: Kit, x: number, scale = 1) {
+  const f = cluster(k, x, scale), tints = ['#ff786a', '#ffcf4d', '#335dc9', '#42be96'];
   const pick = () => tints[Math.floor(k.random() * tints.length)];
-  const kind = k.random();
-  if (kind < 0.4) {
+  const kind = Math.floor(k.random() * 7), turn = k.random();
+  if (kind < 2) {
     for (const u of [-1.6, 1.5]) pencil(k, posed(f, [u, -0.7, k.random() * 2], { roll: (k.random() - 0.5) * 0.5, pitch: (k.random() - 0.5) * 0.4 }), 2 + k.random() * 2.4, 0.55 + k.random() * 0.25, pick());
-  } else if (kind < 0.7) {
-    for (const [i, tint] of [CREAM, '#ffe08a', '#bfe8ff'].entries()) k.box(posed(f, [i * 0.5 - 0.5, i * 0.16, i * 0.4], { yaw: i * 0.4 + k.random() }), 0, -0.3, 0, 4.2, 0.42, 4.2, tint);
-    k.beam(f, [0, 0.3, 0.4], [0.3, 1.6, 0.4], 0.16, '#c9ced6');
-    k.ball(f, 0.35, 2, 0.4, 0.75, '#ff6f61', 0.6, 9, 5);
-  } else if (kind < 0.85) {
-    const tint = pick();
-    k.box(posed(f, [0, 0, 0], { yaw: k.random() }), 0, -0.4, 0, 3.4, 2, 2.4, tint);
-    limb(k, posed(f, [2.8, 0, 1], { yaw: k.random() * 2, roll: 0.3 }), [[0, 0, 0], [0, 3.6, 0], [1, 3.6, 0], [1, 0.6, 0], [0.4, 0.6, 0], [0.4, 2.8, 0]], 0.18, 0.18, '#7d8cae');
+  } else if (kind === 2) {
+    for (const [i, tint] of [CREAM, '#ffe08a', '#bfe8ff'].entries()) k.box(posed(f, [i * 0.5 - 0.5, i * 0.3, i * 0.4], { yaw: i * 0.4 + turn }), 0, -0.6, 0, 4.4, 0.85, 4.4, tint);
+    k.beam(f, [0, 0.8, 0.4], [0.3, 2.2, 0.4], 0.2, '#c9ced6');
+    k.ball(f, 0.35, 2.7, 0.4, 0.95, '#ff6f61', 0.75, 9, 5);
+  } else if (kind === 3) {
+    k.box(posed(f, [0, 0, 0], { yaw: turn }), 0, -0.4, 0, 3.6, 2.2, 2.4, pick());
+    k.box(posed(f, [0, 0, 0], { yaw: turn }), 0.6, -0.4, 0, 1.4, 2.25, 2.5, CREAM);
+    limb(k, posed(f, [2.8, 0, 1], { yaw: turn, roll: 0.3 }), [[0, 0, 0], [0, 3.6, 0], [1, 3.6, 0], [1, 0.6, 0], [0.4, 0.6, 0], [0.4, 2.8, 0]], 0.24, 0.24, '#7d8cae');
+  } else if (kind === 4) {
+    const roll = posed(f, [0, 1.6, 0], { yaw: 0.6 - turn });
+    disc(k, roll, [0, 0, 0], 1.9, 1.5, pick(), 16);
+    disc(k, roll, [0, 0, -0.05], 1.1, 1.65, CREAM);
+    disc(k, roll, [0, 0, 0.02], 0.8, 1.65, '#966054');
+  } else if (kind === 5) {
+    // A paper crane that nobody has finished admiring.
+    const crane = posed(f, [0, 1.2, 0], { yaw: turn - 0.4 }), tint = pick();
+    k.poly(crane, tint, [[-1.2, 0, 0], [1.2, 0, 0], [0, -1.5, 0.7]]);
+    k.poly(crane, tint, [[-0.9, 0, 0.1], [-3, 2.8, 0], [-0.2, -0.6, 0.2]], 0.85);
+    k.poly(crane, tint, [[-3, 2.8, 0], [-3.9, 2.1, 0], [-2.6, 2.1, 0]]);
+    k.poly(crane, CREAM, [[-0.9, 0, 0.1], [0.9, 0, 0.1], [0.5, 3.2, 1.8]]);
+    k.poly(crane, tint, [[0.7, 0, 0], [3.2, 2.6, -0.2], [0.2, -0.8, 0.2]], 0.92);
   } else {
-    disc(k, posed(f, [0, 0.9, 0], { yaw: 0.5 }), [0, 0, 0], 1.6, 1.4, pick());
-    disc(k, posed(f, [0, 0.9, 0], { yaw: 0.5 }), [0, 0, -0.05], 0.8, 1.55, CREAM);
+    for (const [i, h] of [3.4, 2.4, 1.5].entries()) book(k, posed(f, [i * 0.3, [0, 0.9, 1.8][i] - 0.3, 0], { yaw: turn - 0.5 + i * 0.35 }), h + 1.6, 0.9, h + 0.4, BOOKS[(i + Math.floor(turn * 5)) % 5]);
   }
 }
 

@@ -107,7 +107,7 @@ const clockSights: Sight[] = [
   {
     name: 'Cuckoo house', at: 7700, clear: room(-21, 9),
     build(k) {
-      const f = k.ground(0, -21, 0.25);
+      const f = k.ground(0, -21, 0.25, -2);
       k.box(f, 0, -2, 0, 10.5, 12.5, 8, '#a8623f');
       for (let y = 0.8; y < 10; y += 1.7) k.box(f, 0, y, 0, 10.7, 0.2, 8.2, '#7d432f');
       k.roof(f, 0, 10.5, 0, 14, 7.5, 11, RED, '#c67a4c', 'z');
@@ -119,8 +119,8 @@ const clockSights: Sight[] = [
       k.box(f, 0, 8.2, 4.05, 4.4, 5, 0.2, '#3b2530');
       for (const x of [-4, 4]) { k.beam(f, [x * 0.5, -0.5, 4.3], [x * 0.5, 1.4, 4.3], 0.16, BRASS); k.pillar(f, x * 0.5, -0.3, 4.6, 0.5, 1.6, '#4b7a48', 0.3, 7); }
       for (const x of [-1, 1])
-        k.moving(k.ground(0, -21, 0.25, 8.2), (s, g) => { s.box(g, -x * 1.1, 0, 0, 2.2, 5, 0.3, PATINA); s.box(g, -x * 1.1, 0.7, 0.18, 1.3, 1.5, 0.12, '#8fd6b9'); s.box(g, -x * 1.1, 2.9, 0.18, 1.3, 1.5, 0.12, '#8fd6b9'); }, (o, t, gap) => { o.position.set(x * 2.2, 0, 4.3); o.rotation.y = x * 2.2 * cue(gap, 90, 68); });
-      k.moving(k.ground(0, -21, 0.25, 9), (s, g) => {
+        k.moving(k.ground(0, -21, 0.25, 6.2), (s, g) => { s.box(g, -x * 1.1, 0, 0, 2.2, 5, 0.3, PATINA); s.box(g, -x * 1.1, 0.7, 0.18, 1.3, 1.5, 0.12, '#8fd6b9'); s.box(g, -x * 1.1, 2.9, 0.18, 1.3, 1.5, 0.12, '#8fd6b9'); }, (o, t, gap) => { o.position.set(x * 2.2, 0, 4.3); o.rotation.y = x * 2.2 * cue(gap, 90, 68); });
+      k.moving(k.ground(0, -21, 0.25, 7), (s, g) => {
         chain(s, g, Array.from({ length: 11 }, (_, i): Spot => [i % 2 ? 0.7 : -0.7, 0.6 + (i % 4 < 2 ? 0.6 : -0.4), -8 + i * 0.8]), 0.3, '#c9d3ea');
         s.box(g, 0, -0.3, 0.3, 4.4, 0.4, 2.6, BRASS);
         pip(s, g, { scale: 0.95 });
@@ -202,7 +202,7 @@ const clockSights: Sight[] = [
 
 export const borrowedTime: Sight[] = [
   ...clockSights,
-  ...fringe('Pistons and wheels', 7214, 8090, 38, clockSights, (k, side, n) => {
+  ...fringe('Pistons and wheels', 7212, 8090, 31, clockSights, (k, side, n) => {
     const f = k.ground(0, side * (14 + k.random() * 11), k.random() - 0.5);
     const r = 2.2 + k.random() * 1.9, tint = [COPPER, PATINA, '#e0a13a'][n % 3];
     if (n % 3 !== 1) cog(k, f, [0, r * (n % 2 ? 0.35 : 0.8), 0], r, tint, [GOLD, '#8fd6b9', CREAM][n % 3], 0.9);
