@@ -64,6 +64,23 @@ test('every lap repeats the first at the same lap distance', () => {
     }
 });
 
+test('the shallows lie on the water', () => {
+  for (const { course, land, section } of courses) {
+    let strips = 0;
+    for (let start = 0; start < course.lengthM; start += SECTION) {
+      const { group } = finish(section(start));
+      group.updateMatrixWorld(true);
+      group.traverse((mesh) => {
+        if (!mesh.material?.uniforms?.level) return;
+        strips++;
+        const { min, max } = new T.Box3().setFromObject(mesh);
+        assert.ok(Math.abs(min.y - land.level) < 0.01 && Math.abs(max.y - land.level) < 0.01, `${course.name} at ${start} m: ${min.y} to ${max.y}`);
+      });
+    }
+    assert.ok(strips > 0, `${course.name} has no shallows`);
+  }
+});
+
 test('the land joins up at the lap line and between all sections', () => {
   for (const { course, land, at, section } of courses) {
     for (const x of [-140, -45, -12, -5, 5, 12, 45, 140]) {

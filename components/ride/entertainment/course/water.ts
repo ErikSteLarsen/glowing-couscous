@@ -74,8 +74,8 @@ export function water(course: VirtualCourse) {
       time.value += dt;
       mesh.position.copy(camera.position).y = level;
     },
-    /** Foam and shallows along each run of waterline. The bank is at `x`, the water towards `out`. */
-    shallows(runs: Shore[]) {
+    /** Foam and shallows along each run of waterline. The bank is at `x`, the water towards `out`, both relative to the section like `surface`. */
+    shallows(runs: Shore[], surface: number) {
       // Share the bank's exact waterline and bias the coplanar strip towards
       // the viewer so the deep surface never overwrites the foam.
       const position: number[] = [], uv: number[] = [], index: number[] = [];
@@ -83,7 +83,7 @@ export function water(course: VirtualCourse) {
         for (const [i, [x, z]] of edges.entries()) {
           const n = uv.length / 2;
           for (const offset of [-0.5, 5]) {
-            position.push(x + out * offset, level, z);
+            position.push(x + out * offset, surface, z);
             uv.push(offset, 0);
           }
           if (i) index.push(n - 2, n - 1, n, n - 1, n + 1, n);

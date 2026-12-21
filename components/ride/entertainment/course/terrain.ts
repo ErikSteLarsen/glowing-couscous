@@ -187,7 +187,7 @@ export function countryside(course: VirtualCourse, map: CourseMap, at: ReturnTyp
     yield;
     group.add(ground.mesh('ground'), objects.mesh('object'));
     if (light.vertices.length) group.add(light.mesh('glow'));
-    if (shores.length) group.add(lake.shallows(shores));
+    if (shores.length) group.add(lake.shallows(shores, land.level - origin.y));
     return { group, movers };
   };
 }
