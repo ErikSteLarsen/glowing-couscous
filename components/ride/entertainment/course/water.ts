@@ -3,7 +3,8 @@ import type { VirtualCourse } from '@/lib/ride/virtual-course';
 import type { Mood } from './mood';
 
 export function lakeLevel(course: VirtualCourse) {
-  return course.minElevationM - 2.5;
+  // A real river lies at sea level; an invented lake just below the road.
+  return course.road ? 0 : course.minElevationM - 2.5;
 }
 
 /** One unbroken waterline: [x, z] per row. */
@@ -16,7 +17,7 @@ export function water(course: VirtualCourse) {
   const raw = (tint: string) => new T.Color().setStyle(tint, T.LinearSRGBColorSpace);
   const tints = Object.fromEntries(['near', 'far', 'foam', 'horizon', 'below', 'glitter'].map((name) => [name, { value: new T.Color() }]));
   const material = new T.ShaderMaterial({
-    uniforms: { time, level: { value: level }, ...tints },
+    uniforms: { time, level: { value: level }, sunward: { value: course.road ? new T.Vector2(-0.887, -0.462) : new T.Vector2(-0.1376, -0.9905) }, ...tints },
     vertexShader: `
       varying vec3 lake;
       void main() {
@@ -26,6 +27,7 @@ export function water(course: VirtualCourse) {
       }`,
     fragmentShader: `
       uniform float time, level;
+      uniform vec2 sunward;
       uniform vec3 near, far, foam, horizon, below, glitter;
       varying vec3 lake;
       void main() {
@@ -39,7 +41,7 @@ export function water(course: VirtualCourse) {
                    + sin(p.x * 3. - p.y * 4. + phase + time * .83)
                    + sin(p.y * 8. + p.x * .7 + time * .54);
         float detail = (1. - smoothstep(35., 140., d)) * (1. - smoothstep(.12,.54,length(fwidth(p))));
-        float light = max(0., dot(ray / range, vec2(-.1376, -.9905)));
+        float light = max(0., dot(ray / range, sunward));
         float sun = pow(smoothstep(.95, 1., light), 3.);
         vec3 color = mix(near, far, smoothstep(0.,96.,d));
         color += (.024 * wave + .12 * smoothstep(1.7,2.8,wave)) * detail;
@@ -55,12 +57,42 @@ export function water(course: VirtualCourse) {
         gl_FragColor = vec4(color, 1.);
       }`,
   });
-  const plane = new T.PlaneGeometry(1400, 1400).rotateX(-Math.PI / 2);
+  const span = course.road ? 5000 : 1400;
+  const plane = new T.PlaneGeometry(span, span).rotateX(-Math.PI / 2);
   for (let i = 0; i < 4; i++) plane.attributes.uv.setX(i, 10);
   const mesh = new T.Mesh(plane, material);
   mesh.renderOrder = 2;
+  /** Foam and shallows beside runs of shoreline: each point with the direction out over the water. */
+  function fringe(runs: Array<ReadonlyArray<readonly [x: number, z: number, outX: number, outZ: number]>>, surface: number) {
+    // Share the bank's exact waterline and bias the coplanar strip towards
+    // the viewer so the deep surface never overwrites the foam.
+    const position: number[] = [], uv: number[] = [], index: number[] = [];
+    for (const run of runs)
+      for (const [i, [x, z, outX, outZ]] of run.entries()) {
+        const n = uv.length / 2;
+        for (const offset of [-0.5, 5]) {
+          position.push(x + outX * offset, surface, z + outZ * offset);
+          uv.push(offset, 0);
+        }
+        if (i) index.push(n - 2, n - 1, n, n - 1, n + 1, n);
+      }
+    const strip = new T.BufferGeometry();
+    strip.setAttribute('position', new T.Float32BufferAttribute(position, 3));
+    strip.setAttribute('uv', new T.Float32BufferAttribute(uv, 2));
+    strip.setIndex(index);
+    const shallow = material.clone();
+    shallow.uniforms = material.uniforms;
+    shallow.side = T.DoubleSide;
+    shallow.polygonOffset = true;
+    shallow.polygonOffsetFactor = shallow.polygonOffsetUnits = -1;
+    const ribbon = new T.Mesh(strip, shallow);
+    ribbon.renderOrder = 1;
+    return ribbon;
+  }
   return {
     mesh,
+    level,
+    fringe,
     /** Takes the water colours part of the way from one mood to another. */
     tint(from: Mood, to: Mood, mix: number) {
       const colours = ({ water, haze, glitter }: Mood) => [...water, ...haze, glitter];
@@ -76,30 +108,7 @@ export function water(course: VirtualCourse) {
     },
     /** Foam and shallows along each run of waterline. The bank is at `x`, the water towards `out`, both relative to the section like `surface`. */
     shallows(runs: Shore[], surface: number) {
-      // Share the bank's exact waterline and bias the coplanar strip towards
-      // the viewer so the deep surface never overwrites the foam.
-      const position: number[] = [], uv: number[] = [], index: number[] = [];
-      for (const { edges, out } of runs)
-        for (const [i, [x, z]] of edges.entries()) {
-          const n = uv.length / 2;
-          for (const offset of [-0.5, 5]) {
-            position.push(x + out * offset, surface, z);
-            uv.push(offset, 0);
-          }
-          if (i) index.push(n - 2, n - 1, n, n - 1, n + 1, n);
-        }
-      const strip = new T.BufferGeometry();
-      strip.setAttribute('position', new T.Float32BufferAttribute(position, 3));
-      strip.setAttribute('uv', new T.Float32BufferAttribute(uv, 2));
-      strip.setIndex(index);
-      const shallow = material.clone();
-      shallow.uniforms = material.uniforms;
-      shallow.side = T.DoubleSide;
-      shallow.polygonOffset = true;
-      shallow.polygonOffsetFactor = shallow.polygonOffsetUnits = -1;
-      const ribbon = new T.Mesh(strip, shallow);
-      ribbon.renderOrder = 1;
-      return ribbon;
+      return fringe(runs.map(({ edges, out }) => edges.map(([x, z]) => [x, z, out, 0] as const)), surface);
     },
   };
 }

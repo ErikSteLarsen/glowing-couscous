@@ -3,6 +3,8 @@ import { courseCamera } from '@/lib/ride/course-camera';
 import { advanceStop, departureDistance, pushSpeed, riding } from '@/lib/ride/dismount';
 import { curvatureAt, gradientAt, headingAt, type VirtualCourse } from '@/lib/ride/virtual-course';
 import { createCyclist } from './cyclist';
+import { realTown } from './drammen';
+import { release } from './release';
 import { reflector } from './roadside';
 import { courseMap } from './maps';
 import { countryside, finish, roadPath, SECTION, type Section } from './terrain';
@@ -23,7 +25,7 @@ export function nordicPass(canvas: HTMLCanvasElement, course: VirtualCourse) {
   renderer.shadowMap.type = T.PCFShadowMap;
   const scene = new T.Scene();
   scene.fog = air.fog;
-  const camera = new T.PerspectiveCamera(38, 1, 0.075, 650);
+  const camera = course.road ? new T.PerspectiveCamera(38, 1, 0.2, 9000) : new T.PerspectiveCamera(38, 1, 0.075, 650);
   const { sun } = air;
   sun.castShadow = true;
   const shadowSize = canvas.clientWidth < 768 ? 1024 : 2048;
@@ -56,6 +58,7 @@ export function nordicPass(canvas: HTMLCanvasElement, course: VirtualCourse) {
   scene.add(air.group, sun, air.fill, bike);
   const at = roadPath(course);
   scene.add(lake.mesh);
+  const town = course.road && realTown({ course, at, lake, scene, renderer, small: canvas.clientWidth < 768 });
   const build = countryside(course, map, at, lake);
   const sections = new Map<number, Section>();
   /** The section after the last one in view, built a little every frame. */
@@ -65,17 +68,25 @@ export function nordicPass(canvas: HTMLCanvasElement, course: VirtualCourse) {
   const cameraOffset = new T.Vector3();
   const aim = new T.Vector3();
   const updateCamera = courseCamera(course);
-  function release(root: T.Object3D) {
-    root.traverse((o) => {
-      if (o instanceof T.Mesh) {
-        o.geometry.dispose();
-        for (const m of Array.isArray(o.material) ? o.material : [o.material]) {
-          m.map?.dispose();
-          m.dispose();
-        }
+  function showSections(d: number) {
+    const base = Math.floor(d / SECTION) * SECTION;
+    for (const [key, section] of sections)
+      if (key < base - SECTION || key > base + SECTION * 3) {
+        release(section.group);
+        sections.delete(key);
       }
-    });
-    root.removeFromParent();
+    for (let key = base - SECTION; key <= base + SECTION * 3; key += SECTION)
+      if (!sections.has(key)) {
+        const section = upcoming?.key === key ? upcoming.section ?? finish(upcoming.work) : finish(build(key));
+        sections.set(key, section);
+        scene.add(section.group);
+      }
+    const next = base + SECTION * 4;
+    if (upcoming?.key !== next) upcoming = { key: next, work: build(next) };
+    if (!upcoming.section) {
+      const { done, value } = upcoming.work.next();
+      if (done) upcoming.section = value;
+    }
   }
   return {
     /** `coveredBottom`: pixels hidden by a panel along the bottom. The picture moves up so the rider stays clear of it. */
@@ -121,25 +132,9 @@ export function nordicPass(canvas: HTMLCanvasElement, course: VirtualCourse) {
       focus += (Number(resting) - focus) * (1 - Math.exp(-dt * 1.5));
       opacity += (Number(stop.waiting > 0 || stop.seconds > 3.5) - opacity) * (1 - Math.exp(-dt * 4));
       marker.fade(T.MathUtils.smoothstep(opacity, 0.08, 0.95));
-      const base = Math.floor(d / SECTION) * SECTION;
-      for (const [key, section] of sections)
-        if (key < base - SECTION || key > base + SECTION * 3) {
-          release(section.group);
-          sections.delete(key);
-        }
-      for (let key = base - SECTION; key <= base + SECTION * 3; key += SECTION)
-        if (!sections.has(key)) {
-          const section = upcoming?.key === key ? upcoming.section ?? finish(upcoming.work) : finish(build(key));
-          sections.set(key, section);
-          scene.add(section.group);
-        }
-      const next = base + SECTION * 4;
-      if (upcoming?.key !== next) upcoming = { key: next, work: build(next) };
-      if (!upcoming.section) {
-        const { done, value } = upcoming.work.next();
-        if (done) upcoming.section = value;
-      }
+      if (!town) showSections(d);
       clock += dt;
+      if (town) town.update(d, clock);
       for (const { movers } of sections.values())
         for (const { object, at, update } of movers) update(object, clock, at - d);
       const grade = Math.atan(gradientAt(d, course));
@@ -186,6 +181,7 @@ export function nordicPass(canvas: HTMLCanvasElement, course: VirtualCourse) {
       renderer.render(scene, camera);
     },
     dispose() {
+      if (town) town.dispose();
       sun.shadow.dispose();
       release(scene);
       renderer.dispose();

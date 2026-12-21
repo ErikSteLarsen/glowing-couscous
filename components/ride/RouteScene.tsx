@@ -51,6 +51,16 @@ const scenes: Record<CourseId, {
     trees: [],
     landmarks: WorldLandmarks,
   },
+  drammen: {
+    sky: ['#2f7fc0', '#8cc3e2', '#f8ead0'],
+    sun: [285, 20],
+    horizon: 56,
+    far: [],
+    near: [],
+    water: ['#8fb9bf', '#3f8298'],
+    trees: [],
+    landmarks: DrammenLandmarks,
+  },
 };
 
 function Mountain({ peak: [x, top, half], horizon, tint, snow = false }: {
@@ -92,6 +102,31 @@ function WorldLandmarks() {
         </g>
       ))}
       <path d="M623 14V3" stroke="#27414d" strokeWidth="1.5" />
+    </g>
+  );
+}
+
+/** The wooded ridge, the church, a row of riverside houses and the white cable bridge. */
+function DrammenLandmarks() {
+  return (
+    <g>
+      <path d="M200 56V34Q260 12 330 22T460 18T590 26T680 20V56Z" fill="#6f9a78" />
+      <path d="M200 56V44Q280 30 370 37T540 34T680 40V56Z" fill="#547f5c" />
+      <path d="M352 56V40H384V56ZM361 40V26H375V40Z" fill="#a9553f" />
+      <path d="M359 26L368 6L377 26Z" fill="#4c5a55" />
+      {['#f2ede2', '#e6bd6e', '#a8463a', '#f2ede2', '#b9bfbf', '#dcaa58', '#f4f0e8'].map((wall, index) => (
+        <g key={index}>
+          <rect x={396 + index * 17} y={46 + (index % 2) * 2} width="14" height="10" fill={wall} />
+          <path d={`M${394 + index * 17} ${46 + (index % 2) * 2}l9 -6l9 6Z`} fill={index % 3 ? '#8f4637' : '#4d4a50'} />
+        </g>
+      ))}
+      <path d="M530 60H670" stroke="#f7f7f4" strokeWidth="2.5" />
+      {[582, 618].map((foot, index) => (
+        <g key={foot} stroke="#fbfbf8">
+          <path d={`M${foot} 66L${foot + (index ? 7 : -7)} 8`} strokeWidth="3" />
+          {[-44, -30, -16, 16, 30, 44].map((reach) => <path key={reach} d={`M${foot + (index ? 7 : -7)} 9L${foot + reach} 60`} strokeWidth="0.7" />)}
+        </g>
+      ))}
     </g>
   );
 }

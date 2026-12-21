@@ -13,8 +13,9 @@ export function courseCamera(course: VirtualCourse) {
       lastDistance = distanceM;
       const ease = (from: number, to: number, rate: number) => reset ? to : to + (from - to) * Math.exp(-rate * dt);
       // Trail by metres so even slow climbs show the rider in profile.
-      // Course headings are continuous sine sums, including across the lap line.
-      const trailing = (headingAt(distanceM - 12, course) + headingAt(distanceM - 48, course)) / 2;
+      // Between real houses it follows the street instead, so it never cuts a corner through a wall.
+      const [near, far] = course.road ? [2, 9] : [12, 48];
+      const trailing = (headingAt(distanceM - near, course) + headingAt(distanceM - far, course)) / 2;
       // Limit the extra damping lag to about five metres on fast descents.
       yaw = ease(yaw, trailing, Math.max(2.5, speedMps / 5));
       pitch = ease(pitch, Math.atan(gradientAt(distanceM, course)), 3);

@@ -12,6 +12,8 @@ const FADE = 60;
 export function atmosphere(course: VirtualCourse, { areas }: CourseMap, lake: ReturnType<typeof water>) {
   const usual = courseMood(course);
   const group = new T.Group();
+  // On a real map the painted sun stands where the light comes from, in the west-north-west.
+  if (course.road) group.rotation.y = 0.95;
   const fog = new T.FogExp2(usual.fog);
   const sun = new T.DirectionalLight();
   const fill = new T.HemisphereLight();

@@ -47,6 +47,21 @@ const morning: Mood = {
   light: { sun: '#fff0cf', strength: 2.7, above: '#eef8ff', below: '#a9b58e', fill: 1.75 },
 };
 
+/** A clear summer evening with the sun in the west-north-west. The hills are real ones, so the backdrop has none. */
+const nordicEvening: Mood = {
+  sky: [[0, '#2f7fc0'], [0.45, '#7dbbe0'], [0.8, '#cfe3e4'], [1, '#f8ead0']],
+  sun: { disc: '#fffdf0', glow: ['#fffae0', '#ffeab077', '#ffeab000'], height: 300 },
+  clouds: 'puffs',
+  horizon: 'none',
+  haze: ['#cfdcd8', '#6f9fb0'],
+  water: ['#1d5a70', '#4a93a8', '#8fc6bf'],
+  glitter: '#ffe3a0',
+  fog: '#c3d3d3',
+  density: 0.0005,
+  light: { sun: '#ffeccb', strength: 2.7, above: '#eef6ff', below: '#b3ab98', fill: 1.8 },
+};
+
 export function courseMood(course: VirtualCourse): Mood {
+  if (course.road) return nordicEvening;
   return course.name === 'Riverside Flats' ? morning : sunset;
 }

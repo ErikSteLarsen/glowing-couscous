@@ -4,6 +4,8 @@
  * Pure module (no DOM); the view owns rendering, timing and persistence.
  */
 
+import { DRAMMEN_ROAD } from './drammen-road.ts';
+
 export type VirtualCourse = {
   name: string;
   lengthM: number;
@@ -14,8 +16,20 @@ export type VirtualCourse = {
   resolutionM: number;
   /** Heading harmonics, each a positive peak angle in radians and a whole number of cycles per lap. */
   bends?: ReadonlyArray<readonly [angle: number, cycles: number]>;
+  /** A real road instead of invented bends: a closed line that ends each lap where it began. */
+  road?: Road;
   minElevationM: number;
   maxElevationM: number;
+};
+
+type Road = {
+  /** Change in heading per metre at every `resolutionM`, straight in between. */
+  curvature: Float64Array;
+  /** Heading at the same places, plus one more for the end of the lap. */
+  heading: Float64Array;
+  /** Heading gained in one lap, a whole number of turns. */
+  turn: number;
+  tightest: number;
 };
 
 /** [distance m, elevation m] control points; the last point closes the loop at the start's elevation. */
@@ -57,6 +71,11 @@ export function createCourse(name: string, points: ReadonlyArray<readonly [numbe
     for (let k = -half; k <= half; k++) sum += raw[(i + k + count) % count];
     elevationM[i] = sum / (2 * half + 1);
   }
+  return { name, lengthM, ...profile(elevationM, resolutionM) };
+}
+
+function profile(elevationM: Float32Array, resolutionM: number) {
+  const count = elevationM.length;
   const gradient = new Float32Array(count);
   for (let i = 0; i < count; i++) {
     gradient[i] = (elevationM[(i + 1) % count] - elevationM[(i - 1 + count) % count]) / (2 * resolutionM);
@@ -67,7 +86,7 @@ export function createCourse(name: string, points: ReadonlyArray<readonly [numbe
     minElevationM = Math.min(minElevationM, e);
     maxElevationM = Math.max(maxElevationM, e);
   }
-  return { name, lengthM, elevationM, gradient, resolutionM, minElevationM, maxElevationM };
+  return { elevationM, gradient, resolutionM, minElevationM, maxElevationM };
 }
 
 export const lakesideLoop: VirtualCourse = {
@@ -98,13 +117,43 @@ const worldTour: VirtualCourse = {
   bends: [[0.5, 25], [0.22, 9], [0.1, 4]],
 };
 
-export type CourseId = 'lakeside' | 'riverside' | 'world';
+const ROAD_STEP_M = 4;
+/** The characters the map builder counts with, lowest first. */
+const DIGITS = Array.from({ length: 94 }, (_, i) => String.fromCharCode(33 + i)).filter((c) => !'\'\\`$'.includes(c)).join('');
+
+function realCourse(name: string, { lengthM, heading: start, turn, startM, curves, climbs }: typeof DRAMMEN_ROAD): VirtualCourse {
+  const count = lengthM / ROAD_STEP_M, base = DIGITS.length;
+  const digit = new Map([...DIGITS].map((c, i) => [c, i]));
+  const elevationM = new Float32Array(count);
+  const curvature = new Float64Array(count), heading = new Float64Array(count + 1);
+  let centimetres = Math.round(startM * 100);
+  for (let i = 0; i < count; i++) {
+    elevationM[i] = centimetres / 100;
+    centimetres += digit.get(climbs[i])! - base / 2;
+    curvature[i] = (digit.get(curves[2 * i])! * base + digit.get(curves[2 * i + 1])! - (base * base) / 2) * 2.5e-5;
+  }
+  heading[0] = start;
+  for (let i = 0; i < count; i++) heading[i + 1] = heading[i] + (ROAD_STEP_M / 2) * (curvature[i] + curvature[(i + 1) % count]);
+  // Rounding leaves a hair's breadth of heading over; spread it so laps join.
+  const spare = (start + turn - heading[count]) / lengthM;
+  for (let i = 0; i <= count; i++) {
+    heading[i] += spare * i * ROAD_STEP_M;
+    if (i < count) curvature[i] += spare;
+  }
+  const tightest = curvature.reduce((most, k) => Math.max(most, Math.abs(k)), 0);
+  return { name, lengthM, ...profile(elevationM, ROAD_STEP_M), road: { curvature, heading, turn, tightest } };
+}
+
+const drammen = realCourse('Drammen', DRAMMEN_ROAD);
+
+export type CourseId = 'lakeside' | 'riverside' | 'world' | 'drammen';
 
 /** The routes a rider can choose. Every indoor ride is ridden on one of them. */
 export const COURSES: Record<CourseId, VirtualCourse & { id: CourseId; description: string }> = {
   lakeside: { ...lakesideLoop, id: 'lakeside', description: 'Four short hills around a 1.5 km climb at 6 %.' },
   riverside: { ...riversideFlats, id: 'riverside', description: 'Almost flat along the river. Gentle drags under 2 %.' },
   world: { ...worldTour, id: 'world', description: 'Lisbon to London by way of the pyramids, an Alpine pass and Sydney.' },
+  drammen: { ...drammen, id: 'drammen', description: 'Real streets and bridges on both sides of the river in Drammen, Norway.' },
 };
 
 // A checkpoint without a revision started on the original routes. Its next sample
@@ -123,6 +172,7 @@ const originalCourses: typeof COURSES = {
   },
   riverside: { ...COURSES.riverside, bends: undefined },
   world: COURSES.world,
+  drammen: COURSES.drammen,
 };
 
 export function courseForRide({ id, revision }: CourseSelection) {
@@ -151,8 +201,19 @@ export function lapDistance(distanceM: number, course: VirtualCourse = lakesideL
   return d < 0 ? d + course.lengthM : d;
 }
 
+function roadStep(distanceM: number, course: VirtualCourse) {
+  const metre = lapDistance(distanceM, course), i = Math.floor(metre / course.resolutionM);
+  return { i, metres: metre - i * course.resolutionM };
+}
+
 /** Road heading in radians clockwise from −Z, as a function of distance along the road. */
 export function headingAt(distanceM: number, course: VirtualCourse): number {
+  if (course.road) {
+    const { curvature, heading, turn } = course.road;
+    const { i, metres } = roadStep(distanceM, course);
+    const a = curvature[i], b = curvature[(i + 1) % curvature.length];
+    return turn * Math.floor(distanceM / course.lengthM) + heading[i] + a * metres + ((b - a) * metres * metres) / (2 * course.resolutionM);
+  }
   const phase = (2 * Math.PI * lapDistance(distanceM, course)) / course.lengthM;
   let heading = 0;
   for (const [angle, cycles] of course.bends ?? []) heading += angle * Math.sin(phase * cycles);
@@ -161,6 +222,10 @@ export function headingAt(distanceM: number, course: VirtualCourse): number {
 
 /** Signed change in heading per metre, positive on a right bend. */
 export function curvatureAt(distanceM: number, course: VirtualCourse): number {
+  if (course.road) {
+    const { curvature } = course.road, { i, metres } = roadStep(distanceM, course);
+    return curvature[i] + ((curvature[(i + 1) % curvature.length] - curvature[i]) * metres) / course.resolutionM;
+  }
   const rate = (2 * Math.PI) / course.lengthM;
   const phase = rate * lapDistance(distanceM, course);
   let curvature = 0;
@@ -318,10 +383,11 @@ const APPROACH_DECELERATION = 1.5;
 const BRAKE_RESPONSE_SEC = 0.5;
 
 function applyCornerBraking(state: RiderState, course: VirtualCourse, accelerationMps2: number): number {
-  if (!course.bends?.length) return accelerationMps2;
-  // All harmonics align at the start, so no bend is tighter.
+  // The harmonics of invented bends all align at the start, so none is tighter.
+  const tightest = course.road?.tightest ?? curvatureAt(0, course);
+  if (!tightest) return accelerationMps2;
   const predictedSpeed = state.speedMps + accelerationMps2 * BRAKE_RESPONSE_SEC;
-  if (predictedSpeed ** 2 * curvatureAt(0, course) < LATERAL_ACCELERATION) return accelerationMps2;
+  if (predictedSpeed ** 2 * tightest < LATERAL_ACCELERATION) return accelerationMps2;
   let limitSquared = Infinity;
   for (let ahead = 0; ahead <= 60; ahead += 5) {
     const curvature = Math.abs(curvatureAt(state.distanceM + ahead, course));

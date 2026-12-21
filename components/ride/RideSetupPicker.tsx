@@ -26,7 +26,7 @@ function choice(selected: boolean) {
   return `flex min-w-0 items-center gap-3 rounded-lg border px-3 text-sm font-medium ${tone} ${buttonFocusClassName}`;
 }
 
-const routeGround: Record<CourseId, string> = { lakeside: '#96714b', riverside: '#6f9a56', world: '#946d60' };
+const routeGround: Record<CourseId, string> = { lakeside: '#96714b', riverside: '#6f9a56', world: '#946d60', drammen: '#6d7f5c' };
 
 /** The ride setup: devices, screen and route, one step at a time. */
 export function RideSetupPicker({
@@ -164,7 +164,7 @@ export function RideSetupPicker({
                     <span aria-hidden="true" className="absolute inset-0 -z-10 bg-linear-to-r from-[#0b0f16] from-10% via-[#0b0f16]/70 via-35% to-transparent to-60%" />
                     <span className="grid">
                       {course.name}
-                      <span className="data text-xs font-normal text-[#d8e1ea]">{course.lengthM / 1000} km, {Math.round(lapClimbM(course))} m climb</span>
+                      <span className="data text-xs font-normal text-[#d8e1ea]">{Math.round(course.lengthM / 100) / 10} km, {Math.round(lapClimbM(course))} m climb</span>
                     </span>
                     {selected && <span className="ml-auto grid size-6 place-items-center rounded-full bg-[#0b0f16]/80"><Check aria-hidden="true" size={15} /></span>}
                   </button>

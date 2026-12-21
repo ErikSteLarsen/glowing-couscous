@@ -255,7 +255,7 @@ export function CourseView({ ride, trackActivity, profileChart }: { ride: Entert
       <canvas ref={canvasRef} aria-hidden="true" className="absolute inset-0 block h-full w-full" />
       <canvas ref={glRef} aria-hidden="true" className="absolute inset-0 block h-full w-full" />
       <p className="sr-only">
-        {course.name}, a {course.lengthM / 1000} km loop. {course.description} Your power sets the rider’s speed and the ride’s distance.
+        {course.name}, a {Math.round(course.lengthM / 100) / 10} km loop. {course.description} Your power sets the rider’s speed and the ride’s distance.
       </p>
       <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 h-24 bg-gradient-to-b from-[#0B0F15]/40 to-transparent @md:h-32" />
       <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-[#0B0F15]/85 to-transparent @md:h-36" />

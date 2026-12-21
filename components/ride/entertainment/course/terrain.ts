@@ -12,8 +12,15 @@ export function roadPath(course: VirtualCourse) {
   const path = [new T.Vector3()];
   for (let d = 0; d < course.lengthM; d++) {
     const angle = headingAt(d + 0.5, course);
-    const run = 1 / Math.hypot(1, gradientAt(d + 0.5, course));
+    // A real road is measured on the map already.
+    const run = course.road ? 1 : 1 / Math.hypot(1, gradientAt(d + 0.5, course));
     path.push(path[d].clone().add(new T.Vector3(sin(angle) * run, 0, -cos(angle) * run)));
+  }
+  const lapped = path[course.lengthM].clone();
+  if (course.road) {
+    // The last centimetres of rounding are spread over the lap, so it closes exactly.
+    for (const [d, point] of path.entries()) point.addScaledVector(lapped, -d / course.lengthM);
+    lapped.set(0, 0, 0);
   }
   return (d: number, side = 0, up = 0) => {
     const lap = Math.floor(d / course.lengthM);
@@ -22,7 +29,7 @@ export function roadPath(course: VirtualCourse) {
     const point = path[i]
       .clone()
       .lerp(path[i + 1], s - i)
-      .addScaledVector(path[course.lengthM], lap);
+      .addScaledVector(lapped, lap);
     const angle = headingAt(d, course);
     return point.add(new T.Vector3(side * cos(angle), elevationAt(d, course) + up, side * sin(angle)));
   };
