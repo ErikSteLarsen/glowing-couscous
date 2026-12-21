@@ -38,9 +38,10 @@ export function boulder(face: Face, base: Vector3, size: number) {
   const peak = new Vector3(base.x + size * 0.2, base.y + size * (1 + 0.18 * cos(phase)), base.z);
   const point = (i: number, upper: boolean) => {
     const a = phase + (i * PI * 2) / 7;
-    const r = size * ((upper ? 0.63 : 1) + 0.14 * sin(3 * a));
-    const y = upper ? 0.72 + 0.16 * cos(2 * a) : -0.25;
-    return new Vector3(base.x + r * cos(a), base.y + size * y, base.z + r * sin(a) * (1 + 0.3 * sin(phase)));
+    const r = size * ((upper ? 0.66 : 1.04) + 0.07 * sin(3 * a) + 0.05 * cos(5 * a + phase));
+    // The skirt reaches below the slope on the downhill side.
+    const y = upper ? 0.68 + 0.1 * cos(2 * a) : -0.75;
+    return new Vector3(base.x + r * cos(a), base.y + size * y, base.z + r * sin(a) * (1 + 0.16 * sin(phase)));
   };
   let low = point(0, false), high = point(0, true);
   for (let i = 1; i <= 7; i++) {
