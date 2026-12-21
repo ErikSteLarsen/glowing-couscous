@@ -182,7 +182,7 @@ export function logStack(k: Shapes, f: Frame, o: { x?: number; z?: number; lengt
 /** Water falling over a cliff lip and into a pool. Its strips follow the land, and streaks run down it. */
 export function waterfall(k: Kit, o: { side: number; width: number; top?: number; height?: number; streaks?: number }) {
   const { side, width, top = 27, streaks = 2 } = o;
-  const strips = Math.max(4, Math.round(width / 1.8)), water = ['#92d3cd', '#e2f4df', '#5aa6ae', '#c3e8dd', '#7cc4c4'];
+  const strips = Math.max(4, Math.round(width / 1.8)), water = ['#a5d6d1', '#cdeae2', '#86c3c6', '#bfe3db', '#98cfcd'];
   const heightAt = (along: number, x: number) => k.ground(along, side * x);
   const [lipX, midX, footX] = [top - 6, 15, 14];
   const point = (along: number, step: number) => {
@@ -197,7 +197,7 @@ export function waterfall(k: Kit, o: { side: number; width: number; top?: number
     return middle;
   };
   for (let i = 0; i < strips; i++) {
-    const a = -width / 2 + (i * width) / strips, b = a + width / strips - 0.12;
+    const a = -width / 2 + (i * width) / strips, b = a + width / strips;
     for (let step = 0; step < 4; step++) k.quad(water[(i * 2 + step) % 5], point(a, step), point(b, step), point(b, step + 1), point(a, step + 1), 1);
   }
   const pool = heightAt(0, 12.6);
@@ -232,7 +232,10 @@ export function crags(k: Kit, o: { side: number; from: number; to: number; x: nu
   const { side, from, to, x, low = 7, high = 15 } = o;
   for (let d = from; d < to; d += 5 + k.random() * 4) {
     const w = 3.5 + k.random() * 3;
-    crag(k, k.ground(d, side * (x + w * 0.6 + k.random() * 3), k.random() * 6), 0, 0, w, low + k.random() * (high - low), [[hue.slate, hue.stone, '#886e74'], ['#5b5360', '#8a747a', '#a08a88'], [hue.stone, '#8f7a78', '#a99391']][Math.floor(k.random() * 3)]);
+    const out = x + w * 0.6 + k.random() * 3, f = k.ground(d, side * out, k.random() * 6);
+    // On a steep wall the side towards the road has to reach much further down.
+    const root = Math.max(4, 1 - settle(k, f, d, side * (x - 4)));
+    crag(k, f, 0, 0, w, low + k.random() * (high - low), [[hue.slate, hue.stone, '#886e74'], ['#5b5360', '#8a747a', '#a08a88'], [hue.stone, '#8f7a78', '#a99391']][Math.floor(k.random() * 3)], root);
   }
 }
 

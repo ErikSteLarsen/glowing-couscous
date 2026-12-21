@@ -29,7 +29,7 @@ export const lakesideAreas: Area[] = [
     },
     right: {
       land: [[9, 0.25], [21, 0.6], [35, 4], [58, 14], [100, 10], [140, 32], [200, 43]],
-      tints: ['#d59c50', '#a88c49', '#556344'],
+      tints: ['#c3a452', '#98904a', '#556344'],
       woods: [...village, ...pines],
       grass: meadow,
     },
@@ -77,7 +77,7 @@ export const lakesideAreas: Area[] = [
     blend: 45,
     left: {
       land: [[9, 0], [21, 0.25], [35, 2], [45, 7], [75, 21], [100, 14], [200, 37]],
-      tints: ['#d89046', '#b77539', '#74523c'],
+      tints: ['#bd8f48', '#8f7a42', '#5c5440'],
       woods: [...village, ...pines, ...shrubs],
       grass: amber,
       rocks: true,
@@ -138,7 +138,7 @@ export const lakesideAreas: Area[] = [
     },
     right: {
       land: [[6.5, 0.25], [16, 0.7], [21, 4], [27, 4.5], [35, 12], [45, 13], [75, 32], [100, 26], [200, 52]],
-      tints: ['#d88b44', '#a26238', '#72543d'],
+      tints: ['#cf9a4b', '#a27a40', '#6a583d'],
       woods: [...scatteredPines, ...pines],
       grass: heather,
     },
@@ -149,14 +149,14 @@ export const lakesideAreas: Area[] = [
     blend: 85,
     left: {
       land: [[6.5, -0.1], [16, -0.5], [27, -6], [35, -6], [58, -19], [75, -21], [100, -10], [140, 12], [200, 19]],
-      tints: ['#c2804b', '#a14e42', '#655050'],
+      tints: ['#b5845a', '#8f5c55', '#655050'],
       woods: [...dwarfPines, ...islands],
       grass: heather,
       rocks: true,
     },
     right: {
       land: [[6.5, 0.3], [12, 0.7], [16, 1.4], [21, 8], [27, 10], [35, 19], [58, 27], [75, 22], [140, 48], [200, 62]],
-      tints: ['#be8054', '#875e56', '#635968'],
+      tints: ['#b28a5c', '#84645c', '#635968'],
       woods: [...dwarfPines],
       grass: dry,
       rocks: true,
@@ -249,7 +249,25 @@ export const lakesideAreas: Area[] = [
     },
     right: {
       land: [[9, 0.35], [16, 1.1], [21, 6], [27, 7], [45, 20], [58, 16], [100, 32], [140, 25], [200, 53]],
-      tints: ['#c67445', '#9c5039', '#67523e'],
+      tints: ['#c58449', '#9a6240', '#67523e'],
+      woods: [...scatteredPines, ...pines],
+      grass: heather,
+      rocks: true,
+    },
+  },
+  {
+    name: 'Heather headland',
+    from: 10350,
+    blend: 90,
+    left: {
+      land: [[6.5, -0.15], [9, -0.65], [16, -2, 'water'], [75, -5, 'water'], [140, -3, 'water'], [200, 7, 'water']],
+      tints: ['#b99a63', '#80685a', '#50645c'],
+      grass: dry,
+      rocks: true,
+    },
+    right: {
+      land: [[9, 0.35], [16, 1.1], [21, 4], [27, 7], [45, 16], [58, 16], [100, 32], [140, 25], [200, 53]],
+      tints: ['#b0924f', '#83704a', '#5d5a45'],
       woods: [...scatteredPines, ...pines],
       grass: heather,
       rocks: true,
@@ -269,7 +287,7 @@ export const lakesideAreas: Area[] = [
     },
     right: {
       land: [[9, 0.25], [21, 0.6], [35, 4], [58, 14], [100, 10], [140, 32], [200, 43]],
-      tints: ['#d59c50', '#a88c49', '#556344'],
+      tints: ['#c3a452', '#98904a', '#556344'],
       woods: [...village, ...pines],
       grass: meadow,
       rocks: true,

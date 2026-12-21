@@ -118,13 +118,16 @@ export function viaductSpan(k: Kit, from: number, to: number) {
         k.quad(i % 2 ? '#a08d82' : hue.stone, p(a, side * 4.3, ya), p(b, side * 4.3, yb), p(b, side * 4.3, -1), p(a, side * 4.3, -1));
       }
       k.quad(hue.stone, p(d - 2, side * 4.35, -11), p(d + 2, side * 4.35, -11), p(d + 2, side * 4.35, -1), p(d - 2, side * 4.35, -1));
+      k.box(shifted(k.road(d), side * 3.95, 0.66, 0), 0, 0, 0, 0.75, 0.4, 0.75, '#e2cfae');
+      // Lamps stand on the outside of the bend, as the camera swings over the inside.
+      const outside = k.road(d + 8).yaw < k.road(d - 8).yaw ? -1 : 1;
+      if (side !== outside) continue;
       const base = p(d, side * 4.1, 0.66), top = p(d, side * 4.1, 4.6), hook = p(d, side * 3.72, 4.75);
       k.beam(world, triple(base), triple(top), 0.12, hue.navy, 0.09);
       k.beam(world, triple(top), triple(hook), 0.09, hue.navy);
       const lamp: Frame = (x, y, z) => hook.clone().add(world(x, y, z));
       k.glow(() => k.pillar(lamp, 0, -0.62, 0, 0.13, 0.42, hue.light, 0.2, 6));
       k.pillar(lamp, 0, -0.2, 0, 0.3, 0.3, hue.navy, 0.05, 6);
-      k.box(shifted(k.road(d), side * 3.95, 0.66, 0), 0, 0, 0, 0.75, 0.4, 0.75, '#e2cfae');
     }
   }
 }

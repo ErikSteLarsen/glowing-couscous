@@ -84,9 +84,9 @@ export function pine(k: Shapes, f: Frame, x: number, z: number, h: number, o: { 
   }
 }
 
-/** A lumpy cliff buttress sunk into the land. */
-export function crag(k: Shapes, f: Frame, x: number, z: number, w: number, h: number, tints: readonly string[] = [hue.slate, hue.stone, '#886e74']) {
-  k.pillar(f, x, -4, z, w * 0.62, 4 + h * 0.55, tints[0], w * 0.52, 6);
+/** A lumpy cliff buttress that goes `root` metres down into the land. */
+export function crag(k: Shapes, f: Frame, x: number, z: number, w: number, h: number, tints: readonly string[] = [hue.slate, hue.stone, '#886e74'], root = 4) {
+  k.pillar(f, x, -root, z, w * 0.62, root + h * 0.55, tints[0], w * 0.52, 6);
   k.pillar(f, x + w * 0.12, h * 0.5, z - w * 0.1, w * 0.54, h * 0.3, tints[1], w * 0.36, 5);
   k.pillar(f, x + w * 0.2, h * 0.78, z, w * 0.36, h * 0.22, tints[2 % tints.length], w * 0.14, 5);
 }
