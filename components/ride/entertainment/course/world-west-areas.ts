@@ -33,7 +33,7 @@ const noon = plate({
 const mist = plate({
   sky: ['#50757d', '#8eacaa', '#c4cfc0', '#e1dbbe'], clouds: 'streaks', horizon: 'hills',
   ridges: ['#a9bdb4', '#86a29b', '#628480'],
-  fog: '#bed0c5', density: 0.009, light: { sun: '#fff1cb', strength: 1.45, above: '#e1f3f4', below: '#78937a', fill: 2 },
+  fog: '#bed0c5', density: 0.0072, light: { sun: '#fff1cb', strength: 1.45, above: '#e1f3f4', below: '#78937a', fill: 2 },
   water: ['#245659', '#7fa495', '#d6e4ce'], glitter: '#ece4bc',
 });
 const marineFog = plate({
@@ -69,12 +69,12 @@ export const westAreas: Area[] = [
   },
   {
     name: 'San Francisco Bay', from: 2700, mood: marineFog, posts: false,
-    left: { land: [[12, 0], [21, -5, 'water'], [75, -6, 'water'], [100, 9, 'water'], [140, 43, 'water'], [200, 31, 'water']], tints: ['#a29473', '#92805f', '#745b48'], grass: ['#b5a06d', '#8f8a62'], woods: [{ kinds: ['pine', 'hedge'], count: 4, between: [104, 150], height: [4, 9] }] },
+    left: { land: [[12, 0], [21, -5, 'water'], [75, -6, 'water'], [100, 9, 'water'], [140, 43, 'water'], [200, 31, 'water']], tints: ['#a29473', '#92805f', '#745b48'], grass: ['#b5a06d', '#8f8a62'], woods: [{ kinds: ['hedge', 'hedge', 'pine'], count: 22, between: [92, 150], height: [2, 5] }] },
     right: { land: [[12, 0], [21, -5, 'water'], [100, -6, 'water'], [140, 4, 'water'], [200, 23, 'water']], tints: ['#b29f77', '#807a65', '#5c7376'], grass: ['#b5a06d', '#8f8a62'] },
   },
   {
     name: 'Golden Gate', from: 2890, mood: marineFog, posts: false, blend: 14,
-    left: { land: [[6.5, 0], [9, -5, 'water'], [75, -6, 'water'], [100, 9, 'water'], [140, 43, 'water'], [200, 31, 'water']], tints: ['#8d8a80', '#92805f', '#745b48'], ...bare, woods: [{ kinds: ['pine', 'hedge'], count: 4, between: [104, 150], height: [4, 9] }] },
+    left: { land: [[6.5, 0], [9, -5, 'water'], [75, -6, 'water'], [100, 9, 'water'], [140, 43, 'water'], [200, 31, 'water']], tints: ['#8d8a80', '#92805f', '#745b48'], ...bare, woods: [{ kinds: ['hedge', 'hedge', 'pine'], count: 22, between: [92, 150], height: [2, 5] }] },
     right: { land: [[6.5, 0], [9, -5, 'water'], [100, -6, 'water'], [140, 4, 'water'], [200, 23, 'water']], tints: ['#8d8a80', '#807a65', '#5c7376'], ...bare },
   },
   {
@@ -90,6 +90,6 @@ export const westAreas: Area[] = [
   {
     name: 'Petra', from: 3975, mood: lateAfternoon, posts: false, blend: 22,
     left: { land: [[14, 0], [18, 8], [23, 28], [37, 42], [58, 31], [100, 58], [200, 44]], tints: ROSE, ...bare },
-    right: { land: [[16, 0], [27, 1], [48, 1], [61, 36], [75, 51], [140, 29], [200, 59]], tints: ROSE_RIGHT, ...bare },
+    right: { land: [[16, 0], [27, 1], [52, 1], [64, 36], [75, 51], [140, 29], [200, 59]], tints: ROSE_RIGHT, ...bare },
   },
 ];

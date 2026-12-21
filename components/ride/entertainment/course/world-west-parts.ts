@@ -141,6 +141,16 @@ export function strip(k: Kit, from: number, to: number, near: number, far: numbe
     last = next;
   }
 }
+/** Worn paving slabs of uneven size, some of them missing. */
+export function slabs(k: Kit, from: number, to: number, near: number, far: number, tints: readonly string[], keep = 0.8) {
+  const size = 1.3, lanes = Math.round(Math.abs(far - near) / size), wide = (far - near) / lanes;
+  for (let d = from; d < to - size; d += size) for (let n = 0; n < lanes; n++) {
+    if (k.random() > keep) continue;
+    const inner = near + n * wide + 0.05, outer = inner + wide * 0.92, shift = (n % 2) * 0.5, long = size * 0.94;
+    const corner = (along: number, x: number) => { const { base } = beside(k, along, x); base.y += 0.09; return base; };
+    k.quad(pick(k, tints), corner(d + shift, inner), corner(d + shift, outer), corner(d + shift + long, outer), corner(d + shift + long, inner), 0.94 + k.random() * 0.1);
+  }
+}
 /** A bar that follows the land beside the road, for kerbs, rails, gutters and copings. */
 export function rail(k: Kit, from: number, to: number, x: number, up: number, thick: number, tint: string, step = 4) {
   const rows = Math.max(1, Math.round((to - from) / step));

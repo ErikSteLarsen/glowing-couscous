@@ -2,9 +2,9 @@ import { MathUtils } from 'three';
 import type { Frame, Kit, Point, Shapes } from './kit';
 import type { Sight } from './land';
 import { boulder } from './flora';
-import { arch, beside, crate, end, front, hillside, INK, IRON, panel, passer, pick, placeIn, pot, prism, rail, shift, stretches, tyre, wallRun, type Spot } from './world-west-parts';
+import { arch, beside, crate, end, front, hillside, INK, IRON, panel, passer, pick, placeIn, pot, prism, rail, shift, slabs, stretches, tyre, wallRun, type Spot } from './world-west-parts';
 
-const { sin, floor, abs } = Math, { smoothstep, lerp } = MathUtils;
+const { sin, abs } = Math, { smoothstep, lerp } = MathUtils;
 /** Bands of sandstone, repeated up the cliffs. */
 const STRATA = ['#c57a58', '#b7644b', '#d3906a', '#a8513f', '#c9805c', '#dca07a', '#9c4a40', '#bf6e50', '#d08a66', '#8b4040'];
 const ROSE = '#d99a78', ROSE_LIGHT = '#e8b592', ROSE_DARK = '#b9704f', PLUM = '#4a2b33';
@@ -15,12 +15,12 @@ const uneven = (a: number, b: number) => 0.5 * sin(a * 0.31 + b * 1.7) + 0.3 * s
 function strata(k: Shapes, columns: readonly number[], levels: readonly number[], at: (across: number, y: number, out: number) => Point, o: { rough?: number; phase?: number } = {}) {
   const { rough = 1, phase = 0 } = o;
   const point = (c: number, l: number) => {
-    const [across, y] = [columns[c], levels[l]], slab = l % 3 === 1 ? 0.75 : 0;
+    const [across, y] = [columns[c], levels[l]], slab = l % 4 === 1 ? 0.55 : 0;
     return at(across, y, rough * (1.1 * uneven(across + phase, y * 0.16) + slab + 0.45 * uneven(across * 2.3 + phase, y)));
   };
   for (let c = 1; c < columns.length; c++) for (let l = 1; l < levels.length; l++) {
-    const middle = (columns[c] + columns[c - 1]) / 2 + phase, tilt = (levels[l] + levels[l - 1]) / 2 + 2.2 * sin(middle * 0.045) + middle * 0.03;
-    const tint = STRATA[abs(floor(tilt / 1.9)) % STRATA.length], shade = 0.93 + 0.1 * uneven(middle * 3, l);
+    const middle = (columns[c] + columns[c - 1]) / 2 + phase;
+    const tint = STRATA[l % STRATA.length], shade = 0.95 + 0.08 * uneven(middle * 3, l);
     const [a, b, d, e] = [point(c - 1, l - 1), point(c, l - 1), point(c, l), point(c - 1, l)];
     k.face(tint, shade * 1.03, a, b, d);
     k.face(tint, shade * 0.96, a, d, e);
@@ -31,17 +31,22 @@ const steps = (from: number, to: number, size: number) => { const count = Math.m
 /** Where the foot of the cliff stands, metres from the road. */
 function cliffFoot(metre: number, side: number) {
   const opening = side > 0 ? 34 * smoothstep(metre, 3950, 3998) : 0;
-  const ends = 14 * (1 - smoothstep(metre, 3606, 3650)) + 16 * smoothstep(metre, 4462, 4500);
-  return 11.8 + opening + ends + 1.1 * sin(metre * 0.09 + side) + 0.7 * sin(metre * 0.23 - side);
+  const ends = 7 * (1 - smoothstep(metre, 3604, 3636)) + 9 * smoothstep(metre, 4470, 4500);
+  return 12.4 + opening + ends + 1.1 * sin(metre * 0.09 + side) + 0.7 * sin(metre * 0.23 - side);
 }
+/** Uneven beds of rock, thin seams between thick ones. */
+const CLIFF_LEVELS = [-1.5, 0.9, 2.4, 2.9, 4.6, 6.6, 7.2, 9.2, 11.8, 12.4, 14.6, 17, 17.7, 20, 22.8, 23.5, 26, 29, 30, 34];
+/** The cliffs rise out of the headlands and sink again at the mouth of the valley. */
+const rockHeight = (metre: number) => 0.2 + 0.8 * smoothstep(metre, 3592, 3632) * (1 - 0.8 * smoothstep(metre, 4455, 4500));
 /** Both walls of the gorge, with scree at their feet. */
 function gorge(k: Kit, from: number, to: number, metre: number) {
   for (const side of [-1, 1]) {
-    const levels = [-1.5, 1.2, 3, 5.4, 7.6, 10.4, 13.4, 16, 19.5, 23, 27, 30, 34], along = steps(from, to, 3.4);
+    const levels = CLIFF_LEVELS, along = steps(from, to, 3.4);
     const place = (d: number, y: number, out: number) => {
       const lean = y < 8 ? y * 0.13 : 1 + (y - 8) * 0.24, foot = cliffFoot(metre + d, side), hang = 1.4 * smoothstep(y, 3, 8) * sin((metre + d) * 0.05);
-      const f = beside(k, d, side * (foot + lean - hang - out));
-      f.base.y = base(d) + y * (1 + 0.12 * sin((metre + d) * 0.041 + side));
+      // Measured like the land itself, so the rock stays in front of it on bends.
+      const f = k.ground(d, side * (foot + lean - hang - out));
+      f.base.y = base(d) + y * (1 + 0.16 * sin((metre + d) * 0.041 + side)) * rockHeight(metre + d);
       return f.base;
     };
     const heights = new Map(along.map((d) => [d, beside(k, d, side * 9.5).base.y]));
@@ -49,13 +54,15 @@ function gorge(k: Kit, from: number, to: number, metre: number) {
     strata(k, along, levels, place, { phase: metre + side * 50 });
     // The cliff top runs back over the land behind it.
     for (let i = 1; i < along.length; i++) {
-      const [a, b] = [place(along[i - 1], 34, 0), place(along[i], 34, 0)], back = (d: number) => { const f = beside(k, d, side * (cliffFoot(metre + d, side) + 26)); f.base.y = base(d) + 44; return f.base; };
+      const [a, b] = [place(along[i - 1], 34, 0), place(along[i], 34, 0)], back = (d: number) => { const f = k.ground(d, side * (cliffFoot(metre + d, side) + 26)); f.base.y = base(d) + 44 * rockHeight(metre + d); return f.base; };
       k.quad(STRATA[i % 5], a, b, back(along[i]), back(along[i - 1]), 1.02);
     }
     for (let i = 0; i < 22; i++) {
       const d = from + k.random() * (to - from), x = cliffFoot(metre + d, side) - 0.6 - k.random() * 1.8;
-      rubble(k, d, side * Math.max(6.2, x), 0.25 + k.random() * 0.75);
+      rubble(k, d, side * Math.max(6.2, x * 0.86), 0.25 + k.random() * 0.75);
     }
+    if (metre > 3650) for (const [start, end] of [[from, from + 38], [from + 54, to]]) slabs(k, start, end, side * 4.2, side * 8.1, ['#cf9671', '#c08361', '#dba883', '#b57655'], 0.72);
+    for (let i = 0; i < 16; i++) rubble(k, from + k.random() * (to - from), side * (6 + k.random() * 3), 0.12 + k.random() * 0.22);
     for (let i = 0; i < 12; i++) sage(k, from + k.random() * (to - from), side * (5 + k.random() * 4));
   }
 }
@@ -71,9 +78,9 @@ function valleyFloor(k: Kit, from: number, to: number, metre: number) {
   for (let d = from + 3; d < to; d += 5 + k.random() * 5) rubble(k, d, 11 + k.random() * 22, 0.3 + k.random() * 1);
   for (let i = 0; i < 26; i++) sage(k, from + k.random() * (to - from), 6 + k.random() * 24);
   for (let d = from + 6; d < to - 6; d += 15 + k.random() * 7) {
-    if (abs(metre + d - 4070) < 46) continue;
+    if (abs(metre + d - 4150) < 48) continue;
     // Doorways cut into the cliff.
-    const f = beside(k, d, cliffFoot(metre + d, 1) + 0.2, 0.1), face = front(f), y = 1 + k.random() * 7;
+    const f = k.ground(d, cliffFoot(metre + d, 1) + 0.2, 0.1), face = front(f), y = 1 + k.random() * 7;
     k.box(face, 0, y - 0.6, -0.8, 5, 7.4, 3.6, ROSE_DARK);
     k.box(face, 0, y, 0.9, 3.4, 5.4, 0.5, ROSE);
     panel(k, face, 0, y, 1.18, 1.5, 3, PLUM);
@@ -97,7 +104,7 @@ function carvedChannel(k: Kit, from: number, to: number) {
   for (let i = 1; i < lane.length; i++) { const p = (d: number, x: number) => { const f = beside(k, d, x); f.base.y += 0.7; return f.base; }; k.quad('#5c3a3c', p(lane[i - 1], -9.7), p(lane[i], -9.7), p(lane[i], -10.4), p(lane[i - 1], -10.4)); }
 }
 function niche(k: Kit) {
-  const f = beside(k, 0, -10.9, 0.35), face = front(f);
+  const f = k.ground(0, -11.6, -0.35), face = front(f);
   k.box(f, 2.2, -1, 0, 4, 10.4, 7.4, ROSE_DARK);
   k.box(face, 0, 0.4, 0, 6, 8, 0.6, ROSE);
   for (let i = 0; i < 3; i++) k.box(face, 0, 8.4 + i * 0.4, 0, 6.4 - i * 1.5, 0.4, 0.7, ROSE_LIGHT);
@@ -115,7 +122,7 @@ function column(k: Shapes, g: Frame, u: number, y: number, h: number, r: number,
 }
 /** Al-Khazneh, cut into its own cliff. */
 function treasury(k: Kit) {
-  const f = beside(k, 0, 37, 0.42), g = front(f);
+  const f = k.ground(0, 41, 0.42), g = front(f);
   // The cliff around a deep rectangular recess.
   const wall = (from: number, to: number, low: number, high: number) => strata(k, steps(from, to, 3.2), steps(low, high, 3), (u, y, out) => g(u, y, 2.6 + out * 0.9), { phase: 300 });
   wall(-44, -14.6, -2, 47); wall(14.6, 46, -2, 47); wall(-14.6, 14.6, 38.5, 47);
@@ -174,7 +181,7 @@ function treasury(k: Kit) {
   k.ball(tholos, 0, 35.1, 0, 1.15, ROSE_LIGHT, 1.3, 10, 6);
   k.pillar(tholos, 0, 36.2, 0, 0.45, 0.8, ROSE, 0.7, 8);
   // An empty forecourt of swept sand, and two visitors for scale.
-  for (const [d, x] of [[-4, 24], [-2.4, 24.6], [9, 21]]) passer(k, beside(k, d, x));
+  for (const [d, x] of [[-8, 20], [-6.4, 20.6], [6, 17]]) passer(k, beside(k, d, x));
 }
 /** Worn stairs climbing into the rock on the left. */
 function rockStairs(k: Kit) {
@@ -186,7 +193,7 @@ function rockStairs(k: Kit) {
   for (let i = 0; i < 6; i++) k.box(f, -0.85, -1, 5 - i * 1.6, 0.4, 1.7 + i * 0.7, 1.62, '#b8704f');
 }
 function crowstepTomb(k: Kit) {
-  const f = beside(k, 0, 30, 0.35), g = front(f);
+  const f = k.ground(0, 38, 0.35), g = front(f);
   k.box(f, 5, -3, 0, 10, 17, 17, '#a85c45');
   strata(k, steps(-15, -7.2, 2.6), steps(-2, 19, 2.6), (u, y, out) => g(u, y, 0.4 + out * 0.8), { phase: 80 });
   strata(k, steps(7.2, 16, 2.6), steps(-2, 19, 2.6), (u, y, out) => g(u, y, 0.4 + out * 0.8), { phase: 80 });
@@ -235,14 +242,14 @@ function sandstoneFin(k: Kit) {
 }
 
 export const petraSights: Sight[] = [
-  ...stretches('Gorge walls', 3606, 4500, gorge),
+  ...stretches('Gorge walls', 3592, 4500, gorge),
   ...stretches('Valley floor', 4000, 4440, valleyFloor),
   { name: 'Trail shelter', at: 3645, build: trailShelter },
   { name: 'Carved channel', at: 3760, build: (k) => carvedChannel(k, -46, 40) },
   { name: 'Sandstone fin', at: 3860, build: sandstoneFin },
   { name: 'Carved channel, upper part', at: 3870, build: (k) => carvedChannel(k, -46, 46) },
   { name: 'Carved niche', at: 3945, build: niche },
-  { name: 'Treasury', at: 4070, build: treasury },
+  { name: 'Treasury', at: 4150, build: treasury },
   { name: 'Rock stairs', at: 4160, build: rockStairs },
   { name: 'Crowstep tomb', at: 4260, build: crowstepTomb },
   { name: 'Rest terrace', at: 4360, build: restTerrace },

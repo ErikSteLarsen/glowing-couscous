@@ -37,8 +37,12 @@ function plateau(k: Kit, from: number, to: number) {
     }
     for (let d = from + k.random() * 20; d < to - 10; d += 34) ledge(k, d, d + 18 + k.random() * 12, side * (26 + k.random() * 18), 0.9 + k.random() * 1.4);
     for (let d = from; d < to - 14; d += 40) ledge(k, d + k.random() * 12, d + 30 + k.random() * 12, side * (52 + k.random() * 24), 1.8 + k.random() * 2);
-    // Dry tufts.
-    for (let i = 0; i < 26; i++) {
+    // Gravel and pebbles by the road, then dry tufts.
+    for (let i = 0; i < 40; i++) {
+      const f = beside(k, from + k.random() * (to - from), side * (4.4 + k.random() ** 2 * 12)), r = 0.1 + k.random() * 0.22;
+      k.ball(f, 0, 0, 0, r, pick(k, LIME), r * 0.8, 5, 3);
+    }
+    for (let i = 0; i < 48; i++) {
       const f = beside(k, from + k.random() * (to - from), side * (5.5 + k.random() * 18));
       for (let n = 0; n < 5; n++) { const a = n * 1.26 + i; k.poly(f, n % 2 ? '#a9905a' : '#8f7f50', [[-0.05, -0.05, 0], [0.05, -0.05, 0], [Math.cos(a) * 0.3, 0.32 + (n % 3) * 0.08, Math.sin(a) * 0.3]]); }
     }
@@ -85,6 +89,22 @@ function gizaGroup(k: Kit) {
   for (const i of [0, 1]) pyramid(k, aligned(k, great, -46 + i * 2, -34 - i * 17), 11, 6.4 - i, { courses: 10, foot: '#b98a55', base: 5 });
   // A walled causeway leads the eye from the road to the foot of the stones.
   for (let i = 0; i < 9; i++) for (const v of [-1, 1]) { const f = beside(k, -14 + v * 2.4 + i * 0.9, -13 - i * 2.2); k.box(f, 0, -0.6, 0, 2.4, 1.2 + ((i * 5) % 3) * 0.2, 0.8, LIME[i % 4]); }
+}
+/** The floor and stumps of a pillared temple hall. */
+function templeRuins(k: Kit) {
+  const f = beside(k, 0, 24, 0.15), stone = '#d3a873';
+  k.box(f, 0, -2, 0, 15, 2.4, 26, '#c4935f');
+  k.box(f, 0, 0.4, 0, 14.4, 0.12, 25.4, '#ecd0a0');
+  for (let i = 0; i < 6; i++) for (const x of [-4.4, 0, 4.4]) {
+    const h = [5.2, 5.2, 2.1, 5.2, 1.2, 3.4][(i * 2 + Math.round(x / 4.4) + 1) % 6], z = -10.5 + i * 4.2;
+    k.box(f, x, 0.5, z, 1.25, h, 1.25, LIME[(i + 1) % 4]);
+    if (h > 5 && i < 5 && [5.2, 5.2, 2.1, 5.2, 1.2, 3.4][((i + 1) * 2 + Math.round(x / 4.4) + 1) % 6] > 5) k.box(f, x, 5.7, z + 2.1, 1.35, 0.9, 5.5, stone);
+    else if (h > 5) k.box(f, x, 5.7, z, 1.5, 0.45, 1.5, stone);
+  }
+  for (let i = 0; i < 9; i++) k.box(f, 7, 0.4, -12 + i * 3, 1.3, 1.2 + ((i * 7) % 5) * 0.75, 2.9, LIME[i % 4]);
+  for (const [d, x, h] of [[24, 27, 8], [28, 31, 6.6], [21, 33, 7.2]]) palm(k, beside(k, d, x), h);
+  blocks(k, -17, 17, 6);
+  passer(k, beside(k, -2, 14.5)); passer(k, beside(k, -0.6, 14));
 }
 function mastaba(k: Kit) {
   const f = beside(k, 0, -30, 0.25), plan: Spot[] = [[-6, -10], [6, -10], [6, 10], [-6, 10]];
@@ -234,7 +254,8 @@ export const gizaSights: Sight[] = [
   { name: 'Mastaba', at: 1160, build: mastaba },
   { name: 'Camel stand', at: 1212, build: camels },
   { name: 'Survey camp', at: 1260, build: surveyCamp },
-  { name: 'Pyramids of Giza', at: 1385, build: gizaGroup },
+  { name: 'Pyramids of Giza', at: 1435, build: gizaGroup },
+  { name: 'Temple ruins', at: 1325, build: templeRuins },
   { name: 'Rest stop', at: 1470, build: restStop },
   { name: 'Cut stone', at: 1570, build: quarryWall },
   { name: 'Courtyard homes', at: 1680, build: courtyards },

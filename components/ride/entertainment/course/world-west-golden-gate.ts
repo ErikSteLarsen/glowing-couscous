@@ -173,19 +173,19 @@ function lookout(k: Kit) {
 }
 const SCRUB = ['#7d8450', '#97925a', '#6a7850', '#a99a5f'];
 /** Low coastal scrub, ice plant and dry grass on the banks. */
-function scrub(k: Kit, from: number, to: number) {
+function scrub(k: Kit, from: number, to: number, metre: number) {
   for (const side of [-1, 1]) for (let i = 0; i < 46; i++) {
-    const f = beside(k, from + k.random() * (to - from), side * (6 + k.random() * 9)), r = 0.35 + k.random() * 0.7;
+    const f = beside(k, from + k.random() * (to - from), side * ((metre < 2900 ? 11.6 : 7) + k.random() * 8)), r = 0.35 + k.random() * 0.7;
     if (f.base.y < k.afloat(0, 9).base.y + 0.5) continue;
-    k.ball(f, 0, 0.1, 0, r, pick(k, SCRUB), r * 0.7, 7, 3);
+    k.ball(f, 0, 0.1, 0, r, pick(k, SCRUB), r * 0.75, 7, 4);
     if (i % 4 === 0) k.ball(f, r * 0.6, r * 0.5, 0.2, r * 0.3, pick(k, ['#c8643f', '#d99a3d', '#b8527a']), r * 0.22, 5, 3);
   }
 }
 /** A shore road before the bridge: sea wall, timber piles and white bay-window houses across the way. */
 function bayShore(k: Kit) {
-  wallRun(k, -80, 44, -10.8, 0.75, CONCRETE, '#cdc7b7');
-  wallRun(k, -80, 34, 10.8, 0.75, CONCRETE, '#cdc7b7');
-  for (const side of [-1, 1]) strip(k, -86, 60, side * 6.4, side * 10.6, '#c2bba9', 0.13);
+  wallRun(k, -98, 86, -10.8, 0.75, CONCRETE, '#cdc7b7');
+  wallRun(k, -98, 46, 10.8, 0.75, CONCRETE, '#cdc7b7');
+  for (const side of [-1, 1]) strip(k, -98, 88, side * 6.4, side * 10.6, '#c2bba9', 0.13);
   for (let d = -72; d < 30; d += 12) { const f = beside(k, d, 17.5); for (const [x, z, h] of [[0, 0, 2.6], [1.2, 1, 1.9], [0.4, 2, 2.3]]) k.pillar(onWater(k, d, 21), x, -2, z, 0.28, h + 2, '#6a5446', 0.24, 7); if (d % 24 === 0) k.ball(f, 0, 0, 0, 0.6, '#8f8a7c', 0.4, 6, 3); }
 }
 /** A timber pier with sheds, standing in the bay. */

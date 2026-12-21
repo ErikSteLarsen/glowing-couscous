@@ -1,6 +1,6 @@
 import type { Frame, Kit, Shapes } from './kit';
 import type { Sight } from './land';
-import { beside, CHALK, cue, end, front, hillside, IRON, panel, passer, pick, placeIn, plant, rail, shift, stretches, strip, wallRun } from './world-west-parts';
+import { beside, CHALK, cue, end, front, IRON, panel, passer, pick, placeIn, plant, rail, shift, stretches, strip, wallRun } from './world-west-parts';
 
 const TIMBER = '#54392f', DARK = '#3a2b29', TILES = '#59676b', TILES_LIGHT = '#74827f', PLASTER = '#ece2cb', MOSS = ['#6f8a4e', '#587a4c', '#88985a'], STONE = '#9a9c90';
 const LANTERN = '#ffd79a';
@@ -91,16 +91,25 @@ function bamboo(k: Kit, from: number, to: number, near: number, far: number, cou
     }
   }
 }
+function bambooFence(k: Kit, from: number, to: number, x: number) {
+  for (const y of [0.25, 0.6, 0.95]) rail(k, from, to, x, y, 0.07, '#b59a62', 3);
+  for (let d = from; d <= to; d += 0.75) k.box(beside(k, d, x), 0, -0.2, 0, 0.08, 1.35, 0.08, d === from ? DARK : '#a88c56');
+}
 function mossGround(k: Kit, from: number, to: number, metre: number) {
   for (const side of [-1, 1]) {
     // A stone gutter and a raked gravel path beside the verge.
     rail(k, from, to, side * 5.3, 0.1, 0.26, '#b0b0a2');
     rail(k, from, to, side * 6.1, 0.1, 0.26, '#b0b0a2');
     strip(k, from, to, side * 5.4, side * 6, '#5f7672', 0.1);
-    strip(k, from, to, side * 6.2, side * 9.2, '#c9c5b2', 0.12);
+    strip(k, from, to, side * 6.2, side * 8.3, '#c9c5b2', 0.12);
+    // Clipped hedges and split-bamboo fences take turns behind the path.
+    for (let d = from; d < to - 9; d += 13) {
+      if (k.random() < 0.45) wallRun(k, d, d + 8, side * 9.1, 0.75, '#4a7350', '#5d8759', { thick: 0.8 });
+      else if (k.random() < 0.7) bambooFence(k, d, d + 9, side * 9);
+    }
     for (let i = 0; i < 34; i++) {
       const f = beside(k, from + k.random() * (to - from), side * (9.8 + k.random() * 16)), r = 0.4 + k.random() * 0.9;
-      k.ball(f, 0, 0, 0, r, pick(k, MOSS), r * 0.45, 7, 3);
+      k.ball(f, 0, 0, 0, r, pick(k, MOSS), r * 0.5, 8, 4);
       if (i % 3 === 0) k.ball(f, r, 0, 0.6, r * 0.55, pick(k, ['#8b918a', '#a2a69b', '#767d79']), r * 0.5, 6, 3);
     }
     for (let i = 0; i < 9; i++) {
@@ -302,14 +311,15 @@ function shrinePath(k: Kit) {
 }
 
 export const kyotoSights: Sight[] = [
-  ...stretches('Moss and gravel', 1812, 2690, mossGround, { clear: [-10, 10] }),
-  { name: 'Hillside roofs', at: 1950, build: (k) => hillside(k, -46, 46, -1, 30, 44, [PLASTER, '#c8a883', '#6d5145'], [TILES, TILES_LIGHT], { rows: 2 }) },
+  ...stretches('Moss and gravel', 1802, 2702, mossGround, { clear: [-10, 10] }),
+  { name: 'Old street', at: 1950, clear: [[-48, 46, 0, 24], [-44, -12, -24, 0], [16, 44, -24, 0]], build: (k) => { machiyaRow(k, -48, 44, 13.6); machiyaRow(k, -42, -14, -13.6); machiyaRow(k, 14, 42, -13.6); } },
+  { name: 'Upper street', at: 2250, clear: [[-44, 26, 0, 24], [-30, 56, -24, 0]], build: (k) => { machiyaRow(k, -42, 18, 13.6); machiyaRow(k, -28, 52, -13.6); } },
   { name: 'Timber shop', at: 1860, clear: [[-48, 48, -24, 24]], build: timberShop },
   { name: 'Cycle shelter', at: 1960, clear: [[-10, 10, -20, 0]], build: cycleShelter },
   { name: 'Shrine path', at: 2010, clear: [[-10, 10, -34, 0]], build: shrinePath },
   { name: 'Temple gate', at: 2060, clear: [[-48, 48, 0, 34]], build: templeGate },
   { name: 'Garden pine', at: 2160, clear: [[-48, 48, -32, 0]], build: gardenPine },
-  { name: 'Tō-ji pagoda', at: 2260, clear: [[-48, 48, 0, 42]], build: pagoda },
+  { name: 'Tō-ji pagoda', at: 2330, clear: [[-48, 48, 0, 42]], build: pagoda },
   { name: 'Carpenter’s yard', at: 2360, clear: [[-48, 48, -24, 0]], build: carpentersYard },
   { name: 'Garden bridge', at: 2460, clear: [[-44, 24, -24, 32]], build: gardenBridge },
   { name: 'Tea house', at: 2560, clear: [[-48, 36, -24, 25]], build: teaHouse },

@@ -26,13 +26,20 @@ function cityStretch(k: Kit, from: number, to: number, metre: number) {
   const on = quay(k, from, to, EDGE, promenade);
   const at = (d: number) => metre + d;
   strip(k, from, to, -6.4, -16.6, CALCADA);
+  // Grey setts between the asphalt and the kerbs.
+  for (const side of [-1, 1]) for (const [near, far] of [[3.8, 5], [5, 6.4]]) strip(k, from, to, side * near, side * far, near < 5 ? '#aa9b88' : '#b5a590', 0.1, 2);
+  // Bands of darker stone across the river terrace.
+  for (let d = Math.ceil(at(from) / 7) * 7 - metre; d < to; d += 7) {
+    const f = on(d + 3.5, 11.8);
+    k.box(f, 0, -0.1, 0, 10.2, 0.2, 0.3, '#b9a68a');
+  }
   rail(k, from, to, -6.4, 0.08, 0.3, '#c9b594');
-  for (const x of [TRAM - 0.72, TRAM + 0.72]) rail(k, from, to, x, 0.15, 0.09, '#6c6a68');
+  for (const x of [TRAM - 0.72, TRAM + 0.72]) rail(k, from, to, x, 0.18, 0.1, '#6c6a68');
   // The black and white wave pavement.
   let last: ReturnType<typeof beside>[] | null = null;
   for (let d = from; d <= to + 0.01; d += 1) {
-    const middle = -8.1 + 0.55 * Math.sin((at(d) * 2 * Math.PI) / 7), next = [beside(k, d, middle - 0.22), beside(k, d, middle + 0.22)];
-    if (last) k.quad(BASALT, last[0](0, 0.17, 0), last[1](0, 0.17, 0), next[1](0, 0.17, 0), next[0](0, 0.17, 0));
+    const middle = -8.1 + 0.55 * Math.sin((at(d) * 2 * Math.PI) / 7), next = [beside(k, d, middle - 0.24), beside(k, d, middle + 0.24)];
+    if (last) k.quad(BASALT, last[0](0, 0.23, 0), last[1](0, 0.23, 0), next[1](0, 0.23, 0), next[0](0, 0.23, 0));
     last = next;
   }
   for (let d = Math.ceil(at(from) / 7) * 7 - metre; d < to; d += 7) bollard(k, on(d, 11 + (EDGE - 11.6)));
@@ -41,6 +48,13 @@ function cityStretch(k: Kit, from: number, to: number, metre: number) {
     const bank = on(d + 11, 13.6);
     stoneSeat(k, bank);
     pot(k, bank, 0, 2.2, { ball: true, h: 1.5 });
+    // A low bed of clipped box and lavender between the lamps.
+    for (let n = 0; n < 5; n++) {
+      const bed = on(d + 9 + n * 2, 9);
+      k.box(bed, 0, -0.1, 0, 1.7, 0.42, 2.02, LIOZ);
+      k.box(bed, 0, 0.2, 0, 1.35, 0.5, 2.02, '#547650', 0.95 + (n % 2) * 0.08);
+      for (let i = 0; i < 7; i++) k.poly(bed, i % 2 ? '#8d7fae' : '#a796bf', [[-0.55 + (i % 3) * 0.5, 0.68, -0.85 + i * 0.28], [-0.35 + (i % 3) * 0.5, 0.68, -0.85 + i * 0.28], [-0.45 + (i % 3) * 0.5, 1.12, -0.85 + i * 0.28]]);
+    }
     if (k.random() < 0.6) passer(k, on(d + 16, 14.5 + k.random()));
   }
   // Overhead wire for the tram.
@@ -285,7 +299,7 @@ export const lisbonSights: Sight[] = [
   { name: 'Blue tiled houses', at: 245, build: tiledHouses },
   { name: 'Upper street', at: 305, build: (k) => { terrace(k, -44, 78, STREET, cityHouse(k)); for (const d of [-30, 12, 40]) passer(k, beside(k, d, -14.8)); } },
   { name: 'Landing stair', at: 345, build: landingStair },
-  { name: 'Belém Tower', at: 455, build: belemTower },
+  { name: 'Belém Tower', at: 550, build: belemTower },
   { name: 'Garden square', at: 456, build: gardenSquare },
   { name: 'Café', at: 565, build: cafe },
   { name: 'Lower street', at: 540, build: (k) => terrace(k, -18, 14, STREET, cityHouse(k)) },
