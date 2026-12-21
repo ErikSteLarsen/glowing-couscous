@@ -150,12 +150,12 @@ export function RideSetupPicker({
         )}
         {step === 2 && (
           <>
-            <div role="group" aria-label="Route" className="mt-3 grid gap-2">
+            <div role="group" aria-label="Route" className="mt-3 grid min-h-42 auto-rows-fr gap-2">
               {Object.values(COURSES).map(course => {
                 const selected = course.id === courseId;
                 return (
                   <button key={course.id} type="button" aria-pressed={selected} title={course.description}
-                    className={`group relative isolate flex min-h-20 items-center overflow-hidden rounded-lg border px-4 text-left text-sm font-medium text-white ${selected ? 'border-[var(--brand)] shadow-[inset_0_0_0_1px_var(--brand)]' : 'border-[var(--border-strong)]'} ${buttonFocusClassName}`}
+                    className={`group relative isolate flex min-h-12 items-center overflow-hidden rounded-lg border px-4 text-left text-sm font-medium text-white ${selected ? 'border-[var(--brand)] shadow-[inset_0_0_0_1px_var(--brand)]' : 'border-[var(--border-strong)]'} ${buttonFocusClassName}`}
                     onClick={() => onCourse(course.id)}>
                     <span className={`absolute inset-0 -z-10 ${selected ? '' : 'opacity-80 control-hover:group-hover:opacity-100'}`}>
                       <RouteScene courseId={course.id} className="absolute inset-0 size-full" />
