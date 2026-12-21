@@ -100,11 +100,11 @@ export function nordicPass(canvas: HTMLCanvasElement, course: VirtualCourse) {
         const cruise = Math.max(frame.speedMps, 1.6);
         glide = Math.min(cruise, glide + 2.5 * dt);
         distance += glide * dt;
-        if (glide === frame.speedMps || distance - frame.distanceM > 12) glide = 0;
+        if (glide === frame.speedMps || distance - frame.distanceM > 18) glide = 0;
       } else if (!stop.seconds) {
         const gap = frame.distanceM - distance;
         const step = frame.speedMps * dt;
-        if (gap < 0 && gap > -14) distance += step * 0.8;
+        if (gap < 0 && gap > -20) distance += step * 0.8;
         else if (gap > step + 0.1) {
           // After a remount the catch-up builds gently instead of lurching.
           chase = Math.min(5, chase + 0.8 * dt);
@@ -165,7 +165,7 @@ export function nordicPass(canvas: HTMLCanvasElement, course: VirtualCourse) {
       close.y = 0.91;
       close.applyQuaternion(bike.quaternion).add(bike.position);
       aim.lerp(close, zoom);
-      const orbit = 0.85 + 1.24 * T.MathUtils.smoothstep(stop.seconds, 3.45, 8.1);
+      const orbit = 0.85 + 1.24 * T.MathUtils.smoothstep(stop.seconds, 3.45, 9.8);
       const range = 4.05 / Math.min(1, Math.max(0.55, camera.aspect));
       cameraOffset.set(-range * Math.sin(orbit), 0.65, range * Math.cos(orbit)).applyQuaternion(bike.quaternion);
       camera.position.lerp(close.add(cameraOffset), zoom);

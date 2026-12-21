@@ -15,24 +15,24 @@ test('coasting, brief stops and powered starts stay mounted', () => {
 });
 
 test('pause overrides stale telemetry and motion resumes from idle', () => {
-  const idle = run(12, 8, 200, true);
+  const idle = run(14, 8, 200, true);
   assert.equal(idle.seconds, stopTiming.idle);
-  assert.deepEqual(run(8, 1, 0, false, idle), riding);
+  assert.deepEqual(run(10, 1, 0, false, idle), riding);
 });
 
 test('power reverses each phase without jumping', () => {
-  for (const t of [2.3, 3.5, 4.4, 6, 8, 12]) {
+  for (const t of [2.3, 3.5, 4.4, 6, 8, 14]) {
     const before = run(t);
     const after = run(1 / 60, 0, 1, false, before);
     assert.ok(Math.abs(after.seconds - before.seconds) <= 1.25 / 60);
-    assert.deepEqual(run(8, 0, 1, false, after), riding);
+    assert.deepEqual(run(10, 0, 1, false, after), riding);
   }
 });
 
 test('only a parked bike takes the forward route and keeps it through a hesitation', () => {
   const partial = run(5);
   assert.equal(run(0.1, 0, 200, false, partial).returning, false);
-  const returning = run(2, 0, 200, false, run(12));
+  const returning = run(2, 0, 200, false, run(14));
   assert.equal(returning.returning, true);
   assert.equal(run(0.3, 0, 0, false, returning).returning, true);
 });
@@ -43,6 +43,6 @@ test('the return advances from the post and the first downstroke starts before c
   assert.ok(departureDistance(0.55) > departureDistance(road));
   for (let t = stopTiming.park; t > 0.01; t -= 0.01) {
     const progress = departureDistance(t - 0.01) - departureDistance(t);
-    assert.ok(progress >= 0 && progress < 0.02);
+    assert.ok(progress >= 0 && progress < 0.025);
   }
 });

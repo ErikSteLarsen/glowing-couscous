@@ -1,5 +1,5 @@
 // A partial dismount can reverse in place. Once parked, depart along a forward arc.
-export const stopTiming = { wait: 1.7, walk: 3.6, park: 7.2, idle: 8.6 };
+export const stopTiming = { wait: 1.7, walk: 3.6, park: 8.9, idle: 10.5 };
 export const riding = { seconds: 0, rate: 0, waiting: 0, returning: false };
 
 export function advanceStop(state: typeof riding, speedMps: number, powerWatts: number, paused: boolean, dt: number) {
@@ -7,14 +7,16 @@ export function advanceStop(state: typeof riding, speedMps: number, powerWatts: 
   const waiting = stopped ? Math.min(stopTiming.wait, state.waiting + dt) : 0;
   if (!state.seconds && waiting < stopTiming.wait) return { ...riding, waiting };
 
-  const target = stopped ? 1 : -1.25;
+  // The walk back keeps a walking pace instead of a rewind's.
+  const strolling = state.returning && state.seconds > stopTiming.walk && state.seconds <= stopTiming.park;
+  const target = stopped ? 1 : strolling ? -1 : -1.25;
   const rate = state.rate + Math.max(-10 * dt, Math.min(10 * dt, target - state.rate));
   const seconds = Math.max(0, Math.min(stopTiming.idle, state.seconds + rate * dt));
   const returning = seconds > 0 && (state.returning || (!stopped && state.seconds >= stopTiming.park));
   return { waiting, seconds, returning, rate: seconds === 0 || seconds === stopTiming.idle ? 0 : rate };
 }
 
-export const walkLength = 2.7;
+export const walkLength = 5.2;
 
 /** Steps are even in time, while the bike eases in and out of motion. */
 export function walkPhase(seconds: number) {
@@ -23,10 +25,10 @@ export function walkPhase(seconds: number) {
 
 export function walkProgress(seconds: number) {
   const p = walkPhase(seconds);
-  const ramp = 0.2;
-  const edge = Math.min(p, 1 - p);
-  if (edge >= ramp) return (p - ramp / 2) / (1 - ramp);
-  const d = edge * edge / (2 * ramp * (1 - ramp));
+  const ramp = 0.17;
+  const s = Math.min(p, 1 - p) / ramp;
+  if (s >= 1) return (p - ramp / 2) / (1 - ramp);
+  const d = ramp * (s ** 3 - s ** 4 / 2) / (1 - ramp);
   return p < 0.5 ? d : 1 - d;
 }
 
