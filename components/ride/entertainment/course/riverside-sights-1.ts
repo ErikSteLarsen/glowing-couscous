@@ -154,7 +154,7 @@ export const firstHalf: Sight[] = [
   { name: 'Grain barge', at: 2200, build(k) { cruise(k, -80, 90, 34, (s, o) => { barge(s, o, TINT.red); }, 60, 0.4); gallop(k, -40, 40, -11, (s, o) => hare(s, o, 1.2), 36, 0.6, 7); gulls(k, 0, 28, 6, 8); } },
   { name: 'Scarecrows', at: 2265, clear: [[-10, 10, -20, -8]], build(k) { [[-5, -11], [2, -13.5], [7, -10.5]].forEach(([d, x]) => scarecrow(k, k.ground(d, x))); cruise(k, -30, 80, 50, (s, o) => sailboat(s, o, TINT.red), 50, 0.4); } },
   { name: 'Red barn', at: 2340, clear: [[-14, 18, -36, -9]], build(k) { barn(k, k.ground(0, -23)); silo(k, k.ground(-12, -24), 0, 0); silo(k, k.ground(-18, -26), 0, 0, 2.6, 13); tractor(k, k.ground(10, -14, 0.5), TINT.leaf); } },
-  { name: 'Launch', at: 2440, build(k) { cruise(k, -90, 90, 30, (s, o) => paddleSteamer(s, shift(o, 0, 0, 0, 0, 0.75)), 70, 0.45, 0.01); hayStack(k, 10, -20, 3); } },
+  { name: 'Launch', at: 2440, build(k) { cruise(k, -90, 90, 38, (s, o) => paddleSteamer(s, shift(o, 0, 0, 0, 0, 0.75)), 70, 0.45, 0.01); hayStack(k, 10, -20, 3); } },
   { name: 'Hay wagon', at: 2540, clear: [[-10, 12, -19, -8]], build(k) { travel(k, line(-50, 50, 4, (d) => k.ground(d, -12).base), (s, o) => { tractor(s, o); trailer(s, shift(o, 0, 0, 5.6), 'hay'); }, (seconds) => loop(seconds, 30, 0.45), (object, seconds) => { object.position.y += Math.sin(seconds * 8) * 0.03; }); crowd(k, -5, 6.4, 5, 0.8); } },
   ...[2650, 2750, 2850, 2950, 3050, 3150, 3250, 3350, 3450].map((at): Sight => ({ name: 'Railway', at, clear: [[-50, 50, -21, -11.5]], build: (k) => rails(k) })),
   { name: 'Signals', at: 2660, build(k) { semaphore(k, 0, -11.2); semaphore(k, 6, -21.5); person(k, k.ground(-3, 7), 0, 0, { top: TINT.orange, cheer: true }); herd(k, 10, 14, 4, 16); } },

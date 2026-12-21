@@ -134,7 +134,7 @@ export function flag(k: Shapes, f: Frame, x: number, y: number, z: number, h: nu
 }
 
 /** Two poles beside the road and bunting between them, over the riders. */
-export function overhead(k: Kit, along: number, tints?: string[], reach = 6) {
+export function overhead(k: Kit, along: number, tints?: string[], reach = 7.5) {
   const f = k.road(along);
   for (const x of [-reach, reach]) {
     k.pillar(f, x, -1.5, 0, 0.13, 11.2, TINT.milk, 0.09, 6);
@@ -153,8 +153,8 @@ export function travel(k: Kit, points: readonly Point[], build: (s: Shapes, o: F
   k.moving(f, build, (object, seconds, gap) => {
     const t = where(seconds, gap);
     object.visible = t > 0 && t < 1;
-    if (!object.visible) return;
-    const place = t * (spots.length - 1), i = Math.floor(place), a = spots[i], b = spots[i + 1], u = place - i;
+    // While hidden it waits at an end of the line, never at the frame beside the road.
+    const place = Math.max(0, Math.min(1, t)) * (spots.length - 1), i = Math.min(Math.floor(place), spots.length - 2), a = spots[i], b = spots[i + 1], u = place - i;
     const before = spots[Math.max(0, i - 1)], after = spots[Math.min(spots.length - 1, i + 2)];
     object.position.set(a.x + (b.x - a.x) * u, a.y + (b.y - a.y) * u, a.z + (b.z - a.z) * u);
     const dx = (b.x - before.x) * (1 - u) + (after.x - a.x) * u, dz = (b.z - before.z) * (1 - u) + (after.z - a.z) * u;

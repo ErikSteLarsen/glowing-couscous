@@ -57,15 +57,15 @@ export const secondHalf: Sight[] = [
     build(k) { townHouse(k, k.ground(0, -18), '#5fa3c4', { h: 3.2, shutters: TINT.milk }); flag(k, k.ground(7, -11), 0, 0, 0, 6, TINT.red, 1.6); stripes(k, { from: -9, to: 9, side: -1, near: 9.5, far: 13, width: 1.8, tints: [TINT.pink, TINT.milk] }); person(k, k.ground(4, -9), 0, 0, { top: TINT.brass, cheer: true }); },
   },
   {
-    name: 'Lock', at: 5520, clear: [[-22, 22, 14, 46]],
+    name: 'Lock', at: 5520, clear: [[-22, 22, 14, 54]],
     build(k) {
-      for (const x of [22, 42]) for (let d = -18; d < 18; d += 3) { const [a, b] = [k.afloat(d, x).base, k.afloat(d + 3, x).base]; link(k, a.clone().setY(a.y + 0.2), b.clone().setY(b.y + 0.2), 3, d % 2 ? TINT.stone : '#cbbb9d'); link(k, a.clone().setY(a.y + 1.9), b.clone().setY(b.y + 1.9), 0.5, TINT.milk); }
-      for (const d of [-15, 15]) { const f = k.afloat(d, 32); for (const u of [-1, 1]) { k.beam(f, [u * 9.3, 0.8, 0], [0, 0.8, -1.8], 2.4, TINT.wood); k.beam(f, [u * 12, 2.4, 0.6], [0, 2.4, -1.8], 0.5, TINT.milk); } }
-      moored(k, 0, 32, (s, o) => barge(s, o, TINT.red)); crowd(k, -3, 7, 5, 0.6);
+      for (const x of [30, 50]) for (let d = -18; d < 18; d += 3) { const [a, b] = [k.afloat(d, x).base, k.afloat(d + 3, x).base]; link(k, a.clone().setY(a.y + 0.2), b.clone().setY(b.y + 0.2), 3, d % 2 ? TINT.stone : '#cbbb9d'); link(k, a.clone().setY(a.y + 1.9), b.clone().setY(b.y + 1.9), 0.5, TINT.milk); }
+      for (const d of [-15, 15]) { const f = k.afloat(d, 40); for (const u of [-1, 1]) { k.beam(f, [u * 9.3, 0.8, 0], [0, 0.8, -1.8], 2.4, TINT.wood); k.beam(f, [u * 12, 2.4, 0.6], [0, 2.4, -1.8], 0.5, TINT.milk); } }
+      moored(k, 0, 40, (s, o) => barge(s, o, TINT.red)); crowd(k, -3, 7, 5, 0.6);
     },
   },
   { name: 'Anglers', at: 5630, clear: [[-10, 10, -18, -8]], build(k) { travel(k, line(-40, 50, 5, (d) => k.ground(d, -10).base), (s, o) => { for (let i = 0; i < 3; i++) { const g = shift(o, (i % 2) * 0.8, 0, i * 1.6, Math.PI / 2); person(s, g, 0, 0, { top: TEAM[i], scale: 0.95 }); s.beam(g, [0, 1.1, 0.3], [-1.2, 3.2, 0.3], 0.05, TINT.red); } }, (seconds) => loop(seconds, 60, 0.4), (object, seconds) => { object.position.y += Math.abs(Math.sin(seconds * 4)) * 0.06; }); bike(k, k.ground(3, -8.4), TINT.brass); } },
-  { name: 'Lateen sail', at: 5740, build(k) { cruise(k, -70, 80, 30, (s, o) => sailboat(s, shift(o, 0, 0, 0, 0, 1.4), TINT.brass, TINT.red), 50, 0.4); gulls(k, 0, 26, 5, 6); } },
+  { name: 'Lateen sail', at: 5740, build(k) { cruise(k, -70, 80, 38, (s, o) => sailboat(s, shift(o, 0, 0, 0, 0, 1.4), TINT.brass, TINT.red), 50, 0.4); gulls(k, 0, 26, 5, 6); } },
   { name: 'Herons', at: 5870, clear: [[-14, 14, 8, 22]], build(k) { for (const [d, x] of [[-4, 9.6], [1, 11.5], [6, 10]]) heron(k, k.ground(d, x, d), 1.15); reeds(k, 0, 11, 40); } },
   {
     name: "Birder's hide", at: 5950, clear: [[-9, 9, -23, -9]],
@@ -77,9 +77,9 @@ export const secondHalf: Sight[] = [
       herd(k, 16, -14, 3, 10);
     },
   },
-  { name: 'Swan family', at: 6060, build(k) { swans(k, 34, 4, 0.4); swans(k, 26, 2, 0.6); reeds(k, 0, 12, 34); for (let i = 0; i < 16; i++) { const f = k.afloat(-20 + i * 2.6, 29 + (i % 3) * 3); k.pillar(f, 0, 0.02, 0, 0.8, 0.05, '#6aa84f', 0.8, 7); if (i % 2) k.ball(f, 0, 0.3, 0, 0.3, TINT.pink, 0.3, 6, 3); } } },
+  { name: 'Swan family', at: 6060, build(k) { swans(k, 40, 4, 0.4); swans(k, 34, 2, 0.6); reeds(k, 0, 12, 34); for (let i = 0; i < 16; i++) { const f = k.afloat(-20 + i * 2.6, 32 + (i % 3) * 3); k.pillar(f, 0, 0.02, 0, 0.8, 0.05, '#6aa84f', 0.8, 7); if (i % 2) k.ball(f, 0, 0.3, 0, 0.3, TINT.pink, 0.3, 6, 3); } } },
   { name: 'Egrets take off', at: 6190, clear: [[-14, 14, -20, -8]], build: (k) => takeoff(k, 0, -13, 7, 3, '#ffffff', '#f4efe2', 0.35) },
-  { name: 'Canoes', at: 6300, build(k) { cruise(k, -40, 60, 32, (s, o) => { canoe(s, o, TINT.red); canoe(s, shift(o, 2.4, 0, 5), TINT.blue); }, 36, 0.4); reeds(k, 0, 12, 24); takeoff(k, 20, 16, 6, 3.2, '#f58fa8', '#e2506f', 0.7, 60); } },
+  { name: 'Canoes', at: 6300, build(k) { cruise(k, -40, 60, 38, (s, o) => { canoe(s, o, TINT.red); canoe(s, shift(o, 2.4, 0, 5), TINT.blue); }, 36, 0.4); reeds(k, 0, 12, 24); takeoff(k, 20, 16, 6, 3.2, '#f58fa8', '#e2506f', 0.7, 60); } },
   { name: 'Fair stalls', at: 6440, clear: [[-14, 18, -20, -7]], build(k) { stalls(k, -10, -12.5, 5, [TINT.pink, TINT.brass, TINT.sky]); crowd(k, -8, -8.6, 9, 0.5); for (const d of [-12, 0, 12]) flag(k, k.ground(d, -10), 0, 0, 0, 6.5, d ? TINT.blue : TINT.red, 1.8); overhead(k, 16); overhead(k, 2); } },
   { name: 'Big top', at: 6550, clear: [[-18, 18, 7, 38]], build(k) { tent(k, 0, 25, 11); tent(k, 18, 21, 5, TINT.blue); crowd(k, -6, 9, 8, 0.6, 2); overhead(k, 0); } },
   { name: 'Coaster', at: 6610, clear: [[-34, 34, -44, -11]], build(k) { coaster(k, 0, -28); crowd(k, -5, -8, 6, 0.8); } },
@@ -90,7 +90,7 @@ export const secondHalf: Sight[] = [
   { name: 'Bandstand', at: 7010, clear: [[-9, 14, 7, 24]], build(k) { bandstand(k, 0, 17); crowd(k, 7, 9, 8, 0.7, 2); } },
   { name: 'Lemonade', at: 7120, clear: [[-12, 16, -20, -7]], build(k) { stalls(k, -8, -12, 4, [TINT.brass, TINT.lime, TINT.milk]); crowd(k, -6, -8, 7, 0.4); fence(k, -12, 14, -6.2); overhead(k, 8); overhead(k, -8, [TINT.lime, TINT.milk, TINT.brass]); } },
   { name: 'Sunflowers', at: 7260, clear: [[-37, 37, -44, -7]], build(k) { sunflowers(k, -36, 36, -1); scarecrow(k, shift(k.ground(-4, -13), 0, 0, 0, 0, 1.4)); } },
-  { name: 'Red sail', at: 7350, build(k) { cruise(k, -80, 80, 36, (s, o) => sailboat(s, shift(o, 0, 0, 0, 0, 1.6), TINT.red), 55, 0.4); buoys(k, -6, 6, 26, TINT.blue); } },
+  { name: 'Red sail', at: 7350, build(k) { cruise(k, -80, 80, 36, (s, o) => sailboat(s, shift(o, 0, 0, 0, 0, 1.6), TINT.red), 55, 0.4); buoys(k, -6, 6, 32, TINT.blue); } },
   { name: 'Balloon launch', at: 7460, clear: [[-14, 14, -36, -8]], build(k) { balloon(k, 0, -24, 26, RAINBOW, { launch: true, size: 1.05 }); crowd(k, -5, -9, 7, 0.9); balloon(k, 70, 48, 32, [TINT.blue, TINT.sky, TINT.milk], { bands: true }); balloon(k, 110, -60, 44, [TINT.lilac, TINT.pink, TINT.milk]); } },
   {
     name: 'Picnic', at: 7560, clear: [[-9, 9, -20, -7]],
@@ -103,29 +103,29 @@ export const secondHalf: Sight[] = [
   },
   { name: 'River balloons', at: 7640, build(k) { balloon(k, 0, 38, 22, [TINT.blue, TINT.milk]); balloon(k, 30, 66, 36, [TINT.red, TINT.orange, TINT.brass], { size: 0.8, bands: true }); stripes(k, { from: -30, to: 30, side: -1, tints: [TINT.pink, TINT.milk, TINT.lilac], near: 11, far: 34 }); } },
   { name: 'Kites', at: 7720, clear: [[-14, 20, -22, -7]], build(k) { kite(k, -8, -11, 12, [TINT.red, TINT.brass]); kite(k, 2, -13, 18, [TINT.blue, TINT.milk]); kite(k, 12, -11, 23, [TINT.lilac, TINT.lime]); crowd(k, -4, -8.4, 5, 0.6); } },
-  { name: 'Biplane', at: 7800, build(k) { biplane(k, 22, 20); cruise(k, -60, 80, 30, (s, o) => sailboat(s, o, TINT.brass, TINT.blue), 45, 0.3); buoys(k, -10, 10, 24, TINT.orange); } },
+  { name: 'Biplane', at: 7800, build(k) { biplane(k, 22, 20); cruise(k, -60, 80, 38, (s, o) => sailboat(s, o, TINT.brass, TINT.blue), 45, 0.3); buoys(k, -10, 10, 32, TINT.orange); } },
   { name: 'Parachutes', at: 7870, build(k) { parachutes(k, 10, -26, 3); gallop(k, -50, 50, -9, (s, o) => hare(s, o, 1.3), 34, 0.7, 7); } },
   { name: 'Last sunflowers', at: 7950, clear: [[-30, 30, -44, -7]], build(k) { sunflowers(k, -28, 28, -1, 12, 28, 130); tractor(k, k.ground(-2, -9.4)); trailer(k, k.ground(-7.6, -9.4), 'flowers'); for (const d of [2, 3.4, 5]) person(k, k.ground(d, -8), 0, 0, { top: TINT.red, cheer: true }); } },
   { name: 'Covered bridge', at: 8060, clear: [[-42, 42, -17, 17]], build: coveredBridge },
   { name: 'Cider stalls', at: 8150, clear: [[-10, 16, 8, 22]], build(k) { stalls(k, -6, 13, 4, [TINT.red, TINT.lime, TINT.orange]); wheel(k, k.ground(10, 13), 0, 1.4, 0, 1.6, TINT.stone, TINT.wood, 0.7); crowd(k, -4, 9, 5, 0.3); } },
-  { name: 'Red barge', at: 8240, build(k) { cruise(k, -70, 80, -30, (s, o) => barge(s, o, TINT.red), 55, 0.5); gulls(k, 0, -28, 8, 7); } },
+  { name: 'Red barge', at: 8240, build(k) { cruise(k, -70, 80, -37, (s, o) => barge(s, o, TINT.red), 55, 0.5); gulls(k, 0, -28, 8, 7); } },
   { name: 'Orchard', at: 8350, clear: [[-32, 32, 7.5, 36]], build(k) { orchard(k, -30, 30, 1); ladder(k, k.ground(-3, 11.4), 0, 0); person(k, k.ground(1, 10), 0, 0, { top: TINT.blue, cheer: true }); tubs(k, 4, 9, 4, TINT.red); } },
   { name: 'Orchard wagon', at: 8420, clear: [[-32, 32, 7.5, 36]], build(k) { orchard(k, -30, 30, 1); travel(k, line(-30, 36, 4, (d) => k.ground(d, 8.6).base), (s, o) => { beast(s, o, 1.6, { body: '#9a5a35', legs: TINT.milk }, { mane: '#3b2a26', neck: 0.42 }); trailer(s, shift(o, 0, 0, 4.8), 'fruit'); }, (seconds) => loop(seconds, 40, 0.4), (object, seconds) => { object.position.y += Math.abs(Math.sin(seconds * 3)) * 0.05; }); } },
-  { name: 'White sails', at: 8490, build(k) { cruise(k, -60, 80, -28, (s, o) => sailboat(s, o, TINT.blue), 48, 0.3); cruise(k, -60, 80, -44, (s, o) => sailboat(s, o, TINT.sky), 56, 0.6); buoys(k, -12, 12, -24, TINT.brass); } },
+  { name: 'White sails', at: 8490, build(k) { cruise(k, -60, 80, -36, (s, o) => sailboat(s, o, TINT.blue), 48, 0.3); cruise(k, -60, 80, -48, (s, o) => sailboat(s, o, TINT.sky), 56, 0.6); buoys(k, -12, 12, -31, TINT.brass); } },
   { name: 'Cider barn', at: 8600, clear: [[-12, 14, 8, 28]], build(k) { barn(k, k.ground(0, 20), '#93b08a', TINT.brick); cart(k, k.ground(9, 11.5), TINT.red, [TINT.red, TINT.lime]); for (let i = 0; i < 3; i++) { const f = k.ground(-6 + i * 2.4, 11); k.box(f, 0, 0, 0, 1.7, 0.8, 1.7, TINT.plank); for (let n = 0; n < 12; n++) k.ball(f, -0.55 + (n % 4) * 0.36, 0.85, -0.5 + Math.floor(n / 4) * 0.5, 0.24, i % 2 ? TINT.lime : TINT.red, 0.24, 5, 3); } } },
   {
     name: 'Start pontoon', at: 8740,
     build(k) {
-      const f = k.afloat(0, -22);
+      const f = k.afloat(0, -27);
       platform(k, f, 3.4, 18, 0.9); for (let i = 0; i < 5; i++) k.box(f, 0, 0, -7 + i * 3.5, 3.6, 0.5, 1, TINT.blue);
       for (let i = 0; i < 5; i++) person(k, shift(f, 0, 0.9, -6 + i * 3), 0, 0, { top: i % 2 ? TINT.red : TINT.blue, cheer: true });
       for (const v of [-8, 8]) flag(k, f, 0, 0.9, v, 6, v < 0 ? TINT.red : TINT.blue, 2);
-      for (const x of [-26, -30]) moored(k, 0, x, (s, o) => skiff(s, o, x < -27 ? TINT.red : TINT.blue));
+      for (const x of [-31, -35]) moored(k, 0, x, (s, o) => skiff(s, o, x < -32 ? TINT.red : TINT.blue));
     },
   },
   { name: 'Grandstand', at: 8850, clear: [[-14, 14, 8, 24]], build(k) { grandstand(k, 0, 13, 15); jumpers(k, 10, 8.6, 4); } },
   { name: 'Airship', at: 8930, build: (k) => airship(k, -45, 34) },
-  { name: 'Regatta', at: 9000, build(k) { race(k, -190, 240, [-22, -29, -36], [TINT.red, TINT.blue, TINT.brass]); buoys(k, -48, 48, -18.5, TINT.orange); crowd(k, -14, 7.5, 12, 0.8, 2); fence(k, -18, 18, 6.2, TINT.blue); } },
+  { name: 'Regatta', at: 9000, build(k) { race(k, -190, 240, [-28, -35, -42], [TINT.red, TINT.blue, TINT.brass]); buoys(k, -48, 48, -24.5, TINT.orange); crowd(k, -14, 7.5, 12, 0.8, 2); fence(k, -18, 18, 6.2, TINT.blue); } },
   { name: 'Regatta crowd', at: 9080, clear: [[-14, 14, -10, -6]], build(k) { crowd(k, -10, -7.6, 9, 0.9); fence(k, -14, 12, -6.2, TINT.red); overhead(k, 10); tent(k, 0, 24, 6, TINT.blue); tent(k, -13, 22, 5, TINT.red); } },
   {
     name: 'Timekeepers', at: 9150, clear: [[-9, 12, 8, 22]],
@@ -134,14 +134,14 @@ export const secondHalf: Sight[] = [
       for (const u of [-1.8, 1.8]) for (const v of [-1.8, 1.8]) k.beam(f, [u, -2, v], [u, 6, v], 0.36, TINT.blue);
       k.box(f, 0, 6, 0, 4.4, 3.6, 4.4, TINT.milk); k.box(f, -2.23, 7.2, 0, 0.1, 1.5, 3.6, TINT.glass); k.box(f, 0, 9.6, 0, 5, 0.3, 5, TINT.red); clock(k, f, 0, 7.8, 2.22, 1.5);
       for (const v of [-2, 2]) flag(k, f, 0, 9.8, v, 3, TINT.red, 1.4); crowd(k, 4, 9, 7, 0.6);
-      for (const x of [-17, -39]) flag(k, k.afloat(20, x), 0, -1, 0, 8, x < -20 ? TINT.blue : TINT.red, 2.4);
+      for (const x of [-24, -45]) flag(k, k.afloat(20, x), 0, -1, 0, 8, x < -20 ? TINT.blue : TINT.red, 2.4);
     },
   },
   {
     name: 'Fire boat', at: 9250,
     build(k) {
-      moored(k, 0, -28, (s, o) => trawler(s, o, TINT.red));
-      k.moving(k.afloat(0, -28), (s, o) => { for (const u of [-1, 0, 1]) for (let i = 0; i < 12; i++) { const p = (n: number): [number, number, number] => [u * n * 0.75, 3 + n * 2.3 - n * n * 0.17, -3 - n * 0.7 * (u ? 1 : 1.5)]; s.beam(o, p(i), p(i + 1), 0.22 + i * 0.06, i % 2 ? '#e8f8fb' : '#c4e8f0', 0.28 + i * 0.06); } }, (object, seconds) => { object.scale.y = 1 + Math.sin(seconds * 2.2) * 0.12; object.rotation.y = Math.sin(seconds * 0.5) * 0.3; });
+      moored(k, 0, -32, (s, o) => trawler(s, o, TINT.red));
+      k.moving(k.afloat(0, -32), (s, o) => { for (const u of [-1, 0, 1]) for (let i = 0; i < 12; i++) { const p = (n: number): [number, number, number] => [u * n * 0.75, 3 + n * 2.3 - n * n * 0.17, -3 - n * 0.7 * (u ? 1 : 1.5)]; s.beam(o, p(i), p(i + 1), 0.22 + i * 0.06, i % 2 ? '#e8f8fb' : '#c4e8f0', 0.28 + i * 0.06); } }, (object, seconds) => { object.scale.y = 1 + Math.sin(seconds * 2.2) * 0.12; object.rotation.y = Math.sin(seconds * 0.5) * 0.3; });
       crowd(k, -6, 7, 6, 0.6);
     },
   },
