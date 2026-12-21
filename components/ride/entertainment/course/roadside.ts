@@ -449,6 +449,7 @@ export function roadsidePose(bike: T.Group, fork: T.Group) {
       + 0.046 * Math.sin(Math.PI * back) + 0.04 * Math.sin(Math.PI * reach);
   }
 
+  const contactPoint = new T.Vector3();
   function grip(end: T.Vector3, side: number) {
     // Slide in from the hood to the tops as the rider folds over the bars.
     // Rolling, the near hand holds the tops.
@@ -458,6 +459,7 @@ export function roadsidePose(bike: T.Group, fork: T.Group) {
       const reach = ease(swingTime, 1.28, 1.6) - back;
       end.lerp(target.set(0.1 - 0.015 * reach, 0.923 + 0.01 * reach, -0.43 + 0.005 * reach), ease(swingTime, 1.28, 2.1));
     } else end.lerp(target.set(-0.15, 0.922, -0.44), ease(t, 3, walk + 0.2));
+    contactPoint.copy(end);
     return end.applyQuaternion(fork.quaternion).add(fork.position).applyQuaternion(bike.quaternion).add(bike.position);
   }
 
@@ -477,6 +479,7 @@ export function roadsidePose(bike: T.Group, fork: T.Group) {
     // Soft elbows, pointing down and a little out.
     target.set(side * lerp(0.6, 0.41, free), -0.9 * (1 - free), lerp(0.55, 1, free)).applyAxisAngle(T.Object3D.DEFAULT_UP, body.rotation.y);
     bend.lerp(target, ease(t, 0.2, 0.9));
+    return free;
   }
-  return { update, hip, torso, foot, hand };
+  return { update, hip, torso, foot, hand, contactPoint };
 }
