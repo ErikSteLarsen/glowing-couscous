@@ -1,5 +1,5 @@
 import * as T from 'three';
-import { MAIN, STREET, type Car, type City, type Deck, type RiddenStreet, type Tree } from './drammen-data';
+import { MAIN, STREET, TRENCH, type Car, type City, type Deck, type RiddenStreet, type Tree } from './drammen-data';
 import { tree } from './flora';
 import { layer, shapes, type Frame, type Shapes } from './kit';
 import type { TreeKind } from './land';
@@ -74,6 +74,33 @@ export function plainBridge(k: Shapes, city: City, b: Deck, x0: number, z0: numb
   }
 }
 
+/** Floor and walls where the ride dips under another road, drawn with the tile so the hole in the ground is never open. */
+export function underpass(k: Shapes, city: City, x0: number, z0: number) {
+  const { at, cut: [from, to] } = city;
+  const point = (metre: number, side: number, up: number) => at(metre, side, up).sub(new T.Vector3(x0, 0, z0));
+  const top = (metre: number, side: number, wall: number) => {
+    const p = at(metre, wall), over = city.nearestRoad(p.x, p.z);
+    // Under the bridge the wall ends below the deck.
+    const covered = over && !city.sunken(over.metre) ? over.y - 0.2 : Infinity;
+    return point(metre, side, 0).setY(Math.min(covered, Math.max(at(metre).y, city.drawnHeight(p.x, p.z)) + 0.35));
+  };
+  const floor = (a: number, b: number) => k.quad('#a79b8e', point(a, -TRENCH, -0.17), point(a, TRENCH, -0.17), point(b, TRENCH, -0.17), point(b, -TRENCH, -0.17));
+  // The ends reach a little under the ground around it.
+  floor(from - 0.5, from);
+  floor(to, to + 0.5);
+  for (let d = from; d < to; d += 2) {
+    const next = d + 2;
+    floor(d, next);
+    for (const s of [-1, 1]) {
+      const wall = s * TRENCH, edge = s * (TRENCH + 0.5);
+      const [a, b, c, e] = [top(d, wall, wall), top(next, wall, wall), top(next, edge, wall), top(d, edge, wall)];
+      k.quad('#a7a39c', point(d, wall, -0.6), point(next, wall, -0.6), b, a);
+      k.quad('#bdb8af', a, b, c, e);
+      k.quad('#a7a39c', e, c, point(next, edge, -0.6), point(d, edge, -0.6));
+    }
+  }
+}
+
 /** The asphalt under the wheels, with lines, lamps and street names, 100 m at a time. */
 export function riddenRoad(at: ReturnType<typeof roadPath>, lengthM: number, city: City | undefined, start: number, length: number) {
   const group = new T.Group(), origin = at(start);
@@ -96,15 +123,6 @@ export function riddenRoad(at: ReturnType<typeof roadPath>, lengthM: number, cit
     const long = Math.min(2, end - d), [a, b] = [half(d), half(d + long === lengthM ? 0 : d + long)];
     earth.quad(tint, local(d, -a, 0), local(d, a, 0), local(d + long, b, 0), local(d + long, -b, 0));
     if (!bridge) for (const s of [-1, 1]) earth.quad(paved ? tint : '#8f8a88', local(d, s * a, 0), local(d, s * (a + 0.7), -0.16), local(d + long, s * (b + 0.7), -0.16), local(d + long, s * b, 0));
-    if (city?.sunken(d)) for (const s of [-1, 1]) {
-      const top = (metre: number) => {
-        const p = at(metre, s * 10);
-        return local(metre, s * 7.2, 0).setY(Math.max(at(metre).y, city.natural(p.x, p.z)) + 0.35 - origin.y);
-      };
-      k.quad('#a7a39c', local(d, s * 7.2, -0.6), local(d + long, s * 7.2, -0.6), top(d + long), top(d));
-      const lip = (metre: number) => top(metre).add(local(metre, s * 3.4, 0)).sub(local(metre, 0, 0)).setY(top(metre).y);
-      k.quad('#bdb8af', top(d), top(d + long), lip(d + long), lip(d));
-    }
     if (kind === MAIN && d % 8 < 4) strip(d, -0.06, 0.12, 0.012, '#edba75', long);
     if (kind === MAIN || bridge) for (const s of [-1, 1]) earth.quad('#efe4d5', local(d, s * (a - 0.35), 0.012), local(d, s * (a - 0.25), 0.012), local(d + long, s * (b - 0.25), 0.012), local(d + long, s * (b - 0.35), 0.012));
   }

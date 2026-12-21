@@ -50,7 +50,7 @@ export const borsen: Landmark = {
   name: 'Drammens Børs',
   at: BORS,
   base: 2.4,
-  replaces: [991419281, 139886486, 139886480, 139886485],
+  replaces: [991419281, 991419285, 139886486, 139886480, 139886485],
   reach: 56,
   build(k, ground) {
     const f = squareFrame(ground, BORS);

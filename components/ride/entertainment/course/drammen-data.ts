@@ -44,6 +44,8 @@ type MapFile = {
 };
 
 export const TILE = 160;
+/** Metres between the corners of the ground in a tile close by. */
+export const GRID = 5;
 
 function outline(steps: number[]): Outline {
   const line = new Float32Array(steps.length);
@@ -83,6 +85,8 @@ function index<Item extends Box>(items: Item[]) {
 }
 
 const NEAREST = 24;
+/** From the middle of the road to the walls where it dips under another one. */
+export const TRENCH = 7.2;
 /** Metres of forest floor around each tree. */
 export const FLOOR = 11;
 
@@ -103,10 +107,10 @@ export function cityData(file: MapFile, course: VirtualCourse, at: ReturnType<ty
   /** Whether the ride is on a bridge there. */
   const bridged = (metre: number) => file.spans.some(([from, to]) => from < to ? metre >= from && metre < to : metre >= from || metre < to);
 
-  /** Whether the ride runs between walls, under another road. */
+  /** Whether the ride runs in a trench under another road. The ground has a hole there. */
   const sunken = (metre: number) => metre >= file.cut[0] && metre < file.cut[1];
 
-  const samples: Array<{ x: number; y: number; z: number; metre: number; bridge: boolean }> = [];
+  const samples: Array<{ x: number; y: number; z: number; metre: number; hidden: boolean }> = [];
   const road = new Map<number, number[]>();
   const cell = (metres: number) => Math.floor(metres / NEAREST);
   for (let metre = 0; metre < course.lengthM; metre++) {
@@ -115,16 +119,16 @@ export function cityData(file: MapFile, course: VirtualCourse, at: ReturnType<ty
     const here = road.get(k);
     if (here) here.push(samples.length);
     else road.set(k, [samples.length]);
-    samples.push({ x, z, y: elevationAt(metre, course), metre, bridge: bridged(metre) });
+    samples.push({ x, z, y: elevationAt(metre, course), metre, hidden: bridged(metre) || sunken(metre) });
   }
-  /** The ridden road within 24 m of a place. */
-  function nearestRoad(x: number, z: number, bridges = true) {
+  /** The ridden road within 24 m of a place, with or without the stretches off the ground. */
+  function nearestRoad(x: number, z: number, all = true) {
     let best: { metre: number; y: number; away: number } | undefined;
     for (let i = cell(x) - 1; i <= cell(x) + 1; i++)
       for (let j = cell(z) - 1; j <= cell(z) + 1; j++)
         for (const n of road.get(key(i, j)) ?? []) {
           const s = samples[n];
-          if (s.bridge && !bridges) continue;
+          if (s.hidden && !all) continue;
           const away = Math.hypot(s.x - x, s.z - z);
           if (away < (best?.away ?? NEAREST)) best = { metre: s.metre, y: s.y, away };
         }
@@ -134,9 +138,16 @@ export function cityData(file: MapFile, course: VirtualCourse, at: ReturnType<ty
   function height(x: number, z: number) {
     const own = natural(x, z), near = nearestRoad(x, z, false);
     if (!near) return own;
-    const walled = sunken(near.metre);
-    const [level, open] = walled ? [7.5, 10] : [9, 22];
-    return T.MathUtils.lerp(near.y - 0.12, own, T.MathUtils.smoothstep(near.away, level, open));
+    return T.MathUtils.lerp(near.y - 0.12, own, T.MathUtils.smoothstep(near.away, 9, 22));
+  }
+
+  /** Height of the ground as drawn close by, in flat triangles between the corners of a grid. */
+  function drawnHeight(x: number, z: number) {
+    const u = x / GRID, v = z / GRID, i = Math.floor(u), j = Math.floor(v), s = u - i, t = v - j;
+    const corner = (a: number, b: number) => height((i + a) * GRID, (j + b) * GRID);
+    const right = corner(1, 0), low = corner(0, 1);
+    if (s + t <= 1) return corner(0, 0) * (1 - s - t) + right * s + low * t;
+    return corner(1, 1) * (s + t - 1) + low * (1 - s) + right * (1 - t);
   }
 
   const trees: Array<Tree & Box> = [];
@@ -169,13 +180,18 @@ export function cityData(file: MapFile, course: VirtualCourse, at: ReturnType<ty
   });
   return {
     height,
+    drawnHeight,
     natural,
     nearestRoad,
     bridged,
     sunken,
+    at,
+    cut: file.cut,
+    trench: Float32Array.from(Array.from({ length: (file.cut[1] - file.cut[0]) / 2 + 1 }, (_, i) => at(file.cut[0] + i * 2)).flatMap(({ x, z }) => [x, z])),
     hills: file.hills,
     signs: file.signs,
-    people: Array.from({ length: file.people.length / 3 }, (_, i) => ({ metre: file.people[i * 3], side: file.people[i * 3 + 1] / 10, length: file.people[i * 3 + 2] })),
+    people: Array.from({ length: file.people.length / 3 }, (_, i) => ({ metre: file.people[i * 3], side: file.people[i * 3 + 1] / 10, length: file.people[i * 3 + 2] }))
+      .filter(({ metre, length }) => !sunken(metre) && !sunken(metre + length)),
     lamps: file.lamps,
     ride: file.ride.map(([from, name, kind, width]): RiddenStreet => ({ from, name, kind, width: width / 10 })),
     areas: index(file.areas.map(([kind, steps]): Cover => {

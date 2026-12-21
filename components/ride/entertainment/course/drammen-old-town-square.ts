@@ -75,6 +75,8 @@ const facet = (f: Frame, r: number, i: number) => {
 };
 
 const RAADHUS = [192.2, -389.1] as const;
+/** The corner tower stands 1.7 m further from the street than in the city, clear of the rider. */
+const RAADHUS_PLAN = [RAADHUS[0] - 1.7, RAADHUS[1]] as const;
 export const raadhus: Landmark = {
   name: 'Drammen rådhus',
   at: RAADHUS,
@@ -82,7 +84,7 @@ export const raadhus: Landmark = {
   replaces: [151921527],
   reach: 36,
   build(k, ground) {
-    const f = squareFrame(ground, RAADHUS);
+    const f = squareFrame(ground, RAADHUS_PLAN);
     prism(k, f, [[-20.1, -419], [15.3, -419], [15.3, -426.9], [11.1, -435.2], [-6.5, -435.2], [-6.7, -454.8], [-20.1, -454.6]], -3, 12, BRICK, ROOF);
     hipped(k, f, -2.4, 12, -427, 33, 14, 1.6, ROOF, -0.6);
     hipped(k, f, -13.3, 12, -444, 11.5, 20, 1.6, ROOF, -0.6);
@@ -122,7 +124,7 @@ export const raadhus: Landmark = {
     }
     pole(k, t, 0, 21, 0, 6.5);
   },
-  moving: [flying((f) => squareFrame(f, RAADHUS)(-19.3, 27.5, -420))],
+  moving: [flying((f) => squareFrame(f, RAADHUS_PLAN)(-19.3, 27.5, -420))],
 };
 
 const ANNEX = [225, -380] as const;

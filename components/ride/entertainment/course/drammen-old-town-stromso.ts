@@ -160,7 +160,7 @@ export const gulskogen: Landmark = {
   name: 'Gulskogen gård',
   at: [-2050.4, -700.4],
   base: 7.6,
-  replaces: [436840365],
+  replaces: [436840365, 436840364],
   reach: 13,
   build(k, ground) {
     const f = place(ground, 0, 0, -0.545, 0.838), w = 18.4, d = 9.4, high = 7;

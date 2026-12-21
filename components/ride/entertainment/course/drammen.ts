@@ -6,7 +6,7 @@ import { house } from './drammen-houses';
 import type { Landmark } from './drammen-landmark';
 import { newTown } from './drammen-new-town';
 import { oldTown } from './drammen-old-town';
-import { cityTree, parkedCar, plainBridge, riddenRoad, standing, walk } from './drammen-things';
+import { cityTree, parkedCar, plainBridge, riddenRoad, standing, underpass, walk } from './drammen-things';
 import { layer, shapes, type Update } from './kit';
 import { release } from './release';
 import type { roadPath } from './terrain';
@@ -74,6 +74,7 @@ export function realTown(options: {
     }
     if (near) for (const car of town.cars(i, j)) parkedCar(k, town, car, x0, z0);
     for (const deck of town.decks(i, j)) if (!replaced.has(deck.id)) plainBridge(k, town, deck, x0, z0);
+    if (tileOf(town.trench[0]) === i && tileOf(town.trench[1]) === j) underpass(k, town, x0, z0);
     yield;
     if (solid.vertices.length) group.add(solid.mesh('object'));
     return group;

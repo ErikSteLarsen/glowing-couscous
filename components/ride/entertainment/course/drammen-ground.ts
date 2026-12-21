@@ -1,5 +1,5 @@
 import * as T from 'three';
-import { COVER, FLOOR, HOUSE, STREET, TILE, type City, type Outline } from './drammen-data';
+import { COVER, FLOOR, GRID, HOUSE, STREET, TILE, TRENCH, type City, type Outline } from './drammen-data';
 import type { water } from './water';
 
 const COVERS: Record<number, string> = {
@@ -88,6 +88,8 @@ function paint(p: CanvasRenderingContext2D, city: City, i: number, j: number, pi
   p.beginPath();
   for (const { line } of water) trace(line, true);
   p.fill('evenodd');
+  p.lineCap = 'butt';
+  stroke(city.trench, TRENCH * 2, '#000');
 }
 
 /** The ground of the city, a tile at a time. */
@@ -108,7 +110,7 @@ export function cityGround(city: City, renderer: T.WebGLRenderer, lake: ReturnTy
   }
 
   function land(i: number, j: number, near: boolean) {
-    const cells = near ? 32 : 8, step = TILE / cells, row = cells + 3;
+    const cells = near ? TILE / GRID : 8, step = TILE / cells, row = cells + 3;
     const position = new Float32Array(row * row * 3), uv = new Float32Array(row * row * 2), normal = new Float32Array(row * row * 3);
     const x0 = i * TILE, z0 = j * TILE;
     const slope = new T.Vector3();

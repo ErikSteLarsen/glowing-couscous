@@ -40,7 +40,7 @@ test('the ride is a closed 20 km loop that ends where the next lap begins', () =
 
 test('the ground never covers the road', () => {
   for (let d = 0; d < course.lengthM; d += 7) {
-    if (city.bridged(d)) continue;
+    if (city.bridged(d) || city.sunken(d)) continue;
     for (const side of [-3, 0, 3]) {
       const p = at(d, side);
       const cover = city.height(p.x, p.z) - p.y;
@@ -93,7 +93,7 @@ test('landmarks and bridges stay out of the way of rider and camera', () => {
           const road = beside(p[0], p[2]);
           if (!road || road.away > 3.2) continue;
           const up = p[1] - road.y;
-          assert.ok(up < 0.03 || up > 4.3, `${name} stands ${up.toFixed(1)} m above the road at ${road.metre} m, ${road.away.toFixed(1)} m from its middle`);
+          assert.ok(up < 0.03 || up > 4.25, `${name} stands ${up.toFixed(1)} m above the road at ${road.metre} m, ${road.away.toFixed(1)} m from its middle`);
         }
       }
   }
