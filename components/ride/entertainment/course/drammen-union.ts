@@ -143,13 +143,13 @@ function hotel(k: Shapes, f: Frame) {
   belt(k, f, o, 24.8, 0.5, '#c9cdcc', 0.15);
 }
 export const unionQuarter: readonly Landmark[] = [
-  stand('Union Scene', PLOTS.unionScene, unionScene),
+  stand('Union Scene', PLOTS.unionScene, unionScene, [316930024]),
   stand('Papirbredden mill', PLOTS.mill, mill),
   { ...stand('Fyrhuset', PLOTS.fyrhuset, fyrhuset, [196385520, 196385521]), reach: 30 },
   stand('Papirbredden 1', PLOTS.papir1, papir1),
   stand('Papirbredden 2', PLOTS.papir2, papir2),
   stand('Papirbredden 3', PLOTS.papir3, papir3),
-  stand('Portalen', PLOTS.portalen, portalen),
+  stand('Portalen', PLOTS.portalen, portalen, [135094620]),
   stand('Energibygget', PLOTS.energi, energi),
   stand('Union Brygge hotel', PLOTS.unionHotel, hotel),
 ];

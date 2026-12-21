@@ -99,5 +99,5 @@ export const towers: readonly Landmark[] = [
   stand('Skistadbygget', PLOTS.skistad, skistad),
   stand('Politihuset', PLOTS.politi, politi),
   { ...stand('Fylkeshuset', PLOTS.fylkeshuset, fylkeshuset, [PLOTS.council.id]), reach: 42 },
-  { name: 'Drammen sykehus', at: HEART, base: 3.3, replaces: [...HOSPITAL.map((p) => p.id), 1422517310, 1422517312], reach: 275, build: hospital },
+  { name: 'Drammen sykehus', at: HEART, base: 3.3, replaces: [...HOSPITAL.map((p) => p.id), 1422517310, 1422517312, 19465763, 19465764], reach: 275, build: hospital },
 ];

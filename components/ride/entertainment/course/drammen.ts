@@ -1,5 +1,5 @@
 import * as T from 'three';
-import type { VirtualCourse } from '@/lib/ride/virtual-course';
+import { lapDistance, type VirtualCourse } from '@/lib/ride/virtual-course';
 import { loadCity, TILE, tileOf, type City } from './drammen-data';
 import { cityGround } from './drammen-ground';
 import { house } from './drammen-houses';
@@ -161,11 +161,9 @@ export function realTown(options: {
   }
 
   function pave(d: number) {
-    const wanted = new Set<number>();
-    for (let from = d - STRETCH; from < d + STRETCH * 4; from += STRETCH) {
-      const metre = ((from % course.lengthM) + course.lengthM) % course.lengthM;
-      wanted.add(Math.floor(metre / STRETCH) * STRETCH);
-    }
+    // The last stretch of the lap is a short one.
+    const count = Math.ceil(course.lengthM / STRETCH), here = Math.floor(lapDistance(d, course) / STRETCH);
+    const wanted = new Set([-1, 0, 1, 2, 3, 4].map((ahead) => ((here + ahead + count) % count) * STRETCH));
     for (const [start, road] of roads)
       if (!wanted.has(start)) {
         release(road.group);
