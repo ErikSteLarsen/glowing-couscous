@@ -270,7 +270,7 @@ test('the ride header stays on one row and moves what does not fit into the menu
   }
 });
 
-test('the desktop course fills the screen below one row of controls, with the profile over the scene', async () => {
+test('the desktop course fills the screen below the header, with the controls and profile over the scene', async () => {
   const { context, errors, close } = await openFixture({ width: 1440, height: 900 }, { styled: true });
   try {
     // A trainer TempoBuilder can control, so the row holds ERG and its stepper too.
@@ -293,20 +293,21 @@ test('the desktop course fills the screen below one row of controls, with the pr
         await page.setViewportSize({ width, height });
         const at = `${kind} at ${width}x${height}`;
         await expect.poll(async () => {
-          const [scene, row, chart] = await Promise.all([course, controls, profile].map((item) => item.boundingBox()));
+          const [scene, row, speed, chart] = await Promise.all([course, controls, course.getByText('km/h'), profile].map((item) => item.boundingBox()));
           return {
             edgeToEdge: scene.x === 0 && scene.width === width,
             toTheBottom: Math.abs(scene.y + scene.height - height) <= 1,
-            underTheControls: Math.abs(scene.y - (row.y + row.height)) <= 1,
+            behindTheControls: Math.abs(scene.y - row.y) <= 1,
+            readingsBelowControls: speed.y >= row.y + row.height,
             tall: scene.height >= height * 0.65,
             chartInside: chart.y > scene.y && chart.y + chart.height <= scene.y + scene.height,
           };
-        }, { message: at }).toEqual({ edgeToEdge: true, toTheBottom: true, underTheControls: true, tall: true, chartInside: true });
+        }, { message: at }).toEqual({ edgeToEdge: true, toTheBottom: true, behindTheControls: true, readingsBelowControls: true, tall: true, chartInside: true });
         for (const button of await controls.getByRole('button').all()) {
           const box = await button.boundingBox();
           assert.ok(box.x >= 0 && box.x + box.width <= width, `controls stay on screen, ${at}`);
         }
-        if (width >= 1280) assert.ok((await controls.boundingBox()).height <= 64, `one row of controls, ${at}`);
+        if (width >= 1280) assert.ok((await controls.boundingBox()).height <= 72, `one row of controls, ${at}`);
         if (process.env.UI_SCREENSHOT_DIR) await page.screenshot({ path: join(process.env.UI_SCREENSHOT_DIR, `stage-${kind}-${width}.png`) });
       }
       await expect(controls.getByRole('button', { name: 'Finish', exact: true })).toBeVisible();

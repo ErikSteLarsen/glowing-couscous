@@ -260,7 +260,7 @@ export function CourseView({ ride, trackActivity, profileChart }: { ride: Entert
       <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 h-24 bg-gradient-to-b from-[#0B0F15]/40 to-transparent @md:h-32" />
       <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-[#0B0F15]/85 to-transparent @md:h-36" />
 
-      <div className="pointer-events-none absolute inset-0 flex flex-col justify-between p-3 @md:p-5" style={textShadow}>
+      <div className="pointer-events-none absolute inset-x-0 bottom-0 top-[var(--course-controls,0px)] flex flex-col justify-between p-3 @md:p-5" style={textShadow}>
         <div className="flex items-start justify-between gap-2">
           {ride.workout && <CourseWorkout block={ride.workout} ftp={ride.ftpWatts} />}
           <dl className="ml-auto flex shrink-0 flex-col items-end text-right rounded-lg bg-[rgb(11_15_21/0.55)] px-3 py-2">
