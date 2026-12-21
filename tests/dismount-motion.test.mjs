@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { Line3, Vector3 } from 'three';
+import { Box3, Line3, Quaternion, Vector3 } from 'three';
 import { bikeGaps, gap, loadRider, play, points, rightLeg } from './rider-clearance.mjs';
 
 const rider = await loadRider();
@@ -16,7 +16,11 @@ test('both leg swings clear the rider and bicycle at every film frame', () => {
     const min = least[way(state)] ??= { torso: Infinity, arms: Infinity, thighs: Infinity, leg: Infinity, saddle: Infinity, bottle: Infinity, wheel: Infinity };
     const leg = rightLeg(parts);
     // The tops of the thighs hang side by side, so they pass closer than the rest.
-    min.thighs = gap(leg, parts.thighL, min.thighs);
+    const separation = gap(leg, parts.thighL, state.seconds <= walk + 0.6 ? Math.max(min.thighs, 0.011) : min.thighs);
+    min.thighs = Math.min(min.thighs, separation);
+    if (state.seconds <= walk + 0.6) {
+      assert.ok(separation > 0.01, way(state) + ' swing thigh gap ' + separation);
+    }
     for (const part of ['shinL', 'shoeL']) min.leg = gap(leg, parts[part], min.leg);
     if (state.seconds > walk) return;
     if (state.seconds >= 2.18 && state.seconds <= 2.38) {
@@ -117,4 +121,53 @@ test('the ride home is under way within about ten seconds', () => {
   let state = { ...rider.riding, seconds: idle }, frames = 0;
   do { state = rider.advanceStop(state, 0, 200, false, 1 / 30); frames++; } while (state.seconds);
   assert.ok(frames / 30 < 10.4);
+});
+
+// Undo the shortest rotation from vertical to the femur. The remaining
+// shin direction gives the twist about the femur, without Euler singularities.
+function angles(thigh, shin, inverse, side) {
+  const down = new Vector3(0, -1, 0);
+  const femur = axis(thigh).applyQuaternion(inverse);
+  const calf = axis(shin).applyQuaternion(inverse);
+  const swing = new Quaternion().setFromUnitVectors(down, femur);
+  const degrees = 180 / Math.PI;
+  const scale = down.angleTo(femur) * degrees / (Math.hypot(swing.x, swing.z) || 1);
+  const knee = femur.angleTo(calf) * degrees;
+  calf.applyQuaternion(swing.clone().invert());
+  return { flex: swing.x * scale, out: side * swing.z * scale, twist: Math.atan2(calf.x, calf.z) * degrees, knee };
+}
+
+test('the visible legs fold within the hip, knee and spine limits through both joins', () => {
+  play(rider, ({ state, parts }) => {
+    if (state.seconds < 0.9 || state.seconds > walk + 0.6) return;
+    const tag = way(state) + ' ' + state.seconds.toFixed(3);
+    const inverse = parts.body.userData.pelvis.clone().invert();
+    const chest = inverse.clone().multiply(parts.body.quaternion);
+    const twist = 2 * Math.atan2(chest.y, chest.w);
+    assert.ok(Math.abs(twist) < 40 * Math.PI / 180, tag + ' spine');
+    for (const side of ['L', 'R']) {
+      const thigh = parts['thigh' + side], shin = parts['shin' + side];
+      const { flex, out, twist, knee } = angles(thigh, shin, inverse, side === 'L' ? -1 : 1);
+      const label = tag + ' ' + side;
+      assert.ok(flex >= -15 && flex <= 110, label + ' flex ' + flex);
+      assert.ok(out >= -20 && out <= 45.001, label + ' abduction ' + out);
+      assert.ok(out <= 40 || flex >= -5, label + ' combined extension');
+      assert.ok(Math.abs(twist) <= 40, label + ' rotation ' + twist);
+      assert.ok(knee <= 130, label + ' knee ' + knee);
+      // The shorts and hem are elliptical mesh rings along local +Y.
+      // Their centres must lie on the line from the hip to the knee.
+      const end = new Vector3(0, 0.45, 0).applyMatrix4(thigh.matrixWorld);
+      assert.ok(end.distanceTo(shin.position) < 1e-6, label + ' thigh to knee');
+      const vertices = points(thigh);
+      const local = thigh.matrixWorld.clone().invert();
+      for (const height of [0.118, 0.315]) {
+        const ring = vertices.filter(p => Math.abs(p.clone().applyMatrix4(local).y - height) < 1e-5);
+        const centre = new Box3().setFromPoints(ring).getCenter(new Vector3());
+        assert.ok(centre.distanceTo(thigh.position.clone().lerp(end, height / 0.45)) < 1e-5, label + ' shorts');
+      }
+      // Nordic Pass places the cyclist group 12 mm above the road.
+      const ground = Math.min(...points(parts['shoe' + side]).map(p => p.y)) + 0.012;
+      assert.ok(ground >= 0, label + ' shoe height ' + ground);
+    }
+  });
 });
