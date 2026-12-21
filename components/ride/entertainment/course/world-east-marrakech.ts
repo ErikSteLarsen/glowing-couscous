@@ -32,7 +32,7 @@ function orangeTree(k: Kit, f: Frame, h = 4) {
   k.ball(f, 0, h * 0.68, 0, r, leaf, r * 0.95, 9, 6);
   for (let i = 0; i < 12; i++) {
     const angle = i * 2.4, y = -0.6 + (i / 11) * 1.2, wide = Math.sqrt(1 - y * y);
-    k.ball(f, Math.cos(angle) * wide * r, h * 0.68 + y * r * 0.93, Math.sin(angle) * wide * r, 0.12, FRUIT[i % 2], 0.12, 5, 3);
+    k.ball(f, Math.cos(angle) * wide * r, h * 0.68 + y * r * 0.93, Math.sin(angle) * wide * r, 0.12, FRUIT[i % 2], 0.12, 4, 2);
   }
 }
 /** Flowering shrubs and agaves in the beds beside the path. */
@@ -48,7 +48,7 @@ function gardenBed(k: Kit, from: number, to: number, x: number) {
     }
     k.ball(f, 0, size * 0.5, 0, size, pick(k, ['#5a7a45', '#6b8a4d', '#4d6c42']), size * 0.7, 7, 4);
     const bloom = pick(k, ['#d2517a', '#e8736a', '#f0c25c', '#f4e6d0']);
-    for (let i = 0; i < 7; i++) k.ball(f, Math.cos(i * 2.4) * size * 0.75, size * (0.75 + 0.35 * k.random()), Math.sin(i * 2.4) * size * 0.75, 0.12, bloom, 0.1, 5, 3);
+    for (let i = 0; i < 7; i++) k.ball(f, Math.cos(i * 2.4) * size * 0.75, size * (0.75 + 0.35 * k.random()), Math.sin(i * 2.4) * size * 0.75, 0.13, bloom, 0.11, 4, 2);
   }
 }
 /** Crenellated walls of rammed earth that follow the road. */

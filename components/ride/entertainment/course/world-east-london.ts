@@ -10,8 +10,8 @@ const STEEL_BLUE = '#4f8fb8', PALE_BLUE = '#a9cfe0', WHITE = '#eee9de';
 const YORK_STONE = ['#8d8479', '#878077'] as const, GRANITE = '#958e86';
 const AMBER = '#ffbe63';
 const QUAY_EDGE = 10.5;
-/** The bridge: metres along the road from the first tower. */
-const SECOND_TOWER = 86, WALKWAY = 25;
+/** Lap distance of the first tower, metres on to the second, and the height of the footbridges. */
+const FIRST_TOWER = 8340, SECOND_TOWER = 86, WALKWAY = 25;
 /** The towers are built at their true proportions, then drawn in to fit the view from the saddle. */
 const TOWER_WIDE = 0.86, TOWER_TALL = 0.68;
 
@@ -257,21 +257,31 @@ function abutment(k: Kit, along: number) {
     k.beam(f, [x, 15.8, 0], [x, 17.8, 0], 0.16, GOLD);
   }
 }
-function towerBridge(k: Kit) {
-  const [first, second] = [beside(k, 0, 0.001, 0.1), beside(k, SECOND_TOWER, 0.001, -0.1)].map((f) => stretch(f, TOWER_WIDE, TOWER_TALL));
-  bridgeTower(k, first, (waterRise(k, 0) - 2) / TOWER_TALL);
-  bridgeTower(k, second, (waterRise(k, SECOND_TOWER) - 2) / TOWER_TALL);
-  walkways(k, first, second);
-  chains(k, -6, -74);
-  chains(k, SECOND_TOWER + 6, SECOND_TOWER + 74);
-  abutment(k, -78);
-  abutment(k, SECOND_TOWER + 78);
-  const from = -76, to = SECOND_TOWER + 76;
+/** `along` is the tower's own distance from the sight that builds it. */
+function towerFrame(k: Kit, along: number, turn: number) {
+  return stretch(beside(k, along, 0.001, turn), TOWER_WIDE, TOWER_TALL);
+}
+function bridgeDeck(k: Kit, from: number, to: number) {
   for (const side of [-1, 1] as const) {
     paving(k, { from, to, far: 9.6, side, tints: YORK_STONE, edge: STEEL_BLUE, drop: 2 });
     railing(k, { from, to, x: side * 9.1, up: 0.25, h: 1, step: 3, tint: PALE_BLUE, lattice: true, thick: 0.12 });
     for (let d = from + 14; d < to; d += 26) embankmentLamp(k, beside(k, d, side * 8.6, 0, 0.1));
   }
+}
+function nearTower(k: Kit) {
+  const tower = towerFrame(k, 0, 0.1);
+  bridgeTower(k, tower, (waterRise(k, 0) - 2) / TOWER_TALL);
+  walkways(k, tower, towerFrame(k, SECOND_TOWER, -0.1));
+  chains(k, -6, -74);
+  abutment(k, -78);
+  bridgeDeck(k, -76, 44);
+}
+/** A sight of its own, because the scenery that belongs to the first tower goes before the rider has left the bridge. */
+function farTower(k: Kit) {
+  bridgeTower(k, towerFrame(k, 0, -0.1), (waterRise(k, 0) - 2) / TOWER_TALL);
+  chains(k, 6, 74);
+  abutment(k, 78);
+  bridgeDeck(k, 44 - SECOND_TOWER, 76);
 }
 
 function riverBus(k: Shapes, f: Frame) {
@@ -401,7 +411,8 @@ export const london: Sight[] = [
     wharves(k, 0, 60, -78);
     k.moving(floating(k, 30, 34, -0.1), riverBus, (object, seconds, gap) => { object.position.set(0, 0.06 * Math.sin(seconds), 12 - 16 * cue(gap)); });
   } },
-  { name: 'Tower Bridge', at: 8340, clear: [[-80, 170, -20, 20]], build: towerBridge },
+  { name: 'Tower Bridge', at: FIRST_TOWER, build: nearTower },
+  { name: 'Tower Bridge, south tower', at: FIRST_TOWER + SECOND_TOWER, build: farTower },
   { name: 'Tower Bridge wharves', at: 8380, build(k) {
     wharves(k, -80, 80, 78);
     wharves(k, -80, 80, -80);
@@ -427,7 +438,7 @@ export const london: Sight[] = [
     embankment(k, -1, -50, 6);
     embankment(k, 1, -50, 50);
     clockTower(k, 24, -54);
-    for (const x of [-120, 125]) skyline(k, 10, 170, x);
+    for (const x of [-120, 125]) skyline(k, 10, 150, x);
     farQuay(k, { from: -50, to: 100, x: -48, depth: 50, up: -3, tint: '#6d655c', top: '#7a7268' });
     wharves(k, -50, 50, 78);
     moored(k, floating(k, 18, -26, 0.1), (s, o) => riverBus(s, o));
