@@ -9,6 +9,7 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
 
 ## Latest change
 
+- Nordic Pass (2026-12-21). After 3 seconds at zero power the rider brakes to a stop, gets off, leans the bike on a reflector post and waits. Power brings them back onto the bike. The recorder and the view share the braking, so distance and speed agree. A descent steeper than 2% allows 10 seconds of freewheeling first, and missing power readings never start the braking. Real trainer timing and clearance on steep bends remain unverified.
 - Home recent rides (2026-12-20). Home reads the newest 15 recordings and
   their total using the same ownership filter. Chromium with setup visible
   showed 2, 2, 4 and 6 whole rows at 1024×768, 1280×720, 1440×900 and

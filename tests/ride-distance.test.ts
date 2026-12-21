@@ -7,7 +7,7 @@ import {
   createRecording, finishRecording, restoreRecording, setCourse, startRecording, summarizeRecording,
   tick, toImportPayload, type RideReading, type RideRecording,
 } from '../lib/ride/recorder.ts';
-import { COURSES, lapClimbM, type CourseId } from '../lib/ride/virtual-course.ts';
+import { COURSES, lapClimbM, stopsRiding, type CourseId } from '../lib/ride/virtual-course.ts';
 import { createSessionEditorBlock } from '../lib/session-editor.ts';
 import { createEmptyPerformanceProfile } from '../lib/performance-profile.ts';
 import { validateActivityImport } from '../lib/activity-import-service.ts';
@@ -89,6 +89,23 @@ test('without power, trainer speed moves the rider; with nothing, the rider coas
   const after = noSensors.samples.at(-1)!;
   assert.equal(after.spd, 0);
   assert.ok(noSensors.distanceMeters < replay(120, steady).distanceMeters + 400);
+});
+
+test('at zero power the rider brakes to a stop, but a dropout, a brief dip or a descent keeps them rolling', () => {
+  const stopped = replay(330, (s) => ({ powerWatts: s < 300 ? 200 : 0 }), { courseId: 'riverside' }).samples;
+  assert.ok(stopped[301].spd! > stopped[299].spd! - 1, 'the first seconds coast');
+  const stop = stopped.findIndex((sample) => sample.t >= 300 && sample.spd === 0);
+  assert.ok(stop > 303 && stop < 312, `stopped at ${stop}`);
+  assert.equal(stopped.at(-1)!.d, stopped[stop].d);
+
+  const dropout = replay(330, (s) => (s < 300 ? steady() : {}), { courseId: 'riverside' }).samples;
+  assert.ok(dropout.at(-1)!.spd! > 2);
+  const dips = replay(330, (s) => ({ powerWatts: s < 300 || s % 3 === 0 ? 200 : 0 }), { courseId: 'riverside' }).samples;
+  assert.ok(dips.at(-1)!.spd! > 5);
+
+  assert.equal(stopsRiding(3, 0), true);
+  assert.equal(stopsRiding(9, -0.04), false);
+  assert.equal(stopsRiding(10, -0.04), true);
 });
 
 test('TempoBuilder totals equal the TCX sent to Strava', () => {

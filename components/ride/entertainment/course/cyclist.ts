@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { riding } from '@/lib/ride/dismount';
+import { roadsidePose } from './roadside';
 import { cyclingShoe } from './shoe';
 import { face, helmet, neck, visor } from './rider-head';
 import { wordmark } from './wordmark';
@@ -196,31 +198,12 @@ function bicycle(group: THREE.Group) {
     blade('frame', seat, [0, 0.933, 0.292], 0.025, 0.058);
     oval(black, [0, 0.943, 0.29], [0.078, 0.025, 0.105]);
     oval(black, [0, 0.942, 0.2], [0.035, 0.019, 0.095]);
-    tube(black, head, [0, 0.88, -0.32], 0.019);
-    tube(black, [0, 0.88, -0.32], [0, 0.9, -0.425], 0.019);
-    tube(black, [-0.2, 0.9, -0.425], [0.2, 0.9, -0.425], 0.016);
     for (const side of [-1, 1]) {
-      const mount: Point = [side * pad.x, 0.9, -0.425];
-      tube(graphite, mount, [side * pad.x, pad.y, pad.z], 0.013);
-      oval(black, [side * pad.x, pad.y, pad.z], [0.052, 0.014, 0.068]);
-      const extension: Point = [side * aeroGrip.x, 0.963, -0.585];
-      tube(graphite, mount, extension, 0.012);
-      tube(black, extension, [side * aeroGrip.x, aeroGrip.y, aeroGrip.z], 0.015);
       const rear: Point = [0.056 * side, radius, 0.5];
       tube('frame', rear, [0.027 * side, 0.27, 0.095], 0.01, 0.017);
       const bridge: Point = [side * 0.032, 0.59, 0.254];
       blade('frame', rear, bridge, 0.014, 0.022, 1.3);
       blade('frame', bridge, [0, 0.645, 0.202], 0.018, 0.029);
-      const tip: Point = [side * 0.0432, 0.4395, -0.464];
-      blade('frame', [side * 0.048, radius, -0.5], tip, 0.016, 0.034, 1.24);
-      blade('frame', tip, [side * 0.032, 0.686, -0.38], 0.0198, 0.0422, 1.45);
-      const x = side * 0.2;
-      tube(black, [x, 0.9, -0.425], [x, 0.907, -0.51], 0.017);
-      tube(black, [x, 0.907, -0.51], [x, 0.84, -0.525], 0.017);
-      tube(black, [x, 0.84, -0.525], [x, 0.786, -0.479], 0.017);
-      tube(black, [x, 0.786, -0.479], [x, 0.77, -0.385], 0.017);
-      tube(graphite, [x, 0.887, -0.506], [x, 0.944, -0.542], 0.026, 0.018);
-      tube(steel, [x, 0.913, -0.548], [x, 0.8, -0.552], 0.009);
     }
     blade(graphite, [0, 0.39, 0.031], [0, 0.54, 0.077], 0.064, 0.106, 0.85);
     tube(blue.getHex(), [0, 0.534, 0.075], [0, 0.546, 0.079], 0.035);
@@ -237,7 +220,41 @@ function bicycle(group: THREE.Group) {
     tube(steel, [0.047, 0.17, hub.z], [0.047, radius - 0.11, 0.47], 0.004);
     tube(black, [0.055, radius, 0.5], [0.055, radius - 0.11, 0.47], 0.014);
   });
-  return wheels;
+  // Keep the front end and both hand contacts in one steering frame.
+  const fork = new THREE.Group();
+  group.add(fork);
+  fork.add(wheels[0]);
+  const pivot = new V(0, 0.815, -0.34);
+  const steerAxis = new V(0, 0.15, 0.046).normalize();
+  part(fork, ({ tube, oval, blade }) => {
+    const head: Point = [0, 0.815, -0.34];
+    tube(black, head, [0, 0.88, -0.32], 0.019);
+    tube(black, [0, 0.88, -0.32], [0, 0.9, -0.425], 0.019);
+    tube(black, [-0.2, 0.9, -0.425], [0.2, 0.9, -0.425], 0.016);
+    for (const side of [-1, 1]) {
+      const mount: Point = [side * pad.x, 0.9, -0.425];
+      tube(graphite, mount, [side * pad.x, pad.y, pad.z], 0.013);
+      oval(black, [side * pad.x, pad.y, pad.z], [0.052, 0.014, 0.068]);
+      const extension: Point = [side * aeroGrip.x, 0.963, -0.585];
+      tube(graphite, mount, extension, 0.012);
+      tube(black, extension, [side * aeroGrip.x, aeroGrip.y, aeroGrip.z], 0.015);
+      const tip: Point = [side * 0.0432, 0.4395, -0.464];
+      blade('frame', [side * 0.048, radius, -0.5], tip, 0.016, 0.034, 1.24);
+      blade('frame', tip, [side * 0.032, 0.686, -0.38], 0.0198, 0.0422, 1.45);
+      const x = side * 0.2;
+      tube(black, [x, 0.9, -0.425], [x, 0.907, -0.51], 0.017);
+      tube(black, [x, 0.907, -0.51], [x, 0.84, -0.525], 0.017);
+      tube(black, [x, 0.84, -0.525], [x, 0.786, -0.479], 0.017);
+      tube(black, [x, 0.786, -0.479], [x, 0.77, -0.385], 0.017);
+      tube(graphite, [x, 0.887, -0.506], [x, 0.944, -0.542], 0.026, 0.018);
+      tube(steel, [x, 0.913, -0.548], [x, 0.8, -0.552], 0.009);
+    }
+  });
+  function steer(angle: number) {
+    fork.quaternion.setFromAxisAngle(steerAxis, angle);
+    fork.position.copy(pivot).applyQuaternion(fork.quaternion).negate().add(pivot);
+  }
+  return { wheels, fork, steer };
 }
 
 function curve(y: number) {
@@ -413,19 +430,29 @@ const poses = {
 
 export function createCyclist() {
   const group = new THREE.Group();
-  const wheels = bicycle(group);
+  const frame = new THREE.Group();
+  group.add(frame);
+  const { wheels, fork, steer } = bicycle(frame);
+  const stop = roadsidePose(frame, fork);
+  const contacts = wheels.map((wheel) => new V(0, 0, wheel.position.z));
+  const travel = [0, 0];
+  const axle = new V(), rolling = new V();
+  let preparation = 0, pushOff = 0;
   const { body, head } = rider(group);
   const sides = [-1, 1].map((side) => limbs(group, side));
+  for (const { crank } of sides) frame.add(crank);
   const grip = poses.hoods.grip.clone();
   let pedalling = 0, aero = 0;
-  let phase = Math.PI / 2, angle = poses.hoods.angle, standing = 0, wave = 0, time = 0;
+  let phase = Math.PI / 2, angle = poses.hoods.angle, standing = 0, time = 0;
 
   const axis = new V(), bend = new V(), joint = new V(), start = new V(), end = new V();
+  const down = new V(0, -1, 0), flip = new THREE.Quaternion(1, 0, 0, 0);
   function orient(mesh: THREE.Mesh, from: THREE.Vector3, to: THREE.Vector3, length: number) {
     axis.subVectors(to, from);
     mesh.position.copy(from);
     mesh.scale.y = axis.length() / length;
-    mesh.quaternion.setFromUnitVectors(up, axis.normalize());
+    // Measured from straight down, where legs and arms hang, so they never spin there.
+    mesh.quaternion.setFromUnitVectors(down, axis.normalize()).multiply(flip);
   }
   // Solve the two segments in the plane through their endpoints and the bend direction.
   function solveJoint(a: number, b: number, support = 0) {
@@ -443,18 +470,39 @@ export function createCyclist() {
     }
   }
 
-  function update(position: RiderPosition, cadenceRpm: number, distanceM: number, dt: number, paused = false) {
+  function update(position: RiderPosition, cadenceRpm: number, distanceM: number, dt: number, paused = false, state = riding, slowing = false) {
     time += dt;
     const pose = poses[paused ? 'tops' : position];
     const blend = 1 - Math.exp(-7 * dt);
     grip.lerp(pose.grip, blend);
     aero += (Number(!paused && (position === 'drops' || position === 'tuck')) - aero) * blend;
-    angle += ((paused ? 40.5 : pose.angle) - angle) * blend;
+    // After a remount, settle on the saddle before lowering into the ride position.
+    angle += ((paused ? 40.5 : pose.angle) - angle) * blend * (1 - 0.8 * pushOff);
     standing += (Number(!paused && (position === 'standing' || position === 'sprint')) - standing) * blend;
-    wave += (Number(paused) - wave) * blend;
-    for (const wheel of wheels) wheel.rotation.x = -distanceM / radius;
+    const { seconds } = state;
+    preparation += (Number((slowing || paused) && !state.returning) - preparation) * blend;
+    steer(stop.update(state, time, preparation));
+    wheels.forEach((wheel, i) => {
+      axle.copy(wheel.position);
+      rolling.set(0, 0, -1);
+      if (i === 0) {
+        axle.applyQuaternion(fork.quaternion).add(fork.position);
+        rolling.applyQuaternion(fork.quaternion);
+      }
+      axle.applyQuaternion(frame.quaternion).add(frame.position);
+      axle.z -= distanceM;
+      rolling.applyQuaternion(frame.quaternion).setY(0).normalize();
+      travel[i] += axle.dot(rolling) - contacts[i].dot(rolling);
+      contacts[i].copy(axle);
+      wheel.rotation.x = -travel[i] / radius;
+    });
+    if (state.returning) pushOff = 1 - THREE.MathUtils.smoothstep(seconds, 0.12, 0.89);
+    if (!paused) pushOff *= Math.exp(-dt * 1.55);
     if (cadenceRpm >= 1 && !paused) phase = (phase + cadenceRpm * tau * dt / 60) % tau;
-    else phase += (Math.round((phase - Math.PI / 2) / Math.PI) * Math.PI + Math.PI / 2 - phase) * blend;
+    else if (paused) {
+      const drive = 0.91 + (state.returning ? 2.49 * (1 - THREE.MathUtils.smoothstep(seconds, 0.11, 0.81)) : 0);
+      phase += Math.atan2(Math.sin(drive - phase), Math.cos(drive - phase)) * blend;
+    } else phase += (Math.round((phase - Math.PI / 2) / Math.PI) * Math.PI + Math.PI / 2 - phase) * blend;
 
     // Let the shoulders counter the hips slightly, with more weight transfer out of the saddle.
     pedalling += (Number(!paused && cadenceRpm >= 1) - pedalling) * blend;
@@ -464,32 +512,40 @@ export function createCyclist() {
     body.position.set(sway, 1.035 + lift - 0.004 * Math.cos(phase * 2), 0.258 - standing * 0.143);
     body.rotation.set(-angle * Math.PI / 180, 0, -sway * 0.95, 'ZXY');
     body.rotateY(-pull * (0.026 + standing * 0.046));
+    head.rotation.set(0.05 - angle * 0.004 - 0.21 * aero, 0, 0);
+    body.position.y += 0.06 * pushOff;
+    body.position.z -= 0.205 * pushOff;
+    if (seconds || preparation > 0.001) stop.torso(body, head, time);
     // Tuck the head down between the shoulders on the aero bars.
     head.position.set(0, 0.708 - aero * 0.03, -0.008 - aero * 0.062).applyQuaternion(body.quaternion).add(body.position);
-    head.rotation.x = 0.05 - angle * 0.004 - 0.21 * aero;
+
     for (const { side, crank, shoe, thigh, shin, arm, forearm } of sides) {
       const stroke = phase + (side < 0 ? Math.PI : 0);
       crank.rotation.x = -stroke;
       shoe.position.set(side * 0.11, hub.y + 0.172 * Math.cos(stroke), hub.z - 0.172 * Math.sin(stroke));
       shoe.rotation.x = -0.16 + 0.14 * Math.sin(stroke) - standing * 0.17;
+      bend.set(side * 0.04, 0, -1);
+      shoe.rotation.set(shoe.rotation.x, 0, 0, 'XYZ');
+      if (seconds) {
+        shoe.position.applyQuaternion(frame.quaternion);
+        shoe.rotation.z = side > 0 ? frame.rotation.z * (1 - THREE.MathUtils.smoothstep(seconds, 1.2, 1.55)) : 0;
+      } else shoe.rotation.z = 0;
+      if (seconds || preparation > 0.001) stop.foot(shoe, side, bend, body);
       start.copy(body.position);
       start.x += side * 0.081;
+      if (seconds) stop.hip(start, side, body);
       end.set(0, 0.09, 0.122).applyQuaternion(shoe.quaternion).add(shoe.position);
-      bend.set(side * 0.04, 0, -1);
       solveJoint(0.45, 0.44);
       orient(thigh, start, joint, 0.45);
       orient(shin, joint, end, 0.44);
 
       start.set(side * (0.166 - 0.014 * aero), 0.498, 0.014).applyQuaternion(body.quaternion).add(body.position);
       end.set(side * grip.x, grip.y, grip.z);
-      if (side > 0 && wave > 0) {
-        end.x += (0.52 + 0.09 * Math.sin(time * 7) - end.x) * wave;
-        end.y += (start.y + 0.32 - end.y) * wave;
-        end.z += (start.z - 0.08 - end.z) * wave;
-      }
+
       // The loaded elbow opens a little while the opposite arm relaxes. Grips stay fixed.
       const load = side * pull * (0.03 + standing * 0.045);
       bend.set(side * (0.32 + load), -0.45 + load, 1);
+      if (seconds) stop.hand(end, side, body, bend);
       solveJoint(0.303, 0.316, aero);
       arm.fit(body, start, joint, aero);
       orient(forearm, joint, end, 0.316);
@@ -497,5 +553,5 @@ export function createCyclist() {
   }
 
   update('hoods', 0, 0, 0);
-  return { group, update };
+  return { group, frame, update };
 }
