@@ -7,7 +7,8 @@ export function advanceStop(state: typeof riding, speedMps: number, powerWatts: 
   const waiting = stopped ? Math.min(stopTiming.wait, state.waiting + dt) : 0;
   if (!state.seconds && waiting < stopTiming.wait) return { ...riding, waiting };
 
-  const target = stopped ? 1 : -1.25;
+  const mounting = state.returning && state.seconds <= stopTiming.walk && state.seconds > 0.95;
+  const target = stopped ? 1 : mounting ? -0.86 : -1.25;
   const rate = state.rate + Math.max(-10 * dt, Math.min(10 * dt, target - state.rate));
   const seconds = Math.max(0, Math.min(stopTiming.idle, state.seconds + rate * dt));
   const returning = seconds > 0 && (state.returning || (!stopped && state.seconds >= stopTiming.park));
