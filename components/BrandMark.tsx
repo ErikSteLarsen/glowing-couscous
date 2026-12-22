@@ -10,7 +10,7 @@ export function BrandMark({ className = '' }: { className?: string }) {
   );
 }
 
-/** The name in the app header: lowercase "tempo". Use "Tempo" in running text. */
+/** The name in the app header. */
 export function BrandName() {
-  return <span className="text-[16px] font-semibold tracking-[-0.025em] text-[var(--text)]">tempo</span>;
+  return <span className="text-[16px] font-semibold tracking-[-0.025em] text-[var(--text)]">Tempo</span>;
 }
