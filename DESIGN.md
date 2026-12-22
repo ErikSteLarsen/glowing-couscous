@@ -919,7 +919,8 @@ Lead with **Start a ride** and two opaque choices over subdued terrain.
 Pair **Free ride** with a mountain profile and **Workouts** with interval
 bars in zone colours. Keep the artwork clear of the labels and honour
 reduced motion. Use **Start free ride** and **Browse workouts** as the
-two actions. Keep interrupted ride recovery above both choices.
+two main actions, both filled with semibold labels, one per card. Keep
+interrupted ride recovery above both choices.
 
 Put the setup guide below the cards. Its three chips link to focused Trainer,
 FTP and Strava pages. Complete Trainer from a successful pairing on this
@@ -938,4 +939,4 @@ The full row highlights on hover and
 opens the ride review. Connected riders see independent Strava actions, with
 **On Strava** as a compact secondary link that opens a new tab.
 Put recovery at the top of the hero. While recovery offers a primary
-action, give **Start free ride** the secondary treatment.
+action, give both ride buttons the secondary treatment.
