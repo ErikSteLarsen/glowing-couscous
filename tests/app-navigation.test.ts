@@ -5,6 +5,8 @@ import {
   isFullScreenAthleteRoute,
   isNavigationItemActive,
   parseBackOrigin,
+  profileActions,
+  isProfileActionActive,
   resolveBackTarget,
   withBackOrigin,
 } from '../lib/app-navigation.ts';
@@ -74,4 +76,14 @@ test('withBackOrigin appends from only when an origin is present', () => {
   assert.equal(withBackOrigin('/athlete/session/4', 'home'), '/athlete/session/4?from=home');
   assert.equal(withBackOrigin('/athlete/session/4', null), '/athlete/session/4');
   assert.equal(withBackOrigin('/athlete/session/4#session-description', 'activity'), '/athlete/session/4?from=activity#session-description');
+});
+
+test('Customize rider and bike follows Settings in the account menu', () => {
+  const index = profileActions.findIndex(({ label }) => label === 'Settings');
+  const customize = profileActions[index + 1];
+  assert.equal(customize.label, 'Customize rider and bike');
+  assert.equal(customize.href, '/customize');
+  assert.ok('hint' in customize && customize.hint === 'Clothes, colors and wheels');
+  assert.ok(isProfileActionActive('/customize', customize));
+  assert.equal(isProfileActionActive('/settings', customize), false);
 });

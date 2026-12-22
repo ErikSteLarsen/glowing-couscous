@@ -7,6 +7,9 @@ import { parseApplicationUserId } from '@/lib/auth-principal';
 import { clearClientRecovery, loadSignedOutDocument } from '@/lib/client-recovery-cleanup';
 import { buttonFocusClassName, secondaryButtonClassName } from '@/components/ui';
 
+// A confirmation can close the account popover. Resume the action without relying on its button staying mounted.
+export const beforeMenuSignOut = 'tempobuilder-before-menu-sign-out';
+
 type SignOutButtonProps = {
   /** `menu` renders as a sidebar row. */
   variant?: 'button' | 'menu';
@@ -39,7 +42,10 @@ export function SignOutButton({ variant = 'button', signedOutPath = '/login' }: 
       <div>
         <button
           type="button"
-          onClick={handleSignOut}
+          onClick={() => {
+            const event = new CustomEvent(beforeMenuSignOut, { cancelable: true, detail: handleSignOut });
+            if (window.dispatchEvent(event)) void handleSignOut();
+          }}
           disabled={isSigningOut}
           title="Sign out"
           className={`flex min-h-11 w-full items-center gap-3 rounded-lg px-2.5 text-sm text-[var(--nav-muted)] transition-colors control-hover:bg-[var(--nav-active)] control-hover:text-[var(--text)] disabled:opacity-50 md:min-h-9 ${buttonFocusClassName}`}

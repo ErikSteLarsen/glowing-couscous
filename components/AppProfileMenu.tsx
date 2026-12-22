@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
-import { Settings, ShieldCheck, UserRound } from 'lucide-react';
+import { Settings, ShieldCheck, Shirt, UserRound } from 'lucide-react';
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '@ui-sdk/react/popover';
 import { FeedbackDialog } from '@/components/FeedbackDialog';
 import { SignOutButton } from '@/components/SignOutButton';
@@ -12,7 +12,7 @@ import type { themePreference } from '@/lib/workspace-theme';
 
 export type AppProfileUser = { name: string; email: string; isAdmin: boolean };
 
-const actionIcons = { Profile: UserRound, Settings } as const;
+const actionIcons = { Profile: UserRound, Settings, 'Customize rider and bike': Shirt } as const;
 const menuRow = `flex min-h-11 items-center gap-2.5 rounded-lg px-2.5 text-sm control-hover:bg-[var(--nav-active)] ${buttonFocusClassName}`;
 const activeRow = 'bg-[var(--nav-active)] text-[var(--nav-signal)]';
 const themes = [{ value: 'light', label: 'Light' }, { value: 'auto', label: 'Auto' }, { value: 'dark', label: 'Dark' }] as const;
@@ -50,8 +50,10 @@ export function AppProfileMenu({ user, pathname, theme, onThemeChange }: {
                 <Link key={action.href} href={action.href} onClick={() => setOpen(false)}
                   aria-current={active ? 'page' : undefined} className={`${menuRow} ${active ? activeRow : ''}`}>
                   <Icon aria-hidden="true" size={16} strokeWidth={1.5} className="shrink-0" />
-                  <span className="flex-1">{action.label}</span>
-                  {action.label === 'Settings' ? <span className="text-[11px] text-[var(--text-muted)]">Strava, trainer and zones</span> : null}
+                  <span className="flex-1 py-1.5">
+                    {action.label}
+                    {'hint' in action && <span className="block text-xs text-[var(--text-muted)]">{action.hint}</span>}
+                  </span>
                 </Link>
               );
             })}
