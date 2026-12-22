@@ -7,8 +7,8 @@ function activeLabels(pathname: string) {
   return items.filter((item) => isNavigationItemActive(pathname, item, items)).map((item) => item.label);
 }
 
-test('Ride and ride details leave both collection pills inactive', () => {
-  assert.deepEqual(activeLabels('/athlete'), []);
+test('Home is current only on the front page, not on ride details', () => {
+  assert.deepEqual(activeLabels('/athlete'), ['Home']);
   assert.deepEqual(activeLabels('/athlete/session/42'), []);
   assert.deepEqual(activeLabels('/athlete/live/42'), []);
 });

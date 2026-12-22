@@ -1217,7 +1217,7 @@ export function RideClient({ userId, riderLook = defaultLook, workout: initialWo
         {!canChangeRecording ? <p>Device copies can be removed when storage and tab coordination are available.</p> : null}
         {savedCleanupError ? <p role="alert" className="text-[var(--status-danger)]">{savedCleanupError}</p> : null}
         <div className="flex flex-wrap gap-3">
-          <Link href="/athlete" className={primaryButtonClassName}>Back to Ride</Link>
+          <Link href="/athlete" className={primaryButtonClassName}>Back to Home</Link>
           <Link href={sessionHrefFor(savedSessionId)} className={secondaryButtonClassName}>Open activity</Link>
           {canChangeRecording ? <button type="button" className={secondaryButtonClassName} disabled={cleaningSavedCopy} onClick={() => void cleanup()}>{cleaningSavedCopy ? 'Removing…' : 'Remove device copy'}</button> : null}
           <button type="button" className={secondaryButtonClassName} onClick={() => downloadRideBackup(recovered.recording)}>Download backup</button>
@@ -1280,7 +1280,7 @@ export function RideClient({ userId, riderLook = defaultLook, workout: initialWo
     });
     const saveButton = saveState.kind === 'saved' ? (
       <>
-        <Link href="/athlete" className={primaryButtonClassName}>Back to Ride</Link>
+        <Link href="/athlete" className={primaryButtonClassName}>Back to Home</Link>
         <Link href={sessionHrefFor(saveState.sessionId)} className={secondaryButtonClassName}>Open saved ride</Link>
         {saveState.activityId !== null ? (
           <StravaPostAction activityId={saveState.activityId} returnPath={`/athlete/session/${saveState.sessionId}?from=home&post=strava`} triggerLabel="Upload to Strava" />
@@ -1308,7 +1308,7 @@ export function RideClient({ userId, riderLook = defaultLook, workout: initialWo
           <div className="flex flex-wrap items-center gap-3">
             {saveButton}
             <button type="button" className={secondaryButtonClassName} onClick={() => downloadRideBackup(recording)}>Download backup</button>
-            {saveState.kind === 'idle' || saveState.kind === 'failed' ? <Link href="/athlete" className={secondaryButtonClassName}>Back to Ride</Link> : null}
+            {saveState.kind === 'idle' || saveState.kind === 'failed' ? <Link href="/athlete" className={secondaryButtonClassName}>Back to Home</Link> : null}
           </div>
         </div>
 

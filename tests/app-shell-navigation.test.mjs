@@ -51,24 +51,23 @@ test('the floating shell presents the same navigation at every width', async () 
   assert.match(shell, /<nav aria-label="Primary" className="app-navigation">/);
   assert.match(shell, /aria-label=\{item.label\}/);
   assert.match(shell, /aria-current=\{isNavigationItemActive\(pathname, item, navigation\)/);
-  assert.match(brand, /href="\/athlete" aria-label="Tempo, Ride"/);
+  assert.match(brand, /href="\/athlete" aria-label="Tempo home"/);
   assert.match(css, /\.app-chrome \{\s*position: relative;/, 'the bar scrolls away with the page');
   assert.match(css, /var\(--app-top-bar-gap\) \+ env\(safe-area-inset-top\)/);
-  assert.match(css, /\.app-navigation__link \{ width: 44px;/);
   const navLink = css.match(/\.app-navigation__link \{([^}]*)\}/)[1];
   assert.doesNotMatch(navLink, /border:|box-shadow:/, 'nav items are quiet tabs inside the bar, not bordered pills');
   assert.match(css, /\.app-navigation__link\[aria-current="page"\] \{ background: var\(--brand-tint\); color: var\(--nav-signal\); \}/);
-  assert.match(css, /\.app-navigation__link \{ gap: 6px; min-height: 44px;/);
+  assert.match(css, /\.app-navigation__link \{ flex-direction: column;[^}]*min-height: 48px;/, 'phones keep the labels, under the icons');
   assert.match(menu, /PopoverTrigger aria-label="Account menu" className=\{`group grid size-11/);
   assert.match(menu, /PopoverContent side="bottom" align="end"/);
   assert.doesNotMatch(css, /--app-rail-width|--app-bottom-clearance/);
 });
 
-test('the logo owns Ride and only Workouts and Activities have navigation tabs', () => {
+test('Home, Workouts and Activities have navigation tabs, and Home is current only on the front page', () => {
   const items = getPrimaryNavigation();
-  assert.deepEqual(items.map(({ href }) => href), ['/athlete/workouts', '/athlete/activity']);
+  assert.deepEqual(items.map(({ href }) => href), ['/athlete', '/athlete/workouts', '/athlete/activity']);
   const active = path => items.filter(item => isNavigationItemActive(path, item, items)).map(item => item.label);
-  assert.deepEqual(active('/athlete'), []);
+  assert.deepEqual(active('/athlete'), ['Home']);
   assert.deepEqual(active('/athlete/library/step-ramp-test'), ['Workouts']);
   assert.deepEqual(active('/athlete/workouts/community/1'), ['Workouts']);
   assert.deepEqual(active('/athlete/activity'), ['Activities']);

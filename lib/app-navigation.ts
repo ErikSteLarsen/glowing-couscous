@@ -5,6 +5,8 @@ export type NavItem = {
   matchPrefix: string;
   /** A trailing slash matches descendants only. */
   activeMatchPrefixes?: readonly string[];
+  /** Matches only `href` itself, for a destination whose path is the parent of others. */
+  exact?: boolean;
 };
 
 function getMatchPrefixes(item: NavItem) {
@@ -12,6 +14,7 @@ function getMatchPrefixes(item: NavItem) {
 }
 
 function matchesPath(pathname: string, item: NavItem) {
+  if (item.exact) return pathname === item.href;
   return pathname === item.href || getMatchPrefixes(item).some((prefix) => (
     prefix.endsWith('/')
       ? pathname.length > prefix.length && pathname.startsWith(prefix)
@@ -25,6 +28,7 @@ function getMatchSpecificity(item: NavItem) {
 
 export function getPrimaryNavigation() {
   return [
+    { label: 'Home', href: '/athlete', matchPrefix: '/athlete', exact: true },
     { label: 'Workouts', href: '/athlete/workouts', matchPrefix: '/athlete/workouts', activeMatchPrefixes: ['/athlete/library/'] },
     { label: 'Activities', href: '/athlete/activity', matchPrefix: '/athlete/activity' },
   ] as const satisfies readonly NavItem[];
@@ -67,7 +71,7 @@ export function isProfileActionActive(
  * never URLs, so `from=` cannot redirect off the app.
  */
 const backDestinations = {
-  home: { href: '/athlete', destination: 'Ride' },
+  home: { href: '/athlete', destination: 'Home' },
   activity: { href: '/athlete/activity', destination: 'My activities' },
   library: { href: '/athlete/workouts?tab=library', destination: 'Workouts' },
 } as const;

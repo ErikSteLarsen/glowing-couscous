@@ -348,11 +348,7 @@ body {
   .app-chrome { gap: 6px; }
   .app-brand { min-width: 44px; }
   .app-brand > span:not(.brand-mark) { display: none; }
-  .app-navigation__link { gap: 6px; min-height: 44px; padding-inline: 10px; }
-}
-@media (width < 360px) {
-  .app-navigation__link { width: 44px; justify-content: center; padding: 0; }
-  .app-navigation__link span { display: none; }
+  .app-navigation__link { flex-direction: column; justify-content: center; gap: 3px; min-width: 60px; min-height: 48px; padding-inline: 4px; font-size: 11.5px; line-height: 1; }
 }
 
 .workspace-container, .tempo-shell .page-shell {

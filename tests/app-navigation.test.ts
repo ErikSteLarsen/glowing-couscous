@@ -11,14 +11,15 @@ import {
   withBackOrigin,
 } from '../lib/app-navigation.ts';
 
-test('primary navigation has exactly Workouts and Activities', () => {
+test('primary navigation has exactly Home, Workouts and Activities', () => {
   const items = getPrimaryNavigation();
   assert.deepEqual(items.map(({ label, href }) => [label, href]), [
+    ['Home', '/athlete'],
     ['Workouts', '/athlete/workouts'],
     ['Activities', '/athlete/activity'],
   ]);
   for (const [path, active] of [
-    ['/athlete', null], ['/athlete/workouts/community/2', 'Workouts'],
+    ['/athlete', 'Home'], ['/athlete/workouts/community/2', 'Workouts'],
     ['/athlete/library/gentle-spin-30', 'Workouts'], ['/athlete/activity', 'Activities'],
     ['/athlete/library', null], ['/athlete/library/', null], ['/athlete/activity-old', null],
     ['/athlete/session/2', null], ['/settings', null], ['/profile', null],
@@ -40,7 +41,7 @@ const back = (href: string, destination: string) => ({ href, destination, label:
 
 test('session detail returns to every allowed origin', () => {
   const expected = {
-    home: back('/athlete', 'Ride'),
+    home: back('/athlete', 'Home'),
     activity: back('/athlete/activity', 'My activities'),
     library: back('/athlete/workouts?tab=library', 'Workouts'),
   };

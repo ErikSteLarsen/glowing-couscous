@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { SiteHeader } from '@/components/SiteHeader';
 import { PageShell, TopBar, sectionHeadingClassName } from '@/components/ui';
 
 export const metadata: Metadata = {
@@ -12,46 +13,49 @@ const linkClassName = 'font-medium text-[var(--brand)] underline underline-offse
 
 export default function PrivacyPage() {
   return (
-    <PageShell size="narrow">
-      <TopBar title="Privacy" description="Tempo Ride is a small training app. This page explains what it stores and why. Last updated 14 December 2026." />
-      <div className="space-y-7 text-sm leading-relaxed text-[var(--text-secondary)]">
-        <section className="space-y-2">
-          <h2 className={sectionHeadingClassName}>What we store</h2>
-          <ul className="list-disc space-y-1.5 pl-5">
-            <li><strong className="text-[var(--text)]">Your account:</strong> email address, name, and a hashed password. If you use Google sign-in, we also store your Google account ID and the sign-in tokens Google returns. We never see your Google password.</li>
-            <li><strong className="text-[var(--text)]">Your latest sign-in:</strong> we keep the time of your most recent sign-in and use it with account and workout totals to report overall usage to the app administrator.</li>
-            <li><strong className="text-[var(--text)]">Your profile:</strong> FTP, threshold heart rate and max heart rate.</li>
-            <li><strong className="text-[var(--text)]">Your workouts:</strong> workouts you save or make public, with their notes.</li>
-            <li><strong className="text-[var(--text)]">Your rides:</strong> Ride recordings may include power, heart rate, cadence, speed, and time. Block timer results include completion and workout duration.</li>
-            <li><strong className="text-[var(--text)]">Feedback you send:</strong> your message and the page you sent it from, with your name and email.</li>
-            <li><strong className="text-[var(--text)]">Strava, if you connect it:</strong> access tokens, which are stored encrypted. We use them only to upload the rides you choose.</li>
-          </ul>
-        </section>
-        <section className="space-y-2">
-          <h2 className={sectionHeadingClassName}>Why</h2>
-          <p>We use this data only to run Tempo for you: to sign you in, show your workouts and rides, and upload rides to Strava when you ask. We may also use it to fix problems you report.</p>
-        </section>
-        <section className="space-y-2">
-          <h2 className={sectionHeadingClassName}>What we don’t do</h2>
-          <p>We don’t sell your data or use it for advertising. We don’t run ads or use third-party analytics. The only cookies are the ones that keep you signed in and remember your settings.</p>
-        </section>
-        <section className="space-y-2">
-          <h2 className={sectionHeadingClassName}>Who else handles it</h2>
-          <p>Tempo Ride runs on Vercel (hosting) and Neon (database). Google sees your sign-in when you choose Continue with Google. Strava receives what you send to it. If you play a YouTube video during a ride, YouTube’s own privacy terms apply.</p>
-        </section>
-        <section className="space-y-2">
-          <h2 className={sectionHeadingClassName}>Sharing</h2>
-          <p>When you make a workout public, every signed-in Tempo athlete can see it in Community and save their own copy: its title, notes, and blocks, with your first name and last initial. You can make it private again at any time; copies others already saved stay theirs.</p>
-        </section>
-        <section className="space-y-2">
-          <h2 className={sectionHeadingClassName}>Deleting your account</h2>
-          <p>Go to <Link href="/profile#account" className={linkClassName}>Profile → Account</Link> and choose Delete account. This deletes your account, training, activities, feedback, and Strava connection. Copies other athletes saved from Community stay in their accounts.</p>
-        </section>
-        <section className="space-y-2">
-          <h2 className={sectionHeadingClassName}>Contact</h2>
-          <p>Questions or requests: <a href={`mailto:${SUPPORT_EMAIL}`} className={linkClassName}>{SUPPORT_EMAIL}</a>.</p>
-        </section>
-      </div>
-    </PageShell>
+    <>
+      <SiteHeader />
+      <PageShell size="narrow">
+        <TopBar title="Privacy" description="Tempo Ride is a small training app. This page explains what it stores and why. Last updated 14 December 2026." />
+        <div className="space-y-7 text-sm leading-relaxed text-[var(--text-secondary)]">
+          <section className="space-y-2">
+            <h2 className={sectionHeadingClassName}>What we store</h2>
+            <ul className="list-disc space-y-1.5 pl-5">
+              <li><strong className="text-[var(--text)]">Your account:</strong> email address, name, and a hashed password. If you use Google sign-in, we also store your Google account ID and the sign-in tokens Google returns. We never see your Google password.</li>
+              <li><strong className="text-[var(--text)]">Your latest sign-in:</strong> we keep the time of your most recent sign-in and use it with account and workout totals to report overall usage to the app administrator.</li>
+              <li><strong className="text-[var(--text)]">Your profile:</strong> FTP, threshold heart rate and max heart rate.</li>
+              <li><strong className="text-[var(--text)]">Your workouts:</strong> workouts you save or make public, with their notes.</li>
+              <li><strong className="text-[var(--text)]">Your rides:</strong> Ride recordings may include power, heart rate, cadence, speed, and time. Block timer results include completion and workout duration.</li>
+              <li><strong className="text-[var(--text)]">Feedback you send:</strong> your message and the page you sent it from, with your name and email.</li>
+              <li><strong className="text-[var(--text)]">Strava, if you connect it:</strong> access tokens, which are stored encrypted. We use them only to upload the rides you choose.</li>
+            </ul>
+          </section>
+          <section className="space-y-2">
+            <h2 className={sectionHeadingClassName}>Why</h2>
+            <p>We use this data only to run Tempo for you: to sign you in, show your workouts and rides, and upload rides to Strava when you ask. We may also use it to fix problems you report.</p>
+          </section>
+          <section className="space-y-2">
+            <h2 className={sectionHeadingClassName}>What we don’t do</h2>
+            <p>We don’t sell your data or use it for advertising. We don’t run ads or use third-party analytics. The only cookies are the ones that keep you signed in and remember your settings.</p>
+          </section>
+          <section className="space-y-2">
+            <h2 className={sectionHeadingClassName}>Who else handles it</h2>
+            <p>Tempo Ride runs on Vercel (hosting) and Neon (database). Google sees your sign-in when you choose Continue with Google. Strava receives what you send to it. If you play a YouTube video during a ride, YouTube’s own privacy terms apply.</p>
+          </section>
+          <section className="space-y-2">
+            <h2 className={sectionHeadingClassName}>Sharing</h2>
+            <p>When you make a workout public, every signed-in Tempo athlete can see it in Community and save their own copy: its title, notes, and blocks, with your first name and last initial. You can make it private again at any time; copies others already saved stay theirs.</p>
+          </section>
+          <section className="space-y-2">
+            <h2 className={sectionHeadingClassName}>Deleting your account</h2>
+            <p>Go to <Link href="/profile#account" className={linkClassName}>Profile → Account</Link> and choose Delete account. This deletes your account, training, activities, feedback, and Strava connection. Copies other athletes saved from Community stay in their accounts.</p>
+          </section>
+          <section className="space-y-2">
+            <h2 className={sectionHeadingClassName}>Contact</h2>
+            <p>Questions or requests: <a href={`mailto:${SUPPORT_EMAIL}`} className={linkClassName}>{SUPPORT_EMAIL}</a>.</p>
+          </section>
+        </div>
+      </PageShell>
+    </>
   );
 }
