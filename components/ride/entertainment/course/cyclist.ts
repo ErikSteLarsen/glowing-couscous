@@ -83,7 +83,8 @@ function frameSpot(x: number, y: number, z: number) {
 type Paint = number | Enamel | [bottom: number, top: number];
 
 // Bake the facets of each rigid part into one draw call, including the colour changes.
-function part(parent: THREE.Object3D, draw: (tools: ReturnType<typeof shapes>) => void) {
+function part(parent: THREE.Object3D, draw: (tools: ReturnType<typeof shapes>) => void,
+  material: THREE.Material = new THREE.MeshLambertMaterial({ vertexColors: true })) {
   const positions: number[] = [], colors: number[] = [];
   const color = new THREE.Color();
   draw(shapes((geometry, tint) => {
@@ -108,7 +109,7 @@ function part(parent: THREE.Object3D, draw: (tools: ReturnType<typeof shapes>) =
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
   geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
   geometry.computeVertexNormals();
-  const mesh = new THREE.Mesh(geometry, new THREE.MeshLambertMaterial({ vertexColors: true }));
+  const mesh = new THREE.Mesh(geometry, material);
   mesh.castShadow = true;
   parent.add(mesh);
   return mesh;
@@ -155,7 +156,7 @@ function shapes(add: (geometry: THREE.BufferGeometry, tint: Paint) => void) {
     add(new THREE.LatheGeometry(points.map(([r, x]) => new THREE.Vector2(r, x)), 64).rotateZ(-Math.PI / 2), tint);
   }
   // The wordmark, wrapped three times onto each face.
-  function tempo(side: number) {
+  function tempo(side: number, color: number) {
     const letters = wordmark();
     const pos = letters.getAttribute('position');
     for (let i = 0; i < pos.count; i++) {
@@ -165,7 +166,7 @@ function shapes(add: (geometry: THREE.BufferGeometry, tint: Paint) => void) {
       pos.setXYZ(i, 0.017, r * Math.cos(angle), -r * Math.sin(angle));
     }
     if (side < 0) letters.rotateY(Math.PI);
-    for (let n = 0; n < 3; n++) add(letters.clone().rotateX((n - 0.19) * tau / 3), 0xffffff);
+    for (let n = 0; n < 3; n++) add(letters.clone().rotateX((n - 0.19) * tau / 3), color);
     letters.dispose();
   }
   function blade(tint: Paint, a: Point, b: Point, width: number, depth: number, taper = 1) {
@@ -180,36 +181,66 @@ function shapes(add: (geometry: THREE.BufferGeometry, tint: Paint) => void) {
   return { oval, tube, ring, profile, band, tempo, blade };
 }
 
+function wheel(group: THREE.Group, look: RiderLook, z: number) {
+  const rear = z > 0;
+  const type = rear ? look.rearWheel : look.frontWheel;
+  const rim = new THREE.Color(swatch('rims', look.rims).hex);
+  const lettering = new THREE.Color(swatch('wheelLettering', look.wheelLettering).hex);
+  const shallow = type === 'standard';
+  const inner = shallow ? 0.294 : 0.238;
+
+  const rolling = part(group, ({ band, tempo, tube }) => {
+    band(rubber, [0.323, -0.014], [0.331, -0.009], [radius, 0], [0.331, 0.009], [0.323, 0.014]);
+    if (!shallow && look.wheelLettering !== 'none') {
+      for (const side of [-1, 1]) tempo(side, lettering.getHex());
+    }
+    tube(graphite, [-0.05, 0, 0], [0.05, 0, 0], 0.019);
+    if (type === 'disc') return;
+    // The cassette occupies the drive side from 25 mm outwards.
+    const count = rear ? 24 : shallow ? 20 : 14;
+    if (rear) {
+      for (const x of [-0.032, 0.02]) tube(graphite, [x - 0.003, 0, 0], [x + 0.003, 0, 0], 0.029);
+    }
+    for (let i = 0; i < count; i++) {
+      const angle = tau * i / count;
+      const flange = angle + (i % 4 < 2 ? 1 : -1);
+      const start: Point = rear
+        ? [i % 2 ? 0.02 : -0.032, 0.025 * Math.cos(flange), 0.025 * Math.sin(flange)]
+        : [i % 2 ? 0.03 : -0.03, 0, 0];
+      tube(graphite, start, [0, (inner + 0.004) * Math.cos(angle), (inner + 0.004) * Math.sin(angle)], 0.0012);
+    }
+  });
+  // Only the lacquer reflects the sun. Keep the tyre, decals and spokes diffuse.
+  const gloss = look.rims === 'gloss'
+    ? new THREE.MeshPhongMaterial({ vertexColors: true, specular: 0x707680, shininess: 38 })
+    : undefined;
+  part(rolling, ({ band }) => {
+    for (const side of [-1, 1]) {
+      const face = (tint: number, ...points: [number, number][]) =>
+        band(tint, ...(side > 0 ? points : points.reverse()).map(([r, x]): [number, number] => [r, side * x]));
+      if (type === 'disc') {
+        face(rim.getHex(), [0.323, 0.014], [0.28, 0.013]);
+        const center = look.rims === 'matte' ? 0x252a31 : rim.clone().multiplyScalar(1.32).getHex();
+        face(center, [0.28, 0.013], [0.14, 0.021], [0.016, 0.024]);
+      } else if (gloss) {
+        face(rim.getHex(), [0.323, 0.014], [0.316, 0.0155], [inner + 0.017, 0.013], [inner + 0.006, 0.009], [inner, 0]);
+      } else if (shallow) {
+        face(rim.getHex(), [0.323, 0.014], [0.307, 0.014], [0.297, 0.009], [inner, 0]);
+      } else {
+        face(rim.getHex(), [0.323, 0.014], [0.257, 0.012], [0.24, 0.006], [inner, 0]);
+      }
+    }
+  }, gloss);
+  rolling.position.set(0, radius, z);
+  return rolling;
+}
+
 function bicycle(group: THREE.Group, look: RiderLook) {
   const accent = new THREE.Color(swatch('frame', look.frame).hex);
   const base = look.frame === 'midnight-blue' ? new THREE.Color(0x0c1120)
     : accent.clone().multiplyScalar(look.frame === 'white' ? 0.51 : 0.19);
   const enamel = { base, accent };
-  const wheels = [-0.5, 0.5].map((z) => {
-    const wheel = part(group, ({ band, tempo, tube }) => {
-      band(rubber, [0.323, -0.014], [0.331, -0.009], [radius, 0], [0.331, 0.009], [0.323, 0.014]);
-      for (const side of [-1, 1]) {
-        const face = (tint: number, ...points: [number, number][]) =>
-          band(tint, ...(side > 0 ? points : points.reverse()).map(([r, x]): [number, number] => [r, side * x]));
-        tempo(side);
-        if (z > 0) {
-          face(black, [0.323, 0.014], [0.28, 0.013]);
-          face(0x252a31, [0.28, 0.013], [0.14, 0.021], [0.016, 0.024]);
-        } else {
-          face(black, [0.323, 0.014], [0.257, 0.012], [0.24, 0.006], [0.238, 0]);
-        }
-      }
-      tube(graphite, [-0.05, 0, 0], [0.05, 0, 0], 0.019);
-      if (z < 0) {
-        for (let i = 0; i < 14; i++) {
-          const angle = tau * i / 14;
-          tube(graphite, [i % 2 ? 0.03 : -0.03, 0, 0], [0, 0.242 * Math.cos(angle), 0.242 * Math.sin(angle)], 0.0012);
-        }
-      }
-    });
-    wheel.position.set(0, radius, z);
-    return wheel;
-  });
+  const wheels = [wheel(group, look, -0.5), wheel(group, look, 0.5)];
   part(group, ({ tube, oval, ring, blade }) => {
     const bb: Point = [hub.x, hub.y, hub.z];
     const seat: Point = [0, 0.78, 0.247], head: Point = [0, 0.815, -0.34];
