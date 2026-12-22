@@ -5,6 +5,15 @@ import { ConfirmationDialogContent } from '@/components/tempobuilder/Confirmatio
 import { secondaryButtonClassName } from '@/components/ui';
 import type { RecoveryDraft } from '@/lib/draft-recovery';
 
+function draftLabel(draft: RecoveryDraft): string {
+  switch (draft.surface) {
+    case 'workout': return draft.resource === 'new' ? 'New workout' : 'Workout changes';
+    case 'live': return 'Workout in progress';
+    case 'look': return 'Rider and bike changes';
+    case 'profile': return 'Profile changes';
+  }
+}
+
 export function DraftRecoveryNotice({ candidates, status, onRestore, onDiscard, disabled = false }: {
   candidates: RecoveryDraft[]; status: 'idle' | 'kept' | 'unavailable';
   onRestore: (draft: RecoveryDraft) => void; onDiscard: (draft: RecoveryDraft) => void;
@@ -15,7 +24,7 @@ export function DraftRecoveryNotice({ candidates, status, onRestore, onDiscard, 
       <h2 className="text-base font-semibold">Pick up where you left off</h2>
       <p className="text-sm text-[var(--text-secondary)]">These unsaved changes are only on this device. Restore them, check them, then save.</p>
       {candidates.map((draft) => <div key={`${draft.resource}:${draft.writer}`} className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-sm">{draft.surface === 'workout' ? draft.resource === 'new' ? 'New workout' : 'Workout changes' : draft.surface === 'live' ? 'Workout in progress' : 'Profile changes'}&nbsp;– {new Date(draft.savedAt).toLocaleString()}</p>
+        <p className="text-sm">{draftLabel(draft)}&nbsp;– {new Date(draft.savedAt).toLocaleString()}</p>
         <div className="flex flex-wrap gap-3"><button type="button" disabled={disabled} className={secondaryButtonClassName} onClick={() => onRestore(draft)}>Restore</button><button type="button" disabled={disabled} className={secondaryButtonClassName} onClick={() => onDiscard(draft)}>Discard</button></div>
       </div>)}
     </section> : null}

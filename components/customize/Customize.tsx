@@ -5,7 +5,9 @@ import { useRouter } from 'next/navigation';
 import { AlertDialog } from '@ui-sdk/react/alert-dialog';
 import { Tabs } from '@ui-sdk/react/tabs';
 import { LockKeyhole, RotateCcw } from 'lucide-react';
-import { beforeMenuSignOut } from '@/components/SignOutButton';
+import { DraftRecoveryNotice } from '@/components/DraftRecoveryNotice';
+import { useDraftRecovery } from '@/components/useDraftRecovery';
+import { beforeMenuSignOut, type MenuSignOut } from '@/components/SignOutButton';
 import { ConfirmationDialogContent } from '@/components/tempobuilder/ConfirmationDialogContent';
 import { dangerTextClassName, ghostButtonClassName, pageHeadingClassName, PageShell, primaryButtonClassName, secondaryButtonClassName } from '@/components/ui';
 import { defaultLook, isAvailableLook, type RiderLook } from '@/lib/ride/rider-look';
@@ -16,6 +18,12 @@ import { Preview } from './Preview';
 
 function sameLook(a: RiderLook, b: RiderLook) {
   return (Object.keys(a) as Part[]).every(key => a[key] === b[key]);
+}
+
+type HistoryNavigation = EventTarget & { traverseTo: (key: string) => void };
+
+function historyNavigation() {
+  return typeof window === 'undefined' ? undefined : (window as Window & { navigation?: HistoryNavigation }).navigation;
 }
 
 export function Customize({ userId, initial, stage }: { userId: number; initial: RiderLook; stage: boolean }) {
@@ -31,8 +39,27 @@ export function Customize({ userId, initial, stage }: { userId: number; initial:
   const [confirm, setConfirm] = useState<{ action: 'reset' | 'leave'; run: () => void }>();
   const dirty = !sameLook(saved, draft);
 
+  // Without cancelable browser traversal, Back can unmount the editor without warning.
+  const navigation = historyNavigation();
+  const baseline = JSON.stringify(saved);
+  const recovery = useDraftRecovery({
+    userId: navigation ? null : userId, surface: 'look', resource: 'customize',
+    baseline, payload: JSON.stringify(draft), dirty, guardNavigation: false,
+    isRedundant: record => record.payload === baseline,
+  });
+  const { discard, status } = recovery;
   useEffect(() => {
-    if (!dirty) return;
+    if (!dirty && status === 'kept') discard();
+  }, [dirty, status, discard]);
+
+  // Keep navigation requests pending until the save settles, including edits made during the request.
+  const guardLeave = dirty || saving;
+  useEffect(() => {
+    if (!guardLeave && confirm?.action === 'leave') confirm.run();
+  }, [guardLeave, confirm]);
+
+  useEffect(() => {
+    if (!guardLeave) return;
     function guard(event: MouseEvent) {
       if (event.defaultPrevented || event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
       if (!(event.target instanceof Element)) return;
@@ -42,15 +69,22 @@ export function Customize({ userId, initial, stage }: { userId: number; initial:
       event.stopPropagation();
       leave(() => window.location.assign(link.href));
     }
+    function allowLeave() {
+      remove();
+      if (!navigation) discard();
+    }
     function leave(run: () => void) {
-      setConfirm({ action: 'leave', run: () => { remove(); run(); } });
+      setConfirm({ action: 'leave', run: () => { setConfirm(undefined); allowLeave(); run(); } });
     }
     function signOut(event: Event) {
       event.preventDefault();
-      leave((event as CustomEvent<() => void>).detail);
+      const resume = (event as CustomEvent<MenuSignOut>).detail;
+      setConfirm({ action: 'leave', run: async () => {
+        setConfirm(undefined);
+        const message = await resume(allowLeave);
+        if (message) setError(message);
+      } });
     }
-    // A same-document Back/Forward traversal bypasses both link clicks and beforeunload.
-    const navigation = (window as Window & { navigation?: EventTarget & { traverseTo: (key: string) => void } }).navigation;
     function traverse(event: Event) {
       const { navigationType, destination } = event as Event & {
         navigationType: string; destination: { key: string; sameDocument: boolean };
@@ -74,7 +108,7 @@ export function Customize({ userId, initial, stage }: { userId: number; initial:
     window.addEventListener(beforeMenuSignOut, signOut);
     window.addEventListener('beforeunload', warn);
     return remove;
-  }, [dirty]);
+  }, [guardLeave, navigation, discard]);
 
   function select(next: Part) {
     setPart(next);
@@ -119,11 +153,17 @@ export function Customize({ userId, initial, stage }: { userId: number; initial:
   }
 
   function reset() {
+    setConfirm(undefined);
     setDraft(defaultLook);
     setDisc(false);
     setError('');
     setFocus('body');
   }
+
+  let saveState = 'Saved';
+  if (saving) saveState = 'Saving…';
+  else if (disc) saveState = 'Preview only';
+  else if (dirty) saveState = 'Unsaved changes';
 
   const Layout = process.env.NODE_ENV === 'development' && stage ? StageLayout : PanelLayout;
   const preview = (
@@ -145,6 +185,23 @@ export function Customize({ userId, initial, stage }: { userId: number; initial:
     <PageShell size="wide" className="py-4! md:py-7!">
       <div className="grid min-w-0 grid-cols-1 items-center gap-y-4 md:grid-cols-[auto_1fr] md:gap-6">
         <h1 className={pageHeadingClassName}>Customize rider and bike</h1>
+        {(recovery.candidates.length > 0 || status === 'unavailable') && (
+          <div className="md:col-span-2">
+            <DraftRecoveryNotice candidates={recovery.candidates} status={status} disabled={guardLeave}
+              onDiscard={discard} onRestore={record => {
+                try {
+                  const restored: unknown = JSON.parse(record.payload);
+                  if (!isAvailableLook(restored)) throw new Error();
+                  recovery.restored(record);
+                  setDraft(restored);
+                  setDisc(false);
+                  setError('');
+                } catch {
+                  setError('Could not restore your changes. Discard them and try again.');
+                }
+              }} />
+          </div>
+        )}
         <Tabs<Tab> value={tab} className="min-w-0 md:col-span-2" onValueChange={next => {
           if (!next) return;
           setTab(next);
@@ -160,17 +217,17 @@ export function Customize({ userId, initial, stage }: { userId: number; initial:
             <RotateCcw size={16} aria-hidden />Reset to default
           </button>
           <span role="status" className={error ? `basis-full order-first md:order-last md:text-right ${dangerTextClassName}` : 'text-[13px] md:mx-3'}>
-            {error || (saving ? 'Saving…' : disc ? 'Preview only' : dirty ? 'Unsaved changes' : 'Saved')}
+            {error || saveState}
           </span>
           <button className={`${primaryButtonClassName} min-h-11! md:min-w-24`} disabled={!dirty || saving || disc} onClick={save}>Save</button>
         </div>
       </div>
-      {confirm && (
+      {confirm && dirty && !saving && (
         <AlertDialog open onOpenChange={open => { if (!open) setConfirm(undefined); }}>
           <ConfirmationDialogContent title={confirm.action === 'reset' ? 'Reset to default?' : 'Discard unsaved changes?'}
             description="You’ll lose the changes you haven’t saved to your rider and bike."
             cancelLabel="Keep editing" confirmLabel={confirm.action === 'reset' ? 'Reset to default' : 'Discard and leave'}
-            onConfirm={() => { setConfirm(undefined); confirm.run(); }} />
+            onConfirm={confirm.run} />
         </AlertDialog>
       )}
     </PageShell>

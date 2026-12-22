@@ -8,6 +8,7 @@ import { clearClientRecovery, loadSignedOutDocument } from '@/lib/client-recover
 import { buttonFocusClassName, secondaryButtonClassName } from '@/components/ui';
 
 // A confirmation can close the account popover. Resume the action without relying on its button staying mounted.
+export type MenuSignOut = (beforeRedirect?: () => void) => Promise<string | undefined>;
 export const beforeMenuSignOut = 'tempobuilder-before-menu-sign-out';
 
 type SignOutButtonProps = {
@@ -22,18 +23,22 @@ export function SignOutButton({ variant = 'button', signedOutPath = '/login' }: 
   const [errorMessage, setErrorMessage] = useState('');
   const { data: session } = useSession();
 
-  async function handleSignOut() {
+  async function handleSignOut(beforeRedirect?: () => void) {
     setIsSigningOut(true);
     setErrorMessage('');
 
     try {
-      await signOut({ redirect: false });
+      const result = await signOut({ redirect: false, redirectTo: signedOutPath });
+      if (!result?.url || new URL(result.url, location.href).searchParams.has('error')) throw new Error('Sign out failed');
       const userId = parseApplicationUserId(session?.user?.id);
       if (userId !== null) clearClientRecovery(userId);
+      beforeRedirect?.();
       loadSignedOutDocument(signedOutPath);
     } catch {
       setIsSigningOut(false);
-      setErrorMessage('Could not sign out. Try again.');
+      const message = 'Could not sign out. Try again.';
+      setErrorMessage(message);
+      return message;
     }
   }
 
@@ -43,7 +48,7 @@ export function SignOutButton({ variant = 'button', signedOutPath = '/login' }: 
         <button
           type="button"
           onClick={() => {
-            const event = new CustomEvent(beforeMenuSignOut, { cancelable: true, detail: handleSignOut });
+            const event = new CustomEvent<MenuSignOut>(beforeMenuSignOut, { cancelable: true, detail: handleSignOut });
             if (window.dispatchEvent(event)) void handleSignOut();
           }}
           disabled={isSigningOut}
@@ -62,7 +67,7 @@ export function SignOutButton({ variant = 'button', signedOutPath = '/login' }: 
     <div className="space-y-2">
       <button
         type="button"
-        onClick={handleSignOut}
+        onClick={() => void handleSignOut()}
         disabled={isSigningOut}
         className={secondaryButtonClassName}
       >
