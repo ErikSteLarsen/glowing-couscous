@@ -9,6 +9,16 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
 
 ## Latest change
 
+- Smoother bike and three hairstyles (2026-12-22). Frame, fork, bars, saddle,
+  bottles and wheels are curved, smooth-shaded surfaces (`course/shapes.ts`,
+  `bicycle.ts`); hand, pad and wheel positions are unchanged. The female rider can
+  have a braid, a ponytail or a side bun (`course/hair.ts`). Looks saved earlier
+  keep the braid. The bike went from 12,500 to 41,600 triangles; update time per
+  frame is unchanged. Every `pnpm verify:full` step passed, run as parallel
+  commands: 732 database-enabled suite tests with no skips, 23 browser tests and
+  41 desktop tests. Two browser tests failed once while everything ran together
+  and then passed twice alone. Signed-in Chromium saved, reloaded and rode with
+  each hairstyle in 3D and 2D. Not measured on a physical phone.
 - Smooth rider body (2026-12-22). Torso, sleeves, shorts, arms, legs and hands are continuous smooth-shaded
   surfaces (`course/rider-skin.ts`, `rider-torso.ts`, `rider-limbs.ts`). Joint
   positions and bone directions match the previous model in every frame of all

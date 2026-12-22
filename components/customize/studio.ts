@@ -5,7 +5,7 @@ import type { RiderLook } from '@/lib/ride/rider-look';
 
 // Height, fore/aft center and vertical field of view in the course rider’s meter scale.
 const framing = {
-  body: [0.77, 0, 1.82], helmet: [1.46, -0.36, 0.64], jersey: [1.21, -0.07, 1.08], sleeveStripe: [1.21, -0.2, 0.72],
+  body: [0.77, 0, 1.82], hair: [1.4, -0.24, 0.78], helmet: [1.46, -0.36, 0.64], jersey: [1.21, -0.07, 1.08], sleeveStripe: [1.21, -0.2, 0.72],
   shorts: [0.89, 0.13, 0.92], socks: [0.39, 0.08, 0.76], shoes: [0.29, 0.05, 0.72],
   frame: [0.58, 0, 1.26], frontWheel: [0.36, -0.5, 0.91], rearWheel: [0.36, 0.5, 0.91],
   rims: [0.36, 0.5, 0.91], wheelLettering: [0.36, 0.5, 0.91],
