@@ -272,7 +272,6 @@ export function UnsavedRidesNotice({ userId, excludeSessionId, home = false }: {
   return (
     <aside
       aria-label={unsavedCount ? 'Unsaved rides and workouts' : 'Saved rides'}
-      data-home-recovery-primary={priorityRide || priorityOnline || priorityFollowed ? '' : undefined}
       className={`${unsavedCount ? noticeBoxClassNames.warning : noticeBoxClassNames.info}${home ? ' ride-home__recovery' : ''}`}
     >
       {unsavedCount > 0 && !singleHomeRecovery ? <p className="font-medium">{unsavedCount === 1 ? 'One ride or workout is not saved yet' : `${unsavedCount} rides or workouts are not saved yet`}</p> : null}

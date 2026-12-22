@@ -2,9 +2,10 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
-import { Settings, ShieldCheck, Shirt, UserRound } from 'lucide-react';
+import { Download, Settings, ShieldCheck, Shirt, UserRound } from 'lucide-react';
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '@ui-sdk/react/popover';
 import { FeedbackDialog } from '@/components/FeedbackDialog';
+import { useCanInstallDesktopApp } from '@/components/RideAppLaunch';
 import { SignOutButton } from '@/components/SignOutButton';
 import { buttonFocusClassName } from '@/components/ui';
 import { isProfileActionActive, profileActions } from '@/lib/app-navigation';
@@ -28,6 +29,7 @@ export function AppProfileMenu({ user, pathname, theme, onThemeChange }: {
   onThemeChange: (theme: ReturnType<typeof themePreference>) => void;
 }) {
   const [open, setOpen] = useState(false);
+  const canInstallDesktopApp = useCanInstallDesktopApp();
 
   return (
     <div className="app-avatar">
@@ -57,6 +59,13 @@ export function AppProfileMenu({ user, pathname, theme, onThemeChange }: {
                 </Link>
               );
             })}
+          </div>
+          <div className="border-t border-[var(--nav-border)] py-1">
+            {canInstallDesktopApp ? (
+              <Link href="/download" onClick={() => setOpen(false)} className={menuRow}>
+                <Download aria-hidden="true" size={16} strokeWidth={1.5} className="shrink-0" /> Download the desktop app
+              </Link>
+            ) : null}
             <FeedbackDialog className={`${menuRow} w-full`} />
             {user.isAdmin ? (
               <Link href="/admin" onClick={() => setOpen(false)} aria-current={pathname === '/admin' ? 'page' : undefined}

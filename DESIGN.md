@@ -944,6 +944,12 @@ guide once all three are complete. Setup pages use the same terrain, one
 focused panel and the relevant primary action. Keep a way to skip a step and
 close the flow. Mark Trainer as optional in the step label. Use the official
 Connect with Strava assets in the two themes.
+When the browser can't pair a trainer, say why in one row below the setup
+guide, with **Download the desktop app** at its right edge (below the text on
+phone widths). It asks before downloading the installer for the rider's system.
+The account menu links to the download page, grouped with Send feedback under a
+hairline divider. Hide both in the desktop app and on
+phones and tablets.
 Floor motion follows scroll and stays still with reduced motion.
 
 On desktop, fill the sheet below the hero with complete recent rides that fit
@@ -953,5 +959,5 @@ link using the actual count. Show the recorded trace and available measurements.
 The full row highlights on hover and
 opens the ride review. Connected riders see independent Strava actions, with
 **On Strava** as a compact secondary link that opens a new tab.
-Put recovery at the top of the hero. While recovery offers a primary
-action, give both ride buttons the secondary treatment.
+Put recovery at the top of the hero. Both ride buttons keep the primary
+treatment while it shows.

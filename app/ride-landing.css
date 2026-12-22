@@ -108,7 +108,7 @@
 .ride-home__hint {
   display: flex;
   gap: 8px;
-  align-items: flex-start;
+  align-items: center;
   margin-top: 12px;
   padding: 10px 12px;
   border: 1px solid var(--border);
@@ -118,17 +118,8 @@
   font-size: 13px;
   line-height: 1.45;
 }
-.ride-home__hint svg { flex: none; margin-top: 1px; color: var(--brand); }
-/* Recovery takes priority over starting another ride. */
-.ride-home:has([data-home-recovery-primary]) .ride-home__cta {
-  border: 1px solid var(--ride-control-border);
-  background: transparent;
-  color: var(--text);
-}
-.ride-home:has([data-home-recovery-primary]) .ride-home__cta:hover {
-  background: var(--brand-tint);
-  border-color: var(--brand);
-}
+.ride-home__hint > svg { flex: none; color: var(--brand); }
+.ride-home__hint > p { flex: 1; min-width: 0; }
 
 :root[data-paired-trainer-at-boot] [data-awaiting-trainer] { display: none; }
 
@@ -319,6 +310,9 @@
   .ride-home__motion { mask-image: linear-gradient(90deg, transparent 54%, black 88%); }
   .ride-home__cta { min-width: 0; }
   .ride-home__guide { padding: 14px; }
+  .ride-home__hint { flex-wrap: wrap; }
+  .ride-home__hint > svg { align-self: flex-start; margin-top: 2px; }
+  .ride-home__hint > button { width: 100%; margin-top: 4px; }
   .ride-home__steps { width: 100%; display: grid; }
   .ride-home__step { display: flex; width: 100%; }
   .ride-home__recovery .ride-home__recovery-dot + div + div { gap: 4px; }

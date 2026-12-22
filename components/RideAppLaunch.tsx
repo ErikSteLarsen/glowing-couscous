@@ -36,6 +36,13 @@ export function useInDesktopApp(): boolean {
   return useSyncExternalStore(subscribeToNothing, isInDesktopApp, () => false);
 }
 
+/** True in a browser on a computer the desktop app has an installer for; false during server rendering. */
+export function useCanInstallDesktopApp(): boolean {
+  const os = useRideOs();
+  const inDesktopApp = useInDesktopApp();
+  return !inDesktopApp && os !== null && os !== 'other';
+}
+
 /** Link to the public download page; opens a new tab so an in-progress workout stays put. */
 export function GetDesktopAppLink({ children = 'Get the desktop app', className = 'text-[var(--brand)] underline underline-offset-4 hover:decoration-2' }: { children?: ReactNode; className?: string }) {
   return (
