@@ -17,7 +17,7 @@ function checkRim(wheel, type) {
   assert.ok(Math.abs(inner - expected[type]) < 0.001, `${type} inner radius ${inner}`);
 }
 
-testBodies('builds and rolls every wheel combination, including the preview disc', (look) => {
+testBodies('builds and rolls every wheel combination', (look) => {
   for (const { id: frontWheel } of frontWheels) {
     for (const { id: rearWheel } of rearWheels) {
       const { frame, group, update } = createCyclist({ ...look, frontWheel, rearWheel });

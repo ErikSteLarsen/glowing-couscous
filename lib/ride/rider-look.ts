@@ -13,6 +13,16 @@ export const palettes = {
     { id: 'forest', label: 'Forest green', hex: '#23523f' },
     { id: 'sky', label: 'Sky blue', hex: '#7fb2d6' },
   ],
+  /** One band above the hem of each sleeve. */
+  sleeveStripe: [
+    { id: 'none', label: 'No stripe', hex: '#20242a' },
+    { id: 'white', label: 'White', hex: '#ffffff' },
+    { id: 'black', label: 'Black', hex: '#1b1e24' },
+    { id: 'gray', label: 'Gray', hex: '#8d949c' },
+    { id: 'navy', label: 'Navy', hex: '#1d2d50' },
+    { id: 'red', label: 'Red', hex: '#b3262e' },
+    { id: 'sky', label: 'Sky blue', hex: '#7fb2d6' },
+  ],
   shorts: [
     { id: 'midnight', label: 'Midnight', hex: '#192330' },
     { id: 'black', label: 'Black', hex: '#15171b' },
@@ -63,16 +73,8 @@ export type Palette = keyof typeof palettes;
 
 export const riderBodies = [{ id: 'male', label: 'Male' }, { id: 'female', label: 'Female' }] as const;
 
-type WheelOption = { id: string; label: string; description: string; price?: number };
-export const frontWheels = [
-  { id: 'standard', label: 'Standard', description: 'Shallow rim with visible spokes' },
-  { id: 'deep', label: 'Deep section', description: 'Tall aerodynamic rim' },
-] as const satisfies readonly WheelOption[];
-/** An option with a price is locked. Coins cannot be earned or spent yet, so nobody can select it. */
-export const rearWheels = [
-  ...frontWheels,
-  { id: 'disc', label: 'Disc wheel', description: 'Solid carbon time trial wheel', price: 1500 },
-] as const satisfies readonly WheelOption[];
+export const frontWheels = [{ id: 'standard', label: 'Standard' }, { id: 'deep', label: 'Deep section' }] as const;
+export const rearWheels = [...frontWheels, { id: 'disc', label: 'Disc' }] as const;
 
 export type RiderLook = { [P in Palette]: (typeof palettes)[P][number]['id'] } & {
   body: (typeof riderBodies)[number]['id'];
@@ -81,20 +83,15 @@ export type RiderLook = { [P in Palette]: (typeof palettes)[P][number]['id'] } &
 };
 
 export const defaultLook: RiderLook = {
-  body: 'male', jersey: 'royal', shorts: 'midnight', shoes: 'white', socks: 'white', helmet: 'royal',
-  frame: 'midnight-blue', rims: 'matte', wheelLettering: 'white', frontWheel: 'deep', rearWheel: 'deep',
+  body: 'male', jersey: 'royal', sleeveStripe: 'none', shorts: 'midnight', shoes: 'white', socks: 'white', helmet: 'royal',
+  frame: 'midnight-blue', rims: 'matte', wheelLettering: 'white', frontWheel: 'deep', rearWheel: 'disc',
 };
 
-export function isLocked(option: WheelOption) {
-  return option.price !== undefined;
-}
-
-const unlocked = (options: readonly WheelOption[]) => options.filter((option) => !isLocked(option));
 const choices: Record<keyof RiderLook, readonly { id: string }[]> = {
-  ...palettes, body: riderBodies, frontWheel: unlocked(frontWheels), rearWheel: unlocked(rearWheels),
+  ...palettes, body: riderBodies, frontWheel: frontWheels, rearWheel: rearWheels,
 };
 
-/** Reads a saved look. Anything unknown, missing or locked falls back to the default for that part. */
+/** Reads a saved look. Anything unknown or missing falls back to the default for that part. */
 export function readLook(value: unknown): RiderLook {
   const saved = (value && typeof value === 'object' ? value : {}) as Record<string, unknown>;
   return Object.fromEntries(Object.entries(choices).map(([key, options]) => [
@@ -102,8 +99,8 @@ export function readLook(value: unknown): RiderLook {
   ])) as RiderLook;
 }
 
-/** True when every part is present, known and free to use. */
-export function isAvailableLook(value: unknown): value is RiderLook {
+/** True when every part is present and known. */
+export function isRiderLook(value: unknown): value is RiderLook {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
   const look = value as Record<string, unknown>;
   return Object.keys(look).length === Object.keys(choices).length

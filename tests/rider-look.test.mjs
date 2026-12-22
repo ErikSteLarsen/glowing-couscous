@@ -2,15 +2,15 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createRequire } from 'node:module';
 import { build } from 'esbuild';
-import { defaultLook, isAvailableLook, readLook } from '../lib/ride/rider-look.ts';
+import { defaultLook, isRiderLook, readLook } from '../lib/ride/rider-look.ts';
 
 test('only complete, available looks can be saved, and reads repair each part independently', () => {
   const custom = { ...defaultLook, body: 'female', socks: 'red', frontWheel: 'standard' };
-  assert.ok(isAvailableLook(custom));
+  assert.ok(isRiderLook(custom));
   assert.deepEqual(readLook(custom), custom);
   for (const bad of [null, [], 12, 'royal', {}, { ...custom, body: 'unknown' }, { socks: 'red' },
     { ...custom, jersey: ['red'] }, { ...custom, rearWheel: 'disc' }, { ...custom, userId: 7 }]) {
-    assert.equal(isAvailableLook(bad), false);
+    assert.equal(isRiderLook(bad), false);
   }
   assert.deepEqual(readLook(null), defaultLook);
   assert.deepEqual(readLook({ socks: 'red', rearWheel: 'disc', extra: true, jersey: 'unknown' }), { ...defaultLook, socks: 'red' });

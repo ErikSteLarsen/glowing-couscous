@@ -10,7 +10,7 @@ import { useDraftRecovery } from '@/components/useDraftRecovery';
 import { beforeMenuSignOut, type MenuSignOut } from '@/components/SignOutButton';
 import { ConfirmationDialogContent } from '@/components/tempobuilder/ConfirmationDialogContent';
 import { dangerTextClassName, ghostButtonClassName, pageHeadingClassName, PageShell, primaryButtonClassName, secondaryButtonClassName } from '@/components/ui';
-import { defaultLook, isAvailableLook, type RiderLook } from '@/lib/ride/rider-look';
+import { defaultLook, isRiderLook, type RiderLook } from '@/lib/ride/rider-look';
 import type { Editor, Part, Tab } from './Choices';
 import { PanelLayout } from './PanelLayout';
 import { StageLayout } from './StageLayout';
@@ -132,7 +132,7 @@ export function Customize({ userId, initial, stage }: { userId: number; initial:
   };
 
   async function save() {
-    if (saving || disc || !dirty || !isAvailableLook(draft)) return;
+    if (saving || disc || !dirty || !isRiderLook(draft)) return;
     setSaving(true);
     setError('');
     try {
@@ -191,7 +191,7 @@ export function Customize({ userId, initial, stage }: { userId: number; initial:
               onDiscard={discard} onRestore={record => {
                 try {
                   const restored: unknown = JSON.parse(record.payload);
-                  if (!isAvailableLook(restored)) throw new Error();
+                  if (!isRiderLook(restored)) throw new Error();
                   recovery.restored(record);
                   setDraft(restored);
                   setDisc(false);

@@ -170,7 +170,7 @@ including hidden legacy rows.
   from defaults. Both rides pass the look through `RiderLookContext` to the
   same `createCyclist` used in Customize. The locked disc is preview only.
   The route rejects a changed account with 409. The account service validates
-  the full look with `isAvailableLook` and updates only the authenticated
+  the full look with `isRiderLook` and updates only the authenticated
   user's look, preserving the Profile and FTP revision in `User.updatedAt`.
   Deleting the account removes its look. On application rollback, leave the
   nullable column in place so saved choices survive.

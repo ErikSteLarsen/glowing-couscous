@@ -1,4 +1,4 @@
-import { isAvailableLook, readLook } from './ride/rider-look.ts';
+import { isRiderLook, readLook } from './ride/rider-look.ts';
 import type { Prisma } from './generated/prisma/client.ts';
 import { prisma } from './prisma.ts';
 import { normalizePerformanceProfile, parsePerformanceProfileJson, serializePerformanceProfile, validatePerformanceProfile } from './performance-profile.ts';
@@ -38,7 +38,7 @@ export function createAccountService({ db = prisma }: AccountServiceDeps = {}) {
     },
 
     async saveRiderLook(userId: number, look: unknown) {
-      if (!isAvailableLook(look)) return false;
+      if (!isRiderLook(look)) return false;
       // Like sign-in tracking, leave the Profile and FTP revision (updatedAt) untouched.
       const changed = await db.$executeRaw`
         UPDATE "User" SET "riderLook" = ${JSON.stringify(look)}::jsonb WHERE id = ${userId}

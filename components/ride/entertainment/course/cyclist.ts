@@ -26,7 +26,8 @@ function kitColors(look: RiderLook) {
   const royal = look.jersey === 'royal';
   const line = look.jersey === 'white' ? 0x95a4b8 : jersey.clone().lerp(new THREE.Color(0xffffff), 0.58).getHex();
   return {
-    yoke, cuff: trim, edge: 0xffffff, collar: trim, tab: 0xffffff, hem: trim,
+    yoke, collar: trim, tab: 0xffffff, hem: trim,
+    sleeveStripe: look.sleeveStripe === 'none' ? yoke : new THREE.Color(swatch('sleeveStripe', look.sleeveStripe).hex).getHex(),
     line: royal ? 0x91dfff : line,
     base: royal ? trim : jersey.clone().multiplyScalar(look.jersey === 'white' ? 0.38 : 0.18).getHex(),
     pocket: royal ? 0x284592 : jersey.clone().lerp(new THREE.Color(0x8995a8), 0.22).getHex(),
@@ -349,10 +350,10 @@ function sleeve(group: THREE.Group, side: number, kit: Kit, female: boolean) {
   if (female) {
     for (const point of [...opening, ...cap, ...shoulder]) point.x *= jerseyWidth(point.y);
   }
-  // Duplicate rings at the cuff to keep the colours crisp with indexed faces.
+  // Duplicate rings at the stripe and hem to keep the colours crisp with indexed faces.
   const bands = [
     [0.081, 0.057, kit.yoke], [0.124, 0.052, kit.yoke], [0.164, 0.05, kit.yoke],
-    [0.164, 0.05, kit.cuff], [0.193, 0.048, kit.cuff], [0.193, 0.048, kit.edge], [0.211, 0.047, kit.edge],
+    [0.164, 0.05, kit.sleeveStripe], [0.193, 0.048, kit.sleeveStripe], [0.193, 0.048, kit.yoke], [0.211, 0.047, kit.yoke],
     [0.211, 0.047, skin], [0.237, 0.046, skin], [0.279, 0.037, skin], [0.303, 0.036, skin],
   ];
   const geometry = new THREE.BufferGeometry();
