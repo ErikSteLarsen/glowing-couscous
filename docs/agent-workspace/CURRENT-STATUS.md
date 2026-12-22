@@ -9,6 +9,16 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
 
 ## Latest change
 
+- Desktop app downloads (2026-12-22). The Bluetooth notice on Ride home sits
+  below Ride setup with a download button at its right edge, and the account menu
+  links to the download page. Both are hidden in the desktop app and on phones.
+  Every `pnpm verify:full` step passed, run as parallel commands: 733
+  database-enabled suite tests with no skips, 23 browser tests and 41 desktop
+  tests. Signed-in Chromium with simulated Firefox on Linux checked the row,
+  dialog, focus return and menu at 1440 px in light and dark and 390 px in light.
+  Start free ride and Browse workouts also keep their primary style while an
+  unsaved ride shows; Chromium measured both before and after at the same sizes,
+  with a stubbed unfinished workout.
 - White socks only (2026-12-22). Customize still shows every sock color, but only
   white can be chosen. The server refuses other colors and looks saved with one
   show white. Every `pnpm verify:full` step passed, run as parallel commands: 733

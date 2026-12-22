@@ -25,7 +25,7 @@ function shortDate(day: string, pattern = 'd MMM') {
   return format(fromDayKey(day), pattern);
 }
 
-function RideChoices({ serverBluetooth }: { serverBluetooth: BluetoothBlocker | null }) {
+function RideChoices() {
   return (
     <div className="workspace-container ride-home__choices">
       <div className="ride-home__cards">
@@ -63,7 +63,6 @@ function RideChoices({ serverBluetooth }: { serverBluetooth: BluetoothBlocker | 
           </div>
         </section>
       </div>
-      <TrainerHint serverBluetooth={serverBluetooth} />
     </div>
   );
 }
@@ -134,8 +133,9 @@ export function RideHome({ dashboard, userId, serverBluetooth }: { dashboard: Ho
           <UnsavedRidesNotice userId={userId} home />
           <h1 id="ride-home-title">Start a ride</h1>
         </div>
-        <RideChoices serverBluetooth={serverBluetooth} />
+        <RideChoices />
         <SetupGuide ftpWatts={ftpWatts} stravaConnected={stravaConnected} serverBluetooth={serverBluetooth} />
+        <TrainerHint serverBluetooth={serverBluetooth} />
       </section>
       <div className="ride-home__sheet"><RecentRides {...dashboard} /></div>
     </div>
