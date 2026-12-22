@@ -113,7 +113,8 @@ export function roadsidePose(bike: T.Group, fork: T.Group, shoulder: number) {
   const pelvis = new T.Quaternion(), joint = new T.Quaternion(), local = new T.Quaternion();
   const lateral = new T.Vector3(), neutral = new T.Quaternion();
   const radians = (column: number) => leg(swingTime, column) * Math.PI / 180;
-  let restShape: T.BufferAttribute | undefined;
+  let restShape: T.BufferAttribute[] | undefined, twist = 0;
+  const normal = new T.Vector3();
   const heading = (u: number) => -direction * Math.atan(lane(u).slope);
   const headingShift = (u: number) => 0.5 * Math.sin(heading(u));
   const rise = (u: number) => 0.5 * (1 - Math.cos(heading(u)));
@@ -193,6 +194,14 @@ export function roadsidePose(bike: T.Group, fork: T.Group, shoulder: number) {
     start.copy(body.position).addScaledVector(lateral, side);
   }
 
+  /** Turns a point on the trunk, and directions there, with the pelvis. */
+  function spine(point: T.Vector3, ...directions: T.Vector3[]) {
+    if (!twist) return;
+    joint.slerpQuaternions(neutral, local, twist * (1 - ease(point.y, 0, 0.42)));
+    point.applyQuaternion(joint);
+    for (const direction of directions) direction.applyQuaternion(joint);
+  }
+
   function torso(body: T.Mesh, head: T.Mesh, time: number) {
     // Pulling the bike up, the hips drop back first and the arms draw it after them.
     const push = ease(t, park - 0.05, park + lerp(0.7, 1.1, resumed)) - release;
@@ -245,21 +254,20 @@ export function roadsidePose(bike: T.Group, fork: T.Group, shoulder: number) {
     // The shorts share a mesh with the jersey. They follow the pelvis,
     // and the rotation fades out toward the rib cage.
     body.userData.pelvis = pelvis;
-    const weight = ease(swingTime, 0.9, 1.4);
-    if (weight || turning) {
-      turning = weight > 0;
+    twist = ease(swingTime, 0.9, 1.4);
+    if (twist || turning) {
+      turning = twist > 0;
       local.copy(body.quaternion).invert().multiply(pelvis);
-      const skin = body.geometry.getAttribute('position');
-      restShape ??= skin.clone() as T.BufferAttribute;
-      for (let i = 0; i < skin.count; i++) {
-        target.fromBufferAttribute(restShape, i);
+      const cloth = body.geometry.getAttribute('position'), light = body.geometry.getAttribute('normal');
+      restShape ??= [cloth.clone(), light.clone()] as T.BufferAttribute[];
+      for (let i = 0; i < cloth.count; i++) {
+        target.fromBufferAttribute(restShape[0], i);
         if (target.y >= 0.42) continue;
-        joint.slerpQuaternions(neutral, local, weight * (1 - ease(target.y, 0, 0.42)));
-        target.applyQuaternion(joint);
-        skin.setXYZ(i, target.x, target.y, target.z);
+        spine(target, normal.fromBufferAttribute(restShape[1], i));
+        cloth.setXYZ(i, target.x, target.y, target.z);
+        light.setXYZ(i, normal.x, normal.y, normal.z);
       }
-      skin.needsUpdate = true;
-      body.geometry.computeVertexNormals();
+      cloth.needsUpdate = light.needsUpdate = true;
     }
     // The eyes find the bike before the hands do, and leave it last.
     const check = ease(t, park + 0.02, park + 0.55) - away;
@@ -481,5 +489,5 @@ export function roadsidePose(bike: T.Group, fork: T.Group, shoulder: number) {
     bend.lerp(target, ease(t, 0.2, 0.9));
     return free;
   }
-  return { update, hip, torso, foot, hand, contactPoint };
+  return { update, hip, spine, torso, foot, hand, contactPoint };
 }
