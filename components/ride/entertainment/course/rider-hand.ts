@@ -4,10 +4,26 @@ import * as T from 'three';
 // Y points out of the glove and the fingers curl from -Z towards -Y.
 type Ring = [x: number, y: number, z: number, width: number, depth?: number];
 
+const palmSides = 18, fingerSides = 10;
+// Where each ring of a finger lies between its seven joints.
+const joints = [0, 1, 2, 2.5, 3, 3.5, 4, 4.5, 5, 6];
+
 function shape(glove: number, skin: number, pose: 'wrap' | 'lever' | 'loose' | 'high') {
   const positions: number[] = [], colors: number[] = [], indices: number[] = [];
   const tint = new T.Color();
-  function sweep(path: Ring[], exposed: number, sides = 6) {
+  function sweep(keys: Ring[], exposed: number, sides = fingerSides) {
+    // Round off the bends between the joints. The glove ends in two close rings, which stay as they are.
+    const from = exposed === Infinity ? 1 : exposed;
+    const path = keys.flatMap((key, i) => {
+      if (i < from || i > keys.length - 3) return [key];
+      const [a, b, c] = [keys[Math.max(from, i - 1)], keys[i + 1], keys[Math.min(keys.length - 1, i + 2)]];
+      const middle = key.map((_, k) => {
+        const at = (ring: Ring) => ring[k] ?? ring[3];
+        return (9 * (at(key) + at(b)) - at(a) - at(c)) / 16;
+      });
+      if (key.length === 4 && b.length === 4) middle.length = 4;
+      return [key, middle as unknown as Ring];
+    });
     const start = positions.length / 3;
     path.forEach(([x, y, z, w, h = w], i) => {
       const a = path[Math.max(0, i - 1)], b = path[Math.min(path.length - 1, i + 1)];
@@ -26,10 +42,12 @@ function shape(glove: number, skin: number, pose: 'wrap' | 'lever' | 'loose' | '
     for (let j = 1; j < sides - 1; j++) indices.push(start, start + j, start + j + 1, last, last + j + 1, last + j);
   }
 
+  let palm = 0;
   const loose = pose === 'loose', lever = pose === 'lever';
   sweep(loose
-    ? [[0, 0, 54, 26, 21], [0, 0, 33, 33, 20], [0, 0, 3, 43, 16], [0, -2, -16, 41, 13]]
-    : [[0, 8, 53, 26, 22], [0, 21, 34, 36, 20], [0, 33, 5, 43, 16], [0, 30, -15, 41, 13]], Infinity, 10);
+    ? [[0, 0, 54, 26, 21], [0, 0, 33, 33, 20], [0, 0, 3, 43, 16], [0, -2, -14, 41, 13], [0, -2, -19, 36, 9]]
+    : [[0, 8, 53, 26, 22], [0, 21, 34, 36, 20], [0, 33, 5, 43, 16], [0, 30, -13, 41, 13], [0, 29, -18, 36, 9]], Infinity, palmSides);
+  palm = positions.length;
 
   for (let i = 0; i < 4; i++) {
     const x = (i - 1.5) * 20, r = [9.2, 9.4, 8.9, 8][i];
@@ -63,7 +81,31 @@ function shape(glove: number, skin: number, pose: 'wrap' | 'lever' | 'loose' | '
     [-26, 20, 30, 16], [-41, 8, 33, 13], [-42, 4, 33, 11],
     [-44, -15, 27, 10], [-38, -26, 17, 9], [-34, -28, 12, 5],
   ], 2);
-  return { positions, colors, indices };
+  return { positions, colors, indices, palm };
+}
+
+/** Vertex normals from the faces around each point, without allocating anything per frame. */
+function soften(geometry: T.BufferGeometry) {
+  const p = geometry.getAttribute('position').array, n = geometry.getAttribute('normal').array, index = geometry.getIndex()!.array;
+  n.fill(0);
+  for (let i = 0; i < index.length; i += 3) {
+    const a = index[i] * 3, b = index[i + 1] * 3, c = index[i + 2] * 3;
+    const ux = p[b] - p[a], uy = p[b + 1] - p[a + 1], uz = p[b + 2] - p[a + 2];
+    const vx = p[c] - p[a], vy = p[c + 1] - p[a + 1], vz = p[c + 2] - p[a + 2];
+    const x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx;
+    for (const k of [a, b, c]) {
+      n[k] += x;
+      n[k + 1] += y;
+      n[k + 2] += z;
+    }
+  }
+  for (let i = 0; i < n.length; i += 3) {
+    const size = Math.hypot(n[i], n[i + 1], n[i + 2]) || 1;
+    n[i] /= size;
+    n[i + 1] /= size;
+    n[i + 2] /= size;
+  }
+  geometry.getAttribute('normal').needsUpdate = true;
 }
 
 export function riderHand(side: number, glove: number, skin: number) {
@@ -77,7 +119,7 @@ export function riderHand(side: number, glove: number, skin: number) {
   const lever = shape(glove, skin, 'lever').positions;
   const loose = shape(glove, skin, 'loose').positions;
   geometry.computeVertexNormals();
-  const mesh = new T.Mesh(geometry, new T.MeshLambertMaterial({ vertexColors: true, flatShading: true }));
+  const mesh = new T.Mesh(geometry, new T.MeshLambertMaterial({ vertexColors: true }));
   mesh.scale.x = side;
   mesh.castShadow = true;
   const offset = new T.Vector3(), rest = new T.Quaternion();
@@ -87,8 +129,9 @@ export function riderHand(side: number, glove: number, skin: number) {
   const forward = new T.Vector3(0, 0, -1);
   const cuff = new T.Quaternion();
   // Coordinates per sweep, including XYZ for each vertex.
-  const circle = Array.from({ length: 10 }, (_, i) => new T.Vector2(Math.cos(i * Math.PI / 5), Math.sin(i * Math.PI / 5)));
-  const palm = 4 * 10 * 3, finger = 7 * 6 * 3;
+  const circle = Array.from({ length: palmSides }, (_, i) => new T.Vector2(Math.cos(i * 2 * Math.PI / palmSides), Math.sin(i * 2 * Math.PI / palmSides)));
+  const ring = fingerSides * 3, finger = joints.length * ring, { palm } = base;
+  const curl = joints.map((joint) => T.MathUtils.smoothstep(joint, 2, 6));
   geometry.boundingSphere = new T.Sphere(new T.Vector3(), 0.18);
 
   function fit(
@@ -128,12 +171,12 @@ export function riderHand(side: number, glove: number, skin: number) {
     wrist.x *= side;
     const positions = vertices.array;
     const onLever = hood * (1 - free) * (1 - open);
-    for (let i = 60; i < positions.length; i++) {
+    for (let i = 2 * palmSides * 3; i < positions.length; i++) {
       const value = base.positions[i];
       const lift = i < palm ? 0 : raised[1 + Math.floor((i - palm) / finger)];
       positions[i] = value + onLever * (lever[i] - value) + free * (loose[i] - value) + lift * (high[i] - value);
       if (i >= palm && i < palm + 4 * finger && i % 3 === 2) {
-        const tip = T.MathUtils.smoothstep((i - palm) % finger, 36, 108);
+        const tip = curl[Math.floor((i - palm) % finger / ring)];
         positions[i] -= 0.029 * tip * 4 * lift * (1 - lift) * top;
       }
     }
@@ -141,14 +184,15 @@ export function riderHand(side: number, glove: number, skin: number) {
     // cross sections perpendicular to the palm even when standing.
     offset.set(0, 0.033 * (1 - free), 0.005).sub(wrist);
     cuff.setFromUnitVectors(forward, offset.normalize());
-    for (let i = 0; i < 10; i++) {
+    for (let i = 0; i < palmSides; i++) {
       const { x, y } = circle[i];
       offset.set(x * 0.028, y * 0.023, 0).applyQuaternion(cuff).add(wrist);
       vertices.setXYZ(i, offset.x, offset.y, offset.z);
       offset.set(x * 0.035, y * 0.02, 0).applyQuaternion(cuff).addScaledVector(wrist, 0.5);
-      vertices.setXYZ(i + 10, offset.x, offset.y + 0.016 * (1 - free), offset.z + 0.003);
+      vertices.setXYZ(i + palmSides, offset.x, offset.y + 0.016 * (1 - free), offset.z + 0.003);
     }
     vertices.needsUpdate = true;
+    soften(geometry);
   }
   return { mesh, fit };
 }
