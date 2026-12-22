@@ -9,6 +9,12 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
 
 ## Latest change
 
+- Smooth rider body (2026-12-22), on a branch awaiting the owner's review.
+  Torso, sleeves, shorts, arms, legs and hands are continuous smooth-shaded
+  surfaces (`course/rider-skin.ts`, `rider-torso.ts`, `rider-limbs.ts`). Joint
+  positions and bone directions match the previous model in every frame of all
+  riding positions and the roadside stop. Rider and motion tests pass with
+  unchanged tolerances. Not measured on a physical phone.
 - Customize rider and bike (`LOOK-001`, 2026-12-22). Signed-in Chromium on
   seeded demo data showed the account menu, both layouts and the locked disc
   at 1440×900 and 390×844. Checked the light theme at desktop width. Keyboard
