@@ -1,3 +1,4 @@
+import { isAvailableLook, readLook } from './ride/rider-look.ts';
 import type { Prisma } from './generated/prisma/client.ts';
 import { prisma } from './prisma.ts';
 import { normalizePerformanceProfile, parsePerformanceProfileJson, serializePerformanceProfile, validatePerformanceProfile } from './performance-profile.ts';
@@ -26,9 +27,15 @@ export function createAccountService({ db = prisma }: AccountServiceDeps = {}) {
     async getAccount(userId: number) {
       const account = await db.user.findUnique({
         where: { id: userId },
-        select: { id: true, name: true, email: true, prefsJson: true, performanceProfileJson: true, updatedAt: true },
+        select: { id: true, name: true, email: true, prefsJson: true, performanceProfileJson: true, riderLook: true, updatedAt: true },
       });
-      return account ? { ...account, name: account.name ?? '', performanceProfile: parsePerformanceProfileJson(account.performanceProfileJson) } : null;
+      return account ? { ...account, riderLook: readLook(account.riderLook), name: account.name ?? '', performanceProfile: parsePerformanceProfileJson(account.performanceProfileJson) } : null;
+    },
+
+    async saveRiderLook(userId: number, look: unknown) {
+      if (!isAvailableLook(look)) return false;
+      await db.user.update({ where: { id: userId }, data: { riderLook: look }, select: { id: true } });
+      return true;
     },
 
     /** Pass `transaction` to make the save part of a caller's transaction; otherwise it runs in its own. */

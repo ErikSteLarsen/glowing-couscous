@@ -19,6 +19,7 @@ model User {
   sessionVersion                  Int                      @default(0)
   prefsJson                       String?
   performanceProfileJson          String?
+  riderLook                      Json?
   passwordHash                    String?
   lastSignInAt                    DateTime?                @db.Timestamptz(3)
   /// Set when the first-week onboarding is finished or skipped. Accounts that existed before it were backfilled.
