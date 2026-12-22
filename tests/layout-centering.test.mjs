@@ -48,7 +48,7 @@ test('Ride home centers the choices and recent rides within the full-width terra
 });
 
 test('session block bars show colored zones without a gray track', async () => {
-  const barSource = await read('components/tempobuilder/SessionBlockBar.tsx');
+  const barSource = await read('components/tempo/SessionBlockBar.tsx');
 
   assert.match(barSource, /bg-transparent/);
   assert.doesNotMatch(barSource, /bg-\[var\(--sunken\)\]/);

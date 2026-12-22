@@ -66,7 +66,7 @@ test('a timeout and invalid acknowledgments retain the same recording until a du
     return new Promise<never>(() => undefined);
   });
   t.mock.timers.tick(SAVE_ATTEMPT_TIMEOUT_MS);
-  assert.deepEqual(await pending, { ok: false, error: 'TempoBuilder did not answer in time.' });
+  assert.deepEqual(await pending, { ok: false, error: 'Tempo did not answer in time.' });
   assert.equal(store.get(key), 'checkpoint');
 
   for (const sessionId of [0, -1, 1.5, '81', 2_147_483_648, Number.MAX_SAFE_INTEGER + 1]) {

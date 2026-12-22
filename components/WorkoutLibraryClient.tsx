@@ -1,7 +1,7 @@
 'use client';
 
 import { AlertDialog } from '@ui-sdk/react/alert-dialog';
-import { ConfirmationDialogContent } from '@/components/tempobuilder/ConfirmationDialogContent';
+import { ConfirmationDialogContent } from '@/components/tempo/ConfirmationDialogContent';
 
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, useTransition, type ReactNode } from 'react';
 import { Plus } from 'lucide-react';
@@ -67,7 +67,7 @@ async function loadWorkout(url: string): Promise<LoadedWorkout> {
     if (response.ok && payload.workout) return { workout: payload.workout };
     return { error: payload.error ?? 'Could not open this workout. Try again.', missing: response.status === 404 };
   } catch {
-    return { error: 'Could not reach TempoBuilder. Check your connection and try again.', missing: false };
+    return { error: 'Could not reach Tempo. Check your connection and try again.', missing: false };
   }
 }
 
@@ -348,7 +348,7 @@ export function WorkoutLibraryClient({
         if (!untouched) setMessage('Workout saved, but you made more changes while it was saving. Save again to keep them.');
       } catch {
         setMessageTone('danger');
-        setMessage('Could not reach TempoBuilder. Check your connection and try again.');
+        setMessage('Could not reach Tempo. Check your connection and try again.');
       }
     });
   }
@@ -364,7 +364,7 @@ export function WorkoutLibraryClient({
       router.refresh();
       return null;
     } catch {
-      return 'Could not reach TempoBuilder. Check your connection and try again.';
+      return 'Could not reach Tempo. Check your connection and try again.';
     }
   }
 
@@ -403,7 +403,7 @@ export function WorkoutLibraryClient({
     if (!showEditor) return;
     const previous = document.title;
     const name = selectedWorkoutId === null ? (editorTitle ? `New workout: ${editorTitle}` : 'New workout') : `Edit ${editorTitle || 'workout'}`;
-    document.title = `${name} – TempoBuilder`;
+    document.title = `${name} – Tempo`;
     return () => { document.title = previous; };
   }, [showEditor, editorTitle, selectedWorkoutId]);
 

@@ -2,10 +2,10 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { chromium, expect } from '@playwright/test';
 
-const origin = process.env.TEMPOBUILDER_CREATOR_ACCEPTANCE_URL;
+const origin = process.env.TEMPO_CREATOR_ACCEPTANCE_URL;
 const credentials = {
-  email: process.env.TEMPOBUILDER_CREATOR_ACCEPTANCE_EMAIL,
-  password: process.env.TEMPOBUILDER_CREATOR_ACCEPTANCE_PASSWORD,
+  email: process.env.TEMPO_CREATOR_ACCEPTANCE_EMAIL,
+  password: process.env.TEMPO_CREATOR_ACCEPTANCE_PASSWORD,
 };
 
 const button = (page, name) => page.getByRole('button', { name, exact: true });
@@ -15,8 +15,8 @@ test('the phone sheet keeps Rest and Free ride tappable when status and keyboard
 }, async () => {
   const url = new URL(origin);
   assert.ok(url.protocol === 'http:' && ['localhost', '127.0.0.1'].includes(url.hostname));
-  const browser = await chromium.launch(process.env.TEMPOBUILDER_CREATOR_BROWSER_CHANNEL
-    ? { channel: process.env.TEMPOBUILDER_CREATOR_BROWSER_CHANNEL } : {});
+  const browser = await chromium.launch(process.env.TEMPO_CREATOR_BROWSER_CHANNEL
+    ? { channel: process.env.TEMPO_CREATOR_BROWSER_CHANNEL } : {});
   try {
     const context = await browser.newContext({ isMobile: true, hasTouch: true, viewport: { width: 390, height: 844 } });
     const page = await context.newPage();
@@ -63,9 +63,9 @@ test('the phone sheet keeps Rest and Free ride tappable when status and keyboard
       await row.click();
       assert.equal(await page.getByRole('dialog').locator('.creator-toast').count(), 0, 'a toast from before the sheet opened is not shown in it');
       await expect(cue).toBeVisible();
-      if (process.env.TEMPOBUILDER_CREATOR_SCREENSHOTS) {
+      if (process.env.TEMPO_CREATOR_SCREENSHOTS) {
         await page.screenshot({
-          path: `${process.env.TEMPOBUILDER_CREATOR_SCREENSHOTS}/sheet-keyboard-closed-${width}.png`,
+          path: `${process.env.TEMPO_CREATOR_SCREENSHOTS}/sheet-keyboard-closed-${width}.png`,
           style: 'nextjs-portal { display: none }',
         });
       }
@@ -80,9 +80,9 @@ test('the phone sheet keeps Rest and Free ride tappable when status and keyboard
       }, inset);
       await expect.poll(async () => (await sheet.boundingBox()).y + (await sheet.boundingBox()).height).toBeLessThanOrEqual(height - inset + 2);
       await assertControlHitAreas();
-      if (process.env.TEMPOBUILDER_CREATOR_SCREENSHOTS) {
+      if (process.env.TEMPO_CREATOR_SCREENSHOTS) {
         await page.screenshot({
-          path: `${process.env.TEMPOBUILDER_CREATOR_SCREENSHOTS}/sheet-keyboard-${width}.png`,
+          path: `${process.env.TEMPO_CREATOR_SCREENSHOTS}/sheet-keyboard-${width}.png`,
           style: 'nextjs-portal { display: none }',
         });
       }

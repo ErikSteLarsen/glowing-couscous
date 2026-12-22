@@ -6,7 +6,7 @@ import { createRoot } from 'react-dom/client';
 import { createEmptySessionEditorDraft } from '../../lib/session-editor';
 import { WorkoutProfileExplorer } from '../../components/WorkoutProfile';
 import { buildWorkoutProfile } from '../../lib/workout-profile';
-import { Toggle } from '../../components/tempobuilder/Toggle';
+import { Toggle } from '../../components/tempo/Toggle';
 import { UnsavedRidesNotice } from '../../components/UnsavedRidesNotice';
 import { RideClient } from '../../app/(app)/athlete/ride/[sessionId]/RideClient';
 import { LiveSessionClient } from '../../app/(app)/athlete/live/[sessionId]/LiveSessionClient';

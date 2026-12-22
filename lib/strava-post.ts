@@ -3,7 +3,7 @@ import { normalizedPowerFrom } from './measured-power-load.ts';
 import { MAX_RECORDED_RIDE_TITLE, rideWorkoutResults, type RiddenBlock, type RideExecution } from './ride/ride-execution.ts';
 import { nextSetupStep, setupPath } from './ride/setup-steps.ts';
 
-/** Strava limits are generous; keep posts short and inside what TempoBuilder can show in the preview. */
+/** Strava limits are generous; keep posts short and inside what Tempo can show in the preview. */
 export const STRAVA_POST_TITLE_MAX = MAX_RECORDED_RIDE_TITLE;
 export const STRAVA_POST_DESCRIPTION_MAX = 1000;
 
@@ -127,7 +127,7 @@ export function buildStravaPostDraft(input: {
   recordedRide: RecordedRide;
 }): StravaPostDraft {
   return {
-    name: input.title.trim().slice(0, STRAVA_POST_TITLE_MAX) || 'TempoBuilder ride',
+    name: input.title.trim().slice(0, STRAVA_POST_TITLE_MAX) || 'Indoor ride',
     description: formatPostDescription(input.stats, input.recordedRide),
   };
 }
@@ -246,7 +246,7 @@ async function readUploadResponse(response: Response): Promise<UploadRecord> {
   try { body = await response.json(); } catch { body = null; }
   if (response.ok) return body && typeof body === 'object' ? body as UploadRecord : {};
   if (response.status === 401 || response.status === 403) {
-    throw new StravaUploadError('Strava didn’t allow TempoBuilder to post. Reconnect Strava and allow uploads.', response.status, true);
+    throw new StravaUploadError('Strava didn’t allow Tempo to post. Reconnect Strava and allow uploads.', response.status, true);
   }
   if (response.status === 429) throw new StravaUploadError('Strava is busy. Try again in a few minutes.', 429);
   // A 400 from /uploads still carries the processing error (for example a duplicate).

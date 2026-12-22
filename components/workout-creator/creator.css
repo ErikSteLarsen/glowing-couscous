@@ -314,7 +314,7 @@
 }
 
 @media (width < 768px) {
-  .tempobuilder-shell:has(.workout-creator) .app-chrome { display: none; }
+  .tempo-shell:has(.workout-creator) .app-chrome { display: none; }
   .workout-creator { inset: 0; padding-top: env(safe-area-inset-top); }
   .creator-scroll { padding: 0 13px 8px; }
   .creator-header { display: grid; grid-template-columns: 88px minmax(0, 1fr) 88px; gap: 0 6px; padding: 4px 0 6px; }

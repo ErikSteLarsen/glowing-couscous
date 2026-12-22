@@ -163,9 +163,9 @@ export class FtmsControlSession {
       try {
         if (!this.granted) {
           const request = await this.procedure(encodeRequestControl());
-          if (request !== 'success') throw new Error('The trainer didn’t let TempoBuilder control it.');
+          if (request !== 'success') throw new Error('The trainer didn’t let Tempo control it.');
           const start = await this.procedure(encodeStartOrResume());
-          if (start === 'control-not-permitted') throw new Error('The trainer stopped letting TempoBuilder control it.');
+          if (start === 'control-not-permitted') throw new Error('The trainer stopped letting Tempo control it.');
           this.granted = true;
         }
         command = this.desiredCommand();

@@ -292,7 +292,7 @@ body {
 }
 
 /* Authenticated navigation */
-.tempobuilder-shell, .ride-setup { padding-top: var(--app-top-bar-inset); }
+.tempo-shell, .ride-setup { padding-top: var(--app-top-bar-inset); }
 
 .app-chrome {
   position: relative;
@@ -355,13 +355,13 @@ body {
   .app-navigation__link span { display: none; }
 }
 
-.workspace-container, .tempobuilder-shell .page-shell {
+.workspace-container, .tempo-shell .page-shell {
   width: var(--workspace-width);
   max-width: none;
   margin-inline: auto;
   padding-inline: 0;
 }
-.tempobuilder-shell .page-shell__body { max-width: none; }
+.tempo-shell .page-shell__body { max-width: none; }
 
 .page-back { display: flex; min-height: 2.5rem; min-width: max-content; }
 .page-back > * { max-width: none; }
@@ -380,8 +380,6 @@ body {
 .brand-mark-ground { fill: #5EB6D8; }
 :root[data-workspace-theme="light"] .brand-mark-sky { fill: #0F4A64; }
 :root[data-workspace-theme="light"] .brand-mark-ground { fill: #1C7BA2; }
-.brand-name-accent { color: #5EB6D8; }
-:root[data-workspace-theme="light"] .brand-name-accent { color: #1C7BA2; }
 
 /* Tiles: squares of reading instead of heavy cards. */
 
@@ -562,15 +560,15 @@ button.tile:where(:not(:disabled, [aria-disabled="true"], [data-disabled])):hove
   :root { --page-gutter: 32px; }
 }
 
-/* SDK alert dialogs use the native top layer; retain TempoBuilder's visual tokens. */
-.tempobuilder-alert-dialog {
+/* SDK alert dialogs use the native top layer; retain Tempo's visual tokens. */
+.tempo-alert-dialog {
   position: fixed;
   inset: 0;
   margin: auto;
   max-height: calc(100dvh - 2rem);
   overflow-y: auto;
 }
-.tempobuilder-alert-dialog::backdrop { background: rgb(0 0 0 / 60%); }
+.tempo-alert-dialog::backdrop { background: rgb(0 0 0 / 60%); }
 
 /*
  * Ride mode uses the night instrument palette in either workspace theme. Ride numerals are read from 2-3 m away.

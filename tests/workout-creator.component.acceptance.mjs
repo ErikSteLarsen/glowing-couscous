@@ -9,13 +9,13 @@ const origin = 'http://localhost';
 
 /** Bundles the real interval form with the creator styles and serves it to a bare page. */
 async function openForm() {
-  const directory = await mkdtemp(join(tmpdir(), 'tempobuilder-creator-'));
+  const directory = await mkdtemp(join(tmpdir(), 'tempo-creator-'));
   await build({
     entryPoints: ['tests/fixtures/workout-creator.tsx'], bundle: true, outdir: directory, jsx: 'automatic',
     define: { 'process.env.NODE_ENV': '"production"', 'process.env': '{}' },
   });
   const [script, styles] = await Promise.all([readFile(join(directory, 'workout-creator.js')), readFile(join(directory, 'workout-creator.css'))]);
-  const browser = await chromium.launch(process.env.TEMPOBUILDER_CREATOR_BROWSER_CHANNEL ? { channel: process.env.TEMPOBUILDER_CREATOR_BROWSER_CHANNEL } : {});
+  const browser = await chromium.launch(process.env.TEMPO_CREATOR_BROWSER_CHANNEL ? { channel: process.env.TEMPO_CREATOR_BROWSER_CHANNEL } : {});
   const page = await (await browser.newContext({ viewport: { width: 390, height: 844 } })).newPage();
   await page.route(`${origin}/**`, (route) => {
     const { pathname } = new URL(route.request().url());

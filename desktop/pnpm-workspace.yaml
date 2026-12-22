@@ -15,6 +15,6 @@ overrides:
   # ESM-only majors work. electron-builder 27 uses these versions.
   'app-builder-lib>@electron/universal': 3.0.6
   'app-builder-lib>@electron/asar': 4.3.4
-  # Squirrel tooling, unused because TempoBuilder builds an NSIS installer. It
+  # Squirrel tooling, unused because Tempo builds an NSIS installer. It
   # brings the same glob 7 back. Restore it before adding a `squirrel` target.
   'electron-builder-squirrel-windows>electron-winstaller': '-'

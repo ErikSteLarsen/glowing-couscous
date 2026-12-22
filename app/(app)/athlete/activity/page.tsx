@@ -14,8 +14,8 @@ import { ActionLink, EmptyState, PageShell, secondaryButtonClassName, TopBar } f
 import { WorkoutCard, WorkoutCardFooter, WorkoutCardGrid, WorkoutCardHeader, WorkoutCardMeta, WorkoutCardProfile, WorkoutCardSummary } from '@/components/library/WorkoutCard';
 import { PowerValue } from '@/components/PowerValue';
 import { ActivityCardTrace } from '@/components/ActivityCardTrace';
-import { MetricPair } from '@/components/tempobuilder/MetricPair';
-import { SessionBlockBar } from '@/components/tempobuilder/SessionBlockBar';
+import { MetricPair } from '@/components/tempo/MetricPair';
+import { SessionBlockBar } from '@/components/tempo/SessionBlockBar';
 import { StravaUploadStatus } from '@/components/StravaUploadStatus';
 import { stravaActivityUrl } from '@/lib/strava-post';
 import { getCurrentUser } from '@/lib/auth-session';
@@ -49,7 +49,7 @@ export default async function AthleteActivityPage({ searchParams }: {
   const Grid = list ? ActivityList : WorkoutCardGrid;
   return (
     <PageShell size="wide">
-      <TopBar title="My activities" description="Your rides recorded in TempoBuilder." />
+      <TopBar title="My activities" description="Your rides recorded in Tempo." />
       <UnsavedRidesNotice userId={user.id} />
       <ActivityFilterBar filters={filters} view={list ? 'list' : 'cards'} />
 

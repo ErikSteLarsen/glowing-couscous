@@ -2,7 +2,7 @@
 
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { AlertDialog } from '@ui-sdk/react/alert-dialog';
-import { ConfirmationDialogContent } from '@/components/tempobuilder/ConfirmationDialogContent';
+import { ConfirmationDialogContent } from '@/components/tempo/ConfirmationDialogContent';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { ghostButtonClassName, noticeBoxClassNames, primaryButtonClassName } from '@/components/ui';
@@ -232,7 +232,7 @@ export function UnsavedRidesNotice({ userId, excludeSessionId, home = false }: {
       const response = await saveRideDraft(userId, draft.startedAtMs);
       const body = await response.json().catch(() => null) as { sessionId?: unknown; error?: unknown } | null;
       if (!response.ok || typeof body?.sessionId !== 'number') {
-        setSaves((previous) => ({ ...previous, [id]: { kind: 'failed', error: typeof body?.error === 'string' ? body.error : 'TempoBuilder could not save this ride.' } }));
+        setSaves((previous) => ({ ...previous, [id]: { kind: 'failed', error: typeof body?.error === 'string' ? body.error : 'Tempo could not save this ride.' } }));
         return;
       }
       setSaves((previous) => ({ ...previous, [id]: { kind: 'saved', sessionId: body.sessionId as number, title: draft.title || 'Indoor ride' } }));
@@ -241,7 +241,7 @@ export function UnsavedRidesNotice({ userId, excludeSessionId, home = false }: {
       setRefreshCount((count) => count + 1);
       router.refresh();
     } catch {
-      setSaves((previous) => ({ ...previous, [id]: { kind: 'failed', error: 'Could not reach TempoBuilder.' } }));
+      setSaves((previous) => ({ ...previous, [id]: { kind: 'failed', error: 'Could not reach Tempo.' } }));
     } finally {
       savingIds.current.delete(id);
     }

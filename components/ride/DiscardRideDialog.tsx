@@ -2,7 +2,7 @@
 
 import { useRef, useState } from 'react';
 import { AlertDialog } from '@ui-sdk/react/alert-dialog';
-import { ConfirmationDialogContent } from '@/components/tempobuilder/ConfirmationDialogContent';
+import { ConfirmationDialogContent } from '@/components/tempo/ConfirmationDialogContent';
 
 export function DiscardRideDialog({ title, onClose, onDiscard }: {
   title: string;

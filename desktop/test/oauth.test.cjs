@@ -3,7 +3,7 @@ const assert = require('node:assert/strict')
 const test = require('node:test')
 const { browserStartUrl, createOAuthFlows, parseAuthorizationRequest, parseOAuthReturnLink } = require('../oauth.cjs')
 
-const SITE = 'https://tempobuilder.example'
+const SITE = 'https://tempo.example'
 const site = new URL(SITE)
 
 function googleUrl(params = {}) {

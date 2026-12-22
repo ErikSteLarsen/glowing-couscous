@@ -18,7 +18,7 @@ export type ActivityTelemetry = {
   elevationGainMeters: number | null;
   points: ActivitySeriesPoint[];
   laps?: ActivityLap[];
-  /** Rides recorded in TempoBuilder after courses: how distance and elevation were worked out. */
+  /** Rides recorded in Tempo after courses: how distance and elevation were worked out. */
   distanceModel?: RideDistanceModel;
 };
 

@@ -30,7 +30,7 @@ async function postAccountChange(path: string, body: Record<string, string>) {
     const error = result.error ?? 'Something went wrong. Try again.';
     return { ok: false as const, errors: { [result.field ?? 'form']: error } as Errors };
   } catch {
-    return { ok: false as const, errors: { form: 'Could not reach TempoBuilder. Check your connection and try again.' } as Errors };
+    return { ok: false as const, errors: { form: 'Could not reach Tempo. Check your connection and try again.' } as Errors };
   }
 }
 
@@ -94,7 +94,7 @@ function ChangePasswordForm({ resetEmailAvailable, onDone, onCancel }: FormProps
 
   const forgotHint = resetEmailAvailable
     ? <>Forgot it? <Link href="/forgot-password" className="font-medium text-[var(--brand)] underline underline-offset-4 hover:decoration-2">Reset it by email</Link>.</>
-    : 'Forgot it? Reset emails aren’t available yet. Contact the person who invited you to TempoBuilder.';
+    : 'Forgot it? Reset emails aren’t available yet. Contact the person who invited you to Tempo.';
 
   return <ChangeForm id="change-password" title="Change password" intro="Other devices are signed out when you change it." errors={errors} pending={pending} submitLabel="Change password" pendingLabel="Changing password…" onSubmit={submit} onCancel={onCancel}>
     <TextField ref={firstField} id="change-password-current" label="Current password" type="password" autoComplete="current-password" value={currentPassword} onChange={(event) => setCurrentPassword(event.target.value)} error={errors.currentPassword} hint={forgotHint} required />
@@ -121,7 +121,7 @@ function ChangeEmailForm({ currentEmail, onDone, onCancel }: FormProps & { curre
     router.refresh();
   }
 
-  return <ChangeForm id="change-email" title="Change email" intro={<>You sign in with <span className="break-all">{currentEmail}</span>. Check the new address carefully: TempoBuilder can’t send a confirmation email yet.</>} errors={errors} pending={pending} submitLabel="Change email" pendingLabel="Changing email…" onSubmit={submit} onCancel={onCancel}>
+  return <ChangeForm id="change-email" title="Change email" intro={<>You sign in with <span className="break-all">{currentEmail}</span>. Check the new address carefully: Tempo can’t send a confirmation email yet.</>} errors={errors} pending={pending} submitLabel="Change email" pendingLabel="Changing email…" onSubmit={submit} onCancel={onCancel}>
     <TextField ref={firstField} id="change-email-new" label="New email" type="email" autoComplete="email" autoCapitalize="none" spellCheck={false} value={email} onChange={(event) => setEmail(event.target.value)} error={errors.email} required />
     <TextField id="change-email-password" label="Current password" type="password" autoComplete="current-password" value={currentPassword} onChange={(event) => setCurrentPassword(event.target.value)} error={errors.currentPassword} required />
   </ChangeForm>;

@@ -84,7 +84,7 @@ export function RideDownloadPage() {
       </Surface>
 
       <p className="text-sm text-[var(--text-muted)]">
-        Version {RIDE_DESKTOP_VERSION}. The installers aren’t signed yet, so your computer may ask you to confirm the first time you open the app. After installing, open a bike workout in TempoBuilder and choose <strong className="font-medium text-[var(--text-secondary)]">Start workout → Open in the desktop app</strong>. <Link href="/" className={linkClassName}>Back to TempoBuilder</Link>
+        Version {RIDE_DESKTOP_VERSION}. The installers aren’t signed yet, so your computer may ask you to confirm the first time you open the app. After installing, open a bike workout in Tempo and choose <strong className="font-medium text-[var(--text-secondary)]">Start workout → Open in the desktop app</strong>. <Link href="/" className={linkClassName}>Back to Tempo</Link>
       </p>
     </div>
   );

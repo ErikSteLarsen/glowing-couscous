@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // A local stand-in for Strava, for development only: OAuth, tokens, uploads and the few API calls
-// TempoBuilder makes. See docs/SIMULATORS.md. Binds to 127.0.0.1 only.
+// Tempo makes. See docs/SIMULATORS.md. Binds to 127.0.0.1 only.
 import { createServer } from 'node:http';
 import { randomBytes } from 'node:crypto';
 import { parseArgs } from 'node:util';
@@ -74,8 +74,8 @@ function authorizePage(url, res) {
   const scope = q.get('scope') ?? '';
   const hidden = ['client_id', 'redirect_uri', 'state', 'scope', 'approval_prompt'].map((name) => `<input type="hidden" name="${name}" value="${escapeHtml(q.get(name) ?? '')}">`).join('');
   const wantsWrite = scope.split(/[\s,]+/).includes('activity:write');
-  send(res, 200, html('Authorize TempoBuilder (simulated Strava)', `<h1>Authorize TempoBuilder (simulated Strava)</h1>
-<p>TempoBuilder wants to: view your profile${wantsWrite ? ' and upload activities' : ''}.</p>
+  send(res, 200, html('Authorize Tempo (simulated Strava)', `<h1>Authorize Tempo (simulated Strava)</h1>
+<p>Tempo wants to: view your profile${wantsWrite ? ' and upload activities' : ''}.</p>
 <form method="post" action="/oauth/authorize">${hidden}
 ${wantsWrite ? `<label><input type="checkbox" name="allow_write" value="1" ${state.authorizeDefaultWrite ? 'checked' : ''}> Upload your activities to Strava (activity:write)</label>` : ''}
 <p><small>Scopes requested: ${escapeHtml(scope || 'none')}</small></p>

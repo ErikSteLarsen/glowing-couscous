@@ -92,7 +92,7 @@ export function StravaPostAction({
         setName((payload as StravaPostView).draft.name);
         setDescription((payload as StravaPostView).draft.description);
       })
-      .catch(() => { if (!cancelled) setLoadError('Could not reach TempoBuilder. Check your connection and try again.'); });
+      .catch(() => { if (!cancelled) setLoadError('Could not reach Tempo. Check your connection and try again.'); });
     return () => { cancelled = true; };
   }, [open, view, activityId]);
 
@@ -112,7 +112,7 @@ export function StravaPostAction({
       });
       payload = await response.json().catch(() => null);
     } catch {
-      setState({ kind: 'failed', message: 'Could not reach TempoBuilder. Check your connection and try again.' });
+      setState({ kind: 'failed', message: 'Could not reach Tempo. Check your connection and try again.' });
       return;
     }
     if (response.ok && payload?.url) {
@@ -154,7 +154,7 @@ export function StravaPostAction({
     body = (
       <p role="status" className="flex items-start gap-2 text-[15px] text-[var(--text)]">
         <Check aria-hidden="true" size={18} strokeWidth={1.8} className="mt-0.5 shrink-0 text-[var(--status-success)]" />
-        {state.duplicate ? 'This activity was already on Strava, so TempoBuilder linked to it instead of posting it again.' : 'Posted to Strava.'}
+        {state.duplicate ? 'This activity was already on Strava, so Tempo linked to it instead of posting it again.' : 'Posted to Strava.'}
       </p>
     );
     actions = (
@@ -168,8 +168,8 @@ export function StravaPostAction({
         <p className="text-[15px] text-[var(--text)]">Connect Strava to post this activity.</p>
         <p className="text-sm leading-relaxed text-[var(--text-secondary)]">
           {access.canConnect
-            ? 'You’ll sign in on Strava, allow TempoBuilder to read and upload activities, and come straight back here.'
-            : 'Strava isn’t set up on this TempoBuilder server yet.'}
+            ? 'You’ll sign in on Strava, allow Tempo to read and upload activities, and come straight back here.'
+            : 'Strava isn’t set up on this Tempo server yet.'}
         </p>
         {manualFallback}
       </div>
@@ -185,7 +185,7 @@ export function StravaPostAction({
       <div className="space-y-3">
         <p className="text-[15px] text-[var(--text)]">Reconnect Strava to allow posting.</p>
         <p className="text-sm leading-relaxed text-[var(--text-secondary)]">
-          TempoBuilder can read your Strava activities but isn’t allowed to upload them yet. Reconnect,
+          Tempo can read your Strava activities but isn’t allowed to upload them yet. Reconnect,
           keep the permission to upload activities ticked on Strava, and you’ll come back here to post.
         </p>
         {manualFallback}
@@ -289,7 +289,7 @@ export function StravaPostAction({
               <DialogDescription className="mt-1 text-[13px] text-[var(--text-secondary)]">
                 {state.kind === 'posted' ? 'Your activity is on Strava.'
                   : access?.state === 'not-connected' ? 'Strava isn’t connected yet.'
-                    : access?.state === 'needs-scope' ? 'TempoBuilder needs one more permission.'
+                    : access?.state === 'needs-scope' ? 'Tempo needs one more permission.'
                       : 'This title and description go to Strava. Edit them before you post.'}
               </DialogDescription>
             </div>

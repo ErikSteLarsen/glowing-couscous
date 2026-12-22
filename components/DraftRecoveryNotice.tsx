@@ -1,7 +1,7 @@
 'use client';
 
 import { AlertDialog } from '@ui-sdk/react/alert-dialog';
-import { ConfirmationDialogContent } from '@/components/tempobuilder/ConfirmationDialogContent';
+import { ConfirmationDialogContent } from '@/components/tempo/ConfirmationDialogContent';
 import { secondaryButtonClassName } from '@/components/ui';
 import type { RecoveryDraft } from '@/lib/draft-recovery';
 
@@ -35,7 +35,7 @@ export function DraftRecoveryNotice({ candidates, status, onRestore, onDiscard, 
 /** Where local recovery stands for the open form: kept on this browser, or unavailable. */
 export function DraftRecoveryStatus({ status }: { status: 'idle' | 'kept' | 'unavailable' }) {
   if (status === 'idle') return null;
-  return <p role="status" className="text-sm text-[var(--text-secondary)]">{status === 'kept' ? 'Your changes are backed up on this device until you save.' : 'TempoBuilder can’t back up your changes on this device. Save before you leave this page.'}</p>;
+  return <p role="status" className="text-sm text-[var(--text-secondary)]">{status === 'kept' ? 'Your changes are backed up on this device until you save.' : 'Tempo can’t back up your changes on this device. Save before you leave this page.'}</p>;
 }
 
 export function DraftLeaveConfirmation({ open, onCancel, onConfirm }: {
@@ -45,7 +45,7 @@ export function DraftLeaveConfirmation({ open, onCancel, onConfirm }: {
     <AlertDialog open={open} onOpenChange={(next) => { if (!next) onCancel(); }}>
       <ConfirmationDialogContent
         title="Leave and lose your changes?"
-        description="TempoBuilder can’t back up your changes on this device."
+        description="Tempo can’t back up your changes on this device."
         cancelLabel="Cancel"
         confirmLabel="Leave"
         onConfirm={onConfirm}

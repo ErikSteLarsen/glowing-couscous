@@ -1,7 +1,7 @@
 'use client';
 
 import { AlertDialog, AlertDialogTrigger } from '@ui-sdk/react/alert-dialog';
-import { ConfirmationDialogContent } from '@/components/tempobuilder/ConfirmationDialogContent';
+import { ConfirmationDialogContent } from '@/components/tempo/ConfirmationDialogContent';
 
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from '@ui-sdk/react/dialog';
 import { useRouter } from 'next/navigation';
@@ -11,10 +11,10 @@ import type { StravaConnectionSummary } from '@/lib/strava-service';
 
 const oauthNotices: ReadonlyMap<string, string> = new Map([
   ['connected', 'Strava is connected. You can upload your saved rides.'],
-  ['connected:revoke-error', 'Strava is connected. TempoBuilder couldn’t confirm that your previous Strava account was unlinked.'],
+  ['connected:revoke-error', 'Strava is connected. Tempo couldn’t confirm that your previous Strava account was unlinked.'],
   ['cancelled', 'You cancelled connecting Strava.'],
   ['error:state', 'The Strava sign-in timed out. Try connecting again.'],
-  ['error:account-linked', 'That Strava account is already linked to another TempoBuilder account.'],
+  ['error:account-linked', 'That Strava account is already linked to another Tempo account.'],
   ['error:connect', 'Could not connect Strava. Try again.'],
   ['error:authorization', 'Could not connect Strava. Try again.'],
 ]);
@@ -84,7 +84,7 @@ export function StravaConnectionSettings({
           {feedback && 'notice' in feedback ? <p role="status" className={successTextClassName}>{feedback.notice}</p> : null}
           {previousRevocationFailed || (feedback && 'providerRevoked' in feedback && !feedback.providerRevoked) ? (
             <p className="text-sm text-[var(--text-secondary)]">
-              TempoBuilder couldn’t confirm that Strava removed its access. <a href="https://www.strava.com/settings/apps" target="_blank" rel="noreferrer" className="text-[var(--brand)] underline underline-offset-2 hover:text-[var(--text)]">Remove TempoBuilder in your Strava settings</a>.
+              Tempo couldn’t confirm that Strava removed its access. <a href="https://www.strava.com/settings/apps" target="_blank" rel="noreferrer" className="text-[var(--brand)] underline underline-offset-2 hover:text-[var(--text)]">Remove Tempo in your Strava settings</a>.
             </p>
           ) : null}
           {isConnected ? (

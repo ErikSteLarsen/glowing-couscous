@@ -419,7 +419,7 @@ export class RideDeviceManager {
       gatt?.disconnect();
     }
     signal.throwIfAborted();
-    if (!server) throw new Error('This device can’t connect to TempoBuilder.');
+    if (!server) throw new Error('This device can’t connect to Tempo.');
     const previousSession = this.notificationSessions.get(connection.device.id);
     if (!previousSession) this.notificationSessions.set(connection.device.id, {});
     const protocol = await this.setup(role, server, signal, previousSession);

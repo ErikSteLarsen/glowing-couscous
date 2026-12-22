@@ -43,7 +43,7 @@ test('project architecture skill files exist', async () => {
 test('live route delegates execution state to an accessible client', async () => {
   const livePageSource = await read('app/(app)/athlete/live/[sessionId]/page.tsx');
   const liveClientSource = await read('app/(app)/athlete/live/[sessionId]/LiveSessionClient.tsx');
-  const stepperSource = await read('components/tempobuilder/Stepper.tsx');
+  const stepperSource = await read('components/tempo/Stepper.tsx');
 
   assert.match(livePageSource, /LiveSessionClient/);
   assert.match(liveClientSource, /advanceExecution/);

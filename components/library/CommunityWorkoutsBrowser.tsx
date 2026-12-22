@@ -53,7 +53,7 @@ export function useSaveCommunityWorkout() {
         setResult({ title: workout.title, workoutId: payload.workoutId, error: null });
         router.refresh();
       } catch {
-        setResult({ title: workout.title, workoutId: null, error: 'Could not reach TempoBuilder. Check your connection and try again.' });
+        setResult({ title: workout.title, workoutId: null, error: 'Could not reach Tempo. Check your connection and try again.' });
       } finally {
         inFlight.current = false;
       }

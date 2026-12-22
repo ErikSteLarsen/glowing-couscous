@@ -7,10 +7,10 @@ import { disposableDatabaseSkip, withDisposableDatabase } from './disposable-pos
 test('authors appear by first name and last initial', () => {
   assert.equal(publicAuthorName('Erik Stensrud Larsen'), 'Erik L.');
   assert.equal(publicAuthorName('  Mara  '), 'Mara');
-  assert.equal(publicAuthorName(null), 'A TempoBuilder athlete');
-  assert.equal(publicAuthorName(''), 'A TempoBuilder athlete');
-  assert.equal(publicAuthorName('mara@example.test'), 'A TempoBuilder athlete');
-  assert.equal(publicAuthorName('Mara mara@example.test'), 'A TempoBuilder athlete');
+  assert.equal(publicAuthorName(null), 'A Tempo Ride athlete');
+  assert.equal(publicAuthorName(''), 'A Tempo Ride athlete');
+  assert.equal(publicAuthorName('mara@example.test'), 'A Tempo Ride athlete');
+  assert.equal(publicAuthorName('Mara mara@example.test'), 'A Tempo Ride athlete');
 });
 
 test('PostgreSQL Community workouts can be published, copied, edited, and made private', { skip: disposableDatabaseSkip }, async () => {

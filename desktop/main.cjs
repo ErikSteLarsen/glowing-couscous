@@ -24,9 +24,9 @@ const START_SIZE = [500, 400]
 const RECONNECT_INTERVAL_MS = 5000
 // Chromium's ERR_ABORTED: a navigation replaced by another one, not a failure.
 const ABORTED = -3
-const environmentOrigin = parseWebUrl(process.env.TEMPOBUILDER_URL)?.origin
+const environmentOrigin = parseWebUrl(process.env.TEMPO_URL)?.origin
 const trustedOrigins = new Set(environmentOrigin ? [environmentOrigin] : [])
-const releasesUrl = parseWebUrl(process.env.TEMPOBUILDER_RELEASES_URL)?.href ?? RELEASES_URL
+const releasesUrl = parseWebUrl(process.env.TEMPO_RELEASES_URL)?.href ?? RELEASES_URL
 const UPDATE_CHECK_DELAY_MS = 5000
 const UPDATE_CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000
 
@@ -127,7 +127,7 @@ function closeBrowserSignIn() {
 async function checkForUpdates({ manual = false } = {}) {
   const installer = installerFor({ platform: process.platform, arch: process.arch, appImage: process.env.APPIMAGE })
   if (!installer) {
-    if (manual) showMessage('No installer for this system', 'TempoBuilder has no installer for this computer.')
+    if (manual) showMessage('No installer for this system', 'Tempo has no installer for this computer.')
     return
   }
   try {
@@ -137,7 +137,7 @@ async function checkForUpdates({ manual = false } = {}) {
     return
   }
   if (!availableUpdate) {
-    if (manual) showMessage('TempoBuilder is up to date', `You have version ${app.getVersion()}.`)
+    if (manual) showMessage('Tempo is up to date', `You have version ${app.getVersion()}.`)
     return
   }
   showAvailableUpdate(manual)
@@ -228,7 +228,7 @@ function navigate(action) {
 
 function buildMenu() {
   const changeSite = {
-    label: 'Change TempoBuilder site…',
+    label: 'Change Tempo site…',
     click: () => showStartPage(showMainWindow())
   }
   const isMac = process.platform === 'darwin'
@@ -327,11 +327,11 @@ function wireIpc(window) {
   function assertMainPage(event, isAllowed) {
     const frame = event.senderFrame
     if (!frame || frame !== contents.mainFrame || !isAllowed(frame.url)) {
-      throw new Error('TempoBuilder denied access to this page.')
+      throw new Error('Tempo denied access to this page.')
     }
   }
 
-  // Backups are scoped to the page's origin so one TempoBuilder server never sees another's rides.
+  // Backups are scoped to the page's origin so one Tempo server never sees another's rides.
   const senderOrigin = (event) => new URL(event.senderFrame.url).origin
   const isStart = (url) => url === START_URL
   ipc.handle('setup:get', async (event) => {
@@ -352,7 +352,7 @@ function wireIpc(window) {
   ipc.handle('setup:open-site', (event, value) => {
     assertMainPage(event, isStart)
     const url = parseWebUrl(value)
-    if (!url) throw new Error('Enter a full TempoBuilder site URL starting with https:// or http://.')
+    if (!url) throw new Error('Enter a full Tempo site URL starting with https:// or http://.')
 
     openChosenSite(window, new URL(HOME_PATH, url.origin))
   })
@@ -381,7 +381,7 @@ function wireIpc(window) {
     assertMainPage(event, isTrusted)
     return recordings.delete(senderOrigin(event), key)
   })
-  // The Send to TempoBuilder bookmark is set up in the rider's own browser, where YouTube is signed in.
+  // The Send to Tempo bookmark is set up in the rider's own browser, where YouTube is signed in.
   ipc.handle('youtube:open-bookmark-page', (event) => {
     assertMainPage(event, isTrusted)
     openExternal(new URL('/athlete/ride/send', senderOrigin(event)).href)
@@ -403,7 +403,7 @@ function showMainWindow() {
     const [width, height] = home ? RIDE_SIZE : START_SIZE
     startSized = !home
     const window = new BrowserWindow({
-      title: 'TempoBuilder',
+      title: 'Tempo',
       width,
       height,
       minWidth: 400,
@@ -470,7 +470,7 @@ async function openLink(value) {
   const video = parseVideoLink(value)
   if (video) {
     if (!await videoHandOff.send(video) && !window.isDestroyed()) {
-      showMessage('No ride is open', 'Start your ride in TempoBuilder, then send the video again.')
+      showMessage('No ride is open', 'Start your ride in Tempo, then send the video again.')
     }
     return
   }
@@ -487,7 +487,7 @@ async function openLink(value) {
 
   const url = parseRideLink(value)
   if (!url) {
-    showMessage('Could not open this link', 'Open the ride again from the TempoBuilder website.')
+    showMessage('Could not open this link', 'Open the ride again from the Tempo website.')
     return
   }
 
@@ -508,7 +508,7 @@ function findLink(argv) {
 function start(startupLink) {
   function enqueueLink(link) {
     pendingLink = pendingLink.then(() => openLink(link)).catch((error) => {
-      dialog.showErrorBox('TempoBuilder', error.message)
+      dialog.showErrorBox('Tempo', error.message)
     })
   }
 
@@ -566,12 +566,12 @@ function start(startupLink) {
     else showMainWindow()
     scheduleUpdateChecks()
   }).catch((error) => {
-    dialog.showErrorBox('TempoBuilder', error.message)
+    dialog.showErrorBox('Tempo', error.message)
     app.quit()
   })
 }
 
-app.setName('TempoBuilder')
+app.setName('Tempo')
 // Versions up to 0.3.0 were called Tempo Ride. Keep their folder so settings, sign-ins and ride backups carry over.
 app.setPath('userData', path.join(app.getPath('appData'), 'Tempo Ride'))
 if (isLinux) {

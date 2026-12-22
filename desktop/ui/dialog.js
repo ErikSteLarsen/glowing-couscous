@@ -42,26 +42,26 @@ function updateSubmit() {
 }
 
 function showUpdate(state) {
-  title.textContent = `TempoBuilder ${state.version} is available`
+  title.textContent = `Tempo ${state.version} is available`
   status.textContent = `You have version ${state.currentVersion}. Your settings and ride backups carry over.`
   const instructions = {
     appimage: [
-      'Quit TempoBuilder.',
+      'Quit Tempo.',
       'Replace your current AppImage with the download at the same location and make it executable in your file manager.',
       'Open the new AppImage.'
     ],
     deb: [
-      'Quit TempoBuilder.',
+      'Quit Tempo.',
       `Open the download in your software installer, or run sudo apt install ./${state.asset} from the download folder.`,
-      'Reopen TempoBuilder.'
+      'Reopen Tempo.'
     ],
     mac: [
-      'Quit TempoBuilder and move it from Applications to the Trash.',
-      'Open the download and drag TempoBuilder to Applications.',
+      'Quit Tempo and move it from Applications to the Trash.',
+      'Open the download and drag Tempo to Applications.',
       'If macOS blocks the app, find Open Anyway under System Settings → Privacy & Security.'
     ],
     windows: [
-      'Quit TempoBuilder and run the installer. It will replace this version.',
+      'Quit Tempo and run the installer. It will replace this version.',
       'If SmartScreen appears, choose More info, then Run anyway if you trust the installer.'
     ]
   }[state.kind]
@@ -122,7 +122,7 @@ function updateDevices(list) {
   if (restoreFocus) (selectedDevice() ?? devices.querySelector('input') ?? cancel).focus()
 }
 
-window.tempobuilderDialog.onUpdate((state) => {
+window.tempoDialog.onUpdate((state) => {
   const initial = mode === undefined
   mode = state.mode
   picker.hidden = mode !== 'devices'
@@ -139,7 +139,7 @@ window.tempobuilderDialog.onUpdate((state) => {
     title.textContent = state.expired ? 'Browser sign-in timed out' : 'Continue in your browser'
     status.textContent = state.expired
       ? `Close this dialog and start again with ${state.provider}.`
-      : `Continue with ${state.provider} in your browser. When prompted, open TempoBuilder to finish here.`
+      : `Continue with ${state.provider} in your browser. When prompted, open Tempo to finish here.`
     if (state.expired) {
       cancel.textContent = 'Close'
       cancel.focus()
@@ -162,7 +162,7 @@ window.tempobuilderDialog.onUpdate((state) => {
     updateDevices(state.devices)
     submit.textContent = 'Connect'
   } else if (mode === 'trust') {
-    title.textContent = 'Trust this TempoBuilder site?'
+    title.textContent = 'Trust this Tempo site?'
     origin.textContent = state.origin
     status.textContent = 'This site can ask to connect to Bluetooth devices and access your local ride backups. Continue if you recognize the address.'
     submit.textContent = 'Trust and open'
@@ -183,18 +183,18 @@ window.tempobuilderDialog.onUpdate((state) => {
 
 devices.addEventListener('change', updateSubmit)
 pin.addEventListener('input', updateSubmit)
-notes.addEventListener('click', () => window.tempobuilderDialog.action('notes'))
-skip.addEventListener('click', () => window.tempobuilderDialog.submit('skip'))
-reopen.addEventListener('click', () => window.tempobuilderDialog.action('open-browser'))
-cancel.addEventListener('click', () => window.tempobuilderDialog.submit(''))
+notes.addEventListener('click', () => window.tempoDialog.action('notes'))
+skip.addEventListener('click', () => window.tempoDialog.submit('skip'))
+reopen.addEventListener('click', () => window.tempoDialog.action('open-browser'))
+cancel.addEventListener('click', () => window.tempoDialog.submit(''))
 document.addEventListener('keydown', (event) => {
-  if (event.key === 'Escape') window.tempobuilderDialog.submit('')
+  if (event.key === 'Escape') window.tempoDialog.submit('')
 })
 document.querySelector('form').addEventListener('submit', (event) => {
   event.preventDefault()
   if (submit.disabled) return
   const value = { devices: selectedDevice()?.value, providePin: pin.value, update: 'download' }[mode] ?? 'confirm'
-  window.tempobuilderDialog.submit(value)
+  window.tempoDialog.submit(value)
 })
 
-window.tempobuilderDialog.ready()
+window.tempoDialog.ready()

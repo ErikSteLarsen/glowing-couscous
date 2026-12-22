@@ -21,7 +21,7 @@ function appStyles() {
  * `styled` adds the app's stylesheet, for tests that depend on layout.
  */
 export async function openFixture(viewport, { styled = false } = {}) {
-  const directory = await mkdtemp(join(tmpdir(), 'tempobuilder-ui-'));
+  const directory = await mkdtemp(join(tmpdir(), 'tempo-ui-'));
   let browser;
   const close = async () => {
     await browser?.close();

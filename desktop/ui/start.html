@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8">
     <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; form-action 'none'; base-uri 'none'">
-    <title>TempoBuilder</title>
+    <title>Tempo</title>
     <link rel="stylesheet" href="shell.css">
     <script src="start.js" defer></script>
   </head>
@@ -11,8 +11,8 @@
     <main>
       <img class="app-icon" src="../build/icon.png" alt="" width="48" height="48">
       <section id="unreachable" hidden>
-        <h1>Can’t reach TempoBuilder</h1>
-        <p>Check your internet connection. TempoBuilder opens by itself when <span id="host"></span> answers.</p>
+        <h1>Can’t reach Tempo</h1>
+        <p>Check your internet connection. Tempo opens by itself when <span id="host"></span> answers.</p>
         <p id="unsaved" hidden></p>
         <p id="retry-status" role="status"></p>
         <div class="actions">
@@ -21,14 +21,14 @@
         </div>
       </section>
       <form hidden>
-        <h1>TempoBuilder</h1>
-        <p>Open your TempoBuilder site to ride and review your indoor workouts.</p>
-        <label for="site">TempoBuilder site URL</label>
-        <input id="site" type="url" placeholder="https://tempobuilder.example" required autofocus>
+        <h1>Tempo</h1>
+        <p>Open your Tempo site to ride and review your indoor workouts.</p>
+        <label for="site">Tempo site URL</label>
+        <input id="site" type="url" placeholder="https://tempo.example" required autofocus>
         <p id="error" role="alert"></p>
         <button class="quick-option" type="button" hidden>Use http://localhost:3000</button>
         <div class="actions">
-          <button type="submit">Open TempoBuilder</button>
+          <button type="submit">Open Tempo</button>
         </div>
       </form>
     </main>

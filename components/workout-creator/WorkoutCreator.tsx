@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSPro
 import { ChevronRight, GripVertical, Play, Redo2, Undo2, X } from 'lucide-react';
 import { Dialog, DialogBackdrop, DialogContent, DialogTitle } from '@ui-sdk/react/dialog';
 import { BackButton, ghostButtonClassName, primaryButtonClassName, secondaryButtonClassName } from '@/components/ui';
-import { Menu, MenuContent, MenuItem, OverflowMenuTrigger } from '@/components/tempobuilder/Menu';
+import { Menu, MenuContent, MenuItem, OverflowMenuTrigger } from '@/components/tempo/Menu';
 import {
   creatorMetrics, creatorName, creatorProfile, formatLength, formatWorkoutTime, rankedGroups, repeat,
   repeatSummary, workSteps, type CreatorDraft, type CreatorNode, type CreatorGroup, type CreatorStep,

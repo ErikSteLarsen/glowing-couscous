@@ -314,7 +314,7 @@ function TrainerPreview({ workout, ftp }: { workout: OnboardingWorkout; ftp: num
         <i className={styles.playhead} style={{ left: `${(elapsed / Math.max(1, workout.durationSec)) * 100}%` }} aria-hidden="true" />
       </div>
       <p className={styles.explain}>
-        Use a computer or Android phone with Chrome or Edge, or the desktop app. See live power, heart rate and cadence from the devices you connect. TempoBuilder saves those readings with your workout. A compatible trainer can hold your power targets in ERG mode.
+        Use a computer or Android phone with Chrome or Edge, or the desktop app. See live power, heart rate and cadence from the devices you connect. Tempo saves those readings with your workout. A compatible trainer can hold your power targets in ERG mode.
       </p>
     </>
   );

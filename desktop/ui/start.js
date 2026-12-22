@@ -14,7 +14,7 @@ function showForm() {
   site.focus()
 }
 
-window.tempobuilderSetup.getSetup().then((setup) => {
+window.tempoSetup.getSetup().then((setup) => {
   if (!site.value) site.value = setup.site
   quickOption.hidden = !setup.offerLocalhost
   if (!setup.unreachable) {
@@ -31,11 +31,11 @@ window.tempobuilderSetup.getSetup().then((setup) => {
   retry.focus()
 }).catch(showForm)
 
-document.querySelector('#other-site').addEventListener('click', () => window.tempobuilderSetup.chooseSite())
+document.querySelector('#other-site').addEventListener('click', () => window.tempoSetup.chooseSite())
 retry.addEventListener('click', async () => {
   retry.disabled = true
   retryStatus.textContent = 'Trying again…'
-  const answered = await window.tempobuilderSetup.reconnect().catch(() => false)
+  const answered = await window.tempoSetup.reconnect().catch(() => false)
   retry.disabled = false
   retryStatus.textContent = answered ? '' : 'Still no answer.'
 })
@@ -52,9 +52,9 @@ form.addEventListener('submit', async (event) => {
   quickOption.disabled = true
   error.textContent = ''
   try {
-    await window.tempobuilderSetup.openSite(site.value)
+    await window.tempoSetup.openSite(site.value)
   } catch {
-    error.textContent = 'Enter a valid TempoBuilder site URL or try again.'
+    error.textContent = 'Enter a valid Tempo site URL or try again.'
   } finally {
     submit.disabled = false
     quickOption.disabled = false

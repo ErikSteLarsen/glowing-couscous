@@ -9,7 +9,7 @@ import { buttonFocusClassName, secondaryButtonClassName } from '@/components/ui'
 
 // A confirmation can close the account popover. Resume the action without relying on its button staying mounted.
 export type MenuSignOut = (beforeRedirect?: () => void) => Promise<string | undefined>;
-export const beforeMenuSignOut = 'tempobuilder-before-menu-sign-out';
+export const beforeMenuSignOut = 'tempo-before-menu-sign-out';
 
 type SignOutButtonProps = {
   /** `menu` renders as a sidebar row. */

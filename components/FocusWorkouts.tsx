@@ -7,7 +7,7 @@ import { Bike } from 'lucide-react';
 import { LibraryBrowser } from '@/components/library/LibraryBrowser';
 import { CommunityWorkoutsBrowser } from '@/components/library/CommunityWorkoutsBrowser';
 import { useCollectionQuery } from '@/components/library/useCollectionQuery';
-import { SwitchTabs } from '@/components/tempobuilder/SwitchTabs';
+import { SwitchTabs } from '@/components/tempo/SwitchTabs';
 import { WorkoutLibraryClient } from '@/components/WorkoutLibraryClient';
 import { secondaryButtonClassName, TopBar } from '@/components/ui';
 import { FREE_RIDE_PATH } from '@/lib/ride/launch';

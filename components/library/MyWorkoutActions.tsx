@@ -4,9 +4,9 @@ import { useRef, useState, useTransition } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { AlertDialog } from '@ui-sdk/react/alert-dialog';
-import { ConfirmationDialogContent } from '@/components/tempobuilder/ConfirmationDialogContent';
+import { ConfirmationDialogContent } from '@/components/tempo/ConfirmationDialogContent';
 import { Ellipsis, Globe, Lock, Pencil, Trash2 } from 'lucide-react';
-import { Menu, MenuContent, MenuItem, MenuTrigger } from '@/components/tempobuilder/Menu';
+import { Menu, MenuContent, MenuItem, MenuTrigger } from '@/components/tempo/Menu';
 import { WorkoutStartChooser } from '@/components/WorkoutStartChooser';
 import { dangerTextClassName, iconButtonClassName, secondaryButtonClassName } from '@/components/ui';
 import { startTriggerClassName } from '@/components/library/LibraryWorkoutActions';
@@ -20,7 +20,7 @@ export async function changeWorkoutVisibility(id: number, makePublic: boolean): 
     const payload = await response.json().catch(() => ({})) as { error?: string };
     return response.ok ? null : payload.error ?? 'Could not change who can see this workout. Try again.';
   } catch {
-    return 'Could not reach TempoBuilder. Check your connection and try again.';
+    return 'Could not reach Tempo. Check your connection and try again.';
   }
 }
 
@@ -73,7 +73,7 @@ export function MyWorkoutMenu({ id, name, disabled = false, onOpen, onEdit, onDe
       <AlertDialog open={publicOpen} onOpenChange={setPublicOpen}>
         <ConfirmationDialogContent
           title={`Make "${workoutName}" public?`}
-          description={'Every TempoBuilder athlete can see it in Community and save their own copy, including its title, description, blocks and block notes. It shows your first name and last initial. Changes you save later are shared too.\n\nYou can make it private again; copies others saved stay theirs.'}
+          description={'Every Tempo athlete can see it in Community and save their own copy, including its title, description, blocks and block notes. It shows your first name and last initial. Changes you save later are shared too.\n\nYou can make it private again; copies others saved stay theirs.'}
           finalFocus={() => menuTrigger.current}
           cancelLabel="Cancel"
           confirmLabel="Make public"
@@ -120,7 +120,7 @@ export function MyWorkoutActions({ id, name, durationSec, hasSteps, isPublic, st
       router.refresh();
       return null;
     } catch {
-      return 'Could not reach TempoBuilder. Check your connection and try again.';
+      return 'Could not reach Tempo. Check your connection and try again.';
     }
   }
 

@@ -75,7 +75,7 @@ export function createAccountCredentialsService({
     },
 
     /**
-     * Changes the sign-in email after checking the current password. TempoBuilder
+     * Changes the sign-in email after checking the current password. Tempo
      * can't send email yet, so the new address is not verified; like sign-up, it
      * refuses addresses in use and admin addresses, which only Google sign-in may claim.
      */

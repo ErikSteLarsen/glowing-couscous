@@ -268,7 +268,7 @@ test('the ride header stays on one row and moves what does not fit into the menu
 test('the desktop course fills the screen below the header, with the controls and profile over the scene', async () => {
   const { context, errors, close } = await openFixture({ width: 1440, height: 900 }, { styled: true });
   try {
-    // A trainer TempoBuilder can control, so the row holds ERG and its stepper too.
+    // A trainer Tempo can control, so the row holds ERG and its stepper too.
     await context.addInitScript(installRideBluetooth, { ftmsTrainer: true });
     await Promise.all(['ride', 'free'].map(async (kind) => {
       const page = await context.newPage();
@@ -445,7 +445,7 @@ test('an Activity search still waiting on its debounce yields to Clear and Back'
 });
 
 // Isolated real components: router navigation is outside this interaction test.
-for (const width of [390, 1440]) test(`TempoBuilder controls preserve keyboard, focus, and workout actions at ${width}px`, async () => {
+for (const width of [390, 1440]) test(`Tempo controls preserve keyboard, focus, and workout actions at ${width}px`, async () => {
   const { context, errors, close } = await openFixture({ width, height: 900 }, { styled: true });
   try {
     let page = await context.newPage();
@@ -803,7 +803,7 @@ test('a ride finished without a connection saves by itself, on its page or from 
   const { context, errors, close } = await openFixture();
   try {
     let page = await context.newPage();
-    // The device keeps the answer to "is TempoBuilder reachable", so it also applies to the next page.
+    // The device keeps the answer to "is Tempo reachable", so it also applies to the next page.
     await context.addInitScript(() => {
       const stubbed = Object.getOwnPropertyDescriptor(window, 'fetch').value;
       let current = stubbed;
@@ -847,7 +847,7 @@ test('a ride finished without a connection saves by itself, on its page or from 
     await page.getByText('Saved and added to My activities.').waitFor();
     assert.equal(await saves(page), 1);
 
-    // The app closes before the connection returns; the list saves the ride once TempoBuilder answers.
+    // The app closes before the connection returns; the list saves the ride once Tempo answers.
     await finishOffline();
     await page.close();
     page = await context.newPage();

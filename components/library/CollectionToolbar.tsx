@@ -2,7 +2,7 @@
 
 import { useRef, type ReactNode } from 'react';
 import { X } from 'lucide-react';
-import { SearchField } from '@/components/tempobuilder/SearchField';
+import { SearchField } from '@/components/tempo/SearchField';
 import { ActiveFilterChips, FilterChipGroup, FiltersButton, FiltersDialog, SortMenu } from '@/components/library/CollectionFilters';
 import { compactSecondaryButtonClassName, EmptyState, ghostButtonClassName } from '@/components/ui';
 import {

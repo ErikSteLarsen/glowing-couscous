@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // The local "done" gate: `pnpm verify`. Runs every check that needs no secrets and never touches a
 // database the app uses. The build is bundle-only (`next build`, no `prisma migrate deploy`).
-// Database tests run only when TEMPOBUILDER_TEST_DATABASE_URL points at the disposable test database
+// Database tests run only when TEMPO_TEST_DATABASE_URL points at the disposable test database
 // (see docs/VERIFICATION.md); otherwise their cases are skipped.
 // Flags:
 //   --fast  skips the production build.
@@ -19,7 +19,7 @@ if (fast && full) {
 }
 
 const TEST_DATABASE_URL = 'postgresql://postgres:tempo_verify@127.0.0.1:55432/tempo_acceptance';
-const CONTAINER = 'tempobuilder-verify-postgres';
+const CONTAINER = 'tempo-verify-postgres';
 let startedContainer = false;
 
 function run(command, args, options = {}) {
@@ -35,9 +35,9 @@ function portInUse(port) {
 }
 
 async function startDatabase() {
-  if (process.env.TEMPOBUILDER_TEST_DATABASE_URL) return;
+  if (process.env.TEMPO_TEST_DATABASE_URL) return;
   if (await portInUse(55432)) {
-    console.error('Port 55432 is in use. Set TEMPOBUILDER_TEST_DATABASE_URL to that disposable database, or free the port.');
+    console.error('Port 55432 is in use. Set TEMPO_TEST_DATABASE_URL to that disposable database, or free the port.');
     process.exit(1);
   }
   console.log('\n▶ start throwaway PostgreSQL');
@@ -45,14 +45,14 @@ async function startDatabase() {
     '-e', 'POSTGRES_PASSWORD=tempo_verify', '-e', 'POSTGRES_DB=tempo_acceptance',
     '-p', '127.0.0.1:55432:5432', 'postgres:17-alpine'], { stdio: ['ignore', 'ignore', 'inherit'] });
   if (started.status !== 0) {
-    console.error('Could not start PostgreSQL with Docker. Start Docker, or set TEMPOBUILDER_TEST_DATABASE_URL.');
+    console.error('Could not start PostgreSQL with Docker. Start Docker, or set TEMPO_TEST_DATABASE_URL.');
     process.exit(1);
   }
   startedContainer = true;
   for (let attempt = 0; attempt < 60; attempt += 1) {
     const ready = spawnSync('docker', ['exec', CONTAINER, 'pg_isready', '-U', 'postgres', '-d', 'tempo_acceptance', '-h', '127.0.0.1']);
     if (ready.status === 0) {
-      process.env.TEMPOBUILDER_TEST_DATABASE_URL = TEST_DATABASE_URL;
+      process.env.TEMPO_TEST_DATABASE_URL = TEST_DATABASE_URL;
       return;
     }
     await new Promise((resolve) => setTimeout(resolve, 500));
@@ -72,7 +72,7 @@ for (const signal of ['SIGINT', 'SIGTERM']) {
 }
 
 if (full) await startDatabase();
-const withDatabase = Boolean(process.env.TEMPOBUILDER_TEST_DATABASE_URL);
+const withDatabase = Boolean(process.env.TEMPO_TEST_DATABASE_URL);
 
 const steps = [
   ['whitespace', 'git', ['diff', '--check', 'HEAD']],
