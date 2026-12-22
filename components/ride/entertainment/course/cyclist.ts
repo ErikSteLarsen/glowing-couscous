@@ -49,7 +49,7 @@ function rider(group: THREE.Group, kit: Colors, female: boolean) {
   body.add(throat);
   const head = part(group, ({ oval, tube }) => {
     oval(hair, [0, 0.016, 0.051], [0.085, 0.078, 0.064]);
-    if (female) oval(0x583527, [0, -0.018, 0.058], [0.078, 0.056, 0.061]);
+    if (female) oval(0x583527, [0, -0.018, 0.059], [0.079, 0.059, 0.071]);
     for (const side of [-1, 1]) {
       oval(eyeWhite, [side * 0.034, -0.014, -0.073], [0.016, 0.015, 0.016]);
       oval(iris, [side * 0.034, -0.0135, -0.0878], [0.0074, 0.0074, 0.002]);

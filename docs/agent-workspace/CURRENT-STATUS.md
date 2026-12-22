@@ -12,11 +12,13 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
 - Smoother bike and three hairstyles (2026-12-22). Frame, fork, bars, saddle,
   bottles and wheels are curved, smooth-shaded surfaces (`course/shapes.ts`,
   `bicycle.ts`); hand, pad and wheel positions are unchanged. The female rider can
-  have a braid, a ponytail or a side bun (`course/hair.ts`). Looks saved earlier
+  have a braid, a ponytail or a low bun, all in the middle of the back (`course/hair.ts`). Looks saved earlier
   keep the braid. The bike went from 12,500 to 41,600 triangles; update time per
   frame is unchanged. Every `pnpm verify:full` step passed, run as parallel
   commands: 732 database-enabled suite tests with no skips, 23 browser tests and
-  41 desktop tests, after merging the Tempo rename. Signed-in Chromium saved, reloaded and rode with
+  41 desktop tests, after merging the Tempo rename. In the last parallel run the
+  trainer clock and ride recovery browser tests each failed once, then passed
+  three and four times in a row alone. Signed-in Chromium saved, reloaded and rode with
   each hairstyle in 3D and 2D. Not measured on a physical phone.
 - Renamed to Tempo (2026-12-22). The app, page titles and desktop app say Tempo;
   the privacy page, downloads, password emails and logo artwork say Tempo Ride.

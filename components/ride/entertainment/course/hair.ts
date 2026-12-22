@@ -25,7 +25,7 @@ function lock(path: THREE.Curve<THREE.Vector3>, steps: number, sides: number, wi
   return tube;
 }
 
-/** A plait behind the right ear, draped over the shoulder blade. */
+/** A plait of three strands. */
 function braid(path: THREE.CatmullRomCurve3) {
   const parts: THREE.BufferGeometry[] = [];
   function strand(phase: number, color: number, tie = false) {
@@ -60,7 +60,7 @@ function braid(path: THREE.CatmullRomCurve3) {
   return parts;
 }
 
-/** Loose hair gathered at the neck, falling over the shoulder blade to a soft point. */
+/** Loose hair gathered at the neck, falling down the back to a soft point. */
 function ponytail(path: THREE.CatmullRomCurve3) {
   const { smoothstep } = THREE.MathUtils;
   const full = (t: number) => 11 + 17 * smoothstep(t, 0.1, 0.42) - 27 * smoothstep(t, 0.55, 1);
@@ -70,14 +70,16 @@ function ponytail(path: THREE.CatmullRomCurve3) {
   ];
 }
 
-/** A coil behind the right ear, just below the helmet. It sits on the head and needs no fitting. */
+/** A coil at the nape. */
 function bun() {
   const parts = Array.from({ length: 3 }, (_, turn) => {
-    const coil = Array.from({ length: 13 }, (_, i) => {
+    const coil = Array.from({ length: 12 }, (_, i) => {
       const angle = i / 12 * 2 * Math.PI, r = 21 - turn * 8;
       return [r * Math.cos(angle), r * 0.86 * Math.sin(angle), turn * 9];
     });
-    return lock(curve(...coil), 28, 10, () => 13 - turn, () => shades[turn]);
+    const loop = curve(...coil);
+    loop.closed = true;
+    return lock(loop, 28, 10, () => 13 - turn, () => shades[turn]);
   });
   const tie = lock(curve([0, 0, -22], [0, 0, -8]), 2, 16, () => 24, () => band);
   return [...parts, tie];
@@ -91,36 +93,46 @@ function mesh(parts: THREE.BufferGeometry[]) {
   return hair;
 }
 
-/** Adds the chosen hair. Returns how to fit it to the pose, or nothing when it only follows the head. */
+// The middle of the hairline at the neck, seen from the head.
+const nape = new THREE.Vector3(0, -0.06, 0.1);
+
+/** Adds the chosen hair in the middle of the back. Returns how to fit it to the pose. */
 export function addHair(style: RiderLook['hair'], body: THREE.Mesh, head: THREE.Mesh) {
+  const inverse = new THREE.Quaternion(), root = new THREE.Vector3();
+  /** Where the hair leaves the head, in torso space. */
+  function follow() {
+    inverse.copy(body.quaternion).invert();
+    return root.copy(nape).applyQuaternion(head.quaternion).add(head.position).sub(body.position).applyQuaternion(inverse);
+  }
+
   if (style === 'bun') {
     const coil = mesh(bun());
-    coil.position.set(0.079, -0.071, 0.092);
-    coil.rotation.set(0.25, 0.85, 0, 'YXZ');
-    coil.scale.setScalar(1.12);
-    head.add(coil);
-    return null;
+    coil.scale.setScalar(1.15);
+    body.add(coil);
+    return () => {
+      follow();
+      // Leaning forward tilts the head back into the collar. The bun then rests on the collar instead,
+      // until the rider tucks so low that the helmet covers it.
+      const { smoothstep } = THREE.MathUtils;
+      const pressed = (1 - smoothstep(root.y, 0.6, 0.65)) * smoothstep(root.z, -0.03, 0.005);
+      coil.position.copy(root);
+      coil.position.z += Math.max(0, 0.112 - root.z) * pressed;
+      coil.quaternion.copy(inverse).multiply(head.quaternion);
+    };
   }
-  // Both run from behind the right ear in torso space.
-  const path = curve(
-    [56, 656, 20], [80, 604, 53], [93, 553, 90], [95, 487, 136],
-    [85, 429, 158], [73, 388, 166], [52, 335, 170],
-  );
+
+  // Over the collar and down along the spine, in torso space.
+  const path = curve([0, 652, 66], [0, 606, 80], [0, 560, 95], [0, 500, 134], [0, 440, 160], [0, 390, 172], [0, 335, 172]);
   const tail = mesh(style === 'braid' ? braid(path) : ponytail(path));
   const { geometry } = tail;
   body.add(tail);
-
-  // Let the root follow the helmet as the rider turns to look down the road.
   const position = (geometry.getAttribute('position') as THREE.BufferAttribute).setUsage(THREE.DynamicDrawUsage);
   const rest = position.clone();
   const origin = path.getPoint(0).multiplyScalar(0.001);
-  const inverse = new THREE.Quaternion(), delta = new THREE.Vector3();
   return () => {
-    inverse.copy(body.quaternion).invert();
-    delta.set(0.056, -0.053, 0.053).applyQuaternion(head.quaternion).add(head.position)
-      .sub(body.position).applyQuaternion(inverse).sub(origin);
+    const delta = follow().sub(origin);
     for (let i = 0; i < rest.count; i++) {
-      const weight = THREE.MathUtils.smoothstep(rest.getY(i), 0.545, origin.y);
+      const weight = THREE.MathUtils.smoothstep(rest.getY(i), 0.57, origin.y);
       if (weight) position.setXYZ(i, rest.getX(i) + delta.x * weight, rest.getY(i) + delta.y * weight, rest.getZ(i) + delta.z * weight);
     }
     position.needsUpdate = true;

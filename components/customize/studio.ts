@@ -5,7 +5,7 @@ import type { RiderLook } from '@/lib/ride/rider-look';
 
 // Height, fore/aft center and vertical field of view in the course rider’s meter scale.
 const framing = {
-  body: [0.77, 0, 1.82], hair: [1.4, -0.24, 0.78], helmet: [1.46, -0.36, 0.64], jersey: [1.21, -0.07, 1.08], sleeveStripe: [1.21, -0.2, 0.72],
+  body: [0.77, 0, 1.82], hair: [1.37, -0.16, 0.86], helmet: [1.46, -0.36, 0.64], jersey: [1.21, -0.07, 1.08], sleeveStripe: [1.21, -0.2, 0.72],
   shorts: [0.89, 0.13, 0.92], socks: [0.39, 0.08, 0.76], shoes: [0.29, 0.05, 0.72],
   frame: [0.58, 0, 1.26], frontWheel: [0.36, -0.5, 0.91], rearWheel: [0.36, 0.5, 0.91],
   rims: [0.36, 0.5, 0.91], wheelLettering: [0.36, 0.5, 0.91],
@@ -50,7 +50,9 @@ export function createStudio(canvas: HTMLCanvasElement, fallback: () => void) {
   let focus: keyof RiderLook = 'body';
   const view = new T.Vector3(...framing.body);
   const startAngle = -0.48;
+  const behind = 1.1;
   let angle = startAngle;
+  let targetAngle = startAngle;
   let visible = false;
   let frame = 0;
   let previous = 0;
@@ -67,9 +69,14 @@ export function createStudio(canvas: HTMLCanvasElement, fallback: () => void) {
     const target = new T.Vector3(...framing[part]);
     const elapsed = Math.min(50, now - previous);
     previous = now;
-    if (reduced.matches || view.distanceTo(target) < 0.002) view.copy(target);
-    else {
-      view.lerp(target, 1 - Math.exp(-elapsed / 74));
+    const settled = view.distanceTo(target) < 0.002 && Math.abs(targetAngle - angle) < 0.002;
+    if (reduced.matches || settled) {
+      view.copy(target);
+      angle = targetAngle;
+    } else {
+      const ease = 1 - Math.exp(-elapsed / 74);
+      view.lerp(target, ease);
+      angle += (targetAngle - angle) * ease;
       request();
     }
     const aspect = canvas.clientWidth / Math.max(canvas.clientHeight, 1);
@@ -90,6 +97,7 @@ export function createStudio(canvas: HTMLCanvasElement, fallback: () => void) {
 
   function turn(delta: number) {
     angle += delta;
+    targetAngle += delta;
     request();
   }
   function start(event: PointerEvent) {
@@ -122,7 +130,7 @@ export function createStudio(canvas: HTMLCanvasElement, fallback: () => void) {
 
   return {
     turn,
-    reset() { angle = startAngle; request(); },
+    reset() { targetAngle = startAngle; request(); },
     update(look: RiderLook, part: keyof RiderLook) {
       if (current !== look) {
         if (model) release(model);
@@ -130,6 +138,8 @@ export function createStudio(canvas: HTMLCanvasElement, fallback: () => void) {
         scene.add(model);
         current = look;
       }
+      // Hair shows from behind, everything else from the front.
+      if (part !== focus && (part === 'hair' || focus === 'hair')) targetAngle = part === 'hair' ? behind : startAngle;
       focus = part;
       request();
     },

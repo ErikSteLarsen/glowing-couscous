@@ -74,7 +74,7 @@ export type Palette = keyof typeof palettes;
 export const riderBodies = [{ id: 'male', label: 'Male' }, { id: 'female', label: 'Female' }] as const;
 
 /** Hair below the helmet, for the female rider. */
-export const hairstyles = [{ id: 'braid', label: 'Braid' }, { id: 'ponytail', label: 'Ponytail' }, { id: 'bun', label: 'Side bun' }] as const;
+export const hairstyles = [{ id: 'braid', label: 'Braid' }, { id: 'ponytail', label: 'Ponytail' }, { id: 'bun', label: 'Low bun' }] as const;
 
 export const frontWheels = [{ id: 'standard', label: 'Standard' }, { id: 'deep', label: 'Deep section' }] as const;
 export const rearWheels = [...frontWheels, { id: 'disc', label: 'Disc' }] as const;

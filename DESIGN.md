@@ -710,8 +710,8 @@ The full-screen creator and ride controls use the device inset directly.
   mark the selected swatch with an ink ring. Save is explicit. Reset to default
   changes the local choices. Ask before discarding unsaved changes.
 - Options that belong to one part share its section: Sleeve stripe sits under
-  Jersey and starts at No stripe. Hair (Braid, Ponytail, Side bun) sits under Body
-  for the female rider only. Wheel types are equal-width buttons.
+  Jersey and starts at No stripe. Hair (Braid, Ponytail, Low bun) sits under Body
+  for the female rider only, and the preview turns to show it from behind. Wheel types are equal-width buttons.
 - Every option is free. Keep clothing colors realistic and rims dark carbon.
 
 ### Ride entertainment

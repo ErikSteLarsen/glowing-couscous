@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { Triangle, Vector3 } from 'three';
+import { Box3, Triangle, Vector3 } from 'three';
 import { defaultLook, frontWheels, hairstyles, rearWheels } from '../lib/ride/rider-look.ts';
 import { gap, loadRider, points, testBodies } from './rider-clearance.mjs';
 
@@ -38,20 +38,23 @@ testBodies('builds and rolls every wheel combination', (look) => {
   }
 });
 
-test('every hairstyle stays with the head in every position, and only the female rider has one', () => {
+test('every hairstyle stays behind the neck in every position, and only the female rider has one', () => {
   const count = ({ group }) => { let n = 0; group.traverse(part => { n += Number(!!part.isMesh); }); return n; };
   const [male, ...rest] = hairstyles.map(({ id }) => count(createCyclist({ ...defaultLook, hair: id })));
   assert.ok(rest.every(n => n === male));
   for (const { id: hair } of hairstyles) {
     const { group, update } = createCyclist({ ...defaultLook, body: 'female', hair });
     const [, body, head] = group.children;
-    const tail = (hair === 'bun' ? head : body).children.at(-1);
+    const tail = body.children.at(-1);
     for (const pose of ['hoods', 'tops', 'drops', 'standing', 'sprint', 'tuck']) {
       update(pose, 90, 0, 3);
       group.updateMatrixWorld(true);
-      const nape = head.localToWorld(new Vector3(0.045, -0.055, 0.09));
+      const nape = head.localToWorld(new Vector3(0, -0.06, 0.1));
       const gap = Math.min(...points(tail).map(p => p.distanceTo(nape)));
-      assert.ok(gap < 0.045, `${hair} ${pose} ${gap}`);
+      assert.ok(gap < 0.09, `${hair} ${pose} ${gap}`);
+      // Straight down the middle of the back, never off to one side.
+      const { min, max } = new Box3().setFromPoints(points(tail).map(p => body.worldToLocal(p)));
+      assert.ok(Math.abs(min.x + max.x) < 0.02, `${hair} ${pose} leans ${min.x} to ${max.x}`);
     }
   }
 });
