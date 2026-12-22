@@ -9,6 +9,17 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
 
 ## Latest change
 
+- Desktop app 0.6.0 and offline rides (2026-12-22). A finished
+  ride that can't reach the server now saves by itself from its page or from
+  Home, and the chosen ride view loads during setup. Without a connection the
+  app shows that TempoBuilder can't be reached and any unsaved rides, then
+  reconnects by itself. Closing the window now ends the app: it used to keep
+  running unseen, so an update could reopen the old version. The app's messages
+  use its own dialog. Checked in the Electron window on Linux without a
+  display, against a local server, the device simulator and the Strava simulator:
+  a lost connection mid-ride, finishing offline, restart before the save, a
+  killed app, all four routes, and Strava connect and upload. `pnpm verify:full` passed with 715 database-enabled suite tests and no skips.
+  Windows, macOS, a physical trainer and a real Strava account remain untested.
 - Ride home main buttons (2026-12-22). Start free ride and Browse workouts are
   both filled with semibold labels. Both turn to outlines while recovery offers a
   primary action. Chromium screenshots checked 1440 and 390 px in light and dark,

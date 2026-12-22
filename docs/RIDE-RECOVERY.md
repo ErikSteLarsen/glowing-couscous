@@ -62,6 +62,10 @@ recording without its seconds. `RideDraftChunk` rows hold the seconds, appended 
   continue the ride (the link names it, `?resume=<start>`, and is not offered where this device keeps another
   unsaved ride on that page), save it on the server without the recording device
   (`POST /api/athlete/ride-drafts/:start/save`), or discard it.
+- **A finished ride saves by itself.** If the save can't reach the server, the ride page tries again every 15
+  seconds and when the browser reports a connection. If that page is gone, the unsaved-rides list saves the
+  finished ride once it loads with a connection. It tries once per page load: a refused save, a workout that is
+  gone or already done, and unfinished rides wait for the rider.
 - **While riding**, the rider sees a notice only after 30 seconds without a confirmed write, or when syncing stopped:
   taken over, saved or discarded on another device, signed out, another account signed in, over the limit or
   refused. A discard whose online copy couldn't be removed says so.

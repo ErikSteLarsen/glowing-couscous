@@ -10,9 +10,19 @@
   <body>
     <main>
       <img class="app-icon" src="../build/icon.png" alt="" width="48" height="48">
-      <h1>TempoBuilder</h1>
-      <p>Open your TempoBuilder site to ride and review your indoor workouts.</p>
-      <form>
+      <section id="unreachable" hidden>
+        <h1>Can’t reach TempoBuilder</h1>
+        <p>Check your internet connection. TempoBuilder opens by itself when <span id="host"></span> answers.</p>
+        <p id="unsaved" hidden></p>
+        <p id="retry-status" role="status"></p>
+        <div class="actions">
+          <button id="other-site" type="button" class="link-button">Use another site</button>
+          <button id="retry" type="button" class="primary">Try again</button>
+        </div>
+      </section>
+      <form hidden>
+        <h1>TempoBuilder</h1>
+        <p>Open your TempoBuilder site to ride and review your indoor workouts.</p>
         <label for="site">TempoBuilder site URL</label>
         <input id="site" type="url" placeholder="https://tempobuilder.example" required autofocus>
         <p id="error" role="alert"></p>

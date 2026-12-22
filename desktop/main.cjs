@@ -8,6 +8,7 @@ const { openDesktopDialog } = require('./dialog.cjs')
 const { HOME_PATH, launchTarget, parseSettings, rememberSite, startPageSite } = require('./launch.cjs')
 const { navigationKey } = require('./navigation-keys.cjs')
 const { browserStartUrl, createOAuthFlows, parseAuthorizationRequest, parseOAuthReturnLink } = require('./oauth.cjs')
+const { pageAfterOutage, siteAnswers, unsavedRides } = require('./offline.cjs')
 const { createRecordingStore } = require('./recordings.cjs')
 const { SCHEME, isTrustedWebUrl, isYouTubeEmbedUrl, parseRideLink, parseVideoLink, parseWebUrl } = require('./urls.cjs')
 const { RELEASES_URL, answerReminder, fetchReleases, findUpdate, installerFor, shouldRemind } = require('./updates.cjs')
@@ -19,7 +20,8 @@ const START_URL = pathToFileURL(START_FILE).href
 const LINK_PREFIX = `${SCHEME}:`
 const isLinux = process.platform === 'linux'
 const RIDE_SIZE = [1200, 800]
-const START_SIZE = [500, 390]
+const START_SIZE = [500, 400]
+const RECONNECT_INTERVAL_MS = 5000
 // Chromium's ERR_ABORTED: a navigation replaced by another one, not a failure.
 const ABORTED = -3
 const environmentOrigin = parseWebUrl(process.env.TEMPOBUILDER_URL)?.origin
@@ -33,7 +35,11 @@ let settingsPath
 let settings
 let recordings
 let pendingLink = Promise.resolve()
-let loadError = ''
+/** The start page has its small window, which grows when a site opens. */
+let startSized = false
+/** The page to open once its site answers again, while the start page says it can't be reached. */
+let waitingFor = null
+let reconnecting = null
 let browserSignIn = null
 let updateDialogOpen = false
 let availableUpdate = null
@@ -68,7 +74,9 @@ function isTrusted(url) {
 
 function openSite(window, url) {
   if (!isTrusted(url.href) || window.isDestroyed()) return
-  if (window.webContents.getURL() === START_URL || window.webContents.getURL() === '') {
+  waitingFor = null
+  if (startSized) {
+    startSized = false
     window.setSize(...RIDE_SIZE)
     window.center()
   }
@@ -119,17 +127,17 @@ function closeBrowserSignIn() {
 async function checkForUpdates({ manual = false } = {}) {
   const installer = installerFor({ platform: process.platform, arch: process.arch, appImage: process.env.APPIMAGE })
   if (!installer) {
-    if (manual) showUpdateMessage('No TempoBuilder installer is available for this system.')
+    if (manual) showMessage('No installer for this system', 'TempoBuilder has no installer for this computer.')
     return
   }
   try {
     availableUpdate = findUpdate(await fetchReleases(net.fetch, releasesUrl), { currentVersion: app.getVersion(), installer })
   } catch {
-    if (manual) showUpdateMessage('TempoBuilder could not check for updates.', 'Check your connection and try again.')
+    if (manual) showMessage('Could not check for updates', 'Check your connection and try again.')
     return
   }
   if (!availableUpdate) {
-    if (manual) showUpdateMessage('No newer installer was found.', `You have version ${app.getVersion()}.`)
+    if (manual) showMessage('TempoBuilder is up to date', `You have version ${app.getVersion()}.`)
     return
   }
   showAvailableUpdate(manual)
@@ -155,9 +163,9 @@ function showAvailableUpdate(manual = false) {
   })
 }
 
-function showUpdateMessage(message, detail) {
+function showMessage(message, detail) {
   const window = showMainWindow()
-  dialog.showMessageBox(window, { type: 'info', message, detail }).catch(() => {})
+  openDesktopDialog(window, { mode: 'message', message, detail }, () => {})
 }
 
 function scheduleUpdateChecks() {
@@ -168,11 +176,33 @@ function scheduleUpdateChecks() {
   setInterval(check, UPDATE_CHECK_INTERVAL_MS)
 }
 
-function showStartPage(window, error = '') {
-  loadError = error
+function showStartPage(window) {
+  waitingFor = null
+  startSized = true
   window.setSize(...START_SIZE)
   window.center()
   window.loadFile(START_FILE).catch(() => {})
+}
+
+/** Says the site can't be reached, keeping the window as it is, and opens `url` again when the site answers. */
+function waitForSite(window, url) {
+  waitingFor = pageAfterOutage(url)
+  window.loadFile(START_FILE).catch(() => {})
+  clearInterval(reconnecting)
+  reconnecting = setInterval(() => reconnect(window), RECONNECT_INTERVAL_MS)
+}
+
+/** Opens the page that couldn't load if its site answers now. Resolves to false when it doesn't. */
+async function reconnect(window) {
+  const target = waitingFor
+  if (!target || window.isDestroyed()) {
+    clearInterval(reconnecting)
+    return false
+  }
+  if (!await siteAnswers(window.webContents.session, target.origin)) return false
+  // Another page may have opened while the site was asked.
+  if (waitingFor === target && !window.isDestroyed()) openSite(window, target)
+  return true
 }
 
 /**
@@ -206,7 +236,20 @@ function buildMenu() {
     ...(isMac ? [{ role: 'appMenu' }] : []),
     { label: 'File', submenu: [changeSite, { type: 'separator' }, isMac ? { role: 'close' } : { role: 'quit' }] },
     { role: 'editMenu' },
-    { role: 'viewMenu' },
+    {
+      label: 'View',
+      submenu: [
+        { role: 'reload' },
+        { role: 'forceReload' },
+        ...(app.isPackaged ? [] : [{ role: 'toggleDevTools' }]),
+        { type: 'separator' },
+        { role: 'resetZoom' },
+        { role: 'zoomIn' },
+        { role: 'zoomOut' },
+        { type: 'separator' },
+        { role: 'togglefullscreen' }
+      ]
+    },
     {
       label: 'Go',
       submenu: [
@@ -291,11 +334,20 @@ function wireIpc(window) {
   // Backups are scoped to the page's origin so one TempoBuilder server never sees another's rides.
   const senderOrigin = (event) => new URL(event.senderFrame.url).origin
   const isStart = (url) => url === START_URL
-  ipc.handle('setup:get', (event) => {
+  ipc.handle('setup:get', async (event) => {
     assertMainPage(event, isStart)
-    const error = loadError
-    loadError = ''
-    return { site: startPageSite({ settings, environmentOrigin }), offerLocalhost: !app.isPackaged, error }
+    const site = startPageSite({ settings, environmentOrigin })
+    const origin = waitingFor?.origin
+    const unsaved = origin ? unsavedRides(await recordings.list(origin).catch(() => [])) : 0
+    return { site, offerLocalhost: !app.isPackaged, unreachable: origin ? { origin, unsaved } : null }
+  })
+  ipc.handle('setup:choose-site', (event) => {
+    assertMainPage(event, isStart)
+    showStartPage(window)
+  })
+  ipc.handle('setup:reconnect', (event) => {
+    assertMainPage(event, isStart)
+    return reconnect(window)
   })
   ipc.handle('setup:open-site', (event, value) => {
     assertMainPage(event, isStart)
@@ -349,6 +401,7 @@ function showMainWindow() {
   if (!mainWindow) {
     const home = launchTarget(settings)
     const [width, height] = home ? RIDE_SIZE : START_SIZE
+    startSized = !home
     const window = new BrowserWindow({
       title: 'TempoBuilder',
       width,
@@ -397,11 +450,11 @@ function showMainWindow() {
     window.on('closed', () => {
       mainWindow = undefined
     })
-    // A site that cannot load (offline, server down) returns to the start page instead of a blank window.
+    // A site that cannot load (offline, server down) leads to the start page, which waits for it, instead of a blank window.
     window.webContents.on('did-fail-load', (_event, code, _description, url, isMainFrame) => {
-      const origin = parseWebUrl(url)?.origin
-      if (!isMainFrame || code === ABORTED || !origin) return
-      showStartPage(window, `TempoBuilder could not reach ${origin}. Check your connection and try again.`)
+      const target = parseWebUrl(url)
+      if (!isMainFrame || code === ABORTED || !target) return
+      waitForSite(window, target)
     })
     if (home) window.loadURL(home.href).catch(() => {})
     else window.loadFile(START_FILE).catch(() => {})
@@ -416,13 +469,8 @@ async function openLink(value) {
   const window = showMainWindow()
   const video = parseVideoLink(value)
   if (video) {
-    // The message is not awaited, so it never holds up later links.
     if (!await videoHandOff.send(video) && !window.isDestroyed()) {
-      dialog.showMessageBox(window, {
-        type: 'info',
-        message: 'No ride is open.',
-        detail: 'Start your ride in TempoBuilder, then send the video again.'
-      }).catch(() => {})
+      showMessage('No ride is open', 'Start your ride in TempoBuilder, then send the video again.')
     }
     return
   }
@@ -439,11 +487,7 @@ async function openLink(value) {
 
   const url = parseRideLink(value)
   if (!url) {
-    await dialog.showMessageBox(window, {
-      type: 'warning',
-      message: 'TempoBuilder could not open this link.',
-      detail: 'Open the ride again from the TempoBuilder website.'
-    })
+    showMessage('Could not open this link', 'Open the ride again from the TempoBuilder website.')
     return
   }
 
@@ -491,7 +535,8 @@ function start(startupLink) {
     flushingRecordings = true
     void recordings.flush().then(() => {
       recordingsFlushed = true
-      app.quit()
+      // Electron ignores a quit made while will-quit is still being handled, which left the app running without a window.
+      setImmediate(() => app.quit())
     })
   })
   app.on('window-all-closed', () => {

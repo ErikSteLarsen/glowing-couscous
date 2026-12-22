@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { AlertDialog } from '@ui-sdk/react/alert-dialog';
 import { ConfirmationDialogContent } from '@/components/tempobuilder/ConfirmationDialogContent';
 import Link from 'next/link';
@@ -31,6 +31,7 @@ import { discardRideDraft, fetchRideDrafts, rideDraftResumeHref, saveRideDraft }
 import type { RideDraftSummary } from '@/lib/ride/ride-draft';
 
 const MAX_SHOWN = 5;
+const OFFLINE_RETRY_MS = 15_000;
 const actionClassName = `${ghostButtonClassName('compact')} max-md:min-h-11 max-md:min-w-11`;
 const mainActionClassName = `${actionClassName} text-[var(--text)]`;
 const homePrimaryClassName = `${primaryButtonClassName} ride-home__recovery-primary min-h-11 max-md:grow`;
@@ -74,6 +75,9 @@ export function UnsavedRidesNotice({ userId, excludeSessionId, home = false }: {
   const [discardOnline, setDiscardOnline] = useState<RideDraftSummary | null>(null);
   const [saves, setSaves] = useState<Record<string, SaveState>>({});
   const savingIds = useRef(new Set<string>());
+  /** Finished rides this list already tried to save by itself, by start instant. */
+  const autoSaved = useRef(new Set<number>());
+  const [offline, setOffline] = useState(false);
   const [discardTarget, setDiscardTarget] = useState<RideNotice | null>(null);
   const [discardFollowedId, setDiscardFollowedId] = useState<number | null>(null);
   const [refreshCount, setRefreshCount] = useState(0);
@@ -97,6 +101,7 @@ export function UnsavedRidesNotice({ userId, excludeSessionId, home = false }: {
       const ids = [...new Set([...rideSessionIds, ...onlineOrigins, ...followedIds])].slice(0, 50);
       const owned = await loadOwnedSessions(ids, current.signal);
       if (current.signal.aborted) return;
+      setOffline(owned === null || drafts === null);
       // Without a server answer, keep the rider's own rides reachable and hide unowned legacy ones.
       const classified = owned
         ? classifyStoredRides(stored, new Map([...owned].map(([id, { status }]) => [id, status])))
@@ -131,6 +136,17 @@ export function UnsavedRidesNotice({ userId, excludeSessionId, home = false }: {
       window.removeEventListener('focus', onChange);
     };
   }, [userId, excludeSessionId, refreshCount]);
+
+  useEffect(() => {
+    if (!offline) return;
+    const retry = () => setRefreshCount((count) => count + 1);
+    const timer = window.setInterval(retry, OFFLINE_RETRY_MS);
+    window.addEventListener('online', retry);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener('online', retry);
+    };
+  }, [offline]);
 
   const discard = async (target: RideNotice) => {
     try {
@@ -193,6 +209,19 @@ export function UnsavedRidesNotice({ userId, excludeSessionId, home = false }: {
       savingIds.current.delete(id);
     }
   };
+
+  // The rider already chose Finish and save; only the connection was missing. Once per ride: a refused save waits for them.
+  const saveFinished = useEffectEvent(() => {
+    if (offline || !rideLocksAvailable()) return;
+    for (const notice of rides) {
+      const { ride: { recording, savedSessionId }, state, complete } = notice;
+      if (recording.status !== 'finished' || recording.startedAtMs === null || savedSessionId !== undefined || state !== 'open' || !complete) continue;
+      if (autoSaved.current.has(recording.startedAtMs)) continue;
+      autoSaved.current.add(recording.startedAtMs);
+      void saveRide(notice);
+    }
+  });
+  useEffect(() => saveFinished(), [rides]);
 
   const saveOnline = async (draft: RideDraftSummary) => {
     const id = onlineId(draft);

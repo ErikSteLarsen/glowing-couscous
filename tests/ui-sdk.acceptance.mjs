@@ -298,10 +298,12 @@ test('the desktop course fills the screen below the header, with the controls an
             chartInside: chart.y > scene.y && chart.y + chart.height <= scene.y + scene.height,
           };
         }, { message: at }).toEqual({ edgeToEdge: true, toTheBottom: true, behindTheControls: true, readingsBelowControls: true, tall: true, chartInside: true });
-        for (const button of await controls.getByRole('button').all()) {
-          const box = await button.boundingBox();
-          assert.ok(box.x >= 0 && box.x + box.width <= width, `controls stay on screen, ${at}`);
-        }
+        // Measured together: the ERG hint and its buttons may leave the row at any moment.
+        const buttons = await controls.getByRole('button').evaluateAll((nodes) => nodes.map((node) => {
+          const { left, right } = node.getBoundingClientRect();
+          return { left, right };
+        }));
+        assert.ok(buttons.length > 0 && buttons.every(({ left, right }) => left >= 0 && right <= width), `controls stay on screen, ${at}`);
         if (width >= 1280) assert.ok((await controls.boundingBox()).height <= 72, `one row of controls, ${at}`);
         if (process.env.UI_SCREENSHOT_DIR) await page.screenshot({ path: join(process.env.UI_SCREENSHOT_DIR, `stage-${kind}-${width}.png`) });
       }
@@ -791,6 +793,72 @@ for (const width of [390, 1440]) test(`TempoBuilder controls preserve keyboard, 
     assert.equal(await page.getByText('Workout marked as done.').isVisible(), false);
     await page.getByRole('button', { name: 'Mark as done' }).click();
     await page.getByText('Workout marked as done.').waitFor();
+    assert.deepEqual(errors, []);
+  } finally {
+    await close();
+  }
+});
+
+test('a ride finished without a connection saves by itself, on its page or from the ride list', async () => {
+  const { context, errors, close } = await openFixture();
+  try {
+    let page = await context.newPage();
+    // The device keeps the answer to "is TempoBuilder reachable", so it also applies to the next page.
+    await context.addInitScript(() => {
+      const stubbed = Object.getOwnPropertyDescriptor(window, 'fetch').value;
+      let current = stubbed;
+      Object.defineProperty(window, 'fetch', {
+        configurable: true,
+        get: () => async (url, init) => {
+          if (localStorage.getItem('test-offline')) throw new TypeError('Failed to fetch');
+          if (String(url) === '/api/activity-imports') {
+            localStorage.setItem('test-saves', String(Number(localStorage.getItem('test-saves')) + 1));
+            return Response.json({ sessionId: 42 });
+          }
+          if (String(url).startsWith('/api/athlete/ride-drafts')) return Response.json({ drafts: [] });
+          return current(url, init);
+        },
+        set: (next) => { current = next; },
+      });
+    });
+    const saves = (tab) => tab.evaluate(() => Number(localStorage.getItem('test-saves')));
+    const finishOffline = async () => {
+      await page.clock.install();
+      await page.goto(`${origin}/?ride&free`);
+      await openRouteStep(page, 'Data');
+      await page.getByRole('button', { name: 'Start without devices' }).click();
+      await page.clock.fastForward(1000);
+      await page.evaluate(() => localStorage.setItem('test-offline', '1'));
+      await page.getByRole('button', { name: 'Finish ride', exact: true }).or(page.getByRole('button', { name: 'Finish', exact: true })).first().click();
+      await page.getByRole('button', { name: 'Finish and save' }).click();
+      const waiting = page.getByRole('alert').filter({ hasText: 'saves by itself when the connection returns' });
+      await expect(async () => {
+        await page.clock.runFor(4000);
+        await expect(waiting).toBeVisible({ timeout: 100 });
+      }).toPass();
+    };
+
+    await finishOffline();
+    // Still out of reach: a background try keeps the message.
+    await page.clock.runFor(16_000);
+    await page.getByRole('alert').filter({ hasText: 'saves by itself' }).waitFor();
+    await page.evaluate(() => localStorage.removeItem('test-offline'));
+    await page.clock.runFor(16_000);
+    await page.getByText('Saved and added to My activities.').waitFor();
+    assert.equal(await saves(page), 1);
+
+    // The app closes before the connection returns; the list saves the ride once TempoBuilder answers.
+    await finishOffline();
+    await page.close();
+    page = await context.newPage();
+    await page.clock.install();
+    await page.goto(`${origin}/?notice`);
+    await page.getByRole('button', { name: 'Save what I have' }).waitFor();
+    assert.equal(await saves(page), 1);
+    await page.evaluate(() => localStorage.removeItem('test-offline'));
+    await page.clock.runFor(16_000);
+    await page.getByRole('link', { name: 'View activity' }).waitFor();
+    assert.equal(await saves(page), 2);
     assert.deepEqual(errors, []);
   } finally {
     await close();

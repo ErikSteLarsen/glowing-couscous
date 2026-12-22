@@ -2,6 +2,8 @@
 
 import { lazy, Suspense, useState, type ReactNode } from 'react';
 import { EntertainmentErrorBoundary } from './EntertainmentErrorBoundary';
+import type { CourseId } from '@/lib/ride/virtual-course';
+import { loadDrammenMap } from './course/drammen-map';
 import type { EntertainmentMode, EntertainmentRide, TrackActivity } from './types';
 import type { IncomingYouTubeVideo } from './youtube/use-youtube-inbox';
 
@@ -15,6 +17,14 @@ export type YouTubeInbox = {
 // Loaded only when a rider turns a view on, so the ride screen stays light without them.
 const loadYouTube = () => import('./YouTubePanel').then((module) => ({ default: module.YouTubePanel }));
 const loadCourse = () => import('./CourseView').then((module) => ({ default: module.CourseView }));
+
+/** Fetches a view ahead of the ride. A failed download is tried again when the view opens. */
+export function preloadView(mode: EntertainmentMode, courseId: CourseId) {
+  const load: Promise<unknown> = mode === 'youtube' ? loadYouTube() : loadCourse();
+  load.catch(() => undefined);
+  if (mode === 'course' && courseId === 'drammen') loadDrammenMap().catch(() => undefined);
+}
+
 const loading = <div className="h-full w-full animate-pulse rounded-xl bg-[var(--raised)]" />;
 
 type ViewProps = {

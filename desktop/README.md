@@ -21,6 +21,14 @@ Follow the steps for your system. **Remind me tomorrow** defers the reminder for
 Use **Help → Check for updates…** to check manually.
 Press Alt to show the menu on Linux and Windows.
 
+### New in 0.6.0
+
+- A ride finished without a connection saves by itself when the connection
+  returns, also after a restart.
+- Without a connection the app says so, tells you whether unsaved rides are kept on
+  this computer, and opens TempoBuilder by itself when it can.
+- Closing the window ends the app.
+
 ## Install and open a ride
 
 1. Download the installer from the repository's GitHub Releases. On Windows,
@@ -66,6 +74,25 @@ adds the icon and launcher under `${XDG_DATA_HOME:-$HOME/.local/share}`, and
 registers `tempo-ride.desktop` for ride links. Linux Bluetooth requires BlueZ
 running with an enabled Bluetooth adapter. The app enables Chromium's Web
 Bluetooth feature on Linux. The picker suggests device types from their names.
+
+## Without an internet connection
+
+The website runs the app, so opening a page or starting a ride needs a connection.
+A ride that has started doesn't:
+
+- **The connection drops during a ride.** The trainer, recording and the open ride
+  view carry on. The route or YouTube view picked in the ride setup loads
+  before Start, though a YouTube video itself needs the connection.
+- **You finish without a connection.** The ride is kept on this computer. The page
+  tries again every 15 seconds and saves the ride when TempoBuilder answers.
+- **You close the app before that, or it crashes.** The backup stays. A finished ride
+  saves by itself when Home next opens with a connection. An unfinished one is
+  offered there to continue or save.
+- **You open the app without a connection.** It says TempoBuilder can't be reached,
+  whether unsaved rides are kept on this computer, and opens the page by itself
+  when the site answers. **Use another site** changes the site URL.
+
+Upload to Strava once the ride is saved, from the ride or from Activities.
 
 ## Staying awake during a ride
 
