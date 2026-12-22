@@ -3,7 +3,7 @@ import { indices, vertices } from './portrait';
 import { wordmark } from './wordmark';
 
 const tint = (hex: number) => new THREE.Color(hex);
-const neckSkin = tint(0xc47d59), trim = tint(0x10131b), black = tint(0x171a22), accent = tint(0x1649ea), white = tint(0xffffff);
+const neckSkin = tint(0xc47d59), trim = tint(0x10131b), black = tint(0x171a22), white = tint(0xffffff);
 
 // Coloured triangles collected in head space, in metres.
 function surface() {
@@ -102,8 +102,8 @@ function shellPoint(u: number, v: number, lift = 0): THREE.Vector3 {
   return new THREE.Vector3(side * (x + lift), y, z).multiplyScalar(0.001);
 }
 
-/** Long-tailed aero shell, black at the brow and royal blue at the tail. */
-export function helmet(): THREE.Mesh {
+/** Long-tailed aero shell, black at the brow and painted at the tail. */
+export function helmet(accent: THREE.Color): THREE.Mesh {
   const shell = surface();
   const rows = 44, columns = 41;
   const color = new THREE.Color();
@@ -156,7 +156,7 @@ export function helmet(): THREE.Mesh {
       const letterX = (flat.getX(i) + flat.getY(i) * 0.2 - 31) * -side;
       const climb = 0.085 + flat.getY(i) * 0.0085;
       const point = shellPoint(0.6 + letterX * 0.0047, side < 0 ? climb : 1 - climb, 1.3);
-      shell.vertex(point.x, point.y, point.z, white);
+      shell.vertex(point.x, point.y, point.z, accent.r > 0.7 ? trim : white);
     }
     for (let i = 0; i < order.count; i += 3) shell.triangle(start + order.getX(i), start + order.getX(i + 1), start + order.getX(i + 2));
     letters.dispose();
