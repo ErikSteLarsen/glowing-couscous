@@ -1,4 +1,5 @@
 import type { RiderPosition } from '@/lib/ride/rider-pose';
+import { defaultLook, swatch, type Palette, type RiderLook } from '@/lib/ride/rider-look';
 import { elevationAt, gradientAt, lakesideLoop, lapDistance, type VirtualCourse } from '@/lib/ride/virtual-course';
 
 /** What one frame needs from the simulation. Read-only; the scene keeps its own animation phases. */
@@ -35,17 +36,38 @@ const COLORS = {
   plate: '#151B24',
   plateBorder: '#323C4A',
   plateText: '#A9B4C1',
-  frame: '#A9B4C1',
   wheel: '#A9B4C1',
   spoke: 'rgba(169, 180, 193, 0.45)',
   limb: '#EEF2F6',
   limbFar: '#7E8B9A',
-  head: '#EEF2F6',
+  head: '#D9A184',
   ink: '#0B0F15',
-  helmet: '#A9B4C1',
   sweat: '#A9B4C1',
   whoosh: 'rgba(169, 180, 193, 0.55)',
 };
+
+/** Skin on the arm and leg away from the viewer. */
+const SKIN_FAR = '#97705C';
+
+function between(a: Point, b: Point, share: number): Point {
+  return { x: a.x + (b.x - a.x) * share, y: a.y + (b.y - a.y) * share };
+}
+
+/** The dark ground swallows black kit, so lift dark choices until they can be seen. */
+function onDark(hex: string): string {
+  const channels = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+  const lift = Math.max(0, 0.42 - Math.max(...channels) / 255);
+  return `rgb(${channels.map((c) => Math.round(c + (200 - c) * lift)).join(' ')})`;
+}
+
+function kitColors(look: RiderLook) {
+  const color = <P extends Palette>(palette: P) => onDark(swatch(palette, look[palette]).hex);
+  return {
+    helmet: color('helmet'), jersey: color('jersey'), shorts: color('shorts'), socks: color('socks'),
+    shoes: color('shoes'), frame: color('frame'), rims: color('rims'),
+    sleeveStripe: look.sleeveStripe === 'none' ? null : color('sleeveStripe'),
+  };
+}
 
 /** Real wheel radius in metres, for wheel rotation. */
 const WHEEL_RADIUS_M = 0.34;
@@ -164,7 +186,11 @@ export class CourseScene {
   private knee: Point = { x: 0, y: 0 };
   private elbow: Point = { x: 0, y: 0 };
 
-  constructor(private readonly course: VirtualCourse = lakesideLoop) {}
+  private readonly kit: ReturnType<typeof kitColors>;
+
+  constructor(private readonly course: VirtualCourse = lakesideLoop, private readonly look: RiderLook = defaultLook) {
+    this.kit = kitColors(look);
+  }
 
   resize(width: number, height: number, dpr: number, font: string) {
     this.width = width;
@@ -475,20 +501,32 @@ export class CourseScene {
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
 
+    const { kit } = this;
     // Wheels.
-    for (const hubX of [-1.45, 1.45]) {
+    for (const [hubX, type] of [[-1.45, this.look.rearWheel], [1.45, this.look.frontWheel]] as const) {
+      const depth = type === 'standard' ? 0.1 : 0.28;
+      // Tyre, then the rim inside it.
       ctx.strokeStyle = COLORS.wheel;
-      ctx.lineWidth = 0.13;
+      ctx.lineWidth = 0.07;
       ctx.beginPath();
-      ctx.arc(hubX, -1, 0.94, 0, Math.PI * 2);
+      ctx.arc(hubX, -1, 0.97, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.strokeStyle = kit.rims;
+      ctx.fillStyle = kit.rims;
+      ctx.lineWidth = depth;
+      ctx.beginPath();
+      ctx.arc(hubX, -1, 0.94 - depth / 2, 0, Math.PI * 2);
+      if (type === 'disc') ctx.fill();
       ctx.stroke();
       ctx.strokeStyle = COLORS.spoke;
       ctx.lineWidth = 0.06;
       ctx.beginPath();
-      for (let k = 0; k < 3; k++) {
+      // A disc shows one short mark, so it can still be seen turning.
+      const [from, to, marks] = type === 'disc' ? [0.6, 0.8, 1] : [0, 0.94 - depth, 6];
+      for (let k = 0; k < marks; k++) {
         const a = this.wheel + (k * Math.PI) / 3;
-        ctx.moveTo(hubX - Math.cos(a) * 0.88, -1 - Math.sin(a) * 0.88);
-        ctx.lineTo(hubX + Math.cos(a) * 0.88, -1 + Math.sin(a) * 0.88);
+        ctx.moveTo(hubX + Math.cos(a) * from, -1 + Math.sin(a) * from);
+        ctx.lineTo(hubX + Math.cos(a) * to, -1 + Math.sin(a) * to);
       }
       ctx.stroke();
     }
@@ -503,10 +541,10 @@ export class CourseScene {
     // Far leg and crank.
     const farX = bbX + Math.cos(this.crank + Math.PI) * crankLength;
     const farY = bbY + Math.sin(this.crank + Math.PI) * crankLength;
-    this.limb(ctx, COLORS.limbFar, hipX, hipY, farX, farY, leg, leg, true, 0.15);
+    this.leg(ctx, SKIN_FAR, hipX, hipY, farX, farY, leg, 0.15);
 
     // Frame, saddle and bars (stem, tops, a hood bump, then the drop).
-    ctx.strokeStyle = COLORS.frame;
+    ctx.strokeStyle = kit.frame;
     ctx.lineWidth = 0.13;
     ctx.beginPath();
     ctx.moveTo(-1.45, -1); ctx.lineTo(bbX, bbY); ctx.lineTo(-0.55, -2.3); ctx.lineTo(-1.45, -1);
@@ -533,8 +571,8 @@ export class CourseScene {
     const shoulderY = hipY - Math.sin(lean) * TORSO;
     const handX = p.handX;
     const handY = p.handY;
-    if (!stopped) this.limb(ctx, COLORS.limbFar, shoulderX, shoulderY, handX - 0.08, handY + 0.04, ARM, ARM, false, 0.13);
-    ctx.strokeStyle = COLORS.limb;
+    if (!stopped) this.arm(ctx, SKIN_FAR, shoulderX, shoulderY, handX - 0.08, handY + 0.04, ARM, 0.13);
+    ctx.strokeStyle = kit.jersey;
     ctx.lineWidth = 0.26;
     ctx.beginPath();
     ctx.moveTo(hipX, hipY);
@@ -556,14 +594,14 @@ export class CourseScene {
     ctx.moveTo(bbX, bbY);
     ctx.lineTo(nearX, nearY);
     ctx.stroke();
-    this.limb(ctx, COLORS.limb, hipX, hipY, nearX, nearY, leg, leg, true, 0.16);
+    this.leg(ctx, COLORS.head, hipX, hipY, nearX, nearY, leg, 0.16);
     if (stopped) {
       // Stopped (or paused): sit up and wave.
       const wave = motion ? Math.sin(this.time * 7) * 0.35 : 0;
-      this.limb(ctx, COLORS.limb, shoulderX, shoulderY, shoulderX + 0.35 + Math.sin(wave) * 1.2, shoulderY - 1.4 + Math.abs(wave) * 0.2, 0.95, 0.95, false, 0.15);
-      this.limb(ctx, COLORS.limbFar, shoulderX, shoulderY, handX - 0.2, handY - 0.1, 1.1, 1.1, false, 0.13);
+      this.arm(ctx, COLORS.head, shoulderX, shoulderY, shoulderX + 0.35 + Math.sin(wave) * 1.2, shoulderY - 1.4 + Math.abs(wave) * 0.2, 0.95, 0.15);
+      this.arm(ctx, SKIN_FAR, shoulderX, shoulderY, handX - 0.2, handY - 0.1, 1.1, 0.13);
     } else {
-      this.limb(ctx, COLORS.limb, shoulderX, shoulderY, handX, handY, ARM, ARM, false, 0.15);
+      this.arm(ctx, COLORS.head, shoulderX, shoulderY, handX, handY, ARM, 0.15);
     }
     ctx.restore();
 
@@ -582,16 +620,35 @@ export class CourseScene {
     }
   }
 
-  private limb(ctx: CanvasRenderingContext2D, color: string, rx: number, ry: number, ex: number, ey: number, upper: number, lower: number, knee: boolean, width: number) {
-    const mid = knee ? this.knee : this.elbow;
-    joint(mid, rx, ry, ex, ey, upper, lower, knee);
+  private stroke(ctx: CanvasRenderingContext2D, color: string, width: number, ...points: Point[]) {
     ctx.strokeStyle = color;
     ctx.lineWidth = width;
     ctx.beginPath();
-    ctx.moveTo(rx, ry);
-    ctx.lineTo(mid.x, mid.y);
-    ctx.lineTo(ex, ey);
+    for (const { x, y } of points) ctx.lineTo(x, y);
     ctx.stroke();
+  }
+
+  private leg(ctx: CanvasRenderingContext2D, skin: string, hipX: number, hipY: number, footX: number, footY: number, length: number, width: number) {
+    const { kit, knee } = this;
+    const hip = { x: hipX, y: hipY }, foot = { x: footX, y: footY };
+    joint(knee, hipX, hipY, footX, footY, length, length, true);
+    this.stroke(ctx, skin, width, hip, knee, foot);
+    this.stroke(ctx, kit.shorts, width + 0.05, hip, between(hip, knee, 0.68));
+    this.stroke(ctx, kit.socks, width, between(knee, foot, 0.6), foot);
+    this.stroke(ctx, kit.shoes, width + 0.03, { x: footX - 0.1, y: footY }, { x: footX + 0.22, y: footY + 0.03 });
+  }
+
+  private arm(ctx: CanvasRenderingContext2D, skin: string, shoulderX: number, shoulderY: number, handX: number, handY: number, length: number, width: number) {
+    const { kit, elbow } = this;
+    const shoulder = { x: shoulderX, y: shoulderY };
+    joint(elbow, shoulderX, shoulderY, handX, handY, length, length, false);
+    this.stroke(ctx, skin, width, shoulder, elbow, { x: handX, y: handY });
+    this.stroke(ctx, kit.jersey, width + 0.05, shoulder, between(shoulder, elbow, 0.65));
+    if (kit.sleeveStripe) {
+      ctx.lineCap = 'butt';
+      this.stroke(ctx, kit.sleeveStripe, width + 0.05, between(shoulder, elbow, 0.48), between(shoulder, elbow, 0.62));
+      ctx.lineCap = 'round';
+    }
   }
 
   private drawHead(ctx: CanvasRenderingContext2D, x: number, y: number, effort: number, climbing: boolean, coasting: boolean, stopped: boolean) {
@@ -600,13 +657,16 @@ export class CourseScene {
     ctx.beginPath();
     ctx.arc(x, y, r, 0, Math.PI * 2);
     ctx.fill();
+    if (this.look.body === 'female') {
+      this.stroke(ctx, '#5A3A2C', 0.15, { x: x - 0.4, y: y + 0.12 }, { x: x - 0.68, y: y + 0.36 }, { x: x - 0.92, y: y + 0.42 });
+    }
     // Helmet with a little visor and vents.
-    ctx.fillStyle = COLORS.helmet;
+    ctx.fillStyle = this.kit.helmet;
     ctx.beginPath();
     ctx.arc(x - 0.02, y - 0.04, r * 1.1, Math.PI * 1.02, Math.PI * 1.98);
     ctx.closePath();
     ctx.fill();
-    ctx.strokeStyle = COLORS.helmet;
+    ctx.strokeStyle = this.kit.helmet;
     ctx.lineWidth = 0.08;
     ctx.beginPath();
     ctx.moveTo(x + r * 1.0, y - 0.08);

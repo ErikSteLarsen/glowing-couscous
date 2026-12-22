@@ -72,7 +72,7 @@ export function CourseView({ ride, trackActivity, profileChart }: { ride: Entert
       pass?.dispose();
       pass = null;
       ctx ??= canvas.getContext('2d', { alpha: false });
-      scene ??= new CourseScene(course);
+      scene ??= new CourseScene(course, look);
     };
     // The view rides the same bike model every frame from live power, so speed changes smoothly instead of
     // once a second, and is pulled gently toward the recorder's position, which decides the ride's distance.

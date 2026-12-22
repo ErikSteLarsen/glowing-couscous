@@ -168,7 +168,7 @@ including hidden legacy rows.
 - `User.riderLook` is nullable JSON. Only Customize and the initial free and
   workout ride pages request it. `readLook` fills missing or unavailable parts
   from defaults. Both rides pass the look through `RiderLookContext` to the
-  same `createCyclist` used in Customize. The locked disc is preview only.
+  same `createCyclist` used in Customize, or to the 2D `CourseScene`.
   The route rejects a changed account with 409. The account service validates
   the full look with `isRiderLook` and updates only the authenticated
   user's look, preserving the Profile and FTP revision in `User.updatedAt`.

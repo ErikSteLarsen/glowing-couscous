@@ -11,8 +11,10 @@ export function PanelLayout({ editor, preview }: { editor: Editor; preview: Reac
       <div className="min-w-0">
         <TabBar tab={editor.tab} />
         <TabsPanel value={editor.tab} className="divide-y divide-[var(--border)]">
-          {parts[editor.tab].map(part => (
-            <div key={part} className="py-3 lg:py-3.5"><Choices part={part} editor={editor} /></div>
+          {parts[editor.tab].map(section => (
+            <div key={section[0]} className="space-y-3 py-3 lg:py-3.5">
+              {section.map(part => <Choices key={part} part={part} editor={editor} />)}
+            </div>
           ))}
         </TabsPanel>
       </div>

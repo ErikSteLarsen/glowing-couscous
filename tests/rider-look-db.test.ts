@@ -18,7 +18,7 @@ test('the owner’s saved look reaches free and workout rides, and leaves with t
     } });
     const look = { ...defaultLook, body: 'female', frontWheel: 'standard', jersey: 'forest' };
     assert.equal(await account.saveRiderLook(owner.id, look), true);
-    assert.equal(await account.saveRiderLook(owner.id, { ...look, rearWheel: 'disc' }), false);
+    assert.equal(await account.saveRiderLook(owner.id, { ...look, frontWheel: 'disc' }), false);
     assert.deepEqual((await account.getAccount(owner.id, { includeLook: true }))?.riderLook, look);
     assert.deepEqual((await account.getAccount(other.id, { includeLook: true }))?.riderLook, defaultLook);
     const ride = await rides.load(owner.id, workout.id, { includeLook: true });

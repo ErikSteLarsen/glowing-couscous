@@ -9,19 +9,14 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
 
 ## Latest change
 
-- Customize rider and bike (`LOOK-001`, 2026-12-22). Signed-in Chromium on
-  seeded demo data showed the account menu, both layouts and the locked disc
-  at 1440×900 and 390×844. Checked the light theme at desktop width. Keyboard
-  selection, failed save and retry, reload, reset, discard, Back, sign-out and
-  WebGL context loss were exercised. A saved female rider with a red jersey
-  and white helmet appeared on the 3D course in Free ride and a workout
-  started without devices. An independent review
-  found account-switch, stale-history and unsaved-change defects; each was fixed
-  and rechecked in Chromium. Every `pnpm verify:full` step passed, run as
-  parallel commands: 729 database-enabled suite tests with no skips, 23 browser
-  tests and 41 desktop tests. Layout A is the default. Development accepts
-  `?layout=a` or `?layout=b` pending selection. Physical devices, assistive
-  technology and production behavior remain unverified.
+- Customize rider and bike (`LOOK-001`, 2026-12-22). Riders choose clothes, body,
+  frame and wheels at `/customize`; every option is free. The default bike keeps
+  its rear disc. Sleeves are plain, with one optional stripe color. Signed-in
+  Chromium on seeded demo data at 1440×900 and 390×844 covered keyboard choice,
+  failed save and retry, reload, reset, discard, Back, account switch, sign-out
+  and WebGL loss. Saved looks appeared on the 3D course and on the 2D course
+  used for reduced motion. Physical devices, assistive technology and GPU speed
+  remain unverified.
 
 - Desktop app 0.6.0 and offline rides (2026-12-22). A finished
   ride that can't reach the server now saves by itself from its page or from

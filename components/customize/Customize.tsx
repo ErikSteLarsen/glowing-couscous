@@ -1,19 +1,18 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { AlertDialog } from '@ui-sdk/react/alert-dialog';
 import { Tabs } from '@ui-sdk/react/tabs';
-import { LockKeyhole, RotateCcw } from 'lucide-react';
+import { RotateCcw } from 'lucide-react';
 import { DraftRecoveryNotice } from '@/components/DraftRecoveryNotice';
 import { useDraftRecovery } from '@/components/useDraftRecovery';
 import { beforeMenuSignOut, type MenuSignOut } from '@/components/SignOutButton';
 import { ConfirmationDialogContent } from '@/components/tempobuilder/ConfirmationDialogContent';
-import { dangerTextClassName, ghostButtonClassName, pageHeadingClassName, PageShell, primaryButtonClassName, secondaryButtonClassName } from '@/components/ui';
+import { dangerTextClassName, ghostButtonClassName, pageHeadingClassName, PageShell, primaryButtonClassName } from '@/components/ui';
 import { defaultLook, isRiderLook, type RiderLook } from '@/lib/ride/rider-look';
 import type { Editor, Part, Tab } from './Choices';
 import { PanelLayout } from './PanelLayout';
-import { StageLayout } from './StageLayout';
 import { Preview } from './Preview';
 
 function sameLook(a: RiderLook, b: RiderLook) {
@@ -26,13 +25,11 @@ function historyNavigation() {
   return typeof window === 'undefined' ? undefined : (window as Window & { navigation?: HistoryNavigation }).navigation;
 }
 
-export function Customize({ userId, initial, stage }: { userId: number; initial: RiderLook; stage: boolean }) {
+export function Customize({ userId, initial }: { userId: number; initial: RiderLook }) {
   const router = useRouter();
   const [saved, setSaved] = useState(initial);
   const [draft, setDraft] = useState(initial);
-  const [disc, setDisc] = useState(false);
   const [tab, setTab] = useState<Tab>('Rider');
-  const [part, setPart] = useState<Part>('jersey');
   const [focus, setFocus] = useState<Part>('body');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -110,29 +107,18 @@ export function Customize({ userId, initial, stage }: { userId: number; initial:
     return remove;
   }, [guardLeave, navigation, discard]);
 
-  function select(next: Part) {
-    setPart(next);
-    setFocus(next);
-    if (next !== 'rearWheel') setDisc(false);
-  }
-
-  const look = useMemo<RiderLook>(() => disc ? { ...draft, rearWheel: 'disc' } : draft, [draft, disc]);
   const editor: Editor = {
-    tab, part, select,
-    look,
+    tab,
+    look: draft,
+    focus: setFocus,
     choose(key, value) {
-      if (value === 'disc') {
-        setDisc(true);
-        return;
-      }
-      setDisc(false);
       setDraft({ ...draft, [key]: value });
       setError('');
     },
   };
 
   async function save() {
-    if (saving || disc || !dirty || !isRiderLook(draft)) return;
+    if (saving || !dirty || !isRiderLook(draft)) return;
     setSaving(true);
     setError('');
     try {
@@ -155,31 +141,13 @@ export function Customize({ userId, initial, stage }: { userId: number; initial:
   function reset() {
     setConfirm(undefined);
     setDraft(defaultLook);
-    setDisc(false);
     setError('');
     setFocus('body');
   }
 
   let saveState = 'Saved';
   if (saving) saveState = 'Saving…';
-  else if (disc) saveState = 'Preview only';
   else if (dirty) saveState = 'Unsaved changes';
-
-  const Layout = process.env.NODE_ENV === 'development' && stage ? StageLayout : PanelLayout;
-  const preview = (
-    <div className="relative flex h-full flex-col overflow-hidden rounded-2xl border border-[var(--border-strong)] bg-[var(--surface)]">
-      <Preview look={editor.look} focus={focus} showAll={() => setFocus('body')} />
-      {disc && (
-        <div className="flex flex-wrap items-center justify-between gap-1 border-t border-[var(--border)] px-3 py-1 text-sm text-[var(--text)]">
-          <span role="status" className="inline-flex items-center gap-2"><LockKeyhole size={16} aria-hidden />Disc wheel preview</span>
-          <button className={`${secondaryButtonClassName} min-h-11!`} onClick={() => {
-            setDisc(false);
-            document.querySelector<HTMLInputElement>(`input[name="rearWheel"][value="${draft.rearWheel}"]`)?.focus({ preventScroll: true });
-          }}>End preview</button>
-        </div>
-      )}
-    </div>
-  );
 
   return (
     <PageShell size="wide" className="py-4! md:py-7!">
@@ -194,7 +162,6 @@ export function Customize({ userId, initial, stage }: { userId: number; initial:
                   if (!isRiderLook(restored)) throw new Error();
                   recovery.restored(record);
                   setDraft(restored);
-                  setDisc(false);
                   setError('');
                 } catch {
                   setError('Could not restore your changes. Discard them and try again.');
@@ -205,21 +172,23 @@ export function Customize({ userId, initial, stage }: { userId: number; initial:
         <Tabs<Tab> value={tab} className="min-w-0 md:col-span-2" onValueChange={next => {
           if (!next) return;
           setTab(next);
-          setPart(next === 'Rider' ? 'jersey' : 'rearWheel');
           setFocus('body');
-          setDisc(false);
-        }}>
-          <Layout editor={editor} preview={preview} />
+              }}>
+          <PanelLayout editor={editor} preview={(
+            <div className="flex h-full flex-col overflow-hidden rounded-2xl border border-[var(--border-strong)] bg-[var(--surface)]">
+              <Preview look={draft} focus={focus} showAll={() => setFocus('body')} />
+            </div>
+          )} />
         </Tabs>
         <div className="sticky bottom-0 z-20 -mx-2 flex px-2 md:mx-0 md:px-0 flex-wrap items-center justify-between gap-2 border-t border-[var(--border)] bg-[var(--background)] pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] md:static md:col-start-2 md:row-start-1 md:justify-end md:border-0 md:py-0">
-          <button type="button" className={`${ghostButtonClassName('default')} min-h-11!`} disabled={saving || (!disc && sameLook(defaultLook, draft))}
+          <button type="button" className={`${ghostButtonClassName('default')} min-h-11!`} disabled={saving || sameLook(defaultLook, draft)}
             onClick={() => dirty ? setConfirm({ action: 'reset', run: reset }) : reset()}>
             <RotateCcw size={16} aria-hidden />Reset to default
           </button>
           <span role="status" className={error ? `basis-full order-first md:order-last md:text-right ${dangerTextClassName}` : 'text-[13px] md:mx-3'}>
             {error || saveState}
           </span>
-          <button className={`${primaryButtonClassName} min-h-11! md:min-w-24`} disabled={!dirty || saving || disc} onClick={save}>Save</button>
+          <button className={`${primaryButtonClassName} min-h-11! md:min-w-24`} disabled={!dirty || saving} onClick={save}>Save</button>
         </div>
       </div>
       {confirm && dirty && !saving && (

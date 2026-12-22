@@ -1,25 +1,25 @@
-import { Bike, Check, Coins, LockKeyhole, Shirt, Slash } from 'lucide-react';
+import { Bike, Check, Shirt, Slash } from 'lucide-react';
 import { TabsList, TabsTab } from '@ui-sdk/react/tabs';
 import { getSegmentedChoiceClassName, getSwitchOptionClassName, switchTrackClassName } from '@/components/ui';
 import { frontWheels, palettes, rearWheels, riderBodies, swatch, type RiderLook } from '@/lib/ride/rider-look';
 
 export type Part = keyof RiderLook;
 export const names = {
-  body: 'Body', helmet: 'Helmet', jersey: 'Jersey', shorts: 'Shorts', socks: 'Socks', shoes: 'Shoes',
+  body: 'Body', helmet: 'Helmet', jersey: 'Jersey', sleeveStripe: 'Sleeve stripe', shorts: 'Shorts', socks: 'Socks', shoes: 'Shoes',
   frame: 'Frame', frontWheel: 'Front wheel', rearWheel: 'Rear wheel', rims: 'Rim finish', wheelLettering: 'Wheel lettering',
 } satisfies Record<Part, string>;
 
+/** Parts that belong together share one section. */
 export const parts = {
-  Rider: ['body', 'helmet', 'jersey', 'shorts', 'socks', 'shoes'],
-  Bike: ['rearWheel', 'frontWheel', 'frame', 'rims', 'wheelLettering'],
+  Rider: [['body'], ['helmet'], ['jersey', 'sleeveStripe'], ['shorts'], ['socks'], ['shoes']],
+  Bike: [['rearWheel'], ['frontWheel'], ['frame'], ['rims'], ['wheelLettering']],
 } as const;
 export type Tab = keyof typeof parts;
 
 export type Editor = {
   tab: Tab;
-  part: Part;
   look: RiderLook;
-  select: (part: Part) => void;
+  focus: (part: Part) => void;
   choose: <P extends Part>(part: P, value: RiderLook[P]) => void;
 };
 
@@ -42,20 +42,20 @@ const radio = 'absolute inset-0 size-full min-h-11 cursor-pointer appearance-non
 const focus = 'relative has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-[var(--brand)]';
 
 export function Choices({ part, editor }: { part: Part; editor: Editor }) {
-  const { look, choose, select } = editor;
+  const { look, choose } = editor;
   const label = names[part];
   const options = part === 'body' ? riderBodies : part === 'frontWheel' ? frontWheels : rearWheels;
   const palette = part === 'body' || part === 'frontWheel' || part === 'rearWheel' ? null : part;
 
   function input(id: RiderLook[Part], name: string) {
-    return <input className={radio} type="radio" name={part} value={id} aria-label={name} aria-describedby={id === 'disc' ? 'disc-details' : undefined}
+    return <input className={radio} type="radio" name={part} value={id} aria-label={name}
       onFocus={event => {
         if (event.currentTarget.matches(':focus-visible')) {
-          select(part);
+          editor.focus(part);
           event.currentTarget.closest('[role=radiogroup]')?.scrollIntoView({ block: 'nearest' });
         }
       }}
-      checked={look[part] === id} onClick={() => select(part)} onChange={() => choose(part, id)} />;
+      checked={look[part] === id} onClick={() => editor.focus(part)} onChange={() => choose(part, id)} />;
   }
 
   return (
@@ -85,25 +85,11 @@ export function Choices({ part, editor }: { part: Part; editor: Editor }) {
           })}
         </div>
       ) : (
-        <div className="flex flex-wrap gap-2">
+        <div className="grid auto-cols-fr grid-flow-col gap-2">
           {options.map(option => {
             const selected = look[part] === option.id;
-            if ('price' in option) {
-              const cost = option.price.toLocaleString('en-US') + ' coins';
-              return (
-                <label key={option.id} className={`${focus} ${getSegmentedChoiceClassName(selected)} basis-full! flex-col items-stretch! gap-1 text-left`}>
-                  {input(option.id, `Preview disc wheel, locked, ${cost}`)}
-                  <span className="flex flex-wrap items-center gap-x-2 text-[var(--text)]">
-                    {selected ? 'Disc wheel preview' : 'Preview disc wheel'}
-                    <span className="inline-flex items-center gap-1 text-xs"><LockKeyhole size={14} aria-hidden />Locked</span>
-                    <span className="data ml-auto inline-flex items-center gap-1 text-[13px]"><Coins size={16} aria-hidden />{cost}</span>
-                  </span>
-                  <span id="disc-details" className="text-[13px] font-normal text-[var(--text-secondary)]">You’ll be able to earn coins by completing workouts. This isn’t available yet.</span>
-                </label>
-              );
-            }
             return (
-              <label key={option.id} className={`${focus} ${getSegmentedChoiceClassName(selected)} min-h-11! gap-1.5`}>
+              <label key={option.id} className={`${focus} ${getSegmentedChoiceClassName(selected)} min-h-11! gap-1.5 whitespace-nowrap px-2!`}>
                 {input(option.id, option.label)}
                 {selected && <Check size={16} aria-hidden />}{option.label}
               </label>
