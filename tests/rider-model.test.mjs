@@ -72,7 +72,7 @@ function folds(vertices, index) {
 
 testBodies('the shorts run unbroken from the lower back over the seat into the thigh', (look) => {
   const { group, update } = createCyclist(look);
-  const columns = 32, last = 14;
+  const columns = 32, last = 18;
   for (const pose of ['tops', 'hoods', 'drops', 'standing', 'sprint']) {
     update(pose, 90, 0, 3);
     const [body, ...thighs] = [1, 4, 9].map((i) => group.children[i]);

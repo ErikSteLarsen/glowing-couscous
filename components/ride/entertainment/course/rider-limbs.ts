@@ -175,7 +175,7 @@ function carrier(seam: ReturnType<typeof opening>) {
 
 /** One leg of the shorts, from the lower back over the seat and hip to the hem, in the frame of the thigh. */
 export function shortsLeg(shape: ReturnType<typeof trunk>, kit: Kit, side: number, female: boolean) {
-  const columns = 32, last = 14, start = 0.118;
+  const columns = 32, last = 18, start = 0.118;
   const list: Ring[] = [
     ...Array.from({ length: last }, (_, i) => ({ at: i - 100, tint: kit.shorts })),
     ...rings(start, 0.28, 9, kit.shorts), { at: 0.28, tint: kit.thighHem }, { at: 0.298, tint: kit.thighHem }, { at: 0.315, tint: kit.thighHem },
@@ -195,7 +195,7 @@ export function shortsLeg(shape: ReturnType<typeof trunk>, kit: Kit, side: numbe
     surface.position.setXYZ(row * columns + i, v.x, v.y, v.z);
   }
   // The crotch meets the inner thigh, the front of the waist the front of the thigh, and the seat the back.
-  const seam = opening(shape, side, columns, hipHole, (angle) => [Math.cos(angle), Math.sin(angle)]);
+  const seam = opening(shape, side, columns, hipHole, (angle) => [Math.cos(angle), Math.sin(angle) - hipHole.tilt * Math.max(0, Math.cos(angle))]);
   const { moved, carry } = carrier(seam);
   const arrive = Array.from({ length: columns }, (_, i) => at(start + 0.012, i).sub(at(start - 0.012, i)).normalize());
   const angles = arrive.map((_, i) => i * tau / columns);

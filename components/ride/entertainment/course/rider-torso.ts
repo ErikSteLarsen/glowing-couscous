@@ -72,8 +72,9 @@ export function opening(shape: Trunk, side: number, count: number, size: { heigh
   return seam;
 }
 
-export const hipHole = { height: -0.052, width: 1.4, tall: 0.137 };
-export const armHole = { height: 0.468, width: 0.86, tall: 0.07 };
+// The groin slopes down to the front, so the hip folds there and the belly runs on above it.
+export const hipHole = { height: -0.052, width: 1.4, tall: 0.137, tilt: 0.38 };
+export const armHole = { height: 0.468, width: 0.86, tall: 0.07, tilt: 0 };
 
 export type Kit = { yoke: number; collar: number; tab: number; hem: number; sleeveStripe: number; line: number; base: number; pocket: number; shorts: number; thighHem: number; socks: number };
 
@@ -106,7 +107,8 @@ export function torso(kit: Kit, female: boolean): T.Mesh {
       // Tuck the hidden surface below the sleeves and the legs of the shorts.
       const across = Math.acos(Math.cos(angle)) - Math.PI / 2;
       for (const hole of [hipHole, armHole]) {
-        const inside = 1 - (across / hole.width) ** 2 - ((at - hole.height) / hole.tall) ** 2;
+        const x = across / hole.width, y = (at - hole.height) / hole.tall + hole.tilt * Math.max(0, x);
+        const inside = 1 - x * x - y * y;
         // Whole cells under the seam stay put, so the two skins never part there.
         const shrink = 1 - 0.3 * smoothstep(inside, 0.3, 0.9);
         p.set(p.x * shrink, p.y, curve(Math.max(0, at)) * (1 - shrink) + p.z * shrink);
