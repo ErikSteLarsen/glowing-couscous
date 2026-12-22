@@ -9,12 +9,14 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
 
 ## Latest change
 
-- Smooth rider body (2026-12-22).
-  Torso, sleeves, shorts, arms, legs and hands are continuous smooth-shaded
+- Smooth rider body (2026-12-22). Torso, sleeves, shorts, arms, legs and hands are continuous smooth-shaded
   surfaces (`course/rider-skin.ts`, `rider-torso.ts`, `rider-limbs.ts`). Joint
   positions and bone directions match the previous model in every frame of all
   riding positions and the roadside stop. Rider and motion tests pass with
-  unchanged tolerances. Not measured on a physical phone.
+  unchanged tolerances. Every `pnpm verify:full` step passed, run as parallel
+  commands: 731 database-enabled suite tests with no skips, 23 browser tests and
+  41 desktop tests. The ride buttons browser test timed out once while everything
+  ran together, then passed three of three alone. Not measured on a physical phone.
 - Customize rider and bike (`LOOK-001`, 2026-12-22). Riders choose clothes, body,
   frame and wheels at `/customize`; every option is free. The default bike keeps
   its rear disc. Sleeves are plain, with one optional stripe color. Signed-in
