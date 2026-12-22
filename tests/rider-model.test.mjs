@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
-import { Vector3 } from 'three';
+import { Triangle, Vector3 } from 'three';
 import { frontWheels, rearWheels } from '../lib/ride/rider-look.ts';
-import { loadRider, points, testBodies } from './rider-clearance.mjs';
+import { gap, loadRider, points, testBodies } from './rider-clearance.mjs';
 
 const { createCyclist } = await loadRider();
 
@@ -46,6 +46,68 @@ testBodies('both elbows rest on the pads in aero positions', (look) => {
       const pad = new Vector3(Math.sign(forearm.position.x) * 0.11, 0.951, -0.338);
       const gap = Math.min(...points(forearm).map(p => p.distanceTo(pad)));
       assert.ok(gap < 0.012, `${pose} elbow gap ${gap}`);
+    }
+  }
+});
+
+/** Welds points at the same place, and returns the bend in degrees across every edge two faces share. */
+function folds(vertices, index) {
+  const edges = new Map(), names = vertices.map((p) => p.toArray().map((v) => v.toFixed(6)).join());
+  const face = new Triangle();
+  let sharpest = 0;
+  for (let i = 0; i < index.length; i += 3) {
+    const corners = [index[i], index[i + 1], index[i + 2]];
+    face.set(...corners.map((j) => vertices[j]));
+    if (face.getArea() < 1e-8) continue;
+    const normal = face.getNormal(new Vector3());
+    corners.forEach((a, k) => {
+      const key = [names[a], names[corners[(k + 1) % 3]]].sort().join('|');
+      const other = edges.get(key);
+      if (other) sharpest = Math.max(sharpest, other.angleTo(normal) * 180 / Math.PI);
+      else edges.set(key, normal);
+    });
+  }
+  return sharpest;
+}
+
+testBodies('the shorts run unbroken from the lower back over the seat into the thigh', (look) => {
+  const { group, update } = createCyclist(look);
+  const columns = 32, last = 18;
+  for (const pose of ['tops', 'hoods', 'drops', 'standing', 'sprint']) {
+    update(pose, 90, 0, 3);
+    const [body, ...thighs] = [1, 4, 9].map((i) => group.children[i]);
+    let before;
+    // One turn of the cranks at 90 rpm, in 40 steps.
+    for (let step = 0; step <= 40; step++) {
+      update(pose, 90, 0, 1 / 60);
+      group.updateMatrixWorld(true);
+      const now = [];
+      for (const thigh of thighs) {
+        const { position, normal } = thigh.geometry.attributes;
+        const at = (row, i) => new Vector3().fromBufferAttribute(position, row * columns + i % columns).applyMatrix4(thigh.matrixWorld);
+        const label = `${pose} step ${step}`;
+        // The first ring lies on the trunk, so no gap can open at the waist or the crotch.
+        const rim = Array.from({ length: columns }, (_, i) => at(0, i));
+        const off = Math.max(...rim.map((p) => Math.abs(gap([p], body))));
+        assert.ok(off < 0.003, `${label} seam ${off} m`);
+        // Over the seat and the outside of the hip, neighbouring faces and normals turn gently.
+        const vertices = [], index = [];
+        for (let row = 0; row <= last + 4; row++) for (let i = 9; i <= 18; i++) {
+          vertices.push(at(row, i));
+          const k = vertices.length - 1;
+          if (row && i > 9) index.push(k - 11, k - 10, k - 1, k - 10, k, k - 1);
+        }
+        const bend = folds(vertices, index);
+        assert.ok(bend < 25, `${label} crease of ${bend} degrees`);
+        for (let row = 1; row <= last + 4; row++) for (let i = 9; i <= 18; i++) {
+          const [a, b] = [row - 1, row].map((r) => new Vector3().fromBufferAttribute(normal, r * columns + i));
+          assert.ok(a.angleTo(b) < 0.42, `${label} shading breaks at ring ${row}`);
+        }
+        now.push(...vertices);
+      }
+      // Nothing pops between frames: the cloth moves no faster than the legs can.
+      if (before) now.forEach((p, i) => assert.ok(p.distanceTo(before[i]) < 0.035, `${pose} step ${step} jumps`));
+      before = now;
     }
   }
 });
