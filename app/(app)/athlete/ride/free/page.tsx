@@ -19,6 +19,7 @@ export default async function FreeRidePage({ searchParams }: { searchParams: Pro
   return (
     <RideClient
       userId={user.id}
+      riderLook={account?.riderLook}
       workout={null}
       ftpWatts={profile?.cycling.ftpWatts ?? null}
       back={resolveStartedBackTarget(from)}

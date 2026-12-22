@@ -1,8 +1,9 @@
 'use client';
 
+import { RiderLookContext } from '@/components/customize/RiderLookContext';
 import { CourseWorkout } from './course/CourseWorkout';
 import { PowerValue } from '@/components/PowerValue';
-import { useEffect, useMemo, useRef, type ReactNode } from 'react';
+import { useContext, useEffect, useMemo, useRef, type ReactNode } from 'react';
 
 import { followRecorder } from '@/lib/ride/course-follow';
 import { createRiderPose, updateRiderPose } from '@/lib/ride/rider-pose';
@@ -34,6 +35,7 @@ const textShadow = { textShadow: '0 1px 6px rgb(0 0 0 / 70%)' };
 
 /** Virtual course: an animated rider on the ride's route, where the recorder's power-based distance puts them. */
 export function CourseView({ ride, trackActivity, profileChart }: { ride: EntertainmentRide; trackActivity: TrackActivity; profileChart?: ReactNode }) {
+  const look = useContext(RiderLookContext);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const glRef = useRef<HTMLCanvasElement>(null);
   const rideRef = useRef(ride);
@@ -202,7 +204,7 @@ export function CourseView({ ride, trackActivity, profileChart }: { ride: Entert
       reducedMotion = reducedQuery.matches;
       if (!reducedMotion && !pass) {
         try {
-          pass = nordicPass(glCanvas, course);
+          pass = nordicPass(glCanvas, course, look);
         } catch {
           pass = null;
         }
@@ -240,7 +242,7 @@ export function CourseView({ ride, trackActivity, profileChart }: { ride: Entert
       reducedQuery.removeEventListener('change', onMotion);
       document.removeEventListener('visibilitychange', sync);
     };
-  }, [course, profile, trackActivity]);
+  }, [course, look, profile, trackActivity]);
 
   useEffect(() => {
     rideRef.current = ride;

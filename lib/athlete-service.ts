@@ -1,3 +1,4 @@
+import { readLook } from './ride/rider-look.ts';
 import { Prisma, type Block } from './generated/prisma/client.ts';
 import { hasExecutionSteps } from './athlete-execution.ts';
 import { prisma } from './prisma.ts';
@@ -197,6 +198,7 @@ export function createAthleteService({ db = prisma, now = () => new Date() }: At
         name: true,
         email: true,
         performanceProfileJson: true,
+        riderLook: true,
       },
     });
   }
@@ -451,6 +453,7 @@ export function createAthleteService({ db = prisma, now = () => new Date() }: At
         },
         /** The signed-in athlete's parsed Profile, for server callers that resolve targets. Server only: pass derived values, never this object, to client components. */
         performanceProfile: profile,
+        riderLook: readLook(athlete.riderLook),
         session: {
           ...summary,
           workoutTitle: session.title,

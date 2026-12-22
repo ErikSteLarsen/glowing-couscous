@@ -1,3 +1,4 @@
+import type { RiderLook } from '@/lib/ride/rider-look';
 import * as T from 'three';
 import { courseCamera } from '@/lib/ride/course-camera';
 import { advanceStop, departureDistance, pushSpeed, riding } from '@/lib/ride/dismount';
@@ -12,7 +13,7 @@ import { atmosphere } from './atmosphere';
 import { water } from './water';
 import type { SceneFrame } from './scene';
 
-export function nordicPass(canvas: HTMLCanvasElement, course: VirtualCourse) {
+export function nordicPass(canvas: HTMLCanvasElement, course: VirtualCourse, look: RiderLook) {
   const context = canvas.getContext('webgl2', { antialias: true, alpha: false });
   if (!context) return null;
   context.pixelStorei(context.UNPACK_FLIP_Y_WEBGL, false);
@@ -36,7 +37,7 @@ export function nordicPass(canvas: HTMLCanvasElement, course: VirtualCourse) {
   sun.shadow.normalBias = 0.06;
   scene.add(sun.target);
   const bike = new T.Group();
-  const cyclist = createCyclist();
+  const cyclist = createCyclist(look);
   const marker = reflector();
   bike.add(cyclist.group);
   const verge = new T.Group();

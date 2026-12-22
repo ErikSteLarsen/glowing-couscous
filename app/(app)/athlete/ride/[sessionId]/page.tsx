@@ -65,6 +65,7 @@ export default async function AthleteRidePage({
   return (
     <RideClient
       userId={user.id}
+      riderLook={loaded.riderLook}
       workout={workout}
       ftpWatts={workout.plan.ftpWatts}
       back={resolveStartedBackTarget(from)}

@@ -1,3 +1,4 @@
+import type { RiderLook } from './rider-look.ts';
 import { createExecutionSteps, type ExecutionStep } from '../athlete-execution.ts';
 import { athleteService } from '../athlete-service.ts';
 import { createSessionEditorDraftFromPersisted } from '../session-editor.ts';
@@ -14,7 +15,7 @@ export type RideWorkout = {
 };
 
 export type RideWorkoutLoad =
-  | { ok: true; workout: RideWorkout; heartRateMaxBpm: number | null }
+  | { ok: true; riderLook: RiderLook; workout: RideWorkout; heartRateMaxBpm: number | null }
   | { ok: false; reason: 'missing' | 'completed'; title?: string; sessionId?: number };
 
 /** A saved bike workout the rider can start during a ride. */
@@ -40,6 +41,7 @@ export function createRideWorkoutService({ athlete = athleteService, library = w
       const profile = detail.performanceProfile;
       return {
         ok: true,
+        riderLook: detail.riderLook,
         heartRateMaxBpm: profile?.heartRateMaxBpm ?? null,
         workout: {
           sessionId: session.id,
