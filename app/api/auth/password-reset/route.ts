@@ -6,7 +6,7 @@ import { readLimitedJson } from '../../_request-body';
 
 const genericResponse = {
   ok: true,
-  message: 'If this email has a TempoBuilder password, we’ll send you a reset link shortly. Check your inbox and spam folder.',
+  message: 'If this email has a Tempo password, we’ll send you a reset link shortly. Check your inbox and spam folder.',
 };
 
 export async function POST(request: NextRequest) {

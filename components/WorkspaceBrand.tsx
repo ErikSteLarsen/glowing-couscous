@@ -5,7 +5,7 @@ import { buttonFocusClassName } from '@/components/ui';
 
 export function WorkspaceBrand() {
   return (
-    <Link href="/athlete" aria-label="TempoBuilder, Ride" className={`app-brand relative ${buttonFocusClassName}`}>
+    <Link href="/athlete" aria-label="Tempo, Ride" className={`app-brand relative ${buttonFocusClassName}`}>
       <BrandMark />
       <BrandName />
       <LinkProgress />

@@ -24,6 +24,6 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     return result.ok ? NextResponse.json(result, { status: 201 }) : NextResponse.json({ error: result.error }, { status: result.status });
   } catch (cause) {
     console.error(cause);
-    return NextResponse.json({ error: 'TempoBuilder could not save this ride. Try again.' }, { status: 500 });
+    return NextResponse.json({ error: 'Tempo could not save this ride. Try again.' }, { status: 500 });
   }
 }

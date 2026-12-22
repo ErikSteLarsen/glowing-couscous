@@ -1,6 +1,6 @@
-# TempoBuilder desktop app
+# Tempo desktop app
 
-The desktop app is TempoBuilder in its own window: it opens the site's Home with
+The desktop app is Tempo in its own window: it opens the site's Home with
 the full navigation, and the website calls it "the desktop app". The website runs
 everything, including rides, which talk to your trainer, heart-rate strap, and
 cadence sensor through Web Bluetooth. The app adds Bluetooth on every system
@@ -9,42 +9,48 @@ Forward, Home** (Alt+Left, Alt+Right, Alt+Home; Cmd+[, Cmd+], Cmd+Shift+H on
 macOS), mouse back and forward buttons, and on macOS three-finger swipes when
 Trackpad's swipe-between-pages setting allows them. **Continue with Google**
 and **Connect Strava** (for uploading saved rides) open your system browser. When prompted, choose
-**Open TempoBuilder** to finish in the app. Your browser and app keep separate
-TempoBuilder sessions.
+**Open Tempo** to finish in the app. Your browser and app keep separate
+Tempo sessions.
 
 ## Update the app
 
-TempoBuilder checks GitHub Releases after launch and periodically while open.
+Tempo checks GitHub Releases after launch and periodically while open.
 When a newer installer is available, **Download** opens it in your browser.
 Follow the steps for your system. **Remind me tomorrow** defers the reminder for
 24 hours. **Skip this version** suppresses it until another version is available.
 Use **Help → Check for updates…** to check manually.
 Press Alt to show the menu on Linux and Windows.
 
+### New in 0.7.0
+
+- The app is now called Tempo. Settings, sign-ins and ride backups carry over.
+  macOS, and Linux with a keyring, may ask you to sign in once more. On macOS and
+  with a Linux AppImage, delete the old TempoBuilder app yourself.
+
 ### New in 0.6.0
 
 - A ride finished without a connection saves by itself when the connection
   returns, also after a restart.
 - Without a connection the app says so, tells you whether unsaved rides are kept on
-  this computer, and opens TempoBuilder by itself when it can.
+  this computer, and opens Tempo by itself when it can.
 - Closing the window ends the app.
 
 ## Install and open a ride
 
 1. Download the installer from the repository's GitHub Releases. On Windows,
-   run `TempoBuilder-Windows-Setup.exe` (x64). On macOS, open
-   `TempoBuilder-macOS-arm64.dmg` for Apple silicon or `TempoBuilder-macOS-x64.dmg`
-   for Intel, then drag TempoBuilder to Applications. If an older **Tempo Ride** or
-   **TempoBuilder Ride** app is in Applications, quit it and move it to the Trash
+   run `Tempo-Ride-Windows-Setup.exe` (x64). On macOS, open
+   `Tempo-Ride-macOS-arm64.dmg` for Apple silicon or `Tempo-Ride-macOS-x64.dmg`
+   for Intel, then drag Tempo to Applications. If an older **Tempo Ride** or
+   **TempoBuilder** app is in Applications, quit it and move it to the Trash
    first: both claim the same ride links. Settings and ride backups stay. On Linux (x64), install
-   `TempoBuilder-Linux.deb` using your package manager or use the AppImage
+   `Tempo-Ride-Linux.deb` using your package manager or use the AppImage
    instructions below.
-2. Open TempoBuilder. Enter your TempoBuilder site URL, then select **Open TempoBuilder** to
+2. Open Tempo. Enter your Tempo site URL, then select **Open Tempo** to
    remember that site and open its Home in the app. Sign in there once; the app keeps
    its own sign-in, separate from your browser's.
 3. Use it like the website, or start from the website: on a bike workout choose
    **Start workout → Open in the desktop app** and approve the browser prompt. If the app
-   asks **Trust <origin>?**, check that it shows your TempoBuilder site before accepting.
+   asks **Trust <origin>?**, check that it shows your Tempo site before accepting.
    If the app is signed in to another account, the ride says so and offers **Sign out**.
 4. Use the controls on the ride page to connect your trainer and sensors. Pick
    each device in the Bluetooth dialog and follow any pairing prompts.
@@ -52,7 +58,7 @@ Press Alt to show the menu on Linux and Windows.
 The Windows installer is unsigned. If SmartScreen appears for an installer you
 trust, select **More info** and **Run anyway** when available. The macOS build
 uses an ad hoc signature and has no Apple notarization. If Gatekeeper stops an
-app you trust, right-click **TempoBuilder** in Finder and choose **Open** on macOS
+app you trust, right-click **Tempo** in Finder and choose **Open** on macOS
 versions that offer the override there. On current macOS versions, attempt to
 open it, then choose **Open Anyway** in **System Settings → Privacy & Security**.
 See [Apple's Gatekeeper instructions](https://support.apple.com/en-us/102445).
@@ -60,15 +66,15 @@ See [Apple's Gatekeeper instructions](https://support.apple.com/en-us/102445).
 ### Linux AppImage
 
 From a repository checkout, run the install script with the downloaded file.
-The script also accepts a local build at `desktop/dist/TempoBuilder-Linux.AppImage`
+The script also accepts a local build at `desktop/dist/Tempo-Ride-Linux.AppImage`
 when you omit the argument.
 
 ```sh
-desktop/scripts/install-linux.sh ~/Downloads/TempoBuilder-Linux.AppImage
+desktop/scripts/install-linux.sh ~/Downloads/Tempo-Ride-Linux.AppImage
 xdg-mime query default x-scheme-handler/tempo-ride
 ```
 
-The installer copies the executable to `~/Applications/TempoBuilder.AppImage`
+The installer copies the executable to `~/Applications/Tempo.AppImage`
 (and removes the `~/Applications/Tempo-Ride.AppImage` that older releases installed),
 adds the icon and launcher under `${XDG_DATA_HOME:-$HOME/.local/share}`, and
 registers `tempo-ride.desktop` for ride links. Linux Bluetooth requires BlueZ
@@ -84,11 +90,11 @@ A ride that has started doesn't:
   view carry on. The route or YouTube view picked in the ride setup loads
   before Start, though a YouTube video itself needs the connection.
 - **You finish without a connection.** The ride is kept on this computer. The page
-  tries again every 15 seconds and saves the ride when TempoBuilder answers.
+  tries again every 15 seconds and saves the ride when Tempo answers.
 - **You close the app before that, or it crashes.** The backup stays. A finished ride
   saves by itself when Home next opens with a connection. An unfinished one is
   offered there to continue or save.
-- **You open the app without a connection.** It says TempoBuilder can't be reached,
+- **You open the app without a connection.** It says Tempo can't be reached,
   whether unsaved rides are kept on this computer, and opens the page by itself
   when the site answers. **Use another site** changes the site URL.
 
@@ -129,21 +135,21 @@ uses the desktop lockfile.
 
 ```sh
 pnpm install --frozen-lockfile
-TEMPOBUILDER_URL=https://tempobuilder.example pnpm dev
+TEMPO_URL=https://tempo.example pnpm dev
 ```
 
-In PowerShell, set `$env:TEMPOBUILDER_URL = 'https://tempobuilder.example'`, then run
-`pnpm dev`. `TEMPOBUILDER_URL` trusts the given origin for that app process and
+In PowerShell, set `$env:TEMPO_URL = 'https://tempo.example'`, then run
+`pnpm dev`. `TEMPO_URL` trusts the given origin for that app process and
 prefills the start page unless a site is already saved. With neither, the start
-page is prefilled with the production site from `tempobuilderDefaultSite` in
-`package.json`; that site is only trusted once you choose **Open TempoBuilder**.
+page is prefilled with the production site from `defaultSite` in
+`package.json`; that site is only trusted once you choose **Open Tempo**.
 
 The last site you opened, from the start page or a ride link, is saved as the
 current site. Launching without a ride link then goes straight to that site's
 Home; the start page appears only on first run. To switch sites, choose
-**File → Change TempoBuilder site…** (press Alt to show the hidden menu on Linux and
-Windows). For a local TempoBuilder instance in a source build, select
-**Use http://localhost:3000**, then **Open TempoBuilder**; packaged builds hide that
+**File → Change Tempo site…** (press Alt to show the hidden menu on Linux and
+Windows). For a local Tempo instance in a source build, select
+**Use http://localhost:3000**, then **Open Tempo**; packaged builds hide that
 option. Chromium
 requires HTTPS or a trustworthy local development origin such as localhost for
 Web Bluetooth.
@@ -208,7 +214,7 @@ this move.
 Riders browse YouTube in their own browser, signed in there. The ride page's
 **Open YouTube** button opens it, and `youtube.openBookmarkPage()` opens
 `/athlete/ride/send` on the page's own origin in the system browser, where the
-rider adds the **Send to TempoBuilder** bookmark. When no ride tab in that browser
+rider adds the **Send to Tempo** bookmark. When no ride tab in that browser
 takes a sent video, the send window offers **Send to the desktop app**,
 which opens `tempo-ride://video?v=<id>&t=<seconds>`. The app checks the link and
 calls each `youtube.onVideo(callback)` listener on a trusted page with

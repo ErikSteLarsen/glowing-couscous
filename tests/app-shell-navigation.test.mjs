@@ -51,7 +51,7 @@ test('the floating shell presents the same navigation at every width', async () 
   assert.match(shell, /<nav aria-label="Primary" className="app-navigation">/);
   assert.match(shell, /aria-label=\{item.label\}/);
   assert.match(shell, /aria-current=\{isNavigationItemActive\(pathname, item, navigation\)/);
-  assert.match(brand, /href="\/athlete" aria-label="TempoBuilder, Ride"/);
+  assert.match(brand, /href="\/athlete" aria-label="Tempo, Ride"/);
   assert.match(css, /\.app-chrome \{\s*position: relative;/, 'the bar scrolls away with the page');
   assert.match(css, /var\(--app-top-bar-gap\) \+ env\(safe-area-inset-top\)/);
   assert.match(css, /\.app-navigation__link \{ width: 44px;/);

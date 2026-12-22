@@ -11,17 +11,17 @@ import {
 } from '@/components/ui';
 import { parseYouTubeLink, youTubeWatchUrl, type YouTubeLink } from '@/lib/youtube/youtube-url';
 import { thumbnailForVideo } from './recent-videos';
-import { SendToTempoBuilderBookmark } from './SendToTempoBuilderBookmark';
+import { SendToTempoBookmark } from './SendToTempoBookmark';
 import { VideoCard } from './VideoCard';
 import { YouTubeConsent, YouTubeFooter } from './YouTubeNotice';
 import type { YouTubeVideoChoice } from './youtube-client';
 
-/** A message about a video TempoBuilder could not play, with a link to it on YouTube. */
+/** A message about a video Tempo could not play, with a link to it on YouTube. */
 export type PickNotice = { message: string; video?: YouTubeVideoChoice; tone: 'info' | 'danger' };
 
 const NOT_A_LINK = 'That isn’t a YouTube video link. Copy the link of a video and try again.';
 
-/** A video TempoBuilder won't play here, shown as a small card that opens it on YouTube. */
+/** A video Tempo won't play here, shown as a small card that opens it on YouTube. */
 function LinkOutVideo({ video }: { video: YouTubeVideoChoice }) {
   return (
     <div className="flex min-w-0 items-center gap-3">
@@ -123,7 +123,7 @@ export function YouTubePick({
   onDismissNotice,
   onClearRecents,
 }: {
-  /** TempoBuilder can check videos (a YouTube API key is set). null while unknown. */
+  /** Tempo can check videos (a YouTube API key is set). null while unknown. */
   configured: boolean | null;
   desktopApp: boolean;
   /** An older desktop app, which blocks the player. */
@@ -178,7 +178,7 @@ export function YouTubePick({
             </p>
           ) : configured === false ? (
             <p className={noticeBoxClassNames.info}>
-              TempoBuilder can’t check videos on this server (no YouTube API key), so videos you bring here open on YouTube instead of playing beside your stats.
+              Tempo can’t check videos on this server (no YouTube API key), so videos you bring here open on YouTube instead of playing beside your stats.
             </p>
           ) : null}
           {notice ? (
@@ -204,7 +204,7 @@ export function YouTubePick({
                 ) : (
                   <>
                     <p className="text-[13px] leading-snug text-[var(--text-secondary)]">Drag this to your bookmarks bar. On any YouTube video, click it.</p>
-                    <div className="mt-0.5"><SendToTempoBuilderBookmark /></div>
+                    <div className="mt-0.5"><SendToTempoBookmark /></div>
                   </>
                 )}
               </Way>

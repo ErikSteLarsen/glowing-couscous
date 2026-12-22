@@ -52,7 +52,7 @@ const withoutDevices = {
   mode: 'ride',
   label: 'Ride without devices',
   hint: 'Targets and time, no sensors',
-  detail: 'TempoBuilder times each block and shows its target. Your ride time is saved at the end.',
+  detail: 'Tempo times each block and shows its target. Your ride time is saved at the end.',
 } as const;
 
 

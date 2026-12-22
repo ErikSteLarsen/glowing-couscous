@@ -10,12 +10,12 @@ component behavior, not authenticated persistence or live provider delivery.
 `pnpm verify` is the done gate. It runs `git diff --check`, typecheck, lint
 (zero warnings), dead-code check, the unit suite, a bundle-only `next build` and
 the simulator-leak check, stopping at the first failure. With
-`TEMPOBUILDER_TEST_DATABASE_URL` set it runs `pnpm test:db` instead of `pnpm test`.
+`TEMPO_TEST_DATABASE_URL` set it runs `pnpm test:db` instead of `pnpm test`.
 `pnpm verify:fast` skips the build. It never deploys migrations.
 
 `pnpm verify:full` is the pre-push gate; there is no hosted CI. It starts a
 throwaway PostgreSQL 17 container on port 55432 (Docker) unless
-`TEMPOBUILDER_TEST_DATABASE_URL` is set, runs every `pnpm verify` step with
+`TEMPO_TEST_DATABASE_URL` is set, runs every `pnpm verify` step with
 database cases, then the Chromium ride recovery, server ride recovery
 ([ride recovery](RIDE-RECOVERY.md)), activity review and creator component checks
 and the desktop tests. It removes the container afterwards.
@@ -29,7 +29,7 @@ includes operational scripts, standalone acceptance checks and the UI fixture
 so string-loaded entrypoints are not mistaken for dead code.
 
 `pnpm test:db` loads `.env` when present and enables the full default suite's
-PostgreSQL cases. It accepts `TEMPOBUILDER_TEST_DATABASE_URL`, or derives the disposable
+PostgreSQL cases. It accepts `TEMPO_TEST_DATABASE_URL`, or derives the disposable
 `tempo_acceptance` database from a local `DATABASE_URL`. It refuses remote hosts,
 other ports and explicit non-disposable database names before running tests;
 it never starts, resets or seeds a database. Database tests create/drop isolated
@@ -121,9 +121,9 @@ After `pnpm exec next build`, `pnpm check:no-sim-in-prod` proves no simulator co
 
 Run `node --test tests/workout-creator.browser.acceptance.mjs` against a local
 server started with a disposable database. Set
-`TEMPOBUILDER_CREATOR_ACCEPTANCE_URL`, `TEMPOBUILDER_CREATOR_ACCEPTANCE_EMAIL`
-and `TEMPOBUILDER_CREATOR_ACCEPTANCE_PASSWORD` to the loopback server and its
-seeded test account. Set `TEMPOBUILDER_CREATOR_BROWSER_CHANNEL=chrome` to use
+`TEMPO_CREATOR_ACCEPTANCE_URL`, `TEMPO_CREATOR_ACCEPTANCE_EMAIL`
+and `TEMPO_CREATOR_ACCEPTANCE_PASSWORD` to the loopback server and its
+seeded test account. Set `TEMPO_CREATOR_BROWSER_CHANNEL=chrome` to use
 system Chrome. The test checks both phone widths and simulates a keyboard
 resize through the visual viewport while the sheet input has focus.
 

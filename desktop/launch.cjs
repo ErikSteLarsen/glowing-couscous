@@ -1,10 +1,10 @@
 const { parseWebUrl } = require('./urls.cjs')
 const { parseUpdateChoices } = require('./updates.cjs')
-const { tempobuilderDefaultSite } = require('./package.json')
+const { defaultSite } = require('./package.json')
 
 // The app is the website on the desktop, so it opens on the site's Home like a browser would.
 const HOME_PATH = '/'
-const DEFAULT_SITE = parseWebUrl(tempobuilderDefaultSite)?.origin
+const DEFAULT_SITE = parseWebUrl(defaultSite)?.origin
 
 const toOrigin = (value) => parseWebUrl(value)?.origin
 

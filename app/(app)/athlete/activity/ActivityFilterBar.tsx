@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 
 import { LayoutGrid, List } from 'lucide-react';
 import { SortMenu } from '@/components/library/CollectionFilters';
-import { SearchField } from '@/components/tempobuilder/SearchField';
+import { SearchField } from '@/components/tempo/SearchField';
 import { activitySorts, activityViewCookie, createActivitySearch, type ActivityFilters } from '@/lib/activity-navigation';
 
 /** The activity name search applies as you type and stays in the URL. */

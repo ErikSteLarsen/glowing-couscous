@@ -4,7 +4,7 @@ import { parseYouTubeLink } from './youtube/youtube-url.ts';
 const RIDE_PATH = /^\/athlete\/ride(?:\/[1-9]\d*)?$/;
 const RIDE_FROM = /^[a-z][a-z-]{0,31}$/;
 
-/** The Send to TempoBuilder window (bookmark setup without a link), keeping only a YouTube link `u` and whole seconds `t`. The send key never travels here. */
+/** The Send to Tempo window (bookmark setup without a link), keeping only a YouTube link `u` and whole seconds `t`. The send key never travels here. */
 function sendCallbackPath(url: URL): string | null {
   const u = url.searchParams.get('u');
   if (!u) return SEND_PATH;
@@ -17,7 +17,7 @@ function sendCallbackPath(url: URL): string | null {
 }
 
 /**
- * Local path to return to after sign-in or sign-up. Ride pages and the Send to TempoBuilder window are allowed, so a desktop app deep link
+ * Local path to return to after sign-in or sign-up. Ride pages and the Send to Tempo window are allowed, so a desktop app deep link
  * still opens its workout, and a sent video still reaches the ride, after the
  * visitor signs in. Anything else returns null.
  */

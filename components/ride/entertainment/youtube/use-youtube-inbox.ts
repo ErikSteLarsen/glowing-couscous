@@ -5,7 +5,7 @@ import { useEffect, useEffectEvent, useState } from 'react';
 import { listenForSentVideos } from '@/lib/youtube/send-to-ride';
 import { findYouTubeLink, parseYouTubeLink } from '@/lib/youtube/youtube-url';
 
-/** A video brought into the ride from outside TempoBuilder. `videoId` null: a link dropped on the panel that isn't a YouTube video. */
+/** A video brought into the ride from outside Tempo. `videoId` null: a link dropped on the panel that isn't a YouTube video. */
 export type IncomingYouTubeVideo = { seq: number; videoId: string | null; startSec?: number };
 
 type Delivery = { videoId: string; startSec?: number } | null;
@@ -32,7 +32,7 @@ function carriesLink(event: DragEvent): boolean {
 }
 
 /**
- * Every way a YouTube video reaches the ride tab from outside TempoBuilder: the "Send to TempoBuilder" bookmark
+ * Every way a YouTube video reaches the ride tab from outside Tempo: the "Send to Tempo" bookmark
  * (via its send window), a link sent to the desktop app, a link dropped anywhere on the ride
  * screen and Ctrl/Cmd+V outside a text field. Lives in the ride screen, not the YouTube panel, so
  * it works while entertainment is off or showing the course. Returns whether a link is being
@@ -49,7 +49,7 @@ export function useYouTubeInbox(enabled: boolean, onVideo: (video: Delivery) => 
     let stopDesktop: (() => void) | undefined;
     try {
       if (typeof BroadcastChannel !== 'undefined') stopChannel = listenForSentVideos((video) => deliver(video));
-    } catch { /* no Send to TempoBuilder bookmark in this browser */ }
+    } catch { /* no Send to Tempo bookmark in this browser */ }
     try {
       stopDesktop = window.tempoDesktop?.youtube?.onVideo(({ url, startSec }) => {
         const link = parseYouTubeLink(url);
@@ -66,7 +66,7 @@ export function useYouTubeInbox(enabled: boolean, onVideo: (video: Delivery) => 
       deliver(link);
     };
 
-    // Drags that start on this page (such as the Send to TempoBuilder bookmark on its way to the
+    // Drags that start on this page (such as the Send to Tempo bookmark on its way to the
     // bookmarks bar) are not videos coming in.
     let internalDrag = false;
     let timer: number | undefined;

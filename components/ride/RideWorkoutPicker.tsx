@@ -81,7 +81,7 @@ export function RideWorkoutPicker({ ref, open, switching, onClose, onPick }: {
       onClose={close}
       aria-labelledby="ride-picker-title"
       aria-describedby="ride-picker-text"
-      className="tempobuilder-alert-dialog max-h-[85dvh] w-[calc(100%-2rem)] max-w-md overflow-y-auto rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5 text-[var(--text)] shadow-[var(--shadow-overlay)]"
+      className="tempo-alert-dialog max-h-[85dvh] w-[calc(100%-2rem)] max-w-md overflow-y-auto rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5 text-[var(--text)] shadow-[var(--shadow-overlay)]"
     >
       <div className="flex items-center justify-between gap-3">
         <h2 id="ride-picker-title" className="text-base font-medium">{switching ? 'Switch workout' : 'Start a workout'}</h2>

@@ -26,6 +26,6 @@ The packaged Linux AppImage and Chromium passed local OAuth acceptance with
 provider fixtures. GitHub published
 [desktop 0.5.1](https://github.com/ErikSteLarsen/glowing-couscous/releases/tag/desktop-v0.5.1)
 with all five installers. Live provider checks are open.
-Strava account linking grants activity access. A separate TempoBuilder login
+Strava account linking grants activity access. A separate Tempo login
 method would require explicit enrollment and a separate Strava OAuth client
 to avoid changing the existing integration grants.

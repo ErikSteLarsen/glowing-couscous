@@ -23,7 +23,7 @@ async function siteAnswers(session, origin) {
   }
 }
 
-/** How many backups hold a ride that TempoBuilder hasn't confirmed as saved. */
+/** How many backups hold a ride that Tempo hasn't confirmed as saved. */
 function unsavedRides(backups) {
   const contents = new Map(backups.map(({ key, json }) => {
     try {

@@ -108,7 +108,7 @@ test('at zero power the rider brakes to a stop, but a dropout, a brief dip or a 
   assert.equal(stopsRiding(10, -0.04), true);
 });
 
-test('TempoBuilder totals equal the TCX sent to Strava', () => {
+test('Tempo totals equal the TCX sent to Strava', () => {
   const rec = replay(3600, (s) => ({ powerWatts: s < 1800 ? 180 : 230 }));
   const summary = summarizeRecording(rec, 250);
   const payload = toImportPayload(rec);
@@ -137,7 +137,7 @@ test('TempoBuilder totals equal the TCX sent to Strava', () => {
   assert.equal(Math.round(gain), summary.elevationGainMeters);
 });
 
-test('long rides that are downsampled still send the climbing TempoBuilder shows', () => {
+test('long rides that are downsampled still send the climbing Tempo shows', () => {
   const rec = replay(6 * 3600, steady);
   assert.ok(rec.samples.length > 20_000);
   const payload = toImportPayload(rec);

@@ -59,7 +59,7 @@ export function AppShell({ user, children }: { user: AppProfileUser; children: R
   }
 
   return (
-    <div className="ink-studio-app tempobuilder-shell min-h-dvh bg-[var(--background)] text-[var(--text-secondary)]">
+    <div className="ink-studio-app tempo-shell min-h-dvh bg-[var(--background)] text-[var(--text-secondary)]">
       <a
         href="#main"
         onClick={(event) => {

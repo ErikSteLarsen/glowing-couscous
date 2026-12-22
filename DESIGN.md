@@ -1,5 +1,5 @@
 ---
-name: TempoBuilder
+name: Tempo Ride
 description: A dark, quiet night instrument for indoor cycling with hairline rules, tabular numbers and colour reserved for intensity zones.
 colors:
   ground: "#0B0F15"
@@ -138,13 +138,13 @@ components:
     height: "32px"
 ---
 
-# Design System: TempoBuilder
+# Design System: Tempo Ride
 
 ## Overview
 
 **Creative North Star: "Night Instrument"**
 
-TempoBuilder is an indoor bike trainer app: build or pick a structured workout,
+Tempo is an indoor bike trainer app: build or pick a structured workout,
 ride it on a smart trainer, and review the ride. Onboarding, empty states, and
 primary actions lead to the next ride.
 
@@ -192,7 +192,7 @@ ink, grey and hairline borders: buttons, links, navigation, selection, icons,
 illustrations, backgrounds and menus. No glow, coloured shadow, coloured gradient
 or saturated artwork. Illustrations and terrain are thin, quiet neutral lines.
 
-The exceptions are small: signal colours (below), the TempoBuilder mark, and
+The exceptions are small: signal colours (below), the Tempo mark, and
 partner artwork such as Strava and YouTube. The 3D course uses its own landscape
 and kit palette. Course instruments follow the usual zone colors. Customize uses
 the kit and bike colors in its preview and swatches.
@@ -271,7 +271,7 @@ rows themselves stay neutral.
   `tabular-nums`. Required for durations, TSS, RPE, dates, counts, and chart axes.
 
 Use `StatTile` for a standalone metric with a large tabular value, a quiet unit,
-and optional detail. Use `MetricPair` from `components/tempobuilder/` inside a `dl` for
+and optional detail. Use `MetricPair` from `components/tempo/` inside a `dl` for
 compact summaries. Stack the label above the value by default, or use `inline`
 for totals that read across. Use `MetricText` for a number within ordinary text.
 
@@ -286,7 +286,7 @@ columns keep `min-width: 0`.
 ### Shell
 
 - Use the opaque top bar across the workspace. It caps at 1180 px and
-  sticks at a safe-area inset above scrolling content. The TempoBuilder mark
+  sticks at a safe-area inset above scrolling content. The Tempo mark
   and wordmark link to Ride. Workouts and Activities are quiet tabs with no
   border of their own: ink 2 text, a faint ink fill on hover, and an ink tint
   and ink 1 text when current. The bar is their only container. The account
@@ -294,9 +294,9 @@ columns keep `min-width: 0`.
 - Below 768 px, use the mark and named 44 × 44 px navigation icons. Keep the
   account button the same size.
 - The Skip to content link moves focus to the page content. Free rides, workout
-  rides, Send to TempoBuilder and the Block timer use the full viewport.
+  rides, Send to Tempo and the Block timer use the full viewport.
   Focused setup replaces the workspace pills with step progress and a close button.
-- Use the existing TempoBuilder mark from `brand/kit`.
+- Use the existing Tempo mark from `brand/kit`.
 
 ## Elevation & Depth
 
@@ -531,12 +531,12 @@ exclamation marks, filler, emoji, or decorative glyphs; use the icon set
 
 ### Voice and terms
 
-TempoBuilder talks to self-coached endurance athletes. They know sport terms; they do
+Tempo talks to self-coached endurance athletes. They know sport terms; they do
 not know software terms. Write short, plain, friendly sentences in the active
 voice and second person ("you"). One idea per sentence. Buttons are concrete
 verbs ("Save workout", "Mark as done", "Restore", "Discard"). Errors say what
 happened and what to do next ("Could not save this workout. Try again.");
-connection failures say "Could not reach TempoBuilder. Check your connection and try
+connection failures say "Could not reach Tempo. Check your connection and try
 again." Applies to every user-facing string, including service errors the UI
 shows, aria labels and confirmation dialogs.
 
@@ -554,7 +554,7 @@ never the name of a part of a workout.
 | A single workout made up of blocks, saved or in the library | **workout** | session, source, entity |
 | Your saved workouts / ready-made ones | **My workouts** / **Public library** | your library, catalog |
 | One part of a workout; a repeated group of blocks | **block**; **repeat** ("Repeat 4×", "Add repeat") | step, set, segment, interval (block kinds stay **effort**, **recovery**, **warm-up**, **cool-down**) |
-| A ride TempoBuilder recorded | **activity** (or **ride**) | completed session, outcome, record |
+| A ride Tempo recorded | **activity** (or **ride**) | completed session, outcome, record |
 | Finishing a workout | **done** | complete, log completion |
 | Pages | **Ride, Workouts, Activities, Profile, Settings** (capitalized when naming the page) | |
 | Training targets on Profile | **training targets** | training metrics |
@@ -716,13 +716,13 @@ The full-screen creator and ride controls use the device inset directly.
 ### Ride entertainment
 
 - The active ride’s **View** menu offers **Ride a course** (the default), **Data only**, then **YouTube**. V switches between the data and the last other view. The stage has no header of its own. The open menu must end above the YouTube player. The choice is remembered per browser.
-- Leaving a video that plays (or that TempoBuilder paused), or a course ridden 50 m or more since it opened, asks first: **Leave the video?** / **Leave the course?**, with **Keep watching** / **Keep riding it** focused and a button naming the result (**Back to data only**, **Switch to YouTube**, **Switch to the course**, **Play the video**). Nothing else asks. In the desktop app any open video asks, since its state is unknown.
+- Leaving a video that plays (or that Tempo paused), or a course ridden 50 m or more since it opened, asks first: **Leave the video?** / **Leave the course?**, with **Keep watching** / **Keep riding it** focused and a button naming the result (**Back to data only**, **Switch to YouTube**, **Switch to the course**, **Play the video**). Nothing else asks. In the desktop app any open video asks, since its state is unknown.
 - On desktop, YouTube gives the room to the player: the largest 16:9 that fits, centred on the window, with equal space above (header and ride bar) and below (video controls and a compact profile chart). Power sits left of it; the workout's block, heart rate and cadence sit right. Below 1024 px these become a row under the player. A course fills the whole window below the header, and only the header is solid. The ride bar floats over the top of the scene on two translucent panels. The stats start below them at the edges, never over the rider, and the profile chart floats along the bottom on the same kind of panel. During a workout the course’s own block panel names the block and counts it down, so the controls don’t repeat it. No ride view lists the workouts and free riding that make up the ride.
 - On phones (under 768 px in Free ride, under 640 px during a workout), the menu offers **Data only** and **Ride a course**. A remembered YouTube view shows the course instead. The stage replaces the profile chart and the block and workout averages, below the live power, heart rate and cadence. The course overlay includes speed, distance, gradient and the loop profile. On short phones (up to 760px tall), place the course first in the scrollable area with compact readings at its lower corners. Keep the full metrics and clocks below. In Course view, live power and heart rate are 44px and 32px in the desktop overlay, or 60px and 40px above the scene on phones.
-- YouTube is not browsed inside TempoBuilder. The rider uses YouTube itself, signed in with their own recommendations, and brings one video to the ride. The empty view is a calm panel: **Pick a video on YouTube**, an **Open YouTube** button (a named browser window of its own beside the ride, so the ride tab stays visible: "YouTube opens in its own window next to your ride…"; in the desktop app, the system browser), then three short rows: the **Send to TempoBuilder** bookmark ("Drag this to your bookmarks bar. On any YouTube video, click it."), dragging a video's thumbnail or title onto the panel (outlined with **Drop to play** while dragging), and pasting a link (Ctrl/Cmd+V anywhere on the ride screen outside a text field and while no dialog is open, or the **Paste a YouTube link** field). A link dropped anywhere else on the ride screen never navigates away. In the desktop app the bookmark row has **Get the bookmark**, which opens the bookmark page (`/athlete/ride/send` without a link) in the system browser. App versions that block the player (0.2.2 and earlier) show "This version of the desktop app can't play videos. Update the app…" and offer **Open on YouTube** only. **Recently played** (per account, 30-day expiry, **Clear**) sits below as thumbnails.
-- The bookmark opens a small TempoBuilder window and then pauses the YouTube video (it doesn't pause when the browser blocks the window, and says "Allow pop-ups for YouTube to send videos to TempoBuilder."). It sends the player's position, 0 included, and none for a live stream. The window hands the video to one open ride in the same browser (the first ride tab to answer) and closes itself: "Sent to your ride – you can close this window". Without a running ride: "No ride is open in this browser.", with **Send to the desktop app** (opens `tempo-ride://video`), **Send again** and **Close**. Signed-out setup returns after sign-in too. The bookmark carries a key private to this browser; a send window opened any other way shows the link with **Send to ride** and **Close** and sends only on that click. Signed out, the window returns to itself after sign-in. A video brought in while entertainment is off or on the course switches to YouTube (asking first when the course is under way).
+- YouTube is not browsed inside Tempo. The rider uses YouTube itself, signed in with their own recommendations, and brings one video to the ride. The empty view is a calm panel: **Pick a video on YouTube**, an **Open YouTube** button (a named browser window of its own beside the ride, so the ride tab stays visible: "YouTube opens in its own window next to your ride…"; in the desktop app, the system browser), then three short rows: the **Send to Tempo** bookmark ("Drag this to your bookmarks bar. On any YouTube video, click it."), dragging a video's thumbnail or title onto the panel (outlined with **Drop to play** while dragging), and pasting a link (Ctrl/Cmd+V anywhere on the ride screen outside a text field and while no dialog is open, or the **Paste a YouTube link** field). A link dropped anywhere else on the ride screen never navigates away. In the desktop app the bookmark row has **Get the bookmark**, which opens the bookmark page (`/athlete/ride/send` without a link) in the system browser. App versions that block the player (0.2.2 and earlier) show "This version of the desktop app can't play videos. Update the app…" and offer **Open on YouTube** only. **Recently played** (per account, 30-day expiry, **Clear**) sits below as thumbnails.
+- The bookmark opens a small Tempo window and then pauses the YouTube video (it doesn't pause when the browser blocks the window, and says "Allow pop-ups for YouTube to send videos to Tempo."). It sends the player's position, 0 included, and none for a live stream. The window hands the video to one open ride in the same browser (the first ride tab to answer) and closes itself: "Sent to your ride – you can close this window". Without a running ride: "No ride is open in this browser.", with **Send to the desktop app** (opens `tempo-ride://video`), **Send again** and **Close**. Signed-out setup returns after sign-in too. The bookmark carries a key private to this browser; a send window opened any other way shows the link with **Send to ride** and **Close** and sends only on that click. Signed out, the window returns to itself after sign-in. A video brought in while entertainment is off or on the course switches to YouTube (asking first when the course is under way).
 - First video only (per account and browser): a small block above the picker, "Videos play through YouTube. By continuing, you agree to…", with **Agree and play** and **Not now**; nothing is looked up or embedded before that. The picker ends with one quiet line: YouTube's logo (linked, 24 px, never recoloured), **YouTube Terms of Service** and **YouTube privacy notice**, which unfolds in place. Nothing is shown outside the YouTube view.
-- Watching: a slim bar (**← Change video**, title – channel, **Pause with ride**) under the player. A player that hasn't answered within 15 s gives way to **Open on YouTube**, **Try again** and **Change video**. Nothing is drawn over the player; while a link is dragged in, the player gets an outline around it, not over it. The player is never smaller than 200 × 200 px (letterboxed when 16:9 would be shorter); without room for that it offers **Open on YouTube**. YouTube's own full screen is off, so the ride's full screen (F) keeps the stats in view. Every video is checked first; videos made for kids, and any video TempoBuilder can't check (no `YOUTUBE_API_KEY`, failed check), show as a card with **Open on YouTube** instead. The player starts only after the rider brings a video and only while the ride runs (or **Pause with ride** is off), the tab is visible, the player is at least half on screen and no dialog covers it. A dialog over the stage pauses and hides the player; closing it resumes only what TempoBuilder paused. The view keeps its video and time when it remounts, and checks the video again before its player comes back. In the desktop app the rider uses YouTube's own controls: no **Pause with ride**, automatic start, pausing or kept time.
+- Watching: a slim bar (**← Change video**, title – channel, **Pause with ride**) under the player. A player that hasn't answered within 15 s gives way to **Open on YouTube**, **Try again** and **Change video**. Nothing is drawn over the player; while a link is dragged in, the player gets an outline around it, not over it. The player is never smaller than 200 × 200 px (letterboxed when 16:9 would be shorter); without room for that it offers **Open on YouTube**. YouTube's own full screen is off, so the ride's full screen (F) keeps the stats in view. Every video is checked first; videos made for kids, and any video Tempo can't check (no `YOUTUBE_API_KEY`, failed check), show as a card with **Open on YouTube** instead. The player starts only after the rider brings a video and only while the ride runs (or **Pause with ride** is off), the tab is visible, the player is at least half on screen and no dialog covers it. A dialog over the stage pauses and hides the player; closing it resumes only what Tempo paused. The view keeps its video and time when it remounts, and checks the video again before its player comes back. In the desktop app the rider uses YouTube's own controls: no **Pause with ride**, automatic start, pausing or kept time.
 - In Course, show the current block, countdown, target and progress at the upper left during structured workouts. Preview the next block and its duration and target where space permits. Announce Free ride after the last block and remove the panel outside workouts. Keep speed, distance and gradient at the upper right.
 - The 3D camera trails turns, settles behind on straights and pulls back slightly at high speed. Use the original 2D scene for reduced motion or when WebGL is unavailable; it draws the same saved clothes, frame and wheels, with dark colors lifted to stay visible.
 - The 3D rider's jersey is one surface from back to sleeve, so shoulders stay smooth in every position. The shorts run in one surface from the lower back over the seat into each thigh, and knees and elbows bend inside one skin. The body is smooth-shaded; colors change at crisp edges. The face is visible through the smoked visor of a long-tailed aero helmet with TEMPO on each side. The default kit has a royal blue helmet and jersey, midnight shorts, white socks and white shoes with a dark sole and two dials. The default bike has a midnight blue frame, a rear disc and a deep front rim with white TEMPO lettering. Sleeves are plain unless the rider picks a stripe color. Never use a real brand.
@@ -906,7 +906,7 @@ spans and link to the primary activity.
 
 ### My activities
 
-`/athlete/activity` (**My activities**) lists rides recorded in TempoBuilder.
+`/athlete/activity` (**My activities**) lists rides recorded in Tempo.
 The name filter searches the saved ride title and every workout ridden.
 Search and sort stay in the URL. Totals cover all matches. Sort the full
 history before pagination by newest (default), oldest, duration, TSS or
@@ -919,7 +919,7 @@ rate and TSS when available.
 
 ### Welcome and ride setup
 
-The signed-out welcome uses Night Instrument colors and the TempoBuilder ridge
+The signed-out welcome uses Night Instrument colors and the Tempo ridge
 as a canvas field. Create account and Sign in are available on first paint.
 Reduced motion shows a still frame.
 

@@ -31,7 +31,7 @@ function isInDesktopApp(): boolean {
   return window.tempoDesktop?.isDesktop === true;
 }
 
-/** True inside the TempoBuilder desktop app; false during server rendering. */
+/** True inside the Tempo desktop app; false during server rendering. */
 export function useInDesktopApp(): boolean {
   return useSyncExternalStore(subscribeToNothing, isInDesktopApp, () => false);
 }

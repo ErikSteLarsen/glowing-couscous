@@ -1,7 +1,7 @@
 'use client';
 
 import { AlertDialog, AlertDialogTrigger } from '@ui-sdk/react/alert-dialog';
-import { ConfirmationDialogContent } from '@/components/tempobuilder/ConfirmationDialogContent';
+import { ConfirmationDialogContent } from '@/components/tempo/ConfirmationDialogContent';
 
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
@@ -58,7 +58,7 @@ export function AccountControls({ userId, controls, resetEmailAvailable }: { use
       {canConnectGoogle && !desktopNeedsUpdateForGoogle ? <button type="button" className={secondaryButtonClassName} onClick={() => signIn('google', { redirectTo: '/profile#account' }, { prompt: 'select_account' })}>Connect Google</button> : null}
       <Link href="/settings#connections" className={secondaryButtonClassName}>Manage Strava access</Link>
     </AccountCredentials>
-    {canConnectGoogle && desktopNeedsUpdateForGoogle ? <DesktopGoogleUpdateNotice alternative="Or connect Google from TempoBuilder in your web browser." /> : null}
+    {canConnectGoogle && desktopNeedsUpdateForGoogle ? <DesktopGoogleUpdateNotice alternative="Or connect Google from Tempo in your web browser." /> : null}
     {canConnectGoogle && !desktopNeedsUpdateForGoogle ? <p className="text-sm text-[var(--text-secondary)]">Connect Google to sign in with it, here and in the desktop app. You can use any Google account; your password keeps working.</p> : null}
     <div className="flex flex-wrap items-start gap-3">
       <SignOutButton />
@@ -75,7 +75,7 @@ export function AccountControls({ userId, controls, resetEmailAvailable }: { use
         />
       </AlertDialog>
     </div>
-    <p className="text-sm text-[var(--text-secondary)]">Signing out deletes unsaved changes on this device. Sign out everywhere also signs out your other devices the next time they open TempoBuilder.</p>
+    <p className="text-sm text-[var(--text-secondary)]">Signing out deletes unsaved changes on this device. Sign out everywhere also signs out your other devices the next time they open Tempo.</p>
     {error && !confirmSignOut ? <p role="alert" className={dangerTextClassName}>{error}</p> : null}
     <AccountDeletionControls userId={userId} email={controls.email} hasPassword={controls.hasPassword} hasGoogle={controls.providers.includes('google')} />
   </section>;

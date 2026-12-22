@@ -9,7 +9,7 @@ import {
 } from './sim-common.mjs';
 
 const args = parseCommon({ strava: { type: 'string', default: 'http://127.0.0.1:5175' } });
-const report = new Report('TempoBuilder with the Strava simulator');
+const report = new Report('Tempo with the Strava simulator');
 const sim = async (path, init) => (await fetch(new URL(path, args.strava), init)).json();
 const fault = (name, extra = {}) => sim('/__sim/fault', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name, ...extra }) });
 

@@ -1,5 +1,5 @@
 export const workspaceThemeKey = 'tempo-theme';
-export const workspaceThemeChange = 'tempobuilder-theme-changed';
+export const workspaceThemeChange = 'tempo-theme-changed';
 export const systemDarkQuery = '(prefers-color-scheme: dark)';
 
 export function themePreference(value: string | null) {

@@ -16,13 +16,13 @@ export default async function ForgotPasswordPage() {
         <div className="space-y-4">
           <p role="status" className={noticeBoxClassNames.info}>
             <span className="block font-medium text-[var(--text)]">Password reset emails aren’t available yet.</span>
-            TempoBuilder can’t send you a reset link right now.
+            Tempo can’t send you a reset link right now.
           </p>
           <p className="text-sm text-[var(--text-secondary)]">
             If you’re still signed in on a device, change your password in{' '}
             <Link href="/profile#account" className="font-medium text-[var(--brand)] underline underline-offset-4 hover:decoration-2">Profile → Account</Link>.
           </p>
-          <p className="text-sm text-[var(--text-secondary)]">Otherwise, contact the person who invited you to TempoBuilder.</p>
+          <p className="text-sm text-[var(--text-secondary)]">Otherwise, contact the person who invited you to Tempo.</p>
         </div>
         <p className="mt-5 text-center text-sm text-[var(--text-secondary)]">
           Remembered it? <Link href="/login" className="font-medium text-[var(--brand)] underline underline-offset-4 hover:decoration-2">Sign in</Link>

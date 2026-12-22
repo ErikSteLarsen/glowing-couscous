@@ -1,7 +1,7 @@
 import { Check, ExternalLink } from 'lucide-react';
 import { ghostButtonClassName } from '@/components/ui';
 
-/** The upload result stored by TempoBuilder. */
+/** The upload result stored by Tempo. */
 export function StravaUploadStatus({ url, compact = false }: { url: string | null; compact?: boolean }) {
   if (!url) return <span className="text-[13px] text-[var(--text-secondary)]">Not uploaded to Strava</span>;
 

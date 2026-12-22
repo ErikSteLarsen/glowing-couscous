@@ -4,8 +4,8 @@ import { getCurrentUser } from '@/lib/auth-session';
 import { stravaOAuthBase } from '@/lib/strava-service';
 import { safeStravaOAuthReturn, STRAVA_REQUESTED_SCOPES } from '@/lib/strava-post';
 
-const STATE_COOKIE = 'tempobuilder_strava_oauth_state';
-const RETURN_COOKIE = 'tempobuilder_strava_return';
+const STATE_COOKIE = 'tempo_strava_oauth_state';
+const RETURN_COOKIE = 'tempo_strava_return';
 
 export async function GET(request: Request) {
   const user = await getCurrentUser();

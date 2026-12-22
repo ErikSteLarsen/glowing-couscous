@@ -108,7 +108,7 @@ export function TrainerSetup({ skip, serverBluetooth }: { skip: ReactNode; serve
           </div>
         ) : (
           <p className="ride-setup__note"><Bluetooth size={16} aria-hidden="true" />
-            <span>Bluetooth pairing works in Chrome and Edge, or in the <GetDesktopAppLink>TempoBuilder desktop app</GetDesktopAppLink>.</span>
+            <span>Bluetooth pairing works in Chrome and Edge, or in the <GetDesktopAppLink>Tempo desktop app</GetDesktopAppLink>.</span>
           </p>
         )}
       </div>

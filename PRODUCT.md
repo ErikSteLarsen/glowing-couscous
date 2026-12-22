@@ -1,6 +1,6 @@
-# TempoBuilder product direction
+# Tempo Ride product direction
 
-TempoBuilder helps cyclists start an indoor ride, follow it, and review what
+Tempo helps cyclists start an indoor ride, follow it, and review what
 they recorded. The rider owns their workouts and activities in a personal
 account.
 

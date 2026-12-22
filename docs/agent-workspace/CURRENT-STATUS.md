@@ -9,6 +9,13 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
 
 ## Latest change
 
+- Renamed to Tempo (2026-12-22). The app, page titles and desktop app say Tempo;
+  the privacy page, downloads, password emails and logo artwork say Tempo Ride.
+  An untitled ride posts to Strava as "Indoor ride". The site address is still
+  the Vercel one until temporide.app is bought. Downloads point to
+  `desktop-v0.7.0`, so publish that release before deploying the website.
+  Updating an installed app on Windows and macOS remains untested.
+
 - Smooth rider body (2026-12-22). Torso, sleeves, shorts, arms, legs and hands are continuous smooth-shaded
   surfaces (`course/rider-skin.ts`, `rider-torso.ts`, `rider-limbs.ts`). Joint
   positions and bone directions match the previous model in every frame of all
@@ -29,7 +36,7 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
 - Desktop app 0.6.0 and offline rides (2026-12-22). A finished
   ride that can't reach the server now saves by itself from its page or from
   Home, and the chosen ride view loads during setup. Without a connection the
-  app shows that TempoBuilder can't be reached and any unsaved rides, then
+  app shows that Tempo can't be reached and any unsaved rides, then
   reconnects by itself. Closing the window now ends the app: it used to keep
   running unseen, so an update could reopen the old version. The app's messages
   use its own dialog. Checked in the Electron window on Linux without a
@@ -258,7 +265,7 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
   Onboarding keeps optional FTP. My activities retains recorded ride review,
   and Community retains workout publishing and copying.
 - Recorded ride history and Strava uploads (2026-12-12). My activities shows
-  rides recorded in TempoBuilder, with name search, totals, pagination and
+  rides recorded in Tempo, with name search, totals, pagination and
   upload status. The active and recovered ride save still uses
   `POST /api/activity-imports`. Strava import and webhooks, activity-file
   import, hand logging and share links have been removed.
@@ -440,7 +447,7 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
 
 - History, Home and review show Ride recordings and Block timer results.
   Before retiring hidden imports and hand logs, the migration marks older
-  rides whose stored execution identifies them as TempoBuilder recordings.
+  rides whose stored execution identifies them as Tempo recordings.
   Ride review retains telemetry and the workouts ridden.
 
 ### Strava (`STRAVA-001`, `STRAVA-002`)
@@ -564,7 +571,7 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
   dead-code check and `pnpm build` passed. Physical pairing remains unverified
   for this change.
 - Entertainment (key V) offers the animated course and YouTube. Riders at
-  desktop widths bring a video via the Send to TempoBuilder bookmark, drag and
+  desktop widths bring a video via the Send to Tempo bookmark, drag and
   drop, paste, or `tempo-ride://video`. Playback requires a per-account terms
   agreement and a video eligibility check. Phones offer the course. A stubbed
   Data API and a simulated trainer covered local verification.
@@ -600,7 +607,7 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
   Bluetooth pairing. After the internal rename the app may ask for one more
   sign-in on macOS or Linux with a keyring. macOS keeps the old app until the
   user removes it. GitHub downloads require repository access. A public
-  installer host can use `NEXT_PUBLIC_TEMPOBUILDER_RIDE_DOWNLOAD_URL`.
+  installer host can use `NEXT_PUBLIC_TEMPO_RIDE_DOWNLOAD_URL`.
 
 ## Platform and tooling
 

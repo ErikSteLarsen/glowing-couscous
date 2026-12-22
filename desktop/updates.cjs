@@ -21,12 +21,12 @@ function compareVersions(left, right) {
 
 /** The installer this copy of the app should update with, and which steps to show for it. */
 function installerFor({ platform, arch, appImage }) {
-  if (platform === 'win32' && arch === 'x64') return { kind: 'windows', asset: 'TempoBuilder-Windows-Setup.exe' }
-  if (platform === 'darwin' && ['arm64', 'x64'].includes(arch)) return { kind: 'mac', asset: `TempoBuilder-macOS-${arch}.dmg` }
+  if (platform === 'win32' && arch === 'x64') return { kind: 'windows', asset: 'Tempo-Ride-Windows-Setup.exe' }
+  if (platform === 'darwin' && ['arm64', 'x64'].includes(arch)) return { kind: 'mac', asset: `Tempo-Ride-macOS-${arch}.dmg` }
   if (platform === 'linux' && arch === 'x64') {
     return appImage
-      ? { kind: 'appimage', asset: 'TempoBuilder-Linux.AppImage' }
-      : { kind: 'deb', asset: 'TempoBuilder-Linux.deb' }
+      ? { kind: 'appimage', asset: 'Tempo-Ride-Linux.AppImage' }
+      : { kind: 'deb', asset: 'Tempo-Ride-Linux.deb' }
   }
   return null
 }
@@ -83,10 +83,10 @@ function answerReminder(choices, update, answer, now) {
   return { ...choices, remindAfter: now + REMIND_LATER_MS }
 }
 
-/** Fetches the release list. The URL can be replaced for testing with TEMPOBUILDER_RELEASES_URL. */
+/** Fetches the release list. The URL can be replaced for testing with TEMPO_RELEASES_URL. */
 async function fetchReleases(fetch, url = RELEASES_URL) {
   const response = await fetch(url, {
-    headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'TempoBuilder-desktop' },
+    headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'Tempo-desktop' },
     signal: AbortSignal.timeout(15000)
   })
   if (!response.ok) throw new Error(`The release check failed (HTTP ${response.status}).`)

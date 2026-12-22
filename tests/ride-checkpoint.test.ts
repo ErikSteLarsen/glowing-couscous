@@ -48,7 +48,7 @@ test('a historical v2 checkpoint preserves its recording and downloaded backup e
 
   downloadRideBackup(checkpoint.recording);
   assert.equal(link.click.mock.callCount(), 1);
-  assert.match(link.download, /^tempobuilder-ride-free-.*\.json$/);
+  assert.match(link.download, /^tempo-ride-free-.*\.json$/);
   const backup = resolveObjectURL(link.href);
   assert.ok(backup);
   assert.equal(backup.type, 'application/json');

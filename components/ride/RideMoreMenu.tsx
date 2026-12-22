@@ -2,7 +2,7 @@
 
 import type { RefObject } from 'react';
 import { ArrowLeftRight, Bluetooth, Check, Maximize, Minimize, Play, Settings, SkipForward } from 'lucide-react';
-import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from '@/components/tempobuilder/Menu';
+import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from '@/components/tempo/Menu';
 import type { RideDevicesSnapshot } from '@/lib/ride/bluetooth';
 import { RIDE_DEVICE_ROLES } from './RideDevices';
 import { RideMoreIcon, rideMoreButtonClassName, type RideHeaderControl } from './RideHeaderRow';

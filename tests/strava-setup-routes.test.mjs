@@ -9,8 +9,8 @@ const origin = 'http://localhost:3000';
 const state = 'fixture.12';
 let connectionError;
 const cookieValues = {
-  tempobuilder_strava_oauth_state: state,
-  tempobuilder_strava_return: 'setup',
+  tempo_strava_oauth_state: state,
+  tempo_strava_return: 'setup',
 };
 
 const stubs = {
@@ -88,6 +88,6 @@ test('Strava callback returns setup riders to Strava after cancellation and fail
     connectionError = failure;
     const response = await callback(new NextRequest(`${origin}/api/strava/callback?${query}`));
     assertSetupFailure(response, expected);
-    assert.equal(response.cookies.get('tempobuilder_strava_return')?.maxAge, 0);
+    assert.equal(response.cookies.get('tempo_strava_return')?.maxAge, 0);
   }
 });

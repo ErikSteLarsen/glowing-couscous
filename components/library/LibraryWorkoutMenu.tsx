@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { Ellipsis, Pencil } from 'lucide-react';
-import { Menu, MenuContent, MenuItem, MenuTrigger } from '@/components/tempobuilder/Menu';
+import { Menu, MenuContent, MenuItem, MenuTrigger } from '@/components/tempo/Menu';
 import { iconButtonClassName } from '@/components/ui';
 import { customizeWorkoutHref } from '@/lib/athlete-workouts-navigation';
 
