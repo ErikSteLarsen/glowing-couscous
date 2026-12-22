@@ -6,7 +6,7 @@ import { ViewTransition } from 'react';
 import { ActivityCardTrace } from '@/components/ActivityCardTrace';
 import { StravaPostAction } from '@/components/StravaPostAction';
 import { UnsavedRidesNotice } from '@/components/UnsavedRidesNotice';
-import { compactSecondaryButtonClassName, ghostButtonClassName, primaryButtonClassName, secondaryButtonClassName } from '@/components/ui';
+import { compactSecondaryButtonClassName, ghostButtonClassName, primaryButtonClassName } from '@/components/ui';
 import { RidgeField, RidgeStrip } from '@/components/welcome/RidgeField';
 import { RecentRideList } from '@/components/ride-home/RecentRideList';
 import { SetupGuide } from '@/components/ride-home/SetupGuide';
@@ -38,7 +38,7 @@ function RideChoices({ serverBluetooth }: { serverBluetooth: BluetoothBlocker | 
               <h2 id="free-ride-heading">Free ride</h2>
               <p>Control your own effort.</p>
             </div>
-            <Link href={`${FREE_RIDE_PATH}?from=home`} className={`${primaryButtonClassName} relative ride-action ride-home__cta ride-home__primary`}>
+            <Link href={`${FREE_RIDE_PATH}?from=home`} className={`${primaryButtonClassName} relative ride-action ride-home__cta`}>
               <Play size={14} fill="currentColor" stroke="none" aria-hidden="true" /> Start free ride
               <LinkProgress />
             </Link>
@@ -56,7 +56,7 @@ function RideChoices({ serverBluetooth }: { serverBluetooth: BluetoothBlocker | 
               <h2 id="workout-heading">Workouts</h2>
               <p>Ride intervals with power targets.</p>
             </div>
-            <Link href={libraryHref} className={`${secondaryButtonClassName} relative ride-action ride-home__cta`}>
+            <Link href={libraryHref} className={`${primaryButtonClassName} relative ride-action ride-home__cta`}>
               Browse workouts <ArrowRight size={14} aria-hidden="true" />
               <LinkProgress />
             </Link>

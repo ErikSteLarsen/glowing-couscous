@@ -104,7 +104,7 @@
   color: var(--text-secondary);
   line-height: 1.4;
 }
-.ride-home__cta { min-width: 188px; justify-content: center; }
+.ride-home__cta { min-width: 188px; justify-content: center; font-weight: 600; }
 .ride-home__hint {
   display: flex;
   gap: 8px;
@@ -120,14 +120,12 @@
 }
 .ride-home__hint svg { flex: none; margin-top: 1px; color: var(--brand); }
 /* Recovery takes priority over starting another ride. */
-.ride-home__cta:not(.ride-home__primary),
-.ride-home:has([data-home-recovery-primary]) .ride-home__primary {
+.ride-home:has([data-home-recovery-primary]) .ride-home__cta {
   border: 1px solid var(--ride-control-border);
   background: transparent;
   color: var(--text);
 }
-.ride-home__cta:not(.ride-home__primary):hover,
-.ride-home:has([data-home-recovery-primary]) .ride-home__primary:hover {
+.ride-home:has([data-home-recovery-primary]) .ride-home__cta:hover {
   background: var(--brand-tint);
   border-color: var(--brand);
 }
