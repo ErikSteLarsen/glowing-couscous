@@ -1,0 +1,115 @@
+import * as T from 'three';
+import { elevationAt, lapDistance, type VirtualCourse } from '@/lib/ride/virtual-course';
+import type { roadPath } from './terrain';
+import { lakeLevel } from './water';
+import type { Kit } from './kit';
+import type { Mood } from './mood';
+
+/** Metres from the road centre, then height above the road, or above the water with 'water'. */
+export type LandPoint = readonly [x: number, y: number] | readonly [x: number, y: number, from: 'water'];
+/** Birch, maple and bush are in autumn colours; oak, willow, blossom and hedge in summer ones. */
+export type TreeKind = 'pine' | 'birch' | 'maple' | 'poplar' | 'bush' | 'oak' | 'willow' | 'blossom' | 'hedge';
+export type Woods = {
+  kinds: readonly TreeKind[];
+  /** Trees per 100 m of road. */
+  count: number;
+  /** Nearest and farthest metres from the road. */
+  between: readonly [number, number];
+  height: readonly [number, number];
+};
+export type Side = {
+  /** The cross-section, nearest point first. It is straight between points and level beyond the last. */
+  land: readonly LandPoint[];
+  /** Ground colours beside the road, in the middle distance and far away. */
+  tints: readonly [verge: string, field: string, far: string];
+  woods?: readonly Woods[];
+  /** Colours of the grass beside the road. An empty list leaves it bare. */
+  grass?: readonly string[];
+  rocks?: boolean;
+};
+export type Area = {
+  name: string;
+  /** Lap distance where it begins. It lasts until the next area. */
+  from: number;
+  left: Side;
+  right: Side;
+  /** Half the length over which the land changes from the previous area, 35 m unless given. */
+  blend?: number;
+  /** White posts along the road, true unless given. */
+  posts?: boolean;
+  /** Its own sky, fog, light and water, instead of the course's. */
+  mood?: Mood;
+};
+export type Sight = {
+  name: string;
+  /** Lap distance of its centre. */
+  at: number;
+  /** Trees, rocks and grass stay out: metres before and after `at`, and metres from the road centre. Negative is left. */
+  clear?: ReadonlyArray<readonly [from: number, to: number, left: number, right: number]>;
+  build: (kit: Kit) => void;
+};
+export type CourseMap = { areas: readonly Area[]; sights: readonly Sight[] };
+
+/** Where the cross-section has vertices. */
+export const STATIONS = [3.5, 5, 6.5, 9, 12, 16, 21, 27, 35, 45, 58, 75, 100, 140, 200, 300];
+/** Beyond this the ground runs straight east or west, so the inside of a bend never folds over itself. */
+const SQUARE = 6.5;
+
+export function courseLand(course: VirtualCourse, map: CourseMap, at: ReturnType<typeof roadPath>) {
+  const level = lakeLevel(course);
+  const { areas } = map;
+  /** A wave that fits a whole number of times into the lap, so every lap is the same. */
+  const wave = (d: number, length: number, phase = 0) =>
+    Math.sin((2 * Math.PI * Math.round(course.lengthM / length) * lapDistance(d, course)) / course.lengthM + phase);
+
+  /** The area at `d`, the one it is changing from or to, and how much of that shows. */
+  function areaAt(d: number) {
+    const metre = lapDistance(d, course);
+    let i = areas.length - 1;
+    while (i > 0 && areas[i].from > metre) i--;
+    const here = areas[i], next = areas[(i + 1) % areas.length], before = areas[(i + areas.length - 1) % areas.length];
+    const since = metre - here.from;
+    const until = (i + 1 < areas.length ? next.from : course.lengthM + areas[0].from) - metre;
+    const into = here.blend ?? 35, out = next.blend ?? 35;
+    if (since < into) return { here, other: before, mix: 1 - T.MathUtils.smoothstep(since, -into, into) };
+    if (until < out) return { here, other: next, mix: T.MathUtils.smoothstep(-until, -out, out) };
+    return { here, other: here, mix: 0 };
+  }
+
+  function section(points: readonly LandPoint[], x: number, road: number) {
+    const height = (p: LandPoint) => (p[2] ? level + p[1] - road : p[1]);
+    if (x <= points[0][0]) return height(points[0]) * Math.max(0, (x - 3.5) / Math.max(0.01, points[0][0] - 3.5));
+    for (let i = 1; i < points.length; i++) {
+      const [a, b] = [points[i - 1], points[i]];
+      if (x <= b[0]) return height(a) + ((height(b) - height(a)) * (x - a[0])) / (b[0] - a[0]);
+    }
+    return height(points[points.length - 1]);
+  }
+
+  /** Height above the road, `x` metres to the side (negative is left). */
+  function rise(d: number, x: number) {
+    const r = Math.abs(x), side = x < 0 ? 'left' : 'right';
+    if (r <= 3.5) return -0.06;
+    const road = elevationAt(d, course);
+    const { here, other, mix } = areaAt(d);
+    let y = section(here[side].land, r, road);
+    if (mix) y += (section(other[side].land, r, road) - y) * mix;
+    const s = x < 0 ? 2 : 0;
+    const rough = Math.min(1, (r - 3.5) / 30);
+    y += rough * (0.75 * wave(d, 63, s + r * 0.05) + 0.5 * wave(d, 27, s * 2 + r * 0.11)) + 0.05 * wave(d, 9, r) * Math.min(1, r - 3.5);
+    // The far edge of the land always ends under the water, out in the haze.
+    if (r > 200) y += (level - 4 - road - y) * Math.min(1, (r - 200) / 100);
+    // The camera swings round the left of a stopped rider.
+    if (x < 0 && r < 12) y = Math.min(y, 0.35);
+    return y - 0.06;
+  }
+
+  function ground(d: number, x: number, up = 0) {
+    const near = Math.max(-SQUARE, Math.min(SQUARE, x));
+    const point = at(d, near, rise(d, x) + up);
+    point.x += x - near;
+    return point;
+  }
+  return { level, wave, areaAt, rise, ground };
+}
+export type Land = ReturnType<typeof courseLand>;

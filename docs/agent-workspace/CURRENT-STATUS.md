@@ -9,6 +9,14 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
 
 ## Latest change
 
+- Courses worth looking at (2026-12-21). Lakeside Loop and Riverside Flats have
+  land on both sides for the whole lap, their own sky and light, and a landmark
+  at least every 260 m. A third route, World Tour, passes landmarks from
+  Lisbon to London in 9 km. A fourth, Drammen, is a real 20 km loop built from
+  OpenStreetMap and Kartverket data. Elevation and bends of the two existing routes are unchanged.
+  `tests/course-scenery.test.mjs` checks lap repeat, the lap line, the
+  waterline, dry land, sight spacing and a clear road.
+  `tests/drammen.test.mjs` checks the closed loop, clear streets and landmarks.
 - Ride views (2026-12-21). The course, data and YouTube views share one bar, so
   the clocks, Previous, Skip, Pause and Finish keep their place when the view
   changes. Messages show in that bar instead of strips under the header, Resume
@@ -475,7 +483,7 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
   regression coverage. `pnpm test` passed 634 tests with 48 DB-only skips.
   Lint, typecheck and `pnpm build` against disposable PostgreSQL passed.
   Physical reconnect testing is open.
-- Every ride runs on a chosen route (Lakeside Loop or Riverside Flats);
+- Every ride runs on a chosen route (Lakeside Loop, Riverside Flats, World Tour or Drammen);
   distance, speed and elevation come from measured power through the bike
   model (hidden 75 kg rider plus 9 kg bike), trainer speed only without power,
   and the saved activity, TCX and Strava carry the same totals. Replay tests

@@ -3,9 +3,12 @@ import { courseCamera } from '@/lib/ride/course-camera';
 import { advanceStop, departureDistance, pushSpeed, riding } from '@/lib/ride/dismount';
 import { curvatureAt, gradientAt, headingAt, type VirtualCourse } from '@/lib/ride/virtual-course';
 import { createCyclist } from './cyclist';
+import { realTown } from './drammen';
+import { release } from './release';
 import { reflector } from './roadside';
-import { landscape, roadPath, SECTION } from './terrain';
-import { panorama } from './panorama';
+import { courseMap } from './maps';
+import { countryside, finish, roadPath, SECTION, type Section } from './terrain';
+import { atmosphere } from './atmosphere';
 import { water } from './water';
 import type { SceneFrame } from './scene';
 
@@ -14,18 +17,20 @@ export function nordicPass(canvas: HTMLCanvasElement, course: VirtualCourse) {
   if (!context) return null;
   context.pixelStorei(context.UNPACK_FLIP_Y_WEBGL, false);
   context.pixelStorei(context.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
-  const sky = panorama();
+  const map = courseMap(course);
+  const lake = water(course);
+  const air = atmosphere(course, map, lake);
   const renderer = new T.WebGLRenderer({ canvas, context, antialias: true });
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = T.PCFShadowMap;
   const scene = new T.Scene();
-  scene.fog = new T.FogExp2('#b09b9e', 0.0078);
-  const camera = new T.PerspectiveCamera(38, 1, 0.075, 650);
-  const sun = new T.DirectionalLight('#ffdcad', 2.35);
+  scene.fog = air.fog;
+  const camera = course.road ? new T.PerspectiveCamera(38, 1, 0.2, 9000) : new T.PerspectiveCamera(38, 1, 0.075, 650);
+  const { sun } = air;
   sun.castShadow = true;
-  const shadowSize = canvas.clientWidth < 768 ? 512 : 1024;
+  const shadowSize = canvas.clientWidth < 768 ? 1024 : 2048;
   sun.shadow.mapSize.set(shadowSize, shadowSize);
-  Object.assign(sun.shadow.camera, { left: -32, right: 32, top: 32, bottom: -32, near: 1, far: 125 });
+  Object.assign(sun.shadow.camera, { left: -56, right: 56, top: 56, bottom: -56, near: 1, far: 190 });
   sun.shadow.camera.updateProjectionMatrix();
   sun.shadow.bias = -0.00035;
   sun.shadow.normalBias = 0.06;
@@ -50,26 +55,38 @@ export function nordicPass(canvas: HTMLCanvasElement, course: VirtualCourse) {
   shadow.scale.set(0.18, 1.05, 1);
   shadow.position.set(0.09, 0.014, 0);
   bike.add(shadow);
-  scene.add(sky, sun, new T.HemisphereLight('#fff6ed', '#bfa2ab', 1.65), bike);
+  scene.add(air.group, sun, air.fill, bike);
   const at = roadPath(course);
-  const lake = water(course);
   scene.add(lake.mesh);
-  const sections = new Map<number, T.Group>();
+  const town = course.road && realTown({ course, at, lake, scene, renderer, small: canvas.clientWidth < 768 });
+  const build = countryside(course, map, at, lake);
+  const sections = new Map<number, Section>();
+  /** The section after the last one in view, built a little every frame. */
+  let upcoming: { key: number; work: ReturnType<typeof build>; section?: Section } | undefined;
+  let clock = 0;
   const follow = new T.Euler(0, 0, 0, 'YXZ');
   const cameraOffset = new T.Vector3();
   const aim = new T.Vector3();
   const updateCamera = courseCamera(course);
-  function release(root: T.Object3D) {
-    root.traverse((o) => {
-      if (o instanceof T.Mesh) {
-        o.geometry.dispose();
-        for (const m of Array.isArray(o.material) ? o.material : [o.material]) {
-          m.map?.dispose();
-          m.dispose();
-        }
+  function showSections(d: number) {
+    const base = Math.floor(d / SECTION) * SECTION;
+    for (const [key, section] of sections)
+      if (key < base - SECTION || key > base + SECTION * 3) {
+        release(section.group);
+        sections.delete(key);
       }
-    });
-    root.removeFromParent();
+    for (let key = base - SECTION; key <= base + SECTION * 3; key += SECTION)
+      if (!sections.has(key)) {
+        const section = upcoming?.key === key ? upcoming.section ?? finish(upcoming.work) : finish(build(key));
+        sections.set(key, section);
+        scene.add(section.group);
+      }
+    const next = base + SECTION * 4;
+    if (upcoming?.key !== next) upcoming = { key: next, work: build(next) };
+    if (!upcoming.section) {
+      const { done, value } = upcoming.work.next();
+      if (done) upcoming.section = value;
+    }
   }
   return {
     /** `coveredBottom`: pixels hidden by a panel along the bottom. The picture moves up so the rider stays clear of it. */
@@ -115,23 +132,16 @@ export function nordicPass(canvas: HTMLCanvasElement, course: VirtualCourse) {
       focus += (Number(resting) - focus) * (1 - Math.exp(-dt * 1.5));
       opacity += (Number(stop.waiting > 0 || stop.seconds > 3.5) - opacity) * (1 - Math.exp(-dt * 4));
       marker.fade(T.MathUtils.smoothstep(opacity, 0.08, 0.95));
-      const base = Math.floor(d / SECTION) * SECTION;
-      for (const [key, section] of sections)
-        if (key < base - SECTION || key > base + SECTION * 3) {
-          release(section);
-          sections.delete(key);
-        }
-      for (let key = base - SECTION; key <= base + SECTION * 3; key += SECTION)
-        if (!sections.has(key)) {
-          const terrain = landscape(key, course, at, lake);
-          sections.set(key, terrain);
-          scene.add(terrain);
-        }
+      if (!town) showSections(d);
+      clock += dt;
+      if (town) town.update(d, clock);
+      for (const { movers } of sections.values())
+        for (const { object, at, update } of movers) update(object, clock, at - d);
       const grade = Math.atan(gradientAt(d, course));
       const yaw = headingAt(d, course);
       bike.position.copy(at(d, 1.22, 0.012));
-      sun.target.position.copy(at(d + 13));
-      sun.position.copy(sun.target.position).add(new T.Vector3(-46, 32, -24));
+      sun.target.position.copy(at(d + 26));
+      sun.position.copy(sun.target.position).add(new T.Vector3(-74, 51.5, -38.6));
       bike.rotation.set(grade, -yaw, 0, 'YXZ');
       if (marker.post.visible && !advance) {
         verge.position.copy(bike.position);
@@ -165,11 +175,13 @@ export function nordicPass(canvas: HTMLCanvasElement, course: VirtualCourse) {
       cameraOffset.set(-range * Math.sin(orbit), 0.65, range * Math.cos(orbit)).applyQuaternion(bike.quaternion);
       camera.position.lerp(close.add(cameraOffset), zoom);
       camera.lookAt(aim);
-      sky.position.copy(camera.position);
+      air.group.position.copy(camera.position);
+      air.update(d);
       lake.update(camera, dt);
       renderer.render(scene, camera);
     },
     dispose() {
+      if (town) town.dispose();
       sun.shadow.dispose();
       release(scene);
       renderer.dispose();

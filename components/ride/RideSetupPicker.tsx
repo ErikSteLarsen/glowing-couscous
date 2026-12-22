@@ -26,7 +26,7 @@ function choice(selected: boolean) {
   return `flex min-w-0 items-center gap-3 rounded-lg border px-3 text-sm font-medium ${tone} ${buttonFocusClassName}`;
 }
 
-const routeGround: Record<CourseId, string> = { lakeside: '#96714b', riverside: '#c68647' };
+const routeGround: Record<CourseId, string> = { lakeside: '#96714b', riverside: '#6f9a56', world: '#946d60', drammen: '#6d7f5c' };
 
 /** The ride setup: devices, screen and route, one step at a time. */
 export function RideSetupPicker({
@@ -150,12 +150,12 @@ export function RideSetupPicker({
         )}
         {step === 2 && (
           <>
-            <div role="group" aria-label="Route" className="mt-3 grid gap-2">
+            <div role="group" aria-label="Route" className="mt-3 grid min-h-36 auto-rows-fr gap-2 sm:grid-cols-2">
               {Object.values(COURSES).map(course => {
                 const selected = course.id === courseId;
                 return (
                   <button key={course.id} type="button" aria-pressed={selected} title={course.description}
-                    className={`group relative isolate flex min-h-20 items-center overflow-hidden rounded-lg border px-4 text-left text-sm font-medium text-white ${selected ? 'border-[var(--brand)] shadow-[inset_0_0_0_1px_var(--brand)]' : 'border-[var(--border-strong)]'} ${buttonFocusClassName}`}
+                    className={`group relative isolate flex min-h-12 items-center overflow-hidden rounded-lg border px-4 text-left text-sm font-medium text-white ${selected ? 'border-[var(--brand)] shadow-[inset_0_0_0_1px_var(--brand)]' : 'border-[var(--border-strong)]'} ${buttonFocusClassName}`}
                     onClick={() => onCourse(course.id)}>
                     <span className={`absolute inset-0 -z-10 ${selected ? '' : 'opacity-80 control-hover:group-hover:opacity-100'}`}>
                       <RouteScene courseId={course.id} className="absolute inset-0 size-full" />
@@ -164,13 +164,14 @@ export function RideSetupPicker({
                     <span aria-hidden="true" className="absolute inset-0 -z-10 bg-linear-to-r from-[#0b0f16] from-10% via-[#0b0f16]/70 via-35% to-transparent to-60%" />
                     <span className="grid">
                       {course.name}
-                      <span className="data text-xs font-normal text-[#d8e1ea]">{course.lengthM / 1000} km, {Math.round(lapClimbM(course))} m climb</span>
+                      <span className="data text-xs font-normal text-[#d8e1ea]">{Math.round(course.lengthM / 100) / 10} km, {Math.round(lapClimbM(course))} m climb</span>
                     </span>
                     {selected && <span className="ml-auto grid size-6 place-items-center rounded-full bg-[#0b0f16]/80"><Check aria-hidden="true" size={15} /></span>}
                   </button>
                 );
               })}
             </div>
+            {COURSES[courseId].credit && <p className="mt-2 text-xs text-[var(--text-muted)]">{COURSES[courseId].credit}</p>}
             <RideDeviceControls {...controls} issuesOnly />
           </>
         )}

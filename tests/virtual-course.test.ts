@@ -68,8 +68,9 @@ test('signed curvature follows the heading across each course and its lap bounda
   for (const course of Object.values(COURSES)) {
     for (let d = -100; d < course.lengthM; d += 25) {
       const derivative = (headingAt(d + 0.01, course) - headingAt(d - 0.01, course)) / 0.02;
-      assert.ok(Math.abs(curvatureAt(d, course) - derivative) < 1e-8);
-      assert.equal(headingAt(d, course), headingAt(d + course.lengthM, course));
+      assert.ok(Math.abs(curvatureAt(d, course) - derivative) < (course.road ? 1e-4 : 1e-8));
+      const turned = headingAt(d + course.lengthM, course) - headingAt(d, course);
+      assert.ok(Math.abs(turned - (course.road?.turn ?? 0)) < 1e-9);
       assert.equal(curvatureAt(d, course), curvatureAt(d + course.lengthM, course));
     }
   }

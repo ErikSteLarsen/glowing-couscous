@@ -373,7 +373,7 @@ export class CourseScene {
     for (const d of [lapStart, lapStart + course.lengthM]) {
       if (d >= viewStartD - 30 && d <= viewEndD + 30) this.drawSign(ctx, toX(d), this.yAt(d, cameraElevation, vScale), 'Lap', true);
     }
-    for (const [at, label] of LANDMARKS) {
+    for (const [at, label] of course.name === lakesideLoop.name ? LANDMARKS : []) {
       for (const d of [lapStart + at - course.lengthM, lapStart + at, lapStart + at + course.lengthM]) {
         if (d < viewStartD - 60 || d > viewEndD + 10) continue;
         this.drawSign(ctx, toX(d), this.yAt(d, cameraElevation, vScale), label, false);
@@ -698,7 +698,7 @@ export class CourseScene {
   }
 }
 
-/** Signs at fixed lap distances (metres). */
+/** Signs on Lakeside Loop at fixed lap distances (metres). */
 const LANDMARKS: ReadonlyArray<readonly [number, string]> = [
   [4380, 'Climb'],
   [6200, 'Summit'],

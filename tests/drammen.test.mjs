@@ -1,0 +1,115 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import path from 'node:path';
+import { build } from 'esbuild';
+
+const { outputFiles } = await build({
+  stdin: {
+    contents: `export { cityData, tileOf } from '@/components/ride/entertainment/course/drammen-data';
+      export { house } from '@/components/ride/entertainment/course/drammen-houses';
+      export { oldTown } from '@/components/ride/entertainment/course/drammen-old-town';
+      export { newTown } from '@/components/ride/entertainment/course/drammen-new-town';
+      export { layer, shapes } from '@/components/ride/entertainment/course/kit';
+      export { standing } from '@/components/ride/entertainment/course/drammen-things';
+      export { roadPath } from '@/components/ride/entertainment/course/terrain';
+      export { COURSES } from '@/lib/ride/virtual-course';`,
+    resolveDir: process.cwd(),
+  },
+  bundle: true, write: false, format: 'cjs', platform: 'node', alias: { '@': path.resolve('.') }, external: ['three'],
+});
+const bundle = { exports: {} };
+new Function('require', 'module', 'exports', outputFiles[0].text)(createRequire(import.meta.url), bundle, bundle.exports);
+const { cityData, tileOf, house, oldTown, newTown, layer, shapes, standing, roadPath, COURSES } = bundle.exports;
+
+const course = COURSES.drammen, at = roadPath(course);
+const file = JSON.parse(readFileSync('public/courses/drammen.json', 'utf8'));
+const city = cityData(file, course, at);
+const landmarks = [...oldTown, ...newTown];
+const replaced = new Set(landmarks.flatMap(({ replaces = [] }) => replaces));
+const everyTile = [];
+for (let i = tileOf(-6000); i <= tileOf(6000); i++) for (let j = tileOf(-5000); j <= tileOf(5000); j++) everyTile.push([i, j]);
+
+test('the ride is a closed 20 km loop that ends where the next lap begins', () => {
+  assert.ok(Math.abs(course.lengthM - 20_000) < 100);
+  for (const d of [0, 7, 9000]) assert.ok(at(d).distanceTo(at(d + course.lengthM)) < 1e-6);
+  assert.ok(at(course.lengthM - 0.5).distanceTo(at(0.5)) < 1.1);
+  for (let d = 0; d < course.lengthM; d += 5) assert.ok(Math.abs(Math.hypot(at(d + 1).x - at(d).x, at(d + 1).z - at(d).z) - 1) < 0.02);
+});
+
+test('the ground never covers the road', () => {
+  for (let d = 0; d < course.lengthM; d += 7) {
+    if (city.bridged(d) || city.sunken(d)) continue;
+    for (const side of [-3, 0, 3]) {
+      const p = at(d, side);
+      const cover = city.height(p.x, p.z) - p.y;
+      assert.ok(cover < -0.02, `${cover.toFixed(2)} m at ${d} m, ${side} m to the side`);
+    }
+  }
+});
+
+/** How far a point is from the ridden road, and the road's height there. */
+const beside = (x, z) => city.nearestRoad(x, z);
+
+test('houses and trees leave the road and the camera clear', () => {
+  let houses = 0, trees = 0;
+  for (const tile of everyTile) {
+    for (const { id, outline } of city.buildings(...tile)) {
+      houses++;
+      if (replaced.has(Math.abs(id))) continue;
+      for (let n = 0; n < outline.length; n += 2) {
+        const m = (n + 2) % outline.length;
+        for (const t of [0, 0.25, 0.5, 0.75]) {
+          const away = beside(outline[n] + (outline[m] - outline[n]) * t, outline[n + 1] + (outline[m + 1] - outline[n + 1]) * t)?.away ?? 99;
+          assert.ok(away > 3.9, `building ${id} is ${away.toFixed(1)} m from the road`);
+        }
+      }
+    }
+    for (const { x, z } of city.trees(...tile)) {
+      trees++;
+      assert.ok((beside(x, z)?.away ?? 99) > 4.3);
+    }
+  }
+  assert.ok(houses > 14_000 && trees > 20_000, `${houses} houses, ${trees} trees`);
+});
+
+test('landmarks and bridges stay out of the way of rider and camera', () => {
+  const objects = landmarks.map((landmark) => {
+    const solid = layer();
+    landmark.build(shapes(solid, solid).kit, standing(landmark.at[0], landmark.base, landmark.at[1]));
+    return [landmark.name, solid.vertices];
+  });
+  for (const [name, vertices] of objects) {
+    assert.ok(vertices.length > 0 && vertices.length / 9 < 14_000, `${name}: ${vertices.length / 9} triangles`);
+    assert.ok(vertices.every(Number.isFinite), name);
+    // Walk along every edge, because a big face can cross the road between its corners.
+    for (let i = 0; i < vertices.length; i += 9)
+      for (let e = 0; e < 3; e++) {
+        const a = i + e * 3, b = i + ((e + 1) % 3) * 3;
+        const length = Math.hypot(vertices[a] - vertices[b], vertices[a + 2] - vertices[b + 2]), parts = Math.min(60, Math.ceil(length / 2));
+        for (let t = 0; t <= parts; t++) {
+          const p = [0, 1, 2].map((n) => vertices[a + n] + ((vertices[b + n] - vertices[a + n]) * t) / (parts || 1));
+          const road = beside(p[0], p[2]);
+          if (!road || road.away > 3.2) continue;
+          const up = p[1] - road.y;
+          assert.ok(up < 0.03 || up > 4.25, `${name} stands ${up.toFixed(1)} m above the road at ${road.metre} m, ${road.away.toFixed(1)} m from its middle`);
+        }
+      }
+  }
+});
+
+test('every building gets walls and a roof, the same ones each time', () => {
+  let count = 0;
+  for (const [i, j] of everyTile)
+    for (const building of city.buildings(i, j)) {
+      if (count++ % 40) continue;
+      const [a, b] = [0, 1].map(() => {
+        const solid = layer();
+        house(shapes(solid).kit, city, building, i * 160, j * 160, true);
+        return solid.vertices;
+      });
+      assert.ok(a.length > 0 && a.every(Number.isFinite), `building ${building.id}`);
+      assert.deepEqual(a, b);
+    }
+});
