@@ -1,4 +1,4 @@
-/** The TempoBuilder mark: a planet with a ridge that rises to the right. Paths come from `brand/kit/build.py`. */
+/** The Tempo mark: a planet with a ridge that rises to the right. Paths come from `brand/kit/build.py`. */
 export function BrandMark({ className = '' }: { className?: string }) {
   return (
     <span className={`brand-mark ${className}`} aria-hidden="true">
@@ -10,11 +10,7 @@ export function BrandMark({ className = '' }: { className?: string }) {
   );
 }
 
-/** The name as set in the logo: lowercase, "tempo" slightly bolder and "builder" in the ground blue. Use "TempoBuilder" in running text. */
+/** The name in the app header: lowercase "tempo". Use "Tempo" in running text. */
 export function BrandName() {
-  return (
-    <span className="text-[16px] tracking-[-0.025em] text-[var(--text)]">
-      <span className="font-semibold">tempo</span><span className="brand-name-accent font-medium">builder</span>
-    </span>
-  );
+  return <span className="text-[16px] font-semibold tracking-[-0.025em] text-[var(--text)]">tempo</span>;
 }

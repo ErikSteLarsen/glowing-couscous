@@ -5,7 +5,7 @@ const { wireBluetooth } = require('../bluetooth.cjs')
 
 test('cancels the active picker once and declines late scan updates during navigation', () => {
   const contents = Object.assign(new EventEmitter(), {
-    getURL: () => 'https://tempobuilder.example/athlete/ride/42',
+    getURL: () => 'https://tempo.example/athlete/ride/42',
     session: { setBluetoothPairingHandler() {} }
   })
   const window = Object.assign(new EventEmitter(), { webContents: contents })
@@ -36,7 +36,7 @@ test('cancels the active picker once and declines late scan updates during navig
 
 test('rejects pairing if the dialog fails to open and accepts another pairing request', () => {
   let requestPairing
-  const mainFrame = { url: 'https://tempobuilder.example/athlete/ride/42' }
+  const mainFrame = { url: 'https://tempo.example/athlete/ride/42' }
   const contents = Object.assign(new EventEmitter(), {
     mainFrame,
     session: { setBluetoothPairingHandler(handler) { requestPairing = handler } }

@@ -22,7 +22,7 @@ const primary = `${primaryButtonClassName} ride-action`;
 const copy = {
   trainer: ['Pair your smart trainer'],
   ftp: ['Set your FTP', 'Your functional threshold power. Workouts scale every block to it, and your power zones come from it.'],
-  strava: ['Connect Strava', 'Optional. Send your rides to Strava. TempoBuilder keeps every ride either way.'],
+  strava: ['Connect Strava', 'Optional. Send your rides to Strava. Tempo keeps every ride either way.'],
   done: ['All set', 'You can change any of these later.'],
 } as const;
 
@@ -125,14 +125,14 @@ function StravaSetup({ connected, name, result, skip }: { connected: boolean; na
         )}
         <ul className="ride-setup__benefits">
           <li><Check size={16} aria-hidden="true" /> Upload when you save a ride, or later from Activities</li>
-          <li><Check size={16} aria-hidden="true" /> TempoBuilder only uploads rides. It never reads your Strava activities.</li>
+          <li><Check size={16} aria-hidden="true" /> Tempo only uploads rides. It never reads your Strava activities.</li>
           <li><Check size={16} aria-hidden="true" /> <Link href="/settings#connections" className={`underline underline-offset-4 ${buttonFocusClassName}`}>Disconnect any time in Settings</Link></li>
         </ul>
       </div>
       {result && !connected ? (
         <p role="status" className="text-sm text-[var(--status-warning)]">
           {result === 'cancelled' ? 'Connection cancelled. You can try again any time.' :
-            result === 'error:account-linked' ? 'That Strava account is already connected to another TempoBuilder account.' :
+            result === 'error:account-linked' ? 'That Strava account is already connected to another Tempo account.' :
             'Could not connect Strava. Try again, or skip for now.'}
         </p>
       ) : null}

@@ -6,8 +6,8 @@ import { stravaService, StravaConnectionConflictError } from '@/lib/strava-servi
 import { safeStravaOAuthReturn, stravaOAuthDestination } from '@/lib/strava-post';
 import { desktopOAuthReturn, restoreDesktopCallback } from '@/lib/desktop-oauth';
 
-const STATE_COOKIE = 'tempobuilder_strava_oauth_state';
-const RETURN_COOKIE = 'tempobuilder_strava_return';
+const STATE_COOKIE = 'tempo_strava_oauth_state';
+const RETURN_COOKIE = 'tempo_strava_return';
 
 function redirectAfterConnect(request: Request, result: string, returnTo: string | null = null) {
   const url = new URL(stravaOAuthDestination(returnTo, result), request.url);

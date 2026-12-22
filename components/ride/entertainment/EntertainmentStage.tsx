@@ -7,7 +7,7 @@ import { loadDrammenMap } from './course/drammen-map';
 import type { EntertainmentMode, EntertainmentRide, TrackActivity } from './types';
 import type { IncomingYouTubeVideo } from './youtube/use-youtube-inbox';
 
-/** What the YouTube view gets from the ride screen besides the ride: videos brought in from outside TempoBuilder. */
+/** What the YouTube view gets from the ride screen besides the ride: videos brought in from outside Tempo. */
 export type YouTubeInbox = {
   incoming: IncomingYouTubeVideo | null;
   onIncomingTaken: (seq: number) => void;

@@ -42,7 +42,7 @@ export type StoredRide = { key: string; savedAtMs: number; legacy: boolean; reco
 type SaveReceipt = { startedAtMs: number; timerSec: number; savedSessionId: number };
 
 export const RIDE_IN_USE = 'This ride is open in another tab. Close that tab to continue here.';
-export const RIDE_CLEANUP_FAILED = 'TempoBuilder could not remove every copy from this device. Try again.';
+export const RIDE_CLEANUP_FAILED = 'Tempo could not remove every copy from this device. Try again.';
 
 export const RIDE_STORAGE_UNAVAILABLE = 'Some device storage is unavailable. You can save or download the recording shown here. Device copies will be kept.';
 export const RIDE_LOCK_UNAVAILABLE = 'This browser can’t safely record or change rides across tabs.';
@@ -314,12 +314,12 @@ export async function saveStoredRide(
   const finished = savedAtMs === undefined ? recording : finishRideCheckpoint(recording, savedAtMs);
   const result = await postRideImport(JSON.stringify(toImportPayload(finished, { standalone })), { fetcher });
   if (result.kind !== 'response') {
-    return { ok: false, error: result.kind === 'timeout' ? 'TempoBuilder did not answer in time.' : 'Could not reach TempoBuilder.' };
+    return { ok: false, error: result.kind === 'timeout' ? 'Tempo did not answer in time.' : 'Could not reach Tempo.' };
   }
   const { response } = result;
   const body = result.payload as { sessionId?: unknown; duplicate?: unknown; error?: unknown } | null;
   if (!response.ok || !isRecordId(body?.sessionId)) {
-    return { ok: false, error: typeof body?.error === 'string' ? body.error : 'TempoBuilder could not save this ride.' };
+    return { ok: false, error: typeof body?.error === 'string' ? body.error : 'Tempo could not save this ride.' };
   }
   const cleared = await acknowledgeRideSave(userId, finished, body.sessionId, { keepCheckpoint });
   return { ok: true, sessionId: body.sessionId, duplicate: body.duplicate === true, ...(!cleared && { cleanupPending: true }) };
@@ -330,7 +330,7 @@ export function downloadRideBackup(recording: RideRecording): void {
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;
-  link.download = `tempobuilder-ride-${storedRideId(recording)}-${new Date(recording.startedAtMs ?? Date.now()).toISOString().slice(0, 19).replace(/:/g, '')}.json`;
+  link.download = `tempo-ride-${storedRideId(recording)}-${new Date(recording.startedAtMs ?? Date.now()).toISOString().slice(0, 19).replace(/:/g, '')}.json`;
   document.body.appendChild(link);
   link.click();
   link.remove();

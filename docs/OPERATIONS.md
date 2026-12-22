@@ -84,7 +84,7 @@ site again once it answers; see
 the GitHub release `desktop-v<RIDE_DESKTOP_VERSION>` from `lib/ride/launch.ts`,
 so publish that release (push the `desktop-v<version>` tag) before deploying a
 website that names a new version.
-Optional `NEXT_PUBLIC_TEMPOBUILDER_RIDE_DOWNLOAD_URL` (build-time, public; the old `NEXT_PUBLIC_WATTONAUT_RIDE_DOWNLOAD_URL` and `NEXT_PUBLIC_TEMPO_RIDE_DOWNLOAD_URL` still work) replaces that
+Optional `NEXT_PUBLIC_TEMPO_RIDE_DOWNLOAD_URL` (build-time, public; the old `NEXT_PUBLIC_TEMPOBUILDER_RIDE_DOWNLOAD_URL` and `NEXT_PUBLIC_WATTONAUT_RIDE_DOWNLOAD_URL` still work) replaces that
 base: a folder that serves the five installer file names. While the repository
 is private, the GitHub links only work for signed-in collaborators. Unsaved rides are kept in browser localStorage under
 `tempo:ride:v1:<sessionId>` until the server confirms the ride save.
@@ -105,7 +105,7 @@ connected-app controls.
 
 ### Posting to Strava
 
-TempoBuilder asks only for `activity:write` when connecting.
+Tempo asks only for `activity:write` when connecting.
 For an older connection without it, **Reconnect Strava** opens Strava’s consent screen
 again and returns the athlete to the activity. Apply `20261123120000_activity_strava_post`
 (`pnpm db:migrate`) before deploying. No new production environment variables

@@ -10,11 +10,11 @@ export function DesktopAppSettings() {
     <Surface>
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div className="min-w-0">
-          <h2 className={sectionHeadingClassName}>TempoBuilder desktop app</h2>
+          <h2 className={sectionHeadingClassName}>Tempo desktop app</h2>
           <p className="mt-1 text-[13px] leading-[1.5] text-[var(--text-secondary)]">
             {inDesktopApp
               ? 'You’re using it now. New versions are installed from the download page.'
-              : 'All of TempoBuilder in its own window, with your Bluetooth trainer, on Windows, macOS or Linux.'}
+              : 'All of Tempo in its own window, with your Bluetooth trainer, on Windows, macOS or Linux.'}
           </p>
         </div>
         <Link href="/download" className={`${secondaryButtonClassName} max-md:min-h-11`}>{inDesktopApp ? 'Update the app' : 'Get the app'}</Link>
@@ -30,7 +30,7 @@ export function AboutSettings() {
         About these settings
       </summary>
       <div className="space-y-2 pb-4 text-sm text-[var(--text-secondary)]">
-        <p>TempoBuilder uses metric units for distance and speed.</p>
+        <p>Tempo uses metric units for distance and speed.</p>
         <p>Email and push notifications are not available yet.</p>
       </div>
     </details>

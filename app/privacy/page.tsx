@@ -4,7 +4,7 @@ import { PageShell, TopBar, sectionHeadingClassName } from '@/components/ui';
 
 export const metadata: Metadata = {
   title: 'Privacy',
-  description: 'What TempoBuilder stores, why, and how to delete your account.',
+  description: 'What Tempo stores, why, and how to delete your account.',
 };
 
 const SUPPORT_EMAIL = 'erikstelarsen@outlook.com';
@@ -13,7 +13,7 @@ const linkClassName = 'font-medium text-[var(--brand)] underline underline-offse
 export default function PrivacyPage() {
   return (
     <PageShell size="narrow">
-      <TopBar title="Privacy" description="TempoBuilder is a small training app. This page explains what it stores and why. Last updated 14 December 2026." />
+      <TopBar title="Privacy" description="Tempo Ride is a small training app. This page explains what it stores and why. Last updated 14 December 2026." />
       <div className="space-y-7 text-sm leading-relaxed text-[var(--text-secondary)]">
         <section className="space-y-2">
           <h2 className={sectionHeadingClassName}>What we store</h2>
@@ -29,7 +29,7 @@ export default function PrivacyPage() {
         </section>
         <section className="space-y-2">
           <h2 className={sectionHeadingClassName}>Why</h2>
-          <p>We use this data only to run TempoBuilder for you: to sign you in, show your workouts and rides, and upload rides to Strava when you ask. We may also use it to fix problems you report.</p>
+          <p>We use this data only to run Tempo for you: to sign you in, show your workouts and rides, and upload rides to Strava when you ask. We may also use it to fix problems you report.</p>
         </section>
         <section className="space-y-2">
           <h2 className={sectionHeadingClassName}>What we don’t do</h2>
@@ -37,11 +37,11 @@ export default function PrivacyPage() {
         </section>
         <section className="space-y-2">
           <h2 className={sectionHeadingClassName}>Who else handles it</h2>
-          <p>TempoBuilder runs on Vercel (hosting) and Neon (database). Google sees your sign-in when you choose Continue with Google. Strava receives what you send to it. If you play a YouTube video during a ride, YouTube’s own privacy terms apply.</p>
+          <p>Tempo Ride runs on Vercel (hosting) and Neon (database). Google sees your sign-in when you choose Continue with Google. Strava receives what you send to it. If you play a YouTube video during a ride, YouTube’s own privacy terms apply.</p>
         </section>
         <section className="space-y-2">
           <h2 className={sectionHeadingClassName}>Sharing</h2>
-          <p>When you make a workout public, every signed-in TempoBuilder athlete can see it in Community and save their own copy: its title, notes, and blocks, with your first name and last initial. You can make it private again at any time; copies others already saved stay theirs.</p>
+          <p>When you make a workout public, every signed-in Tempo athlete can see it in Community and save their own copy: its title, notes, and blocks, with your first name and last initial. You can make it private again at any time; copies others already saved stay theirs.</p>
         </section>
         <section className="space-y-2">
           <h2 className={sectionHeadingClassName}>Deleting your account</h2>

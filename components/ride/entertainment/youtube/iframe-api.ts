@@ -10,7 +10,7 @@ export type YouTubePlayer = {
 export type YouTubePlayerEvents = {
   onReady: (player: YouTubePlayer) => void;
   onError: (code: number) => void;
-  /** The API or the player didn't load (blocked or offline), so TempoBuilder can't control it. */
+  /** The API or the player didn't load (blocked or offline), so Tempo can't control it. */
   onUnavailable: () => void;
 };
 
@@ -102,12 +102,12 @@ export function connectYouTubePlayer(iframe: HTMLIFrameElement, events: YouTubeP
 export function youTubeEmbedUrl(videoId: string, { startSec, origin }: { startSec?: number; origin?: string }): string {
   const url = new URL(`${YOUTUBE_EMBED_ORIGIN}/embed/${videoId}`);
   const params: Record<string, string> = {
-    // Never start by itself: TempoBuilder calls playVideo() only when the ride and the page allow it.
+    // Never start by itself: Tempo calls playVideo() only when the ride and the page allow it.
     autoplay: '0',
     controls: '1',
     playsinline: '1',
     rel: '0',
-    // YouTube's own full screen would hide the ride stats; TempoBuilder's F full screen keeps them.
+    // YouTube's own full screen would hide the ride stats; Tempo's F full screen keeps them.
     fs: '0',
   };
   if (origin) Object.assign(params, { enablejsapi: '1', origin });

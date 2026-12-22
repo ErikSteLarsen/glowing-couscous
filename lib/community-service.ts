@@ -22,7 +22,7 @@ const fail = (error: string, status: number): Failure => ({ ok: false, error, st
 /** Authors appear by first name and last initial ("Erik L."), never by email. */
 export function publicAuthorName(name: string | null | undefined) {
   const parts = (name ?? '').trim().split(/\s+/).filter(Boolean);
-  if (!parts.length || parts.some(part => part.includes('@'))) return 'A TempoBuilder athlete';
+  if (!parts.length || parts.some(part => part.includes('@'))) return 'A Tempo Ride athlete';
   return parts.length === 1 ? parts[0] : `${parts[0]} ${parts[parts.length - 1][0].toUpperCase()}.`;
 }
 

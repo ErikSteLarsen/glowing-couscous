@@ -4,7 +4,7 @@ import { useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { Download, Dumbbell, Ellipsis, Trash2 } from 'lucide-react';
 import { ActivityDeleteAction } from '@/components/ActivityDeleteAction';
-import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from '@/components/tempobuilder/Menu';
+import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from '@/components/tempo/Menu';
 import { iconButtonClassName } from '@/components/ui';
 
 /**

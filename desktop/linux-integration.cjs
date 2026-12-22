@@ -14,8 +14,8 @@ function desktopEntry(appImagePath) {
   return [
     '[Desktop Entry]',
     'Type=Application',
-    'Name=TempoBuilder',
-    'Comment=TempoBuilder on your desktop: ride and review your indoor workouts',
+    'Name=Tempo',
+    'Comment=Tempo on your desktop: ride and review your indoor workouts',
     `Exec=${exec} %u`,
     'Icon=tempo-ride',
     'Terminal=false',

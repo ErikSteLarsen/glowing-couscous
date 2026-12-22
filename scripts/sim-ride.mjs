@@ -11,7 +11,7 @@ import {
 } from './sim-common.mjs';
 
 const args = parseCommon();
-const report = new Report('TempoBuilder simulated rides');
+const report = new Report('Tempo simulated rides');
 const step = (type, duration, start, end, extra = {}) => ({ kind: 'step', type, duration, start, end: end ?? start, ...extra });
 
 /** Seconds are relative to the first ERG command; every item is one ride block. */

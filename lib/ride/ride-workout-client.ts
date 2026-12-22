@@ -15,7 +15,7 @@ export async function fetchRideWorkout(sessionId: number, fetcher: typeof fetch 
     const body = (await response.json()) as { workout?: RideWorkout };
     return body.workout ? { ok: true, workout: body.workout } : { ok: false, error: 'Could not open this workout. Try again.' };
   } catch {
-    return { ok: false, error: 'Could not reach TempoBuilder.' };
+    return { ok: false, error: 'Could not reach Tempo.' };
   }
 }
 
@@ -26,7 +26,7 @@ export async function fetchRideWorkoutChoices(fetcher: typeof fetch = fetch): Pr
     const body = (await response.json()) as { choices?: RideWorkoutChoice[] };
     return { ok: true, choices: body.choices ?? [] };
   } catch {
-    return { ok: false, error: 'Could not reach TempoBuilder.' };
+    return { ok: false, error: 'Could not reach Tempo.' };
   }
 }
 
@@ -41,6 +41,6 @@ export async function openRideWorkoutChoice(id: number, fetcher: typeof fetch = 
     if (typeof body.sessionId !== 'number') return { ok: false, error: 'Could not open this workout. Try again.' };
     return fetchRideWorkout(body.sessionId, fetcher);
   } catch {
-    return { ok: false, error: 'Could not reach TempoBuilder.' };
+    return { ok: false, error: 'Could not reach Tempo.' };
   }
 }

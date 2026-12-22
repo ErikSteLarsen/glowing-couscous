@@ -1,7 +1,7 @@
 'use client';
 
 import { AlertDialog } from '@ui-sdk/react/alert-dialog';
-import { ConfirmationDialogContent } from '@/components/tempobuilder/ConfirmationDialogContent';
+import { ConfirmationDialogContent } from '@/components/tempo/ConfirmationDialogContent';
 
 import { useEffect, useId, useState, useSyncExternalStore, type FormEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
@@ -147,7 +147,7 @@ export function ProfileClient({ account }: { account: Account }) {
       if (profileSaved) {
         setMessage('Profile saved. If your name doesn’t update, reload the page.');
       } else {
-        setError('Could not reach TempoBuilder. Your changes are still here. Try saving again.');
+        setError('Could not reach Tempo. Your changes are still here. Try saving again.');
       }
     }
     setSaving(false);
@@ -189,7 +189,7 @@ export function ProfileClient({ account }: { account: Account }) {
 
           <fieldset id="training-metrics" disabled={saving} className="scroll-mt-20 space-y-3 border-t border-[var(--border)] pt-5">
             <legend className="text-base font-semibold text-[var(--text)]">Training targets</legend>
-            <p className="max-w-[68ch] text-sm leading-6 text-[var(--text-secondary)]">Optional. TempoBuilder uses these to turn zones into heart rate and power targets. Leave blank anything you don’t know.</p>
+            <p className="max-w-[68ch] text-sm leading-6 text-[var(--text-secondary)]">Optional. Tempo uses these to turn zones into heart rate and power targets. Leave blank anything you don’t know.</p>
             <div className="divide-y divide-[var(--border)] border-y border-[var(--border)]">
               <TargetRow id="heart-rate" title="Heart rate" metric="Maximum heart rate" value={performanceProfile.heartRateMaxBpm ? `${performanceProfile.heartRateMaxBpm}\u00A0bpm` : null} open={openSections.has('heart-rate')} onToggle={() => toggleSection('heart-rate')}>
                 <div className="sm:max-w-xs">

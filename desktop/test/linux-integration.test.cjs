@@ -6,7 +6,7 @@ const path = require('node:path')
 const { desktopEntry, registerAppImage } = require('../linux-integration.cjs')
 
 test('writes an unquoted Exec for simple paths and quotes others', () => {
-  assert.match(desktopEntry('/home/a/Applications/TempoBuilder.AppImage'), /^Exec=\/home\/a\/Applications\/TempoBuilder\.AppImage %u$/m)
+  assert.match(desktopEntry('/home/a/Applications/Tempo.AppImage'), /^Exec=\/home\/a\/Applications\/Tempo\.AppImage %u$/m)
   assert.match(desktopEntry('/home/a/My Apps/Tempo.AppImage'), /^Exec="\/home\/a\/My Apps\/Tempo\.AppImage" %u$/m)
   assert.match(desktopEntry('/x'), /^MimeType=x-scheme-handler\/tempo-ride;$/m)
 })

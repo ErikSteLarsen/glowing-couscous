@@ -35,7 +35,7 @@ try {
     const password = randomBytes(12).toString('base64url');
     const passwordHash = await bcrypt.hash(password, 12);
     // Write the file first so a failed write never leaves an unknown password.
-    const directory = await mkdtemp(join(tmpdir(), 'tempobuilder-password-'));
+    const directory = await mkdtemp(join(tmpdir(), 'tempo-password-'));
     const file = join(directory, 'temporary-password.txt');
     await writeFile(file, `${password}\n`, { mode: 0o600 });
     await prisma.$transaction([

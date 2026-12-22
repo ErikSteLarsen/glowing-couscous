@@ -20,8 +20,8 @@ const instrumentSans = localFont({
 
 export const metadata: Metadata = {
   metadataBase: new URL('https://glowing-couscous-delta.vercel.app'),
-  applicationName: 'TempoBuilder',
-  title: { default: 'TempoBuilder', template: '%s – TempoBuilder' },
+  applicationName: 'Tempo',
+  title: { default: 'Tempo', template: '%s – Tempo' },
   description: 'Ride structured workouts on your smart trainer.',
 };
 

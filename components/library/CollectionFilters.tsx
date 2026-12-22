@@ -1,6 +1,6 @@
 'use client';
 
-import { Menu, MenuContent, MenuItem, MenuTrigger } from '@/components/tempobuilder/Menu';
+import { Menu, MenuContent, MenuItem, MenuTrigger } from '@/components/tempo/Menu';
 import type { ReactNode, RefObject } from 'react';
 import { ArrowDownUp, Check, SlidersHorizontal, X } from 'lucide-react';
 import {

@@ -54,7 +54,7 @@ function prepare(activity: LoadedActivity) {
   const telemetry = parseActivityTelemetry(activity.telemetryJson);
   const points = telemetry?.points ?? [];
   const execution = readRideExecution(activity.rideExecutionJson, activity.durationSec);
-  const title = activityDisplayTitle(activity, execution, activity.session.title.trim() || 'TempoBuilder ride');
+  const title = activityDisplayTitle(activity, execution, activity.session.title.trim() || 'Indoor ride');
   const draft = buildStravaPostDraft({
     title,
     stats: statsFromPoints(points, activity.durationSec, activity.tss),
@@ -154,7 +154,7 @@ export function createStravaPostService({
         },
         data: { stravaPostStartedAt: now },
       });
-      if (claim.count === 0) return { ok: false, status: 409, error: 'TempoBuilder is already posting this activity. Wait a moment, then reload the page.' };
+      if (claim.count === 0) return { ok: false, status: 409, error: 'Tempo is already posting this activity. Wait a moment, then reload the page.' };
 
       try {
         const token = await connection.writeTokenForUser(userId);

@@ -2,7 +2,7 @@ const assert = require('node:assert/strict')
 const test = require('node:test')
 const { REMIND_LATER_MS, answerReminder, findUpdate, installerFor, shouldRemind } = require('../updates.cjs')
 
-const linux = installerFor({ platform: 'linux', arch: 'x64', appImage: '/home/me/Applications/TempoBuilder.AppImage' })
+const linux = installerFor({ platform: 'linux', arch: 'x64', appImage: '/home/me/Applications/Tempo.AppImage' })
 
 function release(version, extra = {}) {
   const tag = `desktop-v${version}`
@@ -11,18 +11,18 @@ function release(version, extra = {}) {
     draft: false,
     prerelease: false,
     html_url: `https://github.com/ErikSteLarsen/glowing-couscous/releases/tag/${tag}`,
-    assets: ['TempoBuilder-Linux.AppImage', 'TempoBuilder-Linux.deb', 'TempoBuilder-macOS-arm64.dmg']
+    assets: ['Tempo-Ride-Linux.AppImage', 'Tempo-Ride-Linux.deb', 'Tempo-Ride-macOS-arm64.dmg']
       .map((name) => ({ name, browser_download_url: `https://github.com/ErikSteLarsen/glowing-couscous/releases/download/${tag}/${name}` })),
     ...extra
   }
 }
 
 test('picks the installer for each system', () => {
-  assert.deepEqual(installerFor({ platform: 'win32', arch: 'x64' }), { kind: 'windows', asset: 'TempoBuilder-Windows-Setup.exe' })
-  assert.equal(installerFor({ platform: 'darwin', arch: 'arm64' }).asset, 'TempoBuilder-macOS-arm64.dmg')
-  assert.equal(installerFor({ platform: 'darwin', arch: 'x64' }).asset, 'TempoBuilder-macOS-x64.dmg')
+  assert.deepEqual(installerFor({ platform: 'win32', arch: 'x64' }), { kind: 'windows', asset: 'Tempo-Ride-Windows-Setup.exe' })
+  assert.equal(installerFor({ platform: 'darwin', arch: 'arm64' }).asset, 'Tempo-Ride-macOS-arm64.dmg')
+  assert.equal(installerFor({ platform: 'darwin', arch: 'x64' }).asset, 'Tempo-Ride-macOS-x64.dmg')
   assert.equal(linux.kind, 'appimage')
-  assert.deepEqual(installerFor({ platform: 'linux', arch: 'x64' }), { kind: 'deb', asset: 'TempoBuilder-Linux.deb' })
+  assert.deepEqual(installerFor({ platform: 'linux', arch: 'x64' }), { kind: 'deb', asset: 'Tempo-Ride-Linux.deb' })
   assert.equal(installerFor({ platform: 'freebsd', arch: 'x64' }), null)
 })
 
@@ -39,8 +39,8 @@ test('finds the newest published desktop release newer than this version', () =>
     version: '0.5.1',
     currentVersion: '0.4.0',
     kind: 'appimage',
-    asset: 'TempoBuilder-Linux.AppImage',
-    downloadUrl: 'https://github.com/ErikSteLarsen/glowing-couscous/releases/download/desktop-v0.5.1/TempoBuilder-Linux.AppImage',
+    asset: 'Tempo-Ride-Linux.AppImage',
+    downloadUrl: 'https://github.com/ErikSteLarsen/glowing-couscous/releases/download/desktop-v0.5.1/Tempo-Ride-Linux.AppImage',
     notesUrl: 'https://github.com/ErikSteLarsen/glowing-couscous/releases/tag/desktop-v0.5.1'
   })
 })

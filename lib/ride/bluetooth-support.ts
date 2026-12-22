@@ -23,7 +23,7 @@ export type BluetoothBlocker = {
 
 const APP_FIX = 'Use Chrome or Edge, or the desktop app.';
 const IOS_USER_AGENT = /iPhone|iPad|iPod/;
-const IOS_BLOCKER: BluetoothBlocker = { reason: 'Browsers on iPhone and iPad can’t use Bluetooth.', fix: 'Open TempoBuilder in the Bluefy app, or ride on a computer.', flags: [], otherDevice: true };
+const IOS_BLOCKER: BluetoothBlocker = { reason: 'Browsers on iPhone and iPad can’t use Bluetooth.', fix: 'Open Tempo in the Bluefy app, or ride on a computer.', flags: [], otherDevice: true };
 
 /**
  * What the server can tell from the user agent alone, so an iPhone's first render already says to pair
@@ -59,7 +59,7 @@ function braveBlocker(userAgent: string): BluetoothBlocker {
  * the page, the platform (iOS), then the browser.
  */
 export function diagnoseBluetooth({ userAgent, secure, hasApi, brave, maxTouchPoints, brands }: BluetoothEnvironment): BluetoothBlocker | null {
-  if (!secure) return { reason: 'Bluetooth only works on a secure page.', fix: 'Open TempoBuilder with https://.', flags: [] };
+  if (!secure) return { reason: 'Bluetooth only works on a secure page.', fix: 'Open Tempo with https://.', flags: [] };
   if (hasApi) return null;
 
   const ios = IOS_USER_AGENT.test(userAgent) || (/Macintosh/.test(userAgent) && maxTouchPoints > 1);

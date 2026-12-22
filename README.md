@@ -1,6 +1,6 @@
-# TempoBuilder
+# Tempo Ride
 
-TempoBuilder is an indoor cycling app. Choose a workout or Free ride, connect
+Tempo is an indoor cycling app. Choose a workout or Free ride, connect
 your trainer, ride, and save. Review the recording in My activities and post
 it to Strava if you want.
 
@@ -41,7 +41,7 @@ Use this order for interface work:
 
 1. Read `DESIGN.md` for durable visual rules and reusable component patterns.
 2. Read `app/globals.css` for the implemented semantic tokens and state colors.
-3. Reuse owners in `components/ui.tsx`, `components/tempobuilder/`, `AppShell`, and
+3. Reuse owners in `components/ui.tsx`, `components/tempo/`, `AppShell`, and
    `components/workout-creator/` before adding route-local styles.
 
 If code and `DESIGN.md` disagree, verify the code and tests first, then update

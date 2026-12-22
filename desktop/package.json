@@ -1,11 +1,11 @@
 {
   "name": "tempo-ride",
-  "productName": "TempoBuilder",
-  "version": "0.6.0",
-  "description": "TempoBuilder on your desktop: ride structured workouts on your smart trainer",
+  "productName": "Tempo",
+  "version": "0.7.0",
+  "description": "Tempo on your desktop: ride structured workouts on your smart trainer",
   "homepage": "https://github.com/ErikSteLarsen/glowing-couscous",
   "desktopName": "tempo-ride.desktop",
-  "tempobuilderDefaultSite": "https://glowing-couscous-delta.vercel.app",
+  "defaultSite": "https://glowing-couscous-delta.vercel.app",
   "private": true,
   "main": "main.cjs",
   "packageManager": "pnpm@10.26.0",
@@ -33,7 +33,7 @@
     ],
     "protocols": [
       {
-        "name": "TempoBuilder",
+        "name": "Tempo",
         "schemes": [
           "tempo-ride"
         ]
@@ -50,11 +50,11 @@
       ]
     },
     "nsis": {
-      "artifactName": "TempoBuilder-Windows-Setup.exe",
+      "artifactName": "Tempo-Ride-Windows-Setup.exe",
       "include": "build/installer.nsh"
     },
     "mac": {
-      "artifactName": "TempoBuilder-macOS-${arch}.dmg",
+      "artifactName": "Tempo-Ride-macOS-${arch}.dmg",
       "target": [
         {
           "target": "dmg",
@@ -66,7 +66,7 @@
       ],
       "identity": "-",
       "extendInfo": {
-        "NSBluetoothAlwaysUsageDescription": "TempoBuilder connects to your trainer, heart-rate strap and cadence sensor during rides."
+        "NSBluetoothAlwaysUsageDescription": "Tempo connects to your trainer, heart-rate strap and cadence sensor during rides."
       }
     },
     "linux": {
@@ -84,7 +84,7 @@
           ]
         }
       ],
-      "artifactName": "TempoBuilder-Linux.${ext}",
+      "artifactName": "Tempo-Ride-Linux.${ext}",
       "icon": "build/icons",
       "category": "Science;Sports",
       "syncDesktopName": true,

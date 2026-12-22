@@ -8,7 +8,7 @@ import { RotateCcw } from 'lucide-react';
 import { DraftRecoveryNotice } from '@/components/DraftRecoveryNotice';
 import { useDraftRecovery } from '@/components/useDraftRecovery';
 import { beforeMenuSignOut, type MenuSignOut } from '@/components/SignOutButton';
-import { ConfirmationDialogContent } from '@/components/tempobuilder/ConfirmationDialogContent';
+import { ConfirmationDialogContent } from '@/components/tempo/ConfirmationDialogContent';
 import { dangerTextClassName, ghostButtonClassName, pageHeadingClassName, PageShell, primaryButtonClassName } from '@/components/ui';
 import { defaultLook, isRiderLook, type RiderLook } from '@/lib/ride/rider-look';
 import type { Editor, Part, Tab } from './Choices';
@@ -132,7 +132,7 @@ export function Customize({ userId, initial }: { userId: number; initial: RiderL
         router.refresh();
       }
     } catch {
-      setError('Could not reach TempoBuilder. Check your connection and try again.');
+      setError('Could not reach Tempo. Check your connection and try again.');
     } finally {
       setSaving(false);
     }

@@ -25,7 +25,7 @@ if (process.isMainFrame) {
       }
     })
   } else if (location.protocol === 'file:' && location.pathname.endsWith('/start.html')) {
-    contextBridge.exposeInMainWorld('tempobuilderSetup', {
+    contextBridge.exposeInMainWorld('tempoSetup', {
       getSetup: () => ipcRenderer.invoke('setup:get'),
       openSite: (url) => ipcRenderer.invoke('setup:open-site', url),
       chooseSite: () => ipcRenderer.invoke('setup:choose-site'),

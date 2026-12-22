@@ -4,7 +4,7 @@ const path = require('node:path')
 const test = require('node:test')
 const { pageAfterOutage, siteAnswers, unsavedRides } = require('../offline.cjs')
 
-const SITE = 'https://tempobuilder.example'
+const SITE = 'https://tempo.example'
 const ride = (key, startedAtMs, timerSec) => ({ key, json: JSON.stringify({ recording: { startedAtMs, timerSec, status: 'finished' } }) })
 const receipt = (key, startedAtMs, timerSec) => ({ key: `${key}-saved`, json: JSON.stringify({ startedAtMs, timerSec, savedSessionId: 4 }) })
 
@@ -14,7 +14,7 @@ test('opens the page that failed again, and Home instead of an API step', () => 
   assert.equal(pageAfterOutage(new URL('/api/strava/callback?desktop_receipt=x', SITE)).href, `${SITE}/`)
 })
 
-test('counts rides that TempoBuilder has not confirmed as saved', () => {
+test('counts rides that Tempo has not confirmed as saved', () => {
   assert.equal(unsavedRides([]), 0)
   assert.equal(unsavedRides([ride('a', 1, 60), ride('b', 2, 60), receipt('b', 2, 60)]), 1)
   // A receipt for an earlier ride, or a shorter copy of this one, says nothing about these seconds.

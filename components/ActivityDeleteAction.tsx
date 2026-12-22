@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { AlertDialog } from '@ui-sdk/react/alert-dialog';
 import { useRouter } from 'next/navigation';
-import { ConfirmationDialogContent } from '@/components/tempobuilder/ConfirmationDialogContent';
+import { ConfirmationDialogContent } from '@/components/tempo/ConfirmationDialogContent';
 
 /**
  * Confirms and deletes a recorded, imported or hand-logged activity, opened from a menu item.
@@ -43,7 +43,7 @@ export function ActivityDeleteAction({
       if (payload?.deletedSession) router.replace(returnHref);
       router.refresh();
     } catch {
-      setError('Could not reach TempoBuilder. Check your connection and try again.');
+      setError('Could not reach Tempo. Check your connection and try again.');
     } finally {
       setIsPending(false);
     }

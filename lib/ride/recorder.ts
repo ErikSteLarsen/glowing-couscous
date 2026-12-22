@@ -772,7 +772,7 @@ export type RideImportPayload = {
   points: RideImportPoint[];
   laps: Array<{ startSec: number; endSec: number; timerSec: number; origin: 'device' }>;
   rideExecution?: RideExecution;
-  /** Marks the activity as recorded in TempoBuilder, not imported. */
+  /** Marks the activity as recorded in Tempo, not imported. */
   recorder: 'ride';
 };
 
@@ -804,7 +804,7 @@ function toPoint(samples: RideSample[]): RideImportPoint {
 
 /**
  * Climbing in metres, summed over exactly the elevations the saved activity and its TCX carry
- * (the last sample of each downsampling bucket), so TempoBuilder and Strava's file agree.
+ * (the last sample of each downsampling bucket), so Tempo and Strava's file agree.
  */
 function elevationGain(samples: RideSample[], maxPoints = MAX_ACTIVITY_IMPORT_POINTS): number {
   const bucket = Math.max(1, Math.ceil(samples.length / maxPoints));

@@ -14,27 +14,27 @@ for (const url of [
 ]) {
   test(`database test runner refuses unsafe explicit target ${new URL(url === 'invalid' ? 'https://invalid' : url).pathname}`, () => {
     const result = spawnSync(process.execPath, ['scripts/test-database.mjs'], {
-      encoding: 'utf8', env: { ...process.env, TEMPOBUILDER_TEST_DATABASE_URL: url },
+      encoding: 'utf8', env: { ...process.env, TEMPO_TEST_DATABASE_URL: url },
     });
     assert.equal(result.status, 1);
     assert.match(result.stderr, /require localhost:55432\/tempo_acceptance/);
     assert.doesNotMatch(result.stderr + result.stdout, /private|secret|remote\.example/);
-    assert.doesNotMatch(result.stdout, /tempobuilder@|tests passed/);
+    assert.doesNotMatch(result.stdout, /tempo@|tests passed/);
   });
 }
 
 for (const explicit of [false, true]) {
   test(`database runner isolates every child datasource (${explicit ? 'explicit' : 'derived'} target)`, async () => {
-    const directory = await mkdtemp(join(tmpdir(), 'tempobuilder-test-runner-'));
+    const directory = await mkdtemp(join(tmpdir(), 'tempo-test-runner-'));
     const expected = 'postgresql://test:test@127.0.0.1:55432/tempo_acceptance';
     try {
       await writeFile(join(directory, 'pnpm'), `#!/usr/bin/env node
-console.log(JSON.stringify({ args: process.argv.slice(2), database: process.env.DATABASE_URL, direct: process.env.DIRECT_URL, test: process.env.TEMPOBUILDER_TEST_DATABASE_URL }));
+console.log(JSON.stringify({ args: process.argv.slice(2), database: process.env.DATABASE_URL, direct: process.env.DIRECT_URL, test: process.env.TEMPO_TEST_DATABASE_URL }));
 `, { mode: 0o755 });
       const result = spawnSync(process.execPath, ['scripts/test-database.mjs'], {
         encoding: 'utf8',
         env: { ...process.env, PATH: `${directory}:${process.env.PATH}`,
-          TEMPOBUILDER_TEST_DATABASE_URL: explicit ? expected : '',
+          TEMPO_TEST_DATABASE_URL: explicit ? expected : '',
           DATABASE_URL: explicit ? 'postgresql://unused:unused@remote.example/production' : expected.replace('/tempo_acceptance', '/tempo_dev'),
           DIRECT_URL: 'postgresql://unused:unused@remote.example/production' },
       });
@@ -47,11 +47,11 @@ console.log(JSON.stringify({ args: process.argv.slice(2), database: process.env.
 }
 
 test('disposable database fixture removes its schema and restores datasource settings after a failure', {
-  skip: !process.env.TEMPOBUILDER_TEST_DATABASE_URL,
+  skip: !process.env.TEMPO_TEST_DATABASE_URL,
 }, async () => {
   const { withDisposableDatabase } = await import('./disposable-postgres.ts');
   const { createPrismaClient } = await import('../lib/prisma-client.ts');
-  const { DATABASE_URL, DIRECT_URL, TEMPOBUILDER_TEST_DATABASE_URL } = process.env;
+  const { DATABASE_URL, DIRECT_URL, TEMPO_TEST_DATABASE_URL } = process.env;
   const failure = new Error('test callback failed');
   let schema;
 
@@ -63,7 +63,7 @@ test('disposable database fixture removes its schema and restores datasource set
 
   assert.equal(process.env.DATABASE_URL === DATABASE_URL, true, 'DATABASE_URL was not restored');
   assert.equal(process.env.DIRECT_URL === DIRECT_URL, true, 'DIRECT_URL was not restored');
-  const observer = createPrismaClient(TEMPOBUILDER_TEST_DATABASE_URL);
+  const observer = createPrismaClient(TEMPO_TEST_DATABASE_URL);
   try {
     const remaining = await observer.$queryRaw`
       SELECT schema_name FROM information_schema.schemata WHERE schema_name = ${schema}

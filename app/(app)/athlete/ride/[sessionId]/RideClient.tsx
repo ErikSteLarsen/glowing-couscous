@@ -115,7 +115,7 @@ function stepSwatchColor(step: Pick<RiddenStep, 'kind' | 'zone' | 'startWatts' |
 }
 const SAMPLE_INTERVAL_MS = 250;
 const SAVE_RETRY_LIMIT = 5;
-/** How often a finished ride that couldn't reach TempoBuilder tries again while its page is open. */
+/** How often a finished ride that couldn't reach Tempo tries again while its page is open. */
 const SAVE_WAIT_MS = 15_000;
 /** How long a save waits for the device copy before uploading or after the server confirmed it. */
 const CHECKPOINT_WAIT_MS = 5_000;
@@ -188,7 +188,7 @@ type SaveState =
   | { kind: 'idle' }
   | { kind: 'saving'; attempt: number }
   | { kind: 'saved'; sessionId: number; note: string | null; activityId: number | null; title: string | null }
-  /** `waiting`: TempoBuilder couldn't be reached, so the save tries again by itself. */
+  /** `waiting`: Tempo couldn't be reached, so the save tries again by itself. */
   | { kind: 'failed'; error: string; waiting: boolean };
 
 /** How long writes may fail before the rider is told the ride is only on this device for now. */
@@ -212,7 +212,7 @@ function rideSyncNotice(state: RideSyncState, deviceFailed: boolean): string | n
     case 'other-account': return 'Another account is signed in now, so this ride is kept on this device only. Sign in to the account it belongs to and reload.';
     case 'limit': return 'Too many unsaved rides are kept online, so this one is kept on this device only. Save or discard older rides.';
     case 'signed-out': return 'You’re signed out, so this ride is kept on this device only. Sign in again in another tab to keep it online.';
-    case 'rejected': return 'TempoBuilder couldn’t keep this ride online. It is kept on this device.';
+    case 'rejected': return 'Tempo couldn’t keep this ride online. It is kept on this device.';
     default: return null;
   }
 }
@@ -296,9 +296,9 @@ function ProgressBar({ value, label, color = 'var(--brand)', className = 'h-2' }
 }
 
 function switchConsequence(leavingVideo: boolean): string {
-  if (!leavingVideo) return 'TempoBuilder keeps your place on the loop.';
+  if (!leavingVideo) return 'Tempo keeps your place on the loop.';
   if (window.tempoDesktop) return 'It starts over when you come back.';
-  return 'TempoBuilder keeps your place in it for this ride.';
+  return 'Tempo keeps your place in it for this ride.';
 }
 
 function switchLabel({ to, video }: PendingSwitch): string {
@@ -608,7 +608,7 @@ export function RideClient({ userId, riderLook = defaultLook, workout: initialWo
     if (status === 'ready' && entertainment !== 'off') preloadView(entertainment, courseChoice);
   }, [courseChoice, entertainment, status]);
 
-  // A YouTube video brought in from outside TempoBuilder (Send to TempoBuilder bookmark, a link sent to the
+  // A YouTube video brought in from outside Tempo (Send to Tempo bookmark, a link sent to the
   // desktop app, a dropped or pasted link) turns on the YouTube view and waits there until the
   // view takes it. Desktop only: phones have no YouTube view.
   const [incomingVideo, setIncomingVideo] = useState<IncomingYouTubeVideo | null>(null);
@@ -904,10 +904,10 @@ export function RideClient({ userId, riderLook = defaultLook, workout: initialWo
         }
         const retryable = !response || response.status >= 500 || response.status === 429;
         if (!retryable || background || attempt >= SAVE_RETRY_LIMIT) {
-          const error = response?.ok ? 'TempoBuilder could not confirm that this ride was saved.'
+          const error = response?.ok ? 'Tempo could not confirm that this ride was saved.'
             : typeof payload?.error === 'string' ? payload.error
-              : response ? 'TempoBuilder could not save this ride.'
-                : result.kind === 'timeout' ? 'TempoBuilder did not answer in time.' : 'Could not reach TempoBuilder.';
+              : response ? 'Tempo could not save this ride.'
+                : result.kind === 'timeout' ? 'Tempo did not answer in time.' : 'Could not reach Tempo.';
           setSaveState({ kind: 'failed', error, waiting: retryable });
           return;
         }
@@ -922,7 +922,7 @@ export function RideClient({ userId, riderLook = defaultLook, workout: initialWo
         });
       }
     } catch {
-      setSaveState({ kind: 'failed', error: 'TempoBuilder could not get this ride ready to save.', waiting: false });
+      setSaveState({ kind: 'failed', error: 'Tempo could not get this ride ready to save.', waiting: false });
     } finally {
       pendingSaveRef.current = null;
     }
@@ -1028,7 +1028,7 @@ export function RideClient({ userId, riderLook = defaultLook, workout: initialWo
       ref={attachConnections}
       onClose={() => setConnectionsOpen(false)}
       aria-labelledby="ride-connections-title"
-      className="tempobuilder-alert-dialog w-[calc(100%-2rem)] max-w-md rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5 text-[var(--text)] shadow-[var(--shadow-overlay)]"
+      className="tempo-alert-dialog w-[calc(100%-2rem)] max-w-md rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5 text-[var(--text)] shadow-[var(--shadow-overlay)]"
     >
       <div className="flex items-center justify-between gap-3">
         <h2 id="ride-connections-title" className="text-base font-medium">Devices</h2>
@@ -1045,7 +1045,7 @@ export function RideClient({ userId, riderLook = defaultLook, workout: initialWo
       onClose={() => setPendingSwitch(null)}
       aria-labelledby="ride-switch-title"
       aria-describedby="ride-switch-text"
-      className="tempobuilder-alert-dialog w-[calc(100%-2rem)] max-w-sm rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5 text-[var(--text)] shadow-[var(--shadow-overlay)]"
+      className="tempo-alert-dialog w-[calc(100%-2rem)] max-w-sm rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5 text-[var(--text)] shadow-[var(--shadow-overlay)]"
     >
       <h2 id="ride-switch-title" className="text-base font-medium">{leavingVideo ? 'Leave the video?' : 'Leave the course?'}</h2>
       <p id="ride-switch-text" className="mt-2 text-sm leading-relaxed text-[var(--text-secondary)]">
@@ -1067,7 +1067,7 @@ export function RideClient({ userId, riderLook = defaultLook, workout: initialWo
       onClose={() => setFinishOpen(false)}
       aria-labelledby="ride-finish-title"
       aria-describedby="ride-finish-text"
-      className="tempobuilder-alert-dialog w-[calc(100%-2rem)] max-w-md rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5 text-[var(--text)] shadow-[var(--shadow-overlay)]"
+      className="tempo-alert-dialog w-[calc(100%-2rem)] max-w-md rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5 text-[var(--text)] shadow-[var(--shadow-overlay)]"
     >
       <h2 id="ride-finish-title" className="text-base font-medium">Finish this ride?</h2>
       <p id="ride-finish-text" className="mt-2 text-sm leading-relaxed text-[var(--text-secondary)]">
@@ -1112,7 +1112,7 @@ export function RideClient({ userId, riderLook = defaultLook, workout: initialWo
       ref={attachSettings}
       aria-labelledby="ride-settings-title"
       onClose={() => setSettingsOpen(false)}
-      className="tempobuilder-alert-dialog max-h-[90dvh] w-[calc(100%-2rem)] max-w-lg overflow-y-auto rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5 text-[var(--text)] shadow-[var(--shadow-overlay)]"
+      className="tempo-alert-dialog max-h-[90dvh] w-[calc(100%-2rem)] max-w-lg overflow-y-auto rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5 text-[var(--text)] shadow-[var(--shadow-overlay)]"
     >
       <div className="mb-3 flex items-center justify-between gap-3">
         <h2 id="ride-settings-title" className="text-lg font-medium">Settings</h2>
@@ -1136,7 +1136,7 @@ export function RideClient({ userId, riderLook = defaultLook, workout: initialWo
   const syncNotice = active ? rideSyncNotice(syncState, checkpointFailed) : null;
   const discardNotice = onlineCopyKept && status === 'ready' ? 'The ride was discarded on this device, but its online copy couldn’t be removed. Discard it from your unsaved rides once you’re online.' : null;
   const checkpointWarning = checkpointFailed || syncNotice || discardNotice
-    ? syncNotice ?? discardNotice ?? 'TempoBuilder couldn’t keep the latest ride data on this device. Keep this tab open and save or download your ride at the end.'
+    ? syncNotice ?? discardNotice ?? 'Tempo couldn’t keep the latest ride data on this device. Keep this tab open and save or download your ride at the end.'
     : null;
 
   const frame = (stateLabel: string, rideControls: RideHeaderControls | null, body: ReactNode, label: string, fill = false) => (
@@ -1288,7 +1288,7 @@ export function RideClient({ userId, riderLook = defaultLook, workout: initialWo
       </>
     ) : (
       <button type="button" className={primaryButtonClassName} disabled={saveState.kind === 'saving'} onClick={() => void save()}>
-        {saveState.kind === 'saving' ? (saveState.attempt > 1 ? `Retrying (${saveState.attempt})…` : 'Saving…') : saveState.kind === 'failed' ? 'Try again' : 'Save to TempoBuilder'}
+        {saveState.kind === 'saving' ? (saveState.attempt > 1 ? `Retrying (${saveState.attempt})…` : 'Saving…') : saveState.kind === 'failed' ? 'Try again' : 'Save to Tempo'}
       </button>
     );
     return frame('Ride complete', null, (
@@ -1300,9 +1300,9 @@ export function RideClient({ userId, riderLook = defaultLook, workout: initialWo
               {saveState.kind === 'saved' ? <p role="status" className="text-[var(--status-success)]">{saveState.title ? `Saved as “${saveState.title}” in My activities.` : 'Saved and added to My activities.'}{saveState.note ? ` ${saveState.note}` : ''}</p> : null}
               {saveState.kind === 'saved' && saveState.activityId !== null ? <p className="mt-1 text-[var(--text-secondary)]">Upload it to Strava now or later from Activities.</p> : null}
               {saveState.kind === 'failed' ? <p role="alert" className="text-[var(--status-danger)]">{saveState.error}{saveState.waiting ? ' Your ride is kept on this device and saves by itself when the connection returns.' : ''}</p> : null}
-              {saveState.kind === 'saving' ? <p role="status" className="text-[var(--text-secondary)]">Saving to TempoBuilder…</p> : null}
+              {saveState.kind === 'saving' ? <p role="status" className="text-[var(--text-secondary)]">Saving to Tempo…</p> : null}
               {timerSec >= MAX_ACTIVITY_IMPORT_DURATION_SEC ? <p className="text-[var(--text-secondary)]">This ride reached the 36-hour recording limit.</p> : null}
-            {saveState.kind === 'idle' ? <p className="text-[var(--text-secondary)]">Your ride stays on this device until it’s saved to TempoBuilder. You can save or discard it later from Ride.</p> : null}
+            {saveState.kind === 'idle' ? <p className="text-[var(--text-secondary)]">Your ride stays on this device until it’s saved to Tempo. You can save or discard it later from Ride.</p> : null}
             </div>
           </div>
           <div className="flex flex-wrap items-center gap-3">

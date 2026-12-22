@@ -20,7 +20,7 @@ export class StravaRevokedError extends StravaProviderError {
 }
 
 /**
- * Strava's v3 API base. `STRAVA_API_BASE_URL` points TempoBuilder at a local stub during development;
+ * Strava's v3 API base. `STRAVA_API_BASE_URL` points Tempo at a local stub during development;
  * it is ignored in production so a stray value can never redirect real tokens.
  */
 export function stravaApiBase() {
@@ -32,7 +32,7 @@ export function stravaApiBase() {
 }
 
 /**
- * Strava's OAuth base (authorize, token, revoke). `STRAVA_OAUTH_BASE_URL` points TempoBuilder at the local
+ * Strava's OAuth base (authorize, token, revoke). `STRAVA_OAUTH_BASE_URL` points Tempo at the local
  * Strava simulator during development, with the same guard as `stravaApiBase`.
  */
 export function stravaOAuthBase() {
@@ -66,7 +66,7 @@ function encryptToken(value: string) {
 
 function decryptToken(value: string) {
   const [version, encodedIv, encodedTag, encodedData] = value.split('.');
-  if (version !== 'v1' || !encodedIv || !encodedTag || !encodedData) throw new Error('TempoBuilder couldn’t use your Strava connection. Disconnect Strava in Settings, then connect it again.');
+  if (version !== 'v1' || !encodedIv || !encodedTag || !encodedData) throw new Error('Tempo couldn’t use your Strava connection. Disconnect Strava in Settings, then connect it again.');
   const decipher = createDecipheriv('aes-256-gcm', tokenKey(), Buffer.from(encodedIv, 'base64url'));
   decipher.setAuthTag(Buffer.from(encodedTag, 'base64url'));
   return Buffer.concat([decipher.update(Buffer.from(encodedData, 'base64url')), decipher.final()]).toString('utf8');
@@ -84,7 +84,7 @@ async function readJson(response: Response): Promise<unknown> {
   try { value = await response.json(); } catch { value = null; }
   if (!response.ok) {
     const message = response.status === 401 || response.status === 403
-      ? 'Strava stopped accepting TempoBuilder’s connection. Connect Strava again in Settings.'
+      ? 'Strava stopped accepting Tempo’s connection. Connect Strava again in Settings.'
       : response.status === 429
         ? 'Strava is busy. Try again in a few minutes.'
         : 'Strava isn’t responding right now. Try again later.';
@@ -176,7 +176,7 @@ async function getActiveAccessToken(connection: NonNullable<Awaited<ReturnType<t
       throw error;
     }
   }
-  throw new Error('TempoBuilder is reconnecting to Strava. Try again in a moment.');
+  throw new Error('Tempo is reconnecting to Strava. Try again in a moment.');
 }
 
 /** Strava answers a revoked or invalid refresh token with 400 (invalid grant) or 401. */
@@ -215,7 +215,7 @@ function canConnectStrava() {
 }
 
 export const stravaService = {
-  /** Whether TempoBuilder may upload activities for this user: connected, and granted `activity:write`. */
+  /** Whether Tempo may upload activities for this user: connected, and granted `activity:write`. */
   async writeAccessForUser(userId: number): Promise<StravaWriteAccess> {
     const connection = await getConnection(userId);
     if (!connection) return { state: 'not-connected', canConnect: canConnectStrava() };
@@ -254,7 +254,7 @@ export const stravaService = {
     const athleteName = [asString(athlete.firstname), asString(athlete.lastname)].filter(Boolean).join(' ') || null;
     const authorizedAt = new Date();
     if (!hasStravaWriteScope(scopes)) {
-      throw new Error('Allow TempoBuilder to upload activities when connecting Strava.');
+      throw new Error('Allow Tempo to upload activities when connecting Strava.');
     }
     const existingAthlete = await prisma.stravaConnection.findUnique({ where: { athleteId: String(athleteId) }, select: { userId: true } });
     if (existingAthlete && existingAthlete.userId !== userId) {
@@ -271,7 +271,7 @@ export const stravaService = {
           authorizedAt,
         },
       });
-      throw new StravaConnectionConflictError('That Strava account is already linked to another TempoBuilder account.');
+      throw new StravaConnectionConflictError('That Strava account is already linked to another Tempo account.');
     }
     const existingConnection = await getConnection(userId);
     let previousProviderRevoked = true;
@@ -307,7 +307,7 @@ export const stravaService = {
       });
       return { connection, previousProviderRevoked };
     } catch (error) {
-      if (isUniqueConflict(error)) throw new StravaConnectionConflictError('That Strava account is already linked to another TempoBuilder account.');
+      if (isUniqueConflict(error)) throw new StravaConnectionConflictError('That Strava account is already linked to another Tempo account.');
       throw error;
     }
   },

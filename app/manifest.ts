@@ -2,8 +2,8 @@ import type { MetadataRoute } from 'next';
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: 'TempoBuilder',
-    short_name: 'TempoBuilder',
+    name: 'Tempo',
+    short_name: 'Tempo',
     description: 'Ride structured workouts on your smart trainer.',
     start_url: '/',
     display: 'browser',

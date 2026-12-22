@@ -91,7 +91,7 @@ export async function finishAndSave(page) {
   if (!(await direct.isVisible().catch(() => false))) await page.getByRole('button', { name: 'Finish', exact: true }).click();
   await direct.click();
   // Finishing saves by itself when the account is online; the button is only there to retry.
-  const manual = page.getByRole('button', { name: 'Save to TempoBuilder' });
+  const manual = page.getByRole('button', { name: 'Save to Tempo' });
   if (await manual.isVisible().catch(() => false)) await manual.click();
   await page.getByText(/Saved as|Saved and added/).first().waitFor({ timeout: 30_000 });
 }

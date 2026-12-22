@@ -39,7 +39,7 @@ function stateDigest(state: string) {
 
 function receiptKey() {
   const secret = process.env.AUTH_SECRET ?? process.env.NEXTAUTH_SECRET;
-  return secret ? Buffer.from(hkdfSync('sha256', secret, '', 'tempobuilder/desktop-oauth/v1', 32)) : null;
+  return secret ? Buffer.from(hkdfSync('sha256', secret, '', 'tempo/desktop-oauth/v1', 32)) : null;
 }
 
 function sealCallback(url: URL, key: Buffer) {
@@ -69,7 +69,7 @@ function unsealCallback(url: URL, receipt: string, key: Buffer) {
 function marker(request: NextRequest, provider: Provider) {
   const secure = request.nextUrl.protocol === 'https:';
   return {
-    name: `${secure ? '__Secure-' : ''}tempobuilder_desktop_${provider}`,
+    name: `${secure ? '__Secure-' : ''}tempo_desktop_${provider}`,
     path: providers[provider].callbackPath,
     secure,
     httpOnly: true,
@@ -103,7 +103,7 @@ export function startDesktopOAuth(request: NextRequest) {
       return response;
     }
   }
-  return new NextResponse('This sign-in link is invalid. Start again in TempoBuilder.', { status: 400, headers });
+  return new NextResponse('This sign-in link is invalid. Start again in Tempo.', { status: 400, headers });
 }
 
 export function desktopOAuthReturn(request: NextRequest, provider: Provider) {
@@ -124,7 +124,7 @@ export function desktopOAuthReturn(request: NextRequest, provider: Provider) {
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Back to TempoBuilder</title>
+<title>Back to Tempo</title>
 <style>
   :root { color-scheme: dark; background: #0e1010; color: #f8f9f7; font: 16px/1.5 system-ui, sans-serif }
   main { max-width: 27rem; margin: 15vh auto 0; padding: 1.5rem; text-align: center }
@@ -135,9 +135,9 @@ export function desktopOAuthReturn(request: NextRequest, provider: Provider) {
   a:focus-visible { outline: 2px solid #a9c5ff; outline-offset: 3px }
 </style>
 <main>
-  <h1>Back to TempoBuilder</h1>
+  <h1>Back to Tempo</h1>
   <p>Return to the desktop app to finish with ${name}. You can close this tab afterward.</p>
-  <a id="open-app" href="${link.href}">Open TempoBuilder</a>
+  <a id="open-app" href="${link.href}">Open Tempo</a>
 </main>
 <script>${openAppScript}</script>
 </html>`, {
