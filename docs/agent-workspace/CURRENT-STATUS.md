@@ -15,8 +15,11 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
   selection, failed save and retry, reload, reset, discard, Back, sign-out and
   WebGL context loss were exercised. A saved female rider with a red jersey
   and white helmet appeared on the 3D course in Free ride and a workout
-  started without devices. `pnpm verify` passed with 728 tests and no skips
-  on disposable PostgreSQL 17. Layout A is the default. Development accepts
+  started without devices. An independent review
+  found account-switch, stale-history and unsaved-change defects; each was fixed
+  and rechecked in Chromium. Every `pnpm verify:full` step passed, run as
+  parallel commands: 729 database-enabled suite tests with no skips, 23 browser
+  tests and 41 desktop tests. Layout A is the default. Development accepts
   `?layout=a` or `?layout=b` pending selection. Physical devices, assistive
   technology and production behavior remain unverified.
 
