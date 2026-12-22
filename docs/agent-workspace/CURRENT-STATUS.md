@@ -1,6 +1,6 @@
 # Current status
 
-Last verified locally on **2026-12-21** and in production on **2026-12-03**.
+Last verified locally on **2026-12-22** and in production on **2026-12-03**.
 Source code and tests are authoritative.
 This is a snapshot, not a changelog: the latest evidence per capability and the
 gates that are still open. Ownership is in [WORK-INDEX.md](WORK-INDEX.md),
@@ -9,6 +9,10 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
 
 ## Latest change
 
+- Ride home main buttons (2026-12-22). Start free ride and Browse workouts are
+  both filled with semibold labels. Both turn to outlines while recovery offers a
+  primary action. Chromium screenshots checked 1440 and 390 px in light and dark,
+  with hover, keyboard focus, the trainer hint and a simulated recovery state.
 - Courses worth looking at (2026-12-21). Lakeside Loop and Riverside Flats have
   land on both sides for the whole lap, their own sky and light, and a landmark
   at least every 260 m. A third route, World Tour, passes landmarks from
