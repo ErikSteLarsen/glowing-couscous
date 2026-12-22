@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import { AlertDialog } from '@ui-sdk/react/alert-dialog';
 import { Tabs } from '@ui-sdk/react/tabs';
 import { LockKeyhole, RotateCcw } from 'lucide-react';
@@ -17,7 +18,8 @@ function sameLook(a: RiderLook, b: RiderLook) {
   return (Object.keys(a) as Part[]).every(key => a[key] === b[key]);
 }
 
-export function Customize({ initial, stage }: { initial: RiderLook; stage: boolean }) {
+export function Customize({ userId, initial, stage }: { userId: number; initial: RiderLook; stage: boolean }) {
+  const router = useRouter();
   const [saved, setSaved] = useState(initial);
   const [draft, setDraft] = useState(initial);
   const [disc, setDisc] = useState(false);
@@ -101,10 +103,14 @@ export function Customize({ initial, stage }: { initial: RiderLook; stage: boole
     setError('');
     try {
       const response = await fetch('/api/account/rider-look', {
-        method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(draft),
+        method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ userId, look: draft }),
       });
-      if (!response.ok || !(await response.json()).ok) setError('Could not save your changes. Try again.');
-      else setSaved(draft);
+      if (response.status === 409) setError('Your account changed. Reload the page before saving.');
+      else if (!response.ok || !(await response.json()).ok) setError('Could not save your changes. Try again.');
+      else {
+        setSaved(draft);
+        router.refresh();
+      }
     } catch {
       setError('Could not reach TempoBuilder. Check your connection and try again.');
     } finally {

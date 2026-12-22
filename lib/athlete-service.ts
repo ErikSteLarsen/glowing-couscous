@@ -453,7 +453,7 @@ export function createAthleteService({ db = prisma, now = () => new Date() }: At
         },
         /** The signed-in athlete's parsed Profile, for server callers that resolve targets. Server only: pass derived values, never this object, to client components. */
         performanceProfile: profile,
-        riderLook: readLook(athlete.riderLook),
+        riderLook: includeLook ? readLook(athlete.riderLook) : undefined,
         session: {
           ...summary,
           workoutTitle: session.title,

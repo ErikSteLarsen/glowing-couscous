@@ -27,7 +27,7 @@ export default async function AthleteRidePage({
   const parsedSessionId = Number(sessionId);
   if (!Number.isInteger(parsedSessionId) || parsedSessionId <= 0) notFound();
 
-  const loaded = await rideWorkoutService.load(user.id, parsedSessionId);
+  const loaded = await rideWorkoutService.load(user.id, parsedSessionId, { includeLook: true });
   if (!loaded.ok && loaded.reason === 'missing') {
     // A ride link can arrive from another browser or the desktop app, so name the account and offer to switch.
     const back = resolveStartedBackTarget(from);
