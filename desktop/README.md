@@ -21,10 +21,6 @@ Follow the steps for your system. **Remind me tomorrow** defers the reminder for
 Use **Help → Check for updates…** to check manually.
 Press Alt to show the menu on Linux and Windows.
 
-**Updating from 0.5.2 or earlier:** restart the computer once after installing.
-Those versions can keep running without a window after you close them, and opening
-TempoBuilder then shows the old version again.
-
 ### New in 0.6.0
 
 - A ride finished without a connection saves by itself when the connection
