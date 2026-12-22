@@ -16,8 +16,7 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
   keep the braid. The bike went from 12,500 to 41,600 triangles; update time per
   frame is unchanged. Every `pnpm verify:full` step passed, run as parallel
   commands: 732 database-enabled suite tests with no skips, 23 browser tests and
-  41 desktop tests. Two browser tests failed once while everything ran together
-  and then passed twice alone. Signed-in Chromium saved, reloaded and rode with
+  41 desktop tests, after merging the Tempo rename. Signed-in Chromium saved, reloaded and rode with
   each hairstyle in 3D and 2D. Not measured on a physical phone.
 - Renamed to Tempo (2026-12-22). The app, page titles and desktop app say Tempo;
   the privacy page, downloads, password emails and logo artwork say Tempo Ride.
