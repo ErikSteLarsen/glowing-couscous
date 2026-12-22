@@ -69,12 +69,14 @@ rules, and existing service queries retain ownership and authorization checks.
 - `/athlete/ride/[sessionId]` - indoor bike ride for BIKING sessions: targets-only timer or Web Bluetooth trainer/HR/cadence with ERG targets, 1 Hz recording checkpointed on the device and saved through `POST /api/activity-imports`
 - `/athlete/activity` - recorded ride history, with a URL name filter, pagination, matching totals and Strava upload status
 - `/profile` - rider profile
+- `/customize` - personal rider and bike appearance for the 3D course
 - `/settings` - Strava connection and desktop app links
 
 ### API areas
 
 - `/api/auth/*` - Auth.js, signup, and rate-limited password recovery
 - `/api/account/*` - account profile and preferences, signed-in password and email changes
+- `PUT /api/account/rider-look` - replace the signed-in rider’s complete set of available appearance choices
 - `/api/athlete/workouts/*` - standalone personal workouts; GET `[sessionId]` returns one with its blocks when the list's Edit opens it
 - `/api/athlete/workouts/[sessionId]/visibility` - make a saved workout public or private
 - `/api/athlete/community/workouts/[id]/copy` - save your own copy of a public workout
@@ -163,6 +165,13 @@ including hidden legacy rows.
 - `User.sessionVersion` invalidates older JWT sessions after a password reset or a signed-in change to the password or email. Server auth checks the version and loads the current database email, which also determines `ADMIN_EMAILS` access. After a signed-in change, the route passes a 60-second, `AUTH_SECRET`-signed proof (`lib/auth-session-rotation.ts`) to `unstable_update` to keep the initiating session signed in.
 - `User.lastSignInAt` records the latest successful sign-in for aggregate reporting. It is updated only when issuing a fresh session and is removed with the account. Existing sign-ins are not backfilled.
 - Auth.js looks up the session subject through its adapter before it invokes the JWT callback for Google sign-in. The adapter resolves that subject only when the decoded session version matches the user row. Linking to an existing account checks the version again under a user-row lock before storing the link.
+- `User.riderLook` is nullable JSON. The account service uses `isAvailableLook`
+  to validate all choices before updating the authenticated user. `readLook` applies defaults
+  per part on the account and ride detail reads. Free ride uses the account
+  read, and workout rides request the look with the workout detail. Both pass it
+  to the 3D course through `RiderLookContext`. The editor and course share
+  `createCyclist`. The locked disc exists only in the local preview. Deleting
+  the user also deletes their look.
 - `User.performanceProfileJson` is read and written through `lib/account-service.ts`. It stores maximum heart rate and cycling FTP and threshold heart rate; normalization keeps those values from version 1 profiles and drops the running and swimming fields older profiles carried.
 - `Session` stores reusable workouts and independent ride copies. A ride copy has an `athlete-started` source and gains its date when saved. Saved library workouts remain reusable.
 - `Block` is the executable source for workout content and derived metrics.

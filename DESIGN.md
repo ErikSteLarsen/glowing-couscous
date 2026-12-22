@@ -194,7 +194,8 @@ or saturated artwork. Illustrations and terrain are thin, quiet neutral lines.
 
 The exceptions are small: signal colours (below), the TempoBuilder mark, and
 partner artwork such as Strava and YouTube. The 3D course uses its own landscape
-and jersey palette inside the scene. Its instruments follow the usual zone colours.
+and kit palette. Course instruments follow the usual zone colors. Customize uses
+the kit and bike colors in its preview and swatches.
 
 ### Action ink
 
@@ -383,13 +384,13 @@ actions reachable.
 `AppShell` and `AppProfileMenu` own authenticated navigation. Workouts and Activities have icons and desktop labels. Their accessible
 names stay available when the phone bar shows only icons. The current destination uses `aria-current`,
 a tinted surface and ink 1. The account popover groups Profile,
-Settings, feedback, Admin for admins, theme and sign-out. Auto follows the
+Settings, Customize rider and bike, feedback, Admin for admins, theme and sign-out. Auto follows the
 system theme. Light and Dark are saved for the current browser.
 
 ### Back navigation
 
 - **Top-level destinations have no back control.** These are the main nav items,
-  Profile and Settings.
+  Profile, Settings and Customize rider and bike.
 - **Every page below them has exactly one**, the shared `BackLink`
   (`components/ui.tsx`), passed as `TopBar`'s `back`. It sits on its own row
   above the title, pinned to the shared page container's left edge
@@ -699,6 +700,17 @@ The full-screen creator and ride controls use the device inset directly.
   phone.
 - While paused, **Resume** pulses slowly (a still ring with reduced motion). Nothing is recorded then, so
   after 1.5 s of pedalling the notice says "You’re pedalling, but the ride is paused. Press Resume to keep recording."
+
+### Customize rider and bike
+
+- Keep the course rider in view while choosing Rider or Bike parts. Allow drag
+  and button rotation, frame the chosen part and offer Full view. Skip camera
+  transitions for reduced motion. Keep the controls usable without WebGL.
+- Use named radio groups with 44 px targets. Show the selected color name and
+  mark the selected swatch with an ink ring. Save is explicit. Reset to default
+  changes the local choices. Ask before discarding unsaved changes.
+- The locked disc shows its price and explains that earning coins is unavailable.
+  Previewing it disables Save. End preview restores the previous rear wheel.
 
 ### Ride entertainment
 
