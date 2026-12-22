@@ -1,7 +1,7 @@
 import { Bike, Check, Shirt, Slash } from 'lucide-react';
 import { TabsList, TabsTab } from '@ui-sdk/react/tabs';
 import { getSegmentedChoiceClassName, getSwitchOptionClassName, switchTrackClassName } from '@/components/ui';
-import { frontWheels, hairstyles, palettes, rearWheels, riderBodies, swatch, type RiderLook } from '@/lib/ride/rider-look';
+import { frontWheels, hairstyles, isLocked, palettes, rearWheels, riderBodies, swatch, type RiderLook } from '@/lib/ride/rider-look';
 
 export type Part = keyof RiderLook;
 export const names = {
@@ -44,7 +44,7 @@ export function TabBar({ tab }: { tab: Tab }) {
   );
 }
 
-const radio = 'absolute inset-0 size-full min-h-11 cursor-pointer appearance-none rounded-[inherit] opacity-0';
+const radio = 'absolute inset-0 size-full min-h-11 cursor-pointer appearance-none rounded-[inherit] opacity-0 disabled:cursor-not-allowed';
 const focus = 'relative has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-[var(--brand)]';
 
 export function Choices({ part, editor }: { part: Part; editor: Editor }) {
@@ -54,7 +54,7 @@ export function Choices({ part, editor }: { part: Part; editor: Editor }) {
   const palette = isPlain(part) ? null : part;
 
   function input(id: RiderLook[Part], name: string) {
-    return <input className={radio} type="radio" name={part} value={id} aria-label={name}
+    return <input className={radio} type="radio" name={part} value={id} aria-label={name} disabled={isLocked(part, id)}
       onFocus={event => {
         if (event.currentTarget.matches(':focus-visible')) {
           editor.focus(part);
@@ -77,10 +77,11 @@ export function Choices({ part, editor }: { part: Part; editor: Editor }) {
         <div className="-mx-1 flex flex-wrap">
           {palettes[palette].map(({ id, label, hex }) => {
             const active = look[palette] === id;
+            const locked = isLocked(palette, id);
             return (
               <label key={id} title={label} className={`${focus} group grid size-11 place-items-center rounded-full`}>
                 {input(id, label)}
-                <span aria-hidden className={`grid size-8 place-items-center rounded-full border border-[var(--text-muted)] ring-offset-2 ring-offset-[var(--background)] group-hover:ring-1 ${active ? 'ring-2 ring-[var(--brand)]' : ''}`}
+                <span aria-hidden className={`grid size-8 place-items-center rounded-full border border-[var(--text-muted)] ring-offset-2 ring-offset-[var(--background)] ${locked ? 'opacity-40' : 'group-hover:ring-1'} ${active ? 'ring-2 ring-[var(--brand)]' : ''}`}
                   style={{ backgroundColor: hex }}>
                   {id === 'none' ? <Slash size={14} color="white" /> : active && (
                     <Check size={17} strokeWidth={3} color={['white', 'silver', 'sky', 'gray'].includes(id) ? 'black' : 'white'} />

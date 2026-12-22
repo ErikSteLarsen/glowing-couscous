@@ -2,13 +2,13 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createRequire } from 'node:module';
 import { build } from 'esbuild';
-import { defaultLook, hairstyles, isRiderLook, readLook } from '../lib/ride/rider-look.ts';
+import { defaultLook, hairstyles, isRiderLook, palettes, readLook } from '../lib/ride/rider-look.ts';
 
 test('only complete, known looks can be saved, and reads repair each part independently', () => {
-  const custom = { ...defaultLook, body: 'female', socks: 'red', frontWheel: 'standard' };
+  const custom = { ...defaultLook, body: 'female', shoes: 'red', frontWheel: 'standard' };
   assert.ok(isRiderLook(custom));
   assert.deepEqual(readLook(custom), custom);
-  for (const bad of [null, [], 12, 'royal', {}, { ...custom, body: 'unknown' }, { socks: 'red' },
+  for (const bad of [null, [], 12, 'royal', {}, { ...custom, body: 'unknown' }, { shoes: 'red' },
     { ...custom, jersey: ['red'] }, { ...custom, frontWheel: 'disc' }, { ...custom, userId: 7 }]) {
     assert.equal(isRiderLook(bad), false);
   }
@@ -17,7 +17,15 @@ test('only complete, known looks can be saved, and reads repair each part indepe
   // Looks saved before hairstyles existed keep everything and get the braid they had.
   const { hair: _, ...older } = custom;
   assert.deepEqual(readLook(older), { ...custom, hair: 'braid' });
-  assert.deepEqual(readLook({ socks: 'red', frontWheel: 'disc', extra: true, jersey: 'unknown' }), { ...defaultLook, socks: 'red' });
+  assert.deepEqual(readLook({ shoes: 'red', frontWheel: 'disc', extra: true, jersey: 'unknown' }), { ...defaultLook, shoes: 'red' });
+});
+
+test('socks are always white, including looks saved with another color', () => {
+  for (const { id } of palettes.socks) {
+    const look = { ...defaultLook, jersey: 'red', socks: id };
+    assert.equal(isRiderLook(look), id === 'white');
+    assert.deepEqual(readLook(look), { ...look, socks: 'white' });
+  }
 });
 
 test('PUT checks auth and rejects malformed, incomplete, unknown and extra fields before any write', async () => {
