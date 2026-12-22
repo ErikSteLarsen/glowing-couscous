@@ -9,6 +9,15 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
 
 ## Latest change
 
+- Customize rider and bike (`LOOK-001`, 2026-12-22). Riders choose clothes, body,
+  frame and wheels at `/customize`; every option is free. The default bike keeps
+  its rear disc. Sleeves are plain, with one optional stripe color. Signed-in
+  Chromium on seeded demo data at 1440×900 and 390×844 covered keyboard choice,
+  failed save and retry, reload, reset, discard, Back, account switch, sign-out
+  and WebGL loss. Saved looks appeared on the 3D course and on the 2D course
+  used for reduced motion. Physical devices, assistive technology and GPU speed
+  remain unverified.
+
 - Desktop app 0.6.0 and offline rides (2026-12-22). A finished
   ride that can't reach the server now saves by itself from its page or from
   Home, and the chosen ride view loads during setup. Without a connection the
@@ -302,7 +311,7 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
 
 - The top bar scrolls away with the page (no longer sticky, 2026-12-19). It links to Ride through the logo and to Workouts and
   Activities through quiet borderless tabs. The avatar opens downward with Profile,
-  Settings, feedback, admin when allowed, Light/Auto/Dark and sign-out.
+  Settings, Customize rider and bike, feedback, admin when allowed, Light/Auto/Dark and sign-out.
   Free rides, workout rides, the send window and Block timer use the full viewport.
 - Authenticated Chromium checked the workspace bar on Ride, Workouts,
   Activities, session detail, catalog, Community, Profile, Settings and Admin.

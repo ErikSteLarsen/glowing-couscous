@@ -3,7 +3,7 @@ const DRAFT_MAX_BYTES = 512_000;
 export const DRAFT_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 export type DraftStorage = Pick<Storage, 'length' | 'key' | 'getItem' | 'setItem' | 'removeItem'>;
 export type RecoveryDraft = {
-  version: 1; userId: number; surface: 'workout' | 'profile' | 'live'; resource: string;
+  version: 1; userId: number; surface: 'workout' | 'profile' | 'live' | 'look'; resource: string;
   writer: string; savedAt: number; baseline: string; payload: string;
 };
 

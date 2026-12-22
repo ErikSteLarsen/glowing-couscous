@@ -1,5 +1,7 @@
 'use client';
 
+import { RiderLookContext } from '@/components/customize/RiderLookContext';
+import { defaultLook, type RiderLook } from '@/lib/ride/rider-look';
 import { formatClock } from '@/lib/format-duration';
 
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
@@ -360,7 +362,7 @@ function TrainerStepper({ adjustment, onAdjust, compact = false, setup = false }
  * the rider can end a workout and keep riding free, or start a workout in the middle of a free ride. Saving files every
  * segment as one activity. The server chooses where to file it and credits workouts that meet the completion threshold.
  */
-export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, linkOrigin, heartRateMaxBpm }: {
+export function RideClient({ userId, riderLook = defaultLook, workout: initialWorkout, ftpWatts, back, linkOrigin, heartRateMaxBpm }: {
   userId: number;
   /** The workout the ride opens in; null opens a free ride. */
   workout: RideWorkout | null;
@@ -369,6 +371,7 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
   /** Where links to the saved workout return to. */
   linkOrigin: { from: string | null };
   heartRateMaxBpm: number | null;
+  riderLook?: RiderLook;
 }) {
   const initialSessionId = initialWorkout?.sessionId ?? null;
   const freePlan = useMemo(() => freeRidePlan(ftpWatts), [ftpWatts]);
@@ -1680,14 +1683,16 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
     },
   };
   const entertainmentStage = (courseProfile?: ReactNode) => entertainmentMode ? (
-    <EntertainmentStage
-      mode={entertainmentMode}
-      ride={entertainmentRide}
-      inbox={youTubeInbox}
-      trackActivity={trackActivity}
-      courseProfile={courseProfile}
-      onClose={() => setEntertainment('off')}
-    />
+    <RiderLookContext value={riderLook}>
+      <EntertainmentStage
+        mode={entertainmentMode}
+        ride={entertainmentRide}
+        inbox={youTubeInbox}
+        trackActivity={trackActivity}
+        courseProfile={courseProfile}
+        onClose={() => setEntertainment('off')}
+      />
+    </RiderLookContext>
   ) : null;
   const viewMenu = (
     <EntertainmentMenu

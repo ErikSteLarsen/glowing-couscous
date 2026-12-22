@@ -1,3 +1,4 @@
+import type { RiderLook } from './rider-look.ts';
 import { createExecutionSteps, type ExecutionStep } from '../athlete-execution.ts';
 import { athleteService } from '../athlete-service.ts';
 import { createSessionEditorDraftFromPersisted } from '../session-editor.ts';
@@ -14,7 +15,7 @@ export type RideWorkout = {
 };
 
 export type RideWorkoutLoad =
-  | { ok: true; workout: RideWorkout; heartRateMaxBpm: number | null }
+  | { ok: true; riderLook?: RiderLook; workout: RideWorkout; heartRateMaxBpm: number | null }
   | { ok: false; reason: 'missing' | 'completed'; title?: string; sessionId?: number };
 
 /** A saved bike workout the rider can start during a ride. */
@@ -32,14 +33,15 @@ type Deps = {
 export function createRideWorkoutService({ athlete = athleteService, library = workoutLibraryService }: Deps = {}) {
   return {
     /** A bike workout the rider owns and can still ride, resolved into ERG targets with their Profile. */
-    async load(userId: number, sessionId: number): Promise<RideWorkoutLoad> {
-      const detail = await athlete.loadSessionDetail(userId, sessionId, { includeUnsaved: true });
+    async load(userId: number, sessionId: number, { includeLook = false } = {}): Promise<RideWorkoutLoad> {
+      const detail = await athlete.loadSessionDetail(userId, sessionId, { includeUnsaved: true, includeLook });
       if (!detail) return { ok: false, reason: 'missing' };
       const { session } = detail;
       if (session.status === 'completed') return { ok: false, reason: session.status, title: session.title, sessionId: session.id };
       const profile = detail.performanceProfile;
       return {
         ok: true,
+        riderLook: detail.riderLook,
         heartRateMaxBpm: profile?.heartRateMaxBpm ?? null,
         workout: {
           sessionId: session.id,

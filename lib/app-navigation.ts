@@ -36,7 +36,8 @@ export function isFullScreenAthleteRoute(pathname: string) {
 
 export const profileActions = [
   { label: 'Profile', href: '/profile', matchPrefix: '/profile' },
-  { label: 'Settings', href: '/settings', matchPrefix: '/settings' },
+  { label: 'Settings', href: '/settings', matchPrefix: '/settings', hint: 'Strava, trainer and zones' },
+  { label: 'Customize rider and bike', href: '/customize', matchPrefix: '/customize', hint: 'Clothes, colors and wheels' },
 ] as const;
 
 export function isNavigationItemActive(pathname: string, item: NavItem, items: readonly NavItem[]) {

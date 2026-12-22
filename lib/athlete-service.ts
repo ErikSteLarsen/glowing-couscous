@@ -1,3 +1,4 @@
+import { readLook } from './ride/rider-look.ts';
 import { Prisma, type Block } from './generated/prisma/client.ts';
 import { hasExecutionSteps } from './athlete-execution.ts';
 import { prisma } from './prisma.ts';
@@ -189,7 +190,7 @@ export function createAthleteService({ db = prisma, now = () => new Date() }: At
     };
   }
 
-  async function loadAthleteIdentity(userId: number) {
+  async function loadAthleteIdentity(userId: number, includeLook = false) {
     return db.user.findUnique({
       where: { id: userId },
       select: {
@@ -197,6 +198,7 @@ export function createAthleteService({ db = prisma, now = () => new Date() }: At
         name: true,
         email: true,
         performanceProfileJson: true,
+        riderLook: includeLook,
       },
     });
   }
@@ -396,12 +398,12 @@ export function createAthleteService({ db = prisma, now = () => new Date() }: At
       return sessions.map((session) => ({ id: session.id, title: session.title, status: rideSessionState(session) }));
     },
 
-    async loadSessionDetail(userId: number, sessionId: number, { timeZone, includeUnsaved = false }: { timeZone?: string; includeUnsaved?: boolean } = {}) {
+    async loadSessionDetail(userId: number, sessionId: number, { timeZone, includeUnsaved = false, includeLook = false }: { timeZone?: string; includeUnsaved?: boolean; includeLook?: boolean } = {}) {
       if (!Number.isInteger(sessionId) || sessionId <= 0) {
         return null;
       }
 
-      const athlete = await loadAthleteIdentity(userId);
+      const athlete = await loadAthleteIdentity(userId, includeLook);
       if (!athlete) {
         return null;
       }
@@ -451,6 +453,7 @@ export function createAthleteService({ db = prisma, now = () => new Date() }: At
         },
         /** The signed-in athlete's parsed Profile, for server callers that resolve targets. Server only: pass derived values, never this object, to client components. */
         performanceProfile: profile,
+        riderLook: includeLook ? readLook(athlete.riderLook) : undefined,
         session: {
           ...summary,
           workoutTitle: session.title,

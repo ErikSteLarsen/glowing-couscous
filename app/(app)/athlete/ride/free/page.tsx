@@ -14,11 +14,12 @@ export default async function FreeRidePage({ searchParams }: { searchParams: Pro
   const { from } = await searchParams;
   const user = await getCurrentUser();
   if (!user) redirect(loginPathFor(FREE_RIDE_PATH));
-  const account = await accountService.getAccount(user.id);
+  const account = await accountService.getAccount(user.id, { includeLook: true });
   const profile = account?.performanceProfile;
   return (
     <RideClient
       userId={user.id}
+      riderLook={account?.riderLook}
       workout={null}
       ftpWatts={profile?.cycling.ftpWatts ?? null}
       back={resolveStartedBackTarget(from)}

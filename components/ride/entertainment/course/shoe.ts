@@ -27,8 +27,8 @@ export function soleRise(pitch: number) {
   return (height - 2) / 1000;
 }
 
-/** White road shoe with a carbon sole, two dials and a dark collar. */
-export function cyclingShoe(group: THREE.Group, side: number): THREE.Mesh {
+/** Road shoe with a carbon sole, two dials and a dark collar. */
+export function cyclingShoe(group: THREE.Group, side: number, upper: number): THREE.Mesh {
   const parts: THREE.BufferGeometry[] = [];
   function add(g: THREE.BufferGeometry, tint: number) {
     const color = new THREE.Color(tint);
@@ -55,7 +55,7 @@ export function cyclingShoe(group: THREE.Group, side: number): THREE.Mesh {
   const top = rim(1, 1, 0);
   const centre = top.map((p) => new THREE.Vector3(0, p.y + (p.z > 75 ? -18 : Math.min(5, Math.abs(p.x) / 4)), p.z));
   surface(0x23272d, [rim(0, 0, 0), rim(0, 0.9, 0), rim(0, 1, 4), rim(0, 1, 10)]);
-  surface(0xffffff, [rim(0, 1, 10), rim(0.35, 1.08, 6), rim(0.75, 1.08, 2), top, centre]);
+  surface(upper, [rim(0, 1, 10), rim(0.35, 1.08, 6), rim(0.75, 1.08, 2), top, centre]);
 
   // Toe perforations.
   for (const sign of [-1, 1]) {
@@ -77,7 +77,7 @@ export function cyclingShoe(group: THREE.Group, side: number): THREE.Mesh {
         new THREE.Vector3(-side * 31, h + 1 - sign * 4, z - sign * 10),
         new THREE.Vector3(-side * 39, h - 11, z - sign * 10),
       ]);
-      add(new THREE.TubeGeometry(path, 16, 1.25, 5), 0x90959b);
+      add(new THREE.TubeGeometry(path, 16, 1.25, 5), upper === 0xffffff ? 0x90959b : 0xd2d6dd);
     }
   }
 
@@ -85,7 +85,7 @@ export function cyclingShoe(group: THREE.Group, side: number): THREE.Mesh {
   const edge = rim(0, 1, 10);
   heel.unshift(edge[7]);
   heel.push(edge[19]);
-  add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(heel, false, 'catmullrom', 0.2), 36, 1, 5), 0xbac0c6);
+  add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(heel, false, 'catmullrom', 0.2), 36, 1, 5), upper === 0xffffff ? 0xbac0c6 : 0x737b88);
   const collar = top.slice(7, 20);
   const opening = (scale: number, lift: number) => collar.map((p) =>
     new THREE.Vector3(p.x * scale, p.y + lift, 122 + (p.z - 122) * scale));

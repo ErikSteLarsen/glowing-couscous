@@ -3,9 +3,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { listRecoveryDrafts, recoveryKey, removeRecoveryDraftIfUnchanged, saveRecoveryDraft, type RecoveryDraft } from '@/lib/draft-recovery';
 
-export function useDraftRecovery({ userId, surface, resource, baseline, payload, dirty, isRedundant }: {
+export function useDraftRecovery({ userId, surface, resource, baseline, payload, dirty, isRedundant, guardNavigation = true }: {
   userId: number | null; surface: RecoveryDraft['surface']; resource: string;
   baseline: string; payload: string; dirty: boolean;
+  /** Leave false when the editor guards navigation even with working storage. */
+  guardNavigation?: boolean;
   /** Drafts that match what is already saved are removed instead of offered. */
   isRedundant?: (draft: RecoveryDraft) => boolean;
 }) {
@@ -89,7 +91,7 @@ export function useDraftRecovery({ userId, surface, resource, baseline, payload,
   }, [userId, resource, surface, payload, baseline, dirty, flush]);
 
   useEffect(() => {
-    if (!dirty || status !== 'unavailable') return;
+    if (!guardNavigation || !dirty || status !== 'unavailable') return;
     const warn = (event: BeforeUnloadEvent) => {
       if (!leaving.current) { event.preventDefault(); event.returnValue = ''; }
     };
@@ -108,7 +110,7 @@ export function useDraftRecovery({ userId, surface, resource, baseline, payload,
     window.addEventListener('beforeunload', warn);
     document.addEventListener('click', guard, true);
     return () => { window.removeEventListener('beforeunload', warn); document.removeEventListener('click', guard, true); };
-  }, [dirty, status]);
+  }, [dirty, guardNavigation, status]);
 
   const discard = useCallback((draft?: RecoveryDraft) => {
     try {

@@ -1,14 +1,14 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Box3, Line3, Quaternion, Vector3 } from 'three';
-import { bikeGaps, gap, loadRider, play, points, rightLeg } from './rider-clearance.mjs';
+import { bikeGaps, gap, loadRider, play, points, rightLeg, testBodies } from './rider-clearance.mjs';
 
 const rider = await loadRider();
 const { walk, park, idle } = rider.stopTiming;
 const axis = (mesh) => new Vector3(0, 1, 0).applyQuaternion(mesh.quaternion);
 const way = (state) => state.returning ? 'mount' : 'dismount';
 
-test('both leg swings clear the rider and bicycle at every film frame', () => {
+testBodies('both leg swings clear the rider and bicycle at every film frame', (look) => {
   const bottle = new Line3(new Vector3(0, 0.968, 0.395), new Vector3(0, 1.02, 0.59));
   const least = {}, crossings = { dismount: 0, mount: 0 };
   play(rider, ({ state, parts }) => {
@@ -46,7 +46,7 @@ test('both leg swings clear the rider and bicycle at every film frame', () => {
       min.wheel = Math.min(min.wheel, Math.hypot(Math.max(0, Math.abs(p.x) - 0.014),
         Math.max(0, Math.hypot(p.y - 0.334, p.z - 0.5) - 0.334)));
     }
-  });
+  }, { look });
   for (const phase of ['dismount', 'mount']) {
     assert.ok(crossings[phase] >= 5);
     for (const [part, distance] of Object.entries(least[phase])) {
@@ -56,14 +56,14 @@ test('both leg swings clear the rider and bicycle at every film frame', () => {
   }
 });
 
-test('shoes and shins stay 3 cm clear of the bike on both walks', () => {
+testBodies('shoes and shins stay 3 cm clear of the bike on both walks', (look) => {
   const frames = { dismount: 0, mount: 0 };
   play(rider, ({ state, parts }) => {
     if (state.seconds < walk || state.seconds > park) return;
     frames[way(state)]++;
     for (const [part, distance] of Object.entries(bikeGaps(parts)))
       assert.ok(distance >= 0.03, `${way(state)} at ${state.seconds.toFixed(2)} s: ${(distance * 100).toFixed(1)} cm from the ${part}`);
-  });
+  }, { look });
   assert.ok(frames.dismount > 100 && frames.mount > 100);
 });
 

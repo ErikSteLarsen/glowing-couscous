@@ -100,7 +100,7 @@ function lane(u: number) {
   };
 }
 
-export function roadsidePose(bike: T.Group, fork: T.Group) {
+export function roadsidePose(bike: T.Group, fork: T.Group, shoulder: number) {
   const target = new T.Vector3(), hipJoint = new T.Vector3(), thigh = new T.Vector3(), shin = new T.Vector3();
   const side3 = new T.Vector3(), toe = new T.Vector3(), up = new T.Vector3();
   const basis = new T.Matrix4(), turned = new T.Quaternion(), euler = new T.Euler();
@@ -281,7 +281,7 @@ export function roadsidePose(bike: T.Group, fork: T.Group) {
     // How far each arm is from its length, and what a lean or a turn does to it.
     const [left, right] = [-1, 1].map((side, i) => {
       const elbow = lerp(standing[i], walking[i], settled);
-      toe.set(side * 0.166, 0.498, 0.014).applyQuaternion(body.quaternion);
+      toe.set(side * shoulder, 0.498, 0.014).applyQuaternion(body.quaternion);
       up.copy(grip(hipJoint, side)).sub(body.position).sub(toe);
       const length = up.length();
       up.divideScalar(length);

@@ -1,3 +1,4 @@
+import { isRiderLook, readLook } from './ride/rider-look.ts';
 import type { Prisma } from './generated/prisma/client.ts';
 import { prisma } from './prisma.ts';
 import { normalizePerformanceProfile, parsePerformanceProfileJson, serializePerformanceProfile, validatePerformanceProfile } from './performance-profile.ts';
@@ -23,12 +24,26 @@ export function createAccountService({ db = prisma }: AccountServiceDeps = {}) {
       await db.user.update({ where: { id: userId }, data: { sessionVersion: { increment: 1 } }, select: { id: true } });
     },
 
-    async getAccount(userId: number) {
+    async getAccount(userId: number, { includeLook = false } = {}) {
       const account = await db.user.findUnique({
         where: { id: userId },
-        select: { id: true, name: true, email: true, prefsJson: true, performanceProfileJson: true, updatedAt: true },
+        select: { id: true, name: true, email: true, prefsJson: true, performanceProfileJson: true, riderLook: includeLook, updatedAt: true },
       });
-      return account ? { ...account, name: account.name ?? '', performanceProfile: parsePerformanceProfileJson(account.performanceProfileJson) } : null;
+      return account ? {
+        ...account,
+        riderLook: includeLook ? readLook(account.riderLook) : undefined,
+        name: account.name ?? '',
+        performanceProfile: parsePerformanceProfileJson(account.performanceProfileJson),
+      } : null;
+    },
+
+    async saveRiderLook(userId: number, look: unknown) {
+      if (!isRiderLook(look)) return false;
+      // Like sign-in tracking, leave the Profile and FTP revision (updatedAt) untouched.
+      const changed = await db.$executeRaw`
+        UPDATE "User" SET "riderLook" = ${JSON.stringify(look)}::jsonb WHERE id = ${userId}
+      `;
+      return changed === 1;
     },
 
     /** Pass `transaction` to make the save part of a caller's transaction; otherwise it runs in its own. */
