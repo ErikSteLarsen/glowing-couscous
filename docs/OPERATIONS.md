@@ -77,7 +77,9 @@ ride. `lib/ride/bluetooth-support.ts` names the reason and fix shown in the
 Start workout chooser and the ride's Connections dialog. The desktop app turns
 Web Bluetooth on itself on Linux. The desktop app is the site in its own
 window: it opens the site's Home, and Go → Back, Forward and Home work like a
-browser's. Installer links (the public
+browser's. When the site can't be reached, it shows its own page and opens the
+site again once it answers; see
+[Without an internet connection](../desktop/README.md#without-an-internet-connection). Installer links (the public
 `/download` page, linked from Settings, and the Start workout fallback) point at
 the GitHub release `desktop-v<RIDE_DESKTOP_VERSION>` from `lib/ride/launch.ts`,
 so publish that release (push the `desktop-v<version>` tag) before deploying a

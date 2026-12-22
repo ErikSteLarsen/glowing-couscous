@@ -198,13 +198,13 @@ button:hover {
   background: var(--field);
 }
 
-button[type="submit"] {
+button[type="submit"], button.primary {
   background: var(--action);
   color: var(--action-ink);
   font-weight: 650;
 }
 
-button[type="submit"]:hover {
+button[type="submit"]:hover, button.primary:hover {
   background: var(--action-hover);
 }
 
@@ -237,6 +237,20 @@ button.quick-option:hover {
 
 .device-row input:focus-visible {
   outline: none;
+}
+
+main:has(#unreachable:not([hidden])) {
+  max-width: 28rem;
+  padding-top: 18vh;
+}
+
+#unsaved {
+  color: var(--text);
+}
+
+#retry-status {
+  min-height: 1.5em;
+  margin: 0;
 }
 
 #error {

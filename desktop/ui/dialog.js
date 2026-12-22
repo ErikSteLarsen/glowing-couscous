@@ -129,7 +129,7 @@ window.tempobuilderDialog.onUpdate((state) => {
   origin.hidden = mode !== 'trust'
   pin.hidden = pinLabel.hidden = mode !== 'providePin'
   steps.hidden = notes.hidden = skip.hidden = mode !== 'update'
-  submit.hidden = mode === 'browser'
+  submit.hidden = mode === 'browser' || mode === 'message'
   reopen.hidden = mode !== 'browser' || Boolean(state.expired)
   cancel.textContent = 'Cancel'
 
@@ -144,6 +144,10 @@ window.tempobuilderDialog.onUpdate((state) => {
       cancel.textContent = 'Close'
       cancel.focus()
     }
+  } else if (mode === 'message') {
+    title.textContent = state.message
+    status.textContent = state.detail
+    cancel.textContent = 'Close'
   } else if (mode === 'devices') {
     title.textContent = 'Connect a Bluetooth device'
     if (initial) {

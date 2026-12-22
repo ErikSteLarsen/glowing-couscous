@@ -1,5 +1,6 @@
 import * as T from 'three';
 import { elevationAt, type VirtualCourse } from '@/lib/ride/virtual-course';
+import { loadDrammenMap } from './drammen-map';
 import type { roadPath } from './terrain';
 
 /** Streets by what they carry, as numbered in the map file. */
@@ -222,9 +223,9 @@ export function cityData(file: MapFile, course: VirtualCourse, at: ReturnType<ty
 }
 export type City = ReturnType<typeof cityData>;
 
-/** Fetches the map. A failed download leaves the road and hills to ride through. */
+/** Loads the map. A failed download leaves the road and hills to ride through. */
 export async function loadCity(course: VirtualCourse, at: ReturnType<typeof roadPath>, signal: AbortSignal): Promise<City> {
-  const response = await fetch('/courses/drammen.json', { signal });
-  if (!response.ok) throw new Error(`The Drammen map did not load (${response.status})`);
-  return cityData(await response.json() as MapFile, course, at);
+  const text = await loadDrammenMap();
+  signal.throwIfAborted();
+  return cityData(JSON.parse(text) as MapFile, course, at);
 }

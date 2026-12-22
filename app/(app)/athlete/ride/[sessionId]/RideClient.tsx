@@ -91,7 +91,7 @@ import { RideWorkoutPicker, type PickedWorkout } from '@/components/ride/RideWor
 import { fetchRideWorkout } from '@/lib/ride/ride-workout-client';
 import { WorkoutProfileChart } from './WorkoutProfileChart';
 import { StravaPostAction } from '@/components/StravaPostAction';
-import { EntertainmentStage, type YouTubeInbox } from '@/components/ride/entertainment/EntertainmentStage';
+import { EntertainmentStage, preloadView, type YouTubeInbox } from '@/components/ride/entertainment/EntertainmentStage';
 import { RideMenu } from '@/components/ride/RideMenu';
 import { EntertainmentMenu } from '@/components/ride/entertainment/EntertainmentMenu';
 import type { ActivityCheck, EntertainmentMode, EntertainmentRide, TrackActivity } from '@/components/ride/entertainment/types';
@@ -113,6 +113,8 @@ function stepSwatchColor(step: Pick<RiddenStep, 'kind' | 'zone' | 'startWatts' |
 }
 const SAMPLE_INTERVAL_MS = 250;
 const SAVE_RETRY_LIMIT = 5;
+/** How often a finished ride that couldn't reach TempoBuilder tries again while its page is open. */
+const SAVE_WAIT_MS = 15_000;
 /** How long a save waits for the device copy before uploading or after the server confirmed it. */
 const CHECKPOINT_WAIT_MS = 5_000;
 const subscribeNever = () => () => undefined;
@@ -184,7 +186,8 @@ type SaveState =
   | { kind: 'idle' }
   | { kind: 'saving'; attempt: number }
   | { kind: 'saved'; sessionId: number; note: string | null; activityId: number | null; title: string | null }
-  | { kind: 'failed'; error: string };
+  /** `waiting`: TempoBuilder couldn't be reached, so the save tries again by itself. */
+  | { kind: 'failed'; error: string; waiting: boolean };
 
 /** How long writes may fail before the rider is told the ride is only on this device for now. */
 const OFFLINE_NOTICE_SEC = 30;
@@ -597,6 +600,11 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
   const status = recording.status;
   const active = status === 'running' || status === 'paused';
 
+  // Loaded during setup, so a connection lost at Start doesn't cost the rider the view they chose.
+  useEffect(() => {
+    if (status === 'ready' && entertainment !== 'off') preloadView(entertainment, courseChoice);
+  }, [courseChoice, entertainment, status]);
+
   // A YouTube video brought in from outside TempoBuilder (Send to TempoBuilder bookmark, a link sent to the
   // desktop app, a dropped or pasted link) turns on the YouTube view and waits there until the
   // view takes it. Desktop only: phones have no YouTube view.
@@ -849,20 +857,26 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
     else void document.documentElement.requestFullscreen().catch(() => undefined);
   }, []);
 
-  const save = useCallback(async (): Promise<void> => {
+  /** `background` makes one attempt and leaves the shown state alone until it has an answer. */
+  const save = useCallback(async ({ background = false } = {}): Promise<void> => {
     const current = recordingRef.current;
-    if (pendingSaveRef.current || savedRef.current || current.status !== 'finished' || current.timerSec === 0) return;
+    if (savedRef.current || current.status !== 'finished' || current.timerSec === 0) return;
+    if (pendingSaveRef.current) {
+      // Try again during a background attempt: that attempt's answer is the one to wait for.
+      if (!background) setSaveState({ kind: 'saving', attempt: 1 });
+      return;
+    }
     const operation = new AbortController();
     pendingSaveRef.current = operation;
     const { signal } = operation;
-    setSaveState({ kind: 'saving', attempt: 1 });
+    if (!background) setSaveState({ kind: 'saving', attempt: 1 });
 
     try {
       // The upload carries the ride from memory; a device store that never answers must not hold it back.
       await within(checkpointWriter.flush(), CHECKPOINT_WAIT_MS, false);
       const body = JSON.stringify(toImportPayload(current));
       for (let attempt = 1; !signal.aborted; attempt += 1) {
-        setSaveState({ kind: 'saving', attempt });
+        if (!background) setSaveState({ kind: 'saving', attempt });
         // A lost or timed-out response can be retried with the same import fingerprint.
         const result = await postRideImport(body, { signal });
         if (signal.aborted || result.kind === 'aborted') return;
@@ -886,12 +900,12 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
           return;
         }
         const retryable = !response || response.status >= 500 || response.status === 429;
-        if (!retryable || attempt >= SAVE_RETRY_LIMIT) {
+        if (!retryable || background || attempt >= SAVE_RETRY_LIMIT) {
           const error = response?.ok ? 'TempoBuilder could not confirm that this ride was saved.'
             : typeof payload?.error === 'string' ? payload.error
               : response ? 'TempoBuilder could not save this ride.'
                 : result.kind === 'timeout' ? 'TempoBuilder did not answer in time.' : 'Could not reach TempoBuilder.';
-          setSaveState({ kind: 'failed', error });
+          setSaveState({ kind: 'failed', error, waiting: retryable });
           return;
         }
         await new Promise<void>((resolve) => {
@@ -905,11 +919,24 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
         });
       }
     } catch {
-      setSaveState({ kind: 'failed', error: 'TempoBuilder could not get this ride ready to save.' });
+      setSaveState({ kind: 'failed', error: 'TempoBuilder could not get this ride ready to save.', waiting: false });
     } finally {
       pendingSaveRef.current = null;
     }
   }, [checkpointAccess, checkpointWriter, rideSync]);
+
+  const waitingToSave = saveState.kind === 'failed' && saveState.waiting;
+  useEffect(() => {
+    if (!waitingToSave) return;
+    const retry = () => void save({ background: true });
+    // The browser reports a lost network, not a server out of reach, so the save also asks on a timer.
+    const timer = window.setInterval(retry, SAVE_WAIT_MS);
+    window.addEventListener('online', retry);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener('online', retry);
+    };
+  }, [save, waitingToSave]);
 
   const finish = useCallback(() => {
     const current = recordingRef.current;
@@ -1269,7 +1296,7 @@ export function RideClient({ userId, workout: initialWorkout, ftpWatts, back, li
             <div className="mt-2 min-h-5 text-[14px]">
               {saveState.kind === 'saved' ? <p role="status" className="text-[var(--status-success)]">{saveState.title ? `Saved as “${saveState.title}” in My activities.` : 'Saved and added to My activities.'}{saveState.note ? ` ${saveState.note}` : ''}</p> : null}
               {saveState.kind === 'saved' && saveState.activityId !== null ? <p className="mt-1 text-[var(--text-secondary)]">Upload it to Strava now or later from Activities.</p> : null}
-              {saveState.kind === 'failed' ? <p role="alert" className="text-[var(--status-danger)]">{saveState.error}</p> : null}
+              {saveState.kind === 'failed' ? <p role="alert" className="text-[var(--status-danger)]">{saveState.error}{saveState.waiting ? ' Your ride is kept on this device and saves by itself when the connection returns.' : ''}</p> : null}
               {saveState.kind === 'saving' ? <p role="status" className="text-[var(--text-secondary)]">Saving to TempoBuilder…</p> : null}
               {timerSec >= MAX_ACTIVITY_IMPORT_DURATION_SEC ? <p className="text-[var(--text-secondary)]">This ride reached the 36-hour recording limit.</p> : null}
             {saveState.kind === 'idle' ? <p className="text-[var(--text-secondary)]">Your ride stays on this device until it’s saved to TempoBuilder. You can save or discard it later from Ride.</p> : null}

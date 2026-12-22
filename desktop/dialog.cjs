@@ -5,7 +5,7 @@ const { pathToFileURL } = require('node:url')
 const DIALOG_FILE = path.join(__dirname, 'ui', 'dialog.html')
 const DIALOG_URL = pathToFileURL(DIALOG_FILE).href
 
-const HEIGHTS = { devices: 470, update: 470, browser: 250 }
+const HEIGHTS = { devices: 470, update: 470, browser: 250, message: 200 }
 
 /** Opens a modal app dialog. `onResult` gets the answer once; `onAction` gets actions that keep it open. */
 function openDesktopDialog(parent, state, onResult, onAction = () => {}) {
