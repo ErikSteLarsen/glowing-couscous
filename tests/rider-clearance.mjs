@@ -1,8 +1,10 @@
 // Plays the whole stop and return without a renderer and measures real mesh gaps.
 import { createRequire } from 'node:module';
+import test from 'node:test';
 import path from 'node:path';
 import { build } from 'esbuild';
 import * as T from 'three';
+import { defaultLook, riderBodies } from '../lib/ride/rider-look.ts';
 
 export async function loadRider(root = process.cwd()) {
   const { outputFiles } = await build({
@@ -20,12 +22,18 @@ export async function loadRider(root = process.cwd()) {
   return bundle.exports;
 }
 
+export function testBodies(name, check) {
+  for (const { id } of riderBodies) {
+    test(`${id} — ${name}`, () => check({ ...defaultLook, body: id }));
+  }
+}
+
 const names = ['frame', 'body', 'head', 'shoeL', 'thighL', 'shinL', 'armL', 'forearmL',
   'shoeR', 'thighR', 'shinR', 'armR', 'forearmR'];
 
 /** Calls `visit` for every frame of a stop, a rest at the post and the ride away. */
-export function play({ createCyclist, advanceStop, riding, departureDistance }, visit, { fps = 30, back = 18 } = {}) {
-  const cyclist = createCyclist();
+export function play({ createCyclist, advanceStop, riding, departureDistance }, visit, { fps = 30, back = 18, look = defaultLook } = {}) {
+  const cyclist = createCyclist(look);
   let state = riding;
   for (let n = 0; n < 36 * fps; n++) {
     const time = n / fps, power = time < 1 || time >= back ? 200 : 0;

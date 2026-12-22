@@ -1,12 +1,11 @@
 import assert from 'node:assert/strict';
-import test from 'node:test';
 import { Line3, Vector3 } from 'three';
-import { gap, loadRider, play, points } from './rider-clearance.mjs';
+import { gap, loadRider, play, points, testBodies } from './rider-clearance.mjs';
 
 const rider = await loadRider();
 
-test('exposed fingers wrap outside the bar in each riding position', () => {
-  const { group, update } = rider.createCyclist();
+testBodies('exposed fingers wrap outside the bar in each riding position', (look) => {
+  const { group, update } = rider.createCyclist(look);
   const tubes = [
     // Bar, extension support, extension, hood, lever and lower bend in millimetres.
     [[0, 900, -425], [200, 900, -425], 16],
@@ -37,7 +36,7 @@ test('exposed fingers wrap outside the bar in each riding position', () => {
   }
 });
 
-test('the hands clear the shorts and thighs through parking, waiting and pickup', () => {
+testBodies('the hands clear the shorts and thighs through parking, waiting and pickup', (look) => {
   let least = Infinity;
   play(rider, ({ parts, state }) => {
     if (state.seconds < rider.stopTiming.park) return;
@@ -45,6 +44,6 @@ test('the hands clear the shorts and thighs through parking, waiting and pickup'
       const vertices = points(hand);
       for (const part of [parts.body, parts.thighL, parts.thighR]) least = gap(vertices, part, least);
     }
-  });
+  }, { look });
   assert.ok(Number.isFinite(least) && least > 0, `hand clearance ${least} m`);
 });
