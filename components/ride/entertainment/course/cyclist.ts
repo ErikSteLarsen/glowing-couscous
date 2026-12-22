@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { defaultLook, swatch, type RiderLook } from '@/lib/ride/rider-look';
 import { riding } from '@/lib/ride/dismount';
 import { roadsidePose } from './roadside';
+import { braid } from './braid';
 import { riderHand } from './rider-hand';
 import { cyclingShoe } from './shoe';
 import { face, helmet, neck, visor } from './rider-head';
@@ -317,7 +318,14 @@ function curve(y: number) {
   return 0.041 * Math.sin(Math.PI * THREE.MathUtils.clamp((y - 0.07) / 0.48, 0, 1));
 }
 
-function sleeve(group: THREE.Group, side: number, kit: Kit) {
+// Use the same cut for the torso, pocket seams and both sides of each armhole.
+function jerseyWidth(y: number) {
+  const waist = THREE.MathUtils.smoothstep(y, 0.04, 0.205);
+  const chest = THREE.MathUtils.smoothstep(y, 0.205, 0.36);
+  return 1.065 - 0.215 * waist + 0.044 * chest;
+}
+
+function sleeve(group: THREE.Group, side: number, kit: Kit, female: boolean) {
   const rim = (i: number, y: number, w: number, d: number) =>
     new V(side * w * Math.sin(i * tau / 12), y, curve(y) + d * Math.cos(i * tau / 12));
   const opening = [
@@ -337,6 +345,10 @@ function sleeve(group: THREE.Group, side: number, kit: Kit) {
     [144, 416, -39], [129, 447, -68], [127, 485, -78], [142, 514, -67],
     [168, 529, -43], [176, 533, -13], [187, 523, 14], [198, 502, 41],
   ].map(([x, y, z]) => new V(side * x, y, z).multiplyScalar(0.001));
+  const armScale = female ? 0.87 : 1;
+  if (female) {
+    for (const point of [...opening, ...cap, ...shoulder]) point.x *= jerseyWidth(point.y);
+  }
   // Duplicate rings at the cuff to keep the colours crisp with indexed faces.
   const bands = [
     [0.081, 0.057, kit.yoke], [0.124, 0.052, kit.yoke], [0.164, 0.05, kit.yoke],
@@ -388,14 +400,14 @@ function sleeve(group: THREE.Group, side: number, kit: Kit) {
       const round = aero * Math.max(0, Math.sin((i - 6) * tau / 12));
       put(1, i, p.copy(cap[i]).add(normal.set(side * 0.022, -0.02, -0.01).multiplyScalar(round)));
       normal.copy(circle[i]).applyQuaternion(rotation);
-      p.copy(root).addScaledVector(normal, 0.062).addScaledVector(axis, 0.029);
+      p.copy(root).addScaledVector(normal, 0.062 * armScale).addScaledVector(axis, 0.029);
       p.lerp(shoulder[i], (1 - lift) * (0.85 - 0.21 * aero));
       put(2, i, p.lerp(cap[i], 0.1 * aero));
-      p.copy(root).addScaledVector(normal, 0.06).addScaledVector(axis, 0.043);
+      p.copy(root).addScaledVector(normal, 0.06 * armScale).addScaledVector(axis, 0.043);
       put(3, i, p.lerp(shoulder[i], 0.28 * (1 - lift)));
       for (let j = 0; j < bands.length; j++) {
         const [y, r] = bands[j];
-        put(j + 4, i, p.copy(root).addScaledVector(axis, y * stretch).addScaledVector(normal, r));
+        put(j + 4, i, p.copy(root).addScaledVector(axis, y * stretch).addScaledVector(normal, r * armScale));
       }
     }
     position.needsUpdate = true;
@@ -403,7 +415,7 @@ function sleeve(group: THREE.Group, side: number, kit: Kit) {
   return Object.assign(mesh, { fit });
 }
 
-function rider(group: THREE.Group, kit: Kit) {
+function rider(group: THREE.Group, kit: Kit, female: boolean) {
   const body = part(group, ({ profile, oval, tube }) => {
     oval(kit.shorts, [0, 0.012, 0], [0.158, 0.135, 0.124]);
     profile([0.04, 0.145, 0.111, kit.shorts], [0.1, 0.145, 0.117, kit.shorts], [0.12, 0.144, 0.117, kit.hem],
@@ -421,29 +433,40 @@ function rider(group: THREE.Group, kit: Kit) {
   // Curve the jersey and its seams together from the lower back to the shoulders.
   const torso = body.geometry.getAttribute('position');
   for (let i = 0; i < torso.count; i++) {
-    torso.setZ(i, torso.getZ(i) + curve(torso.getY(i)));
+    const y = torso.getY(i);
+    let z = torso.getZ(i);
+    if (female) {
+      torso.setX(i, torso.getX(i) * jerseyWidth(y));
+      // The front panel gains depth through the chest and tapers back into the armholes.
+      if (z < 0) z *= 1 + 0.16 * Math.sin(Math.PI * THREE.MathUtils.clamp((y - 0.2) / 0.218, 0, 1));
+    }
+    torso.setZ(i, z + curve(y));
   }
   body.geometry.computeVertexNormals();
-  body.add(neck());
+  const throat = neck();
+  if (female) throat.scale.set(0.86, 1, 0.9);
+  body.add(throat);
   const head = part(group, ({ oval, tube }) => {
     oval(hair, [0, 0.016, 0.051], [0.085, 0.078, 0.064]);
+    if (female) oval(0x583527, [0, -0.018, 0.058], [0.078, 0.056, 0.061]);
     for (const side of [-1, 1]) {
       oval(eyeWhite, [side * 0.034, -0.014, -0.073], [0.016, 0.015, 0.016]);
       oval(iris, [side * 0.034, -0.0135, -0.0878], [0.0074, 0.0074, 0.002]);
       tube(pupil, [side * 0.034, -0.0135, -0.089], [side * 0.034, -0.0135, -0.091], 0.0038);
       tube(white, [side * 0.034 + 0.002, -0.011, -0.091], [side * 0.034 + 0.002, -0.011, -0.092], 0.0012);
-      const buckle: Point = [side * 0.07, -0.082, -0.016];
+      const buckle: Point = [side * (female ? 0.064 : 0.07), -0.082, -0.016];
       tube(ink, [side * 0.09, -0.02, -0.02], buckle, 0.0035);
       tube(ink, [side * 0.088, -0.03, 0.045], buckle, 0.0035);
-      tube(ink, buckle, [side * 0.044, -0.113, -0.034], 0.0035);
-      tube(ink, [side * 0.044, -0.113, -0.034], [0, -0.129, -0.049], 0.0035);
+      const jaw: Point = [side * (female ? 0.041 : 0.044), female ? -0.108 : -0.113, -0.034];
+      tube(ink, buckle, jaw, 0.0035);
+      tube(ink, jaw, [0, female ? -0.124 : -0.129, -0.049], 0.0035);
     }
   });
-  head.add(face(), helmet(kit.helmet), visor());
+  head.add(face(female), helmet(kit.helmet), visor());
   return { body, head };
 }
 
-function limbs(group: THREE.Group, side: number, kit: Kit) {
+function limbs(group: THREE.Group, side: number, kit: Kit, female: boolean) {
   const crank = part(group, ({ tube, blade }) => {
     tube(graphite, [0, 0, 0], [side * 0.009, 0, 0], 0.026);
     blade(graphite, [0, 0, 0], [0, 0.172, 0], 0.019, 0.04, 0.7);
@@ -463,7 +486,7 @@ function limbs(group: THREE.Group, side: number, kit: Kit) {
       [0.457, 0.038, 0.04, kit.socks]);
     oval(kit.socks, [0, 0.44, 0], [0.036, 0.039, 0.038]);
   });
-  const arm = sleeve(group, side, kit);
+  const arm = sleeve(group, side, kit, female);
   const forearm = part(group, ({ profile, oval }) => {
     oval(skin, [0, 0, 0], [0.037, 0.041, 0.038]);
     profile([0, 0.036, 0.037, skin], [0.056, 0.043, 0.045, skin], [0.104, 0.04, 0.042, skin],
@@ -471,6 +494,7 @@ function limbs(group: THREE.Group, side: number, kit: Kit) {
       [0.287, 0.032, 0.033, ink]);
     oval(ink, [0, 0.278, 0], [0.031, 0.021, 0.032]);
   });
+  if (female) forearm.scale.set(0.87, 1, 0.87);
   return { side, crank, shoe, thigh, shin, arm, forearm, hand: riderHand(side, ink, skin) };
 }
 
@@ -486,17 +510,20 @@ const poses = {
 
 export function createCyclist(look: RiderLook = defaultLook) {
   const kit = kitColors(look);
+  const female = look.body === 'female';
+  const shoulder = female ? 0.148 : 0.166;
   const group = new THREE.Group();
   const frame = new THREE.Group();
   group.add(frame);
   const { wheels, fork, steer } = bicycle(frame, look);
-  const stop = roadsidePose(frame, fork);
+  const stop = roadsidePose(frame, fork, shoulder);
   const contacts = wheels.map((wheel) => new V(0, 0, wheel.position.z));
   const travel = [0, 0];
   const axle = new V(), rolling = new V();
   let preparation = 0, pushOff = 0;
-  const { body, head } = rider(group, kit);
-  const sides = [-1, 1].map((side) => limbs(group, side, kit));
+  const { body, head } = rider(group, kit, female);
+  const fitHair = female ? braid(body, head) : null;
+  const sides = [-1, 1].map((side) => limbs(group, side, kit, female));
   for (const { crank } of sides) frame.add(crank);
   for (const { hand } of sides) group.add(hand.mesh);
   const grip = poses.hoods.grip.clone();
@@ -523,7 +550,7 @@ export function createCyclist(look: RiderLook = defaultLook) {
     // The pads carry the elbows in the aero pose, even as the shoulders move.
     if (support) {
       joint.x += (Math.sign(end.x) * pad.x - joint.x) * support;
-      joint.y += (pad.y + 0.052 - joint.y) * support;
+      joint.y += (pad.y + (female ? 0.047 : 0.052) - joint.y) * support;
       joint.z += (pad.z - joint.z) * support;
     }
   }
@@ -578,6 +605,7 @@ export function createCyclist(look: RiderLook = defaultLook) {
     if (seconds || preparation > 0.001) stop.torso(body, head, time);
     // Tuck the head down between the shoulders on the aero bars.
     head.position.set(0, 0.708 - aero * 0.03, -0.008 - aero * 0.062).applyQuaternion(body.quaternion).add(body.position);
+    fitHair?.();
 
     for (const { side, crank, shoe, thigh, shin, arm, forearm, hand } of sides) {
       const stroke = phase + (side < 0 ? Math.PI : 0);
@@ -599,7 +627,7 @@ export function createCyclist(look: RiderLook = defaultLook) {
       orient(thigh, start, joint, 0.45);
       orient(shin, joint, end, 0.44);
 
-      start.set(side * (0.166 - 0.014 * aero), 0.498, 0.014).applyQuaternion(body.quaternion).add(body.position);
+      start.set(side * (shoulder - 0.014 * aero), 0.498, 0.014).applyQuaternion(body.quaternion).add(body.position);
       end.set(side * grip.x, grip.y, grip.z);
 
       // The loaded elbow opens a little while the opposite arm relaxes. Grips stay fixed.

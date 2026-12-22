@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { indices, vertices } from './portrait';
+import { femalePortrait } from './portrait-female';
 import { wordmark } from './wordmark';
 
 const tint = (hex: number) => new THREE.Color(hex);
@@ -38,18 +39,26 @@ function surface() {
 }
 
 function decode(data: string): DataView {
-  return new DataView(Uint8Array.from(atob(data), (char) => char.charCodeAt(0)).buffer);
+  const bytes = atob(data);
+  const buffer = new Uint8Array(bytes.length);
+  for (let i = 0; i < bytes.length; i++) buffer[i] = bytes.charCodeAt(i);
+  return new DataView(buffer.buffer);
 }
 
 /** The face, ears and upper neck, from the packed head in portrait.ts. */
-export function face(): THREE.Mesh {
+export function face(female: boolean): THREE.Mesh {
   const skin = surface();
   const records = decode(vertices), triangles = decode(indices);
+  const morph = female ? decode(femalePortrait) : null;
   const color = new THREE.Color();
   for (let i = 0; i < records.byteLength; i += 9) {
-    color.setRGB(records.getUint8(i + 6) / 255, records.getUint8(i + 7) / 255, records.getUint8(i + 8) / 255, THREE.SRGBColorSpace);
-    const [x, y, z] = [0, 2, 4].map((offset) => records.getInt16(i + offset, true) / 100000);
-    skin.vertex(x, y, z, color);
+    const offset = i / 9 * 6;
+    const colors = morph ?? records;
+    const rgb = morph ? offset + 3 : i + 6;
+    color.setRGB(colors.getUint8(rgb) / 255, colors.getUint8(rgb + 1) / 255, colors.getUint8(rgb + 2) / 255, THREE.SRGBColorSpace);
+    const coordinate = (axis: number) =>
+      (records.getInt16(i + 2 * axis, true) + 6 * (morph?.getInt8(offset + axis) ?? 0)) / 100000;
+    skin.vertex(coordinate(0), coordinate(1), coordinate(2), color);
   }
   for (let i = 0; i < triangles.byteLength; i += 6) {
     skin.triangle(triangles.getUint16(i, true), triangles.getUint16(i + 2, true), triangles.getUint16(i + 4, true));

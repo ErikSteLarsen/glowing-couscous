@@ -1,6 +1,6 @@
 # Rider head
 
-Adapted from MakeHuman Community's [hm08 base mesh](https://github.com/makehumancommunity/makehuman/blob/master/makehuman/data/3dobjs/base.obj). Cropped, reshaped, coloured and quantized for the course rider in `components/ride/entertainment/course/portrait.ts`. The OBJ header records the September 2020 CC0 release and lists Data Collection AB, Joel Palmius and Jonas Hauquier as copyright holders. See [MakeHuman license](https://github.com/makehumancommunity/makehuman/blob/master/LICENSE.md) and [CC0 legal code](https://creativecommons.org/publicdomain/zero/1.0/legalcode.txt).
+Adapted from MakeHuman Community's [hm08 base mesh](https://github.com/makehumancommunity/makehuman/blob/master/makehuman/data/3dobjs/base.obj). Cropped, reshaped, coloured and quantized for the course riders in `components/ride/entertainment/course/portrait.ts` and `portrait-female.ts`. Both faces share the original triangle indices. The female portrait stores offsets from the first face and its own vertex colours, with changes to the jaw, cheekbones, nose, eyelids, brows and lips. The braid is procedural. The OBJ header records the September 2020 CC0 release and lists Data Collection AB, Joel Palmius and Jonas Hauquier as copyright holders. See [MakeHuman license](https://github.com/makehumancommunity/makehuman/blob/master/LICENSE.md) and [CC0 legal code](https://creativecommons.org/publicdomain/zero/1.0/legalcode.txt).
 
 Creative Commons Legal Code
 
