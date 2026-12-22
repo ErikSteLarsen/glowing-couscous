@@ -1,20 +1,26 @@
 import { Bike, Check, Shirt, Slash } from 'lucide-react';
 import { TabsList, TabsTab } from '@ui-sdk/react/tabs';
 import { getSegmentedChoiceClassName, getSwitchOptionClassName, switchTrackClassName } from '@/components/ui';
-import { frontWheels, palettes, rearWheels, riderBodies, swatch, type RiderLook } from '@/lib/ride/rider-look';
+import { frontWheels, hairstyles, palettes, rearWheels, riderBodies, swatch, type RiderLook } from '@/lib/ride/rider-look';
 
 export type Part = keyof RiderLook;
 export const names = {
-  body: 'Body', helmet: 'Helmet', jersey: 'Jersey', sleeveStripe: 'Sleeve stripe', shorts: 'Shorts', socks: 'Socks', shoes: 'Shoes',
+  body: 'Body', hair: 'Hair', helmet: 'Helmet', jersey: 'Jersey', sleeveStripe: 'Sleeve stripe', shorts: 'Shorts', socks: 'Socks', shoes: 'Shoes',
   frame: 'Frame', frontWheel: 'Front wheel', rearWheel: 'Rear wheel', rims: 'Rim finish', wheelLettering: 'Wheel lettering',
 } satisfies Record<Part, string>;
 
 /** Parts that belong together share one section. */
 export const parts = {
-  Rider: [['body'], ['helmet'], ['jersey', 'sleeveStripe'], ['shorts'], ['socks'], ['shoes']],
+  Rider: [['body', 'hair'], ['helmet'], ['jersey', 'sleeveStripe'], ['shorts'], ['socks'], ['shoes']],
   Bike: [['rearWheel'], ['frontWheel'], ['frame'], ['rims'], ['wheelLettering']],
 } as const;
 export type Tab = keyof typeof parts;
+
+const plainOptions = { body: riderBodies, hair: hairstyles, frontWheel: frontWheels, rearWheel: rearWheels };
+
+function isPlain(part: Part): part is keyof typeof plainOptions {
+  return part in plainOptions;
+}
 
 export type Editor = {
   tab: Tab;
@@ -44,8 +50,8 @@ const focus = 'relative has-[:focus-visible]:outline-2 has-[:focus-visible]:outl
 export function Choices({ part, editor }: { part: Part; editor: Editor }) {
   const { look, choose } = editor;
   const label = names[part];
-  const options = part === 'body' ? riderBodies : part === 'frontWheel' ? frontWheels : rearWheels;
-  const palette = part === 'body' || part === 'frontWheel' || part === 'rearWheel' ? null : part;
+  const options = isPlain(part) ? plainOptions[part] : [];
+  const palette = isPlain(part) ? null : part;
 
   function input(id: RiderLook[Part], name: string) {
     return <input className={radio} type="radio" name={part} value={id} aria-label={name}

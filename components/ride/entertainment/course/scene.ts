@@ -651,6 +651,22 @@ export class CourseScene {
     }
   }
 
+  private drawHair(ctx: CanvasRenderingContext2D, x: number, y: number) {
+    const brown = '#5A3A2C';
+    const { hair } = this.look;
+    if (hair === 'bun') {
+      ctx.fillStyle = brown;
+      ctx.beginPath();
+      ctx.arc(x - 0.52, y + 0.22, 0.19, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (hair === 'ponytail') {
+      this.stroke(ctx, brown, 0.13, { x: x - 0.4, y: y + 0.1 }, { x: x - 0.62, y: y + 0.2 });
+      this.stroke(ctx, brown, 0.24, { x: x - 0.66, y: y + 0.24 }, { x: x - 0.86, y: y + 0.44 }, { x: x - 0.94, y: y + 0.66 });
+    } else {
+      this.stroke(ctx, brown, 0.15, { x: x - 0.4, y: y + 0.12 }, { x: x - 0.68, y: y + 0.36 }, { x: x - 0.92, y: y + 0.42 });
+    }
+  }
+
   private drawHead(ctx: CanvasRenderingContext2D, x: number, y: number, effort: number, climbing: boolean, coasting: boolean, stopped: boolean) {
     const r = 0.5;
     ctx.fillStyle = COLORS.head;
@@ -658,7 +674,7 @@ export class CourseScene {
     ctx.arc(x, y, r, 0, Math.PI * 2);
     ctx.fill();
     if (this.look.body === 'female') {
-      this.stroke(ctx, '#5A3A2C', 0.15, { x: x - 0.4, y: y + 0.12 }, { x: x - 0.68, y: y + 0.36 }, { x: x - 0.92, y: y + 0.42 });
+      this.drawHair(ctx, x, y);
     }
     // Helmet with a little visor and vents.
     ctx.fillStyle = this.kit.helmet;

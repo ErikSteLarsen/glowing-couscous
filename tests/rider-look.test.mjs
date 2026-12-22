@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createRequire } from 'node:module';
 import { build } from 'esbuild';
-import { defaultLook, isRiderLook, readLook } from '../lib/ride/rider-look.ts';
+import { defaultLook, hairstyles, isRiderLook, readLook } from '../lib/ride/rider-look.ts';
 
 test('only complete, known looks can be saved, and reads repair each part independently', () => {
   const custom = { ...defaultLook, body: 'female', socks: 'red', frontWheel: 'standard' };
@@ -13,6 +13,10 @@ test('only complete, known looks can be saved, and reads repair each part indepe
     assert.equal(isRiderLook(bad), false);
   }
   assert.deepEqual(readLook(null), defaultLook);
+  for (const { id } of hairstyles) assert.equal(readLook({ ...custom, hair: id }).hair, id);
+  // Looks saved before hairstyles existed keep everything and get the braid they had.
+  const { hair: _, ...older } = custom;
+  assert.deepEqual(readLook(older), { ...custom, hair: 'braid' });
   assert.deepEqual(readLook({ socks: 'red', frontWheel: 'disc', extra: true, jersey: 'unknown' }), { ...defaultLook, socks: 'red' });
 });
 

@@ -73,22 +73,26 @@ export type Palette = keyof typeof palettes;
 
 export const riderBodies = [{ id: 'male', label: 'Male' }, { id: 'female', label: 'Female' }] as const;
 
+/** Hair below the helmet, for the female rider. */
+export const hairstyles = [{ id: 'braid', label: 'Braid' }, { id: 'ponytail', label: 'Ponytail' }, { id: 'bun', label: 'Low bun' }] as const;
+
 export const frontWheels = [{ id: 'standard', label: 'Standard' }, { id: 'deep', label: 'Deep section' }] as const;
 export const rearWheels = [...frontWheels, { id: 'disc', label: 'Disc' }] as const;
 
 export type RiderLook = { [P in Palette]: (typeof palettes)[P][number]['id'] } & {
   body: (typeof riderBodies)[number]['id'];
+  hair: (typeof hairstyles)[number]['id'];
   frontWheel: (typeof frontWheels)[number]['id'];
   rearWheel: (typeof rearWheels)[number]['id'];
 };
 
 export const defaultLook: RiderLook = {
-  body: 'male', jersey: 'royal', sleeveStripe: 'none', shorts: 'midnight', shoes: 'white', socks: 'white', helmet: 'royal',
+  body: 'male', hair: 'braid', jersey: 'royal', sleeveStripe: 'none', shorts: 'midnight', shoes: 'white', socks: 'white', helmet: 'royal',
   frame: 'midnight-blue', rims: 'matte', wheelLettering: 'white', frontWheel: 'deep', rearWheel: 'disc',
 };
 
 const choices: Record<keyof RiderLook, readonly { id: string }[]> = {
-  ...palettes, body: riderBodies, frontWheel: frontWheels, rearWheel: rearWheels,
+  ...palettes, body: riderBodies, hair: hairstyles, frontWheel: frontWheels, rearWheel: rearWheels,
 };
 
 /** Reads a saved look. Anything unknown or missing falls back to the default for that part. */

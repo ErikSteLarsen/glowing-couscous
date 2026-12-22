@@ -13,7 +13,7 @@ export function PanelLayout({ editor, preview }: { editor: Editor; preview: Reac
         <TabsPanel value={editor.tab} className="divide-y divide-[var(--border)]">
           {parts[editor.tab].map(section => (
             <div key={section[0]} className="space-y-3 py-3 lg:py-3.5">
-              {section.map(part => <Choices key={part} part={part} editor={editor} />)}
+              {section.filter(part => part !== 'hair' || editor.look.body === 'female').map(part => <Choices key={part} part={part} editor={editor} />)}
             </div>
           ))}
         </TabsPanel>
