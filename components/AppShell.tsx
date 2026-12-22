@@ -3,7 +3,7 @@
 import { useEffect, useSyncExternalStore } from 'react';
 import Link from 'next/link';
 import { LinkProgress } from '@/components/LinkProgress';
-import { Activity, ChartNoAxesColumnIncreasing } from 'lucide-react';
+import { Activity, ChartNoAxesColumnIncreasing, House } from 'lucide-react';
 import { usePathname } from 'next/navigation';
 import { AppProfileMenu, type AppProfileUser } from '@/components/AppProfileMenu';
 import { WorkspaceBrand } from '@/components/WorkspaceBrand';
@@ -43,7 +43,7 @@ function setPreference(preference: ThemePreference) {
 }
 
 const navigation = getPrimaryNavigation();
-const icons = { Workouts: ChartNoAxesColumnIncreasing, Activities: Activity };
+const icons = { Home: House, Workouts: ChartNoAxesColumnIncreasing, Activities: Activity };
 
 export function AppShell({ user, children }: { user: AppProfileUser; children: React.ReactNode }) {
   const pathname = usePathname();

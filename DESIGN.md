@@ -287,12 +287,15 @@ columns keep `min-width: 0`.
 
 - Use the opaque top bar across the workspace. It caps at 1180 px and
   sticks at a safe-area inset above scrolling content. The Tempo mark
-  and wordmark link to Ride. Workouts and Activities are quiet tabs with no
+  and wordmark link to Home. Home, Workouts and Activities are quiet tabs with no
   border of their own: ink 2 text, a faint ink fill on hover, and an ink tint
   and ink 1 text when current. The bar is their only container. The account
   menu opens below a 36 px hairline avatar inside a 44 px target.
-- Below 768 px, use the mark and named 44 × 44 px navigation icons. Keep the
-  account button the same size.
+- Below 768 px, use the mark and stack each tab's icon above its label, at least
+  60 × 48 px. Labels stay visible at every width. Home is current only on the
+  front page.
+- Pages outside the workspace (sign-in, Privacy, the download page) use
+  `SiteHeader`: the mark and wordmark link to `/`, which opens Home for signed-in riders.
 - The Skip to content link moves focus to the page content. Free rides, workout
   rides, Send to Tempo and the Block timer use the full viewport.
   Focused setup replaces the workspace pills with step progress and a close button.
@@ -381,8 +384,7 @@ actions reachable.
 
 ### Navigation
 
-`AppShell` and `AppProfileMenu` own authenticated navigation. Workouts and Activities have icons and desktop labels. Their accessible
-names stay available when the phone bar shows only icons. The current destination uses `aria-current`,
+`AppShell` and `AppProfileMenu` own authenticated navigation. Home, Workouts and Activities have icons and labels at every width. The current destination uses `aria-current`,
 a tinted surface and ink 1. The account popover groups Profile,
 Settings, Customize rider and bike, feedback, Admin for admins, theme and sign-out. Auto follows the
 system theme. Light and Dark are saved for the current browser.

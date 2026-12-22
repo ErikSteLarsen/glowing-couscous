@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { SiteHeader } from '@/components/SiteHeader';
 import { PageShell, TopBar } from '@/components/ui';
 import { RideDownloadPage } from '@/components/RideDownloadPage';
 
@@ -9,12 +10,15 @@ export const metadata: Metadata = {
 
 export default function DownloadPage() {
   return (
-    <PageShell size="narrow">
-      <TopBar
-        title="Tempo Ride for desktop"
-        description="All of Tempo Ride in its own window, with trainer control, power, heart rate and cadence over Bluetooth on Windows, macOS and Linux."
-      />
-      <RideDownloadPage />
-    </PageShell>
+    <>
+      <SiteHeader />
+      <PageShell size="narrow">
+        <TopBar
+          title="Tempo Ride for desktop"
+          description="All of Tempo Ride in its own window, with trainer control, power, heart rate and cadence over Bluetooth on Windows, macOS and Linux."
+        />
+        <RideDownloadPage />
+      </PageShell>
+    </>
   );
 }

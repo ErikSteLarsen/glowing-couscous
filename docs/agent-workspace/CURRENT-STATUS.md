@@ -351,8 +351,9 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
 
 ### Shell, UI foundation and design (`SHELL-001`, `UI-001`, `DESIGN-001`)
 
-- The top bar scrolls away with the page (no longer sticky, 2026-12-19). It links to Ride through the logo and to Workouts and
-  Activities through quiet borderless tabs. The avatar opens downward with Profile,
+- The top bar scrolls away with the page (no longer sticky, 2026-12-19). The logo and a Home
+  tab link to the front page; Workouts and Activities are tabs beside it. Phones stack icon and label
+  (2026-12-22). Privacy and the download page have the logo header. The avatar opens downward with Profile,
   Settings, Customize rider and bike, feedback, admin when allowed, Light/Auto/Dark and sign-out.
   Free rides, workout rides, the send window and Block timer use the full viewport.
 - Authenticated Chromium checked the workspace bar on Ride, Workouts,

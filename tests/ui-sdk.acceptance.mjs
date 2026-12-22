@@ -590,7 +590,7 @@ for (const width of [390, 1440]) test(`Tempo controls preserve keyboard, focus, 
     await readCheckpoint(page, recoveredSeconds);
     // Nothing destructive sits beside the save action; the unsaved ride is discarded from Ride instead.
     assert.equal(await discard.count(), 0);
-    await expect(page.getByRole('link', { name: 'Back to Ride', exact: true }).last()).toHaveAttribute('href', '/athlete');
+    await expect(page.getByRole('link', { name: 'Back to Home', exact: true }).last()).toHaveAttribute('href', '/athlete');
     const ridePage = await context.newPage();
     await ridePage.goto(`${origin}/?notice`);
     await ridePage.getByRole('button', { name: 'Discard…', exact: true }).waitFor();

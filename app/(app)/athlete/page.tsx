@@ -9,7 +9,7 @@ import { ONBOARDING_PATH } from '@/lib/onboarding';
 import { serverBluetoothBlocker } from '@/lib/ride/bluetooth-support';
 import { getRequestTimeZone } from '@/lib/request-time-zone';
 
-export const metadata: Metadata = { title: 'Ride' };
+export const metadata: Metadata = { title: 'Home' };
 
 export default async function AthletePage() {
   const user = await getCurrentUser();
