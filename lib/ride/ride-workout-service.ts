@@ -34,7 +34,7 @@ export function createRideWorkoutService({ athlete = athleteService, library = w
   return {
     /** A bike workout the rider owns and can still ride, resolved into ERG targets with their Profile. */
     async load(userId: number, sessionId: number): Promise<RideWorkoutLoad> {
-      const detail = await athlete.loadSessionDetail(userId, sessionId, { includeUnsaved: true });
+      const detail = await athlete.loadSessionDetail(userId, sessionId, { includeUnsaved: true, includeLook: true });
       if (!detail) return { ok: false, reason: 'missing' };
       const { session } = detail;
       if (session.status === 'completed') return { ok: false, reason: session.status, title: session.title, sessionId: session.id };
