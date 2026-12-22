@@ -7,6 +7,8 @@ import { riderHand } from './rider-hand';
 import { cyclingShoe } from './shoe';
 import { face, helmet, neck, visor } from './rider-head';
 import { wordmark } from './wordmark';
+import { lowerArm, lowerLeg, shortsLeg, sleeve } from './rider-limbs';
+import { torso, trunk } from './rider-torso';
 import type { RiderPosition } from '@/lib/ride/rider-pose';
 
 const V = THREE.Vector3;
@@ -39,7 +41,7 @@ function kitColors(look: RiderLook) {
   };
 }
 
-type Kit = ReturnType<typeof kitColors>;
+type Colors = ReturnType<typeof kitColors>;
 
 // Contact points in bike space, mirrored for the left arm.
 const pad = new V(0.11, 0.937, -0.338);
@@ -82,47 +84,47 @@ function frameSpot(x: number, y: number, z: number) {
   return Math.min(1, amount);
 }
 
-type Paint = number | Enamel | [bottom: number, top: number];
+type Paint = number | Enamel;
 
 // Bake the facets of each rigid part into one draw call, including the colour changes.
 function part(parent: THREE.Object3D, draw: (tools: ReturnType<typeof shapes>) => void,
-  material: THREE.Material = new THREE.MeshLambertMaterial({ vertexColors: true })) {
-  const positions: number[] = [], colors: number[] = [];
+  material: THREE.Material = new THREE.MeshLambertMaterial({ vertexColors: true }), smooth = false) {
+  const positions: number[] = [], colors: number[] = [], normals: number[] = [];
   const color = new THREE.Color();
   draw(shapes((geometry, tint) => {
-    const vertices = geometry.getAttribute('position');
-    const uv = geometry.getAttribute('uv');
+    const vertices = geometry.getAttribute('position'), normal = geometry.getAttribute('normal');
     if (typeof tint === 'number') color.setHex(tint);
     // Compute the airbrush once per indexed vertex, before expanding the facets.
-    const coverage = typeof tint === 'object' && !Array.isArray(tint)
+    const coverage = typeof tint === 'object'
       ? Array.from({ length: vertices.count }, (_, i) => frameSpot(vertices.getX(i), vertices.getY(i), vertices.getZ(i)))
       : null;
     for (let i = 0; i < (geometry.index?.count ?? vertices.count); i++) {
       const j = geometry.index?.getX(i) ?? i;
       const x = vertices.getX(j), y = vertices.getY(j), z = vertices.getZ(j);
       positions.push(x, y, z);
-      if (Array.isArray(tint)) color.setHex(tint[uv.getY(j)]);
-      else if (typeof tint === 'object') color.lerpColors(tint.base, tint.accent, coverage![j]);
+      if (smooth) normals.push(normal.getX(j), normal.getY(j), normal.getZ(j));
+      if (typeof tint === 'object') color.lerpColors(tint.base, tint.accent, coverage![j]);
       colors.push(color.r, color.g, color.b);
     }
     geometry.dispose();
-  }));
+  }, smooth));
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
   geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
-  geometry.computeVertexNormals();
+  if (smooth) geometry.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+  else geometry.computeVertexNormals();
   const mesh = new THREE.Mesh(geometry, material);
   mesh.castShadow = true;
   parent.add(mesh);
   return mesh;
 }
 
-function shapes(add: (geometry: THREE.BufferGeometry, tint: Paint) => void) {
+function shapes(add: (geometry: THREE.BufferGeometry, tint: Paint) => void, smooth = false) {
   function oval(tint: number, center: Point, size: Point, tilt = 0) {
-    add(new THREE.SphereGeometry(1, 12, 8).scale(...size).rotateX(tilt).translate(...center), tint);
+    add(new THREE.SphereGeometry(1, ...(smooth ? [22, 14] : [12, 8])).scale(...size).rotateX(tilt).translate(...center), tint);
   }
   function segments(tint: Paint, length: number) {
-    return typeof tint === 'object' && !Array.isArray(tint) ? Math.ceil(length / 0.014) : 1;
+    return typeof tint === 'object' ? Math.ceil(length / 0.014) : 1;
   }
   function tube(tint: number | Enamel, a: Point, b: Point, width: number, end = width) {
     const axis = new V(...b).sub(new V(...a));
@@ -133,25 +135,6 @@ function shapes(add: (geometry: THREE.BufferGeometry, tint: Paint) => void) {
   }
   function ring(tint: number, center: Point, r: number, thickness: number) {
     add(new THREE.TorusGeometry(r, thickness, 8, 56).rotateY(Math.PI / 2).translate(...center), tint);
-  }
-  // Each section colours the band below it. Cylinder UVs run from 0 at the bottom to 1 at the top.
-  function profile(...sections: [height: number, width: number, depth: number, tint: Paint, armholes?: boolean][]) {
-    for (let i = 1; i < sections.length; i++) {
-      const [y, x, z, tint, armholes] = sections[i];
-      const [base, w, d] = sections[i - 1];
-      const geometry = new THREE.CylinderGeometry(1, 1, y - base, 12, 1, true);
-      const attr = geometry.getAttribute('position');
-      for (let j = 0; j < attr.count; j++) {
-        const top = attr.getY(j) > 0;
-        attr.setXYZ(j, attr.getX(j) * (top ? x : w), top ? y : base, attr.getZ(j) * (top ? z : d));
-      }
-      // Leave the two armholes open above the chest stripe.
-      if (armholes) {
-        const index = geometry.getIndex()!;
-        geometry.setIndex(Array.from(index.array).filter((_, i) => [0, 5, 6, 11].includes(Math.floor(i / 6))));
-      }
-      add(geometry, tint);
-    }
   }
   // Revolve a radial cross section around the axle.
   function band(tint: number, ...points: [radius: number, offset: number][]) {
@@ -180,7 +163,7 @@ function shapes(add: (geometry: THREE.BufferGeometry, tint: Paint) => void) {
       .rotateX(Math.atan2(axis.z, axis.y));
     add(geometry.translate(center.x, center.y, center.z), tint);
   }
-  return { oval, tube, ring, profile, band, tempo, blade };
+  return { oval, tube, ring, band, tempo, blade };
 }
 
 function wheel(group: THREE.Group, look: RiderLook, z: number) {
@@ -315,135 +298,9 @@ function bicycle(group: THREE.Group, look: RiderLook) {
   return { wheels, fork, steer };
 }
 
-function curve(y: number) {
-  return 0.041 * Math.sin(Math.PI * THREE.MathUtils.clamp((y - 0.07) / 0.48, 0, 1));
-}
-
-// Use the same cut for the torso, pocket seams and both sides of each armhole.
-function jerseyWidth(y: number) {
-  const waist = THREE.MathUtils.smoothstep(y, 0.04, 0.205);
-  const chest = THREE.MathUtils.smoothstep(y, 0.205, 0.36);
-  return 1.065 - 0.215 * waist + 0.044 * chest;
-}
-
-function sleeve(group: THREE.Group, side: number, kit: Kit, female: boolean) {
-  const rim = (i: number, y: number, w: number, d: number) =>
-    new V(side * w * Math.sin(i * tau / 12), y, curve(y) + d * Math.cos(i * tau / 12));
-  const opening = [
-    rim(1, 0.49, 0.188, 0.113),
-    ...[1, 2, 3, 4, 5].map(i => rim(i, 0.418, 0.175, 0.124)),
-    rim(5, 0.49, 0.188, 0.113),
-    ...[5, 4, 3, 2, 1].map(i => rim(i, 0.57, 0.068, 0.067)),
-  ];
-  // Cross sections in millimetres, from the shoulder blade around the armpit.
-  const cap = [
-    [143, 485, 102], [140, 444, 99], [167, 419, 63], [174, 408, 6],
-    [151, 413, -35], [118, 431, -67], [113, 484, -77], [111, 524, -64],
-    [133, 544, -38], [134, 548, 7], [135, 542, 51], [138, 521, 82],
-  ].map(([x, y, z]) => new V(side * x, y, z).multiplyScalar(0.001));
-  const shoulder = [
-    [206, 476, 54], [195, 442, 63], [179, 413, 47], [162, 399, 1],
-    [144, 416, -39], [129, 447, -68], [127, 485, -78], [142, 514, -67],
-    [168, 529, -43], [176, 533, -13], [187, 523, 14], [198, 502, 41],
-  ].map(([x, y, z]) => new V(side * x, y, z).multiplyScalar(0.001));
-  const armScale = female ? 0.87 : 1;
-  if (female) {
-    for (const point of [...opening, ...cap, ...shoulder]) point.x *= jerseyWidth(point.y);
-  }
-  // Duplicate rings at the stripe and hem to keep the colours crisp with indexed faces.
-  const bands = [
-    [0.081, 0.057, kit.yoke], [0.124, 0.052, kit.yoke], [0.164, 0.05, kit.yoke],
-    [0.164, 0.05, kit.sleeveStripe], [0.193, 0.048, kit.sleeveStripe], [0.193, 0.048, kit.yoke], [0.211, 0.047, kit.yoke],
-    [0.211, 0.047, skin], [0.237, 0.046, skin], [0.279, 0.037, skin], [0.303, 0.036, skin],
-  ];
-  const geometry = new THREE.BufferGeometry();
-  const position = new THREE.BufferAttribute(new Float32Array((4 + bands.length) * 36), 3);
-  geometry.setAttribute('position', position.setUsage(THREE.DynamicDrawUsage));
-  const index: number[] = [], colors: number[] = [];
-  for (let row = 0; row < 4 + bands.length; row++) {
-    const color = new THREE.Color(bands[row - 4]?.[2] ?? kit.yoke);
-    for (let i = 0; i < 12; i++) {
-      colors.push(color.r, color.g, color.b);
-      if (!row || (row > 4 && bands[row - 4][0] === bands[row - 5][0])) continue;
-      const a = (row - 1) * 12 + i, b = (row - 1) * 12 + (i + 1) % 12;
-      index.push(a, b, a + 12, b, b + 12, a + 12);
-    }
-  }
-  geometry.setIndex(side > 0 ? index : index.reverse());
-  geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
-  const mesh = new THREE.Mesh(geometry, new THREE.MeshLambertMaterial({ flatShading: true, vertexColors: true }));
-  mesh.castShadow = true;
-  mesh.frustumCulled = false;
-  mesh.userData.rider = true;
-  group.add(mesh);
-
-  const lateral = new V(side, 0, 0), axis = new V(), root = new V(), normal = new V(), p = new V();
-  const rotation = new THREE.Quaternion(), inverse = new THREE.Quaternion();
-  const circle = opening.map((_, i) => new V(0, -Math.sin(i * tau / 12), Math.cos(i * tau / 12)));
-  function put(row: number, i: number, v: THREE.Vector3) {
-    position.setXYZ(row * 12 + i, v.x, v.y, v.z);
-  }
-  opening.forEach((v, i) => put(0, i, v));
-
-  // Transport the sleeve frame from the chest outward so lifting an arm never twists the cuff.
-  function fit(body: THREE.Mesh, start: THREE.Vector3, joint: THREE.Vector3, aero: number) {
-    inverse.copy(body.quaternion).invert();
-    root.copy(start).sub(body.position).applyQuaternion(inverse);
-    axis.subVectors(joint, start).applyQuaternion(inverse);
-    const stretch = axis.length() / 0.303;
-    axis.normalize();
-    rotation.setFromUnitVectors(lateral, axis);
-    mesh.position.copy(body.position);
-    mesh.quaternion.copy(body.quaternion);
-    const lift = THREE.MathUtils.smoothstep(axis.x * side, 0.42, 0.91);
-    for (let i = 0; i < 12; i++) {
-      // Round the top of the shoulder as the arms reach for the aero bars.
-      const round = aero * Math.max(0, Math.sin((i - 6) * tau / 12));
-      put(1, i, p.copy(cap[i]).add(normal.set(side * 0.022, -0.02, -0.01).multiplyScalar(round)));
-      normal.copy(circle[i]).applyQuaternion(rotation);
-      p.copy(root).addScaledVector(normal, 0.062 * armScale).addScaledVector(axis, 0.029);
-      p.lerp(shoulder[i], (1 - lift) * (0.85 - 0.21 * aero));
-      put(2, i, p.lerp(cap[i], 0.1 * aero));
-      p.copy(root).addScaledVector(normal, 0.06 * armScale).addScaledVector(axis, 0.043);
-      put(3, i, p.lerp(shoulder[i], 0.28 * (1 - lift)));
-      for (let j = 0; j < bands.length; j++) {
-        const [y, r] = bands[j];
-        put(j + 4, i, p.copy(root).addScaledVector(axis, y * stretch).addScaledVector(normal, r * armScale));
-      }
-    }
-    position.needsUpdate = true;
-  }
-  return Object.assign(mesh, { fit });
-}
-
-function rider(group: THREE.Group, kit: Kit, female: boolean) {
-  const body = part(group, ({ profile, oval, tube }) => {
-    oval(kit.shorts, [0, 0.012, 0], [0.158, 0.135, 0.124]);
-    profile([0.04, 0.145, 0.111, kit.shorts], [0.1, 0.145, 0.117, kit.shorts], [0.12, 0.144, 0.117, kit.hem],
-      [0.2, 0.138, 0.107, kit.base], [0.32, 0.154, 0.116, [kit.base, kit.yoke]], [0.334, 0.157, 0.117, kit.line],
-      [0.35, 0.16, 0.119, kit.yoke], [0.418, 0.175, 0.124, kit.yoke], [0.49, 0.188, 0.113, kit.yoke, true],
-      [0.57, 0.068, 0.067, kit.yoke, true]);
-    tube(kit.collar, [0, 0.55, 0], [0, 0.588, 0], 0.077, 0.07);
-    for (const side of [-1, 1]) {
-      tube(kit.pocket, [0, 0.229, 0.115], [side * 0.054, 0.229, 0.105], 0.005);
-      tube(kit.pocket, [side * 0.054, 0.229, 0.105], [side * 0.113, 0.229, 0.067], 0.005);
-      tube(kit.pocket, [side * 0.043, 0.229, 0.107], [side * 0.043, 0.12, 0.112], 0.004);
-    }
-    tube(kit.tab, [-0.021, 0.152, 0.115], [0.021, 0.152, 0.115], 0.006);
-  });
-  // Curve the jersey and its seams together from the lower back to the shoulders.
-  const torso = body.geometry.getAttribute('position');
-  for (let i = 0; i < torso.count; i++) {
-    const y = torso.getY(i);
-    let z = torso.getZ(i);
-    if (female) {
-      torso.setX(i, torso.getX(i) * jerseyWidth(y));
-      // The front panel gains depth through the chest and tapers back into the armholes.
-      if (z < 0) z *= 1 + 0.16 * Math.sin(Math.PI * THREE.MathUtils.clamp((y - 0.2) / 0.218, 0, 1));
-    }
-    torso.setZ(i, z + curve(y));
-  }
-  body.geometry.computeVertexNormals();
+function rider(group: THREE.Group, kit: Colors, female: boolean) {
+  const body = torso(kit, female);
+  group.add(body);
   const throat = neck();
   if (female) throat.scale.set(0.86, 1, 0.9);
   body.add(throat);
@@ -462,12 +319,12 @@ function rider(group: THREE.Group, kit: Kit, female: boolean) {
       tube(ink, buckle, jaw, 0.0035);
       tube(ink, jaw, [0, female ? -0.124 : -0.129, -0.049], 0.0035);
     }
-  });
+  }, undefined, true);
   head.add(face(female), helmet(kit.helmet), visor());
   return { body, head };
 }
 
-function limbs(group: THREE.Group, side: number, kit: Kit, female: boolean) {
+function limbs(group: THREE.Group, shape: ReturnType<typeof trunk>, side: number, kit: Colors, female: boolean) {
   const crank = part(group, ({ tube, blade }) => {
     tube(graphite, [0, 0, 0], [side * 0.009, 0, 0], 0.026);
     blade(graphite, [0, 0, 0], [0, 0.172, 0], 0.019, 0.04, 0.7);
@@ -475,28 +332,13 @@ function limbs(group: THREE.Group, side: number, kit: Kit, female: boolean) {
   });
   crank.position.set(side * 0.064, hub.y, hub.z);
   const shoe = cyclingShoe(group, side, kit.shoes);
-  const thigh = part(group, ({ profile, oval }) => {
-    oval(kit.shorts, [0, 0, 0], [0.083, 0.092, 0.091]);
-    profile([0, 0.082, 0.09, kit.shorts], [0.118, 0.085, 0.094, kit.shorts], [0.28, 0.068, 0.079, kit.shorts],
-      [0.315, 0.066, 0.075, kit.thighHem], [0.37, 0.059, 0.066, skin], [0.45, 0.05, 0.052, skin]);
-  });
-  const shin = part(group, ({ profile, oval }) => {
-    oval(skin, [0, 0, 0], [0.052, 0.055, 0.056]);
-    profile([0, 0.05, 0.051, skin], [0.123, 0.057, 0.064, skin], [0.224, 0.046, 0.048, skin],
-      [0.251, 0.045, 0.046, kit.socks], [0.264, 0.044, 0.045, kit.socks], [0.39, 0.034, 0.036, kit.socks],
-      [0.457, 0.038, 0.04, kit.socks]);
-    oval(kit.socks, [0, 0.44, 0], [0.036, 0.039, 0.038]);
-  });
-  const arm = sleeve(group, side, kit, female);
-  const forearm = part(group, ({ profile, oval }) => {
-    oval(skin, [0, 0, 0], [0.037, 0.041, 0.038]);
-    profile([0, 0.036, 0.037, skin], [0.056, 0.043, 0.045, skin], [0.104, 0.04, 0.042, skin],
-      [0.186, 0.030, 0.033, skin], [0.255, 0.027, 0.029, skin],
-      [0.287, 0.032, 0.033, ink]);
-    oval(ink, [0, 0.278, 0], [0.031, 0.021, 0.032]);
-  });
-  if (female) forearm.scale.set(0.87, 1, 0.87);
-  return { side, crank, shoe, thigh, shin, arm, forearm, hand: riderHand(side, ink, skin) };
+  const shorts = shortsLeg(shape, kit, side, female);
+  const leg = lowerLeg(kit, skin, side, female);
+  const arm = sleeve(shape, kit, side, female);
+  const reach = lowerArm(ink, skin, side, female);
+  const thigh = shorts.mesh, shin = leg.mesh, forearm = reach.mesh;
+  group.add(thigh, shin, arm, forearm);
+  return { side, crank, shoe, thigh, shin, arm, forearm, shorts, bendKnee: leg.bend, bendElbow: reach.bend, hand: riderHand(side, ink, skin) };
 }
 
 const poses = {
@@ -524,7 +366,8 @@ export function createCyclist(look: RiderLook = defaultLook) {
   let preparation = 0, pushOff = 0;
   const { body, head } = rider(group, kit, female);
   const fitHair = female ? braid(body, head) : null;
-  const sides = [-1, 1].map((side) => limbs(group, side, kit, female));
+  const shape = trunk(female);
+  const sides = [-1, 1].map((side) => limbs(group, shape, side, kit, female));
   for (const { crank } of sides) frame.add(crank);
   for (const { hand } of sides) group.add(hand.mesh);
   const grip = poses.hoods.grip.clone();
@@ -532,13 +375,18 @@ export function createCyclist(look: RiderLook = defaultLook) {
   let phase = Math.PI / 2, angle = poses.hoods.angle, standing = 0, time = 0;
 
   const axis = new V(), bend = new V(), joint = new V(), start = new V(), end = new V();
-  const down = new V(0, -1, 0), flip = new THREE.Quaternion(1, 0, 0, 0);
+  const hinge = new V(), front = new V(), basis = new THREE.Matrix4();
+  // y runs down the bone and z faces the outside of the bend, so both bones share the hinge across them.
   function orient(mesh: THREE.Mesh, from: THREE.Vector3, to: THREE.Vector3, length: number) {
     axis.subVectors(to, from);
     mesh.position.copy(from);
     mesh.scale.y = axis.length() / length;
-    // Measured from straight down, where legs and arms hang, so they never spin there.
-    mesh.quaternion.setFromUnitVectors(down, axis.normalize()).multiply(flip);
+    front.copy(bend).addScaledVector(axis.normalize(), -bend.dot(axis)).normalize();
+    mesh.quaternion.setFromRotationMatrix(basis.makeBasis(hinge.crossVectors(axis, front), axis, front));
+  }
+  /** How far the joint that was just solved is folded. Zero is straight. */
+  function fold() {
+    return axis.subVectors(joint, start).angleTo(front.subVectors(end, joint));
   }
   // Solve the two segments in the plane through their endpoints and the bend direction.
   function solveJoint(a: number, b: number, support = 0) {
@@ -553,6 +401,8 @@ export function createCyclist(look: RiderLook = defaultLook) {
       joint.x += (Math.sign(end.x) * pad.x - joint.x) * support;
       joint.y += (pad.y + (female ? 0.047 : 0.052) - joint.y) * support;
       joint.z += (pad.z - joint.z) * support;
+      // The pads move the elbow, and with it the side the arm folds towards.
+      bend.multiplyScalar(0.02).add(joint).sub(start).addScaledVector(axis, axis.dot(start) - axis.dot(joint));
     }
   }
 
@@ -608,7 +458,7 @@ export function createCyclist(look: RiderLook = defaultLook) {
     head.position.set(0, 0.708 - aero * 0.03, -0.008 - aero * 0.062).applyQuaternion(body.quaternion).add(body.position);
     fitHair?.();
 
-    for (const { side, crank, shoe, thigh, shin, arm, forearm, hand } of sides) {
+    for (const { side, crank, shoe, thigh, shin, arm, forearm, shorts, bendKnee, bendElbow, hand } of sides) {
       const stroke = phase + (side < 0 ? Math.PI : 0);
       crank.rotation.x = -stroke;
       shoe.position.set(side * 0.11, hub.y + 0.172 * Math.cos(stroke), hub.z - 0.172 * Math.sin(stroke));
@@ -627,6 +477,8 @@ export function createCyclist(look: RiderLook = defaultLook) {
       solveJoint(0.45, 0.44);
       orient(thigh, start, joint, 0.45);
       orient(shin, joint, end, 0.44);
+      bendKnee(fold());
+      shorts.fit(body, thigh, seconds || preparation > 0.001 ? stop.spine : undefined);
 
       start.set(side * (shoulder - 0.014 * aero), 0.498, 0.014).applyQuaternion(body.quaternion).add(body.position);
       end.set(side * grip.x, grip.y, grip.z);
@@ -636,8 +488,9 @@ export function createCyclist(look: RiderLook = defaultLook) {
       bend.set(side * (0.32 + load), -0.45 + load, 1);
       const free = seconds ? stop.hand(end, side, body, bend) : 0;
       solveJoint(0.303, 0.316, aero);
-      arm.fit(body, start, joint, aero);
+      arm.fit(body, start, joint);
       orient(forearm, joint, end, 0.316);
+      bendElbow(fold());
       const contact = seconds ? stop.contactPoint : grip;
       const onHood = seconds ? (1 - aero - drop) * THREE.MathUtils.smoothstep(-contact.z, 0.44, 0.505) : hood;
       hand.fit(end, forearm, frame, fork, body, contact, onHood, aero, drop, free);
