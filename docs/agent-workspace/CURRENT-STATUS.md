@@ -9,6 +9,12 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
 
 ## Latest change
 
+- White socks only (2026-12-22). Customize still shows every sock color, but only
+  white can be chosen. The server refuses other colors and looks saved with one
+  show white. Every `pnpm verify:full` step passed, run as parallel commands: 733
+  database-enabled suite tests with no skips. The recorded activity chart browser
+  test failed once under load, then passed three of three alone. Signed-in
+  Chromium checked clicks, arrow keys, saving and an older look with red socks.
 - Smoother bike and three hairstyles (2026-12-22). Frame, fork, bars, saddle,
   bottles and wheels are curved, smooth-shaded surfaces (`course/shapes.ts`,
   `bicycle.ts`); hand, pad and wheel positions are unchanged. The female rider can

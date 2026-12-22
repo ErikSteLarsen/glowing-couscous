@@ -712,6 +712,7 @@ The full-screen creator and ride controls use the device inset directly.
 - Options that belong to one part share its section: Sleeve stripe sits under
   Jersey and starts at No stripe. Hair (Braid, Ponytail, Low bun) sits under Body
   for the female rider only, and the preview turns to show it from behind. Wheel types are equal-width buttons.
+- Socks are always white, as a running joke. Show the other sock colors faded and disabled, and don't explain why.
 - Every option is free. Keep clothing colors realistic and rims dark carbon.
 
 ### Ride entertainment

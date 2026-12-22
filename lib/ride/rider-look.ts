@@ -91,8 +91,13 @@ export const defaultLook: RiderLook = {
   frame: 'midnight-blue', rims: 'matte', wheelLettering: 'white', frontWheel: 'deep', rearWheel: 'disc',
 };
 
+/** A running joke: every sock color is on show, but socks are white. */
+export function isLocked(part: keyof RiderLook, id: string): boolean {
+  return part === 'socks' && id !== 'white';
+}
+
 const choices: Record<keyof RiderLook, readonly { id: string }[]> = {
-  ...palettes, body: riderBodies, hair: hairstyles, frontWheel: frontWheels, rearWheel: rearWheels,
+  ...palettes, socks: palettes.socks.filter(({ id }) => !isLocked('socks', id)), body: riderBodies, hair: hairstyles, frontWheel: frontWheels, rearWheel: rearWheels,
 };
 
 /** Reads a saved look. Anything unknown or missing falls back to the default for that part. */
