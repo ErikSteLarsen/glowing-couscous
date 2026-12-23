@@ -11,7 +11,7 @@ export type RideSaveOutcome =
   | { kind: 'failed'; error: string; waiting: boolean };
 
 type Options = {
-  /** Aborted when the ride screen leaves: no further attempt, and no outcome. */
+  /** Aborted when the ride screen leaves: no further attempt, and no outcome unless the server already confirmed. */
   signal: AbortSignal;
   /** Makes one attempt and reports no progress. */
   background: boolean;
@@ -25,7 +25,7 @@ type Options = {
   fetcher?: typeof fetch;
 };
 
-/** Saves a finished ride, retrying while the server can't be reached. Null when `signal` aborted it first. */
+/** Saves a finished ride, retrying while the server can't be reached. Null when `signal` aborted it before the server confirmed. */
 export async function saveFinishedRide(
   recording: RideRecording,
   { signal, background, flush, acknowledge, onConfirmed, onAttempt, fetcher }: Options,

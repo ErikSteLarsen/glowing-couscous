@@ -57,6 +57,11 @@ function run(
   return { outcome, events, bodies, leaving, wait, requests };
 }
 
+test('a save makes five attempts and waits five seconds for the device copy', () => {
+  assert.equal(SAVE_RETRY_LIMIT, 5);
+  assert.equal(CHECKPOINT_WAIT_MS, 5000);
+});
+
 test('a save confirmed at once writes the device copy, asks, confirms and then acknowledges', async (t) => {
   const { outcome, events } = run(t, [saved]);
   assert.deepEqual(await outcome, { kind: 'saved', sessionId: 81, note: null, activityId: 9, title: 'Threshold' });
