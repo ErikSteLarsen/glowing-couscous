@@ -130,7 +130,7 @@ time, and no block advances through it.
 
 ## Run from source
 
-Use Node.js 24 or later and pnpm 10.26.0. Run commands from `desktop/` so pnpm
+Use Node.js 26 and pnpm 10.34.10. Run commands from `desktop/` so pnpm
 uses the desktop lockfile.
 
 ```sh

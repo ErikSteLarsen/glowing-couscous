@@ -1,4 +1,4 @@
-// Node 24. Uses the same isolated PostgreSQL schema and URL guard as the database tests.
+// Node 26. Uses the same isolated PostgreSQL schema and URL guard as the database tests.
 import assert from 'node:assert/strict';
 import { withDisposableDatabase } from '../tests/disposable-postgres.ts';
 import { createWorkoutLibraryService, ownedWorkoutWhere } from '../lib/workout-library-service.ts';

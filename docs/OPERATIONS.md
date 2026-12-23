@@ -6,8 +6,8 @@ names. Never copy real secrets into tracked documentation.
 
 ## Install and commands
 
-Use Node.js 24 or newer (declared in `package.json`) and the pinned pnpm
-10.26.0. First run `pnpm run setup` to install locked dependencies and generate
+Use Node.js 26 (declared in `package.json`) and the pinned pnpm
+10.34.10. First run `pnpm run setup` to install locked dependencies and generate
 Prisma Client into gitignored `lib/generated/prisma`. Build, test and typecheck
 also generate the client.
 
