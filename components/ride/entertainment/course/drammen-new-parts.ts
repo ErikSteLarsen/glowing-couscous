@@ -118,14 +118,19 @@ export function ribbon(k: Shapes, f: Frame, t: Track, tint: string, across: Read
     k.quad(tint, p(i, n), p(i + 1, n), p(i + 1, n + 1), p(i, n + 1), shade);
   }
 }
-/** Posts with rails between them, seen through from the road. */
-export function railing(k: Shapes, f: Frame, t: Track, u: (i: number) => number, tint: string, o: { base?: number; h?: number; rails?: readonly number[]; gap?: number } = {}) {
-  const { base = 0.1, h = 1.1, rails = [0.4, 0.75], gap = 3 } = o;
+/** Posts with rails between them, seen through from the road. With `bend` the top rail runs down into the ground at both ends. */
+export function railing(k: Shapes, f: Frame, t: Track, u: (i: number) => number, tint: string, o: { base?: number; h?: number; rails?: readonly number[]; gap?: number; bend?: boolean } = {}) {
+  const { base = 0.1, h = 1.1, rails = [0.4, 0.75], gap = 3, bend } = o;
   ribbon(k, f, t, tint, [[(i) => u(i) - 0.05, base + h], [(i) => u(i) + 0.05, base + h]]);
   for (const y of [...rails, h - 0.08]) ribbon(k, f, t, tint, [[u, base + y], [u, base + y + 0.07]]);
   for (let s = gap / 2; s < t.length; s += gap) {
     const edge = u(Math.round((s / t.length) * (t.line.length - 1)));
     k.beam(f, t.spot(s, edge, base - 0.1), t.spot(s, edge, base + h), 0.08, tint);
+  }
+  if (!bend) return;
+  for (const [end, next] of [[0, 1], [t.line.length - 1, t.line.length - 2]]) {
+    const [x, y, z] = t.at(end, u(end), base + h), [a, , b] = t.at(next, u(end), 0), out = 1.5 / Math.hypot(x - a, z - b);
+    k.beam(f, [x, y, z], [x + (x - a) * out, y - h - 0.5, z + (z - b) * out], 0.1, tint);
   }
 }
 /** A slim street lamp whose head reaches towards the road. */

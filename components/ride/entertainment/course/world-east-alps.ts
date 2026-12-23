@@ -201,7 +201,14 @@ function viaduct(k: Kit) {
       for (let n = 0; n < 4; n++) k.quad(STONE[(row * 3 + i + n) % 4], low[n], low[(n + 1) % 4], high[(n + 1) % 4], high[n], n % 2 ? 0.88 : 1);
     }
   }
-  for (let s = first - 14; s < first + arches * span + 12; s += 4) {
+  // Past the last arch a solid wall carries the track on until the hillside swallows it.
+  const end = first + arches * span, hill = end + 32;
+  for (let s = end; s < hill; s += 8) {
+    const x = VIADUCT.radius * Math.sin(s / VIADUCT.radius), z = VIADUCT.radius * (1 - Math.cos(s / VIADUCT.radius));
+    const low = Math.min(spring, stand(k, -z, x).base.y - f.base.y - 2.5);
+    for (const out of [-half, half]) k.quad(STONE[(s / 8 + 4) % 4 | 0], at(s, low, out), at(s + 8, low, out), at(s + 8, deck, out), at(s, deck, out));
+  }
+  for (let s = first - 14; s < hill; s += 4) {
     const slab = (y: number, out: number) => [at(s, y, out), at(s + 4, y, out)] as const;
     for (const side of [-1, 1]) {
       const [a, b] = slab(deck, side * (half + 0.45)), [c, d] = slab(deck + 0.5, side * (half + 0.45)), [e, g] = slab(deck + 0.5, side * (half - 0.2));

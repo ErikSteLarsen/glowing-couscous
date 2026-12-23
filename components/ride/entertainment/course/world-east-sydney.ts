@@ -134,6 +134,11 @@ function harbourBridge(k: Kit) {
   }
   k.box(f, 0, deck, 0, 14, 1.8, half * 2 + 90, '#5b6d74');
   for (const end of [-1, 1]) {
+    // The approach comes down on piers until it lands on the far shore.
+    const [a, b] = [end * (half + 45), end * (half + 125)];
+    k.quad('#5b6d74', f(-7, deck + 1.8, a), f(7, deck + 1.8, a), f(7, 0, b), f(-7, 0, b));
+    for (const x of [-7, 7]) k.quad('#5b6d74', f(x, deck, a), f(x, deck + 1.8, a), f(x, 0, b), f(x, -4, b), 0.85);
+    for (const t of [0.25, 0.55]) k.box(f, 0, -4, a + (b - a) * t, 10, deck * (1 - t) + 4, 3.4, '#bda584');
     for (const x of [-8.5, 8.5]) {
       k.box(f, x, -4, end * (half + 5), 6, 38, 8, '#c9b190');
       k.box(f, x, 34, end * (half + 5), 6.8, 1.5, 8.8, '#d9c4a5');

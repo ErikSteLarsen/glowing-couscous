@@ -21,6 +21,7 @@ export const lakesideAreas: Area[] = [
     from: 0,
     blend: 55,
     posts: false,
+    kerb: '#a8968a',
     left: {
       land: [[6.5, -0.1], [16, -0.3], [21, 1, 'water'], [27, -3, 'water'], [100, -5, 'water'], [140, 5, 'water'], [200, 9, 'water']],
       tints: ['#ce9755', '#ae874c', '#697548'],

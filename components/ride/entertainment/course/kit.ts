@@ -1,5 +1,6 @@
 import * as T from 'three';
 import { headingAt, lapDistance, type VirtualCourse } from '@/lib/ride/virtual-course';
+import type { banks } from './banks';
 import type { Land } from './land';
 
 export type Point = T.Vector3;
@@ -64,14 +65,14 @@ export function shapes(solid = layer(), light = layer()) {
       for (let i = 2; i < p.length; i++) face(tint, shade, p[0], p[i - 1], p[i]);
     },
     /** A box centred on x and z, standing on y. */
-    box(f: Frame, x: number, y: number, z: number, w: number, h: number, depth: number, tint: string, shade = 1) {
+    box(f: Frame, x: number, y: number, z: number, w: number, h: number, depth: number, tint: string, shade = 1, underside = true) {
       const [a, b, c, d] = [x - w / 2, x + w / 2, z - depth / 2, z + depth / 2];
       quad(tint, f(a, y, c), f(b, y, c), f(b, y + h, c), f(a, y + h, c), shade);
       quad(tint, f(a, y, d), f(b, y, d), f(b, y + h, d), f(a, y + h, d), shade);
       quad(tint, f(a, y, c), f(a, y, d), f(a, y + h, d), f(a, y + h, c), shade);
       quad(tint, f(b, y, c), f(b, y, d), f(b, y + h, d), f(b, y + h, c), shade);
       quad(tint, f(a, y + h, c), f(b, y + h, c), f(b, y + h, d), f(a, y + h, d), shade);
-      quad(tint, f(a, y, c), f(b, y, c), f(b, y, d), f(a, y, d), shade * 0.7);
+      if (underside) quad(tint, f(a, y, c), f(b, y, c), f(b, y, d), f(a, y, d), shade * 0.7);
     },
     /** A pitched roof with the ridge along x, or along z. The gables are filled with `wall`. */
     roof(f: Frame, x: number, y: number, z: number, w: number, h: number, depth: number, tint: string, wall?: string, ridge: 'x' | 'z' = 'x') {
@@ -125,6 +126,7 @@ export type Mover = { object: T.Group; at: number; update: Update };
 /** The tools a sight is built with. Everything is placed by metres along the lap from the sight. */
 export function sightKit(options: {
   shapes: Shapes;
+  bank: ReturnType<typeof banks>;
   group: T.Group;
   origin: Point;
   movers: Mover[];
@@ -151,6 +153,16 @@ export function sightKit(options: {
   }
   return {
     ...options.shapes,
+    /** A box centred on x and z, standing on y. The ground rises a little against one the size of a building. */
+    box(f: Frame, x: number, y: number, z: number, w: number, h: number, depth: number, tint: string, shade = 1) {
+      const grounded = Math.min(w, depth) >= 2.5 && h >= 1.5 && y <= 0.3 && options.bank(f, distance, x, y, z, w, h, depth);
+      options.shapes.box(f, x, y, z, w, h, depth, tint, shade, !grounded);
+    },
+    /** A cylinder, cone or funnel. The ground rises a little against one the size of a tower. */
+    pillar(f: Frame, x: number, y: number, z: number, r: number, h: number, tint: string, top = r, sides = 8, cap = true) {
+      if (r >= 1.3 && h >= 1.5 && y <= 0.3) options.bank(f, distance, x, y, z, r * 2, h, r * 2, true);
+      options.shapes.pillar(f, x, y, z, r, h, tint, top, sides, cap);
+    },
     /** Always the same numbers for the same sight. */
     random: (() => {
       let seed = Math.round(lapDistance(distance, course)) + 977;

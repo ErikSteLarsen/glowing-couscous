@@ -1,9 +1,11 @@
 import * as T from 'three';
 import { MAIN, STREET, TRENCH, type Car, type City, type Deck, type RiddenStreet, type Tree } from './drammen-data';
+import { KERB } from './drammen-ground';
 import { tree } from './flora';
 import { layer, shapes, type Frame, type Shapes } from './kit';
 import type { TreeKind } from './land';
 import { person } from './props';
+import { DASH, ROAD } from './road';
 import type { roadPath } from './terrain';
 
 /** A frame at a point, turned `yaw` radians clockwise from north. */
@@ -60,7 +62,7 @@ export function plainBridge(k: Shapes, city: City, b: Deck, x0: number, z0: numb
   });
   for (let i = 1; i < n; i++) {
     const [p, q] = [row[i - 1], row[i]];
-    k.quad(rail ? '#857a71' : '#5a5c69', p(-half, 0.06), p(half, 0.06), q(half, 0.06), q(-half, 0.06));
+    k.quad(rail ? '#857a71' : ROAD.asphalt, p(-half, 0.06), p(half, 0.06), q(half, 0.06), q(-half, 0.06));
     k.quad('#a7a39c', p(-half, -0.9), p(half, -0.9), q(half, -0.9), q(-half, -0.9), 0.7);
     for (const s of [-half, half]) {
       k.quad('#c6c2ba', p(s, -0.9), q(s, -0.9), q(s, 0.25), p(s, 0.25));
@@ -69,6 +71,11 @@ export function plainBridge(k: Shapes, city: City, b: Deck, x0: number, z0: numb
       k.box((x, y, z) => new T.Vector3(base.x + x, base.y + y, base.z + z), 0, 0, 0, 0.09, 1, 0.09, '#8c949b');
     }
     const x = b.line[i * 2], z = b.line[i * 2 + 1], drop = b.height[i] - Math.min(city.height(x, z), b.height[i]);
+    // Where the bridge meets the land, a wall closes the gap below it.
+    if ((i === 1 && b.landed[0]) || (i === n - 1 && b.landed[1])) {
+      const e = i === n - 1 ? q : p, at = i === n - 1 ? i : 0, foot = Math.min(-0.9, city.height(b.line[at * 2], b.line[at * 2 + 1]) - b.height[at] - 2.5);
+      k.quad('#a7a39c', e(-half, foot), e(half, foot), e(half, 0.06), e(-half, 0.06), 0.85);
+    }
     if (i % 3 || i === n - 1 || drop < 3 || (city.nearestRoad(x, z)?.away ?? 99) < 7) continue;
     k.pillar(standing(x - x0, b.height[i] - drop - 3, z - z0), 0, 0, 0, 0.7, drop + 2.2, '#a7a39c', 0.7, 8, false);
   }
@@ -101,6 +108,9 @@ export function underpass(k: Shapes, city: City, x0: number, z0: number) {
   }
 }
 
+/** Paving of pedestrian streets, and of the walks beside a road. */
+const PAVED = '#a79b8e', WALK = '#b4aca3';
+
 /** The asphalt under the wheels, with lines, lamps and street names, 100 m at a time. */
 export function riddenRoad(at: ReturnType<typeof roadPath>, lengthM: number, city: City | undefined, start: number, length: number) {
   const group = new T.Group(), origin = at(start);
@@ -108,24 +118,49 @@ export function riddenRoad(at: ReturnType<typeof roadPath>, lengthM: number, cit
   const ground = layer(), objects = layer(), light = layer();
   const { kit: earth } = shapes(ground), { kit: k } = shapes(objects, light);
   const local = (d: number, side: number, up: number) => at(d, side, up).sub(origin);
-  const street = (metre: number): RiddenStreet => city?.ride.findLast(({ from }) => from <= metre) ?? { from: 0, name: '', kind: MAIN, width: 6.6 };
-  const half = (metre: number) => {
-    // Widths change over 20 m instead of in a step.
-    const here = street(metre), before = street(Math.max(0, here.from - 1));
-    return Math.max(3.05, T.MathUtils.lerp(before.width, here.width, Math.min(1, (metre - here.from) / 20)) / 2);
-  };
-  const strip = (d: number, x: number, w: number, up: number, tint: string, long = 2) => earth.quad(tint, local(d, x, up), local(d, x + w, up), local(d + long, x + w, up), local(d + long, x, up));
+  const street = (metre: number): RiddenStreet => city?.street(metre) ?? { from: 0, name: '', kind: MAIN, width: 6.6 };
+  const half = (metre: number) => city?.half(metre) ?? 3.3;
   const end = Math.min(start + length, lengthM);
-  for (let d = start; d < end; d += 2) {
-    const { kind } = street(d), bridge = city?.bridged(d) ?? true;
-    const paved = kind === STREET.pedestrian;
-    const tint = paved ? '#a79b8e' : '#434758';
-    const long = Math.min(2, end - d), [a, b] = [half(d), half(d + long === lengthM ? 0 : d + long)];
-    earth.quad(tint, local(d, -a, 0), local(d, a, 0), local(d + long, b, 0), local(d + long, -b, 0));
-    if (!bridge) for (const s of [-1, 1]) earth.quad(paved ? tint : '#8f8a88', local(d, s * a, 0), local(d, s * (a + 0.7), -0.16), local(d + long, s * (b + 0.7), -0.16), local(d + long, s * b, 0));
-    if (kind === MAIN && d % 8 < 4) strip(d, -0.06, 0.12, 0.012, '#edba75', long);
-    if (kind === MAIN || bridge) for (const s of [-1, 1]) earth.quad('#efe4d5', local(d, s * (a - 0.35), 0.012), local(d, s * (a - 0.25), 0.012), local(d + long, s * (b - 0.25), 0.012), local(d + long, s * (b - 0.35), 0.012));
+  const wrap = (metre: number) => (metre >= lengthM ? metre - lengthM : metre);
+  /** A strip along the road between two distances out from its edge, in pieces that follow the bends. */
+  function strip(side: number, from: number, to: number, [near, nearUp]: readonly [number, number], [far, farUp]: readonly [number, number], tint: string) {
+    for (let d = from; d < to; d += 2) {
+      const next = Math.min(to, d + 2), a = half(d), b = half(wrap(next));
+      earth.quad(tint, local(d, side * (a + near), nearUp), local(d, side * (a + far), farUp), local(next, side * (b + far), farUp), local(next, side * (b + near), nearUp));
+    }
   }
+  const step = 0.5, crossed = new Set<number>();
+  for (const side of [-1, 1]) {
+    // Stretches with a kerb, and mouths where another street runs in and the asphalt goes on.
+    const joins = (d: number) => city?.joining(wrap(d), side * (half(wrap(d)) + KERB));
+    for (let from = start, join = joins(start); from < end;) {
+      let to = from, next = join;
+      while (to < end && next === join) {
+        if (join === 'across') crossed.add(Math.floor(to));
+        to = Math.min(end, to + step);
+        next = joins(to);
+      }
+      const { kind } = street(from), bridge = city?.bridged(from) ?? true, paved = kind === STREET.pedestrian;
+      if (join) strip(side, from, to, [0, 0], [0.5, -0.17], paved ? PAVED : ROAD.asphalt);
+      else if (!bridge) {
+        strip(side, from, to, [0, 0], [KERB, -0.02], paved ? PAVED : ROAD.kerb);
+        strip(side, from, to, [KERB, -0.02], [KERB + 0.5, -0.17], paved ? PAVED : WALK);
+      }
+      if ((kind === MAIN || bridge) && join !== 'across') strip(side, from, to, [-0.35, 0.012], [-0.25, 0.012], ROAD.edge);
+      from = to;
+      join = next;
+    }
+  }
+  const zebras = city?.zebras.filter(({ metre }) => metre >= start && metre < end) ?? [];
+  for (let d = start; d < end; d += 2) {
+    const { kind } = street(d), next = Math.min(end, d + 2), a = half(d), b = half(wrap(next));
+    earth.quad(kind === STREET.pedestrian ? PAVED : ROAD.asphalt, local(d, -a, 0), local(d, a, 0), local(next, b, 0), local(next, -b, 0));
+    // The centre line stops at junctions and crossings, as it does on the streets around.
+    if (kind !== MAIN || d % (DASH[0] + DASH[1]) >= DASH[0] || crossed.has(d) || crossed.has(d + 1) || zebras.some(({ metre }) => Math.abs(metre - d - 1) < 3)) continue;
+    earth.quad(ROAD.line, local(d, -0.06, 0.012), local(d, 0.06, 0.012), local(next, 0.06, 0.012), local(next, -0.06, 0.012));
+  }
+  for (const { metre, from, to } of zebras)
+    for (let x = from + 0.25; x + 0.5 < to; x++) earth.quad(ROAD.edge, local(metre - 1.5, x, 0.013), local(metre - 1.5, x + 0.5, 0.013), local(metre + 1.5, x + 0.5, 0.013), local(metre + 1.5, x, 0.013));
   if (city) {
     for (const metre of city.lamps) {
       if (metre < start || metre >= end) continue;

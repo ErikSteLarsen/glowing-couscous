@@ -9,6 +9,32 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
 
 ## Latest change
 
+- Riding with others (`RIDE-TOGETHER-001`, 2026-12-23). Riders choose Online or
+  Offline, see the nearest 20 on their course, and join someone who says yes. A
+  group stays together on the road while each ride keeps its own watts, distance
+  and climbing. Unsaved rides now write to the database once a minute instead of
+  every ten seconds. The realtime service is **not deployed** and the feature is hidden
+  until it is configured. VERIFY_RESULT Two to three signed-in Chromium pages with
+  simulated trainers and a local service covered requests, joining, leaving, a
+  12-second service outage, going Offline mid-ride and saving; ten simulated riders
+  held 60 frames a second at 1440 px and 390 px on a desktop GPU. Recorded altitude
+  can differ from the road by up to about 160 m partway through a lap when riders
+  of very different power share a group; climbing stays right. Not checked with a physical
+  trainer or phone, Safari, real network delay or the deployed service.
+- Joined-up courses (2026-12-23). All roads share one style, streets
+  open into the ridden road in Drammen, and zebras cross it. Bridges on the
+  courses stand on piers and land on abutments or banks; a Drammen motorway ramp
+  that ended 15 m up now meets its bridge. Objects stand on the drawn ground.
+  Banks rise to bridge decks, rails bend into the ground and earth banks up
+  against buildings.
+  Compared with the previous version in Chromium at ten places: the same draw calls and median
+  frame time, and triangles within 0.5 %. Drammen's map takes about 15 ms longer
+  to prepare, once per ride. `tests/course-scenery.test.mjs` and
+  `tests/drammen.test.mjs` check ground contact, bridge landings, meeting decks, junctions and zebras.
+  Every `pnpm verify:full` step passed, run as separate commands: 769 database-enabled
+  suite tests with no skips, 23 browser tests and 41 desktop tests. Two database tests
+  failed once while run beside other checks, then passed in a full run alone. Checked in
+  rendered pictures, not on a ride in the app or on a slower computer.
 - Course map and full-screen ride view (2026-12-23). The course fills the screen
   behind the header. A map with the rider and nearby elevation replaces the
   elevation strip, every view shows power against its target the same way, and

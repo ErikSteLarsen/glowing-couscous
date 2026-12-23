@@ -4,15 +4,33 @@ import { person } from './props';
 import { beast, HORSE } from './riverside-animals';
 import { disc } from './riverside-buildings';
 
+/** A stone abutment under one end of a deck, down into the bank, with a pier on its outer corner. `into` points along the deck. */
+function abutment(k: Kit, end: number, into: number, x: number, reach: number) {
+  const a = end - into * 0.4, b = end + into * 3, outer = reach + 0.3, side = Math.sign(x);
+  const foot = Math.min(...[a, b].flatMap((d) => [3.61, outer].map((u) => k.rise(d, side * u)))) - 0.6;
+  const p = (d: number, u: number, up: number) => k.along(d, side * u, up);
+  const wall = (d: number, u: number, e: number, v: number, shade: number) => k.quad(TINT.stone, p(d, u, foot), p(e, v, foot), p(e, v, -0.1), p(d, u, -0.1), shade);
+  wall(a, 3.61, a, outer, 0.95);
+  wall(a, outer, b, outer, 0.85);
+  wall(b, outer, b, 3.61, 0.75);
+  k.quad(TINT.stone, p(a, 3.61, -0.08), p(a, outer, -0.08), p(end, outer, -0.08), p(end, 3.61, -0.08));
+  link(k, p(end - into * 0.05, reach - 0.1, -1.4), p(end - into * 0.05, reach - 0.1, 1.15), 0.8, TINT.stone);
+}
 /** A deck beside the road over open water, with an edge beam and a low rail. */
 function wings(k: Kit, reach: number, half: number, deck: string, edge: string, cap: string) {
   for (const side of [-1, 1]) for (let d = -half; d < half; d += 3) {
+    const next = Math.min(d + 3, half);
     const p = (at: number, x: number, up: number) => k.along(at, side * x, up);
-    k.quad(deck, p(d, 3.61, -0.09), p(d, reach, -0.09), p(d + 3, reach, -0.09), p(d + 3, 3.61, -0.09), (d / 3) % 2 ? 1 : 0.95);
-    k.quad(edge, p(d, reach, 0.12), p(d, reach, -1.2), p(d + 3, reach, -1.2), p(d + 3, reach, 0.12));
-    k.quad(cap, p(d, reach - 0.35, 0.13), p(d, reach + 0.05, 0.13), p(d + 3, reach + 0.05, 0.13), p(d + 3, reach - 0.35, 0.13));
+    k.quad(deck, p(d, 3.61, -0.09), p(d, reach, -0.09), p(next, reach, -0.09), p(next, 3.61, -0.09), (d / 3) % 2 ? 1 : 0.95);
+    k.quad(edge, p(d, reach, 0.12), p(d, reach, -1.2), p(next, reach, -1.2), p(next, reach, 0.12));
+    k.quad(cap, p(d, reach - 0.35, 0.13), p(d, reach + 0.05, 0.13), p(next, reach + 0.05, 0.13), p(next, reach - 0.35, 0.13));
     link(k, p(d, 4.2, -0.1), p(d, 4.2, 0.9), 0.1, TINT.milk);
-    for (const y of [0.5, 0.92]) link(k, p(d, 4.2, y), p(d + 3, 4.2, y), y > 0.6 ? 0.13 : 0.07, y > 0.6 ? cap : TINT.milk);
+    for (const y of [0.5, 0.92]) link(k, p(d, 4.2, y), p(next, 4.2, y), y > 0.6 ? 0.13 : 0.07, y > 0.6 ? cap : TINT.milk);
+  }
+  for (const side of [-1, 1]) for (const into of [-1, 1]) {
+    abutment(k, -into * half, into, side, reach);
+    // The rail bends down into the bank.
+    link(k, k.along(-into * half, side * 4.2, 0.92), k.along(-into * (half + 2.4), side * 4.2, -0.25), 0.13, cap);
   }
 }
 export function steelBridge(k: Kit) {
@@ -61,7 +79,7 @@ export function coveredBridge(k: Kit) {
     for (const side of [-1, 1]) link(k, k.along(d, side * 11.9, 8.6), k.along(d, 0, 13.4), 0.5, TINT.milk);
     disc(k, k.road(d), 0, 10.5, d < 0 ? 0.1 : -0.2, 1.15, TINT.brass);
     disc(k, k.road(d), 0, 10.5, d < 0 ? 0.2 : -0.3, 0.85, TINT.blue, 0.2);
-    for (let i = -4; i <= 4; i++) k.ball(k.road(d), i * 2.2, 8.6 - 0.35 * Math.cos(i * 1.6), 0.4, 0.42, i % 2 ? TINT.red : '#7dbb4e', 0.42, 7, 4);
+    for (let i = -4; i <= 4; i++) k.ball(k.road(d), i * 2.2, 8.6 - 0.35 * Math.cos(i * 1.6), 0.4, 0.42, i % 2 ? TINT.red : '#7dbb4e', 0.42, 6, 3);
   }
 }
 

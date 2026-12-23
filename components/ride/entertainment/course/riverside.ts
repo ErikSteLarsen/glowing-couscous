@@ -60,10 +60,10 @@ const poppyDowns: Side = { ...petals, tints: ['#b9c65b', '#d3c065', '#93a65a'], 
 const lawn: Side = { ...parkland, tints: ['#a2ce60', '#93c768', '#64995b'] };
 
 const areas: Area[] = [
-  { name: 'Market Quay', from: 0, left: quay, right: town, blend: 45, posts: false },
+  { name: 'Market Quay', from: 0, left: quay, right: town, blend: 45, posts: false, kerb: '#b9ad98' },
   { name: 'Poplar Walk', from: 550, left: reedBank, right: parkland, blend: 55 },
   { name: 'Bulb Polders', from: 1150, left: riverMeadow, right: petals, blend: 60 },
-  { name: 'Kingfisher Bridge', from: 1838, left: gorge, right: gorge, blend: 14, posts: false },
+  { name: 'Kingfisher Bridge', from: 1838, left: gorge, right: gorge, blend: 14, posts: false, kerb: '#8f9c9c', bridge: '#b9b2a2', landings: [1843, 1957] },
   { name: 'Gold Span', from: 1962, left: wheat, right: highMeadow, blend: 14, posts: false },
   { name: 'Valley Express', from: 2600, left: embankment, right: dairy, blend: 60 },
   { name: 'Buttercup Common', from: 3550, left: buttercups, right: canal, blend: 60 },
@@ -75,7 +75,7 @@ const areas: Area[] = [
   { name: 'Summer Fair', from: 6420, left: fairground, right: lawn, blend: 50, posts: false },
   { name: 'Sunflower Bend', from: 7190, left: petals, right: highMeadow, blend: 60 },
   { name: 'Poppy Downs', from: 7440, left: poppyDowns, right: highMeadow, blend: 40 },
-  { name: 'Apple Bridge', from: 8020, left: gorge, right: gorge, blend: 12, posts: false },
+  { name: 'Apple Bridge', from: 8020, left: gorge, right: gorge, blend: 12, posts: false, kerb: '#8a6f5a', bridge: '#a99f8e', landings: [8022, 8098] },
   { name: 'Apple Bank', from: 8100, left: highMeadow, right: orchards, blend: 12, posts: false },
   { name: 'Regatta', from: 8650, left: regattaBank, right: lawn, blend: 60 },
   { name: 'Kitchen Gardens', from: 9350, left: gardenQuay, right: town, blend: 50, posts: false },

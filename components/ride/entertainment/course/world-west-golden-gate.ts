@@ -124,6 +124,13 @@ function anchorage(k: Kit, forward: 1 | -1) {
   }
 }
 
+/** A concrete block from the water up, where the deck and its trusses meet the bank. */
+function abutment(k: Kit, away: 1 | -1) {
+  const f = k.road(0), low = k.afloat(0, 12).base.y - f.base.y - 2;
+  k.box(f, 0, low, 0, 23.4, -low - 0.2, 4, CONCRETE_DARK);
+  // The rails bend down into the bank.
+  for (const side of [-1, 1]) for (const [x, y, thick] of [[4.35, 0.8, 0.13], [8.2, 1.35, 0.12]]) link(k, k.along(0, side * x, y), k.along(away * 2.8, side * x, -0.25), thick, ORANGE);
+}
 function pilotBoat(s: Shapes, f: Frame) {
   hull(s, f, 16, 4.6, 1.9, '#f1ede0', '#9aa09a', INK);
   s.box(f, 0, 1.5, 1, 3.2, 1.7, 7, '#f7f2e4');
@@ -185,8 +192,8 @@ function scrub(k: Kit, from: number, to: number, metre: number) {
 function bayShore(k: Kit) {
   wallRun(k, -98, 86, -10.8, 0.75, CONCRETE, '#cdc7b7');
   wallRun(k, -98, 46, 10.8, 0.75, CONCRETE, '#cdc7b7');
-  for (const side of [-1, 1]) strip(k, -98, 88, side * 6.4, side * 10.6, '#c2bba9', 0.13);
-  for (let d = -86; d < 84; d += 24) for (const side of [-1, 1]) {
+  for (const side of [-1, 1]) strip(k, -98, side < 0 ? 88 : 72, side * 6.4, side * 10.6, '#c2bba9', 0.13);
+  for (let d = -86; d < 84; d += 24) for (const side of d < 60 ? [-1, 1] : [-1]) {
     lamp(k, beside(k, d + side * 6, side * 10), { h: 4.4, tint: '#3d5153' });
     if (d % 48 < 24) bench(k, beside(k, d + 8, side * 9.6), '#9a7658');
     if (k.random() < 0.6) passer(k, beside(k, d + 13, side * (7.6 + k.random() * 1.6)));
@@ -242,6 +249,8 @@ export const goldenGateSights: Sight[] = [
   ...stretches('Golden Gate deck', BRIDGE.from, BRIDGE.to, deck),
   ...stretches('Headland scrub', 3482, 3620, scrub),
   { name: 'Bay shore', at: 2800, build: bayShore },
+  { name: 'South abutment', at: BRIDGE.from, build: (k) => abutment(k, -1) },
+  { name: 'North abutment', at: BRIDGE.to, build: (k) => abutment(k, 1) },
   { name: 'Pilot boat', at: 2760, build: (k) => floating(k, onWater(k, 0, -36, 0.4), pilotBoat) },
   { name: 'Timber pier', at: 2790, build: pier },
   { name: 'Lookout', at: 2860, build: lookout },

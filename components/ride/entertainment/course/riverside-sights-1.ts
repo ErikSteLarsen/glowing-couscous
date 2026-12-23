@@ -107,14 +107,20 @@ export const firstHalf: Sight[] = [
     name: 'Village footbridge', at: 980, clear: [[-8, 8, -24, 24]],
     build(k) {
       const f = k.road(0), rise = (x: number) => 8 + 1.8 * (1 - (x / 14) ** 2);
+      const shore = k.afloat(0, -23).base.y - f.base.y;
       for (let x = -14; x < 14; x += 2) {
         k.poly(f, TINT.plank, [[x, rise(x), -1.4], [x, rise(x), 1.4], [x + 2, rise(x + 2), 1.4], [x + 2, rise(x + 2), -1.4]]);
         for (const z of [-1.4, 1.4]) { k.beam(f, [x, rise(x) - 0.1, z], [x + 2, rise(x + 2) - 0.1, z], 0.45, TINT.red); k.beam(f, [x, rise(x) + 1.05, z], [x + 2, rise(x + 2) + 1.05, z], 0.15, TINT.milk); k.beam(f, [x, rise(x), z], [x, rise(x) + 1.05, z], 0.12, TINT.milk); }
       }
       for (const side of [-1, 1]) {
         for (const z of [-1.4, 1.4]) { k.beam(f, [side * 14, 8, z], [side * 14, -6, z], 0.5, TINT.red); k.beam(f, [side * 14, 4.5, z], [side * 8, rise(8) - 0.2, z], 0.3, TINT.red); }
-        k.beam(f, [side * 14, 8, 0], [side * 25, side < 0 ? -2 : 0, 0], 1.8, TINT.plank);
+        // The far bank is water, so the left ramp comes down on a boardwalk back to the shore.
+        const x = side * (side < 0 ? 23 : 25), y = side < 0 ? shore + 0.5 : 0;
+        k.beam(f, [side * 14, 8, 0], [x, y, 0], 1.8, TINT.plank);
+        for (const z of [-0.85, 0.85]) k.beam(f, [side * 14, 9.95, z], [x, y + 1.9, z], 0.15, TINT.milk);
       }
+      k.box(f, -17.5, shore + 0.3, 0, 13, 0.25, 2.2, TINT.plank);
+      for (const x of [-23, -17.5]) for (const z of [-0.9, 0.9]) k.box(f, x, shore - 4, z, 0.3, 4.4, 0.3, TINT.wood);
       for (let i = 0; i < 6; i++) person(k, shift(f, -6 + i * 2.4, rise(-6 + i * 2.4), 0.8, Math.PI / 2), 0, 0, { top: TEAM[i], cheer: i % 2 === 0 });
       bunting(k, f, [-13, 8.2, 1.6], [13, 8.2, 1.6], -1.4);
     },
@@ -166,7 +172,11 @@ export const firstHalf: Sight[] = [
       spire(k, k.ground(7, -29), 0, 0, 3, 9, TINT.brick, TINT.slate);
       for (let d = -12; d < 12; d += 3) { const f = k.along(d, -21, 1), g = k.along(d + 3, -21, 1); link(k, f, g, 1.4, TINT.stone); }
       awning(k, shift(k.ground(0, -21.6), 0, 1.2, 0), 2.4, 16, 3.2, TINT.red);
-      for (let i = 0; i < 7; i++) person(k, k.ground(-6 + i * 2, -20.9, 0, 0.9), 0, 0, { top: TEAM[i], cheer: i % 3 === 0 });
+      for (let i = 0; i < 7; i++) {
+        const f = k.ground(-6 + i * 2, -20.9);
+        // On top of the platform, which is level with the road and not with the land.
+        person(k, f, 0, 0, { top: TEAM[i], cheer: i % 3 === 0, y: k.along(-6 + i * 2, -21, 1.7).y - f.base.y });
+      }
     },
   },
   { name: 'Calves', at: 2905, clear: [[-10, 10, 8, 20]], build(k) { herd(k, 0, 12, 5, 14, 1); gallop(k, -40, 40, 9.4, (s, o) => beast(s, o, 1, { body: '#b8693b', patch: '#fff0d6' })); } },
