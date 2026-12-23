@@ -5,7 +5,7 @@
  */
 import { defaultLook, readLook, type RiderLook } from '../ride/rider-look.ts';
 import { createMotionReporter, createRemoteTrack, type OwnPosition, type RemoteTrack } from './motion.ts';
-import { ASK_MS, CLOSE, SUBPROTOCOL, motionRow, rowMotion, type AskFailure, type ClientMessage, type ServerMessage } from './protocol.ts';
+import { ASK_MS, CLOSE, STILL_MPS, SUBPROTOCOL, motionRow, rowMotion, type AskFailure, type ClientMessage, type ServerMessage } from './protocol.ts';
 
 type Socket = Pick<WebSocket, 'send' | 'close' | 'readyState'> & {
   onopen: (() => void) | null;
@@ -38,8 +38,8 @@ const CONNECT_TIMEOUT_MS = 10_000;
 const MAX_BACKOFF_MS = 30_000;
 /** The room answers every ask; this is for when its answer never arrives. */
 const ASK_GIVE_UP_MS = ASK_MS + 5000;
-/** Paused this long the connection is let go, so a forgotten ride keeps no room awake. */
-export const REST_MS = 120_000;
+/** Paused or standing still this long the connection is let go, so a forgotten ride keeps no room awake. */
+export const REST_MS = 300_000;
 export const REST_GROUP_MS = 600_000;
 const noGroup: readonly number[] = [];
 
@@ -279,7 +279,7 @@ export function createTogether({ getTicket, now, onChange, random = Math.random,
       own = position;
       if (ended()) return;
       const t = now();
-      if (position.paused) {
+      if (position.paused || position.speedMps < STILL_MPS) {
         pausedSince ??= t;
         checkRest();
       } else {

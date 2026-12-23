@@ -187,7 +187,7 @@ test('the saved extra interval reaches My activities and Strava with measured TS
     const stravaPost = createStravaPostService({
       db,
       connection: {
-        writeAccessForUser: async () => ({ state: 'not-connected', canConnect: false }),
+        writeAccessForUser: async () => ({ state: 'not-connected', canConnect: false, places: null }),
         writeTokenForUser: async () => { throw new Error('The ride review should never request an upload token'); },
       },
     });

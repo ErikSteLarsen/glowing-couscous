@@ -160,3 +160,10 @@ test('password recovery rejects insecure production URLs and overlong bcrypt pas
   }), null);
   assert.equal(await testHarness.service.completeReset('x'.repeat(43), 'x'.repeat(73)), false);
 });
+
+test('without AUTH_URL production reset links open the public site', () => {
+  const email = { RESEND_API_KEY: 'key', PASSWORD_RESET_FROM_EMAIL: 'Tempo <accounts@tempo.example>' };
+  assert.equal(getPasswordResetEmailConfig({ ...email, NODE_ENV: 'production' })?.appOrigin, 'https://www.temporide.app');
+  assert.equal(getPasswordResetEmailConfig({ ...email, NODE_ENV: 'development' }), null);
+  assert.equal(getPasswordResetEmailConfig({ NODE_ENV: 'production' }), null);
+});

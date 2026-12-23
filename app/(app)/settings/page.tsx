@@ -36,6 +36,7 @@ export default async function SettingsPage({ searchParams }: {
           connected={strava.connected}
           canConnect={strava.canConnect}
           athleteName={strava.athleteName}
+          places={strava.places}
           oauthResult={typeof query.strava === 'string' ? query.strava : undefined}
         />
         {together && <RidingOnlineSettings settings={together} suggestedName={suggestedAlias(account.name)} />}

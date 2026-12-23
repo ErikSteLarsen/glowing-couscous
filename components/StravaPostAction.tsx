@@ -1,9 +1,9 @@
 'use client';
 
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
-import { StravaConnectButton, StravaPrivacyNote } from '@/components/StravaConnectButton';
+import { StravaConnectButton, StravaPlacesCount, StravaPrivacyNote, stravaIsFull } from '@/components/StravaConnectButton';
 import { useRouter } from 'next/navigation';
-import { Check, ExternalLink, X } from 'lucide-react';
+import { Check, Download, ExternalLink, X } from 'lucide-react';
 import { Dialog, DialogBackdrop, DialogClose, DialogContent, DialogDescription, DialogTitle } from '@ui-sdk/react/dialog';
 import {
   compactSecondaryButtonClassName,
@@ -122,7 +122,7 @@ export function StravaPostAction({
       return;
     }
     if (payload?.reason === 'needs-scope' || payload?.reason === 'not-connected') {
-      setView((current) => current ? { ...current, access: payload?.reason === 'needs-scope' ? { state: 'needs-scope' } : { state: 'not-connected', canConnect: true } } : current);
+      setView((current) => current ? { ...current, access: payload?.reason === 'needs-scope' ? { state: 'needs-scope' } : { state: 'not-connected', canConnect: true, places: null } } : current);
       setState({ kind: 'editing' });
       return;
     }
@@ -133,6 +133,8 @@ export function StravaPostAction({
   const connectHref = `/api/strava/connect?returnTo=${encodeURIComponent(returnPath)}`;
   const tcxHref = apiPath(activityId, '/tcx');
   const access = view?.access;
+  const places = access?.state === 'not-connected' && access.canConnect ? access.places : null;
+  const full = places !== null && stravaIsFull(places);
 
   const manualFallback = (
     <p className="text-[13px] leading-relaxed text-[var(--text-secondary)]">
@@ -163,6 +165,25 @@ export function StravaPostAction({
         <span className="underline underline-offset-2">View on Strava</span><ExternalLink aria-hidden="true" size={15} strokeWidth={1.8} />
       </a>
     );
+  } else if (full) {
+    body = (
+      <div className="space-y-3">
+        <p className="text-[15px] font-medium text-[var(--text)]">Upload it yourself</p>
+        <ol className="grid gap-2">
+          <li>
+            <a href={tcxHref} download className={`${secondaryButtonClassName} min-h-12 w-full !justify-start gap-3`}>
+              <span className="data text-[var(--text-muted)]">1</span>Download your ride<Download aria-hidden="true" size={16} strokeWidth={1.8} className="ml-auto" />
+            </a>
+          </li>
+          <li>
+            <a href={STRAVA_UPLOAD_URL} target="_blank" rel="noreferrer" className={`${secondaryButtonClassName} min-h-12 w-full !justify-start gap-3`}>
+              <span className="data text-[var(--text-muted)]">2</span>Add the file on Strava<ExternalLink aria-hidden="true" size={16} strokeWidth={1.8} className="ml-auto" />
+            </a>
+          </li>
+        </ol>
+      </div>
+    );
+    actions = <DialogClose type="button" className={secondaryButtonClassName}>Cancel</DialogClose>;
   } else if (access?.state === 'not-connected') {
     body = (
       <div className="space-y-3">
@@ -172,6 +193,7 @@ export function StravaPostAction({
             ? 'You’ll sign in on Strava, allow Tempo to upload activities, and come straight back here.'
             : 'Strava isn’t set up on this Tempo server yet.'}
         </p>
+        {places ? <StravaPlacesCount places={places} /> : null}
         {manualFallback}
       </div>
     );
@@ -294,6 +316,7 @@ export function StravaPostAction({
               <DialogTitle className={sectionHeadingClassName}>Post to Strava</DialogTitle>
               <DialogDescription className="mt-1 text-[13px] text-[var(--text-secondary)]">
                 {state.kind === 'posted' ? 'Your activity is on Strava.'
+                  : full ? `All ${places.limit} Strava spots are taken. We’ll apply for more as soon as possible.`
                   : access?.state === 'not-connected' ? 'Strava isn’t connected yet.'
                     : access?.state === 'needs-scope' ? 'Tempo needs one more permission.'
                       : 'This title and description go to Strava. Edit them before you post.'}

@@ -1,8 +1,8 @@
 import { randomBytes } from 'node:crypto';
 import { NextResponse } from 'next/server';
 import { getCurrentUser } from '@/lib/auth-session';
-import { stravaOAuthBase } from '@/lib/strava-service';
-import { safeStravaOAuthReturn, STRAVA_REQUESTED_SCOPES } from '@/lib/strava-post';
+import { stravaOAuthBase, stravaService } from '@/lib/strava-service';
+import { safeStravaOAuthReturn, stravaOAuthDestination, STRAVA_REQUESTED_SCOPES } from '@/lib/strava-post';
 
 const STATE_COOKIE = 'tempo_strava_oauth_state';
 const RETURN_COOKIE = 'tempo_strava_return';
@@ -17,6 +17,12 @@ export async function GET(request: Request) {
   if (!clientId || !process.env.STRAVA_CLIENT_SECRET?.trim() || !process.env.STRAVA_TOKEN_ENCRYPTION_KEY?.trim()) {
     if (returnTo === 'setup') return NextResponse.redirect(new URL('/athlete/setup/strava?strava=error:unavailable', url));
     return NextResponse.json({ error: 'You can’t connect Strava right now.' }, { status: 503 });
+  }
+
+  if (!await stravaService.hasPlaceFor(user.id)) {
+    const destination = new URL(stravaOAuthDestination(returnTo === 'setup' ? returnTo : null, 'error:full'), url);
+    destination.searchParams.set('strava', 'error:full');
+    return NextResponse.redirect(destination);
   }
 
   const callbackBase = process.env.AUTH_URL?.trim() || request.url;

@@ -13,7 +13,7 @@ export function JoinChoice({ riders, join, onJoin }: { riders: readonly RiderRef
     <div className="mt-2">
       <div role="group" aria-label="Who to ride with" className="flex gap-2">
         <button type="button" aria-pressed={!open} className={`${getSegmentedChoiceClassName(!open)} min-h-11`} onClick={() => { setJoining(false); onJoin(null); }}>Ride on my own</button>
-        <button type="button" aria-pressed={open} className={`${getSegmentedChoiceClassName(open)} min-h-11`} onClick={() => setJoining(true)}>Join someone</button>
+        <button type="button" aria-pressed={open} className={`${getSegmentedChoiceClassName(open)} min-h-11`} onClick={() => setJoining(true)}>Ride in a group</button>
       </div>
       {open && (
         <>
@@ -26,7 +26,7 @@ export function JoinChoice({ riders, join, onJoin }: { riders: readonly RiderRef
               </li>
             ))}
           </ul>
-          <p className="mt-1 text-xs text-[var(--text-muted)]">{join ? `${join.name} is asked when your ride starts.` : 'Choose who to ask.'}</p>
+          <p className="mt-1 text-xs text-[var(--text-muted)]">{join ? `${join.name} is asked when your ride starts.` : 'Choose who to ride with. They get a request when your ride starts.'}</p>
         </>
       )}
     </div>

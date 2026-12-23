@@ -3,6 +3,7 @@ import bcrypt from 'bcryptjs';
 import { prisma } from './prisma.ts';
 import { isPlausibleEmailAddress, normalizeEmailAddress } from './email-address.ts';
 import { lockSessionVersion } from './auth-session-identity.ts';
+import { PUBLIC_SITE_URL } from './public-site.ts';
 
 const TOKEN_LIFETIME_MS = 30 * 60 * 1000;
 const REQUEST_COOLDOWN_MS = 60 * 1000;
@@ -19,7 +20,8 @@ type PasswordResetEnvironment = {
 export function getPasswordResetEmailConfig(environment: PasswordResetEnvironment = process.env) {
   const apiKey = environment.RESEND_API_KEY?.trim();
   const from = environment.PASSWORD_RESET_FROM_EMAIL?.trim();
-  const authUrl = environment.AUTH_URL?.trim();
+  // Production answers on two addresses, so it sets no AUTH_URL; reset links open the public site.
+  const authUrl = environment.AUTH_URL?.trim() || (environment.NODE_ENV === 'production' ? PUBLIC_SITE_URL : undefined);
   if (!apiKey || !from || !authUrl) return null;
 
   try {

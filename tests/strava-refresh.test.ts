@@ -2,7 +2,7 @@ import { sharedClientSchema } from './shared-client-schema.ts';
 import { stravaPostService } from '../lib/strava-post-service.ts';
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { StravaRevokedError, stravaService } from '../lib/strava-service.ts';
+import { StravaFullError, StravaRevokedError, stravaService } from '../lib/strava-service.ts';
 import { disposableDatabaseSkip, withDisposableDatabase } from './disposable-postgres.ts';
 
 function revokedRefreshResponse() {
@@ -157,6 +157,24 @@ test('Strava refresh and disconnect in PostgreSQL', { skip: disposableDatabaseSk
       const result = await post();
       assert.ok(result.ok && result.duplicate);
       assert.equal((await readRide(ride.id)).stravaPostActivityId, '77');
+    });
+
+    await context.test('nobody new connects once every place is taken, and a place opens on disconnect', async (t) => {
+      const fetch = t.mock.method(globalThis, 'fetch', async (url: string) => String(url).endsWith('/oauth/revoke') ? new Response(null) : Response.json({
+        athlete: { id: 104 }, access_token: 'access', refresh_token: 'refresh', expires_at: Math.floor(Date.now() / 1000) + 7200,
+      }));
+      const [holder] = await db.stravaConnection.findMany({ take: 1 });
+      const newcomer = await db.user.create({ data: { email: 'newcomer@example.test' } });
+      const taken = await db.stravaConnection.count();
+      process.env.STRAVA_ATHLETE_LIMIT = String(taken);
+      t.after(() => { delete process.env.STRAVA_ATHLETE_LIMIT; });
+      assert.deepEqual((await stravaService.connectionForUser(newcomer.id)).places, { taken, limit: taken });
+      await assert.rejects(stravaService.connectAccount(newcomer.id, 'code', 'activity:write'), StravaFullError);
+      assert.equal(fetch.mock.callCount(), 0);
+      assert.equal(await stravaService.hasPlaceFor(holder.userId), true);
+      await stravaService.disconnectForUser(holder.userId);
+      await stravaService.connectAccount(newcomer.id, 'code', 'activity:write');
+      assert.equal(await db.stravaConnection.count(), taken);
     });
   }, { schema: sharedClientSchema });
 });
