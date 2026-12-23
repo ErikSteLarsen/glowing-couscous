@@ -5,6 +5,7 @@ import { riderMotion } from '@/lib/ride/rider-motion';
 import { curvatureAt, gradientAt, headingAt, type CourseId, type VirtualCourse } from '@/lib/ride/virtual-course';
 import { createCyclist } from './cyclist';
 import { realTown } from './drammen';
+import { peloton } from './peloton';
 import { release } from './release';
 import { reflector } from './roadside';
 import { courseLook } from './looks';
@@ -57,6 +58,7 @@ export function nordicPass(canvas: HTMLCanvasElement, course: VirtualCourse & { 
   scene.add(air.group, sun, air.fill, bike);
   const at = roadPath(course);
   scene.add(lake.mesh);
+  const others = peloton(scene, course, at);
   const town = course.road && realTown({ course, at, lake, scene, renderer, small: canvas.clientWidth < 768 });
   const build = countryside(course, scenery.map, at, lake);
   const sections = new Map<number, Section>();
@@ -121,6 +123,7 @@ export function nordicPass(canvas: HTMLCanvasElement, course: VirtualCourse & { 
       shadow.position.set(parked.position.x + 0.09, 0.014, parked.position.z);
       shadow.rotation.order = 'YXZ';
       shadow.rotation.y = parked.rotation.y;
+      others.update(frame.others ?? [], d, dt);
       const view = updateCamera({ distanceM: d, speedMps: s }, dt, paused);
       follow.set(view.pitch, -view.yaw, 0);
       camera.fov = 41.5 + Math.max(0, 1.4 - camera.aspect) * 16;
@@ -148,6 +151,7 @@ export function nordicPass(canvas: HTMLCanvasElement, course: VirtualCourse & { 
       lake.update(camera, dt);
       renderer.render(scene, camera);
     },
+    tags: () => others.tags(camera, canvas.clientWidth, canvas.clientHeight),
     dispose() {
       if (town) town.dispose();
       sun.shadow.dispose();

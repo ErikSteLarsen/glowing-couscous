@@ -10,6 +10,9 @@ import { framePacer, readFrameRate } from '@/lib/ride/frame-rate';
 import { followRecorder } from '@/lib/ride/course-follow';
 import { createRiderPose, updateRiderPose } from '@/lib/ride/rider-pose';
 import { BIKE_MASS_KG, courseForRide, createRiderState, gradientAt, riderPhysics } from '@/lib/ride/virtual-course';
+import { lapGap } from '@/lib/ride-together/room';
+import { NearbyRiders } from '../together/NearbyRiders';
+import { LOST_MS, type RideTogether } from '../together/use-ride-together';
 import { nordicPass } from './course/nordic';
 import { CourseMapPanel, type CourseMapHandle } from './course/CourseMapPanel';
 import { CourseScene } from './course/scene';
@@ -46,11 +49,13 @@ const overlay = 'pointer-events-none absolute inset-0 flex flex-col justify-betw
   + '[--course-top:max(12px,calc(var(--course-controls,0px)_+_8px))] @md:px-5 @md:pb-5 @md:[--course-top:max(20px,calc(var(--course-controls,0px)_+_8px))]';
 
 /** Virtual course: an animated rider on the ride's route, where the recorder's power-based distance puts them. */
-export function CourseView({ ride, profileChart }: { ride: EntertainmentRide; profileChart?: ReactNode }) {
+export function CourseView({ ride, profileChart, together }: { ride: EntertainmentRide; profileChart?: ReactNode; together: RideTogether | null }) {
   const look = useContext(RiderLookContext);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const glRef = useRef<HTMLCanvasElement>(null);
   const rideRef = useRef(ride);
+  const togetherRef = useRef(together);
+  const tagsRef = useRef<HTMLDivElement>(null);
   const engineRef = useRef<{ onRide: () => void } | null>(null);
   const speedRef = useRef<HTMLSpanElement>(null);
   const distanceRef = useRef<HTMLSpanElement>(null);
@@ -117,6 +122,26 @@ export function CourseView({ ride, profileChart }: { ride: EntertainmentRide; pr
       }
     };
 
+    const others = () => {
+      const link = togetherRef.current?.link;
+      if (!link) return [];
+      const now = link.serverNow();
+      return [...link.riders.values()].filter(({ track }) => track.ageMs(now) < LOST_MS).map(({ id, watts, track }) => ({
+        id, watts, paused: track.paused, speedMps: track.speedAt(now), gapM: lapGap(state.distanceM, track.distanceAt(now), course.lengthM),
+      }));
+    };
+    /** Names over the nearest riders in the picture. */
+    const writeTags = (tags: Array<{ id: number; x: number; y: number }>) => {
+      const spans = tagsRef.current?.children ?? [];
+      for (let i = 0; i < spans.length; i++) {
+        const span = spans[i] as HTMLElement, tag = tags[i], name = tag && togetherRef.current?.link.riders.get(tag.id)?.name;
+        span.hidden = !name;
+        if (!name) continue;
+        if (span.textContent !== name) span.textContent = name;
+        span.style.transform = `translate(${tag.x.toFixed(1)}px, ${tag.y.toFixed(1)}px) translate(-50%, -100%)`;
+      }
+    };
+
     const render = (now: number, dtSec: number) => {
       const current = rideRef.current;
       const power = livePower(current) ?? 0;
@@ -131,10 +156,12 @@ export function CourseView({ ride, profileChart }: { ride: EntertainmentRide; pr
         position: pose.position,
         cadenceRpm: current.status === 'paused' ? 0 : sensorCadence ?? pose.cadenceRpm,
         reducedMotion,
+        others: others(),
       };
       if (pass) {
         try {
           pass.draw(input, dtSec, current.status === 'paused');
+          writeTags(pass.tags());
         } catch {
           fallback();
           sizeFallback();
@@ -238,6 +265,8 @@ export function CourseView({ ride, profileChart }: { ride: EntertainmentRide; pr
     };
   }, [course, look]);
 
+  useEffect(() => { togetherRef.current = together; }, [together]);
+
   useEffect(() => {
     rideRef.current = ride;
     engineRef.current?.onRide();
@@ -249,6 +278,9 @@ export function CourseView({ ride, profileChart }: { ride: EntertainmentRide; pr
     <div className="@container relative h-full w-full overflow-hidden bg-[#0B0F15]" role="group" aria-label={`Virtual course: ${course.name}`}>
       <canvas ref={canvasRef} aria-hidden="true" className="absolute inset-0 block h-full w-full" />
       <canvas ref={glRef} aria-hidden="true" className="absolute inset-0 block h-full w-full" />
+      <div ref={tagsRef} aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden text-[11px] font-medium text-white" style={textShadow}>
+        {[0, 1, 2].map((i) => <span key={i} hidden className="absolute left-0 top-0 rounded bg-[rgb(11_15_21/0.55)] px-1.5 py-0.5 whitespace-nowrap" />)}
+      </div>
       <p className="sr-only">
         {course.name}, a {Math.round(course.lengthM / 100) / 10} km loop. {course.description} Your power sets the rider’s speed and the ride’s distance.
       </p>
@@ -257,7 +289,10 @@ export function CourseView({ ride, profileChart }: { ride: EntertainmentRide; pr
 
       <div className={overlay}>
         <div className="flex items-start justify-between gap-2">
-          {ride.workout && <CourseWorkout block={ride.workout} ftp={ride.ftpWatts} />}
+          <div className="flex min-w-0 flex-1 flex-col items-start gap-2">
+            {ride.workout && <CourseWorkout block={ride.workout} ftp={ride.ftpWatts} />}
+            {together && <NearbyRiders together={together} />}
+          </div>
           <dl className={`${floatingPanel} ${ridePanelPadding} ml-auto flex shrink-0 flex-col items-end text-right`}>
             <dt className="sr-only">Speed</dt>
             <dd className="flex items-baseline gap-1">

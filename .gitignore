@@ -16,3 +16,6 @@ prisma/dev.db
 prisma/dev.db-journal
 .preview/
 next-env.d.ts
+
+realtime/.wrangler
+realtime/.dev.vars

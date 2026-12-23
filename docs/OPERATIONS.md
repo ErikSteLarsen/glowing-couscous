@@ -120,6 +120,21 @@ for manual upload at strava.com/upload/select.
 `pnpm db:setup`. `DATABASE_URL` is the pooled runtime URL; `DIRECT_URL` is used
 for Prisma migrations and should not use Neon’s `-pooler` hostname.
 
+## Riding with others
+
+`realtime/` is a separate Cloudflare Worker with one Durable Object per course. It is **not deployed**.
+Tempo signs a 60-second pass; the service checks it and never sees accounts. The feature exists only
+when both `RIDE_TOGETHER_URL` and `RIDE_TOGETHER_SECRET` are set, so removing either turns it off.
+
+Locally, put the same secret in `realtime/.dev.vars` (`RIDE_TOGETHER_SECRET=…`) and Tempo's environment:
+
+```bash
+cd realtime && pnpm install && pnpm exec wrangler dev --port 8790
+RIDE_TOGETHER_URL=ws://127.0.0.1:8790 RIDE_TOGETHER_SECRET=… pnpm dev
+node scripts/ride-together-riders.mjs --course lakeside --riders 6   # company to ride with
+node scripts/sim-ride-together.mjs --help                           # delay, dropped connections and load
+```
+
 ## Database connections
 
 The app connects with node-postgres through `lib/prisma-client.ts`. The pool

@@ -1,0 +1,9 @@
+{
+  "name": "tempobuilder-ride-together",
+  "main": "worker.ts",
+  "compatibility_date": "2026-11-01",
+  "send_metrics": false,
+  "durable_objects": { "bindings": [{ "name": "ROOMS", "class_name": "CourseRoom" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["CourseRoom"] }]
+  // RIDE_TOGETHER_SECRET is a secret, the same value as in TempoBuilder.
+}
