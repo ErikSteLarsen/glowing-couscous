@@ -6,7 +6,7 @@ export type RideOs = 'windows' | 'macos' | 'linux' | 'other';
 export type RideDownload = { id: string; os: Exclude<RideOs, 'other'>; label: string; fileName: string; url: string };
 
 /** The released Tempo version the website links to. Must match `desktop/package.json` (a test enforces it). */
-export const RIDE_DESKTOP_VERSION = '0.7.0';
+export const RIDE_DESKTOP_VERSION = '0.8.0';
 
 /**
  * True for a desktop app too old to finish Google sign-in. Before 0.5.0 the app opened Google in the

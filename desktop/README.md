@@ -21,6 +21,12 @@ Follow the steps for your system. **Remind me tomorrow** defers the reminder for
 Use **Help → Check for updates…** to check manually.
 Press Alt to show the menu on Linux and Windows.
 
+### New in 0.8.0
+
+Tempo now defaults to https://www.temporide.app, where you’ll need to sign in once more.
+If you used https://glowing-couscous-delta.vercel.app, Tempo keeps opening it
+until a startup check finds no unsaved rides in its local backups.
+
 ### New in 0.7.0
 
 - The app is now called Tempo. Settings, sign-ins and ride backups carry over.
@@ -142,7 +148,7 @@ In PowerShell, set `$env:TEMPO_URL = 'https://tempo.example'`, then run
 `pnpm dev`. `TEMPO_URL` trusts the given origin for that app process and
 prefills the start page unless a site is already saved. With neither, the start
 page is prefilled with the production site from `defaultSite` in
-`package.json`; that site is only trusted once you choose **Open Tempo**.
+`package.json`. Both production addresses are trusted for ride links.
 
 The last site you opened, from the start page or a ride link, is saved as the
 current site. Launching without a ride link then goes straight to that site's
