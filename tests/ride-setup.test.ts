@@ -3,7 +3,7 @@ import test from 'node:test';
 import { runInNewContext } from 'node:vm';
 import { pairedTrainerBootScript, pairedTrainerKey } from '../lib/ride/paired-trainer-key.ts';
 import { readPairedTrainer, rememberPairedTrainer } from '../lib/ride/paired-trainer.ts';
-import { isSetupPage, nextSetupStep, setupCompletion, setupPath } from '../lib/ride/setup-steps.ts';
+import { isSetupPage, nextSetupStep, setupCompletion, setupFlow, setupPath } from '../lib/ride/setup-steps.ts';
 import { safeStravaOAuthReturn, stravaOAuthDestination } from '../lib/strava-post.ts';
 
 test('setup progress follows device and account state and each step has one next destination', () => {
@@ -16,6 +16,15 @@ test('setup progress follows device and account state and each step has one next
   assert.equal(nextSetupStep('trainer'), 'done');
   assert.equal(isSetupPage('done'), true);
   assert.equal(isSetupPage('unknown'), false);
+});
+
+test('the online step exists only where riding online does, between FTP and Strava', () => {
+  assert.deepEqual(setupFlow(false).map(({ id }) => id), ['ftp', 'strava', 'trainer']);
+  assert.deepEqual(setupFlow(true).map(({ id }) => id), ['ftp', 'online', 'strava', 'trainer']);
+  assert.equal(nextSetupStep('ftp', true), 'online');
+  assert.equal(nextSetupStep('online', true), 'strava');
+  assert.equal(isSetupPage('online'), false);
+  assert.equal(isSetupPage('online', true), true);
 });
 
 test('trainer storage keeps a stable snapshot, reads external updates, and handles blocked storage', (t) => {

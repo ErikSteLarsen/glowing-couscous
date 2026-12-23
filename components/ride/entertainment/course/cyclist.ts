@@ -6,7 +6,8 @@ import { addHair } from './hair';
 import { riderHand } from './rider-hand';
 import { cyclingShoe } from './shoe';
 import { face, helmet, neck, visor } from './rider-head';
-import { aeroGrip, bicycle, graphite, hub, pad, radius } from './bicycle';
+import { aeroGrip, bicycle, buildBicycle, graphite, hub, pad, radius, steering } from './bicycle';
+import type { RiderBorrower } from './rider-stock';
 import { part, type Point } from './shapes';
 import { lowerArm, lowerLeg, shortsLeg, sleeve } from './rider-limbs';
 import { torso, trunk } from './rider-torso';
@@ -41,12 +42,37 @@ function kitColors(look: RiderLook) {
 
 type Colors = ReturnType<typeof kitColors>;
 
-function rider(group: THREE.Group, kit: Colors, female: boolean) {
+/** The other riders take their rigid parts from a shared stock; your own rider builds everything itself. */
+function* fetch<P extends THREE.Object3D>(group: THREE.Object3D, stock: RiderBorrower | undefined, key: () => string, make: (into: THREE.Group) => P): Generator<void, P> {
+  if (!stock) return make(group as THREE.Group);
+  const part = (yield* stock.borrow(key(), () => make(new THREE.Group()))) as P;
+  group.add(part);
+  return part;
+}
+
+function* bike(frame: THREE.Group, look: RiderLook, stock?: RiderBorrower) {
+  if (!stock) return bicycle(frame, look);
+  const copy = yield* stock.borrow(`bike:${look.frame}:${look.rims}:${look.wheelLettering}:${look.frontWheel}:${look.rearWheel}`, function* () {
+    const made = new THREE.Group();
+    yield* buildBicycle(made, look);
+    return made;
+  });
+  frame.add(...copy.children);
+  const fork = frame.getObjectByName('fork') as THREE.Group;
+  const wheels = ['front-wheel', 'rear-wheel'].map((name) => frame.getObjectByName(name) as THREE.Mesh);
+  return { wheels, fork, steer: steering(fork) };
+}
+
+function trunkAndNeck(group: THREE.Group, kit: Colors, female: boolean) {
   const body = torso(kit, female);
   group.add(body);
   const throat = neck();
   if (female) throat.scale.set(0.86, 1, 0.9);
   body.add(throat);
+  return body;
+}
+
+function headAndHelmet(group: THREE.Group, kit: Colors, female: boolean) {
   const head = part(group, ({ oval, tube }) => {
     oval(hair, [0, 0.016, 0.051], [0.085, 0.078, 0.064]);
     if (female) oval(0x583527, [0, -0.018, 0.059], [0.079, 0.059, 0.071]);
@@ -64,24 +90,29 @@ function rider(group: THREE.Group, kit: Colors, female: boolean) {
     }
   });
   head.add(face(female), helmet(kit.helmet), visor());
-  return { body, head };
+  return head;
 }
 
-function limbs(group: THREE.Group, shape: ReturnType<typeof trunk>, side: number, kit: Colors, female: boolean) {
+function crankArm(group: THREE.Group, side: number) {
   const crank = part(group, ({ tube, loft }) => {
     tube(graphite, [side * -0.012, 0, 0], [side * 0.008, 0, 0], 0.024);
     loft(graphite, [[0, -0.012, 0, 0.019, 0.042], [0, 0.02, 0, 0.02, 0.044], [0, 0.09, 0, 0.017, 0.031], [0, 0.16, 0, 0.016, 0.027], [0, 0.178, 0, 0.015, 0.022]], 16);
     tube(graphite, [0, 0.172, 0], [side * 0.068, 0.172, 0], 0.0085);
   });
   crank.position.set(side * 0.064, hub.y, hub.z);
-  const shoe = cyclingShoe(group, side, kit.shoes);
+  return crank;
+}
+
+function* limbs(group: THREE.Group, shape: ReturnType<typeof trunk>, side: number, kit: Colors, female: boolean, look: RiderLook, stock?: RiderBorrower) {
+  const crank = yield* fetch(group, stock, () => `crank:${side}`, (into) => crankArm(into, side));
+  const shoe = yield* fetch(group, stock, () => `shoe:${side}:${look.shoes}`, (into) => cyclingShoe(into, side, kit.shoes));
   const shorts = shortsLeg(shape, kit, side, female);
   const leg = lowerLeg(kit, skin, side, female);
   const arm = sleeve(shape, kit, side, female);
   const reach = lowerArm(ink, skin, side, female);
   const thigh = shorts.mesh, shin = leg.mesh, forearm = reach.mesh;
   group.add(thigh, shin, arm, forearm);
-  return { side, crank, shoe, thigh, shin, arm, forearm, shorts, bendKnee: leg.bend, bendElbow: reach.bend, hand: riderHand(side, ink, skin) };
+  return { side, crank, shoe, thigh, shin, arm, forearm, shorts, bendKnee: leg.bend, bendElbow: reach.bend, hand: riderHand(side, ink, skin, !!stock) };
 }
 
 const poses = {
@@ -95,22 +126,39 @@ const poses = {
 } satisfies Record<RiderPosition, { angle: number; grip: THREE.Vector3 }>;
 
 export function createCyclist(look: RiderLook = defaultLook) {
+  const work = buildCyclist(look);
+  for (;;) {
+    const step = work.next();
+    if (step.done) return step.value;
+  }
+}
+
+/** The same rider built a piece at a time, with a pause between the pieces so a frame is never held up. */
+export function* buildCyclist(look: RiderLook, stock?: RiderBorrower) {
   const kit = kitColors(look);
   const female = look.body === 'female';
   const shoulder = female ? 0.148 : 0.166;
   const group = new THREE.Group();
   const frame = new THREE.Group();
   group.add(frame);
-  const { wheels, fork, steer } = bicycle(frame, look);
+  const { wheels, fork, steer } = yield* bike(frame, look, stock);
+  yield;
   const stop = roadsidePose(frame, fork, shoulder);
   const contacts = wheels.map((wheel) => new V(0, 0, wheel.position.z));
   const travel = [0, 0];
   const axle = new V(), rolling = new V();
   let preparation = 0, pushOff = 0;
-  const { body, head } = rider(group, kit, female);
+  const body = yield* fetch(group, stock, () => `torso:${look.body}:${look.jersey}:${look.shorts}`, (into) => trunkAndNeck(into, kit, female));
+  yield;
+  const head = yield* fetch(group, stock, () => `head:${look.body}:${look.helmet}`, (into) => headAndHelmet(into, kit, female));
+  yield;
   const fitHair = female ? addHair(look.hair, body, head) : null;
   const shape = trunk(female);
-  const sides = [-1, 1].map((side) => limbs(group, shape, side, kit, female));
+  const sides: Array<ReturnType<typeof limbs> extends Generator<void, infer Side> ? Side : never> = [];
+  for (const side of [-1, 1]) {
+    sides.push(yield* limbs(group, shape, side, kit, female, look, stock));
+    yield;
+  }
   for (const { crank } of sides) frame.add(crank);
   for (const { hand } of sides) group.add(hand.mesh);
   const grip = poses.hoods.grip.clone();
@@ -240,6 +288,15 @@ export function createCyclist(look: RiderLook = defaultLook) {
     }
   }
 
+  if (stock) {
+    // Dressed like the shared parts: one material, one shadow blob and no shadow of their own.
+    group.traverse((each) => {
+      if (!(each instanceof THREE.Mesh)) return;
+      each.castShadow = false;
+      const worn = each.material as THREE.Material;
+      if (!worn.userData.shared) { worn.dispose(); each.material = stock.material; }
+    });
+  }
   update('hoods', 0, 0, 0);
   return { group, frame, update };
 }

@@ -41,11 +41,10 @@ Use `pnpm`.
 5. Review pending migrations, then run `pnpm db:migrate`.
 6. Run `pnpm dev`.
 
-For production credential password recovery, set `RESEND_API_KEY`, a verified
-`PASSWORD_RESET_FROM_EMAIL`, and an HTTPS `AUTH_URL` in the server environment.
-See `.env.example`; the Resend account must allow sending from that address.
-Resend needs a domain you own; production has none yet, so Forgot password
-sends no email there. Until then, an admin can set a temporary password:
+For production credential password recovery, verify `temporide.app` in Resend, then
+set `RESEND_API_KEY` and `PASSWORD_RESET_FROM_EMAIL` in the server environment and
+redeploy. See `.env.example`. Reset links open `AUTH_URL`, or the public site when it is unset.
+Until then sign-in shows no Forgot password link, and an admin can set a temporary password:
 
 ```bash
 DATABASE_URL="<production pooled or direct URL>" pnpm admin:set-password friend@example.com           # dry run: prints the target
@@ -102,6 +101,11 @@ Athletes can connect or disconnect Strava in Settings. OAuth requests only
 `activity:write`. Disconnect removes local credentials and attempts provider revocation. If a token refresh is refused because access was
 revoked, the connection is removed and the athlete is asked to reconnect. If Strava does not confirm it, Settings links to Strava’s
 connected-app controls.
+Disconnecting or detecting revoked access clears the athlete’s Strava upload and activity IDs and posting timestamps in the same transaction as the credentials. Tempo keeps the rides.
+
+Strava limits how many athletes may connect. Tempo counts its Strava connections, shows the count wherever Strava
+can be connected, and offers no connection once every place is taken. The limit is 10; when Strava approves more, set
+`STRAVA_ATHLETE_LIMIT` in Vercel and redeploy.
 
 ### Posting to Strava
 
@@ -119,6 +123,36 @@ for manual upload at strava.com/upload/select.
 `.env.local` is not sufficient for `pnpm db:push`, `pnpm db:migrate`, or
 `pnpm db:setup`. `DATABASE_URL` is the pooled runtime URL; `DIRECT_URL` is used
 for Prisma migrations and should not use Neon’s `-pooler` hostname.
+
+## Riding with others
+
+`realtime/` is a separate Cloudflare Worker with one Durable Object per course, at `live.temporide.app`.
+Tempo signs a 60-second pass; the service checks it and never sees accounts. The feature exists only
+when both `RIDE_TOGETHER_URL` and `RIDE_TOGETHER_SECRET` are set, so removing either turns it off.
+
+Locally, put the same secret in `realtime/.dev.vars` (`RIDE_TOGETHER_SECRET=…`) and Tempo's environment:
+
+```bash
+cd realtime && pnpm install && pnpm exec wrangler dev --port 8790
+RIDE_TOGETHER_URL=ws://127.0.0.1:8790 RIDE_TOGETHER_SECRET=… pnpm dev
+node scripts/ride-together-riders.mjs --course lakeside --riders 6   # company to ride with
+node scripts/sim-ride-together.mjs --help                           # delay, dropped connections and load
+```
+
+To set it up again, only after the owner's OK:
+
+1. `cd realtime && pnpm install && pnpm exec wrangler login`, then `pnpm exec wrangler secret put RIDE_TOGETHER_SECRET`
+   with a new random value (`openssl rand -hex 32`), then `pnpm exec wrangler deploy`.
+2. In Vercel, set `RIDE_TOGETHER_SECRET` to the same value and `RIDE_TOGETHER_URL` to
+   `wss://live.temporide.app`, for Production, and deploy `main`.
+3. Ride with two accounts on two devices and accept a request.
+
+The app and the service share `lib/ride-together/protocol.ts` and `ticket.ts`. When either changes, deploy the service
+right before the app. A restart of the service drops connections for a few seconds; rides go on and groups come back.
+
+Cloudflare's free plan allows 100,000 requests and 13,000 GB-s a day. A course with someone riding uses about
+460 GB-s an hour, so the free plan covers about 28 course-hours a day. Past that the service refuses connections until
+midnight UTC and rides go on alone. The paid plan is $5 a month.
 
 ## Database connections
 
@@ -139,6 +173,12 @@ Each connection sets its time zone to UTC to preserve `timestamptz` values
 through the adapter. Keep the database default in UTC as well.
 
 ## Neon and Vercel
+
+The site is `https://www.temporide.app`; `temporide.app` redirects there. Installed desktop apps still open
+`https://glowing-couscous-delta.vercel.app`, so both addresses must work. Production therefore sets
+`AUTH_TRUST_HOST` but neither `AUTH_URL` nor `STRAVA_OAUTH_REDIRECT_URI`: sign-in returns to the address it started
+on. Google needs `/api/auth/callback/google` registered for both addresses. Strava allows one callback domain,
+`temporide.app`, so new Strava connections don't work from the old address.
 
 Only `main` deploys. `vercel.json` turns off Vercel deployments for every
 other branch, so pushing a feature or release branch makes no preview build.

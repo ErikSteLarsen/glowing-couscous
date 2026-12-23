@@ -1,8 +1,9 @@
 'use client';
 
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { StravaConnectButton, StravaPlacesCount, StravaPrivacyNote, stravaIsFull } from '@/components/StravaConnectButton';
 import { useRouter } from 'next/navigation';
-import { Check, ExternalLink, X } from 'lucide-react';
+import { Check, Download, ExternalLink, X } from 'lucide-react';
 import { Dialog, DialogBackdrop, DialogClose, DialogContent, DialogDescription, DialogTitle } from '@ui-sdk/react/dialog';
 import {
   compactSecondaryButtonClassName,
@@ -121,7 +122,7 @@ export function StravaPostAction({
       return;
     }
     if (payload?.reason === 'needs-scope' || payload?.reason === 'not-connected') {
-      setView((current) => current ? { ...current, access: payload?.reason === 'needs-scope' ? { state: 'needs-scope' } : { state: 'not-connected', canConnect: true } } : current);
+      setView((current) => current ? { ...current, access: payload?.reason === 'needs-scope' ? { state: 'needs-scope' } : { state: 'not-connected', canConnect: true, places: null } } : current);
       setState({ kind: 'editing' });
       return;
     }
@@ -132,6 +133,8 @@ export function StravaPostAction({
   const connectHref = `/api/strava/connect?returnTo=${encodeURIComponent(returnPath)}`;
   const tcxHref = apiPath(activityId, '/tcx');
   const access = view?.access;
+  const places = access?.state === 'not-connected' && access.canConnect ? access.places : null;
+  const full = places !== null && stravaIsFull(places);
 
   const manualFallback = (
     <p className="text-[13px] leading-relaxed text-[var(--text-secondary)]">
@@ -159,25 +162,50 @@ export function StravaPostAction({
     );
     actions = (
       <a href={state.url} target="_blank" rel="noreferrer" className={primaryButtonClassName}>
-        View on Strava<ExternalLink aria-hidden="true" size={15} strokeWidth={1.8} />
+        <span className="underline underline-offset-2">View on Strava</span><ExternalLink aria-hidden="true" size={15} strokeWidth={1.8} />
       </a>
     );
+  } else if (full) {
+    body = (
+      <div className="space-y-3">
+        <p className="text-[15px] font-medium text-[var(--text)]">Upload it yourself</p>
+        <ol className="grid gap-2">
+          <li>
+            <a href={tcxHref} download className={`${secondaryButtonClassName} min-h-12 w-full !justify-start gap-3`}>
+              <span className="data text-[var(--text-muted)]">1</span>Download your ride<Download aria-hidden="true" size={16} strokeWidth={1.8} className="ml-auto" />
+            </a>
+          </li>
+          <li>
+            <a href={STRAVA_UPLOAD_URL} target="_blank" rel="noreferrer" className={`${secondaryButtonClassName} min-h-12 w-full !justify-start gap-3`}>
+              <span className="data text-[var(--text-muted)]">2</span>Add the file on Strava<ExternalLink aria-hidden="true" size={16} strokeWidth={1.8} className="ml-auto" />
+            </a>
+          </li>
+        </ol>
+      </div>
+    );
+    actions = <DialogClose type="button" className={secondaryButtonClassName}>Cancel</DialogClose>;
   } else if (access?.state === 'not-connected') {
     body = (
       <div className="space-y-3">
         <p className="text-[15px] text-[var(--text)]">Connect Strava to post this activity.</p>
         <p className="text-sm leading-relaxed text-[var(--text-secondary)]">
           {access.canConnect
-            ? 'You’ll sign in on Strava, allow Tempo to read and upload activities, and come straight back here.'
+            ? 'You’ll sign in on Strava, allow Tempo to upload activities, and come straight back here.'
             : 'Strava isn’t set up on this Tempo server yet.'}
         </p>
+        {places ? <StravaPlacesCount places={places} /> : null}
         {manualFallback}
       </div>
     );
     actions = (
       <>
         <DialogClose type="button" className={secondaryButtonClassName}>Not now</DialogClose>
-        {access.canConnect ? <a href={connectHref} className={primaryButtonClassName}>Connect Strava</a> : null}
+        {access.canConnect ? (
+          <>
+            <StravaConnectButton href={connectHref} />
+            <StravaPrivacyNote />
+          </>
+        ) : null}
       </>
     );
   } else if (access?.state === 'needs-scope') {
@@ -185,7 +213,7 @@ export function StravaPostAction({
       <div className="space-y-3">
         <p className="text-[15px] text-[var(--text)]">Reconnect Strava to allow posting.</p>
         <p className="text-sm leading-relaxed text-[var(--text-secondary)]">
-          Tempo can read your Strava activities but isn’t allowed to upload them yet. Reconnect,
+          Tempo isn’t allowed to upload to Strava yet. Reconnect,
           keep the permission to upload activities ticked on Strava, and you’ll come back here to post.
         </p>
         {manualFallback}
@@ -194,7 +222,7 @@ export function StravaPostAction({
     actions = (
       <>
         <DialogClose type="button" className={secondaryButtonClassName}>Not now</DialogClose>
-        <a href={`${connectHref}&reconnect=1`} className={primaryButtonClassName}>Reconnect Strava</a>
+        <StravaConnectButton href={`${connectHref}&reconnect=1`} />
       </>
     );
   } else {
@@ -288,6 +316,7 @@ export function StravaPostAction({
               <DialogTitle className={sectionHeadingClassName}>Post to Strava</DialogTitle>
               <DialogDescription className="mt-1 text-[13px] text-[var(--text-secondary)]">
                 {state.kind === 'posted' ? 'Your activity is on Strava.'
+                  : full ? `All ${places.limit} Strava spots are taken. We’ll apply for more as soon as possible.`
                   : access?.state === 'not-connected' ? 'Strava isn’t connected yet.'
                     : access?.state === 'needs-scope' ? 'Tempo needs one more permission.'
                       : 'This title and description go to Strava. Edit them before you post.'}
@@ -298,7 +327,7 @@ export function StravaPostAction({
             </DialogClose>
           </div>
           <div className="overflow-y-auto overscroll-contain px-5 pt-1 pb-5">{body}</div>
-          <div className="flex flex-wrap justify-end gap-2 border-t border-[var(--border)] px-5 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))] max-md:[&>*]:min-h-11 max-md:[&>*]:flex-1">
+          <div className="flex flex-wrap justify-end gap-2 border-t border-[var(--border)] px-5 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))] max-md:[&>*]:min-h-11 max-md:[&>button]:flex-1 max-md:[&>a:not(.strava-connect-button)]:flex-1">
             {actions}
           </div>
         </DialogContent>

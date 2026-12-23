@@ -4,9 +4,10 @@ import { AlertDialog, AlertDialogTrigger } from '@ui-sdk/react/alert-dialog';
 import { ConfirmationDialogContent } from '@/components/tempo/ConfirmationDialogContent';
 
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from '@ui-sdk/react/dialog';
+import { StravaConnectButton, StravaPlacesCount, StravaPrivacyNote, stravaIsFull } from '@/components/StravaConnectButton';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
-import { centeredDialogClassName, Surface, dangerButtonClassName, dangerTextClassName, primaryButtonClassName, secondaryButtonClassName, sectionHeadingClassName, successTextClassName } from '@/components/ui';
+import { centeredDialogClassName, Surface, dangerButtonClassName, dangerTextClassName, secondaryButtonClassName, sectionHeadingClassName, successTextClassName } from '@/components/ui';
 import type { StravaConnectionSummary } from '@/lib/strava-service';
 
 const oauthNotices: ReadonlyMap<string, string> = new Map([
@@ -15,6 +16,7 @@ const oauthNotices: ReadonlyMap<string, string> = new Map([
   ['cancelled', 'You cancelled connecting Strava.'],
   ['error:state', 'The Strava sign-in timed out. Try connecting again.'],
   ['error:account-linked', 'That Strava account is already linked to another Tempo account.'],
+  ['error:full', 'Strava isn’t connected, because every spot is taken.'],
   ['error:connect', 'Could not connect Strava. Try again.'],
   ['error:authorization', 'Could not connect Strava. Try again.'],
 ]);
@@ -27,6 +29,7 @@ export function StravaConnectionSettings({
   connected,
   canConnect,
   athleteName,
+  places,
   oauthResult,
 }: StravaConnectionSummary & { oauthResult?: string }) {
   const router = useRouter();
@@ -71,6 +74,7 @@ export function StravaConnectionSettings({
           <div>
             <p className="text-sm font-medium text-[var(--text)]">Strava</p>
             <p className="mt-1 text-sm text-[var(--text-secondary)]">{status}</p>
+            <StravaPlacesCount places={places} connected={isConnected} className="mt-2" />
           </div>
           <DialogTrigger className={`${secondaryButtonClassName} max-md:min-h-11`}>Manage Strava</DialogTrigger>
         </div>
@@ -87,12 +91,13 @@ export function StravaConnectionSettings({
               Tempo couldn’t confirm that Strava removed its access. <a href="https://www.strava.com/settings/apps" target="_blank" rel="noreferrer" className="text-[var(--brand)] underline underline-offset-2 hover:text-[var(--text)]">Remove Tempo in your Strava settings</a>.
             </p>
           ) : null}
+          <StravaPlacesCount places={places} connected={isConnected} />
           {isConnected ? (
             <AlertDialog open={confirmDisconnect} onOpenChange={(open) => { if (!disconnecting) setConfirmDisconnect(open); }}>
               <AlertDialogTrigger className={`${dangerButtonClassName} max-md:min-h-11`}>Disconnect Strava</AlertDialogTrigger>
               <ConfirmationDialogContent
                 title="Disconnect Strava?"
-                description="You can reconnect from Settings to upload rides again."
+                description="Tempo forgets which rides you posted. The rides stay in Tempo and on Strava. You can reconnect any time."
                 cancelLabel="Cancel"
                 confirmLabel={disconnecting ? 'Disconnecting…' : 'Disconnect Strava'}
                 pending={disconnecting}
@@ -100,8 +105,11 @@ export function StravaConnectionSettings({
                 onConfirm={disconnect}
               />
             </AlertDialog>
-          ) : canConnect ? (
-            <a href="/api/strava/connect" className={`${primaryButtonClassName} max-md:min-h-11`}>Connect Strava</a>
+          ) : canConnect && !stravaIsFull(places) ? (
+            <div className="space-y-2">
+              <StravaConnectButton href="/api/strava/connect" />
+              <StravaPrivacyNote />
+            </div>
           ) : null}
           <div className="flex justify-end">
             <DialogClose className={`${secondaryButtonClassName} max-md:min-h-11`} disabled={disconnecting}>Close</DialogClose>

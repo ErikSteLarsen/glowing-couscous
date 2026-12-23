@@ -538,16 +538,6 @@
 .ride-setup__benefits { display: grid; gap: 2px; padding: 8px 6px 4px; }
 .ride-setup__benefits li { display: flex; align-items: center; gap: 10px; min-height: 40px; }
 .ride-setup__benefits svg { flex: none; color: var(--brand); }
-.ride-setup__strava-button { display: flex; justify-content: center; width: fit-content; border-radius: 6px; }
-.ride-setup__strava-button img { display: block; width: 237px; height: 48px; }
-@media (max-width: 767px) {
-  /* The official artwork keeps its proportions; the button area behind it fills the row in the artwork's own brand colour. */
-  .ride-setup__strava-button { width: 100%; min-height: 48px; background: #fc5200; }
-  :root[data-workspace-theme="dark"] .ride-setup__strava-button { background: #fff; }
-}
-.ride-setup__strava-button .ride-setup__strava-dark { display: none; }
-:root[data-workspace-theme="dark"] .ride-setup__strava-button .ride-setup__strava-light { display: none; }
-:root[data-workspace-theme="dark"] .ride-setup__strava-button .ride-setup__strava-dark { display: block; }
 .ride-setup__summary .ride-setup__device { grid-template-columns: 40px minmax(0, 1fr) auto; }
 .ride-setup__summary .ride-setup__device-icon { width: 40px; height: 40px; border-radius: 50%; }
 

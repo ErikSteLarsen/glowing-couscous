@@ -2,7 +2,7 @@ import { timingSafeEqual } from 'node:crypto';
 import { cookies } from 'next/headers';
 import { NextRequest, NextResponse } from 'next/server';
 import { getCurrentUser } from '@/lib/auth-session';
-import { stravaService, StravaConnectionConflictError } from '@/lib/strava-service';
+import { stravaService, StravaConnectionConflictError, StravaFullError } from '@/lib/strava-service';
 import { safeStravaOAuthReturn, stravaOAuthDestination } from '@/lib/strava-post';
 import { desktopOAuthReturn, restoreDesktopCallback } from '@/lib/desktop-oauth';
 
@@ -59,6 +59,7 @@ export async function GET(request: NextRequest) {
     return redirectAfterConnect(request, 'connected', returnTo);
   } catch (error) {
     if (error instanceof StravaConnectionConflictError) return redirectAfterConnect(request, 'error:account-linked', returnTo === 'setup' ? returnTo : null);
+    if (error instanceof StravaFullError) return redirectAfterConnect(request, 'error:full', returnTo === 'setup' ? returnTo : null);
     return redirectAfterConnect(request, 'error:connect', returnTo);
   }
 }

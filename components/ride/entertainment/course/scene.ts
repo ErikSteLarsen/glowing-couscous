@@ -1,6 +1,7 @@
 import type { RiderPosition } from '@/lib/ride/rider-pose';
 import { defaultLook, swatch, type Palette, type RiderLook } from '@/lib/ride/rider-look';
 import { elevationAt, gradientAt, lakesideLoop, lapDistance, type VirtualCourse } from '@/lib/ride/virtual-course';
+import type { OtherCyclist } from './peloton';
 
 /** What one frame needs from the simulation. Read-only; the scene keeps its own animation phases. */
 export type SceneFrame = {
@@ -12,6 +13,10 @@ export type SceneFrame = {
   /** Riding position, chosen from speed, gradient and power (see `rider-pose.ts`). */
   position: RiderPosition;
   reducedMotion: boolean;
+  /** Riders on the same course now. */
+  others?: readonly OtherCyclist[];
+  /** The rider's place in their group (-1 alone), their number and the shared clock. */
+  together?: { slot: number; ownId: number; serverMs: number };
 };
 
 const COLORS = {

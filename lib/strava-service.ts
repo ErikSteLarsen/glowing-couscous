@@ -2,14 +2,20 @@ import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
 import { prisma } from './prisma.ts';
 import { hasStravaWriteScope } from './strava-post.ts';
 
+/** How many riders have connected Strava, of the most Strava allows Tempo. */
+export type StravaPlaces = { taken: number; limit: number };
+
 export type StravaConnectionSummary = {
   connected: boolean;
   canConnect: boolean;
   athleteName: string | null;
+  places: StravaPlaces;
 };
 
 class StravaConfigurationError extends Error {}
 export class StravaConnectionConflictError extends Error {}
+/** Every place Strava allows Tempo is taken. */
+export class StravaFullError extends Error {}
 export class StravaProviderError extends Error {
   readonly status: number;
   constructor(message: string, status: number) { super(message); this.status = status; }
@@ -203,7 +209,7 @@ async function revokeProviderToken(token: string) {
 }
 
 export type StravaWriteAccess =
-  | { state: 'not-connected'; canConnect: boolean }
+  | { state: 'not-connected'; canConnect: boolean; places: StravaPlaces | null }
   | { state: 'needs-scope' }
   | { state: 'ready' };
 
@@ -214,11 +220,27 @@ function canConnectStrava() {
   );
 }
 
+/** Strava's athlete limit for Tempo. Raise `STRAVA_ATHLETE_LIMIT` when Strava approves more. */
+export function stravaAthleteLimit() {
+  const limit = Number(process.env.STRAVA_ATHLETE_LIMIT);
+  return Number.isInteger(limit) && limit > 0 ? limit : 10;
+}
+
+async function stravaPlaces(): Promise<StravaPlaces> {
+  return { taken: await prisma.stravaConnection.count(), limit: stravaAthleteLimit() };
+}
+
 export const stravaService = {
+  /** Whether this rider may connect: they hold a place already, or one is free. */
+  async hasPlaceFor(userId: number) {
+    const [connection, { taken, limit }] = await Promise.all([getConnection(userId), stravaPlaces()]);
+    return connection !== null || taken < limit;
+  },
+
   /** Whether Tempo may upload activities for this user: connected, and granted `activity:write`. */
   async writeAccessForUser(userId: number): Promise<StravaWriteAccess> {
     const connection = await getConnection(userId);
-    if (!connection) return { state: 'not-connected', canConnect: canConnectStrava() };
+    if (!connection) return { state: 'not-connected', canConnect: canConnectStrava(), places: await stravaPlaces() };
     return hasStravaWriteScope(connection.scopes) ? { state: 'ready' } : { state: 'needs-scope' };
   },
 
@@ -231,15 +253,18 @@ export const stravaService = {
   },
 
   async connectionForUser(userId: number): Promise<StravaConnectionSummary> {
-    const connection = await getConnection(userId);
+    const [connection, places] = await Promise.all([getConnection(userId), stravaPlaces()]);
     return {
       connected: connection !== null,
       canConnect: canConnectStrava(),
       athleteName: connection?.athleteName ?? null,
+      places,
     };
   },
 
   async connectAccount(userId: number, code: string, callbackScopes: string) {
+    // Checked before the exchange, which is what takes a place at Strava.
+    if (!await stravaService.hasPlaceFor(userId)) throw new StravaFullError('Every Strava place is taken.');
     const token = await postToken({ grant_type: 'authorization_code', code });
     const athlete = asRecord(token.athlete);
     const athleteId = athlete.id;
@@ -332,10 +357,22 @@ async function removeLocalConnection(
   connection: { id: string; userId: number },
   refreshClaim?: { refreshLockUntil: Date; refreshTokenEncrypted: string },
 ) {
-  const result = await prisma.stravaConnection.deleteMany({
-    where: { id: connection.id, userId: connection.userId, ...refreshClaim },
+  return prisma.$transaction(async (tx) => {
+    const result = await tx.stravaConnection.deleteMany({
+      where: { id: connection.id, userId: connection.userId, ...refreshClaim },
+    });
+    if (!result.count) return false;
+    // Leave the ride's @updatedAt timestamp intact when removing provider metadata.
+    await tx.$executeRaw`
+      UPDATE "Activity"
+      SET "stravaPostActivityId" = NULL, "stravaPostUploadId" = NULL,
+          "stravaPostStartedAt" = NULL, "stravaPostedAt" = NULL
+      WHERE "athleteId" = ${connection.userId}
+        AND ("stravaPostActivityId" IS NOT NULL OR "stravaPostUploadId" IS NOT NULL
+          OR "stravaPostStartedAt" IS NOT NULL OR "stravaPostedAt" IS NOT NULL)
+    `;
+    return true;
   });
-  return result.count > 0;
 }
 
 function isUniqueConflict(error: unknown) {

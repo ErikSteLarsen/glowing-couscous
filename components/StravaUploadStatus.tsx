@@ -20,7 +20,7 @@ export function StravaUploadStatus({ url, compact = false }: { url: string | nul
       <Check aria-hidden="true" size={16} strokeWidth={1.8} className="text-[var(--status-success)]" />
       Posted to Strava
       <a href={url} target="_blank" rel="noreferrer" className={`${ghostButtonClassName('compact')} -mr-1`}>
-        View on Strava<ExternalLink aria-hidden="true" size={14} strokeWidth={1.8} />
+        <span className="underline underline-offset-2">View on Strava</span><ExternalLink aria-hidden="true" size={14} strokeWidth={1.8} />
       </a>
     </p>
   );

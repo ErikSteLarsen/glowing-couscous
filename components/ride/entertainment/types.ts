@@ -4,7 +4,10 @@ import type { CourseSelection } from '@/lib/ride/virtual-course';
 
 /** Where the recorder has the rider on the route, as of its last recorded second. */
 export type RideCoursePosition = CourseSelection & {
+  /** The rider's place on the road (`roadM`): what scenery, map and gradient follow. */
   distanceM: number;
+  /** How much of `distanceM` is from being moved along the road; `distanceM - roadShiftM` is the rider's own distance. */
+  roadShiftM: number;
   speedMps: number;
   /** Body weight the ride's bike model uses, kg; null before the recording has a course. */
   riderKg: number | null;

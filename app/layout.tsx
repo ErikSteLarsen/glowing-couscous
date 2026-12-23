@@ -1,3 +1,4 @@
+import { PUBLIC_SITE_URL } from '@/lib/public-site';
 import type { Metadata, Viewport } from 'next';
 import localFont from 'next/font/local';
 import './globals.css';
@@ -19,7 +20,7 @@ const instrumentSans = localFont({
 });
 
 export const metadata: Metadata = {
-  metadataBase: new URL('https://glowing-couscous-delta.vercel.app'),
+  metadataBase: new URL(PUBLIC_SITE_URL),
   applicationName: 'Tempo',
   title: { default: 'Tempo', template: '%s – Tempo' },
   description: 'Ride structured workouts on your smart trainer.',

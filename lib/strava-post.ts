@@ -1,3 +1,4 @@
+import { PUBLIC_SITE_DOMAIN } from './public-site.ts';
 import type { ActivitySeriesPoint } from './activity-series.ts';
 import { normalizedPowerFrom } from './measured-power-load.ts';
 import { MAX_RECORDED_RIDE_TITLE, rideWorkoutResults, type RiddenBlock, type RideExecution } from './ride/ride-execution.ts';
@@ -64,15 +65,14 @@ const MAX_LISTED_EFFORTS = 10;
 /** Beyond this many workouts, their efforts share one line. */
 const MAX_EFFORT_LINES = 3;
 
-/** The workouts worth naming, in ride order: those counted as done, or whatever was ridden when none was. */
-function postedWorkouts(execution: RideExecution) {
+/** Group efforts by workout, in ride order: those counted as done, or whatever was ridden when none was. */
+function workoutEfforts(execution: RideExecution) {
   const results = rideWorkoutResults(execution);
   const done = results.filter(({ counted }) => counted);
-  return (done.length ? done : results).map(({ sessionId, title }) => ({
-    title: title.trim() || 'Workout',
-    efforts: execution.segments.flatMap((segment) => segment.kind === 'workout' && segment.sessionId === sessionId
+  return (done.length ? done : results).map(({ sessionId }) =>
+    execution.segments.flatMap((segment) => segment.kind === 'workout' && segment.sessionId === sessionId
       ? segment.blocks.filter(({ step }) => step?.kind === 'work') : []),
-  }));
+  );
 }
 
 /** "259, 259, 257 W", or "305 W avg over 12 efforts (290–318 W)" for a long set. */
@@ -93,15 +93,10 @@ function effortPower(efforts: RiddenBlock[], points: ActivitySeriesPoint[]) {
 
 type RecordedRide = { execution: RideExecution | null; points: ActivitySeriesPoint[] };
 
-/**
- * The workout titles, then the hard efforts as ridden, then average power, NP and TSS, then heart rate.
- * Lines without data are left out.
- */
 function formatPostDescription(stats: StravaPostStats, { execution, points }: RecordedRide) {
-  const workouts = execution ? postedWorkouts(execution) : [];
-  const work = workouts.map(({ title }) => title).join(' + ');
+  const workouts = execution ? workoutEfforts(execution) : [];
   const separate = workouts.length > 1 && workouts.length <= MAX_EFFORT_LINES;
-  const effortLines = (separate ? workouts.map(({ efforts }) => efforts) : [workouts.flatMap(({ efforts }) => efforts)])
+  const effortLines = (separate ? workouts : [workouts.flat()])
     .flatMap((efforts, index) => {
       const power = effortPower(efforts, points);
       return power ? [`Effort power ${separate ? `${index + 1}: ` : ''}${power}`] : [];
@@ -115,10 +110,8 @@ function formatPostDescription(stats: StravaPostStats, { execution, points }: Re
     stats.averageHeartRateBpm !== null ? `${stats.averageHeartRateBpm} avg` : null,
     stats.maxHeartRateBpm !== null ? `${stats.maxHeartRateBpm} max` : null,
   ].filter(Boolean).join(', ');
-  const statsLines = [...effortLines, load, heart ? `HR ${heart}` : null].filter(Boolean).join('\n');
-  const workLimit = STRAVA_POST_DESCRIPTION_MAX - statsLines.length - Number(Boolean(statsLines));
-  const workLine = work.length > workLimit ? `${work.slice(0, workLimit - 1)}…` : work;
-  return [workLine, statsLines].filter(Boolean).join('\n');
+  const intro = `🚴 rode with ${PUBLIC_SITE_DOMAIN}`;
+  return [intro, ...effortLines, load, heart ? `HR ${heart}` : null].filter(Boolean).join('\n');
 }
 
 export function buildStravaPostDraft(input: {

@@ -9,6 +9,46 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
 
 ## Latest change
 
+- Riders online per route and Strava places (2026-12-23). The route step
+  shows how many riders are online on each route, with a green dot when somebody is. A rider
+  counts while connected and moving, and for five minutes of pausing or standing still. Locally
+  a finished ride left the count at once, a closed window within 15 s, and a paused ride after
+  301 s. Riders who choose Offline are not counted. Every place that offers Strava shows how many
+  of the 10 places are taken and stops offering it when they all are; the server refuses too.
+  `STRAVA_ATHLETE_LIMIT` raises the limit. 859 database-enabled suite tests with no skips, 23
+  browser tests and 43 desktop tests passed. Checked at 1440 and 390 px, with Strava in light and
+  dark. The realtime service must be deployed with the website.
+  Sign-in shows Forgot password only once Resend is set up. A browser ride, Strava connect, upload
+  and disconnect passed 14 of 14 checks against the local Strava simulator.
+- Desktop app 0.8.0 opens `www.temporide.app` (2026-12-23). An install that still
+  points at the old address moves on launch, unless a ride there has not been saved;
+  no backup is moved between addresses or deleted. 43 desktop tests passed. The real Electron app was
+  started headless on Linux with throwaway profiles: a clean one moved, and one with
+  an unsaved ride, in the current or the older backup folder, stayed. Windows and macOS
+  installs were not started. A ride held only in browser storage at the old address
+  is reachable through File → Change Tempo site.
+- Ready for Strava's review (`STRAVA-001`, 2026-12-23). Every connection starts with
+  Strava's own button, no text claims Tempo reads Strava data, and disconnecting also
+  clears the ids of posted rides. The privacy page has a Strava section and `/support`
+  is public. 854 database-enabled suite tests, 23 browser tests and 41 desktop tests
+  passed; two suite files and the recovery test failed once while other work loaded the
+  computer, then passed alone. Connect, post, disconnect and post again passed against the local Strava
+  simulator at 1440 and 390 px in light and dark. Open: Strava allows 10 connected athletes and reviews
+  a higher limit only once 10 are connected. Live Strava remains unverified.
+- Riding with others (`RIDE-TOGETHER-001`, 2026-12-23). Riders choose Online or
+  Offline, see the nearest 20 on their course, and join someone who says yes. A
+  group stays together on the road while each ride keeps its own watts, distance
+  and climbing. Unsaved rides now write to the database once a minute instead of
+  every ten seconds. Live since 2026-12-23 with the realtime service at
+  `live.temporide.app`. `pnpm verify:full` passed on the merged code: 853
+  database-enabled suite tests with no skips, 23 browser tests and 41 desktop tests. Two to three signed-in Chromium pages with
+  simulated trainers and a local service covered requests, joining, leaving, a
+  12-second service outage, going Offline mid-ride and saving; ten simulated riders
+  held 60 frames a second at 1440 px and 390 px on a desktop GPU. Recorded altitude
+  can differ from the road by up to about 160 m partway through a lap when riders
+  of very different power share a group; climbing stays right. Not checked with a physical
+  trainer or phone, Safari, or two real accounts on the live site; five simulated riders
+  on the live service stayed within 0.33 m (95th percentile).
 - Joined-up courses (2026-12-23). All roads share one style, streets
   open into the ridden road in Drammen, and zebras cross it. Bridges on the
   courses stand on piers and land on abutments or banks; a Drammen motorway ramp
@@ -72,8 +112,8 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
   each hairstyle in 3D and 2D. Not measured on a physical phone.
 - Renamed to Tempo (2026-12-22). The app, page titles and desktop app say Tempo;
   the privacy page, downloads, password emails and logo artwork say Tempo Ride.
-  An untitled ride posts to Strava as "Indoor ride". The site address is still
-  the Vercel one until temporide.app is bought. Downloads point to
+  An untitled ride posts to Strava as "Indoor ride". The public site is
+  https://www.temporide.app (temporide.app redirects there). Downloads point to
   `desktop-v0.7.0`, so publish that release before deploying the website.
   Updating an installed app on Windows and macOS remains untested.
 
@@ -338,6 +378,16 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
 
 ### Authentication, privacy and admin (`AUTH-001`, `FEEDBACK-001`, `ADMIN-USAGE-001`)
 
+- Signed-out welcome (2026-12-23). The description names the browser before
+  the desktop app. Three red Zone 5 efforts highlight the library choice above
+  building a workout. Both paths join at trainer connection and continue through
+  saving, review and optional Strava posting. Checked the local build in light
+  and dark at 1440 and 390 px, and checked layout widths from 320 to 1440 px
+  during development. `pnpm verify:full` passed with 769 database-enabled
+  suite tests, 23 browser tests and 41 desktop tests, none skipped. The ride
+  draft outage and trainer clock tests each failed once on earlier attempts,
+  then passed alone and together in the full run.
+
 - Shared Google sign-in controls and client password rules (2026-12-14).
   `pnpm verify --fast` passed with 571 tests and 27 database cases skipped.
   Password rule tests cover the 8-character minimum and 72 UTF-8-byte maximum.
@@ -513,6 +563,12 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
   Ride review retains telemetry and the workouts ridden.
 
 ### Strava (`STRAVA-001`, `STRAVA-002`)
+
+- New Strava drafts open with “🚴 rode with temporide.app”.
+  Ride metrics follow without repeating workout titles.
+  The signed-out homepage invites beta testers. `pnpm verify:full` passed
+  on 2026-12-23 with 853 database-enabled suite tests, 23 browser tests
+  and 41 desktop tests. No live Strava upload.
 
 - Connect in Settings or from a saved ride. New OAuth requests use
   `activity:write`. The TCX upload polls for completion and links duplicates.

@@ -6,6 +6,15 @@ const { defaultSite } = require('./package.json')
 const HOME_PATH = '/'
 const DEFAULT_SITE = parseWebUrl(defaultSite)?.origin
 
+const OLD_SITE = 'https://glowing-couscous-delta.vercel.app'
+
+// A missing count means the backup check failed.
+function startupSettings(settings, unsavedCount) {
+  return settings.site === OLD_SITE && unsavedCount === 0
+    ? rememberSite(settings, DEFAULT_SITE)
+    : settings
+}
+
 const toOrigin = (value) => parseWebUrl(value)?.origin
 
 /**
@@ -42,4 +51,4 @@ function startPageSite({ settings, environmentOrigin, defaultSite = DEFAULT_SITE
   return settings.site ?? environmentOrigin ?? defaultSite ?? ''
 }
 
-module.exports = { DEFAULT_SITE, HOME_PATH, launchTarget, parseSettings, rememberSite, startPageSite }
+module.exports = { OLD_SITE, startupSettings, DEFAULT_SITE, HOME_PATH, launchTarget, parseSettings, rememberSite, startPageSite }
