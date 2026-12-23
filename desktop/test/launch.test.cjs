@@ -1,6 +1,6 @@
 const assert = require('node:assert/strict')
 const test = require('node:test')
-const { DEFAULT_SITE, launchTarget, parseSettings, rememberSite, startPageSite } = require('../launch.cjs')
+const { DEFAULT_SITE, startupSettings, launchTarget, parseSettings, rememberSite, startPageSite } = require('../launch.cjs')
 
 test('normalizes saved settings to origins', () => {
   assert.deepEqual(parseSettings(undefined), { origins: [], update: {} })
@@ -38,5 +38,19 @@ test('prefills the start page with saved site, then TEMPO_URL, then the default'
   assert.equal(startPageSite({ settings, environmentOrigin: 'http://localhost:3001' }), 'http://localhost:3001')
   assert.equal(startPageSite({ settings }), DEFAULT_SITE)
   assert.equal(startPageSite({ settings, defaultSite: null }), '')
-  assert.equal(DEFAULT_SITE, 'https://glowing-couscous-delta.vercel.app')
+  assert.equal(DEFAULT_SITE, 'https://www.temporide.app')
+})
+
+test('moves the old site only after a successful check with no unsaved rides', () => {
+  const saved = parseSettings({ site: 'https://glowing-couscous-delta.vercel.app' })
+  assert.equal(startupSettings(saved, 0).site, DEFAULT_SITE)
+  assert.equal(startupSettings(saved, 1), saved)
+  assert.equal(startupSettings(saved, undefined), saved)
+})
+
+test('startup leaves other sites and first-run settings alone', () => {
+  for (const site of [DEFAULT_SITE, 'http://localhost:3000', 'https://tempo.example', undefined]) {
+    const saved = parseSettings({ site })
+    assert.equal(startupSettings(saved, 0), saved)
+  }
 })

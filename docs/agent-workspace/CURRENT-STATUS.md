@@ -9,6 +9,13 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
 
 ## Latest change
 
+- Desktop app 0.8.0 opens `www.temporide.app` (2026-12-23). An install that still
+  points at the old address moves on launch, unless a ride there has not been saved;
+  no backup is moved between addresses or deleted. 43 desktop tests passed. The real Electron app was
+  started headless on Linux with throwaway profiles: a clean one moved, and one with
+  an unsaved ride, in the current or the older backup folder, stayed. Windows and macOS
+  installs were not started. A ride held only in browser storage at the old address
+  is reachable through File → Change Tempo site.
 - Ready for Strava's review (`STRAVA-001`, 2026-12-23). Every connection starts with
   Strava's own button, no text claims Tempo reads Strava data, and disconnecting also
   clears the ids of posted rides. The privacy page has a Strava section and `/support`

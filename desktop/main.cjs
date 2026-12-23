@@ -5,7 +5,7 @@ const path = require('node:path')
 const { pathToFileURL } = require('node:url')
 const { wireBluetooth } = require('./bluetooth.cjs')
 const { openDesktopDialog } = require('./dialog.cjs')
-const { HOME_PATH, launchTarget, parseSettings, rememberSite, startPageSite } = require('./launch.cjs')
+const { DEFAULT_SITE, OLD_SITE, startupSettings, HOME_PATH, launchTarget, parseSettings, rememberSite, startPageSite } = require('./launch.cjs')
 const { navigationKey } = require('./navigation-keys.cjs')
 const { browserStartUrl, createOAuthFlows, parseAuthorizationRequest, parseOAuthReturnLink } = require('./oauth.cjs')
 const { pageAfterOutage, siteAnswers, unsavedRides } = require('./offline.cjs')
@@ -25,7 +25,8 @@ const RECONNECT_INTERVAL_MS = 5000
 // Chromium's ERR_ABORTED: a navigation replaced by another one, not a failure.
 const ABORTED = -3
 const environmentOrigin = parseWebUrl(process.env.TEMPO_URL)?.origin
-const trustedOrigins = new Set(environmentOrigin ? [environmentOrigin] : [])
+const trustedOrigins = new Set([DEFAULT_SITE, OLD_SITE])
+if (environmentOrigin) trustedOrigins.add(environmentOrigin)
 const releasesUrl = parseWebUrl(process.env.TEMPO_RELEASES_URL)?.href ?? RELEASES_URL
 const UPDATE_CHECK_DELAY_MS = 5000
 const UPDATE_CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000
@@ -549,15 +550,24 @@ function start(startupLink) {
     app.setAsDefaultProtocolClient(SCHEME)
   }
 
-  app.whenReady().then(() => {
+  app.whenReady().then(async () => {
     const userData = app.getPath('userData')
     settingsPath = path.join(userData, 'settings.json')
-    settings = readSettings()
+    const saved = readSettings()
+    recordings = createRecordingStore(path.join(userData, 'recordings'))
+    // Keep incoming links queued until legacy backups and the startup site are resolved.
+    let unsavedCount
+    try {
+      await recordings.migrateLegacy(saved.site)
+      if (saved.site === OLD_SITE) unsavedCount = unsavedRides(await recordings.list(OLD_SITE))
+    } catch {
+      // Retry on the next launch with the original site.
+    }
+    settings = saved
+    const next = startupSettings(saved, unsavedCount)
+    if (next !== saved) saveSettings(next)
     if (settings.site) trustedOrigins.add(settings.site)
     for (const origin of settings.origins) trustedOrigins.add(origin)
-    recordings = createRecordingStore(path.join(userData, 'recordings'))
-    // Backups written before origin scoping have no known origin; see README.
-    recordings.migrateLegacy(settings.site).catch(() => {})
     buildMenu()
     if (isLinux) {
       registerAppImage({ iconPath: path.join(__dirname, 'build', 'icon.png') }).catch(() => {})

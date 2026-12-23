@@ -1,11 +1,11 @@
 {
   "name": "tempo-ride",
   "productName": "Tempo",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "description": "Tempo on your desktop: ride structured workouts on your smart trainer",
   "homepage": "https://github.com/ErikSteLarsen/glowing-couscous",
   "desktopName": "tempo-ride.desktop",
-  "defaultSite": "https://glowing-couscous-delta.vercel.app",
+  "defaultSite": "https://www.temporide.app",
   "private": true,
   "main": "main.cjs",
   "packageManager": "pnpm@10.26.0",
