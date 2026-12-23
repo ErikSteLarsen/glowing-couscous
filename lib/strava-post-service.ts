@@ -99,10 +99,6 @@ export function createStravaPostService({
   db?: typeof prisma;
   connection?: Pick<typeof stravaService, 'writeAccessForUser' | 'writeTokenForUser'>;
 } = {}) {
-  async function releaseClaim(activityId: number, data: { stravaPostUploadId?: string | null } = {}) {
-    await db.activity.update({ where: { id: activityId }, data: { stravaPostStartedAt: null, ...data } });
-  }
-
   return {
     async loadForUser(userId: number, activityId: number): Promise<StravaPostView | null> {
       const activity = await loadActivity(db, userId, activityId);
@@ -156,6 +152,12 @@ export function createStravaPostService({
       });
       if (claim.count === 0) return { ok: false, status: 409, error: 'Tempo is already posting this activity. Wait a moment, then reload the page.' };
 
+      // Disconnect clears the claim. A late response must never restore its IDs.
+      const ownedClaim = { id: activity.id, athleteId: userId, stravaPostStartedAt: now };
+      const releaseClaim = (data: { stravaPostUploadId?: null } = {}) =>
+        db.activity.updateMany({ where: ownedClaim, data: { stravaPostStartedAt: null, ...data } });
+      const interrupted = { ok: false, status: 409, error: 'Posting stopped. Reload the ride to check its status.' } as const;
+
       try {
         const token = await connection.writeTokenForUser(userId);
         const client = createStravaUploadClient({ baseUrl: stravaApiBase() });
@@ -172,25 +174,27 @@ export function createStravaPostService({
             externalId: `tempo-activity-${activity.id}`,
           });
           if (outcome.status === 'processing') {
-            await db.activity.update({ where: { id: activity.id }, data: { stravaPostUploadId: outcome.uploadId } });
+            const saved = await db.activity.updateMany({ where: ownedClaim, data: { stravaPostUploadId: outcome.uploadId } });
+            if (!saved.count) return interrupted;
             outcome = await client.waitForActivity(token, outcome.uploadId);
           }
         }
         if (outcome.status === 'posted' || outcome.status === 'duplicate') {
-          await db.activity.update({
-            where: { id: activity.id },
+          const saved = await db.activity.updateMany({
+            where: ownedClaim,
             data: { stravaPostActivityId: outcome.activityId, stravaPostedAt: new Date(), stravaPostStartedAt: null, stravaPostUploadId: null },
           });
+          if (!saved.count) return interrupted;
           return { ok: true, activityId: outcome.activityId, url: stravaActivityUrl(outcome.activityId), duplicate: outcome.status === 'duplicate' };
         }
         if (outcome.status === 'processing') {
-          await releaseClaim(activity.id);
+          await releaseClaim();
           return { ok: false, status: 202, reason: 'processing', error: 'Strava is still processing the upload. Check again in a minute.' };
         }
-        await releaseClaim(activity.id, { stravaPostUploadId: null });
+        await releaseClaim({ stravaPostUploadId: null });
         return { ok: false, status: 422, error: outcome.error };
       } catch (error) {
-        await releaseClaim(activity.id);
+        await releaseClaim();
         if (error instanceof StravaRevokedError) return { ok: false, status: 409, reason: 'not-connected', error: error.message };
         if (error instanceof StravaUploadError && error.reconnect) return { ok: false, status: 409, reason: 'needs-scope', error: error.message };
         if (error instanceof StravaUploadError || error instanceof StravaProviderError) return { ok: false, status: 502, error: error.message };

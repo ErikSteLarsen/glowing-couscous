@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { StravaConnectButton, StravaPrivacyNote } from '@/components/StravaConnectButton';
 import { useRouter } from 'next/navigation';
 import { Check, ExternalLink, X } from 'lucide-react';
 import { Dialog, DialogBackdrop, DialogClose, DialogContent, DialogDescription, DialogTitle } from '@ui-sdk/react/dialog';
@@ -159,7 +160,7 @@ export function StravaPostAction({
     );
     actions = (
       <a href={state.url} target="_blank" rel="noreferrer" className={primaryButtonClassName}>
-        View on Strava<ExternalLink aria-hidden="true" size={15} strokeWidth={1.8} />
+        <span className="underline underline-offset-2">View on Strava</span><ExternalLink aria-hidden="true" size={15} strokeWidth={1.8} />
       </a>
     );
   } else if (access?.state === 'not-connected') {
@@ -168,7 +169,7 @@ export function StravaPostAction({
         <p className="text-[15px] text-[var(--text)]">Connect Strava to post this activity.</p>
         <p className="text-sm leading-relaxed text-[var(--text-secondary)]">
           {access.canConnect
-            ? 'You’ll sign in on Strava, allow Tempo to read and upload activities, and come straight back here.'
+            ? 'You’ll sign in on Strava, allow Tempo to upload activities, and come straight back here.'
             : 'Strava isn’t set up on this Tempo server yet.'}
         </p>
         {manualFallback}
@@ -177,7 +178,12 @@ export function StravaPostAction({
     actions = (
       <>
         <DialogClose type="button" className={secondaryButtonClassName}>Not now</DialogClose>
-        {access.canConnect ? <a href={connectHref} className={primaryButtonClassName}>Connect Strava</a> : null}
+        {access.canConnect ? (
+          <>
+            <StravaConnectButton href={connectHref} />
+            <StravaPrivacyNote />
+          </>
+        ) : null}
       </>
     );
   } else if (access?.state === 'needs-scope') {
@@ -185,7 +191,7 @@ export function StravaPostAction({
       <div className="space-y-3">
         <p className="text-[15px] text-[var(--text)]">Reconnect Strava to allow posting.</p>
         <p className="text-sm leading-relaxed text-[var(--text-secondary)]">
-          Tempo can read your Strava activities but isn’t allowed to upload them yet. Reconnect,
+          Tempo isn’t allowed to upload to Strava yet. Reconnect,
           keep the permission to upload activities ticked on Strava, and you’ll come back here to post.
         </p>
         {manualFallback}
@@ -194,7 +200,7 @@ export function StravaPostAction({
     actions = (
       <>
         <DialogClose type="button" className={secondaryButtonClassName}>Not now</DialogClose>
-        <a href={`${connectHref}&reconnect=1`} className={primaryButtonClassName}>Reconnect Strava</a>
+        <StravaConnectButton href={`${connectHref}&reconnect=1`} />
       </>
     );
   } else {
@@ -298,7 +304,7 @@ export function StravaPostAction({
             </DialogClose>
           </div>
           <div className="overflow-y-auto overscroll-contain px-5 pt-1 pb-5">{body}</div>
-          <div className="flex flex-wrap justify-end gap-2 border-t border-[var(--border)] px-5 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))] max-md:[&>*]:min-h-11 max-md:[&>*]:flex-1">
+          <div className="flex flex-wrap justify-end gap-2 border-t border-[var(--border)] px-5 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))] max-md:[&>*]:min-h-11 max-md:[&>button]:flex-1 max-md:[&>a:not(.strava-connect-button)]:flex-1">
             {actions}
           </div>
         </DialogContent>

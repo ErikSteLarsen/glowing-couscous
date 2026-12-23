@@ -677,3 +677,14 @@ button.tile:where(:not(:disabled, [aria-disabled="true"], [data-disabled])):hove
 @keyframes home-arrive {
   from { opacity: 0.7; transform: translateY(5px); }
 }
+
+.strava-connect-button { display: flex; justify-content: center; flex: none; width: 237px; height: 48px; border-radius: 6px; }
+.strava-connect-button img { display: block; width: 237px; height: 48px; }
+@media (max-width: 767px) {
+  /* The official artwork keeps its proportions; the button area behind it fills the row in the artwork's own brand colour. */
+  .strava-connect-full-mobile { width: 100%; min-height: 48px; background: #fc5200; }
+  :root[data-workspace-theme="dark"] .strava-connect-full-mobile { background: #fff; }
+}
+.strava-connect-button .strava-connect-dark { display: none; }
+:root[data-workspace-theme="dark"] .strava-connect-button .strava-connect-light { display: none; }
+:root[data-workspace-theme="dark"] .strava-connect-button .strava-connect-dark { display: block; }

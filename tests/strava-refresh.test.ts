@@ -1,4 +1,5 @@
 import { sharedClientSchema } from './shared-client-schema.ts';
+import { stravaPostService } from '../lib/strava-post-service.ts';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { StravaRevokedError, stravaService } from '../lib/strava-service.ts';
@@ -28,6 +29,18 @@ test('Strava refresh and disconnect in PostgreSQL', { skip: disposableDatabaseSk
 
   // The service's shared Prisma client keeps the schema it connected to on first use.
   await withDisposableDatabase(async (db) => {
+    const cleared = { stravaPostActivityId: null, stravaPostUploadId: null, stravaPostStartedAt: null, stravaPostedAt: null };
+    async function saveRide(athleteId: number, posted = true) {
+      const session = await db.session.create({ data: { athleteId, status: 'completed', source: 'activity-import', title: 'Ride', date: new Date() } });
+      return db.activity.create({ data: {
+        athleteId, sessionId: session.id, durationSec: 600, completedAt: new Date(), zoneDistributionJson: '{}',
+        segmentsJson: '[]', recordedWith: 'ride', metricsSource: 'file-import',
+        telemetryJson: JSON.stringify({ version: 1, laps: [], points: [{ elapsedSec: 0 }, { elapsedSec: 600 }] }),
+        ...(posted ? { stravaPostActivityId: '77', stravaPostUploadId: '88', stravaPostStartedAt: new Date(), stravaPostedAt: new Date() } : {}),
+      } });
+    }
+    const readRide = (id: number) => db.activity.findUniqueOrThrow({ where: { id } });
+
     for (const staleRefreshRevoked of [false, true]) {
       await context.test(staleRefreshRevoked
         ? 'a revoked response from an old refresh keeps a reconnected account'
@@ -58,6 +71,7 @@ test('Strava refresh and disconnect in PostgreSQL', { skip: disposableDatabaseSk
 
         const user = await db.user.create({ data: { email: `refresh-${athleteId}@example.test` } });
         await stravaService.connectAccount(user.id, 'original', 'activity:write');
+        const ride = await saveRide(user.id);
         const first = stravaService.writeTokenForUser(user.id);
         await started.promise;
         const second = stravaService.writeTokenForUser(user.id);
@@ -69,6 +83,7 @@ test('Strava refresh and disconnect in PostgreSQL', { skip: disposableDatabaseSk
         assert.deepEqual(await Promise.all([first, second]), ['reconnected-access', 'reconnected-access']);
         assert.equal(await stravaService.writeTokenForUser(user.id), 'reconnected-access');
         assert.equal(refreshes, 1);
+        assert.deepEqual(await readRide(ride.id), ride);
       });
     }
 
@@ -81,12 +96,14 @@ test('Strava refresh and disconnect in PostgreSQL', { skip: disposableDatabaseSk
 
       const user = await db.user.create({ data: { email: 'revoked@example.test' } });
       await stravaService.connectAccount(user.id, 'code', 'activity:write');
+      const ride = await saveRide(user.id);
       await assert.rejects(stravaService.writeTokenForUser(user.id), (error: Error) => {
         assert.ok(error instanceof StravaRevokedError);
         assert.match(error.message, /Connect Strava again/);
         return true;
       });
       assert.equal(await db.stravaConnection.count({ where: { userId: user.id } }), 0);
+      assert.deepEqual(await readRide(ride.id), { ...ride, ...cleared });
       assert.equal((await stravaService.connectionForUser(user.id)).connected, false);
     });
 
@@ -103,20 +120,43 @@ test('Strava refresh and disconnect in PostgreSQL', { skip: disposableDatabaseSk
 
       const user = await db.user.create({ data: { email: 'disconnect@example.test' } });
       await stravaService.connectAccount(user.id, 'code', 'activity:write');
-      const save = async (data: {
-        metricsSource: string;
-        recordedWith: string;
-        stravaPostActivityId?: string;
-      }) => {
-        const session = await db.session.create({ data: { athleteId: user.id, status: 'completed', source: 'activity-import', title: 'Ride', date: new Date() } });
-        return db.activity.create({ data: { athleteId: user.id, sessionId: session.id, durationSec: 600, completedAt: new Date(), zoneDistributionJson: '{}', segmentsJson: '[]', ...data } });
-      };
-      const recorded = await save({ metricsSource: 'file-import', recordedWith: 'ride', stravaPostActivityId: '77' });
+      const other = await db.user.create({ data: { email: 'other@example.test' } });
+      const untouched = await saveRide(other.id);
+      const recorded = await saveRide(user.id);
       assert.deepEqual(await stravaService.disconnectForUser(user.id), { disconnected: true, providerRevoked: true });
       assert.equal(fetch.mock.callCount(), 2);
-      const left = await db.activity.findMany({ where: { athleteId: user.id }, select: { id: true, stravaPostActivityId: true } });
-      assert.deepEqual(left, [{ id: recorded.id, stravaPostActivityId: '77' }]);
+      assert.deepEqual(await readRide(recorded.id), { ...recorded, ...cleared });
+      assert.deepEqual(await readRide(untouched.id), untouched);
       assert.equal(await db.stravaConnection.count({ where: { userId: user.id } }), 0);
+    });
+
+    await context.test('a disconnect during upload prevents late IDs and a reconnect can link a duplicate', async (t) => {
+      const user = await db.user.create({ data: { email: 'posting@example.test' } });
+      const ride = await saveRide(user.id, false);
+      let uploads = 0;
+      t.mock.method(globalThis, 'fetch', async (url: string) => {
+        if (String(url).endsWith('/oauth/token')) return Response.json({
+          athlete: { id: 103 }, access_token: 'access', refresh_token: 'refresh', expires_at: Math.floor(Date.now() / 1000) + 7200,
+        });
+        if (String(url).endsWith('/oauth/revoke')) return new Response(null);
+        uploads++;
+        if (uploads === 3) return Response.json({ error: 'duplicate of activity 77' }, { status: 400 });
+        await stravaService.disconnectForUser(user.id);
+        return Response.json(uploads === 1 ? { id: 88 } : { activity_id: 77 });
+      });
+      const post = async () => {
+        await stravaService.connectAccount(user.id, 'code', 'activity:write');
+        return stravaPostService.postForUser(user.id, ride.id, { name: 'Ride' });
+      };
+      for (let attempt = 0; attempt < 2; attempt++) {
+        const result = await post();
+        assert.ok(!result.ok && result.status === 409);
+        const saved = await readRide(ride.id);
+        assert.deepEqual(saved, { ...saved, ...cleared });
+      }
+      const result = await post();
+      assert.ok(result.ok && result.duplicate);
+      assert.equal((await readRide(ride.id)).stravaPostActivityId, '77');
     });
   }, { schema: sharedClientSchema });
 });

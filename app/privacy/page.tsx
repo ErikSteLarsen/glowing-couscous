@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { SiteHeader } from '@/components/SiteHeader';
+import { SupportEmail } from '@/components/SupportEmail';
 import { PageShell, TopBar, sectionHeadingClassName } from '@/components/ui';
 
 export const metadata: Metadata = {
@@ -8,7 +9,6 @@ export const metadata: Metadata = {
   description: 'What Tempo stores, why, and how to delete your account.',
 };
 
-const SUPPORT_EMAIL = 'erikstelarsen@outlook.com';
 const linkClassName = 'font-medium text-[var(--brand)] underline underline-offset-4 hover:decoration-2';
 
 export default function PrivacyPage() {
@@ -27,7 +27,6 @@ export default function PrivacyPage() {
               <li><strong className="text-[var(--text)]">Your workouts:</strong> workouts you save or make public, with their notes.</li>
               <li><strong className="text-[var(--text)]">Your rides:</strong> Ride recordings may include power, heart rate, cadence, speed, and time. Block timer results include completion and workout duration.</li>
               <li><strong className="text-[var(--text)]">Feedback you send:</strong> your message and the page you sent it from, with your name and email.</li>
-              <li><strong className="text-[var(--text)]">Strava, if you connect it:</strong> access tokens, which are stored encrypted. We use them only to upload the rides you choose.</li>
             </ul>
           </section>
           <section className="space-y-2">
@@ -40,7 +39,17 @@ export default function PrivacyPage() {
           </section>
           <section className="space-y-2">
             <h2 className={sectionHeadingClassName}>Who else handles it</h2>
-            <p>Tempo Ride runs on Vercel (hosting) and Neon (database). Google sees your sign-in when you choose Continue with Google. Strava receives what you send to it. If you play a YouTube video during a ride, YouTube’s own privacy terms apply.</p>
+            <p>Tempo Ride runs on Vercel (hosting) and Neon (database). Google sees your sign-in when you choose Continue with Google. Cloudflare carries live rider positions while you ride online. Strava receives what you send to it. If you play a YouTube video during a ride, YouTube’s own privacy terms apply.</p>
+          </section>
+          <section id="strava" className="space-y-2">
+            <h2 className={sectionHeadingClassName}>Strava</h2>
+            <p>Connecting is optional. Tempo connects only after you approve it on Strava. We ask only for permission to upload rides. We never read your Strava activities or followers.</p>
+            <p>Strava sends your athlete ID and name when you connect. We save them to identify your account. We don’t look up other profile details. We encrypt your access and refresh tokens and store the permissions you granted and when the access token expires.</p>
+            <p>When you post a ride, Tempo sends the title, description, a ride ID and the recording. The recording includes the original ride title, time and laps. It can also include distance, speed, elevation, power, heart rate and cadence. We keep the upload ID while Strava processes the ride and the activity ID once it’s posted.</p>
+            <p>To stop, choose Settings → Connections → Disconnect Strava in Tempo or remove Tempo in <a className={linkClassName} href="https://www.strava.com/settings/apps">Strava’s app settings</a>. Disconnecting in Tempo immediately deletes the tokens, account details, IDs and posting times we store for Strava. If you revoke access on Strava, we clear them when Strava rejects a token refresh. Your rides stay in Tempo. Rides already on Strava stay there until you delete them there.</p>
+            <p>Strava handles what it receives under its <a className={linkClassName} href="https://www.strava.com/legal/privacy">privacy policy</a>. It may collect data about how Tempo uses its service.</p>
+            <p>Strava does not make, endorse or sponsor Tempo. Strava gives no warranty for Tempo and is not liable for it.</p>
+            <p><Link className={linkClassName} href="/support">Get help with Strava</Link></p>
           </section>
           <section className="space-y-2">
             <h2 className={sectionHeadingClassName}>Sharing</h2>
@@ -58,7 +67,7 @@ export default function PrivacyPage() {
           </section>
           <section className="space-y-2">
             <h2 className={sectionHeadingClassName}>Contact</h2>
-            <p>Questions or requests: <a href={`mailto:${SUPPORT_EMAIL}`} className={linkClassName}>{SUPPORT_EMAIL}</a>.</p>
+            <p>Anyone can email <SupportEmail /> with questions or to request a copy or deletion of their data. We complete requests within 30 days and email you to confirm.</p>
           </section>
         </div>
       </PageShell>
