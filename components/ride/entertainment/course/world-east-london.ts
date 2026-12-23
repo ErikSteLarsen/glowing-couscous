@@ -85,8 +85,8 @@ function skyline(k: Kit, from: number, to: number, x: number) {
     k.box(f, 5, -3, 0, 10, h + 3, w, tint);
     if (k.random() < 0.4) k.box(f, 5, h, 0, 6, 3, w * 0.6, tint);
     k.glow(() => {
-      for (let y = 2; y < h - 2; y += 2.8) for (let u = -w / 2 + 1.2; u < w / 2 - 0.6; u += 1.8) if (k.random() < 0.28) panel(k, front, u, y, 0.8, 1.2, '#d9a765', 0.06);
-      for (let y = 2; y < h - 2; y += 2.8) for (let u = -3.6; u < 4; u += 1.8) if (k.random() < 0.28) panel(k, end, u, y, 0.8, 1.2, '#cfa06a', 0.06);
+      for (let y = 2; y < h - 2; y += 2.8) for (let u = -w / 2 + 1.2; u < w / 2 - 0.6; u += 1.8) if (k.random() < 0.18) panel(k, front, u, y, 0.8, 1.2, '#d9a765', 0.06);
+      for (let y = 2; y < h - 2; y += 2.8) for (let u = -3.6; u < 4; u += 1.8) if (k.random() < 0.18) panel(k, end, u, y, 0.8, 1.2, '#cfa06a', 0.06);
     });
   }
 }
@@ -146,6 +146,8 @@ function bridgeTower(k: Kit, f: Frame, foot: number) {
     k.box(f, side * 13.5, -0.6, 0, 7, 0.9, depth + 1.4, '#aaa091');
     k.box(f, side * 13.5, 0, 0, 6, 22, depth, stone);
   }
+  // The two halves of the pier are one mass in the river, below the road.
+  k.box(f, 0, foot, 0, 18, -foot - 2.2, depth + 5, '#8d867c');
   k.box(f, 0, 22, 0, outer * 2, eaves - 22, depth, stone, 1.02);
   const steps = 14, spring = 10.5, rise = 9.8;
   const curve = (i: number) => {
@@ -237,6 +239,8 @@ function chains(k: Kit, tower: number, shore: number) {
 }
 function abutment(k: Kit, along: number) {
   const f = stretch(beside(k, along, 0.001), 1, 0.75), foot = (waterRise(k, along) - 2) / 0.75;
+  // The wall under the end of the deck, between road and river.
+  k.box(f, 0, foot, 0, 21, -foot - 0.3, 4, '#8d867c');
   for (const side of [-1, 1]) {
     const x = side * 13.2;
     k.box(f, x, foot, 0, 7, -foot, 9, '#8d867c');

@@ -136,6 +136,17 @@ test('things stand on the ground as it is drawn', () => {
         }
 });
 
+test('the bank comes up to the deck where a bridge lands', () => {
+  let ends = 0;
+  for (const { course, map, land } of courses)
+    for (const { landings } of map.areas) for (const end of landings ?? [])
+      for (const x of [-9, -5, 5, 9]) {
+        ends++;
+        assert.ok(Math.abs(land.rise(end, x) + 0.18) < 0.1, `${course.name}: the bank is ${land.rise(end, x).toFixed(2)} m from the road at ${end} m`);
+      }
+  assert.equal(ends, 24);
+});
+
 test('something new turns up all the way round, across the lap line too', () => {
   for (const { course, map } of courses) {
     assert.ok(map.areas.length >= 10, course.name);

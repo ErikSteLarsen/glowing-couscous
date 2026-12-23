@@ -1,6 +1,6 @@
 import type { Vector3 } from 'three';
 import type { Frame, Kit, Shapes } from './kit';
-import { crag, diamond, disc, hue, hull, pine, shifted, triple, wheel, world, type Place } from './lakeside-parts';
+import { crag, diamond, disc, hue, hull, pine, settle, shifted, triple, wheel, world, type Place } from './lakeside-parts';
 import { house, person } from './props';
 
 const { sin, cos, PI } = Math;
@@ -539,9 +539,11 @@ export function sauna(k: Kit, x: number) {
 }
 
 /** Trees beside a windsock on the bare mountain. */
-export function windsock(k: Kit, f: Place) {
+export function windsock(k: Kit, along: number, x: number) {
+  const f = k.ground(along, x);
   k.beam(f, [0, -0.5, 0], [0, 7, 0], 0.16, hue.cream);
   k.moving(shifted(f, 0, 6.8, 0), (s, p) => { for (let i = 0; i < 5; i++) s.beam(p, [0.1 + i * 0.8, -i * i * 0.03, 0], [0.9 + i * 0.8, -((i + 1) ** 2) * 0.03, 0], 0.9 - i * 0.12, i % 2 ? hue.cream : hue.scarlet, 0.8 - i * 0.12); }, (sock, t) => { sock.rotation.z = 0.12 * sin(3 * t) - 0.08; sock.rotation.y = 0.2 * sin(1.3 * t); });
-  for (let i = 0; i < 3; i++) pine(k, f, 3 + i * 1.6, -3 + i * 2.4, 3.5 + i, { y: -0.5, snow: true });
+  // Each pine takes its own height from the slope. Local x points away from the road, z back down it.
+  for (let i = 0; i < 3; i++) pine(k, f, 3 + i * 1.6, -3 + i * 2.4, 3.5 + i, { y: settle(k, f, along + 3 - i * 2.4, x + Math.sign(x) * (3 + i * 1.6)), snow: true });
 }
 

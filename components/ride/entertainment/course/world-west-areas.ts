@@ -53,7 +53,7 @@ const bare = { grass: [] };
 
 export const westAreas: Area[] = [
   {
-    name: 'Lisbon', from: 0, mood: dawn, posts: false,
+    name: 'Lisbon', from: 0, mood: dawn, posts: false, kerb: '#b8a890',
     left: { land: [[27, 0], [45, 3], [75, 16], [100, 14], [200, 39]], tints: ['#dcc3a0', '#c59372', '#946d60'], ...bare, woods: [{ kinds: ['oak', 'poplar'], count: 5, between: [78, 130], height: [6, 10] }] },
     right: { land: [[12, 0], [21, -4, 'water'], [75, -6, 'water'], [140, 5, 'water'], [200, 19, 'water']], tints: ['#ceb897', '#b49777', '#718d84'], ...bare },
   },
@@ -63,7 +63,7 @@ export const westAreas: Area[] = [
     right: { land: [[27, 1], [75, 1], [100, 5], [140, 2], [200, 23]], tints: ['#eac58f', '#d2a369', '#b88562'], ...bare },
   },
   {
-    name: 'Kyoto', from: 1800, mood: mist, posts: false,
+    name: 'Kyoto', from: 1800, mood: mist, posts: false, kerb: '#a9a89a',
     left: { land: [[21, 0], [35, 4], [58, 6], [100, 25], [200, 54]], tints: ['#839475', '#53765d', '#365656'], grass: ['#8aa06f', '#5f8262'], woods: [{ kinds: ['pine'], count: 9, between: [34, 75], height: [8, 14] }, { kinds: ['maple', 'oak', 'oak'], count: 3, between: [30, 60], height: [5, 8] }] },
     right: { land: [[45, 0], [58, -4, 'water'], [75, -4, 'water'], [100, 7], [200, 32]], tints: ['#98a27c', '#698365', '#45675f'], grass: ['#98a67a', '#6f8c69'], woods: [{ kinds: ['pine', 'oak'], count: 5, between: [32, 44], height: [6, 10] }, { kinds: ['pine'], count: 6, between: [92, 150], height: [8, 14] }] },
   },
@@ -73,7 +73,7 @@ export const westAreas: Area[] = [
     right: { land: [[12, 0], [21, -5, 'water'], [100, -6, 'water'], [140, 4, 'water'], [200, 23, 'water']], tints: ['#b29f77', '#807a65', '#5c7376'], grass: ['#b5a06d', '#8f8a62'] },
   },
   {
-    name: 'Golden Gate', from: 2890, mood: marineFog, posts: false, blend: 14, kerb: '#9a978d', bridge: '#aaa79c',
+    name: 'Golden Gate', from: 2890, mood: marineFog, posts: false, blend: 14, kerb: '#9a978d', bridge: '#aaa79c', landings: [2890, 3470],
     left: { land: [[6.5, 0], [9, -5, 'water'], [75, -6, 'water'], [100, 9, 'water'], [140, 43, 'water'], [200, 31, 'water']], tints: ['#8d8a80', '#92805f', '#745b48'], ...bare, woods: [{ kinds: ['hedge', 'hedge', 'pine'], count: 22, between: [92, 150], height: [2, 5] }] },
     right: { land: [[6.5, 0], [9, -5, 'water'], [100, -6, 'water'], [140, 4, 'water'], [200, 23, 'water']], tints: ['#8d8a80', '#807a65', '#5c7376'], ...bare },
   },
@@ -83,12 +83,12 @@ export const westAreas: Area[] = [
     right: { land: [[12, 0], [27, 5], [45, 13], [75, 22], [140, 26], [200, 23]], tints: ['#b2925f', '#a0704f', '#7d5145'], grass: ['#b5a06d', '#9b7a50'], rocks: true, woods: [{ kinds: ['hedge'], count: 14, between: [12, 60], height: [0.8, 1.8] }] },
   },
   {
-    name: 'The Siq', from: 3620, mood: lateAfternoon, posts: false, blend: 24,
+    name: 'The Siq', from: 3620, mood: lateAfternoon, posts: false, kerb: '#b06e54', blend: 24,
     left: { land: [[15, 0], [20, 8], [28, 28], [41, 42], [58, 34], [100, 58], [200, 44]], tints: ROSE, ...bare },
     right: { land: [[15, 0], [20, 8], [28, 24], [41, 34], [58, 34], [100, 48], [200, 59]], tints: ROSE_RIGHT, ...bare },
   },
   {
-    name: 'Petra', from: 3975, mood: lateAfternoon, posts: false, blend: 22,
+    name: 'Petra', from: 3975, mood: lateAfternoon, posts: false, kerb: '#c08361', blend: 22,
     left: { land: [[15, 0], [20, 8], [28, 28], [41, 42], [58, 31], [100, 58], [200, 44]], tints: ROSE, ...bare },
     right: { land: [[16, 0], [27, 1], [58, 1], [70, 36], [80, 51], [140, 29], [200, 59]], tints: ROSE_RIGHT, ...bare },
   },

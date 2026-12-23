@@ -341,7 +341,7 @@ function limestoneSteps(k: Kit) {
 }
 
 export const lisbonSights: Sight[] = [
-  ...stretches('Lisbon quay and hill', 4, 900, cityStretch),
+  ...stretches('Lisbon quay and hill', 0, 900, cityStretch),
   { name: 'Yellow tram', at: 45, build: (k) => k.moving(beside(k, 0, TRAM), tram, (object, _, gap) => { object.position.z = 4.5 - 9 * cue(gap); object.position.y = 0.12; }) },
   { name: 'Terraced garden', at: 34, build: terracedGarden },
   { name: 'Lisbon street', at: 140, build: (k) => { terrace(k, -62, 72, STREET, cityHouse(k)); for (const d of [-40, -8, 25, 60]) passer(k, beside(k, d, -14.8)); } },

@@ -1,5 +1,6 @@
 import * as T from 'three';
 import { elevationAt, gradientAt, headingAt, lapDistance, type VirtualCourse } from '@/lib/ride/virtual-course';
+import { banks } from './banks';
 import { boulder, tree } from './flora';
 import { colour, layer, shapes, sightKit, type Mover, type Point } from './kit';
 import { courseLand, STATIONS, type CourseMap, type Side } from './land';
@@ -39,6 +40,8 @@ export function roadPath(course: VirtualCourse) {
 export const SECTION = 100;
 /** Metres from the asphalt down to the underside of a bridge. */
 const GIRDER = 1.3;
+/** Bare ground where a bridge lands. */
+const GRAVEL = '#a08d76';
 /** Metres between rows of ground. */
 const ROW = 2;
 
@@ -79,6 +82,14 @@ export function countryside(course: VirtualCourse, map: CourseMap, at: ReturnTyp
     function turf(into: T.Color, { tints }: Side, x: number) {
       return into.copy(colour(tints[0])).lerp(colour(tints[1]), smoothstep(x, 4, 13)).lerp(colour(tints[2]), smoothstep(x, 30, 90));
     }
+    /** Colour of the ground at a station of the cross-section, or between two. Gravel shows through where a bridge lands. */
+    function soil(d: number, side: number, x: number, station: number) {
+      const { here, other, mix } = land.areaAt(d), key = side < 0 ? 'left' : 'right';
+      return turf(new T.Color(), here[key], x)
+        .lerp(turf(tone, other[key], x), mix)
+        .lerp(colour(GRAVEL), x < 14 ? 0.7 * smoothstep(land.landing(d), 0.55, 1) : 0)
+        .multiplyScalar(0.94 + 0.05 * land.wave(d, 52, station * 0.5) + 0.05 * land.wave(d, 23, station * 1.7));
+    }
     type Row = { d: number; points: Point[]; tints: T.Color[] };
     function field(row: Row, next: Row) {
       const sea = land.level - origin.y;
@@ -104,13 +115,10 @@ export function countryside(course: VirtualCourse, map: CourseMap, at: ReturnTyp
     for (const side of [-1, 1] as const) {
       const rows = Array.from({ length: SECTION / ROW + 1 }, (_, i) => {
         const d = start + i * ROW;
-        const { here, other, mix } = land.areaAt(d), key = side < 0 ? 'left' : 'right';
         return {
           d,
           points: STATIONS.map((x) => land.ground(d, side * x).sub(origin)),
-          tints: STATIONS.map((x, j) => turf(new T.Color(), here[key], x)
-            .lerp(turf(tone, other[key], x), mix)
-            .multiplyScalar(0.94 + 0.05 * land.wave(d, 52, j * 0.5) + 0.05 * land.wave(d, 23, j * 1.7))),
+          tints: STATIONS.map((x, j) => soil(d, side, x, j)),
         };
       });
       yield;
@@ -208,7 +216,7 @@ export function countryside(course: VirtualCourse, map: CourseMap, at: ReturnTyp
       const metre = lapDistance(sight.at, course);
       if (metre < start - lap || metre >= start - lap + SECTION) continue;
       yield;
-      sight.build(sightKit({ shapes: things, group, origin, movers, land, course, distance: lap + metre, at }));
+      sight.build(sightKit({ shapes: things, bank: banks({ ground, land, origin, soil }), group, origin, movers, land, course, distance: lap + metre, at }));
     }
     yield;
     group.add(ground.mesh('ground'), objects.mesh('object'));
