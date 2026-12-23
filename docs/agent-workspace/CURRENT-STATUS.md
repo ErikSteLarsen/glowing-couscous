@@ -338,6 +338,16 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
 
 ### Authentication, privacy and admin (`AUTH-001`, `FEEDBACK-001`, `ADMIN-USAGE-001`)
 
+- Signed-out welcome (2026-12-23). The description names the browser before
+  the desktop app. Three red Zone 5 efforts highlight the library choice above
+  building a workout. Both paths join at trainer connection and continue through
+  saving, review and optional Strava posting. Checked the local build in light
+  and dark at 1440 and 390 px, and checked layout widths from 320 to 1440 px
+  during development. `pnpm verify:full` passed with 769 database-enabled
+  suite tests, 23 browser tests and 41 desktop tests, none skipped. The ride
+  draft outage and trainer clock tests each failed once on earlier attempts,
+  then passed alone and together in the full run.
+
 - Shared Google sign-in controls and client password rules (2026-12-14).
   `pnpm verify --fast` passed with 571 tests and 27 database cases skipped.
   Password rule tests cover the 8-character minimum and 72 UTF-8-byte maximum.

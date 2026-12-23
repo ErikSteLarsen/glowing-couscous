@@ -530,8 +530,16 @@ button.tile:where(:not(:disabled, [aria-disabled="true"], [data-disabled])):hove
 .welcome-shell .auth-page-layout { min-height: calc(100dvh - 9.5rem); }
 .welcome-page {
   min-height: calc(100dvh - 9.5rem);
-  padding-top: clamp(3rem, 15vh, 9rem);
+  padding-top: clamp(3rem, 100svh - 50rem, 9rem);
   padding-bottom: 1.5rem;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .welcome-flow .lucide-arrow-right {
+    animation: welcome-direction 600ms ease-out;
+  }
+  @keyframes welcome-direction {
+    40% { color: var(--text); transform: translateX(4px); }
+  }
 }
 .welcome-page > section {
   background: radial-gradient(ellipse, var(--background) 22%, transparent 72%);
