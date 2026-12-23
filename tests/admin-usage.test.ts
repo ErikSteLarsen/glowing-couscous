@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { getAdminUsageStats, recordUsageSignIn } from '../lib/admin-usage-service.ts';
+import { getAdminUsageStats, listAccountsForAdmin, recordUsageSignIn } from '../lib/admin-usage-service.ts';
 import { createPrismaClient } from '../lib/prisma-client.ts';
 import { disposableDatabaseSkip, withDisposableDatabase } from './disposable-postgres.ts';
 
@@ -80,5 +80,25 @@ test('timestamps survive a database whose default time zone is not UTC', { skip:
     } finally {
       await zoned.$disconnect();
     }
+  });
+});
+
+test('the admin account list puts the latest sign-in first and exposes no credentials', { skip: disposableDatabaseSkip }, async () => {
+  await withDisposableDatabase(async (db) => {
+    const createdAt = new Date('2026-04-01T12:00:00Z');
+    const add = (name: string, lastSignInAt: Date | null) => db.user.create({
+      data: { name, email: `${name}@example.test`, passwordHash: 'secret', createdAt, lastSignInAt },
+    });
+    await add('never', null);
+    await add('older', new Date('2026-04-02T12:00:00Z'));
+    await add('newer', new Date('2026-04-03T12:00:00Z'));
+
+    const { accounts, total } = await listAccountsForAdmin(db);
+    assert.deepEqual(accounts.map((account) => account.name), ['newer', 'older', 'never']);
+    assert.deepEqual(Object.keys(accounts[0]).sort(), ['createdAt', 'email', 'id', 'lastSignInAt', 'name']);
+    assert.equal(total, 3);
+
+    const limited = await listAccountsForAdmin(db, 2);
+    assert.deepEqual([limited.accounts.length, limited.total], [2, 3]);
   });
 });
