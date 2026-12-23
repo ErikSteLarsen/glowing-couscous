@@ -5,7 +5,7 @@ import { parseCheckpoint, serializeCheckpoint } from './checkpoint-codec.ts';
 import { finishRideCheckpoint, hasRecordedData, rideSaveTarget, toImportPayload, type RideRecording } from './recorder.ts';
 import { FREE_RIDE_PATH, rideSessionPath } from './launch.ts';
 import { isRecordId } from '../route-params.ts';
-import { postRideImport } from './ride-upload.ts';
+import { postRideImport, readRideImport } from './ride-upload.ts';
 
 /** Keys written before per-user scoping carry no owner; the server must confirm ownership before use. */
 const LEGACY_PREFIX = 'tempo:ride:v1:';
@@ -313,16 +313,10 @@ export async function saveStoredRide(
 ): Promise<StoredRideSaveResult> {
   const finished = savedAtMs === undefined ? recording : finishRideCheckpoint(recording, savedAtMs);
   const result = await postRideImport(JSON.stringify(toImportPayload(finished, { standalone })), { fetcher });
-  if (result.kind !== 'response') {
-    return { ok: false, error: result.kind === 'timeout' ? 'Tempo did not answer in time.' : 'Could not reach Tempo.' };
-  }
-  const { response } = result;
-  const body = result.payload as { sessionId?: unknown; duplicate?: unknown; error?: unknown } | null;
-  if (!response.ok || !isRecordId(body?.sessionId)) {
-    return { ok: false, error: typeof body?.error === 'string' ? body.error : 'Tempo could not save this ride.' };
-  }
-  const cleared = await acknowledgeRideSave(userId, finished, body.sessionId, { keepCheckpoint });
-  return { ok: true, sessionId: body.sessionId, duplicate: body.duplicate === true, ...(!cleared && { cleanupPending: true }) };
+  const answer = readRideImport(result);
+  if (!answer.saved) return { ok: false, error: answer.error };
+  const cleared = await acknowledgeRideSave(userId, finished, answer.sessionId, { keepCheckpoint });
+  return { ok: true, sessionId: answer.sessionId, duplicate: answer.duplicate, ...(!cleared && { cleanupPending: true }) };
 }
 
 export function downloadRideBackup(recording: RideRecording): void {

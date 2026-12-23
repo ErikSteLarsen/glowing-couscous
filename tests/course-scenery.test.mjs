@@ -10,7 +10,11 @@ const { outputFiles } = await build({
   stdin: {
     contents: `export { countryside, finish, roadPath, SECTION } from '@/components/ride/entertainment/course/terrain';
       export { courseLand } from '@/components/ride/entertainment/course/land';
-      export { courseMap } from '@/components/ride/entertainment/course/maps';
+      export { courseLook } from '@/components/ride/entertainment/course/looks';
+      export { morning, nordicEvening, sunset } from '@/components/ride/entertainment/course/mood';
+      export { lakeside } from '@/components/ride/entertainment/course/lakeside';
+      export { riverside } from '@/components/ride/entertainment/course/riverside';
+      export { world } from '@/components/ride/entertainment/course/world';
       export { lakeLevel, water } from '@/components/ride/entertainment/course/water';
       export { COURSES, courseForRide, elevationAt } from '@/lib/ride/virtual-course';`,
     resolveDir: process.cwd(),
@@ -19,7 +23,8 @@ const { outputFiles } = await build({
 });
 const bundle = { exports: {} };
 new Function('require', 'module', 'exports', outputFiles[0].text)(createRequire(import.meta.url), bundle, bundle.exports);
-const { countryside, finish, roadPath, SECTION, courseLand, courseMap, lakeLevel, water, COURSES, courseForRide, elevationAt } = bundle.exports;
+const { countryside, finish, roadPath, SECTION, courseLand, courseLook, lakeLevel, water, COURSES, courseForRide, elevationAt } = bundle.exports;
+const { morning, nordicEvening, sunset, lakeside, riverside, world } = bundle.exports;
 
 // Signs draw their label on a canvas.
 const context = new Proxy({}, { get: () => () => {}, set: () => true });
@@ -27,7 +32,7 @@ globalThis.document = { createElement: () => ({ getContext: () => context }) };
 
 // Drammen is built from a map instead of sections; see drammen.test.mjs.
 const courses = Object.values(COURSES).filter(({ road }) => !road).map((course) => {
-  const at = roadPath(course), map = courseMap(course);
+  const at = roadPath(course), { map } = courseLook(course.id);
   return { course, at, map, land: courseLand(course, map, at), section: countryside(course, map, at, water(course)) };
 });
 
@@ -181,8 +186,21 @@ test('rides started on the original routes get scenery too', () => {
     if (road) continue;
     const course = courseForRide({ id });
     const at = roadPath(course);
-    const { group } = finish(countryside(course, courseMap(course), at, water(course))(0));
+    const { group } = finish(countryside(course, courseLook(id).map, at, water(course))(0));
     assert.ok(group.children.length >= 2);
     assert.equal(lakeLevel(course), course.minElevationM - 2.5);
   }
+});
+
+test('each course keeps its own mood and map, on the original routes too', () => {
+  const looks = { lakeside: [sunset, lakeside], riverside: [morning, riverside], world: [sunset, world] };
+  assert.deepEqual(Object.keys(COURSES).sort(), [...Object.keys(looks), 'drammen'].sort());
+  for (const id of Object.keys(COURSES))
+    for (const revision of [undefined, 2]) assert.equal(courseForRide({ id, revision }).id, id);
+  for (const [id, [mood, map]] of Object.entries(looks)) {
+    assert.equal(courseLook(id).mood, mood, id);
+    assert.equal(courseLook(id).map, map, id);
+  }
+  assert.equal(courseLook('drammen').mood, nordicEvening);
+  assert.deepEqual(courseLook('drammen').map, { areas: [], sights: [] });
 });

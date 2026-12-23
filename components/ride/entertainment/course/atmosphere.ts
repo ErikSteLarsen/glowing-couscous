@@ -1,7 +1,7 @@
 import * as T from 'three';
 import { lapDistance, type VirtualCourse } from '@/lib/ride/virtual-course';
-import type { CourseMap } from './land';
-import { courseMood, type Mood } from './mood';
+import type { CourseLook } from './looks';
+import type { Mood } from './mood';
 import { panorama } from './panorama';
 import type { water } from './water';
 
@@ -9,8 +9,7 @@ import type { water } from './water';
 const FADE = 60;
 
 /** Sky, fog and light. A map whose areas have their own moods fades between them along the road. */
-export function atmosphere(course: VirtualCourse, { areas }: CourseMap, lake: ReturnType<typeof water>) {
-  const usual = courseMood(course);
+export function atmosphere(course: VirtualCourse, { mood: usual, map: { areas } }: CourseLook, lake: ReturnType<typeof water>) {
   const group = new T.Group();
   // On a real map the painted sun stands where the light comes from, in the west-north-west.
   if (course.road) group.rotation.y = 0.95;
@@ -32,6 +31,7 @@ export function atmosphere(course: VirtualCourse, { areas }: CourseMap, lake: Re
 
   /** The mood at a distance, the one it is fading into, and how much of that shows. */
   function moodsAt(d: number) {
+    if (!areas.length) return { from: usual, to: usual, mix: 0 };
     const metre = lapDistance(d, course);
     let i = areas.length - 1;
     while (i > 0 && areas[i].from > metre) i--;

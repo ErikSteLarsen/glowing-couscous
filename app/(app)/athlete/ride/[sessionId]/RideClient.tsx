@@ -22,8 +22,7 @@ import { formatDistance } from '@/lib/format-distance';
 import { intensityColor } from '@/lib/intensity-color';
 import { RideDeviceManager } from '@/lib/ride/bluetooth';
 import { rideNow, startRideTicker } from '@/lib/ride/ride-clock';
-import { isRecordId } from '@/lib/route-params';
-import { postRideImport, within } from '@/lib/ride/ride-upload';
+import { saveFinishedRide, type RideSaveOutcome } from '@/lib/ride/ride-save';
 import { chooseRecovery, createRideSync, discardRideDraft, fetchRideDraft, fetchRideDrafts, type RideSyncState } from '@/lib/ride/ride-sync';
 import { StayAwakeHint, useStayAwake } from '@/components/StayAwake';
 import { currentBluetoothBlocker, currentBluetoothCaution, type BluetoothBlocker } from '@/lib/ride/bluetooth-support';
@@ -43,11 +42,13 @@ import {
   endWorkoutSegment,
   finishRecording,
   finishRideCheckpoint,
+  followedWorkout,
   FREE_GRADE_STEP,
   FREE_RIDE_TITLE,
   FREE_TRAINER_MODES,
   FREE_WATTS_STEP,
   freeRidePlan,
+  hasPreviousStep,
   isFreeTrainerMode,
   pauseRecording,
   recordedRideExecution,
@@ -66,7 +67,6 @@ import {
   summarizeLaps,
   summarizeRecording,
   tick,
-  toImportPayload,
   type FreeTrainerMode,
   type RideReading,
   type RideRecording,
@@ -114,11 +114,8 @@ function stepSwatchColor(step: Pick<RiddenStep, 'kind' | 'zone' | 'startWatts' |
   return step.kind === 'pause' ? 'var(--text-muted)' : intensityColor(stepIntensityZone(step, ftpWatts));
 }
 const SAMPLE_INTERVAL_MS = 250;
-const SAVE_RETRY_LIMIT = 5;
 /** How often a finished ride that couldn't reach Tempo tries again while its page is open. */
 const SAVE_WAIT_MS = 15_000;
-/** How long a save waits for the device copy before uploading or after the server confirmed it. */
-const CHECKPOINT_WAIT_MS = 5_000;
 const subscribeNever = () => () => undefined;
 
 const NO_ADAPTER: BluetoothBlocker = { reason: 'Bluetooth looks unavailable.', fix: 'Check that Bluetooth is on, then connect.', flags: [] };
@@ -187,9 +184,7 @@ function subscribeRideWidth(onChange: () => void) {
 type SaveState =
   | { kind: 'idle' }
   | { kind: 'saving'; attempt: number }
-  | { kind: 'saved'; sessionId: number; note: string | null; activityId: number | null; title: string | null }
-  /** `waiting`: Tempo couldn't be reached, so the save tries again by itself. */
-  | { kind: 'failed'; error: string; waiting: boolean };
+  | RideSaveOutcome;
 
 /** How long writes may fail before the rider is told the ride is only on this device for now. */
 const OFFLINE_NOTICE_SEC = 30;
@@ -386,9 +381,8 @@ export function RideClient({ userId, riderLook = defaultLook, workout: initialWo
   }, []);
   /** The plan the recorder follows: the open workout's, or in free ride the workout just before it (so B can go back into it). */
   const planFor = useCallback((current: RideRecording): RidePlan => {
-    const segment = currentSegment(current);
-    const followed = segment.kind === 'workout' ? segment : current.segments.at(-2);
-    return (followed?.kind === 'workout' ? workoutsRef.current.get(followed.sessionId)?.plan : undefined) ?? freePlan;
+    const followed = followedWorkout(current);
+    return (followed ? workoutsRef.current.get(followed.sessionId)?.plan : undefined) ?? freePlan;
   }, [freePlan]);
   const sessionHrefFor = useCallback((id: number) => withBackOrigin(`/athlete/session/${id}`, parseBackOrigin('session', linkOrigin.from ?? undefined)), [linkOrigin]);
   const newRecording = useCallback(() => {
@@ -875,54 +869,20 @@ export function RideClient({ userId, riderLook = defaultLook, workout: initialWo
     if (!background) setSaveState({ kind: 'saving', attempt: 1 });
 
     try {
-      // The upload carries the ride from memory; a device store that never answers must not hold it back.
-      await within(checkpointWriter.flush(), CHECKPOINT_WAIT_MS, false);
-      const body = JSON.stringify(toImportPayload(current));
-      for (let attempt = 1; !signal.aborted; attempt += 1) {
-        if (!background) setSaveState({ kind: 'saving', attempt });
-        // A lost or timed-out response can be retried with the same import fingerprint.
-        const result = await postRideImport(body, { signal });
-        if (signal.aborted || result.kind === 'aborted') return;
-        const response = result.kind === 'response' ? result.response : null;
-        const payload = result.kind === 'response' ? result.payload as { sessionId?: unknown; duplicate?: unknown; activityId?: unknown; title?: unknown; error?: unknown } | null : null;
-        // The server returns the primary workout or the Free ride entry it created. A duplicate returns the existing entry.
-        const savedSessionId = isRecordId(payload?.sessionId) ? payload.sessionId : null;
-        if (response?.ok && payload && savedSessionId !== null) {
+      const outcome = await saveFinishedRide(current, {
+        signal,
+        background,
+        flush: () => checkpointWriter.flush(),
+        acknowledge: (savedSessionId) => checkpointWriter.acknowledge(current, savedSessionId, checkpointAccess !== 'ready'),
+        onConfirmed: () => {
           savedRef.current = true;
           // The importer removed the server copy along with saving the ride.
           rideSync.stop('saved');
           setCheckpointFailed(false);
-          const cleared = await within(checkpointWriter.acknowledge(current, savedSessionId, checkpointAccess !== 'ready'), CHECKPOINT_WAIT_MS, false);
-          setSaveState({
-            kind: 'saved',
-            sessionId: savedSessionId,
-            note: !cleared ? 'A device copy may still appear under unsaved rides.' : payload.duplicate === true ? 'This ride was already saved.' : null,
-            activityId: isRecordId(payload.activityId) ? payload.activityId : null,
-            title: typeof payload.title === 'string' && payload.title ? payload.title : null,
-          });
-          return;
-        }
-        const retryable = !response || response.status >= 500 || response.status === 429;
-        if (!retryable || background || attempt >= SAVE_RETRY_LIMIT) {
-          const error = response?.ok ? 'Tempo could not confirm that this ride was saved.'
-            : typeof payload?.error === 'string' ? payload.error
-              : response ? 'Tempo could not save this ride.'
-                : result.kind === 'timeout' ? 'Tempo did not answer in time.' : 'Could not reach Tempo.';
-          setSaveState({ kind: 'failed', error, waiting: retryable });
-          return;
-        }
-        await new Promise<void>((resolve) => {
-          const done = () => {
-            window.clearTimeout(timer);
-            signal.removeEventListener('abort', done);
-            resolve();
-          };
-          const timer = window.setTimeout(done, 1000 * 2 ** attempt);
-          signal.addEventListener('abort', done, { once: true });
-        });
-      }
-    } catch {
-      setSaveState({ kind: 'failed', error: 'Tempo could not get this ride ready to save.', waiting: false });
+        },
+        onAttempt: (attempt) => setSaveState({ kind: 'saving', attempt }),
+      });
+      if (outcome) setSaveState(outcome);
     } finally {
       pendingSaveRef.current = null;
     }
@@ -1550,9 +1510,8 @@ export function RideClient({ userId, riderLook = defaultLook, workout: initialWo
 
 
   // In the free ride straight after a workout, Previous goes back into that workout's last block.
-  const canGoBack = freeRiding
-    ? previousSegment?.kind === 'workout' && (workouts.get(previousSegment.sessionId)?.plan.steps.some((step) => step.durationSec > 0) ?? false)
-    : plan.steps.slice(0, Math.min(stepIndex, plan.steps.length)).some((step) => step.durationSec > 0);
+  const followed = followedWorkout(recording);
+  const canGoBack = hasPreviousStep(recording, followed ? workouts.get(followed.sessionId)?.plan : undefined);
   const freeRideDetail = status === 'paused' ? 'Trainer target paused'
     : appliedTrainer?.mode === 'erg' ? `ERG at ${appliedTrainer.watts} W`
       : appliedTrainer?.mode === 'slope' ? `Incline ${appliedTrainer.gradePercent.toFixed(1)}%`

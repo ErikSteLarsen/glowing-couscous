@@ -14,7 +14,7 @@ import {
   EMPTY_RIDE_DRAFT_DIGEST, RIDE_DRAFT_ACCOUNT_HEADER, RIDE_DRAFT_KEEPALIVE_ROWS, RIDE_DRAFT_LIMIT, RIDE_DRAFT_MAX_BYTES, RIDE_DRAFT_MAX_ROWS,
   decodeRows, draftState, draftStructure, encodeSamples, fromAccountPage, joinRideDraft, parseRideDraftWrite, rideDraftDigest, type RideDraftWrite,
 } from '../lib/ride/ride-draft.ts';
-import { chooseRecovery, createRideSync, type RideSyncState } from '../lib/ride/ride-sync.ts';
+import { canContinueListedDraft, chooseRecovery, createRideSync, listRideCopies, type RideSyncState } from '../lib/ride/ride-sync.ts';
 import { createSessionEditorBlock } from '../lib/session-editor.ts';
 import { createEmptyPerformanceProfile } from '../lib/performance-profile.ts';
 import { disposableDatabaseSkip, withDisposableDatabase } from './disposable-postgres.ts';
@@ -738,4 +738,40 @@ test('many riders keep their rides online at once', { skip: disposableDatabaseSk
     // Local PostgreSQL: the append path stays a few milliseconds per write while many riders write together.
     assert.ok(perWrite < 50, `${perWrite.toFixed(1)} ms per write`);
   });
+});
+
+const listDraft = (startedAtMs: number, timerSec: number, originSessionId: number | null = null) => (
+  { startedAtMs, originSessionId, title: 'Ride', status: 'paused' as const, timerSec, savedAtMs: startedAtMs }
+);
+const deviceRide = (startedAtMs: number, timerSec: number, sessionId: number | null = null, savedSessionId?: number) => (
+  { recording: { startedAtMs, timerSec, sessionId }, savedSessionId }
+);
+
+test('the unsaved rides list shows the longer of the two copies of a ride', () => {
+  const device = [deviceRide(1, 30)];
+  const longer = listDraft(1, 31);
+  assert.deepEqual(listRideCopies(device, [longer]), { stored: [], online: [longer] });
+  assert.deepEqual(listRideCopies(device, [listDraft(1, 30)]), { stored: device, online: [] });
+  assert.deepEqual(listRideCopies(device, [listDraft(1, 29)]), { stored: device, online: [] });
+  assert.deepEqual(listRideCopies(device, null), { stored: device, online: [] });
+});
+
+test('the unsaved rides list leaves out the ride open on the page', () => {
+  const device = [deviceRide(1, 30), deviceRide(2, 30, 7)];
+  const drafts = [listDraft(3, 10), listDraft(4, 10, 7)];
+  assert.deepEqual(listRideCopies(device, drafts), { stored: device, online: drafts });
+  assert.deepEqual(listRideCopies(device, drafts, null), { stored: [device[1]], online: [drafts[1]] });
+  assert.deepEqual(listRideCopies(device, drafts, 7), { stored: [device[0]], online: [drafts[0]] });
+  // A longer copy opened from the page's ride stays hidden, and so does not replace a device entry shown here.
+  assert.deepEqual(listRideCopies([deviceRide(5, 10, 8)], [listDraft(5, 20, 7)], 7).stored.length, 1);
+});
+
+test('continuing a listed online ride never replaces another unsaved ride on its page', () => {
+  assert.equal(canContinueListedDraft(listDraft(1, 30), [], undefined), true);
+  assert.equal(canContinueListedDraft(listDraft(1, 30), [deviceRide(1, 10)], undefined), true);
+  assert.equal(canContinueListedDraft(listDraft(1, 30), [deviceRide(2, 10)], undefined), false);
+  assert.equal(canContinueListedDraft(listDraft(1, 30), [deviceRide(2, 10, null, 81)], undefined), true);
+  assert.equal(canContinueListedDraft(listDraft(1, 30, 7), [deviceRide(2, 10)], 'planned'), true);
+  assert.equal(canContinueListedDraft(listDraft(1, 30, 7), [], 'completed'), false);
+  assert.equal(canContinueListedDraft(listDraft(1, 30, 7), [], undefined), false);
 });

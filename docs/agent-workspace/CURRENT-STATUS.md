@@ -1,6 +1,6 @@
 # Current status
 
-Last verified locally on **2026-12-22** and in production on **2026-12-03**.
+Last verified locally on **2026-12-23** and in production on **2026-12-03**.
 Source code and tests are authoritative.
 This is a snapshot, not a changelog: the latest evidence per capability and the
 gates that are still open. Ownership is in [WORK-INDEX.md](WORK-INDEX.md),
@@ -9,6 +9,16 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
 
 ## Latest change
 
+- Ride modules (2026-12-23). No change for riders. Saving a finished ride
+  (`lib/ride/ride-save.ts`), the 3D rider's motion (`lib/ride/rider-motion.ts`)
+  and the look of each course (`course/looks.ts`) moved out of `RideClient.tsx`
+  and `nordic.ts`, with unit tests. Old and new motion matched exactly over
+  600 random rides (2.7 million frames), and 3D frames from all four courses were
+  byte-identical in Chromium. Every `pnpm verify:full` step passed, run as parallel
+  commands: 758 database-enabled suite tests with no skips, 23 browser tests and
+  41 desktop tests. The ride buttons browser test failed once while everything
+  ran together, then passed three of three alone and in a full run by itself.
+  Not checked with a physical trainer.
 - Desktop app downloads (2026-12-22). The Bluetooth notice on Ride home sits
   below Ride setup with a download button at its right edge, and the account menu
   links to the download page. Both are hidden in the desktop app and on phones.

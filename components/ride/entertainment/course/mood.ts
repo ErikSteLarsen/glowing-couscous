@@ -1,5 +1,3 @@
-import type { VirtualCourse } from '@/lib/ride/virtual-course';
-
 /** The light, weather and horizon of a course. */
 export type Mood = {
   /** Sky colours from the top (0) to the horizon (1). */
@@ -23,7 +21,7 @@ export type Mood = {
   light: { sun: string; strength: number; above: string; below: string; fill: number };
 };
 
-const sunset: Mood = {
+export const sunset: Mood = {
   sky: [[0, '#275176'], [0.43, '#6899ad'], [0.75, '#f6b59e'], [1, '#ffe5ae']],
   sun: { disc: '#fffbdc', glow: ['#ffefa7', '#ffb67b88', '#ffa18300'] },
   clouds: 'streaks',
@@ -35,7 +33,7 @@ const sunset: Mood = {
   light: { sun: '#ffdcad', strength: 2.35, above: '#fff6ed', below: '#bfa2ab', fill: 1.65 },
 };
 
-const morning: Mood = {
+export const morning: Mood = {
   sky: [[0, '#2b7cc0'], [0.43, '#69b1df'], [0.78, '#b9e0ee'], [1, '#f6f3dc']],
   sun: { disc: '#fffef0', glow: ['#fffbe0', '#fff3c077', '#fff3c000'] },
   clouds: 'puffs',
@@ -48,7 +46,7 @@ const morning: Mood = {
 };
 
 /** A clear summer evening with the sun in the west-north-west. The hills are real ones, so the backdrop has none. */
-const nordicEvening: Mood = {
+export const nordicEvening: Mood = {
   sky: [[0, '#2f7fc0'], [0.45, '#7dbbe0'], [0.8, '#cfe3e4'], [1, '#f8ead0']],
   sun: { disc: '#fffdf0', glow: ['#fffae0', '#ffeab077', '#ffeab000'], height: 300 },
   clouds: 'puffs',
@@ -60,8 +58,3 @@ const nordicEvening: Mood = {
   density: 0.0005,
   light: { sun: '#ffeccb', strength: 2.7, above: '#eef6ff', below: '#b3ab98', fill: 1.8 },
 };
-
-export function courseMood(course: VirtualCourse): Mood {
-  if (course.road) return nordicEvening;
-  return course.name === 'Riverside Flats' ? morning : sunset;
-}
