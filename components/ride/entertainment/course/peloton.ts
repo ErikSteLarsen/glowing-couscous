@@ -23,6 +23,8 @@ export type OtherCyclist = {
   watts: number | null;
   /** Place in the rider's group, leader 0; -1 outside it. */
   slot: number;
+  /** What they are saying just now. */
+  says: string | null;
 };
 
 /** The most riders drawn as cyclists. The others still have their dot and place in the list. */
@@ -57,6 +59,10 @@ const SPARE = 3;
 const RIDER_KG = 75;
 /** A name tag's height, pixels. */
 const TAG_H = 21;
+/** A speech bubble: its widest, the height of a line of its text, and its padding and gap to the name, pixels. */
+const BUBBLE_W = 200, BUBBLE_LINE = 14, BUBBLE_EDGE = 6;
+/** Text at the tags' size, pixels a character, and the room beside it inside its backing. */
+const CHAR_W = 6.6, TAG_PAD = 12;
 /** How far a group member's name may move from over their head to stay readable, pixels. */
 const TAG_ASIDE = 60, TAG_UP = 70;
 /** A rider's head and body in their own frame, metres. Forward is -z. */
@@ -93,7 +99,19 @@ function lookKey(look: RiderLook) {
   return key;
 }
 
-export type Tag = { id: number; name: string; x: number; y: number; group: boolean };
+export type Tag = { id: number; name: string; says: string | null; x: number; y: number; group: boolean };
+/** A tag with the room it takes: half its width, and its height up from its foot. */
+type Sized = Tag & { half: number; h: number };
+
+function size(tag: Sized) {
+  const { says } = tag;
+  tag.half = tag.name.length * CHAR_W / 2 + 8;
+  tag.h = TAG_H;
+  if (!says) return;
+  const width = says.length * CHAR_W + TAG_PAD;
+  tag.half = Math.max(tag.half, Math.min(BUBBLE_W, width) / 2 + 2);
+  tag.h += (width > BUBBLE_W ? 2 : 1) * BUBBLE_LINE + BUBBLE_EDGE;
+}
 
 /**
  * The other riders in the picture. A group rides its two files; everyone else moves over to pass, so nobody
@@ -201,25 +219,27 @@ export function peloton(scene: T.Scene, course: VirtualCourse, at: ReturnType<ty
   /** What the camera should make room for. */
   const company = { near: 0, behindM: 0, sideM: 0 };
 
-  const tags: Tag[] = [];
-  const spare = Array.from({ length: MOST_DRAWN }, () => ({ id: 0, name: '', x: 0, y: 0, group: false }));
-  const found: Array<Tag & { rank: number; seat: Seat | null }> = spare.map((tag) => ({ ...tag, rank: 0, seat: null }));
+  const tags: Sized[] = [];
+  const found: Array<Sized & { rank: number; seat: Seat | null }> = Array.from({ length: MOST_DRAWN }, () => (
+    { id: 0, name: '', says: null, x: 0, y: 0, group: false, half: 0, h: 0, rank: 0, seat: null }
+  ));
   const point = new T.Vector3();
   const ownBox = { left: 0, right: 0, top: 0, bottom: 0 };
   const boxes: Box[] = [];
-  /** Whether a name with its foot at (x, y) covers nobody and no other name. */
-  function free(x: number, y: number, half: number, width: number) {
-    if (y < TAG_H || x < half + 4 || x > width - half - 4) return false;
-    for (const box of boxes) if (x + half > box.left && x - half < box.right && y > box.top && y - TAG_H < box.bottom) return false;
-    for (const near of tags) if (Math.abs(near.x - x) < half + near.name.length * 3.3 + 12 && Math.abs(near.y - y) < TAG_H) return false;
+  /** Whether a tag with its foot at (x, y) covers nobody and no other tag. */
+  function free(x: number, y: number, half: number, h: number, width: number) {
+    if (y < h || x < half + 4 || x > width - half - 4) return false;
+    for (const box of boxes) if (x + half > box.left && x - half < box.right && y > box.top && y - h < box.bottom) return false;
+    for (const near of tags) if (Math.abs(near.x - x) < half + near.half + 4 && y > near.y - near.h && y - h < near.y) return false;
     return true;
   }
-  /** Places a name over its rider, or for a group member as near to that as there is room. */
-  function settle(tag: Tag, seat: Seat, half: number, width: number) {
+  /** Places a tag over its rider, or for a group member or someone talking as near to that as there is room. */
+  function settle(tag: Sized, seat: Seat, width: number) {
+    const { half, h } = tag;
     const x = Math.min(width - half - 4, Math.max(half + 4, tag.x));
     const y = Math.min(tag.y, seat.boxed ? seat.box.top - 1 : tag.y);
     const at = (atX: number, atY: number) => {
-      if (Math.abs(atX - x) > half + TAG_ASIDE || Math.abs(atY - y) > TAG_UP || !free(atX, atY, half, width)) return false;
+      if (Math.abs(atX - x) > half + TAG_ASIDE || Math.abs(atY - y) > TAG_UP || !free(atX, atY, half, h, width)) return false;
       seat.tagDx = atX - x;
       seat.tagDy = atY - y;
       tag.x = atX;
@@ -227,17 +247,17 @@ export function peloton(scene: T.Scene, course: VirtualCourse, at: ReturnType<ty
       return true;
     };
     if (at(x, y)) return true;
-    // A stranger's name is simply left out.
-    if (!tag.group) return false;
+    // A silent stranger's name is simply left out.
+    if (!tag.group && !tag.says) return false;
     // Where it was last frame, so it does not jump between places; then beside its own rider, where it is
     // plain whose it is; then over or beside whoever or whatever is in the way.
     if ((seat.tagDx || seat.tagDy) && at(x + seat.tagDx, y + seat.tagDy)) return true;
     const { box } = seat;
     if (seat.boxed) for (const down of [0, 24, 48]) {
-      if (at(box.right + half + 2, box.top + TAG_H + down) || at(box.left - half - 2, box.top + TAG_H + down)) return true;
+      if (at(box.right + half + 2, box.top + h + down) || at(box.left - half - 2, box.top + h + down)) return true;
     }
     for (const near of boxes) if (at(x, near.top - 1) || at(near.right + half + 2, y) || at(near.left - half - 2, y)) return true;
-    for (const near of tags) if (at(x, near.y - TAG_H - 1)) return true;
+    for (const near of tags) if (at(x, near.y - near.h - 1)) return true;
     return false;
   }
 
@@ -389,8 +409,8 @@ export function peloton(scene: T.Scene, course: VirtualCourse, at: ReturnType<ty
       }
     },
     /**
-     * Names over the riders in the picture, in pixels: the group first, then the nearest. A name never covers
-     * a rider's head or body, `own` rider's included, or another name.
+     * Names over the riders in the picture, in pixels: those talking first, then the group, then the nearest.
+     * A tag never covers a rider's head or body, `own` rider's included, or another tag.
      */
     tags(camera: T.Camera, width: number, height: number, own?: T.Object3D): readonly Tag[] {
       let count = 0;
@@ -412,8 +432,9 @@ export function peloton(scene: T.Scene, course: VirtualCourse, at: ReturnType<ty
         tag.id = mine.id;
         tag.seat = mine;
         tag.name = other.name;
+        tag.says = other.says || null;
         tag.group = other.slot >= 0;
-        tag.rank = (tag.group ? 0 : 1000) + far;
+        tag.rank = (tag.says ? 0 : 2000) + (tag.group ? 0 : 1000) + far;
         tag.x = (x + 1) * width / 2;
         tag.y = Math.max(TAG_H, (1 - y) * height / 2);
       }
@@ -422,7 +443,15 @@ export function peloton(scene: T.Scene, course: VirtualCourse, at: ReturnType<ty
       tags.length = 0;
       for (let i = 0; i < count && tags.length < MOST_NAMED; i++) {
         const tag = found[i];
-        if (settle(tag, tag.seat!, tag.name.length * 3.3 + 8, width)) tags.push(tag);
+        size(tag);
+        let fits = settle(tag, tag.seat!, width);
+        // No room for what they say: their name alone, as if silent.
+        if (!fits && tag.says) {
+          tag.says = null;
+          size(tag);
+          fits = settle(tag, tag.seat!, width);
+        }
+        if (fits) tags.push(tag);
       }
       return tags;
     },

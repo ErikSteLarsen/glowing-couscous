@@ -417,6 +417,10 @@ button.tile:where(:not(:disabled, [aria-disabled="true"], [data-disabled])):hove
   background: var(--raised);
 }
 
+@keyframes ride-chat-fade {
+  to { opacity: 0; }
+}
+
 @keyframes chart-reveal {
   from { clip-path: inset(0 100% 0 0); }
   to { clip-path: inset(0 0 0 0); }

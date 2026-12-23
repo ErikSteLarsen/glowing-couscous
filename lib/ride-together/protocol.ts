@@ -1,12 +1,13 @@
 /** The messages between a ride and its course room. Short arrays, because they are sent many times a second. */
 import type { RiderLook } from '../ride/rider-look.ts';
+import { cleanChat } from './chat.ts';
 import type { Motion } from './motion.ts';
 
 /** Names the protocol in the WebSocket handshake; the ticket travels beside it, never in the address. */
 export const SUBPROTOCOL = 'ride-together.2';
 /** The most other riders one rider is shown. */
 export const NEAREST = 20;
-export const MAX_MESSAGE_BYTES = 256;
+export const MAX_MESSAGE_BYTES = 512;
 /** The most riders in one group. */
 export const GROUP_MAX = 20;
 /** An ask with no answer by now counts as no. */
@@ -42,7 +43,14 @@ export type ClientMessage =
   /** Take back the open ask. */
   | ['c']
   /** This rider was in the group with this key, at this place, before the room forgot. */
-  | ['m', key: number, place: number];
+  | ['m', key: number, place: number]
+  /** Say this to everyone on the course. */
+  | ['w', text: string]
+  /** Delete one's own message. */
+  | ['d', id: number];
+
+/** `from`: the number its author rode under. `mine`: the one being told wrote it. */
+export type ChatRow = [id: number, from: number, name: string, text: string, mine: 0 | 1];
 
 /** Why an ask came to nothing. `soon`: this rider asked the same one less than a minute ago. */
 export type AskFailure = 'no' | 'soon' | 'late' | 'gone' | 'busy';
@@ -68,7 +76,13 @@ export type ServerMessage =
   /** This rider's own request was withdrawn, without having failed. */
   | ['x0', id: number]
   /** The group in order, leader first, and its secret key for members only; empty when in none. */
-  | ['t', ids: number[], key?: number];
+  | ['t', ids: number[], key?: number]
+  /** What was said before, oldest first; sent at every join, also when empty. */
+  | ['h', ChatRow[]]
+  /** Someone said something, this rider included. */
+  | ['w', ...ChatRow]
+  /** That message was deleted. */
+  | ['d', id: number];
 
 const round = (value: number, by: number) => Math.round(value * by) / by;
 
@@ -99,6 +113,11 @@ export function parseClientMessage(text: unknown): ClientMessage | null {
   if (value[0] === 'l') return value.length === 1 ? ['l'] : null;
   if (value[0] === 'c') return value.length === 1 ? ['c'] : null;
   if (value[0] === 'm') return value.length === 3 && whole(value[1], 1, Number.MAX_SAFE_INTEGER) && whole(value[2], 0, GROUP_MAX - 1) ? ['m', value[1], value[2]] : null;
+  if (value[0] === 'w') {
+    const said = value.length === 2 && typeof value[1] === 'string' ? cleanChat(value[1]) : '';
+    return said ? ['w', said] : null;
+  }
+  if (value[0] === 'd') return value.length === 2 && whole(value[1], 1, Number.MAX_SAFE_INTEGER) ? ['d', value[1]] : null;
   if (value[0] !== 'u' || value.length !== 8) return null;
   const [, distanceM, speedMps, accelMps2, atMs, paused, watts, hop] = value as unknown[];
   if (!whole(hop, 0, MAX_HOP)) return null;

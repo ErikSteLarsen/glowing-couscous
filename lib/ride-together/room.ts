@@ -3,7 +3,8 @@
  * told. Pure apart from the callbacks; the Durable Object in `realtime/` owns sockets and timers.
  */
 import { readLook, type RiderLook } from '../ride/rider-look.ts';
-import { ASK_MS, CLOSE, GROUP_MAX, MAX_ID, NEAREST, STILL_MPS, parseClientMessage, type AskFailure, type ServerMessage } from './protocol.ts';
+import { CHAT_KEPT, chatBudget } from './chat.ts';
+import { ASK_MS, CLOSE, GROUP_MAX, MAX_ID, NEAREST, STILL_MPS, parseClientMessage, type AskFailure, type ChatRow, type ServerMessage } from './protocol.ts';
 
 export type Member = {
   /** The rider's pseudonym from the ticket. Never sent to others. */
@@ -18,6 +19,8 @@ export type Member = {
 /** Members in order, leader first. Until `rebuiltBy`, those who come back after a restart get their old order. */
 type Group = { key: number; members: number[]; ranks: Map<number, number>; rebuiltBy: number };
 type Row = Extract<ServerMessage, ['r', unknown]>[1][number];
+/** `rider` is the author's pseudonym, so it stays theirs over a new number. Never sent. */
+type Said = { id: number; rider: string; from: number; name: string; text: string };
 type Rider<C> = Member & {
   connection: C | null;
   row: Row | null;
@@ -29,6 +32,7 @@ type Rider<C> = Member & {
   toldCount: number;
   budget: number;
   budgetAt: number;
+  chat: ReturnType<typeof chatBudget>;
 };
 
 /** A rider whose connection dropped keeps their place this long, so a reconnect isn't seen. */
@@ -47,6 +51,9 @@ const KEEP_M = 10;
 /** Messages a rider may send per second, and saved up. */
 const RATE = 8;
 const BURST = 24;
+/** Chat messages a rider may save up, and how often another is allowed. */
+const CHAT_BURST = 5;
+const CHAT_EVERY_MS = 1500;
 
 /** Shortest way round the loop from `from` to `to`, signed. */
 export function lapGap(from: number, to: number, lapM: number): number {
@@ -74,6 +81,9 @@ export function createRoom<C>(io: { send: (connection: C, message: string) => vo
   const asks = new Map<number, { to: number; expiresAt: number }>();
   /** Declined pairs, by pseudonym so a reconnect doesn't clear them. */
   const declined = new Map<string, number>();
+  /** The latest messages, oldest first. */
+  const said: Said[] = [];
+  let saidId = 0;
   let version = 0;
   let nearAt = -Infinity;
 
@@ -82,6 +92,24 @@ export function createRoom<C>(io: { send: (connection: C, message: string) => vo
   const isRiding = (rider: Rider<C>, now: number) => rider.row !== null && now - rider.heardAt < GRACE_MS && !longPaused(rider, now);
   const list = (now: number) => [...riders.values()].filter((rider) => isRiding(rider, now)).map(({ id, name }) => ({ id, name }));
   const pair = (asker: Rider<C>, asked: Rider<C>) => `${asker.rider}>${asked.rider}`;
+
+  const chatRow = ({ id, rider, from, name, text }: Said, viewer: Rider<C>): ChatRow => [id, from, name, text, viewer.rider === rider ? 1 : 0];
+
+  function speak(rider: Rider<C>, text: string, now: number) {
+    // Too much is dropped, not punished.
+    if (!rider.chat.take(now)) return;
+    const message = { id: ++saidId, rider: rider.rider, from: rider.id, name: rider.name, text };
+    said.push(message);
+    if (said.length > CHAT_KEPT) said.shift();
+    for (const viewer of riders.values()) tell(viewer, ['w', ...chatRow(message, viewer)]);
+  }
+
+  function unsay(rider: Rider<C>, id: number) {
+    const at = said.findIndex((message) => message.id === id && message.rider === rider.rider);
+    if (at < 0) return;
+    said.splice(at, 1);
+    for (const viewer of riders.values()) tell(viewer, ['d', id]);
+  }
 
   function newId() {
     let id = 0;
@@ -239,6 +267,7 @@ export function createRoom<C>(io: { send: (connection: C, message: string) => vo
     for (const [askerId, { to }] of asks) if (to === rider.id) fail(askerId, 'gone');
     riders.delete(rider.rider);
     byId.delete(rider.id);
+    if (!riders.size) said.length = 0;
     for (const viewer of riders.values()) if (viewer.near.delete(rider.id)) tell(viewer, ['g', [rider.id]]);
   }
 
@@ -282,6 +311,7 @@ export function createRoom<C>(io: { send: (connection: C, message: string) => vo
       const rider: Rider<C> = {
         rider: key, name, id: taken, lapM, look: readLook(look), connection, row: old?.row ?? null, version: old?.version ?? 0,
         heardAt: old?.heardAt ?? now, pausedSince: old?.pausedSince ?? null, near: new Map(), toldCount: -1, budget: BURST, budgetAt: now,
+        chat: old?.chat ?? chatBudget(CHAT_BURST, CHAT_EVERY_MS),
       };
       riders.set(key, rider);
       byId.set(taken, rider);
@@ -289,6 +319,7 @@ export function createRoom<C>(io: { send: (connection: C, message: string) => vo
       tell(rider, ['s', taken]);
       const group = groups.get(taken);
       tell(rider, group ? ['t', group.members, group.key] : ['t', []]);
+      tell(rider, ['h', said.map((message) => chatRow(message, rider))]);
       for (const [askerId, { to }] of asks) {
         const asker = byId.get(askerId);
         if (to === taken && asker) tell(rider, ['k', askerId, asker.name]);
@@ -311,6 +342,8 @@ export function createRoom<C>(io: { send: (connection: C, message: string) => vo
       }
       if (message[0] === 'p') { tell(rider, ['q', message[1], now]); return false; }
       expire(now);
+      if (message[0] === 'w') { speak(rider, message[1], now); return false; }
+      if (message[0] === 'd') { unsay(rider, message[1]); return false; }
       if (message[0] === 'j') { ask(rider, message[1], now); return true; }
       if (message[0] === 'a') { answer(rider, message[1], message[2] === 1, now); return true; }
       if (message[0] === 'l') {
