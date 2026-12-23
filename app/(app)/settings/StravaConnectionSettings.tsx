@@ -4,9 +4,10 @@ import { AlertDialog, AlertDialogTrigger } from '@ui-sdk/react/alert-dialog';
 import { ConfirmationDialogContent } from '@/components/tempo/ConfirmationDialogContent';
 
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from '@ui-sdk/react/dialog';
+import { StravaConnectButton, StravaPrivacyNote } from '@/components/StravaConnectButton';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
-import { centeredDialogClassName, Surface, dangerButtonClassName, dangerTextClassName, primaryButtonClassName, secondaryButtonClassName, sectionHeadingClassName, successTextClassName } from '@/components/ui';
+import { centeredDialogClassName, Surface, dangerButtonClassName, dangerTextClassName, secondaryButtonClassName, sectionHeadingClassName, successTextClassName } from '@/components/ui';
 import type { StravaConnectionSummary } from '@/lib/strava-service';
 
 const oauthNotices: ReadonlyMap<string, string> = new Map([
@@ -92,7 +93,7 @@ export function StravaConnectionSettings({
               <AlertDialogTrigger className={`${dangerButtonClassName} max-md:min-h-11`}>Disconnect Strava</AlertDialogTrigger>
               <ConfirmationDialogContent
                 title="Disconnect Strava?"
-                description="You can reconnect from Settings to upload rides again."
+                description="Tempo forgets which rides you posted. The rides stay in Tempo and on Strava. You can reconnect any time."
                 cancelLabel="Cancel"
                 confirmLabel={disconnecting ? 'Disconnecting…' : 'Disconnect Strava'}
                 pending={disconnecting}
@@ -101,7 +102,10 @@ export function StravaConnectionSettings({
               />
             </AlertDialog>
           ) : canConnect ? (
-            <a href="/api/strava/connect" className={`${primaryButtonClassName} max-md:min-h-11`}>Connect Strava</a>
+            <div className="space-y-2">
+              <StravaConnectButton href="/api/strava/connect" />
+              <StravaPrivacyNote />
+            </div>
           ) : null}
           <div className="flex justify-end">
             <DialogClose className={`${secondaryButtonClassName} max-md:min-h-11`} disabled={disconnecting}>Close</DialogClose>

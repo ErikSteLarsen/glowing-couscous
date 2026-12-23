@@ -332,10 +332,22 @@ async function removeLocalConnection(
   connection: { id: string; userId: number },
   refreshClaim?: { refreshLockUntil: Date; refreshTokenEncrypted: string },
 ) {
-  const result = await prisma.stravaConnection.deleteMany({
-    where: { id: connection.id, userId: connection.userId, ...refreshClaim },
+  return prisma.$transaction(async (tx) => {
+    const result = await tx.stravaConnection.deleteMany({
+      where: { id: connection.id, userId: connection.userId, ...refreshClaim },
+    });
+    if (!result.count) return false;
+    // Leave the ride's @updatedAt timestamp intact when removing provider metadata.
+    await tx.$executeRaw`
+      UPDATE "Activity"
+      SET "stravaPostActivityId" = NULL, "stravaPostUploadId" = NULL,
+          "stravaPostStartedAt" = NULL, "stravaPostedAt" = NULL
+      WHERE "athleteId" = ${connection.userId}
+        AND ("stravaPostActivityId" IS NOT NULL OR "stravaPostUploadId" IS NOT NULL
+          OR "stravaPostStartedAt" IS NOT NULL OR "stravaPostedAt" IS NOT NULL)
+    `;
+    return true;
   });
-  return result.count > 0;
 }
 
 function isUniqueConflict(error: unknown) {

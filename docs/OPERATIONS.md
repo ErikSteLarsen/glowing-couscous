@@ -102,6 +102,7 @@ Athletes can connect or disconnect Strava in Settings. OAuth requests only
 `activity:write`. Disconnect removes local credentials and attempts provider revocation. If a token refresh is refused because access was
 revoked, the connection is removed and the athlete is asked to reconnect. If Strava does not confirm it, Settings links to Strava’s
 connected-app controls.
+Disconnecting or detecting revoked access clears the athlete’s Strava upload and activity IDs and posting timestamps in the same transaction as the credentials. Tempo keeps the rides.
 
 ### Posting to Strava
 

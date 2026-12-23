@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import Image from 'next/image';
+import { StravaConnectButton } from '@/components/StravaConnectButton';
 import type { ActivityTrace } from '@/lib/activity-review';
 import { ArrowRight, Check, ExternalLink, Upload, X } from 'lucide-react';
 import { ActivityCardTrace } from '@/components/ActivityCardTrace';
@@ -146,11 +146,7 @@ function StravaSetup({ connected, name, result, skip }: { connected: boolean; na
       ) : null}
       <div className="ride-setup__actions">
         {connected ? <Link href={setupPath(nextSetupStep('strava'))} className={primary}>Continue <ArrowRight size={15} aria-hidden="true" /></Link> : (
-          <a href="/api/strava/connect?returnTo=setup" className={`ride-setup__strava-button ${buttonFocusClassName}`}>
-            <Image src="/brand/strava/connect-orange.svg" alt="" width={237} height={48} className="ride-setup__strava-light" unoptimized />
-            <Image src="/brand/strava/connect-white.svg" alt="" width={237} height={48} className="ride-setup__strava-dark" unoptimized />
-            <span className="sr-only">Connect with Strava</span>
-          </a>
+          <StravaConnectButton href="/api/strava/connect?returnTo=setup" className="strava-connect-full-mobile" />
         )}
         {connected ? null : skip}
       </div>
