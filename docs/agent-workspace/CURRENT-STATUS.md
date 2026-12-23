@@ -85,8 +85,8 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
   each hairstyle in 3D and 2D. Not measured on a physical phone.
 - Renamed to Tempo (2026-12-22). The app, page titles and desktop app say Tempo;
   the privacy page, downloads, password emails and logo artwork say Tempo Ride.
-  An untitled ride posts to Strava as "Indoor ride". The site address is still
-  the Vercel one until temporide.app is bought. Downloads point to
+  An untitled ride posts to Strava as "Indoor ride". The public site is
+  https://www.temporide.app (temporide.app redirects there). Downloads point to
   `desktop-v0.7.0`, so publish that release before deploying the website.
   Updating an installed app on Windows and macOS remains untested.
 
@@ -536,6 +536,12 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
   Ride review retains telemetry and the workouts ridden.
 
 ### Strava (`STRAVA-001`, `STRAVA-002`)
+
+- New Strava drafts open with “🚴 rode with temporide.app”.
+  Ride metrics follow without repeating workout titles.
+  The signed-out homepage invites beta testers. `pnpm verify:full` passed
+  on 2026-12-23 with 853 database-enabled suite tests, 23 browser tests
+  and 41 desktop tests. No live Strava upload.
 
 - Connect in Settings or from a saved ride. New OAuth requests use
   `activity:write`. The TCX upload polls for completion and links duplicates.

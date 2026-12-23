@@ -164,7 +164,7 @@ test('workout segments keep their own steps and compliance inside one power reco
   const summary = summarizeRecording(recording, profile.cycling.ftpWatts);
   assert.equal(summary.tss, 2);
   const draft = buildStravaPostDraft({ title: payload.title, stats: statsFromPoints(payload.points, payload.durationSec, summary.tss), recordedRide: { execution, points: payload.points } });
-  assert.match(draft.description, /^Threshold \+ Tempo\n/);
+  assert.doesNotMatch(draft.description, /Threshold \+ Tempo/);
 });
 
 async function saveConcurrently(imports: ReturnType<typeof createActivityImportService>, ownerId: number, payload: unknown) {
@@ -221,7 +221,7 @@ test('the saved extra interval reaches My activities and Strava with measured TS
     const post = await stravaPost.loadForUser(owner.id, saved.activityId);
     assert.equal(post?.draft.name, row.importTitle);
     assert.equal((await stravaPost.tcxForUser(owner.id, row.id))?.xml.match(/<Lap /g)?.length, savedExecution.segments[0].blocks.length);
-    assert.match(post?.draft.description ?? '', /^Threshold ride\nEffort power 200, 200, 200, 200 W\nAvg 200 W, NP 200 W, TSS 69/m);
+    assert.match(post?.draft.description ?? '', /^Effort power 200, 200, 200, 200 W\nAvg 200 W, NP 200 W, TSS 69/m);
 
     const telemetry = await rideSaves.loadTelemetry(owner.id, saved.activityId);
     assert.equal(telemetry?.points[0].powerWatts, payload.points[0].powerWatts);
@@ -253,7 +253,8 @@ test('going back into a finished workout after free riding scores the workout on
   assert.deepEqual(structure?.workouts.map(({ riddenSec, completionPct }) => [riddenSec, completionPct]), [[3840, 100]]);
   assert.equal(structure?.freeRideSec, 60);
   const draft = buildStravaPostDraft({ title: 'Threshold ride', stats: statsFromPoints([{ elapsedSec: 0 }], 3900, null), recordedRide: { execution, points: [{ elapsedSec: 0 }] } });
-  assert.equal(draft.description, 'Threshold ride');
+  assert.equal(draft.name, 'Threshold ride');
+  assert.equal(draft.description, '🚴 rode with temporide.app');
 });
 
 test('a ride that was all free riding keeps its measured bar instead of a ridden structure', () => {

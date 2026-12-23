@@ -1,5 +1,7 @@
 # Tempo Ride
 
+Public site: [www.temporide.app](https://www.temporide.app). Use `PUBLIC_SITE_URL` from [lib/public-site.ts](lib/public-site.ts) for public links.
+
 Tempo is an indoor cycling app. Choose a workout or Free ride, connect
 your trainer, ride, and save. Review the recording in My activities and post
 it to Strava if you want.

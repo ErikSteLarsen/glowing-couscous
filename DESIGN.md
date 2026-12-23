@@ -904,7 +904,7 @@ A saved ride with recorded data puts **Post to Strava** (secondary) in the
 header. Until uploaded, review shows **Not uploaded to Strava**. Once posted it
 reads **Posted to Strava** with a **View on Strava** link. The post sheet
 shows editable Title and Description, with **Not now** and **Post to Strava**;
-the suggested description names the finished workouts joined by a plus sign,
+the suggested description opens with “🚴 rode with temporide.app”,
 then effort power, load and heart rate, never times or completion;
 the .tcx fallback stays in the sheet.
 
