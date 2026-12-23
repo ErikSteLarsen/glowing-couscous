@@ -6,8 +6,9 @@ A ride in progress is kept in three places, so losing any one of them loses at m
 2. **This device**: a checkpoint in IndexedDB (localStorage fallback, plus the desktop app's file store) every
    five seconds and at once on pause, block change, finish and page hide. Code:
    [`lib/ride/recording-store.ts`](../lib/ride/recording-store.ts).
-3. **The server**: a ride draft, updated every ten seconds and at once on pause, block change and finish. A last
-   `keepalive` write goes out when the page is hidden or closed. Code:
+3. **The server**: a ride draft, updated every 60 seconds and at once on pause, block change and finish. A last
+   `keepalive` write goes out when the page is hidden or closed. A device that is lost without that write leaves the
+   server up to a minute behind. Code:
    [`lib/ride/ride-sync.ts`](../lib/ride/ride-sync.ts) (browser),
    [`lib/ride-draft-service.ts`](../lib/ride-draft-service.ts) (server),
    [`lib/ride/ride-draft.ts`](../lib/ride/ride-draft.ts) (shared protocol).
@@ -19,7 +20,7 @@ recording without its seconds. `RideDraftChunk` rows hold the seconds, appended 
 
 - **Each second is sent once.** A write carries the seconds the server hasn't confirmed, compact rows of
   `[power, hr, cadence, speed, distance, target, elevation?]`, plus the small state. Laps and segments go along
-  only when they changed. An hour of riding is about 360 writes, at roughly 300 bytes per recorded second.
+  only when they changed. An hour of riding is about 60 writes, at under 100 bytes per recorded second.
 - **A write proves which copy it continues.** It names the seconds it expects the server to hold (`fromSec`) and
   a rolling digest of them. The server appends only when both match its own, so two devices that recorded the same
   ride apart never get their seconds mixed. A writer that doesn't match gets 409 with the server's count; if it
@@ -38,7 +39,8 @@ recording without its seconds. `RideDraftChunk` rows hold the seconds, appended 
   that copy may take it over from there; the seconds after it, which nothing could restore, give way.
 - **One writer at a time.** Each page load is a new writer, which becomes the draft's writer once a write of its
   is accepted. An older writer, such as a laptop waking after the ride moved to a tablet, gets `taken-over` and
-  stops. A takeover is granted only to a writer holding exactly the server's seconds.
+  stops. A takeover is granted only to a writer holding exactly the server's seconds. The older writer may learn this only at
+  its next write, up to a minute later.
 - **A ride is saved once.** Saving closes the draft: its seconds go and the row stays as a marker, so a late write
   for a saved ride gets 410, even from a device that recorded more. A save on the server holds the draft's row
   lock while it imports, so the activity has every second the server has; a repeated save returns the activity.
@@ -66,9 +68,17 @@ recording without its seconds. `RideDraftChunk` rows hold the seconds, appended 
   seconds and when the browser reports a connection. If that page is gone, the unsaved-rides list saves the
   finished ride once it loads with a connection. It tries once per page load: a refused save, a workout that is
   gone or already done, and unfinished rides wait for the rider.
-- **While riding**, the rider sees a notice only after 30 seconds without a confirmed write, or when syncing stopped:
+- **While riding**, the rider sees a notice only when a write has failed and 90 seconds are unconfirmed, or when
+  syncing stopped:
   taken over, saved or discarded on another device, signed out, another account signed in, over the limit or
   refused. A discard whose online copy couldn't be removed says so.
+
+## Place on the road
+
+Riding in a group moves a rider along the road without giving them distance or climbing (`shiftRoad` in
+[`lib/ride/recorder.ts`](../lib/ride/recorder.ts)). The course selection keeps `roadShiftM` and `climbShiftM`, so
+every copy of the ride restores at the same place with continuous elevation. A shift is no write of its own: it goes
+with the next recorded second. Saved activities, TCX and Strava see only the rider's own distance and elevation.
 
 ## Verification
 

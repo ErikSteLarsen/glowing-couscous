@@ -8,6 +8,9 @@ import { FREE_RIDE_PATH } from '@/lib/ride/launch';
 import { stravaService } from '@/lib/strava-service';
 import { StravaConnectionSettings } from './StravaConnectionSettings';
 import { AboutSettings, DesktopAppSettings } from './SettingsClient';
+import { RidingOnlineSettings } from './RidingOnlineSettings';
+import { suggestedAlias } from '@/components/ride/together/alias';
+import { rideTogetherService } from '@/lib/ride-together-service';
 
 export const metadata: Metadata = { title: 'Settings' };
 
@@ -17,10 +20,11 @@ export default async function SettingsPage({ searchParams }: {
   const user = await getCurrentUser();
   if (!user) redirect('/login');
 
-  const [account, strava, query] = await Promise.all([
+  const [account, strava, query, together] = await Promise.all([
     accountService.getAccount(user.id),
     stravaService.connectionForUser(user.id),
     searchParams,
+    rideTogetherService.available ? rideTogetherService.getSettings(user.id) : null,
   ]);
   if (!account) redirect('/login');
 
@@ -34,6 +38,7 @@ export default async function SettingsPage({ searchParams }: {
           athleteName={strava.athleteName}
           oauthResult={typeof query.strava === 'string' ? query.strava : undefined}
         />
+        {together && <RidingOnlineSettings settings={together} suggestedName={suggestedAlias(account.name)} />}
         <Surface className="space-y-3">
           <h2 className={sectionHeadingClassName}>Training</h2>
           <div className="flex flex-wrap gap-2">

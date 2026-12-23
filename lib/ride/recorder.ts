@@ -49,7 +49,46 @@ export type RideCourse = CourseSelection & {
   speedMps: number;
   /** Seconds with measured power, so labels say whether power set the distance. */
   powerSec: number;
+  /** Metres between the rider's place on the road and their own distance (`roadM`); absent means 0. */
+  roadShiftM?: number;
+  /** Added to the road's elevation in the recorded seconds, so moving on the road adds no climbing; absent means 0. */
+  climbShiftM?: number;
 };
+
+/** Bounds on the two shifts, far beyond what a day of riding in a group reaches. */
+export const MAX_ROAD_SHIFT_M = 10_000_000;
+export const MAX_CLIMB_SHIFT_M = 100_000;
+/**
+ * How much of a descent's drop goes to bringing the recorded elevation back to the road's: a record below the road
+ * loses half the descent, one above it descends up to twice as far.
+ */
+const CLIMB_BLEED_BELOW = 0.5;
+const CLIMB_BLEED_ABOVE = 1;
+
+/**
+ * The rider's place on the road, which everything about the road uses: gradient, elevation, scenery, map and live
+ * position. Everything about the ride (samples, totals, exports) uses `distanceMeters`, the rider's own.
+ */
+export function roadM(recording: Pick<RideRecording, 'distanceMeters' | 'course'>): number {
+  return Math.max(0, recording.distanceMeters + (recording.course?.roadShiftM ?? 0));
+}
+
+/**
+ * Moves the rider's place on the road without giving them distance or climbing. The recorded elevation carries on from
+ * where it was: `climbShiftM` takes up the difference between the old place and the new one.
+ */
+export function shiftRoad(recording: RideRecording, metres: number): RideRecording {
+  const { course } = recording;
+  if (!course || recording.status === 'finished' || !metres || !(Math.abs(metres) <= MAX_ROAD_SHIFT_M)) return recording;
+  const route = courseForRide(course);
+  let roadShiftM = (course.roadShiftM ?? 0) + metres;
+  // Behind the start of the road: the same place, whole laps further on.
+  const short = -(recording.distanceMeters + roadShiftM);
+  if (short > 0) roadShiftM += Math.ceil(short / route.lengthM) * route.lengthM;
+  const climbShiftM = (course.climbShiftM ?? 0) + elevationAt(roadM(recording), route) - elevationAt(recording.distanceMeters + roadShiftM, route);
+  if (Math.abs(roadShiftM) > MAX_ROAD_SHIFT_M || Math.abs(climbShiftM) > MAX_CLIMB_SHIFT_M) return recording;
+  return { ...recording, course: { ...course, roadShiftM, climbShiftM } };
+}
 
 /**
  * Laps follow plan steps inside a workout segment. A segment change always closes the lap, so a lap belongs to the
@@ -346,7 +385,9 @@ export function segmentOfLap(recording: Pick<RideRecording, 'segments'>, lap: Pi
 /** Chooses the route before the ride starts. */
 export function setCourse(recording: RideRecording, courseId: CourseId): RideRecording {
   if (recording.status !== 'ready' || !recording.course) return recording;
-  return { ...recording, course: { ...recording.course, id: courseId } };
+  const { roadShiftM, climbShiftM, ...course } = recording.course;
+  // A place on one road means nothing on another.
+  return { ...recording, course: courseId === course.id ? recording.course : { ...course, id: courseId } };
 }
 
 /** Adds an instantaneous reading to the current second's average. */
@@ -576,7 +617,7 @@ export function tick(recording: RideRecording, plan: RidePlan, nowMs: number, la
       spd: round(moved ? moved.course.speedMps : trainerSpeed, 2),
       d: Math.round(distanceMeters * 10) / 10,
       tgt: target,
-      ...(moved ? { e: Math.round(moved.elevationM * 10) / 10 } : {}),
+      ...(moved ? { e: decimetres(moved.elevationM) } : {}),
     });
     next = {
       ...next,
@@ -607,27 +648,45 @@ export function unpoweredSeconds(samples: readonly RideSample[]): number {
 }
 
 /**
- * One second on the course. Measured power drives the bike model; without power the trainer's
+ * Elevation as recorded. Snapped to micrometres first: shifts add and take away the same heights, and the last bits
+ * of that must not flip a standing rider between two decimetres, which would add up as climbing.
+ */
+function decimetres(elevationM: number) {
+  return Math.round(Math.round(elevationM * 1e6) / 1e5) / 10;
+}
+
+/**
+ * One second on the course, ridden at the rider's place on the road. Measured power drives the bike model; without power the trainer's
  * speed moves the rider instead; with neither the rider coasts to a stop.
  */
 function rideCourseSecond(course: RideCourse, distanceMeters: number, reading: RideReading, unpoweredSec: number) {
   const route = courseForRide(course);
+  const roadShiftM = course.roadShiftM ?? 0;
   let speedMps: number;
   let nextDistance: number;
   if (reading.powerWatts === null && reading.speedMetersPerSecond !== null) {
     speedMps = Math.max(0, reading.speedMetersPerSecond);
     nextDistance = distanceMeters + speedMps;
   } else {
-    const state = stepRider(createRiderState(distanceMeters, course.speedMps), reading.powerWatts ?? 0, 1, route, riderPhysics(course.riderKg), unpoweredSec);
+    const place = Math.max(0, distanceMeters + roadShiftM);
+    const state = stepRider(createRiderState(place, course.speedMps), reading.powerWatts ?? 0, 1, route, riderPhysics(course.riderKg), unpoweredSec);
     speedMps = state.speedMps;
-    nextDistance = state.distanceM;
+    nextDistance = distanceMeters + (state.distanceM - place);
   }
-  const elevationM = elevationAt(nextDistance, route);
+  const roadElevationM = elevationAt(nextDistance + roadShiftM, route);
+  // Only while the road descends: the record flattens or deepens that descent, so it never gains a rise from this.
+  let climbShiftM = course.climbShiftM ?? 0;
+  if (climbShiftM) {
+    const drop = elevationAt(distanceMeters + roadShiftM, route) - roadElevationM;
+    if (drop > 0) climbShiftM -= Math.sign(climbShiftM) * Math.min(Math.abs(climbShiftM), drop * (climbShiftM < 0 ? CLIMB_BLEED_BELOW : CLIMB_BLEED_ABOVE));
+  }
+  const elevationM = roadElevationM + climbShiftM;
   return {
     distanceMeters: nextDistance,
     elevationM,
     course: {
       ...course,
+      ...(course.climbShiftM === undefined ? {} : { climbShiftM }),
       speedMps,
       powerSec: course.powerSec + (reading.powerWatts !== null ? 1 : 0),
     },

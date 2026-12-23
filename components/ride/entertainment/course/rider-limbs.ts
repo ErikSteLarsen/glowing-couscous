@@ -71,14 +71,13 @@ const armShape: Limb = {
   ],
 };
 
-/**
- * One skin over a bending joint, in the frame of the lower bone: y runs down the bone and z to the
- * outside of the bend. `reach` is how far from the joint the bone starts to turn.
- */
-function hinge(shape: Limb, list: Ring[], columns: number, side: number, slim: number, reach: number) {
-  const surface = skin(list, columns, side < 0);
-  const { position, mesh } = surface;
-  const flat = new Float32Array(list.length * columns * 2);
+const outlines = new Map<string, Float32Array>();
+/** The straight limb. Its rings never depend on the kit, so every rider of one build shares them. */
+function outline(shape: Limb, list: Ring[], columns: number, side: number, slim: number) {
+  const key = `${shape === legShape}:${side}:${slim}:${list.length}`;
+  let flat = outlines.get(key);
+  if (flat) return flat;
+  outlines.set(key, flat = new Float32Array(list.length * columns * 2));
   const p = new T.Vector2();
   list.forEach(({ at, lift = 0 }, row) => {
     for (let i = 0; i < columns; i++) {
@@ -87,6 +86,17 @@ function hinge(shape: Limb, list: Ring[], columns: number, side: number, slim: n
       flat[(row * columns + i) * 2 + 1] = p.y * slim;
     }
   });
+  return flat;
+}
+
+/**
+ * One skin over a bending joint, in the frame of the lower bone: y runs down the bone and z to the
+ * outside of the bend. `reach` is how far from the joint the bone starts to turn.
+ */
+function hinge(shape: Limb, list: Ring[], columns: number, side: number, slim: number, reach: number) {
+  const surface = skin(list, columns, side < 0);
+  const { position, mesh } = surface;
+  const flat = outline(shape, list, columns, side, slim);
   // Rings beyond the bend never move again.
   const moving = list.findIndex(({ at }) => at > reach);
   const fixed = moving + 1;

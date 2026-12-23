@@ -13,7 +13,10 @@ import { MAX_ACTIVITY_IMPORT_DURATION_SEC } from '../activity-import-limits.ts';
 export const RIDE_DRAFT_MAX_ROWS = 3600;
 /** Request body limit for one write: the largest batch with every field present fits with room to spare. */
 export const RIDE_DRAFT_MAX_BYTES = 512 * 1024;
-/** Seconds sent in a write made while the page closes, which browsers cap at 64 KiB. */
+/**
+ * Seconds sent in a write made while the page closes, which browsers cap at 64 KiB: fifteen minutes, far more than the
+ * interval between writes leaves unsent, with room for the state, laps and segments.
+ */
 export const RIDE_DRAFT_KEEPALIVE_ROWS = 900;
 /** Unsaved drafts one athlete may keep. A new ride beyond this is still recorded on the device. */
 export const RIDE_DRAFT_LIMIT = 20;

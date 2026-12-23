@@ -14,7 +14,9 @@ import {
   EMPTY_RIDE_DRAFT_DIGEST, RIDE_DRAFT_ACCOUNT_HEADER, RIDE_DRAFT_KEEPALIVE_ROWS, RIDE_DRAFT_LIMIT, RIDE_DRAFT_MAX_BYTES, RIDE_DRAFT_MAX_ROWS,
   decodeRows, draftState, draftStructure, encodeSamples, fromAccountPage, joinRideDraft, parseRideDraftWrite, rideDraftDigest, type RideDraftWrite,
 } from '../lib/ride/ride-draft.ts';
-import { canContinueListedDraft, chooseRecovery, createRideSync, listRideCopies, type RideSyncState } from '../lib/ride/ride-sync.ts';
+import {
+  canContinueListedDraft, chooseRecovery, createRideSync, listRideCopies, RIDE_SYNC_INTERVAL_MS, RIDE_SYNC_NOTICE_SEC, type RideSyncState,
+} from '../lib/ride/ride-sync.ts';
 import { createSessionEditorBlock } from '../lib/session-editor.ts';
 import { createEmptyPerformanceProfile } from '../lib/performance-profile.ts';
 import { disposableDatabaseSkip, withDisposableDatabase } from './disposable-postgres.ts';
@@ -191,6 +193,7 @@ test('a full-length write stays within the body limits', () => {
   assert.ok(full.length < RIDE_DRAFT_MAX_BYTES * 0.7, `${full.length} bytes`);
   const keepalive = JSON.stringify({ rows: encodeSamples(recording.samples.slice(0, RIDE_DRAFT_KEEPALIVE_ROWS)), state: draftState(recording), structure: draftStructure(recording) });
   assert.ok(keepalive.length < 60 * 1024, `${keepalive.length} bytes`);
+  assert.ok(RIDE_DRAFT_KEEPALIVE_ROWS >= 5 * RIDE_SYNC_INTERVAL_MS / 1000, 'a closing page sends everything an interval leaves unsent');
 });
 
 test('a workout ride streams to the server once per interval and loads back exactly', { skip: disposableDatabaseSkip }, async () => {
@@ -225,8 +228,8 @@ test('a workout ride streams to the server once per interval and loads back exac
     const loaded = await service.load(user.id, recording.startedAtMs!);
     assert.deepEqual(loaded?.recording, stored(recording));
     assert.equal(states.at(-1)?.kind, 'online');
-    // About one write per ten seconds plus forced writes at block changes and pause: not one per second.
-    assert.ok(network.requests <= 70, `${network.requests} writes for 500 s`);
+    // About one write a minute plus forced writes at block changes and pause.
+    assert.ok(network.requests <= 20, `${network.requests} writes for 500 s`);
     assert.ok(network.bytes / recording.timerSec < 400, `${Math.round(network.bytes / recording.timerSec)} bytes per second`);
     const chunks = await db.rideDraftChunk.findMany({ orderBy: { startSec: 'asc' } });
     let next = 0;
@@ -320,6 +323,39 @@ test('an hour offline uploads in parts once the connection returns', { skip: dis
     sync.online();
     assert.equal(await sync.flush(60_000), true);
     assert.deepEqual((await service.load(user.id, recording.startedAtMs!))?.recording, stored(recording));
+  });
+});
+
+test('the server follows once a minute, and a closing page sends every second since', { skip: disposableDatabaseSkip }, async () => {
+  await withDisposableDatabase(async (db) => {
+    const user = await createAthlete(db);
+    const service = createRideDraftService({ db });
+    const network: Network = { mode: 'up', requests: 0, keepalives: 0, bytes: 0 };
+    const time = fakeTime();
+    const states: RideSyncState[] = [];
+    const sync = createRideSync({ athleteId: user.id, fetcher: serverFor(service, user.id, network), ...time, onState: (state) => states.push(state) });
+    const plan = freeRidePlan(220);
+    let recording = startRecording(createFreeRideRecording(220), plan, time.now());
+    const onlineSec = async () => (await service.load(user.id, recording.startedAtMs!))?.recording.timerSec ?? 0;
+    recording = await ride(recording, plan, 1, { sync, time });
+    await waitFor(async () => await onlineSec() === 1);
+    const first = network.requests;
+    recording = await ride(recording, plan, 119, { sync, time });
+    assert.equal(network.requests, first + 1, 'one write in the two minutes after the first');
+    await waitFor(async () => await onlineSec() === 60);
+    sync.flushOnHide();
+    await waitFor(async () => await onlineSec() === recording.timerSec);
+
+    // One lost write is retried well before the rider would be told.
+    assert.equal(await sync.flush(30_000), true);
+    network.mode = 'down';
+    recording = await ride(recording, plan, 62, { sync, time });
+    const offline = states.at(-1)!;
+    assert.equal(offline.kind, 'offline');
+    assert.ok(offline.kind === 'offline' && offline.behindSec < RIDE_SYNC_NOTICE_SEC);
+    recording = await ride(recording, plan, 120, { sync, time });
+    const still = states.at(-1)!;
+    assert.ok(still.kind === 'offline' && still.behindSec >= RIDE_SYNC_NOTICE_SEC);
   });
 });
 

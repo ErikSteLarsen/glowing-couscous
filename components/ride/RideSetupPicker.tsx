@@ -1,11 +1,13 @@
 'use client';
 
 import { useEffect, useRef, useState, type ComponentProps, type ReactNode } from 'react';
-import { ArrowLeft, ArrowRight, Bike, Check, Gauge, MonitorPlay, Play } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Bike, Check, Gauge, MonitorPlay, Play, Users } from 'lucide-react';
 import { buttonFocusClassName, primaryButtonClassName, secondaryButtonClassName } from '@/components/ui';
 import { RIDE_DEVICE_LABEL, RIDE_DEVICE_ROLES, RideDeviceControls } from './RideDevices';
 import { RouteProfile } from './RouteProfile';
 import { RouteScene } from './RouteScene';
+import { JoinChoice } from './together/JoinChoice';
+import type { Riding, RiderRef } from './together/use-ride-together';
 import { COURSES, lapClimbM, type CourseId } from '@/lib/ride/virtual-course';
 import type { FreeTrainerMode } from '@/lib/ride/recorder';
 import type { EntertainmentMode } from './entertainment/types';
@@ -31,7 +33,7 @@ const routeGround: Record<CourseId, string> = { lakeside: '#96714b', riverside: 
 /** The ride setup: devices, screen and route, one step at a time. */
 export function RideSetupPicker({
   controls, onStart, waitingForPower, onStartAnyway, onCancelStart,
-  courseId, onCourse, screen, onScreen, allowVideo, trainer,
+  courseId, onCourse, screen, onScreen, allowVideo, trainer, riding, online = false, join = null, onJoin, together,
 }: {
   controls: ComponentProps<typeof RideDeviceControls>;
   onStart: () => void;
@@ -49,6 +51,14 @@ export function RideSetupPicker({
     onChoose: (mode: FreeTrainerMode) => void;
     stepper: ReactNode;
   } | null;
+  /** Who rides each route now, when known. */
+  riding?: Riding;
+  /** The rider is Online, so can choose someone to join. */
+  online?: boolean;
+  join?: RiderRef | null;
+  onJoin?: (rider: RiderRef | null) => void;
+  /** The Online or Offline choice. */
+  together?: ReactNode;
 }) {
   const [step, setStep] = useState(0);
   const steps = ['Devices', trainer ? 'Settings' : 'Screen', 'Route'];
@@ -155,7 +165,7 @@ export function RideSetupPicker({
                 const selected = course.id === courseId;
                 return (
                   <button key={course.id} type="button" aria-pressed={selected} title={course.description}
-                    className={`group relative isolate flex min-h-12 items-center overflow-hidden rounded-lg border px-4 text-left text-sm font-medium text-white ${selected ? 'border-[var(--brand)] shadow-[inset_0_0_0_1px_var(--brand)]' : 'border-[var(--border-strong)]'} ${buttonFocusClassName}`}
+                    className={`group relative isolate flex min-h-12 items-center overflow-hidden rounded-lg border px-4 py-2 text-left text-sm font-medium text-white ${selected ? 'border-[var(--brand)] shadow-[inset_0_0_0_1px_var(--brand)]' : 'border-[var(--border-strong)]'} ${buttonFocusClassName}`}
                     onClick={() => onCourse(course.id)}>
                     <span className={`absolute inset-0 -z-10 ${selected ? '' : 'opacity-80 control-hover:group-hover:opacity-100'}`}>
                       <RouteScene courseId={course.id} className="absolute inset-0 size-full" />
@@ -165,6 +175,7 @@ export function RideSetupPicker({
                     <span className="grid">
                       {course.name}
                       <span className="data text-xs font-normal text-[#d8e1ea]">{Math.round(course.lengthM / 100) / 10} km, {Math.round(lapClimbM(course))} m climb</span>
+                      {riding?.[course.id]?.count ? <span className="data mt-0.5 flex items-center gap-1 text-xs font-normal text-white"><Users aria-hidden="true" size={12} />{riding[course.id]?.count} riding now</span> : null}
                     </span>
                     {selected && <span className="ml-auto grid size-6 place-items-center rounded-full bg-[#0b0f16]/80"><Check aria-hidden="true" size={15} /></span>}
                   </button>
@@ -172,6 +183,8 @@ export function RideSetupPicker({
               })}
             </div>
             {COURSES[courseId].credit && <p className="mt-2 text-xs text-[var(--text-muted)]">{COURSES[courseId].credit}</p>}
+            {together}
+            {online && onJoin && <JoinChoice key={courseId} riders={riding?.[courseId]?.riders ?? []} join={join} onJoin={onJoin} />}
             <RideDeviceControls {...controls} issuesOnly />
           </>
         )}

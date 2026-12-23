@@ -9,11 +9,13 @@ import { WorkspaceBrand } from '@/components/WorkspaceBrand';
 import { buttonFocusClassName, ghostButtonClassName, primaryButtonClassName } from '@/components/ui';
 import { RidgeField } from '@/components/welcome/RidgeField';
 import { usePairedTrainer } from '@/lib/ride/paired-trainer';
-import { nextSetupStep, setupCompletion, setupPath, setupSteps, type SetupPage } from '@/lib/ride/setup-steps';
+import { nextSetupStep, setupCompletion, setupFlow, setupPath, type SetupPage } from '@/lib/ride/setup-steps';
+import type { TogetherSettings } from '@/lib/ride-together/settings';
 import type { PerformanceProfile } from '@/lib/performance-profile';
 import type { BluetoothBlocker } from '@/lib/ride/bluetooth-support';
 import { useBluetoothBlocker } from '@/lib/ride/use-bluetooth-blocker';
 import { FtpSetup } from './FtpSetup';
+import { OnlineSetup } from './OnlineSetup';
 import { TrainerSetup } from './TrainerSetup';
 
 const quiet = `${ghostButtonClassName('default')} ride-quiet min-w-11`;
@@ -23,10 +25,13 @@ const copy = {
   trainer: ['Pair your smart trainer'],
   ftp: ['Set your FTP', 'Your functional threshold power. Workouts scale every block to it, and your power zones come from it.'],
   strava: ['Connect Strava', 'Optional. Send your rides to Strava. Tempo keeps every ride either way.'],
+  online: ['Ride online or offline', 'Online, you see others on your route and can ride together. You can change this any time.'],
   done: ['All set', 'You can change any of these later.'],
 } as const;
 
-export function RideSetup({ step, profile, revision, strava, stravaResult, rampHref, serverBluetooth }: {
+export function RideSetup({ step, profile, revision, strava, stravaResult, rampHref, serverBluetooth, together }: {
+  /** Null where riding online doesn't exist. */
+  together: { settings: TogetherSettings; chosen: boolean; suggestedName: string } | null;
   step: SetupPage;
   profile: PerformanceProfile;
   revision: string;
@@ -38,10 +43,12 @@ export function RideSetup({ step, profile, revision, strava, stravaResult, rampH
   const trainer = usePairedTrainer();
   const pairElsewhere = Boolean(useBluetoothBlocker(serverBluetooth)?.otherDevice);
   const ftp = profile.cycling.ftpWatts;
-  const completed = setupCompletion(Boolean(trainer), ftp, strava.connected);
+  const online = together !== null;
+  const setupSteps = setupFlow(online);
+  const completed = { ...setupCompletion(Boolean(trainer), ftp, strava.connected), online: together?.chosen === true };
   const stepIndex = setupSteps.findIndex(({ id }) => id === step);
   const [title, lede] = copy[step];
-  const skip = step !== 'done' ? <Link href={setupPath(nextSetupStep(step))} className={`${quiet} ride-setup__skip`}>Skip for now</Link> : null;
+  const skip = step !== 'done' ? <Link href={setupPath(nextSetupStep(step, online))} className={`${quiet} ride-setup__skip`}>Skip for now</Link> : null;
 
   return (
     <div className="ride-setup">
@@ -75,7 +82,8 @@ export function RideSetup({ step, profile, revision, strava, stravaResult, rampH
           <h1>{title}</h1>
           {lede ? <p className="ride-lede">{lede}</p> : null}
           {step === 'trainer' ? <TrainerSetup skip={skip} serverBluetooth={serverBluetooth} /> : null}
-          {step === 'ftp' ? <FtpSetup profile={profile} revision={revision} rampHref={rampHref} skip={skip} /> : null}
+          {step === 'ftp' ? <FtpSetup profile={profile} revision={revision} rampHref={rampHref} skip={skip} next={nextSetupStep('ftp', online)} /> : null}
+          {step === 'online' && together ? <OnlineSetup {...together} next={nextSetupStep('online', true)} skip={skip} /> : null}
           {step === 'strava' ? <StravaSetup connected={strava.connected} name={strava.athleteName} result={stravaResult} skip={skip} /> : null}
           {step === 'done' ? (
             <>
@@ -83,7 +91,7 @@ export function RideSetup({ step, profile, revision, strava, stravaResult, rampH
                 {setupSteps.map(({ id, label }, index) => (
                   <li key={id} className="ride-setup__device" data-done={completed[id] || undefined}>
                     <span className="ride-setup__device-icon" aria-hidden="true">{completed[id] ? <Check size={18} /> : index + 1}</span>
-                    <div><strong>{label}</strong><small>{id === 'trainer' ? trainer?.name ?? (pairElsewhere ? 'Pair on a computer' : 'Not paired') : id === 'ftp' ? (ftp === null ? 'Not set' : `${ftp} W`) : strava.connected ? 'Connected' : 'Not connected'}</small></div>
+                    <div><strong>{label}</strong><small>{id === 'trainer' ? trainer?.name ?? (pairElsewhere ? 'Pair on a computer' : 'Not paired') : id === 'ftp' ? (ftp === null ? 'Not set' : `${ftp} W`) : id === 'online' ? (together?.settings.enabled ? `Online as ${together.settings.alias}` : 'Offline') : strava.connected ? 'Connected' : 'Not connected'}</small></div>
                     <Link href={setupPath(id)} className={quiet} aria-label={`Change ${label}`}>Change</Link>
                   </li>
                 ))}

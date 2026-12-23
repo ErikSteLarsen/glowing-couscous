@@ -1,5 +1,5 @@
 import { MAX_ACTIVITY_IMPORT_DISTANCE_METERS } from '../activity-import-limits.ts';
-import { clampFreeGrade, clampFreeWatts, defaultFreeWatts, emptyAccumulator, isFreeTrainerMode, segmentOfLap, type FreeTrainerMode, type RideRecording } from './recorder.ts';
+import { clampFreeGrade, clampFreeWatts, defaultFreeWatts, emptyAccumulator, isFreeTrainerMode, MAX_CLIMB_SHIFT_M, MAX_ROAD_SHIFT_M, segmentOfLap, type FreeTrainerMode, type RideRecording } from './recorder.ts';
 import { prescribedStepsSchema, riddenStepSchema } from './ride-execution.ts';
 import { isCourseId } from './virtual-course.ts';
 
@@ -23,10 +23,14 @@ const timestamp = (value: unknown): value is number => nonNegativeInt(value) && 
 const nullableTimestamp = (value: unknown) => value === null || timestamp(value);
 const nullableNumber = (value: unknown) => value === null || (typeof value === 'number' && Number.isFinite(value));
 
+/** Absent in rides recorded before riding in groups, and until the rider's place on the road first moves. */
+const shift = (value: unknown, max: number) => value === undefined || (typeof value === 'number' && Number.isFinite(value) && Math.abs(value) <= max);
+
 function validCourse(value: unknown): boolean {
   return isRecord(value) && isCourseId(value.id) && (value.revision === undefined || value.revision === 2) &&
     typeof value.riderKg === 'number' && value.riderKg >= 30 && value.riderKg <= 250 &&
-    distance(value.speedMps) && value.speedMps <= 50 && nonNegativeInt(value.powerSec);
+    distance(value.speedMps) && value.speedMps <= 50 && nonNegativeInt(value.powerSec) &&
+    shift(value.roadShiftM, MAX_ROAD_SHIFT_M) && shift(value.climbShiftM, MAX_CLIMB_SHIFT_M);
 }
 
 /** Returns the checkpoint when it is a structurally valid ride (recording version 1 or 2); otherwise null. */

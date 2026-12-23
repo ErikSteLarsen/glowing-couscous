@@ -13,6 +13,10 @@ export function riderMotion() {
   // One object, rewritten every frame.
   const motion = { stop, resting: false, glide, advance: 0, distanceM: 0, speedMps: 0 };
   return {
+    /** The rider was moved along the road: the drawn place moves with them instead of catching up. */
+    shift(metres: number) {
+      if (distance !== undefined) distance += metres;
+    },
     advance(frame: { distanceM: number; speedMps: number; powerWatts: number }, dt: number, paused: boolean) {
       const previous = stop;
       stop = advanceStop(stop, frame.speedMps, frame.powerWatts, paused, dt);

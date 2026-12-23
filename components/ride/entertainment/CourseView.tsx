@@ -10,8 +10,13 @@ import { framePacer, readFrameRate } from '@/lib/ride/frame-rate';
 import { followRecorder } from '@/lib/ride/course-follow';
 import { createRiderPose, updateRiderPose } from '@/lib/ride/rider-pose';
 import { BIKE_MASS_KG, courseForRide, createRiderState, gradientAt, riderPhysics } from '@/lib/ride/virtual-course';
+import type { OtherRider } from '@/lib/ride-together/client';
+import { lapGap } from '@/lib/ride-together/room';
+import { NearbyRiders } from '../together/NearbyRiders';
+import { LOST_MS, type RideTogether } from '../together/use-ride-together';
 import { nordicPass } from './course/nordic';
 import { CourseMapPanel, type CourseMapHandle } from './course/CourseMapPanel';
+import { MOST_NAMED, type OtherCyclist, type Tag } from './course/peloton';
 import { CourseScene } from './course/scene';
 import type { EntertainmentRide } from './types';
 
@@ -31,6 +36,11 @@ function positionNow(ride: EntertainmentRide, nowMs: number): number {
   return distanceM + speedMps * Math.min(1.5, Math.max(0, (nowMs - atMs) / 1000));
 }
 
+/** A move along the road larger than this is a jump, unless the group's pace explains it. */
+const HOP_M = 5;
+/** A jump happens in the dark: out, move, back. */
+const HOP_FADE_MS = 400;
+
 const readingBox = `col-span-2 grid grid-cols-subgrid ${floatingPanel} ${ridePanelPadding}`;
 /** Heart rate and cadence share the columns of power and target above them. */
 const bodyBox = `${readingBox} grid-flow-col grid-rows-[auto_auto] items-baseline`;
@@ -46,11 +56,14 @@ const overlay = 'pointer-events-none absolute inset-0 flex flex-col justify-betw
   + '[--course-top:max(12px,calc(var(--course-controls,0px)_+_8px))] @md:px-5 @md:pb-5 @md:[--course-top:max(20px,calc(var(--course-controls,0px)_+_8px))]';
 
 /** Virtual course: an animated rider on the ride's route, where the recorder's power-based distance puts them. */
-export function CourseView({ ride, profileChart }: { ride: EntertainmentRide; profileChart?: ReactNode }) {
+export function CourseView({ ride, profileChart, together }: { ride: EntertainmentRide; profileChart?: ReactNode; together: RideTogether | null }) {
   const look = useContext(RiderLookContext);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const glRef = useRef<HTMLCanvasElement>(null);
   const rideRef = useRef(ride);
+  const togetherRef = useRef(together);
+  const tagsRef = useRef<HTMLDivElement>(null);
+  const fadeRef = useRef<HTMLDivElement>(null);
   const engineRef = useRef<{ onRide: () => void } | null>(null);
   const speedRef = useRef<HTMLSpanElement>(null);
   const distanceRef = useRef<HTMLSpanElement>(null);
@@ -71,6 +84,8 @@ export function CourseView({ ride, profileChart }: { ride: EntertainmentRide; pr
       glCanvas.style.display = 'none';
       pass?.dispose();
       pass = null;
+      // The flat picture has nobody else in it.
+      writeTags([]);
       ctx ??= canvas.getContext('2d', { alpha: false });
       scene ??= new CourseScene(course, look);
     };
@@ -78,6 +93,12 @@ export function CourseView({ ride, profileChart }: { ride: EntertainmentRide; pr
     // once a second, and is pulled gently toward the recorder's position, which decides the ride's distance.
     // While riding, the shown position only moves forward, so a slowing rider never slides back.
     const state = createRiderState(positionNow(rideRef.current, Date.now()), rideRef.current.course.speedMps);
+    // How far the rider has been moved along the road (to stay with a group), as far as the picture knows it.
+    // Small moves are spread over a second; a jump waits for the dark and is then taken at once.
+    let moved = rideRef.current.course.roadShiftM ?? 0;
+    let toGo = 0, pace = 0;
+    let hopAt: number | null = null;
+    let hopped = false;
     const pose = createRiderPose();
     const reducedQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
     let reducedMotion = reducedQuery.matches;
@@ -90,10 +111,53 @@ export function CourseView({ ride, profileChart }: { ride: EntertainmentRide; pr
 
     // Paused (or before the clock runs), the rider sits exactly where the recorder has them.
     // Without power (trainer speed only), the recorder's speed carries the rider as before.
+    /** The metres the picture has not caught up with yet. */
+    const follow = (dtSec: number, now: number) => {
+      const ride = rideRef.current;
+      const shift = ride.course.roadShiftM ?? 0;
+      const delta = shift - moved;
+      // Whole laps are the same place.
+      const jump = delta ? lapGap(0, delta, course.lengthM) : 0;
+      const hop = Math.abs(jump) > Math.max(HOP_M, glideLimit());
+      // The fade is over once the move is made; frames far apart must not restart it forever.
+      if (!hop && hopAt !== null && now - hopAt >= HOP_FADE_MS) hopAt = null;
+      if (hop) {
+        // A stopped picture or reduced motion needs no fade.
+        const instant = reducedMotion || !dtSec;
+        if (!instant) hopAt ??= now;
+        if (instant || now - hopAt! >= HOP_FADE_MS / 2) {
+          state.distanceM += delta;
+          moved = shift;
+          toGo = 0;
+          hopped = true;
+          pass?.hop(jump);
+        }
+      } else if (delta) {
+        state.distanceM += delta - jump;
+        moved = shift;
+        toGo += jump;
+        pace = Math.abs(toGo);
+      }
+      if (toGo) {
+        // Never far enough back in one frame to be seen rolling backwards.
+        const most = dtSec ? Math.max(pace, 1) * dtSec : Math.abs(toGo);
+        const step = Math.max(-Math.max(state.speedMps * dtSec * 0.7, dtSec ? 0 : -toGo), Math.min(most, toGo));
+        state.distanceM += step;
+        toGo -= step;
+      }
+      return shift - moved + toGo;
+    };
+    /** How far one second of keeping up with the group can move the rider. */
+    const glideLimit = () => {
+      const current = togetherRef.current;
+      const leader = current?.group.length ? current.link.riders.get(current.group[0]) : undefined;
+      return leader ? Math.abs(leader.track.speedAt(current!.link.serverNow()) - rideRef.current.course.speedMps) + 4.5 : 0;
+    };
     const advance = (dtSec: number) => {
       const ride = rideRef.current;
+      const behind = follow(dtSec, performance.now());
       followRecorder(state, {
-        distanceM: positionNow(ride, Date.now()),
+        distanceM: positionNow(ride, Date.now()) - behind,
         speedMps: ride.course.speedMps,
         holding: ride.status === 'paused' || ride.course.atMs === null,
         paused: ride.status === 'paused',
@@ -107,14 +171,75 @@ export function CourseView({ ride, profileChart }: { ride: EntertainmentRide; pr
     const writeStats = (now: number) => {
       if (now - lastStats < 250) return;
       lastStats = now;
-      mapRef.current?.move(state.distanceM);
+      const riddenM = state.distanceM - (moved - toGo);
+      mapRef.current?.move(state.distanceM, riddenM, others());
       const gradient = gradientAt(state.distanceM, course);
       const percent = Math.round(gradient * 1000) / 10;
       if (speedRef.current) speedRef.current.textContent = (shownSpeed() * 3.6).toFixed(1);
-      if (distanceRef.current) distanceRef.current.textContent = (state.distanceM / 1000).toFixed(1);
+      if (distanceRef.current) distanceRef.current.textContent = (Math.max(0, riddenM) / 1000).toFixed(1);
       if (gradientRef.current) {
         gradientRef.current.textContent = `${percent > 0 ? '+' : percent < 0 ? '−' : ''}${Math.abs(percent).toFixed(1)}`;
       }
+    };
+
+    // Rewritten every frame instead of made anew.
+    const list: OtherCyclist[] = [];
+    const pool = new Map<number, OtherCyclist>();
+    const shared = { slot: -1, ownId: 0, serverMs: 0 };
+    let serverNow = 0;
+    const collect = (rider: OtherRider) => {
+      const { id, name, look, watts, track } = rider;
+      if (track.ageMs(serverNow) >= LOST_MS) return;
+      let other = pool.get(id);
+      if (!other) pool.set(id, other = { id, name, look, atM: 0, gapM: 0, speedMps: 0, paused: false, watts, slot: -1 });
+      const group = togetherRef.current!.group;
+      other.name = name;
+      other.look = look;
+      other.watts = watts;
+      other.paused = track.paused;
+      other.speedMps = track.speedAt(serverNow);
+      other.gapM = lapGap(state.distanceM, track.distanceAt(serverNow), course.lengthM);
+      other.atM = state.distanceM + other.gapM;
+      other.slot = group.length > 1 && shared.slot >= 0 ? group.indexOf(id) : -1;
+      list.push(other);
+    };
+    /** Everyone to show, each in their place on the road; `shared` says where the rider is in their group. */
+    const others = () => {
+      list.length = 0;
+      const current = togetherRef.current;
+      if (!current) {
+        pool.clear();
+        return list;
+      }
+      const { link, group, ownId } = current;
+      serverNow = link.serverNow();
+      shared.serverMs = serverNow;
+      shared.ownId = ownId ?? 0;
+      shared.slot = ownId !== null && group.length > 1 ? group.indexOf(ownId) : -1;
+      link.riders.forEach(collect);
+      if (pool.size > link.riders.size + 20) pool.clear();
+      return list;
+    };
+    /** Names over the nearest riders in the picture. */
+    const writeTags = (tags: readonly Tag[]) => {
+      const spans = tagsRef.current?.children ?? [];
+      for (let i = 0; i < spans.length; i++) {
+        const span = spans[i] as HTMLElement, tag = tags[i];
+        if (span.hidden === !!tag) span.hidden = !tag;
+        if (!tag) continue;
+        if (span.textContent !== tag.name) span.textContent = tag.name;
+        span.style.transform = `translate(${tag.x.toFixed(1)}px, ${tag.y.toFixed(1)}px) translate(-50%, -100%)`;
+      }
+    };
+    /** Dark for a moment while the rider is moved somewhere else. */
+    let dimmed = 0;
+    const dim = (now: number) => {
+      const since = hopAt === null ? HOP_FADE_MS : now - hopAt;
+      const opacity = Math.max(0, 1 - Math.abs(since - HOP_FADE_MS / 2) / (HOP_FADE_MS * 0.4));
+      const shade = Math.min(1, opacity * 1.4);
+      if (shade === dimmed || !fadeRef.current) return;
+      dimmed = shade;
+      fadeRef.current.style.opacity = shade.toFixed(3);
     };
 
     const render = (now: number, dtSec: number) => {
@@ -131,10 +256,13 @@ export function CourseView({ ride, profileChart }: { ride: EntertainmentRide; pr
         position: pose.position,
         cadenceRpm: current.status === 'paused' ? 0 : sensorCadence ?? pose.cadenceRpm,
         reducedMotion,
+        others: others(),
+        together: togetherRef.current ? shared : undefined,
       };
       if (pass) {
         try {
           pass.draw(input, dtSec, current.status === 'paused');
+          writeTags(pass.tags());
         } catch {
           fallback();
           sizeFallback();
@@ -154,7 +282,10 @@ export function CourseView({ ride, profileChart }: { ride: EntertainmentRide; pr
       const current = rideRef.current;
       const riderKg = riderPhysics(current.course.riderKg).massKg - BIKE_MASS_KG;
       updateRiderPose(pose, { speedMps: shownSpeed(), gradient: gradientAt(state.distanceM, course), powerWatts: livePower(current) ?? 0, riderKg }, dt);
-      if (!reducedMotion || now - lastDraw >= 1000) render(now, reducedMotion ? Math.min(1.5, (now - lastDraw) / 1000) : dt);
+      // A jump is drawn at once, also between the slow frames of reduced motion.
+      if (!reducedMotion || hopped || now - lastDraw >= 1000) render(now, reducedMotion ? Math.min(1.5, (now - lastDraw) / 1000) : dt);
+      hopped = false;
+      dim(now);
       writeStats(now);
     };
     const running = () => onScreen && !document.hidden;
@@ -238,6 +369,8 @@ export function CourseView({ ride, profileChart }: { ride: EntertainmentRide; pr
     };
   }, [course, look]);
 
+  useEffect(() => { togetherRef.current = together; }, [together]);
+
   useEffect(() => {
     rideRef.current = ride;
     engineRef.current?.onRide();
@@ -249,6 +382,10 @@ export function CourseView({ ride, profileChart }: { ride: EntertainmentRide; pr
     <div className="@container relative h-full w-full overflow-hidden bg-[#0B0F15]" role="group" aria-label={`Virtual course: ${course.name}`}>
       <canvas ref={canvasRef} aria-hidden="true" className="absolute inset-0 block h-full w-full" />
       <canvas ref={glRef} aria-hidden="true" className="absolute inset-0 block h-full w-full" />
+      <div ref={tagsRef} aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden text-[11px] font-medium text-white" style={textShadow}>
+        {Array.from({ length: MOST_NAMED }, (_, i) => <span key={i} hidden className="absolute left-0 top-0 rounded bg-[rgb(11_15_21/0.55)] px-1.5 py-0.5 whitespace-nowrap" />)}
+      </div>
+      <div ref={fadeRef} aria-hidden="true" data-course-fade className="pointer-events-none absolute inset-0 bg-[#0B0F15] opacity-0" />
       <p className="sr-only">
         {course.name}, a {Math.round(course.lengthM / 100) / 10} km loop. {course.description} Your power sets the rider’s speed and the ride’s distance.
       </p>
@@ -257,7 +394,10 @@ export function CourseView({ ride, profileChart }: { ride: EntertainmentRide; pr
 
       <div className={overlay}>
         <div className="flex items-start justify-between gap-2">
-          {ride.workout && <CourseWorkout block={ride.workout} ftp={ride.ftpWatts} />}
+          <div className="flex min-w-0 flex-1 flex-col items-start gap-2">
+            {ride.workout && <CourseWorkout block={ride.workout} ftp={ride.ftpWatts} />}
+            {together && <NearbyRiders together={together} />}
+          </div>
           <dl className={`${floatingPanel} ${ridePanelPadding} ml-auto flex shrink-0 flex-col items-end text-right`}>
             <dt className="sr-only">Speed</dt>
             <dd className="flex items-baseline gap-1">
