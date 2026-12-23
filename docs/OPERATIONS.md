@@ -104,6 +104,10 @@ revoked, the connection is removed and the athlete is asked to reconnect. If Str
 connected-app controls.
 Disconnecting or detecting revoked access clears the athlete’s Strava upload and activity IDs and posting timestamps in the same transaction as the credentials. Tempo keeps the rides.
 
+Strava limits how many athletes may connect. Tempo counts its Strava connections, shows the count wherever Strava
+can be connected, and offers no connection once every place is taken. The limit is 10; when Strava approves more, set
+`STRAVA_ATHLETE_LIMIT` in Vercel and redeploy.
+
 ### Posting to Strava
 
 Tempo asks only for `activity:write` when connecting.

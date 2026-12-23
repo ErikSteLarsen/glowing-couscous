@@ -3,7 +3,7 @@
  * told. Pure apart from the callbacks; the Durable Object in `realtime/` owns sockets and timers.
  */
 import { readLook, type RiderLook } from '../ride/rider-look.ts';
-import { ASK_MS, CLOSE, GROUP_MAX, MAX_ID, NEAREST, parseClientMessage, type AskFailure, type ServerMessage } from './protocol.ts';
+import { ASK_MS, CLOSE, GROUP_MAX, MAX_ID, NEAREST, STILL_MPS, parseClientMessage, type AskFailure, type ServerMessage } from './protocol.ts';
 
 export type Member = {
   /** The rider's pseudonym from the ticket. Never sent to others. */
@@ -33,8 +33,8 @@ type Rider<C> = Member & {
 
 /** A rider whose connection dropped keeps their place this long, so a reconnect isn't seen. */
 export const GRACE_MS = 12_000;
-/** A longer pause no longer counts as riding. */
-export const LONG_PAUSE_MS = 120_000;
+/** Paused or standing still for longer no longer counts as riding. */
+export const LONG_PAUSE_MS = 300_000;
 /** After a no, the same rider can't be asked again for this long. */
 export const COOLDOWN_MS = 60_000;
 /** How long a rider with a group key waits for someone else to present it. */
@@ -324,7 +324,7 @@ export function createRoom<C>(io: { send: (connection: C, message: string) => vo
       // A wrong clock may not place the rider in the future or far back.
       rider.row = [rider.id, distanceM, speedMps, accelMps2, Math.min(now, Math.max(now - 5000, atMs)), paused, watts, hop];
       rider.version = ++version;
-      rider.pausedSince = paused ? rider.pausedSince ?? now : null;
+      rider.pausedSince = paused || speedMps < STILL_MPS ? rider.pausedSince ?? now : null;
       if (isNew) nearAt = -Infinity;
       return true;
     },

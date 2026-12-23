@@ -428,7 +428,7 @@ test('silent sockets are closed and the room then has nothing left to wake for',
   assert.equal(room.nextDue(), null);
 });
 
-test('clients: a forgotten pause rests after two minutes and connects again on resume', async () => {
+test('clients: a forgotten pause rests after five minutes and connects again on resume', async () => {
   const room = live();
   const { clients: [a, b], open } = await connected(room, ['a', 'b']);
   room.tick([a, b], REST_MS - 1000, [a]);

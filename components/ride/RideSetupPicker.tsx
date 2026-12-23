@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState, type ComponentProps, type ReactNode } from 'react';
-import { ArrowLeft, ArrowRight, Bike, Check, Gauge, MonitorPlay, Play, Users } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Bike, Check, Gauge, MonitorPlay, Play } from 'lucide-react';
 import { buttonFocusClassName, primaryButtonClassName, secondaryButtonClassName } from '@/components/ui';
 import { RIDE_DEVICE_LABEL, RIDE_DEVICE_ROLES, RideDeviceControls } from './RideDevices';
 import { RouteProfile } from './RouteProfile';
@@ -29,6 +29,17 @@ function choice(selected: boolean) {
 }
 
 const routeGround: Record<CourseId, string> = { lakeside: '#96714b', riverside: '#6f9a56', world: '#946d60', drammen: '#6d7f5c' };
+
+/** How many riders are online on a route, with a green dot when somebody is. Nothing while the number isn't known. */
+function OnlineCount({ count }: { count: number | undefined }) {
+  if (count === undefined) return null;
+  return (
+    <span className={`data mt-1 flex items-center gap-1.5 text-xs ${count ? 'font-medium text-white' : 'font-normal text-[#d8e1ea]'}`}>
+      <span aria-hidden="true" className={`size-2 rounded-full ${count ? 'bg-[#3ddc84] shadow-[0_0_0_3px_rgb(61_220_132/0.25)]' : 'bg-[#8b98a5]'}`} />
+      {count} online
+    </span>
+  );
+}
 
 /** The ride setup: devices, screen and route, one step at a time. */
 export function RideSetupPicker({
@@ -175,7 +186,7 @@ export function RideSetupPicker({
                     <span className="grid">
                       {course.name}
                       <span className="data text-xs font-normal text-[#d8e1ea]">{Math.round(course.lengthM / 100) / 10} km, {Math.round(lapClimbM(course))} m climb</span>
-                      {riding?.[course.id]?.count ? <span className="data mt-0.5 flex items-center gap-1 text-xs font-normal text-white"><Users aria-hidden="true" size={12} />{riding[course.id]?.count} riding now</span> : null}
+                      <OnlineCount count={riding?.[course.id]?.count} />
                     </span>
                     {selected && <span className="ml-auto grid size-6 place-items-center rounded-full bg-[#0b0f16]/80"><Check aria-hidden="true" size={15} /></span>}
                   </button>

@@ -15,6 +15,8 @@ export const ASK_MS = 30_000;
 export const MAX_ID = 0x7fff_ffff;
 /** A rider's jump counter wraps after this. */
 export const MAX_HOP = 999;
+/** Slower than this is standing still. */
+export const STILL_MPS = 0.05;
 const MAX_SPEED_MPS = 45;
 const MAX_WATTS = 3000;
 

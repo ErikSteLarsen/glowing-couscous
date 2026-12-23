@@ -131,6 +131,28 @@ test('a long pause no longer counts as riding', () => {
   assert.equal(room.count(LONG_PAUSE_MS), 0);
 });
 
+test('a running ride that stands still for five minutes stops counting until it moves', () => {
+  const { room, join } = world();
+  join('a');
+  for (let t = 0; t <= LONG_PAUSE_MS; t += 5000) room.message('a', 'a', say({ ...riding(5, t), speedMps: 0 }), t);
+  assert.equal(LONG_PAUSE_MS, 5 * 60_000);
+  assert.equal(room.count(LONG_PAUSE_MS - 1), 1);
+  assert.equal(room.count(LONG_PAUSE_MS), 0);
+  room.message('a', 'a', say(riding(6, LONG_PAUSE_MS + 1000)), LONG_PAUSE_MS + 1000);
+  assert.equal(room.count(LONG_PAUSE_MS + 1000), 1);
+});
+
+test('a rider who finishes is gone at once, and one who drops out within seconds', () => {
+  const { room, join } = world();
+  join('done'); join('lost');
+  for (const who of ['done', 'lost']) room.message(who, who, say(riding(5, 0)), 0);
+  assert.equal(room.count(0), 2);
+  room.disconnect('done', 'done', true, 0);
+  assert.equal(room.count(0), 1);
+  room.disconnect('lost', 'lost', false, 0);
+  assert.equal(room.count(GRACE_MS), 0);
+});
+
 test('a flood or a malformed message ends the connection', () => {
   const { room, closed, join } = world();
   join('a');

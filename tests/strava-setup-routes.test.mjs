@@ -8,6 +8,7 @@ const { NextRequest } = require('next/server');
 const origin = 'http://localhost:3000';
 const state = 'fixture.12';
 let connectionError;
+let hasPlace = true;
 const cookieValues = {
   tempo_strava_oauth_state: state,
   tempo_strava_return: 'setup',
@@ -18,10 +19,13 @@ const stubs = {
   'next/headers': 'export const cookies = async () => ({ get: (name) => ({ value: readCookie(name) }) });',
   '@/lib/strava-service': `
     export class StravaConnectionConflictError extends Error {}
+    export class StravaFullError extends Error {}
     export const stravaOAuthBase = () => 'https://www.strava.com/oauth';
     export const stravaService = {
+      hasPlaceFor: async () => placeFree(),
       connectAccount: async () => {
         if (connectionFailure() === 'conflict') throw new StravaConnectionConflictError();
+        if (connectionFailure() === 'full') throw new StravaFullError();
         throw new Error('Provider unavailable');
       },
     };
@@ -46,8 +50,8 @@ const { outputFiles } = await build({
 function route(action) {
   const bundle = { exports: {} };
   const output = outputFiles.find(({ path }) => path.endsWith(`/${action}/route.js`));
-  new Function('require', 'module', 'exports', 'readCookie', 'connectionFailure', output.text)(
-    require, bundle, bundle.exports, (name) => cookieValues[name], () => connectionError,
+  new Function('require', 'module', 'exports', 'readCookie', 'connectionFailure', 'placeFree', output.text)(
+    require, bundle, bundle.exports, (name) => cookieValues[name], () => connectionError, () => hasPlace,
   );
   return bundle.exports.GET;
 }
@@ -75,6 +79,23 @@ test('Strava connect returns setup riders to Strava when provider configuration 
   assertSetupFailure(response, 'error:unavailable');
 });
 
+test('Strava connect never sends a rider to Strava when every place is taken', async (t) => {
+  const env = { STRAVA_CLIENT_ID: 'id', STRAVA_CLIENT_SECRET: 'secret', STRAVA_TOKEN_ENCRYPTION_KEY: '12'.repeat(32) };
+  const previous = Object.fromEntries(Object.keys(env).map((key) => [key, process.env[key]]));
+  t.after(() => {
+    hasPlace = true;
+    for (const [key, value] of Object.entries(previous)) if (value === undefined) delete process.env[key]; else process.env[key] = value;
+  });
+  Object.assign(process.env, env);
+  const connect = route('connect');
+  hasPlace = false;
+  assertSetupFailure(await connect(new Request(`${origin}/api/strava/connect?returnTo=setup`)), 'error:full');
+  const fromRide = new URL((await connect(new Request(`${origin}/api/strava/connect?returnTo=%2Fathlete%2Fsession%2F5`))).headers.get('location'));
+  assert.equal(`${fromRide.pathname}${fromRide.search}${fromRide.hash}`, '/settings?strava=error%3Afull#connections');
+  hasPlace = true;
+  assert.equal(new URL((await connect(new Request(`${origin}/api/strava/connect`))).headers.get('location')).hostname, 'www.strava.com');
+});
+
 test('Strava callback returns setup riders to Strava after cancellation and failed authorization', async () => {
   const callback = route('callback');
   for (const [query, expected, failure] of [
@@ -83,6 +104,7 @@ test('Strava callback returns setup riders to Strava after cancellation and fail
     [`state=${state}&error=access_denied`, 'cancelled'],
     [`state=${state}`, 'error:authorization'],
     [`state=${state}&code=example`, 'error:account-linked', 'conflict'],
+    [`state=${state}&code=example`, 'error:full', 'full'],
     [`state=${state}&code=example`, 'error:connect'],
   ]) {
     connectionError = failure;

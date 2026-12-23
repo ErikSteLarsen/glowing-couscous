@@ -9,6 +9,15 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
 
 ## Latest change
 
+- Riders online per route and Strava places (2026-12-23, not yet deployed). The route step
+  shows how many riders are online on each route, with a green dot when somebody is. A rider
+  counts while connected and moving, and for five minutes of pausing or standing still. Locally
+  a finished ride left the count at once, a closed window within 15 s, and a paused ride after
+  301 s. Riders who choose Offline are not counted. Every place that offers Strava shows how many
+  of the 10 places are taken and stops offering it when they all are; the server refuses too.
+  `STRAVA_ATHLETE_LIMIT` raises the limit. 858 database-enabled suite tests with no skips, 23
+  browser tests and 43 desktop tests passed. Checked at 1440 and 390 px, with Strava in light and
+  dark. The realtime service must be deployed with the website.
 - Desktop app 0.8.0 opens `www.temporide.app` (2026-12-23). An install that still
   points at the old address moves on launch, unless a ride there has not been saved;
   no backup is moved between addresses or deleted. 43 desktop tests passed. The real Electron app was

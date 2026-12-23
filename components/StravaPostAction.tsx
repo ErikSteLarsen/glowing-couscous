@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
-import { StravaConnectButton, StravaPrivacyNote } from '@/components/StravaConnectButton';
+import { StravaConnectButton, StravaPlacesCount, StravaPrivacyNote, stravaIsFull } from '@/components/StravaConnectButton';
 import { useRouter } from 'next/navigation';
 import { Check, ExternalLink, X } from 'lucide-react';
 import { Dialog, DialogBackdrop, DialogClose, DialogContent, DialogDescription, DialogTitle } from '@ui-sdk/react/dialog';
@@ -122,7 +122,7 @@ export function StravaPostAction({
       return;
     }
     if (payload?.reason === 'needs-scope' || payload?.reason === 'not-connected') {
-      setView((current) => current ? { ...current, access: payload?.reason === 'needs-scope' ? { state: 'needs-scope' } : { state: 'not-connected', canConnect: true } } : current);
+      setView((current) => current ? { ...current, access: payload?.reason === 'needs-scope' ? { state: 'needs-scope' } : { state: 'not-connected', canConnect: true, places: null } } : current);
       setState({ kind: 'editing' });
       return;
     }
@@ -164,21 +164,28 @@ export function StravaPostAction({
       </a>
     );
   } else if (access?.state === 'not-connected') {
+    const { places } = access;
+    const full = places !== null && stravaIsFull(places);
     body = (
       <div className="space-y-3">
-        <p className="text-[15px] text-[var(--text)]">Connect Strava to post this activity.</p>
-        <p className="text-sm leading-relaxed text-[var(--text-secondary)]">
-          {access.canConnect
-            ? 'You’ll sign in on Strava, allow Tempo to upload activities, and come straight back here.'
-            : 'Strava isn’t set up on this Tempo server yet.'}
-        </p>
+        {full ? null : (
+          <>
+            <p className="text-[15px] text-[var(--text)]">Connect Strava to post this activity.</p>
+            <p className="text-sm leading-relaxed text-[var(--text-secondary)]">
+              {access.canConnect
+                ? 'You’ll sign in on Strava, allow Tempo to upload activities, and come straight back here.'
+                : 'Strava isn’t set up on this Tempo server yet.'}
+            </p>
+          </>
+        )}
+        {places && access.canConnect ? <StravaPlacesCount places={places} /> : null}
         {manualFallback}
       </div>
     );
     actions = (
       <>
         <DialogClose type="button" className={secondaryButtonClassName}>Not now</DialogClose>
-        {access.canConnect ? (
+        {access.canConnect && !full ? (
           <>
             <StravaConnectButton href={connectHref} />
             <StravaPrivacyNote />
