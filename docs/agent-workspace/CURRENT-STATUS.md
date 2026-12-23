@@ -9,6 +9,16 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
 
 ## Latest change
 
+- Course map and full-screen ride view (2026-12-23). The course fills the screen
+  behind the header. A map with the rider and nearby elevation replaces the
+  elevation strip, every view shows power against its target the same way, and
+  the trainer mode and adjustment always stay in the header. Riders can choose 30 or
+  60 frames a second. All ride data shows by default, and leaving the course no
+  longer asks first; leaving a playing video still does. Every `pnpm verify:full`
+  step passed, run as parallel commands: 764 database-enabled suite tests with no
+  skips, 23 browser tests and 41 desktop tests. Chromium screenshots with a simulated
+  trainer were compared with the previous version at 1440 px and 375 px. On phones
+  the panels cover more of the course than before. Not checked with a physical trainer.
 - Ride modules (2026-12-23). No change for riders. Saving a finished ride
   (`lib/ride/ride-save.ts`), the 3D rider's motion (`lib/ride/rider-motion.ts`)
   and the look of each course (`course/looks.ts`) moved out of `RideClient.tsx`

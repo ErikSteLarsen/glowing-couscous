@@ -170,7 +170,7 @@ test('course shows the active workout and next block, then clears them in free r
       await page.clock.runFor(400);
       await expect(panel).toBeVisible();
       const bounds = await course.boundingBox();
-      for (const item of [panel, course.locator('svg[viewBox="0 0 1000 100"]')]) {
+      for (const item of [panel, course.locator('[data-course-map]')]) {
         const box = await item.boundingBox();
         assert.ok(box.y >= bounds.y && box.y + box.height <= bounds.y + bounds.height + 1, `course clips at ${width}`);
       }
@@ -216,15 +216,24 @@ test('the ride header stays on one row and moves what does not fit into the menu
           inside: boxes.at(-1).right <= row.getBoundingClientRect().right + 0.5,
           titleWidth: boxes[0].width,
           pageOverflow: document.documentElement.scrollWidth > innerWidth,
+          heights: shown.slice(1).map((child) => `${child.dataset.control ?? 'more'} ${child.getBoundingClientRect().height}`),
         };
       });
       for (const width of [1920, 1440, 1280, 1100, 1024, 900, 768, 700, 641, 560, 430, 390, 360, 320, 1440]) {
         await page.setViewportSize({ width, height: 800 });
         await expect.poll(async () => {
-          const { all, collapsed, titleWidth, ...fits } = await header();
-          const expected = order.filter((id) => all.includes(id)).slice(0, collapsed.length);
-          return { ...fits, title: titleWidth >= 115, firstToGo: expected.every((id) => collapsed.includes(id)) };
-        }, { message: `${url} header at ${width}px` }).toEqual({ inOrder: true, oneRow: true, inside: true, pageOverflow: false, title: true, firstToGo: true });
+          const { all, collapsed, titleWidth, heights, ...fits } = await header();
+          // The desktop header never puts the trainer's controls in the menu.
+          const keepsTrainer = width >= (url === '?ride' ? 640 : 768);
+          const expected = order.filter((id) => all.includes(id) && !(keepsTrainer && id === 'trainer')).slice(0, collapsed.length);
+          const sizes = new Set(heights.map((item) => item.split(' ')[1]));
+          return {
+            ...fits, title: titleWidth >= 115, firstToGo: expected.every((id) => collapsed.includes(id)),
+            trainerKept: !keepsTrainer || !collapsed.includes('trainer'),
+            // Names the buttons that differ. Phones show the devices without a frame, so they are left out.
+            unevenHeights: width >= 640 && sizes.size > 1 ? heights : [],
+          };
+        }, { message: `${url} header at ${width}px` }).toEqual({ inOrder: true, oneRow: true, inside: true, pageOverflow: false, title: true, firstToGo: true, trainerKept: true, unevenHeights: [] });
         if (width === 1440) await expect.poll(async () => (await header()).collapsed, { message: 'everything fits on a wide screen' }).toEqual([]);
         if (process.env.UI_SCREENSHOT_DIR) await page.screenshot({ path: join(process.env.UI_SCREENSHOT_DIR, `header-${url.slice(1)}-${width}.png`) });
       }
@@ -265,7 +274,7 @@ test('the ride header stays on one row and moves what does not fit into the menu
   }
 });
 
-test('the desktop course fills the screen below the header, with the controls and profile over the scene', async () => {
+test('the desktop course fills the whole screen, with the header, the controls and the profile over the scene', async () => {
   const { context, errors, close } = await openFixture({ width: 1440, height: 900 }, { styled: true });
   try {
     // A trainer Tempo can control, so the row holds ERG and its stepper too.
@@ -281,35 +290,65 @@ test('the desktop course fills the screen below the header, with the controls an
       const course = page.getByRole('group', { name: /Virtual course/ });
       const controls = page.getByRole('region', { name: 'Ride controls' });
       const profile = course.getByRole('region', { name: /profile$/ });
+      const header = page.locator('header');
       const pause = controls.getByRole('button', { name: 'Pause', exact: true });
       await pause.waitFor();
       await profile.waitFor();
+      // A message on a line of its own under the ride buttons must not push the lower panels out of view.
+      await page.setViewportSize({ width: 1024, height: 640 });
+      await course.evaluate((scene) => {
+        for (let stage = scene; stage; stage = stage.parentElement) {
+          const covered = stage.style.getPropertyValue('--course-controls');
+          if (covered) scene.style.setProperty('--course-controls', `${Number.parseFloat(covered) + 52}px`);
+        }
+      });
+      await expect.poll(async () => {
+        const [scene, chart] = await Promise.all([course.boundingBox(), profile.boundingBox()]);
+        return chart.y + chart.height <= scene.y + scene.height;
+      }, { message: `${kind}: chart stays in view under a notice` }).toBe(true);
+      await course.evaluate((scene) => scene.style.removeProperty('--course-controls'));
       for (const [width, height] of [[1920, 1080], [1440, 900], [1280, 800], [1024, 640], [800, 900], [768, 1024]]) {
         await page.setViewportSize({ width, height });
         const at = `${kind} at ${width}x${height}`;
         await expect.poll(async () => {
-          const [scene, row, speed, chart] = await Promise.all([course, controls, course.getByText('km/h'), profile].map((item) => item.boundingBox()));
+          const [scene, top, row, speed, chart] = await Promise.all([course, header, controls, course.getByText('km/h'), profile].map((item) => item.boundingBox()));
+          const [bar, backed] = await header.evaluate((node) => {
+            const { backgroundColor, borderBottomColor } = getComputedStyle(node);
+            // The title and every control shown keep a dark backing over a bright scene.
+            const shown = [...node.querySelectorAll('.ride-header-title, [data-control]:not([inert]), [data-more]')];
+            return [[backgroundColor, borderBottomColor], shown.length > 1 && shown.every((item) => getComputedStyle(item).backgroundColor === 'rgba(11, 15, 21, 0.8)')];
+          });
           return {
             edgeToEdge: scene.x === 0 && scene.width === width,
+            fromTheTop: scene.y === 0,
             toTheBottom: Math.abs(scene.y + scene.height - height) <= 1,
-            behindTheControls: Math.abs(scene.y - row.y) <= 1,
+            // The header has no bar of its own; the scene shows through it.
+            behindTheHeader: top.y === 0 && bar.every((color) => color === 'rgba(0, 0, 0, 0)'),
+            backed,
+            controlsUnderHeader: Math.abs(row.y - (top.y + top.height)) <= 1,
             readingsBelowControls: speed.y >= row.y + row.height,
             tall: scene.height >= height * 0.65,
             chartInside: chart.y > scene.y && chart.y + chart.height <= scene.y + scene.height,
           };
-        }, { message: at }).toEqual({ edgeToEdge: true, toTheBottom: true, behindTheControls: true, readingsBelowControls: true, tall: true, chartInside: true });
+        }, { message: at }).toEqual({ edgeToEdge: true, fromTheTop: true, toTheBottom: true, behindTheHeader: true, backed: true, controlsUnderHeader: true, readingsBelowControls: true, tall: true, chartInside: true });
         // Measured together: the ERG hint and its buttons may leave the row at any moment.
         const buttons = await controls.getByRole('button').evaluateAll((nodes) => nodes.map((node) => {
           const { left, right } = node.getBoundingClientRect();
           return { left, right };
         }));
         assert.ok(buttons.length > 0 && buttons.every(({ left, right }) => left >= 0 && right <= width), `controls stay on screen, ${at}`);
-        if (width >= 1280) assert.ok((await controls.boundingBox()).height <= 72, `one row of controls, ${at}`);
+        // 16 px above the bar, then its buttons with the panels' own 12 px over and under them.
+        if (width >= 1280) assert.ok((await controls.boundingBox()).height <= 80, `one row of controls, ${at}`);
+        const room = await pause.evaluate((node) => {
+          const bar = node.closest('[class*="rounded-lg"][class*="bg-"]:not(button)').getBoundingClientRect(), button = node.getBoundingClientRect();
+          return [button.top - bar.top, bar.bottom - button.bottom];
+        });
+        if (width >= 1280) assert.deepEqual(room.map(Math.round), [12, 12], `the bar has the panels' padding, ${at}`);
         if (process.env.UI_SCREENSHOT_DIR) await page.screenshot({ path: join(process.env.UI_SCREENSHOT_DIR, `stage-${kind}-${width}.png`) });
       }
       await expect(controls.getByRole('button', { name: 'Finish', exact: true })).toBeVisible();
       if (kind === 'ride') {
-        const trainer = controls.getByRole('group', { name: 'Trainer control' });
+        const trainer = header.getByRole('group', { name: 'Trainer control' });
         await expect(trainer.getByRole('button', { name: 'ERG on' })).toBeVisible();
         await expect(trainer).toContainText('0%');
       }
@@ -881,18 +920,24 @@ test('Center keeps live power, block time and pause accessible with optional sta
     await page.keyboard.press('Escape');
     await expect(button('Settings')).toBeFocused();
     await expect(button('Resume')).toBeVisible();
-    await button('Block stats').click();
+    // Everything shows until the rider hides it.
     await expect(page.getByText('Block elapsed')).toBeVisible();
+    await expect(page.getByText('Normalized', { exact: true })).toBeVisible();
     await button('Settings').click();
     await expect(page.getByRole('checkbox', { name: 'Keyboard shortcuts' })).toHaveCount(0);
-    await button('Essentials').click();
+    const display = page.getByRole('group', { name: 'Show on screen' });
+    await expect(display.getByRole('button')).toHaveCount(0);
+    for (const box of await display.getByRole('checkbox').all()) {
+      await expect(box).toBeChecked();
+      await box.uncheck();
+    }
     await button('Close').click();
     await expect(page.getByText('Block elapsed')).toHaveCount(0);
     await expect(page.getByRole('region', { name: 'Live readings' })).toBeVisible();
     await expect(page.getByText('Block left', { exact: true })).toBeVisible();
     await button('Resume').click();
     await button('Settings').click();
-    await button('Show all').click();
+    for (const box of await display.getByRole('checkbox').all()) await box.check();
     await button('Close').click();
     await expect(page.getByText('Block elapsed')).toBeVisible();
     await expect(page.getByText('Normalized', { exact: true })).toBeVisible();

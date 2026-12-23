@@ -602,6 +602,7 @@ button.tile:where(:not(:disabled, [aria-disabled="true"], [data-disabled])):hove
   --ride-under: #F3877A;
   --ride-on: #5FCFA2;
   --ride-over: #F0A84A;
+  --ride-lane: color-mix(in srgb, var(--text) 16%, transparent);
   background: var(--background);
   color: var(--text-secondary);
 }
@@ -615,13 +616,6 @@ button.tile:where(:not(:disabled, [aria-disabled="true"], [data-disabled])):hove
   color: var(--text);
 }
 
-.ride-meter::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background: repeating-linear-gradient(to right, transparent 0 calc(4% - 2px), var(--background) calc(4% - 2px) 4%);
-}
-
 /* A paused ride asks for Resume: a slow pulse, or a steady ring with reduced motion. */
 .ride-resume { box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand) 35%, transparent); }
 @media (prefers-reduced-motion: no-preference) {
@@ -633,9 +627,28 @@ button.tile:where(:not(:disabled, [aria-disabled="true"], [data-disabled])):hove
   50% { opacity: 0.68; box-shadow: 0 0 0 7px transparent; }
 }
 
+/*
+ * The ride header over the course: no bar of its own, so the scene runs to the top of the screen. Each control and
+ * the title get the floating panel's dark backing (components/ride/panel.ts) so they stay clear over bright sky,
+ * snow or white houses, with a lighter hover. Only the controls take the pointer; the rest of the row lets it through.
+ */
+.ride-header-over-scene {
+  --raised: rgb(255 255 255 / 0.14);
+  pointer-events: none;
+}
+.ride-header-over-scene :where(.ride-header-title, [data-control], [data-more], a, button, [role="menu"]) { pointer-events: auto; }
+.ride-header-over-scene :where(.ride-header-title, [data-control]:not([inert]), [data-more]) {
+  border-radius: var(--radius-lg, 0.5rem);
+  background: rgb(11 15 21 / 0.8);
+}
+
 .ride-state-bar {
   transition: background-color 200ms ease-out, width 400ms var(--ease-out-expo);
 }
+.ride-lane-marker {
+  transition: background-color 200ms ease-out, left 400ms var(--ease-out-expo);
+}
+@media (prefers-reduced-motion: reduce) { .ride-lane-marker { transition: none; } }
 
 @media (prefers-reduced-motion: no-preference) {
   ::view-transition-group(.activity-title) { animation-duration: 260ms; }

@@ -9,10 +9,10 @@ export type RideHeaderControl = 'fullscreen' | 'settings' | 'switch' | 'trainer'
 /** First to leave the row comes first; devices, the workout button and the view stay longest. */
 const COLLAPSE_ORDER: readonly RideHeaderControl[] = ['fullscreen', 'settings', 'switch', 'trainer', 'view', 'workout', 'devices'];
 
-/** Square side of the hamburger button, in px. */
+/** Room for the menu button at its largest, in px. */
 const MORE_WIDTH = 44;
 
-export const rideMoreButtonClassName = `inline-flex size-11 shrink-0 items-center justify-center rounded-lg border border-[var(--border-strong)] text-[var(--text-secondary)] transition-colors hover:bg-[var(--raised)] hover:text-[var(--text)] ${buttonFocusClassName}`;
+export const rideMoreButtonClassName = `inline-flex size-10 max-md:size-11 shrink-0 items-center justify-center rounded-lg border border-[var(--border-strong)] text-[var(--text-secondary)] transition-colors hover:bg-[var(--raised)] hover:text-[var(--text)] ${buttonFocusClassName}`;
 export const RideMoreIcon = () => <MenuIcon aria-hidden="true" size={18} strokeWidth={1.7} />;
 
 // Inline, so a control that left the row can still be measured and comes back as soon as it fits.
@@ -23,7 +23,7 @@ const collapsedStyle: CSSProperties = { ...shownStyle, position: 'absolute', top
  * The ride header's single row: the title, then every control that fits. The rest are reported through
  * `onCollapse` and belong in the menu behind `more`.
  */
-export function RideHeaderRow({ title, titleMinWidth, controls, collapsed, onCollapse, more, alwaysMore = false }: {
+export function RideHeaderRow({ title, titleMinWidth, controls, collapsed, onCollapse, more, alwaysMore = false, keepTrainer = false }: {
   title: ReactNode;
   /** Room kept for the back link and the title, which truncates. */
   titleMinWidth: number;
@@ -34,6 +34,8 @@ export function RideHeaderRow({ title, titleMinWidth, controls, collapsed, onCol
   more: ReactNode;
   /** The menu holds more than collapsed controls, so its button always shows. */
   alwaysMore?: boolean;
+  /** The trainer's controls are used during the effort, so they never go into the menu. */
+  keepTrainer?: boolean;
 }) {
   const rowRef = useRef<HTMLDivElement>(null);
   const ids = controls.map(({ id }) => id).join(' ');
@@ -50,6 +52,7 @@ export function RideHeaderRow({ title, titleMinWidth, controls, collapsed, onCol
       const next: RideHeaderControl[] = [];
       for (const id of COLLAPSE_ORDER) {
         if (needed <= row.clientWidth) break;
+        if (keepTrainer && id === 'trainer') continue;
         const width = widths.get(id);
         if (width === undefined) continue;
         if (!next.length && !alwaysMore) needed += MORE_WIDTH + gap;
@@ -62,7 +65,7 @@ export function RideHeaderRow({ title, titleMinWidth, controls, collapsed, onCol
     const observer = new ResizeObserver(measure);
     for (const element of [row, ...items]) observer.observe(element);
     return () => observer.disconnect();
-  }, [alwaysMore, collapsedKey, ids, onCollapse, titleMinWidth]);
+  }, [alwaysMore, collapsedKey, ids, keepTrainer, onCollapse, titleMinWidth]);
 
   return (
     <div ref={rowRef} className="relative flex w-full min-w-0 items-center gap-2">
@@ -71,7 +74,7 @@ export function RideHeaderRow({ title, titleMinWidth, controls, collapsed, onCol
         const hidden = collapsed.includes(id);
         return <div key={id} data-control={id} inert={hidden} style={hidden ? collapsedStyle : shownStyle}>{node}</div>;
       })}
-      {alwaysMore || collapsed.length ? more : null}
+      {alwaysMore || collapsed.length ? <div data-more style={shownStyle}>{more}</div> : null}
     </div>
   );
 }

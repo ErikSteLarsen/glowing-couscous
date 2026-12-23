@@ -260,6 +260,29 @@ export function courseProfile(points = 120, course: VirtualCourse = lakesideLoop
   });
 }
 
+/**
+ * One lap seen from above: closed, flat [x right, y down] pairs in metres every `stepM`, from the start line.
+ * A real road keeps its true shape with north up. The invented routes never come back to where they began,
+ * so theirs is curled into an uneven loop: bends and distances stay in order, but the overall shape is made up.
+ */
+export function courseOutline(course: VirtualCourse, stepM = 20): number[] {
+  const count = Math.round(course.lengthM / stepM);
+  const points = [0, 0];
+  let x = 0, y = 0;
+  for (let i = 0; i < count; i++) {
+    const metre = (i + 0.5) * stepM, lap = (2 * Math.PI * metre) / course.lengthM;
+    const loop = course.road ? 0 : lap + 0.5 * Math.sin(2 * lap) + 0.35 * Math.sin(3 * lap + course.lengthM);
+    const angle = headingAt(metre, course) + loop;
+    points.push(x += Math.sin(angle) * stepM, y -= Math.cos(angle) * stepM);
+  }
+  // Spread what is missing over the lap, so it closes exactly.
+  for (let i = 0; i <= count; i++) {
+    points[2 * i] -= (x * i) / count;
+    points[2 * i + 1] -= (y * i) / count;
+  }
+  return points;
+}
+
 export type RiderPhysics = {
   /** Rider plus bike, kg. */
   massKg: number;

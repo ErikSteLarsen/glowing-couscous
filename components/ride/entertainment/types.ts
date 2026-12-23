@@ -1,3 +1,4 @@
+import type { RideTarget } from '@/components/ride/PowerTarget';
 import type { RideReading } from '@/lib/ride/recorder';
 import type { CourseSelection } from '@/lib/ride/virtual-course';
 
@@ -28,11 +29,8 @@ export type EntertainmentRide = {
   ftpWatts: number | null;
   showHeart: boolean;
   showCadence: boolean;
-  /** Current power target in watts (ERG or plan), null when the block has none. */
-  targetWatts: number | null;
-  ergOn: boolean;
-  /** "on", "under", "over" or "none", matching the ride screen's deviation tone. */
-  tone: 'on' | 'under' | 'over' | 'none';
+  /** What the trainer or the block asks for, null when the rider rides free. */
+  target: RideTarget | null;
   workout: {
     number: number;
     count: number;

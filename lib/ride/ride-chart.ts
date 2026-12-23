@@ -41,10 +41,12 @@ export function powerBuckets(recording: RideChartData, plan: RidePlan, domainSec
   }));
 }
 
-/** On target within ±5% (or ±10 W at low power). */
+/** Watts to either side that still count as on target: 5%, or 10 W at low power. */
+export const complianceTolerance = (target: number) => Math.max(10, target * 0.05);
+
 export function complianceTone(power: number | null, target: number | null): 'on' | 'over' | 'under' | 'none' {
   if (power === null || target === null || target <= 0) return 'none';
-  const tolerance = Math.max(10, target * 0.05);
+  const tolerance = complianceTolerance(target);
   if (power > target + tolerance) return 'over';
   if (power < target - tolerance) return 'under';
   return 'on';

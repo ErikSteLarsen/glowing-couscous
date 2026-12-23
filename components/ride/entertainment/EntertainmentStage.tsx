@@ -55,7 +55,7 @@ function EntertainmentView({ mode, ride, inbox, trackActivity, courseProfile }: 
             trackActivity={trackActivity}
           />
         )
-        : <CourseView ride={ride} trackActivity={trackActivity} profileChart={courseProfile} />}
+        : <CourseView ride={ride} profileChart={courseProfile} />}
     </Suspense>
   );
 }
