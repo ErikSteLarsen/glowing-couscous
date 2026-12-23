@@ -2,15 +2,18 @@
 
 import { RiderLookContext } from '@/components/customize/RiderLookContext';
 import { CourseWorkout } from './course/CourseWorkout';
-import { PowerValue } from '@/components/PowerValue';
-import { useContext, useEffect, useMemo, useRef, type ReactNode } from 'react';
+import { PowerTarget, Reading } from '@/components/ride/PowerTarget';
+import { floatingPanel, ridePanelPadding } from '@/components/ride/panel';
+import { useContext, useEffect, useRef, type ReactNode } from 'react';
 
+import { framePacer, readFrameRate } from '@/lib/ride/frame-rate';
 import { followRecorder } from '@/lib/ride/course-follow';
 import { createRiderPose, updateRiderPose } from '@/lib/ride/rider-pose';
-import { BIKE_MASS_KG, courseForRide, courseProfile, createRiderState, gradientAt, lapDistance, riderPhysics } from '@/lib/ride/virtual-course';
+import { BIKE_MASS_KG, courseForRide, createRiderState, gradientAt, riderPhysics } from '@/lib/ride/virtual-course';
 import { nordicPass } from './course/nordic';
+import { CourseMapPanel, type CourseMapHandle } from './course/CourseMapPanel';
 import { CourseScene } from './course/scene';
-import type { EntertainmentRide, TrackActivity } from './types';
+import type { EntertainmentRide } from './types';
 
 /** Live watts for the rider's pose; the recorder alone decides how far the rider gets. */
 function livePower(ride: EntertainmentRide): number | null {
@@ -28,13 +31,22 @@ function positionNow(ride: EntertainmentRide, nowMs: number): number {
   return distanceM + speedMps * Math.min(1.5, Math.max(0, (nowMs - atMs) / 1000));
 }
 
-/** Riding this far since the view opened counts as being in the middle of the course. */
-const UNDER_WAY_M = 50;
-const PROFILE_POINTS = 160;
+const readingBox = `col-span-2 grid grid-cols-subgrid ${floatingPanel} ${ridePanelPadding}`;
+/** Heart rate and cadence share the columns of power and target above them. */
+const bodyBox = `${readingBox} grid-flow-col grid-rows-[auto_auto] items-baseline`;
+const bodyReading = { labelSize: 'text-[11px] leading-3 @md:text-sm @md:leading-5', size: 'text-xl @md:text-[2.25rem]', unitSize: 'text-[12px] leading-none @md:text-base @md:leading-6' };
 const textShadow = { textShadow: '0 1px 6px rgb(0 0 0 / 70%)' };
+/** Darkens the top of the scene, under the header when it runs behind it, and fades out without an edge. */
+const topShade = { background: 'linear-gradient(to bottom, rgb(11 15 21 / 0.5), rgb(11 15 21 / 0.38) 30%, rgb(11 15 21 / 0.2) 60%, rgb(11 15 21 / 0.07) 85%, transparent)' };
+/**
+ * The panels keep the header's distance to the screen's edges and 8 px to each other, the ride bar included.
+ * `--course-controls` is how far the header and ride bar reach into the scene; `--course-top` is where the panels start.
+ */
+const overlay = 'pointer-events-none absolute inset-0 flex flex-col justify-between px-3 pb-3 pt-[var(--course-top)] '
+  + '[--course-top:max(12px,calc(var(--course-controls,0px)_+_8px))] @md:px-5 @md:pb-5 @md:[--course-top:max(20px,calc(var(--course-controls,0px)_+_8px))]';
 
 /** Virtual course: an animated rider on the ride's route, where the recorder's power-based distance puts them. */
-export function CourseView({ ride, trackActivity, profileChart }: { ride: EntertainmentRide; trackActivity: TrackActivity; profileChart?: ReactNode }) {
+export function CourseView({ ride, profileChart }: { ride: EntertainmentRide; profileChart?: ReactNode }) {
   const look = useContext(RiderLookContext);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const glRef = useRef<HTMLCanvasElement>(null);
@@ -43,21 +55,9 @@ export function CourseView({ ride, trackActivity, profileChart }: { ride: Entert
   const speedRef = useRef<HTMLSpanElement>(null);
   const distanceRef = useRef<HTMLSpanElement>(null);
   const gradientRef = useRef<HTMLSpanElement>(null);
-  const markerRef = useRef<HTMLDivElement>(null);
+  const mapRef = useRef<CourseMapHandle>(null);
   const profilePanelRef = useRef<HTMLDivElement>(null);
-  const progressRef = useRef<SVGRectElement>(null);
-  const { sessionId } = ride;
   const course = courseForRide(ride.course);
-
-  const profile = useMemo(() => {
-    const points = courseProfile(PROFILE_POINTS, course);
-    const { minElevationM: min, maxElevationM: max } = course;
-    // Keep gentle routes looking gentle: never stretch less than 40 m of relief to full height.
-    const span = Math.max(40, max - min);
-    const y = (e: number) => 92 - ((e - min) / span) * 80;
-    const line = points.map((p, i) => `${i === 0 ? 'M' : 'L'}${((p.distanceM / course.lengthM) * 1000).toFixed(1)} ${y(p.elevationM).toFixed(1)}`).join(' ');
-    return { line, area: `${line} L1000 100 L0 100 Z`, y };
-  }, [course]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -79,13 +79,12 @@ export function CourseView({ ride, trackActivity, profileChart }: { ride: Entert
     // While riding, the shown position only moves forward, so a slowing rider never slides back.
     const state = createRiderState(positionNow(rideRef.current, Date.now()), rideRef.current.course.speedMps);
     const pose = createRiderPose();
-    const openedAtM = state.distanceM;
-    trackActivity(() => state.distanceM - openedAtM >= UNDER_WAY_M);
     const reducedQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
     let reducedMotion = reducedQuery.matches;
     let frame = 0;
     let onScreen = true;
     let lastFrame = performance.now();
+    const due = framePacer();
     let lastDraw = 0;
     let lastStats = 0;
 
@@ -108,6 +107,7 @@ export function CourseView({ ride, trackActivity, profileChart }: { ride: Entert
     const writeStats = (now: number) => {
       if (now - lastStats < 250) return;
       lastStats = now;
+      mapRef.current?.move(state.distanceM);
       const gradient = gradientAt(state.distanceM, course);
       const percent = Math.round(gradient * 1000) / 10;
       if (speedRef.current) speedRef.current.textContent = (shownSpeed() * 3.6).toFixed(1);
@@ -115,12 +115,6 @@ export function CourseView({ ride, trackActivity, profileChart }: { ride: Entert
       if (gradientRef.current) {
         gradientRef.current.textContent = `${percent > 0 ? '+' : percent < 0 ? '−' : ''}${Math.abs(percent).toFixed(1)}`;
       }
-      const lap = lapDistance(state.distanceM, course) / course.lengthM;
-      if (markerRef.current) {
-        markerRef.current.style.left = `${(lap * 100).toFixed(2)}%`;
-        markerRef.current.style.top = `${profile.y(course.elevationM[Math.floor(lapDistance(state.distanceM, course) / course.resolutionM)])}%`;
-      }
-      progressRef.current?.setAttribute('width', (lap * 1000).toFixed(1));
     };
 
     const render = (now: number, dtSec: number) => {
@@ -133,7 +127,7 @@ export function CourseView({ ride, trackActivity, profileChart }: { ride: Entert
         distanceM: state.distanceM,
         speedMps: speed,
         powerWatts: power,
-        targetWatts: current.targetWatts,
+        targetWatts: current.target && 'watts' in current.target ? current.target.watts : null,
         position: pose.position,
         cadenceRpm: current.status === 'paused' ? 0 : sensorCadence ?? pose.cadenceRpm,
         reducedMotion,
@@ -152,6 +146,7 @@ export function CourseView({ ride, trackActivity, profileChart }: { ride: Entert
 
     const loop = (now: number) => {
       frame = requestAnimationFrame(loop);
+      if (!due(now, readFrameRate())) return;
       const dt = (now - lastFrame) / 1000;
       lastFrame = now;
       advance(Math.min(dt, 0.25));
@@ -233,7 +228,6 @@ export function CourseView({ ride, trackActivity, profileChart }: { ride: Entert
       glCanvas.removeEventListener('webglcontextlost', onContextLost);
       glCanvas.removeEventListener('webglcontextrestored', onMotion);
       pass?.dispose();
-      trackActivity(null);
       cancelAnimationFrame(frame);
       frame = 0;
       engineRef.current = null;
@@ -242,14 +236,13 @@ export function CourseView({ ride, trackActivity, profileChart }: { ride: Entert
       reducedQuery.removeEventListener('change', onMotion);
       document.removeEventListener('visibilitychange', sync);
     };
-  }, [course, look, profile, trackActivity]);
+  }, [course, look]);
 
   useEffect(() => {
     rideRef.current = ride;
     engineRef.current?.onRide();
   }, [ride]);
 
-  const power = ride.threeSecondPowerWatts;
   const note = ride.status !== 'paused' && livePower(ride) === null && ride.reading.speedMetersPerSecond === null ? 'No power – connect a trainer or power meter to ride' : null;
 
   return (
@@ -259,13 +252,13 @@ export function CourseView({ ride, trackActivity, profileChart }: { ride: Entert
       <p className="sr-only">
         {course.name}, a {Math.round(course.lengthM / 100) / 10} km loop. {course.description} Your power sets the rider’s speed and the ride’s distance.
       </p>
-      <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 h-24 bg-gradient-to-b from-[#0B0F15]/40 to-transparent @md:h-32" />
+      <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 h-[calc(var(--course-header,0px)_+_6rem)] @md:h-[calc(var(--course-header,0px)_+_8rem)]" style={topShade} />
       <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-[#0B0F15]/85 to-transparent @md:h-36" />
 
-      <div className="pointer-events-none absolute inset-x-0 bottom-0 top-[var(--course-controls,0px)] flex flex-col justify-between p-3 @md:p-5" style={textShadow}>
+      <div className={overlay}>
         <div className="flex items-start justify-between gap-2">
           {ride.workout && <CourseWorkout block={ride.workout} ftp={ride.ftpWatts} />}
-          <dl className="ml-auto flex shrink-0 flex-col items-end text-right rounded-lg bg-[rgb(11_15_21/0.55)] px-3 py-2">
+          <dl className={`${floatingPanel} ${ridePanelPadding} ml-auto flex shrink-0 flex-col items-end text-right`}>
             <dt className="sr-only">Speed</dt>
             <dd className="flex items-baseline gap-1">
               <span ref={speedRef} className="ride-numeral !leading-none text-[2rem] @md:text-[3rem]">0.0</span>
@@ -290,56 +283,24 @@ export function CourseView({ ride, trackActivity, profileChart }: { ride: Entert
           </dl>
         </div>
 
-        <div>
-          <dl className="mb-1 hidden grid-cols-[auto_1fr_auto] items-end text-xs text-white [@media(max-height:760px)]:grid @md:!hidden">
-            <div className="rounded-md bg-[#0B0F15]/75 px-2 py-1"><dt className="sr-only">Power</dt><dd><PowerValue watts={power} ftp={ride.status === 'paused' ? null : ride.ftpWatts} live /> W</dd></div>
-            {ride.showHeart && <div className="col-start-3 row-start-1 rounded-md bg-[#0B0F15]/75 px-2 py-1 text-right"><dt className="sr-only">Heart rate</dt><dd>{ride.reading.heartRateBpm ?? '--'} bpm</dd></div>}
-            {ride.showCadence && <div className="col-start-3 rounded-md bg-[#0B0F15]/75 px-2 py-1 text-right"><dt className="sr-only">Cadence</dt><dd>{ride.reading.cadenceRpm == null ? '--' : Math.round(ride.reading.cadenceRpm)} rpm</dd></div>}
-          </dl>
-          <div className="mb-2 flex items-end justify-between gap-4 @md:mb-5">
-            <div className="min-w-0">
-              <dl className="-mx-3 -mb-2 hidden rounded-lg bg-[rgb(11_15_21/0.55)] px-3 py-2 @md:block">
-                <dt className="text-[11px] font-medium uppercase tracking-[0.08em] text-[#d8e1ea]">Power</dt>
-                <dd className="mt-1.5 flex items-baseline gap-1.5">
-                  <span className="ride-numeral !leading-none text-[2.75rem]"><PowerValue watts={power} ftp={ride.status === 'paused' ? null : ride.ftpWatts} live /></span>
-                  {ride.targetWatts !== null ? <span className="data text-sm text-[var(--text-secondary)]">/ <PowerValue watts={ride.targetWatts} ftp={ride.ftpWatts} /> W</span> : power !== null ? <span className="text-[12px] text-[#d8e1ea]">W</span> : null}
-                </dd>
-              </dl>
-              {note ? <p className="mt-1 hidden @md:block text-[12px] text-[var(--text-secondary)]">{note}</p> : null}
+        {/* On desktop held to the bottom: a notice under the ride bar moves the readings above, never these. */}
+        <div className="@4xl:absolute @4xl:inset-x-5 @4xl:bottom-5">
+          {note ? <p className="mb-2 hidden text-[12px] text-[var(--text-secondary)] @md:block" style={textShadow}>{note}</p> : null}
+          <div className="flex items-end justify-between gap-2">
+            {/* Tall phones show these readings above the scene instead. */}
+            <div className="hidden grid-cols-[auto_auto] gap-x-3 gap-y-2 tabular-nums [--ride-label:#d8e1ea] @md:min-w-[322px] @md:gap-x-3 [@media(max-height:760px)]:grid @md:!grid">
+              <div className={readingBox}>
+                <PowerTarget form="course" watts={ride.threeSecondPowerWatts} target={ride.target} ftpWatts={ride.ftpWatts} paused={ride.status === 'paused'} />
+              </div>
+              {(ride.showHeart || ride.showCadence) && <dl className={bodyBox}>
+                {ride.showHeart && <Reading {...bodyReading} label="Heart rate" value={ride.reading.heartRateBpm} unit="bpm" />}
+                {ride.showCadence && <Reading {...bodyReading} label="Cadence" value={ride.reading.cadenceRpm} unit="rpm" />}
+              </dl>}
             </div>
-            <dl className="-mx-3 -mb-2 hidden items-end gap-5 rounded-lg bg-[rgb(11_15_21/0.55)] px-3 py-2 text-right @md:flex">
-              {ride.showHeart && <div>
-                <dt className="text-[11px] font-medium uppercase tracking-[0.08em] text-[#d8e1ea]">Heart rate</dt>
-                <dd className="mt-1.5 flex items-baseline justify-end gap-1">
-                  <span className="ride-numeral !leading-none text-[2rem]">{ride.reading.heartRateBpm ?? '--'}</span>
-                  {ride.reading.heartRateBpm !== null ? <span className="text-[12px] text-[#d8e1ea]">bpm</span> : null}
-                </dd>
-              </div>}
-              {ride.showCadence && <div>
-                <dt className="text-[11px] font-medium uppercase tracking-[0.08em] text-[#d8e1ea]">Cadence</dt>
-                <dd className="mt-1.5 flex items-baseline justify-end gap-1">
-                  <span className="ride-numeral !leading-none text-[1.75rem]">{ride.reading.cadenceRpm !== null ? Math.round(ride.reading.cadenceRpm) : '--'}</span>
-                  {ride.reading.cadenceRpm !== null ? <span className="text-[12px] text-[#d8e1ea]">rpm</span> : null}
-                </dd>
-              </div>}
-            </dl>
+            <CourseMapPanel ref={mapRef} course={course} className="ml-auto" />
           </div>
-
-          <div className="relative h-7 @md:h-10" aria-hidden="true">
-            <svg viewBox="0 0 1000 100" preserveAspectRatio="none" className="absolute inset-0 h-full w-full overflow-visible">
-              <defs>
-                <clipPath id={`course-ridden-${sessionId}`}>
-                  <rect ref={progressRef} x="0" y="0" width="0" height="100" />
-                </clipPath>
-              </defs>
-              <path d={profile.area} fill="var(--text)" fillOpacity="0.07" />
-              <path d={profile.area} fill="var(--text)" fillOpacity="0.2" clipPath={`url(#course-ridden-${sessionId})`} />
-              <path d={profile.line} fill="none" stroke="var(--brand)" strokeOpacity="0.7" strokeWidth="1.5" vectorEffect="non-scaling-stroke" />
-            </svg>
-            <div ref={markerRef} className="absolute size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-[#0B0F15] bg-[var(--text)]" style={{ left: '0%', top: '92%' }} />
-          </div>
-          <div ref={profilePanelRef} className="-mx-3">
-            {profileChart ? <div className="mt-2 rounded-lg bg-[rgb(11_15_21/0.72)] px-3 pb-1 pt-3">{profileChart}</div> : null}
+          <div ref={profilePanelRef}>
+            {profileChart ? <div className={`mt-2 ${floatingPanel} ${ridePanelPadding}`}>{profileChart}</div> : null}
           </div>
         </div>
       </div>

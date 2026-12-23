@@ -39,7 +39,7 @@ export function realTown(options: {
   let hills: ReturnType<ReturnType<typeof cityGround>['hills']> | undefined;
   /** What is being built, a little every frame. */
   let work: { build: Work; done: (group: T.Group) => void } | undefined;
-  let opening = true;
+  let opening = true, before = 0;
 
   loadCity(course, at, loading.signal).then((loaded) => {
     if (loading.signal.aborted) return;
@@ -186,7 +186,9 @@ export function realTown(options: {
       if (!city || !ground) return;
       forget(p);
       // The first view appears complete; after that the town is built ahead of the rider within a few milliseconds a frame.
-      const until = performance.now() + (opening ? 1500 : 3);
+      // Fewer frames a second get a longer turn each, so the town keeps ahead at 30 as well as at 60.
+      const until = performance.now() + (opening ? 1500 : seconds - before > 0.025 ? 6 : 3);
+      before = seconds;
       do {
         work ??= plan(p, city, ground);
         if (!work) break;

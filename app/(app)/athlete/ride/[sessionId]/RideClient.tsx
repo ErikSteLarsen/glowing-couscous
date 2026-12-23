@@ -6,6 +6,9 @@ import { formatClock } from '@/lib/format-duration';
 
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { PowerValue } from '@/components/PowerValue';
+import { PowerTarget, type RideTarget } from '@/components/ride/PowerTarget';
+import { CourseFrameRate } from '@/components/ride/CourseFrameRate';
+import { floatingPanel, pagePanel, ridePanelPadding, rideInset } from '@/components/ride/panel';
 import { RideDisplay, useRideDisplay, type RideDisplayKey } from '@/components/ride/RideDisplay';
 import { RideHeaderRow, RideMoreIcon, rideMoreButtonClassName, type RideHeaderControl } from '@/components/ride/RideHeaderRow';
 import { RideMoreMenu } from '@/components/ride/RideMoreMenu';
@@ -149,8 +152,6 @@ const ENTERTAINMENT_KEY = 'tempo.ride.entertainment';
 /** Off, or on with a chosen view. Remembered per browser. */
 type EntertainmentSetting = 'off' | EntertainmentMode;
 type SentVideo = { videoId: string; startSec?: number };
-/** A change of view waiting for the rider's answer, with the video that asked for it, if any. */
-type PendingSwitch = { to: EntertainmentSetting; video?: SentVideo };
 
 const COURSE_KEY = 'tempo.ride.route';
 
@@ -235,7 +236,7 @@ function subscribeFullscreen(onChange: () => void) {
 
 const iconControlClassName = `inline-flex size-10 shrink-0 items-center justify-center rounded-lg border border-[var(--border-strong)] text-[var(--text-secondary)] transition-colors enabled:hover:bg-[var(--raised)] enabled:hover:text-[var(--text)] disabled:cursor-not-allowed disabled:opacity-40 ${buttonFocusClassName}`;
 
-type RideHeaderControls = { controls: Array<{ id: RideHeaderControl; node: ReactNode }>; more: ReactNode };
+type RideHeaderControls = { trainer: ReactNode; controls: Array<{ id: RideHeaderControl; node: ReactNode }>; more: ReactNode };
 
 /** One choice of a few in the phone's ride controls sheet. */
 function SheetChoices<Value extends string>({ label, choices, value, onChoose }: {
@@ -272,17 +273,27 @@ function RideClock({ label, value, primary = false }: { label: string; value: st
   return (
     <div className="flex flex-col-reverse gap-1 text-right">
       <dt className="whitespace-nowrap text-[12px] leading-none text-[var(--text-secondary)]">{label}</dt>
-      <dd className={`ride-numeral !leading-none ${primary ? 'text-[1.75rem]' : 'text-xl !text-[var(--text-secondary)]'}`}>{value}</dd>
+      <dd className={`ride-numeral ${primary ? '!leading-6 text-[1.75rem]' : '!leading-none text-xl !text-[var(--text-secondary)]'}`}>{value}</dd>
     </div>
   );
 }
 
-/** Tells the course how much of its top the controls cover, so its own readings start below them. */
+/**
+ * Tells the course how much of its top the header and the ride bar cover, so its own readings start below them:
+ * `--course-header` is the header's height and `--course-controls` the header and the bar together.
+ */
 function trackCourseControls(controls: HTMLElement | null) {
   const stage = controls?.parentElement;
   if (!controls || !stage) return;
-  const observer = new ResizeObserver(() => stage.style.setProperty('--course-controls', `${controls.offsetHeight}px`));
+  const header = controls.closest('.ride-mode')?.querySelector<HTMLElement>(':scope > header');
+  const measure = () => {
+    const headerHeight = header?.offsetHeight ?? 0;
+    stage.style.setProperty('--course-header', `${headerHeight}px`);
+    stage.style.setProperty('--course-controls', `${headerHeight + controls.offsetHeight}px`);
+  };
+  const observer = new ResizeObserver(measure);
   observer.observe(controls);
+  if (header) observer.observe(header);
   return () => observer.disconnect();
 }
 
@@ -295,15 +306,12 @@ function ProgressBar({ value, label, color = 'var(--brand)', className = 'h-2' }
   );
 }
 
-function switchConsequence(leavingVideo: boolean): string {
-  if (!leavingVideo) return 'Tempo keeps your place on the loop.';
+function leavingVideoText(): string {
   if (window.tempoDesktop) return 'It starts over when you come back.';
   return 'Tempo keeps your place in it for this ride.';
 }
 
-function switchLabel({ to, video }: PendingSwitch): string {
-  if (video) return 'Play the video';
-  if (to === 'youtube') return 'Switch to YouTube';
+function switchLabel(to: EntertainmentSetting): string {
   return to === 'course' ? 'Switch to the course' : 'Back to data only';
 }
 
@@ -333,23 +341,26 @@ function rememberFreeSetting({ freeTrainerMode, freeGradePct, freeWatts }: RideR
 
 type TrainerAdjustment = { label: string; step: string; value: string };
 
-function TrainerStepper({ adjustment, onAdjust, compact = false, setup = false }: {
+function TrainerStepper({ adjustment, onAdjust, compact = false, setup = false, joined = false }: {
   adjustment: TrainerAdjustment;
   onAdjust: (delta: number) => void;
   compact?: boolean;
   setup?: boolean;
+  /** Part of a control with a border of its own. */
+  joined?: boolean;
 }) {
   const { label, step, value } = adjustment;
   const title = setup ? label : `${label} (+ / −)`;
-  const controlClass = compact ? `${iconButtonClassName} !size-11 !border-transparent` : `${iconControlClassName} max-md:size-11`;
+  const controlClass = compact ? `${iconButtonClassName} !size-11 !border-transparent`
+    : joined ? `${iconControlClassName} !h-8 max-md:!h-9 !w-10 !border-transparent` : `${iconControlClassName} max-md:size-11`;
   const Decrease = compact ? CircleMinus : Minus;
   const Increase = compact ? CirclePlus : Plus;
   return (
-    <div role="group" aria-label={label} title={title} className={compact ? 'flex items-center' : 'flex items-center gap-1'}>
+    <div role="group" aria-label={label} title={title} className={compact || joined ? 'flex items-center' : 'flex items-center gap-1'}>
       <button type="button" className={controlClass} onClick={() => onAdjust(-1)} aria-label={`Decrease ${label} ${step}`} aria-keyshortcuts={setup ? undefined : '-'}>
         <Decrease aria-hidden="true" size={compact ? 18 : 15} strokeWidth={1.6} />
       </button>
-      <span className={`data whitespace-nowrap text-center font-medium text-[var(--text)] ${compact ? 'min-w-11 text-base' : 'min-w-16 text-sm'}`} aria-live="polite" aria-label={`${label} ${value}`}>{value}</span>
+      <span className={`data whitespace-nowrap text-center font-medium text-[var(--text)] ${compact ? 'min-w-11 text-base' : joined ? 'min-w-12 text-sm' : 'min-w-16 text-sm'}`} aria-live="polite" aria-label={`${label} ${value}`}>{value}</span>
       <button type="button" className={controlClass} onClick={() => onAdjust(1)} aria-label={`Increase ${label} ${step}`} aria-keyshortcuts={setup ? undefined : '+'}>
         <Increase aria-hidden="true" size={compact ? 18 : 15} strokeWidth={1.6} />
       </button>
@@ -500,23 +511,22 @@ export function RideClient({ userId, riderLook = defaultLook, workout: initialWo
     setCourseChoice(id);
   }, []);
 
-  // Leaving a video that plays or a course under way asks first.
+  // Leaving a video that plays asks first. The course needs no question: the ride goes on along it in every view.
   const activityRef = useRef<ActivityCheck | null>(null);
   const trackActivity = useCallback<TrackActivity>((check) => { activityRef.current = check; }, []);
   const switchDialogRef = useRef<HTMLDialogElement>(null);
-  const [pendingSwitch, setPendingSwitch] = useState<PendingSwitch | null>(null);
+  const [pendingSwitch, setPendingSwitch] = useState<EntertainmentSetting | null>(null);
   const attachSwitchDialog = useCallback((node: HTMLDialogElement | null) => {
     switchDialogRef.current = node;
     if (!node) setPendingSwitch(null);
   }, []);
-  const requestEntertainment = useCallback((to: EntertainmentSetting, video?: SentVideo) => {
+  const requestEntertainment = useCallback((to: EntertainmentSetting) => {
     if (to === entertainment) return;
     if (!activityRef.current?.()) {
       setEntertainment(to);
       return;
     }
-    // Asked again (another video sent meanwhile): the dialog stays and takes the newer request.
-    setPendingSwitch({ to, video });
+    setPendingSwitch(to);
     if (!switchDialogRef.current?.open) switchDialogRef.current?.showModal();
   }, [entertainment, setEntertainment]);
   const toggleEntertainment = useCallback(() => {
@@ -618,17 +628,12 @@ export function RideClient({ userId, riderLook = defaultLook, workout: initialWo
     setIncomingVideo({ seq: incomingSeqRef.current, videoId: video?.videoId ?? null, ...(video?.startSec ? { startSec: video.startSec } : {}) });
   }, []);
   const receiveVideo = useCallback((video: SentVideo | null) => {
-    if (video && entertainment === 'course' && activityRef.current?.()) {
-      requestEntertainment('youtube', video);
-      return;
-    }
     deliverVideo(video);
     if (video) setEntertainment('youtube');
-  }, [deliverVideo, entertainment, requestEntertainment, setEntertainment]);
+  }, [deliverVideo, setEntertainment]);
   const confirmSwitch = () => {
     if (!pendingSwitch) return;
-    if (pendingSwitch.video) deliverVideo(pendingSwitch.video);
-    setEntertainment(pendingSwitch.to);
+    setEntertainment(pendingSwitch);
     switchDialogRef.current?.close();
   };
   const takeIncomingVideo = useCallback((seq: number) => {
@@ -816,6 +821,7 @@ export function RideClient({ userId, riderLook = defaultLook, workout: initialWo
       open={openMenu === 'trainer' && !collapsedControls.includes('trainer')}
       onOpenChange={open => setOpenMenu(open ? 'trainer' : null)}
       onChoose={chooseFreeMode}
+      joined={!isPhone}
     />
   ) : null;
 
@@ -1038,7 +1044,6 @@ export function RideClient({ userId, riderLook = defaultLook, workout: initialWo
     </dialog>
   );
 
-  const leavingVideo = entertainment === 'youtube' && !isPhone;
   const switchDialog = (
     <dialog
       ref={attachSwitchDialog}
@@ -1047,12 +1052,12 @@ export function RideClient({ userId, riderLook = defaultLook, workout: initialWo
       aria-describedby="ride-switch-text"
       className="tempo-alert-dialog w-[calc(100%-2rem)] max-w-sm rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5 text-[var(--text)] shadow-[var(--shadow-overlay)]"
     >
-      <h2 id="ride-switch-title" className="text-base font-medium">{leavingVideo ? 'Leave the video?' : 'Leave the course?'}</h2>
+      <h2 id="ride-switch-title" className="text-base font-medium">Leave the video?</h2>
       <p id="ride-switch-text" className="mt-2 text-sm leading-relaxed text-[var(--text-secondary)]">
-        {switchConsequence(leavingVideo)} Your ride keeps recording.
+        {leavingVideoText()} Your ride keeps recording.
       </p>
       <div className="mt-5 flex flex-wrap justify-end gap-2">
-        <button type="button" className={secondaryButtonClassName} onClick={() => switchDialogRef.current?.close()}>{leavingVideo ? 'Keep watching' : 'Keep riding it'}</button>
+        <button type="button" className={secondaryButtonClassName} onClick={() => switchDialogRef.current?.close()}>Keep watching</button>
         <button type="button" className={primaryButtonClassName} onClick={confirmSwitch}>{pendingSwitch ? switchLabel(pendingSwitch) : 'Leave'}</button>
       </div>
     </dialog>
@@ -1121,6 +1126,7 @@ export function RideClient({ userId, riderLook = defaultLook, workout: initialWo
         </button>
       </div>
       <RideDisplay settings={rideDisplay} visible={DISPLAY_OPTIONS[entertainment]} />
+      {entertainment === 'course' && <CourseFrameRate className="mt-4 border-t border-[var(--border)] pt-4" />}
       <RideShortcuts shortcuts={shortcuts} />
       <StayAwakeHint state={stayAwake} className="mt-4 border-t border-[var(--border)] pt-4" />
     </dialog>
@@ -1139,11 +1145,26 @@ export function RideClient({ userId, riderLook = defaultLook, workout: initialWo
     ? syncNotice ?? discardNotice ?? 'Tempo couldn’t keep the latest ride data on this device. Keep this tab open and save or download your ride at the end.'
     : null;
 
-  const frame = (stateLabel: string, rideControls: RideHeaderControls | null, body: ReactNode, label: string, fill = false) => (
-    <div className={`ride-mode flex min-h-dvh flex-col ${fill ? 'h-dvh overflow-hidden' : ''}`}>
-      <header className="flex min-h-16 items-center border-b border-[var(--border)] px-3 py-2 sm:px-5">
+  /**
+   * The ride screen: header, then the body. `overScene` lays the header over the top of the body without a bar of its
+   * own, so a course runs up to the top of the screen. It keeps the header's size, so nothing below it moves.
+   */
+  const frame = (stateLabel: string, rideControls: RideHeaderControls | null, body: ReactNode, label: string, fill = false, overScene = false) => (
+    <div className={`ride-mode flex min-h-dvh flex-col ${fill ? 'h-dvh overflow-hidden' : ''} ${overScene ? 'relative' : ''}`}>
+      <header
+        data-over-scene={overScene || undefined}
+        className={`flex min-h-16 items-center border-b px-3 py-2 sm:px-5 ${overScene ? 'ride-header-over-scene absolute inset-x-0 top-0 z-20 border-transparent' : 'border-[var(--border)]'}`}
+      >
         <RideHeaderRow
-          title={<>
+          title={overScene ? (
+            <div className="ride-header-title flex min-w-0 items-center gap-2.5 pr-3">
+              {backLink}
+              <div className="min-w-0">
+                <h1 className="truncate text-[15px] font-medium text-[var(--text)]">{frameTitle}</h1>
+                <p aria-live="polite" className="truncate text-[12px] text-[var(--text-secondary)]">{stateLabel}</p>
+              </div>
+            </div>
+          ) : <>
             {backLink}
             <div className="min-w-0">
               <h1 className="truncate text-[15px] font-medium text-[var(--text)]">{frameTitle}</h1>
@@ -1152,7 +1173,7 @@ export function RideClient({ userId, riderLook = defaultLook, workout: initialWo
           </>}
           titleMinWidth={170}
           controls={[
-            ...(active && trainerMenu ? [{ id: 'trainer' as const, node: trainerMenu }] : []),
+            ...(rideControls ? [{ id: 'trainer' as const, node: rideControls.trainer }] : []),
             ...(active || (recovered && status === 'ready') ? [{ id: 'devices' as const, node: <RideDeviceStatusButton devices={devices} onOpen={openConnections} /> }] : []),
             ...(rideControls?.controls ?? []),
             ...(fullscreenButton ? [{ id: 'fullscreen' as const, node: fullscreenButton }] : []),
@@ -1160,6 +1181,7 @@ export function RideClient({ userId, riderLook = defaultLook, workout: initialWo
           ]}
           collapsed={collapsedControls}
           onCollapse={setCollapsedControls}
+          keepTrainer
           more={rideControls?.more}
         />
       </header>
@@ -1456,14 +1478,6 @@ export function RideClient({ userId, riderLook = defaultLook, workout: initialWo
   }
 
   const threeSecond = threeSecondPower(recording, live);
-  const liveFtp = status === 'paused' ? null : plan.ftpWatts;
-  const zone = wattZone(threeSecond, liveFtp);
-  const liveZone = zone ? getTempoZoneMeta(zone) : null;
-  const livePower = <PowerValue watts={threeSecond} ftp={liveFtp} live />;
-  const tone = complianceTone(threeSecond, targetWatts);
-  const toneColor = TONE_VAR[tone];
-  const delta = threeSecond !== null && targetWatts !== null ? threeSecond - targetWatts : null;
-  const toneText = tone === 'on' ? 'On target' : tone === 'over' ? 'Above target' : 'Below target';
   // Watts when the trainer has a power target; otherwise the target resolved from the profile, else as written.
   const stepTarget = (watts: number | null, step: ExecutionStep | undefined) => watts !== null
     ? { value: String(watts), unit: 'W' }
@@ -1483,7 +1497,6 @@ export function RideClient({ userId, riderLook = defaultLook, workout: initialWo
   const appliedErgWatts = status === 'running' && appliedTrainer?.mode === 'erg' ? appliedTrainer.watts : null;
   const ergOn = appliedErgWatts !== null;
   const shownTargetWatts = appliedErgWatts ?? targetWatts;
-  const targetLabel = ergOn ? 'ERG target' : 'Workout target';
   const ergHintKey = `${commandStepIndex}-${appliedErgWatts}`;
   let trainerWarning: ReactNode = null;
   if (devices.trainer.dataStatus === 'silent' && status === 'running') {
@@ -1541,7 +1554,6 @@ export function RideClient({ userId, riderLook = defaultLook, workout: initialWo
   const nextPower = nextTarget !== null && nextShownTarget && !nextRamp?.includes('→')
     ? <>, <span className="ml-1"><PowerValue watts={nextTarget} ftp={plan.ftpWatts} /> W</span></> : nextTargetText;
   const remainingSec = Math.max(0, plan.totalSec - positionSec);
-  const deviation = delta !== null && targetWatts ? Math.max(-1, Math.min(1, delta / Math.max(20, targetWatts * 0.25))) : null;
   const intervalColor = currentStep && currentStep.kind !== 'pause'
     ? intensityColor(stepIntensityZone(currentStep, plan.ftpWatts, recording.biasPct)) : 'var(--text-muted)';
   const hasPowerTargets = planHasPowerTargets(plan);
@@ -1560,10 +1572,10 @@ export function RideClient({ userId, riderLook = defaultLook, workout: initialWo
   const workoutAdjustment = ergEnabled && hasPowerTargets ? { label: 'Intensity', step: '1%', value: biasText }
     : !ergEnabled && freeTrainerMode === 'incline' ? slopeAdjustment : null;
   const workoutStepper = workoutAdjustment ? (
-    <TrainerStepper adjustment={workoutAdjustment} onAdjust={adjustTrainer} />
+    <TrainerStepper adjustment={workoutAdjustment} onAdjust={adjustTrainer} joined={!isPhone} />
   ) : null;
   const freeStepper = freeAdjustment ? (
-    <TrainerStepper adjustment={freeAdjustment} onAdjust={adjustTrainer} compact={isPhone} />
+    <TrainerStepper adjustment={freeAdjustment} onAdjust={adjustTrainer} compact={isPhone} joined={!isPhone} />
   ) : null;
   // Mode and values stay changeable without a trainer, so this says why nothing happens yet.
   const noTrainerNote = freeRiding && freeTrainerMode !== 'free' && !devices.ergAvailable ? NO_TRAINER_NOTE : null;
@@ -1571,7 +1583,7 @@ export function RideClient({ userId, riderLook = defaultLook, workout: initialWo
   const ergButton = (
     <button
       type="button"
-      className={`inline-flex h-11 items-center gap-2 rounded-lg border px-3 max-[375px]:gap-1 max-[375px]:px-1 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${buttonFocusClassName} ${ergOn ? 'border-[var(--brand)] text-[var(--text)]' : 'border-[var(--border-strong)] text-[var(--text-secondary)] enabled:hover:bg-[var(--raised)] enabled:hover:text-[var(--text)]'}`}
+      className={`inline-flex items-center gap-2 px-3 max-[375px]:gap-1 max-[375px]:px-1 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${isPhone ? 'h-11 rounded-lg border' : 'h-8 rounded-md max-md:h-9'} ${buttonFocusClassName} enabled:hover:bg-[var(--raised)] ${ergOn ? 'border-[var(--brand)] text-[var(--text)]' : 'border-[var(--border-strong)] text-[var(--text-secondary)] enabled:hover:text-[var(--text)]'}`}
       onClick={toggleErgOrMode}
       disabled={!devices.ergAvailable}
       aria-pressed={ergEnabled}
@@ -1585,21 +1597,23 @@ export function RideClient({ userId, riderLook = defaultLook, workout: initialWo
 
   // One recording, many segments: free ride offers a workout; a workout can end and the ride carry on free.
   const workoutButton = freeRiding ? (
-    <button type="button" className={`${secondaryButtonClassName} !h-10 gap-2`} aria-haspopup="dialog" onClick={openPicker}>
+    <button type="button" className={`${secondaryButtonClassName} !h-10 max-md:!h-11 gap-2`} aria-haspopup="dialog" onClick={openPicker}>
       <Play aria-hidden="true" size={16} strokeWidth={1.8} />Start workout
     </button>
   ) : (
-    <button type="button" className={`${secondaryButtonClassName} !h-11 gap-2`} onClick={endWorkout} title="End this workout and keep riding free">
+    <button type="button" className={`${secondaryButtonClassName} !h-10 max-md:!h-11 gap-2`} onClick={endWorkout} title="End this workout and keep riding free">
       <SkipForward aria-hidden="true" size={16} strokeWidth={1.8} />End workout
     </button>
   );
   const switchButton = (
-    <button type="button" className={`${secondaryButtonClassName} !h-11`} aria-haspopup="dialog" onClick={openPicker} title="Pick another workout to ride instead">Switch</button>
+    <button type="button" className={`${secondaryButtonClassName} !h-10 max-md:!h-11`} aria-haspopup="dialog" onClick={openPicker} title="Pick another workout to ride instead">Switch</button>
   );
-  const trainerControls = freeRiding ? null : (
-    <div role="group" aria-label="Trainer control" className="flex items-center gap-2">
-      {ergButton}
-      {workoutStepper}
+  const stepper = freeRiding ? freeStepper : workoutStepper;
+  /** The trainer's mode and its − and +, in one frame so they read as one control. */
+  const trainerControls = (
+    <div role="group" aria-label="Trainer control" className="inline-flex h-10 max-md:h-11 items-center rounded-lg border border-[var(--border-strong)] px-0.5">
+      {freeRiding ? trainerMenu : ergButton}
+      {stepper ? <><span aria-hidden="true" className="mx-0.5 h-5 w-px bg-[var(--border-strong)]" />{stepper}</> : null}
     </div>
   );
   const paused = status === 'paused';
@@ -1611,7 +1625,7 @@ export function RideClient({ userId, riderLook = defaultLook, workout: initialWo
     </button>
   );
   const finishButton = (
-    <button type="button" className={`${secondaryButtonClassName} !h-11 justify-self-end gap-2 !border-transparent`} aria-haspopup="dialog" onClick={openFinish}>
+    <button type="button" className={`${secondaryButtonClassName} !h-10 max-md:!h-11 gap-2`} aria-haspopup="dialog" onClick={openFinish}>
       <Square aria-hidden="true" size={14} strokeWidth={1.8} />Finish
     </button>
   );
@@ -1621,9 +1635,9 @@ export function RideClient({ userId, riderLook = defaultLook, workout: initialWo
       {value != null ? <span className="text-[12px] text-[var(--text-muted)]">{unitText}</span> : null}
     </span>
   );
-  const nowValue = (value: number | null, unitText: string, size: string, color?: string) => (
+  const nowValue = (value: number | null, unitText: string, size: string) => (
     <span className="inline-flex items-baseline gap-1.5">
-      <span className={`ride-numeral !leading-none ${size}`} style={{ color: value === null ? undefined : color }}>{unitText === 'W' ? livePower : display(value)}</span>
+      <span className={`ride-numeral !leading-none ${size}`}>{display(value)}</span>
       {value !== null ? <span className="text-sm text-[var(--text-muted)]">{unitText}</span> : null}
     </span>
   );
@@ -1641,6 +1655,10 @@ export function RideClient({ userId, riderLook = defaultLook, workout: initialWo
     </dl>
   );
   const entertainmentOn = entertainment !== 'off';
+  // The trainer's own target counts too, so a free ride in ERG is judged like a workout.
+  let rideTarget: RideTarget | null = null;
+  if (shownTargetWatts !== null) rideTarget = { watts: shownTargetWatts };
+  else if (shownTarget) rideTarget = { text: shownTarget.value, unit: shownTarget.unit };
   // Phones show the course only; a remembered YouTube view opens it there.
   let entertainmentMode: EntertainmentMode | null = null;
   if (entertainment !== 'off') entertainmentMode = isPhone ? 'course' : entertainment;
@@ -1654,9 +1672,7 @@ export function RideClient({ userId, riderLook = defaultLook, workout: initialWo
     ftpWatts: plan.ftpWatts,
     showHeart: show.heart,
     showCadence: show.cadence,
-    targetWatts: shownTargetWatts,
-    ergOn,
-    tone,
+    target: rideTarget,
     workout: currentStep ? {
       number: stepIndex + 1,
       count: plan.steps.length,
@@ -1703,24 +1719,18 @@ export function RideClient({ userId, riderLook = defaultLook, workout: initialWo
       onChoose={requestEntertainment}
     />
   );
-  const deviationMeter = deviation !== null ? (
-    <div className="ride-meter relative h-1.5 bg-[var(--raised)]" role="meter" aria-label="Power versus target" aria-valuemin={-100} aria-valuemax={100} aria-valuenow={Math.round(deviation * 100)} aria-valuetext={delta ? `${Math.abs(delta)} watts ${delta > 0 ? 'above' : 'below'} target` : toneText}>
-      <span aria-hidden="true" className="absolute -top-0.5 left-1/2 h-2.5 w-px bg-[var(--text-muted)]" />
-      <span aria-hidden="true" className="ride-state-bar absolute top-0 h-1.5 rounded-full" style={{ left: `${50 + Math.min(0, deviation) * 50}%`, width: `${Math.abs(deviation) * 50}%`, background: toneColor }} />
-    </div>
-  ) : null;
-  const toneLine = deviation !== null ? (
-    <p className="text-[13px] font-medium" style={{ color: toneColor }}>
-      {toneText}{delta !== null && tone !== 'on' ? <> by <span className="data">{Math.abs(delta)}&nbsp;W</span></> : null}
-    </p>
-  ) : null;
-  const targetText = shownTarget ? (
-    <span className="inline-flex items-baseline gap-1.5 text-[13px] text-[var(--text-secondary)]">
-      {targetLabel}
-      <span className="ride-numeral text-xl !text-[var(--text-secondary)]">{shownTargetWatts !== null ? <PowerValue watts={shownTargetWatts} ftp={plan.ftpWatts} /> : shownTarget.value}</span>
-      {shownTarget.unit ? <span className="text-[12px] text-[var(--text-muted)]">{shownTarget.unit}</span> : null}
-    </span>
-  ) : null;
+  const powerTarget = (form: 'rail' | 'data' | 'phone', aside?: ReactNode, details?: ReactNode) => (
+    <PowerTarget
+      form={form}
+      watts={threeSecond}
+      target={rideTarget}
+      ftpWatts={plan.ftpWatts}
+      paused={status === 'paused'}
+      missing={needsFtp ? <span>Ride by feel. <Link href={PROFILE_FTP_HREF} className="underline">Add FTP in Profile</Link> to see watts.</span>
+        : devices.trainer.status === 'connected' ? 'Waiting for power' : 'No power source connected'}
+      aside={aside}
+    >{details}</PowerTarget>
+  );
   if (isPhone) {
     const closeSheet = () => phoneSheetRef.current?.close();
     const sheetMetric = (label: string, value: string, unitText?: string, color?: string) => (
@@ -1793,37 +1803,7 @@ export function RideClient({ userId, riderLook = defaultLook, workout: initialWo
           </section>
 
           <section aria-label="Ride metrics" className="shrink-0">
-            <div className="pt-3">
-              <div className="flex items-baseline justify-between gap-3 text-[12px] text-[var(--text-secondary)]">
-                <span>3 s power</span>
-                {shownTarget ? (
-                  <span>
-                    {targetLabel}{' '}
-                    <span className="ride-numeral text-xl !text-[var(--text-secondary)]">{shownTargetWatts !== null ? <PowerValue watts={shownTargetWatts} ftp={plan.ftpWatts} /> : shownTarget.value}</span>
-                    {shownTarget.unit ? <span className="ml-0.5 text-[var(--text-muted)]">{shownTarget.unit}</span> : null}
-                  </span>
-                ) : null}
-              </div>
-              <p className="mt-1 flex items-baseline gap-1.5">
-                <span className={`ride-numeral !leading-none ${entertainmentOn ? 'text-[3.75rem]' : 'text-[4.5rem]'}`}>{livePower}</span>
-                {threeSecond !== null ? <span className="text-base text-[var(--text-muted)]">W</span> : null}
-              </p>
-              {deviation !== null ? (
-                <div className="mt-2 flex items-center gap-3">
-                  <div className="relative h-1.5 flex-1 rounded-full bg-[var(--raised)]" role="meter" aria-label="Power versus target" aria-valuemin={-100} aria-valuemax={100} aria-valuenow={Math.round(deviation * 100)} aria-valuetext={delta ? `${Math.abs(delta)} watts ${delta > 0 ? 'above' : 'below'} target` : toneText}>
-                    <span aria-hidden="true" className="absolute -top-0.5 left-1/2 h-2.5 w-px bg-[var(--text-muted)]" />
-                    <span aria-hidden="true" className="ride-state-bar absolute top-0 h-1.5 rounded-full" style={{ left: `${50 + Math.min(0, deviation) * 50}%`, width: `${Math.abs(deviation) * 50}%`, background: toneColor }} />
-                  </div>
-                  <p className="shrink-0 text-[13px] font-medium" style={{ color: toneColor }}>
-                    {tone === 'on' ? 'On target' : <span className="data">{delta !== null && delta > 0 ? '+' : '−'}{Math.abs(delta ?? 0)}&nbsp;W</span>}
-                  </p>
-                </div>
-              ) : threeSecond === null ? (
-                <p className="mt-2 text-[13px] text-[var(--text-secondary)]">
-                  {needsFtp ? 'Ride by feel. Add FTP in Profile to see watts.' : devices.trainer.status === 'connected' ? 'Waiting for power' : 'No power source connected'}
-                </p>
-              ) : null}
-            </div>
+            <div className="pt-3">{powerTarget('phone')}</div>
 
             {(show.heart || show.cadence) && (
               <dl className="mt-3 grid grid-cols-2 gap-4 border-t border-[var(--border)] pt-3">
@@ -1921,6 +1901,7 @@ export function RideClient({ userId, riderLook = defaultLook, workout: initialWo
           <div className="mt-4 border-t border-[var(--border)] pt-4">
             <RideDisplay settings={rideDisplay} visible={entertainmentOn ? ['heart', 'cadence', 'clocks'] : ['heart', 'cadence', 'clocks', 'block', 'averages', 'profile']} />
           </div>
+          {entertainmentOn && <CourseFrameRate className="mt-4 border-t border-[var(--border)] pt-4" />}
           <section aria-labelledby="ride-sheet-data" className="mt-4 border-t border-[var(--border)] pt-4">
             <h3 id="ride-sheet-data" className="text-sm font-medium">All data</h3>
             <dl className="mt-3 grid grid-cols-3 gap-x-4 gap-y-4">
@@ -1956,6 +1937,7 @@ export function RideClient({ userId, riderLook = defaultLook, workout: initialWo
   }
 
   const desktopControls: RideHeaderControls = {
+    trainer: trainerControls,
     controls: [
       { id: 'view', node: viewMenu },
       ...(freeRiding ? [] : [{ id: 'switch' as const, node: switchButton }]),
@@ -1987,11 +1969,11 @@ export function RideClient({ userId, riderLook = defaultLook, workout: initialWo
   );
   const blockNavigation = freeRiding && !canGoBack ? null : (
     <div role="group" aria-label="Block navigation" className="flex shrink-0 items-center gap-2">
-      <button type="button" className={`${secondaryButtonClassName} !h-11 gap-2`} onClick={goBack} disabled={!canGoBack} aria-keyshortcuts="B" title="Go back to the previous block (B)">
+      <button type="button" className={`${secondaryButtonClassName} !h-10 max-md:!h-11 gap-2`} onClick={goBack} disabled={!canGoBack} aria-keyshortcuts="B" title="Go back to the previous block (B)">
         <SkipBack aria-hidden="true" size={15} strokeWidth={1.7} /><span className="sr-only @min-[88rem]:not-sr-only">Previous</span>
       </button>
       {currentStep ? (
-        <button type="button" className={`${secondaryButtonClassName} !h-11 gap-2`} onClick={skip} aria-keyshortcuts="N" title="Skip to the next block (N)">
+        <button type="button" className={`${secondaryButtonClassName} !h-10 max-md:!h-11 gap-2`} onClick={skip} aria-keyshortcuts="N" title="Skip to the next block (N)">
           <span className="sr-only @min-[88rem]:not-sr-only">Skip block</span><SkipForward aria-hidden="true" size={15} strokeWidth={1.7} />
         </button>
       ) : null}
@@ -2002,32 +1984,28 @@ export function RideClient({ userId, riderLook = defaultLook, workout: initialWo
   let barClocks: ReactNode = rideClocks;
   if (recording.segments.length === 1) barClocks = <dl aria-label="Time" className="flex shrink-0 items-end gap-5"><RideClock label="Elapsed" value={formatClock(timerSec)} primary /></dl>;
   if (currentStep) barClocks = totalClocks && <dl aria-label="Time" className="flex shrink-0 items-end gap-5">{totalClocks}</dl>;
-  /** The ride buttons and clocks, at the same place in every view. Over the course the panels float. */
+  /**
+   * The ride buttons and clocks, at the same place in every view: directly under the header. Over the course the
+   * header floats too, so the bar sits at its height and the panels float. The panels keep the ride panels' left
+   * padding; the buttons keep a tighter edge so the bar stays 56 px high.
+   */
   const rideBar = (floating: boolean) => {
-    const panel = `min-h-14 rounded-lg py-1.5 ${floating ? 'bg-[rgb(11_15_21/0.72)]' : 'bg-[var(--surface)]'}`;
+    const panel = `${floating ? floatingPanel : pagePanel} ${ridePanelPadding}`;
     return (
       <section
         ref={floating ? trackCourseControls : undefined}
         aria-label="Ride controls"
-        className={`@container shrink-0 px-3 pt-3 sm:px-5 sm:pt-4 ${floating ? 'pointer-events-none absolute inset-x-0 top-0' : ''}`}
+        className={`@container shrink-0 pt-3 sm:pt-4 ${rideInset} ${floating ? 'pointer-events-none absolute inset-x-0 top-[var(--course-header,4rem)]' : ''}`}
       >
         <div className="flex flex-wrap items-start justify-between gap-2 [&>*]:pointer-events-auto">
-          <div className={`order-1 flex min-w-0 flex-wrap items-center gap-x-5 gap-y-1 px-3 ${panel}`}>
-            {freeRiding ? (
-              <div className="min-w-0">
-                <h2 className="truncate text-base font-medium text-[var(--text)]">{FREE_RIDE_TITLE}</h2>
-                <p className="truncate text-[13px] text-[var(--text-secondary)]">{noTrainerNote ?? freeRideDetail}</p>
-              </div>
-            ) : null}
-            {freeRiding ? freeStepper : trainerControls}
-          </div>
-          {/* Between the panels where there is room, else on a line of its own under them. */}
+          {noTrainerNote ? <p className={`order-1 flex min-w-0 items-center self-stretch text-[13px] text-[var(--text-secondary)] ${panel}`}>{noTrainerNote}</p> : null}
+          {/* Left of the ride buttons where there is room, else on a line of its own under them. */}
           {rideNotice ? <div className="order-4 flex min-w-0 basis-full justify-end self-center @min-[76rem]:order-2 @min-[76rem]:flex-1 @min-[76rem]:basis-0">{rideNotice}</div> : null}
-          <div className={`order-3 ml-auto flex flex-wrap items-center justify-end gap-x-5 gap-y-1 pl-3 pr-1.5 ${panel}`}>
+          <div className={`order-3 ml-auto flex flex-wrap items-center justify-end gap-x-5 gap-y-1 ${panel}`}>
             {barClocks}
             <div className="flex items-center gap-2">
               {blockNavigation}
-              {pauseButton('!h-11 min-w-28')}
+              {pauseButton('!h-10 max-md:!h-11 min-w-28')}
               {finishButton}
             </div>
           </div>
@@ -2039,7 +2017,7 @@ export function RideClient({ userId, riderLook = defaultLook, workout: initialWo
   if (entertainmentOn) {
     const railLabel = 'text-[12px] text-[var(--text-secondary)]';
     const railCard = 'border-t border-[var(--border)] pt-3';
-    // The course fills everything below the header. The controls and the profile float over it like the other readings.
+    // The course fills the whole screen. The header, the controls and the profile float over it like the other readings.
     if (entertainmentMode === 'course') {
       return frame(stateLabel, desktopControls, (
         <div className="relative min-h-0 flex-1">
@@ -2052,30 +2030,17 @@ export function RideClient({ userId, riderLook = defaultLook, workout: initialWo
           </div>
           {rideBar(true)}
         </div>
-      ), 'Ride', true);
+      ), 'Ride', true, true);
     }
 
     const readingLabel = 'text-[11px] font-medium uppercase tracking-[0.08em] text-[var(--text-secondary)]';
-    const panel = 'rounded-lg bg-[var(--surface)] px-3 py-2 lg:py-3';
+    const panel = `${pagePanel} ${ridePanelPadding}`;
     const rail = 'flex min-w-0 items-center gap-2 row-start-2 lg:row-start-1 lg:w-full lg:max-w-52 lg:h-full lg:@container lg:flex-col lg:items-stretch lg:justify-center-safe lg:overflow-y-auto';
     const block = entertainmentRide.workout;
     const powerRail = (
       <section aria-label="Power" className={`${rail} col-start-2 lg:col-start-1 lg:justify-self-end`}>
-        <div className={`${panel} flex items-center gap-3 lg:block lg:space-y-1.5`}>
-          <div>
-            <p className={readingLabel}>Power {liveZone?.label}</p>
-            <p className="flex items-baseline gap-1">
-              <span className={`ride-numeral !leading-none text-3xl ${threeSecond !== null && threeSecond >= 1000 ? 'lg:text-[30cqw]' : 'lg:text-[36cqw]'}`} style={{ color: liveZone?.solid }}>{display(threeSecond)}</span>
-              {threeSecond !== null && <span className="text-sm text-[var(--text-muted)]">W</span>}
-            </p>
-          </div>
-          {shownTarget && (
-            <div className="space-y-1.5">
-              <p className={railLabel}>Target <span className="ride-numeral text-lg">{shownTargetWatts ?? shownTarget.value}</span> {shownTarget.unit}</p>
-              {deviationMeter}
-              {toneLine}
-            </div>
-          )}
+        <div className={`${panel} flex items-center gap-3 lg:block lg:space-y-3`}>
+          {powerTarget('rail')}
           {(show.block || show.averages) && (
             <div className="space-y-1 text-xs tabular-nums lg:hidden">
               {show.block && <p>{block ? 'Block' : 'Free'} avg<br />{display(lap?.averagePowerWatts)} W</p>}
@@ -2118,7 +2083,7 @@ export function RideClient({ userId, riderLook = defaultLook, workout: initialWo
         {rideBar(false)}
         {/* The remaining height excludes the actual header and controls. Mirror their height below
             the player, including any wrapped notice, and use that space for video controls and profile. */}
-        <div className="min-h-0 flex-1 overflow-y-auto px-3 sm:px-5 [container-type:size]">
+        <div className={`min-h-0 flex-1 overflow-y-auto ${rideInset} [container-type:size]`}>
           <div className="flex h-full flex-col gap-2 pt-2 [--video-h:max(200px,calc(200cqh-100dvh-1rem))]">
             <div aria-label="Ride metrics" role="group" className="grid min-h-[340px] flex-1 lg:min-h-[200px] grid-cols-[1fr_auto_auto_1fr] grid-rows-[minmax(244px,1fr)_auto] items-center justify-center gap-2 lg:flex-none lg:h-[var(--video-h)] lg:grid-cols-[minmax(0,1fr)_min(calc(100%_-_18rem),calc(var(--video-h)*16/9))_minmax(0,1fr)] lg:grid-rows-[100%] lg:mb-11">
               {powerRail}
@@ -2134,7 +2099,7 @@ export function RideClient({ userId, riderLook = defaultLook, workout: initialWo
     ), 'Ride', true);
   }
 
-  const panel = 'rounded-lg bg-[var(--surface)]';
+  const panel = `${pagePanel} ${ridePanelPadding}`;
   const caption = 'text-sm font-medium text-[var(--text-secondary)] xl:text-base 2xl:text-lg';
   const stat = (label: string, value: number | string | null | undefined, suffix = '') => (
     <div>
@@ -2150,41 +2115,29 @@ export function RideClient({ userId, riderLook = defaultLook, workout: initialWo
       {currentStep ? 'Block stats' : 'Free ride stats'}{show.block ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
     </button>
   );
-  const reading = `${panel} row-span-3 grid grid-rows-subgrid justify-items-center px-2 py-4 [@media(max-height:700px)]:py-2`;
+  const reading = `${panel} row-span-3 grid grid-rows-subgrid justify-items-center`;
   const secondarySize = 'text-[clamp(3rem,min(7vw,11dvh),9rem)]';
   const statsRow = 'grid items-center gap-x-2 gap-y-2 lg:grid-cols-8';
   const statsList = 'grid grid-cols-4 gap-y-3 lg:contents';
   return frame(stateLabel, desktopControls, (
     <>
       {rideBar(false)}
-      <div className="flex w-full flex-1 flex-col gap-2 px-3 py-2 sm:px-5 [@media(min-height:701px)]:gap-3 [@media(min-height:701px)]:pt-3 [@media(min-height:701px)]:pb-4">
+      <div className={`flex w-full flex-1 flex-col gap-2 pt-2 pb-2 [@media(min-height:701px)]:pb-4 ${rideInset}`}>
         <section
           aria-label="Live readings"
-          className={`grid flex-1 grid-rows-[1fr_auto_1fr] gap-x-3 gap-y-1 text-center ${show.profile ? '[@media(max-height:800px)]:grid-rows-[auto_auto_auto]' : ''}`}
+          className={`grid flex-1 grid-rows-[1fr_auto_2fr] gap-x-2 gap-y-1 text-center ${show.profile ? '[@media(max-height:800px)]:grid-rows-[auto_auto_auto]' : ''}`}
           style={{ gridTemplateColumns: [show.heart && '1fr', '1.5fr', show.cadence && '1fr'].filter(Boolean).join(' ') }}
         >
           {show.heart && <div className={reading}>
             <p className={`${caption} self-end`}>Heart rate</p>
             <div className="self-baseline">{nowValue(live.heartRateBpm, 'bpm', secondarySize)}</div>
           </div>}
-          <div className={reading}>
-            <h2 className={`${caption} self-end`}>{paused ? 'Paused' : 'Live power (3 s)'}{' '}{liveZone && <span className="ml-1" style={{ color: liveZone.solid }}>{liveZone.label}</span>}</h2>
-            <p className="flex items-baseline justify-center gap-2 self-baseline">
-              <span className="ride-numeral !font-semibold !leading-none text-[clamp(4rem,min(12vw,18dvh),16rem)]" style={{ color: liveZone?.solid }}>{display(threeSecond)}</span>
-              {threeSecond !== null && <span className="text-xl text-[var(--text-muted)]">W</span>}
-            </p>
-            <div className="w-full">
-              {deviation !== null && <div className="mx-auto my-2 w-full max-w-72">{deviationMeter}</div>}
-              <div className="flex flex-wrap items-baseline justify-center gap-x-3">
-                {targetText}
-                {toneLine}
-                {show.ftp && ftpPercent !== null && <span className="data text-sm text-[var(--text-secondary)]">{ftpPercent}% FTP</span>}
-              </div>
-              {threeSecond === null && <p className="text-sm text-[var(--text-secondary)]">
-                {needsFtp ? <>Ride by feel. <Link href={PROFILE_FTP_HREF} className="underline">Add FTP in Profile</Link> to see watts.</> : devices.trainer.status === 'connected' ? 'Waiting for power' : 'No power source connected'}
-              </p>}
-              {!currentStep && <section aria-label="Current block" className="flex justify-center">{statsToggle}</section>}
-            </div>
+          <div className={`${panel} row-span-3 grid grid-rows-subgrid`}>
+            {powerTarget(
+              'data',
+              show.ftp && ftpPercent !== null && <span className="data ml-2 text-sm font-normal text-[var(--text-secondary)] xl:text-base">{ftpPercent}% FTP</span>,
+              !currentStep && <section aria-label="Current block" className="flex justify-center">{statsToggle}</section>,
+            )}
           </div>
           {show.cadence && <div className={reading}>
             <p className={`${caption} self-end`}>Cadence</p>
@@ -2193,7 +2146,7 @@ export function RideClient({ userId, riderLook = defaultLook, workout: initialWo
           </div>}
         </section>
         {currentStep ? (
-          <section aria-label="Current block" className={`${panel} flex items-center gap-5 px-4 py-2 [@media(min-height:701px)]:py-3 xl:gap-8 xl:px-6`}>
+          <section aria-label="Current block" className={`${panel} flex items-center gap-5 xl:gap-8`}>
             <div>
               <h2 className={caption}>Block left</h2>
               <p className="ride-numeral !leading-none text-[clamp(2.25rem,4vw,4rem)]">{formatClock(stepTime)}</p>
@@ -2209,7 +2162,7 @@ export function RideClient({ userId, riderLook = defaultLook, workout: initialWo
             {statsToggle}
           </section>
         ) : null}
-        {(show.block || show.averages || show.advanced) && <div className={`${panel} grid gap-4 px-4 py-3 xl:px-6`}>
+        {(show.block || show.averages || show.advanced) && <div className={`${panel} grid gap-4`}>
           {show.block && <div className={statsRow}>
             <h2 className={caption}>{currentStep ? 'Block' : 'Free ride'}</h2>
             <dl aria-label="Block stats" className={statsList}>
@@ -2236,8 +2189,9 @@ export function RideClient({ userId, riderLook = defaultLook, workout: initialWo
             </dl>
           </section>}
         </div>}
-        {show.profile && <section aria-label={profileLabel} className={`${panel} flex max-h-[40dvh] flex-1 flex-col px-4 pb-8 pt-3`}>
-          {profileChart('min-h-28 flex-1 [@media(max-height:700px)]:min-h-20')}
+        {show.profile && <section aria-label={profileLabel} className={`${panel} flex max-h-[40dvh] flex-1 flex-col`}>
+          {/* The chart's block labels hang below it. */}
+          {profileChart('mb-5 min-h-28 flex-1 [@media(max-height:700px)]:min-h-20')}
         </section>}
       </div>
     </>

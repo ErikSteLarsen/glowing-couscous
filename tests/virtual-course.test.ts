@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { COURSES, acceleration, curvatureAt, headingAt, courseProfile, createCourse, createRiderState, dragAreaFactor, elevationAt, gradientAt, lakesideLoop, lapDistance, riderPhysics, step } from '../lib/ride/virtual-course.ts';
+import { COURSES, acceleration, curvatureAt, headingAt, courseOutline, courseProfile, createCourse, createRiderState, dragAreaFactor, elevationAt, gradientAt, lakesideLoop, lapDistance, riderPhysics, step } from '../lib/ride/virtual-course.ts';
 
 const kmh = (mps: number) => mps * 3.6;
 
@@ -241,4 +241,20 @@ test('wheel inertia makes the same power accelerate a little more slowly', () =>
   const heavyWheels = acceleration(5, 300, 0, riderPhysics(75));
   const noInertia = acceleration(5, 300, 0, { ...riderPhysics(75), wheelInertiaKg: 0 });
   assert.ok(heavyWheels < noInertia && heavyWheels > noInertia * 0.97);
+});
+
+test('the course map is a closed loop as long as the lap on every route', () => {
+  for (const course of Object.values(COURSES)) {
+    const points = courseOutline(course);
+    assert.equal(points.length, 2 * (Math.round(course.lengthM / 20) + 1), course.name);
+    assert.ok(points.every(Number.isFinite), course.name);
+    assert.ok(Math.hypot(points.at(-2)! - points[0], points.at(-1)! - points[1]) < 1e-6, `${course.name} closes`);
+    let length = 0, furthest = 0;
+    for (let i = 2; i < points.length; i += 2) {
+      length += Math.hypot(points[i] - points[i - 2], points[i + 1] - points[i - 1]);
+      furthest = Math.max(furthest, Math.hypot(points[i] - points[0], points[i + 1] - points[1]));
+    }
+    assert.ok(Math.abs(length / course.lengthM - 1) < 0.15, `${course.name} keeps its length: ${length}`);
+    assert.ok(furthest > course.lengthM / 8, `${course.name} opens into a loop`);
+  }
 });

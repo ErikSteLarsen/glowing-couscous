@@ -6,7 +6,7 @@ import { buttonFocusClassName } from '@/components/ui';
 
 /** Keep these menus short enough to end above the YouTube player. */
 export function RideMenu<Value extends string>({
-  label, shortcut, choices, value, open, onOpenChange, onChoose, align = 'start',
+  label, shortcut, choices, value, open, onOpenChange, onChoose, align = 'start', joined = false,
 }: {
   label: string;
   shortcut: string;
@@ -16,6 +16,8 @@ export function RideMenu<Value extends string>({
   onOpenChange: (open: boolean) => void;
   onChoose: (choice: Value) => void;
   align?: 'start' | 'end';
+  /** Part of a control with a border of its own. */
+  joined?: boolean;
 }) {
   const menuId = useId();
   const rootRef = useRef<HTMLDivElement>(null);
@@ -88,7 +90,7 @@ export function RideMenu<Value extends string>({
         aria-label={`${label}: ${current?.label}`}
         aria-keyshortcuts={shortcut}
         title={`${label} (${shortcut})`}
-        className={`inline-flex h-10 max-md:h-11 items-center gap-2 rounded-lg border border-[var(--border-strong)] px-3 max-md:px-2 text-sm font-medium text-[var(--text-secondary)] transition-colors hover:bg-[var(--raised)] hover:text-[var(--text)] ${buttonFocusClassName}`}
+        className={`inline-flex items-center gap-2 ${joined ? 'h-8 rounded-md max-md:h-9' : 'h-10 max-md:h-11 rounded-lg border border-[var(--border-strong)]'} px-3 max-md:px-2 text-sm font-medium text-[var(--text-secondary)] transition-colors hover:bg-[var(--raised)] hover:text-[var(--text)] ${buttonFocusClassName}`}
         onClick={() => onOpenChange(!open)}
         onKeyDown={(event) => {
           if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
