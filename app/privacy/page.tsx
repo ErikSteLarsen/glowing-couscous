@@ -22,7 +22,7 @@ export default function PrivacyPage() {
             <h2 className={sectionHeadingClassName}>What we store</h2>
             <ul className="list-disc space-y-1.5 pl-5">
               <li><strong className="text-[var(--text)]">Your account:</strong> email address, name, and a hashed password. If you use Google sign-in, we also store your Google account ID and the sign-in tokens Google returns. We never see your Google password.</li>
-              <li><strong className="text-[var(--text)]">Your latest sign-in:</strong> we keep the time of your most recent sign-in and use it with account and workout totals to report overall usage to the app administrator.</li>
+              <li><strong className="text-[var(--text)]">Your latest sign-in:</strong> we keep the time of your most recent sign-in and use it with account and workout totals to report overall usage to the app administrator. The administrator can also see each account’s name, email address, sign-up time and latest sign-in.</li>
               <li><strong className="text-[var(--text)]">Your profile:</strong> FTP, threshold heart rate and max heart rate.</li>
               <li><strong className="text-[var(--text)]">Your workouts:</strong> workouts you save or make public, with their notes.</li>
               <li><strong className="text-[var(--text)]">Your rides:</strong> Ride recordings may include power, heart rate, cadence, speed, and time. Block timer results include completion and workout duration.</li>

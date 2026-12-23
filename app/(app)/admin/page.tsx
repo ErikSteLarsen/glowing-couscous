@@ -7,6 +7,7 @@ import { getCurrentUser } from '@/lib/auth-session';
 import { feedbackService, feedbackStatuses, isFeedbackStatus } from '@/lib/feedback-service';
 import { getRequestTimeZone } from '@/lib/request-time-zone';
 import { formatDateTimeInZone } from '@/lib/user-time';
+import { AccountList } from './AccountList';
 import { FeedbackStatusControl } from './FeedbackStatusControl';
 import { UsageStats } from './UsageStats';
 
@@ -25,6 +26,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
     <PageShell>
       <TopBar title="Admin" />
       <UsageStats timeZone={timeZone} />
+      <AccountList timeZone={timeZone} />
       <section aria-labelledby="feedback-heading" className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 id="feedback-heading" className="text-base font-medium text-[var(--text)]">Feedback</h2>

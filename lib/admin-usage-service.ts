@@ -69,3 +69,18 @@ export async function getAdminUsageStats(
     sessionsPerAccount: accounts > 0 ? completedSessions / accounts : null,
   };
 }
+
+const ACCOUNT_LIST_LIMIT = 500;
+
+/** Names and emails of every account. Call only after the admin access check. */
+export async function listAccountsForAdmin(db: Pick<PrismaClient, 'user'> = prisma, limit = ACCOUNT_LIST_LIMIT) {
+  const [accounts, total] = await Promise.all([
+    db.user.findMany({
+      orderBy: [{ lastSignInAt: { sort: 'desc', nulls: 'last' } }, { createdAt: 'desc' }, { id: 'desc' }],
+      take: limit,
+      select: { id: true, name: true, email: true, lastSignInAt: true, createdAt: true },
+    }),
+    db.user.count(),
+  ]);
+  return { accounts, total };
+}

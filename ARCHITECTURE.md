@@ -94,7 +94,7 @@ rules, and existing service queries retain ownership and authorization checks.
 | Area | Owner | Responsibility |
 |---|---|---|
 | Authentication | `auth.ts`, `proxy.ts`, `lib/auth-session.ts`, `lib/auth-session-identity.ts`, `lib/api-auth.ts`, `lib/password-reset-service.ts` | Session shaping, redirects, current-user access, signed-in API guards, and one-time password recovery |
-| Admin usage | `lib/admin-usage-service.ts`, `app/(app)/admin/UsageStats.tsx` | Counts accounts, recent sign-ins, and saved completed sessions of at least five minutes. Aggregates run in the database after the existing admin access check. Day and Monday-start week boundaries use the admin's request time zone |
+| Admin usage | `lib/admin-usage-service.ts`, `app/(app)/admin/UsageStats.tsx`, `app/(app)/admin/AccountList.tsx` | Counts accounts, recent sign-ins, and saved completed sessions of at least five minutes. Lists each account's name, email, latest sign-in and sign-up time. Aggregates run in the database after the existing admin access check. Day and Monday-start week boundaries use the admin's request time zone |
 | Account | `lib/account-service.ts`, `lib/account-credentials-service.ts` | Profile, performance profile, and overview preference reads/writes; signed-in password and email changes checked against the current password |
 | Athlete reads | `lib/athlete-service.ts` | Home, history and session detail. History and detail select the activity fields they render. The recorded review loads samples separately. |
 | Workout block metrics | `lib/workout-block-metrics.ts` | Persisted block conversion and canonical repeated durations and load. |

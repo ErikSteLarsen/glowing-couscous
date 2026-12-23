@@ -420,6 +420,14 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
   and saved completions (Monday weeks, request time zone; sign-in history
   starts when deployed). Chromium at 1440 and 390 px checked counts and
   anonymous/non-admin access (2026-12-01).
+- `/admin` lists every account's name, email, latest sign-in and sign-up time,
+  capped at the 500 latest sign-ins, in a People section that starts closed (2026-12-23). In local Chromium the page redirected
+  a signed-out visitor to sign-in, returned 404 to a signed-in non-admin and fit
+  at 1440 and 390 px. The pre-push checks ran in parallel: 860 database-enabled suite
+  tests, 23 browser tests and 43 desktop tests passed. One started-workout test failed
+  once on a missing database constraint, then passed in a full rerun and four repeats.
+  The server ride recovery test once missed a five-second wait while the other checks
+  loaded the computer, then passed three times alone.
 - `pnpm admin:set-password` replaces email reset until a Resend domain exists.
 - Open: password reset email (needs a domain); desktop-app Google sign-in by a
   real user; the Auth.js provider-discovery outage path was not reverified

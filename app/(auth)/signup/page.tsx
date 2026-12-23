@@ -45,6 +45,8 @@ export default function SignupPage() {
       return;
     }
     const callbackUrl = readAuthCallbackUrl();
+    // A new account starts with first-week onboarding, which then continues to callbackUrl or Home.
+    const openTempo = () => router.push(callbackUrl ? `/athlete/welcome?callbackUrl=${encodeURIComponent(callbackUrl)}` : '/athlete/welcome');
     setLoading(true);
     setError('');
     try {
@@ -56,7 +58,11 @@ export default function SignupPage() {
       const payload = await response.json().catch(() => ({})) as { error?: string };
       if (!response.ok) {
         if (response.status === 409) {
-          setError('An account with this email already exists. Sign in below or use another email.');
+          // The first try may have made the account and lost the answer on the way back.
+          // The same email and password then sign in as usual.
+          const result = await signIn('credentials', { email, password, redirect: false }).catch(() => null);
+          if (result && !result.error) openTempo();
+          else setError('An account with this email already exists. Sign in below or use another email.');
           return;
         }
         setError(payload.error ?? 'We couldn’t create your account. Try again.');
@@ -69,8 +75,7 @@ export default function SignupPage() {
           setError('Your account was created, but automatic sign-in did not finish. Use the Sign in link to continue.');
           return;
         }
-        // A new account starts with first-week onboarding, which then continues to callbackUrl or Home.
-        router.push(callbackUrl ? `/athlete/welcome?callbackUrl=${encodeURIComponent(callbackUrl)}` : '/athlete/welcome');
+        openTempo();
       } catch {
         setError('Your account was created, but automatic sign-in did not finish. Use the Sign in link to continue.');
       }
