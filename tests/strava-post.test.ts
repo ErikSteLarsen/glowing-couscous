@@ -59,6 +59,8 @@ test('TCX writer keeps activities without power or distance readable', () => {
   assert.doesNotMatch(xml, /<Watts>/);
 });
 
+const intro = '🚴 rode with temporide.app';
+
 test('post description shows the recorded power, load and heart rate', () => {
   const points = ridePoints(1200);
   const stats = statsFromPoints(points, 1200, 41.4);
@@ -66,10 +68,10 @@ test('post description shows the recorded power, load and heart rate', () => {
   assert.ok(stats.normalizedPowerWatts !== null && stats.normalizedPowerWatts > 210);
   const draft = buildStravaPostDraft({ title: '  VO2 max 4 × 4  ', stats, recordedRide: { execution: null, points } });
   assert.equal(draft.name, 'VO2 max 4 × 4');
-  assert.equal(draft.description, `Avg 210 W, NP ${stats.normalizedPowerWatts} W, TSS 41\nHR ${stats.averageHeartRateBpm} avg, ${stats.maxHeartRateBpm} max`);
+  assert.equal(draft.description, `${intro}\nAvg 210 W, NP ${stats.normalizedPowerWatts} W, TSS 41\nHR ${stats.averageHeartRateBpm} avg, ${stats.maxHeartRateBpm} max`);
 });
 
-test('the description names the finished workouts and keeps their effort power tidy', () => {
+test('the description omits workout titles and groups effort power by workout', () => {
   type Ridden = { id: number; title: string; watts: number[]; counted?: boolean };
   const describe = (workouts: Ridden[]) => {
     const points: ActivitySeriesPoint[] = [];
@@ -90,16 +92,16 @@ test('the description names the finished workouts and keeps their effort power t
   const totals = 'Avg 229 W, NP 232 W, TSS 62\nHR 131 avg, 151 max';
   const tens = { id: 1, title: 'Four Tens at 81% FTP', watts: [259, 259, 257, 259] };
 
-  assert.equal(describe([tens]), `Four Tens at 81% FTP\nEffort power 259, 259, 257, 259 W\n${totals}`);
-  // Restarting a workout after a moment of free riding still names it once.
+  assert.equal(describe([tens]), `${intro}\nEffort power 259, 259, 257, 259 W\n${totals}`);
+  // Restarting a workout after a moment of free riding still groups its efforts.
   assert.equal(describe([{ ...tens, watts: [259] }, { ...tens, watts: [259, 257, 259] }]), describe([tens]));
   assert.equal(describe([tens, { id: 2, title: 'Sprints', watts: [400, 410] }]),
-    `Four Tens at 81% FTP + Sprints\nEffort power 1: 259, 259, 257, 259 W\nEffort power 2: 400, 410 W\n${totals}`);
-  // An abandoned workout stays out when another was finished, and is named when it is all there is.
+    `${intro}\nEffort power 1: 259, 259, 257, 259 W\nEffort power 2: 400, 410 W\n${totals}`);
+  // An abandoned workout stays out when another was finished, and is included when it is all there is.
   assert.equal(describe([{ id: 3, title: 'Abandoned', watts: [300], counted: false }, tens]), describe([tens]));
-  assert.match(describe([{ id: 3, title: 'Abandoned', watts: [300], counted: false }]), /^Abandoned\nEffort power 300 W\n/);
+  assert.match(describe([{ id: 3, title: 'Abandoned', watts: [300], counted: false }]), /\nEffort power 300 W\n/);
   assert.equal(describe([{ id: 4, title: '30/30s', watts: Array.from({ length: 12 }, (_, index) => index % 2 ? 310 : 300) }]),
-    `30/30s\nEffort power 305 W avg over 12 efforts (300–310 W)\n${totals}`);
+    `${intro}\nEffort power 305 W avg over 12 efforts (300–310 W)\n${totals}`);
   const many = describe(Array.from({ length: 20 }, (_, index) => ({ id: index + 1, title: 'Long title '.repeat(15), watts: [200, 210] })));
   assert.ok(many.length <= 1000);
   assert.ok(many.endsWith(`Effort power 205 W avg over 40 efforts (200–210 W)\n${totals}`));
