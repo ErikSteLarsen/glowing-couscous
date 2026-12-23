@@ -9,7 +9,7 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
 
 ## Latest change
 
-- Riders online per route and Strava places (2026-12-23, not yet deployed). The route step
+- Riders online per route and Strava places (2026-12-23). The route step
   shows how many riders are online on each route, with a green dot when somebody is. A rider
   counts while connected and moving, and for five minutes of pausing or standing still. Locally
   a finished ride left the count at once, a closed window within 15 s, and a paused ride after

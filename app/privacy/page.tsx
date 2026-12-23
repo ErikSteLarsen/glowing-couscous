@@ -67,7 +67,7 @@ export default function PrivacyPage() {
           </section>
           <section className="space-y-2">
             <h2 className={sectionHeadingClassName}>Contact</h2>
-            <p>Anyone can email <SupportEmail /> with questions or to request a copy or deletion of their data. We complete requests within 30 days and email you to confirm.</p>
+            <p>Anyone can email <SupportEmail /> with questions or to request a copy or deletion of their data. We email you when it’s done.</p>
           </section>
         </div>
       </PageShell>
