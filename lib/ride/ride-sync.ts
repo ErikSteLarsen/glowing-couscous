@@ -14,6 +14,7 @@ import {
 } from './ride-draft.ts';
 import { parseCheckpoint } from './checkpoint-codec.ts';
 import type { RideRecording } from './recorder.ts';
+import type { RideSessionStatus } from './recording-store.ts';
 
 /**
  * Keeps the server copy of the ride being recorded up to date, so a lost connection, a closed lid or a crashed
@@ -427,6 +428,38 @@ export function chooseRecovery(
   const same = drafts.find((draft) => draft.startedAtMs === local.recording.startedAtMs);
   if (local.savedSessionId === undefined && same && same.timerSec > local.recording.timerSec) return { use: 'online', draft: same };
   return { use: 'local', onlineSec: same?.timerSec ?? null };
+}
+
+/**
+ * The unsaved-rides list's version of that choice, over every ride on this device: an online copy holding more of a
+ * ride than this device replaces the device entry; a device copy at least as long hides the online one.
+ * `excludeSessionId` hides the ride open on the page: a workout's id, or null for free ride.
+ */
+export function listRideCopies<T extends { recording: Pick<RideRecording, 'sessionId' | 'startedAtMs' | 'timerSec'> }>(
+  rides: readonly T[],
+  drafts: readonly RideDraftSummary[] | null,
+  excludeSessionId?: number | null,
+): { stored: T[]; online: RideDraftSummary[] } {
+  const shown = (origin: number | null) => excludeSessionId === undefined || origin !== excludeSessionId;
+  const deviceSec = new Map(rides.map(({ recording }) => [recording.startedAtMs, recording.timerSec]));
+  const online = (drafts ?? []).filter((draft) => shown(draft.originSessionId) && draft.timerSec > (deviceSec.get(draft.startedAtMs) ?? 0));
+  const longerOnline = new Set(online.map((draft) => draft.startedAtMs));
+  const stored = rides.filter(({ recording }) => shown(recording.sessionId) && !(recording.startedAtMs !== null && longerOnline.has(recording.startedAtMs)));
+  return { stored, online };
+}
+
+/**
+ * Whether a listed online ride can be continued on its page; `originStatus` is its workout's, undefined when unknown.
+ * A ride page keeps one ride on this device, so continuing an online ride there must not replace another unsaved one.
+ */
+export function canContinueListedDraft(
+  draft: Pick<RideDraftSummary, 'startedAtMs' | 'originSessionId'>,
+  rides: readonly { recording: Pick<RideRecording, 'sessionId' | 'startedAtMs'>; savedSessionId?: number }[],
+  originStatus: RideSessionStatus | undefined,
+): boolean {
+  const onPage = rides.find(({ recording, savedSessionId }) => savedSessionId === undefined && recording.sessionId === draft.originSessionId);
+  return (draft.originSessionId === null || originStatus === 'planned') &&
+    (onPage?.recording.startedAtMs ?? draft.startedAtMs) === draft.startedAtMs;
 }
 
 /** The ride page that continues an online ride. */

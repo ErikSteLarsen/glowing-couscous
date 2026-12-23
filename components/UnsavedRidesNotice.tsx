@@ -27,7 +27,7 @@ import {
   type StoredRideSaveResult,
 } from '@/lib/ride/recording-store';
 import { formatDuration } from '@/lib/format-duration';
-import { discardRideDraft, fetchRideDrafts, rideDraftResumeHref, saveRideDraft } from '@/lib/ride/ride-sync';
+import { canContinueListedDraft, discardRideDraft, fetchRideDrafts, listRideCopies, rideDraftResumeHref, saveRideDraft } from '@/lib/ride/ride-sync';
 import type { RideDraftSummary } from '@/lib/ride/ride-draft';
 
 const MAX_SHOWN = 5;
@@ -89,12 +89,7 @@ export function UnsavedRidesNotice({ userId, excludeSessionId, home = false }: {
       const current = (controller = new AbortController());
       const [{ rides: allRides, complete }, drafts] = await Promise.all([readStoredRides(userId), fetchRideDrafts(userId, undefined, { timeoutMs: 8000 })]);
       if (current.signal.aborted) return;
-      const shown = (origin: number | null) => excludeSessionId === undefined || origin !== excludeSessionId;
-      // An online copy holding more of a ride than this device replaces the device entry; a device copy at least as long hides the online one.
-      const deviceSec = new Map(allRides.map(({ recording }) => [recording.startedAtMs, recording.timerSec]));
-      const onlineDrafts = (drafts ?? []).filter((draft) => shown(draft.originSessionId) && draft.timerSec > (deviceSec.get(draft.startedAtMs) ?? 0));
-      const longerOnline = new Set(onlineDrafts.map((draft) => draft.startedAtMs));
-      const stored = allRides.filter(({ recording }) => shown(recording.sessionId) && !(recording.startedAtMs !== null && longerOnline.has(recording.startedAtMs)));
+      const { stored, online: onlineDrafts } = listRideCopies(allRides, drafts, excludeSessionId);
       const followedIds = listExecutionProgressSessions().filter((id) => id !== excludeSessionId);
       const rideSessionIds = stored.flatMap(({ recording }) => storedRideCheckIds(recording));
       const onlineOrigins = onlineDrafts.flatMap((draft) => (draft.originSessionId === null ? [] : [draft.originSessionId]));
@@ -114,12 +109,9 @@ export function UnsavedRidesNotice({ userId, excludeSessionId, home = false }: {
             : closedReason[owned?.get(storedRideSessionId(entry.ride.recording) ?? 0)?.status ?? 'missing'],
       }));
       setRides(notices);
-      // A ride page keeps one ride on this device; continuing an online ride there must not replace another one.
-      const deviceRideOnPage = new Map(allRides.filter(({ savedSessionId }) => savedSessionId === undefined).map(({ recording }) => [recording.sessionId, recording.startedAtMs]));
       setOnline(onlineDrafts.map((draft) => ({
         draft,
-        resumable: (draft.originSessionId === null || owned?.get(draft.originSessionId)?.status === 'planned') &&
-          (deviceRideOnPage.get(draft.originSessionId) ?? draft.startedAtMs) === draft.startedAtMs,
+        resumable: canContinueListedDraft(draft, allRides, draft.originSessionId === null ? undefined : owned?.get(draft.originSessionId)?.status),
       })));
       setFollowed(followedIds.flatMap((sessionId) => {
         const session = owned?.get(sessionId);

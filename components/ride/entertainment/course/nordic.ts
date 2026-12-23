@@ -1,26 +1,26 @@
 import type { RiderLook } from '@/lib/ride/rider-look';
 import * as T from 'three';
 import { courseCamera } from '@/lib/ride/course-camera';
-import { advanceStop, departureDistance, pushSpeed, riding } from '@/lib/ride/dismount';
-import { curvatureAt, gradientAt, headingAt, type VirtualCourse } from '@/lib/ride/virtual-course';
+import { riderMotion } from '@/lib/ride/rider-motion';
+import { curvatureAt, gradientAt, headingAt, type CourseId, type VirtualCourse } from '@/lib/ride/virtual-course';
 import { createCyclist } from './cyclist';
 import { realTown } from './drammen';
 import { release } from './release';
 import { reflector } from './roadside';
-import { courseMap } from './maps';
+import { courseLook } from './looks';
 import { countryside, finish, roadPath, SECTION, type Section } from './terrain';
 import { atmosphere } from './atmosphere';
 import { water } from './water';
 import type { SceneFrame } from './scene';
 
-export function nordicPass(canvas: HTMLCanvasElement, course: VirtualCourse, look: RiderLook) {
+export function nordicPass(canvas: HTMLCanvasElement, course: VirtualCourse & { id: CourseId }, look: RiderLook) {
   const context = canvas.getContext('webgl2', { antialias: true, alpha: false });
   if (!context) return null;
   context.pixelStorei(context.UNPACK_FLIP_Y_WEBGL, false);
   context.pixelStorei(context.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
-  const map = courseMap(course);
+  const scenery = courseLook(course.id);
   const lake = water(course);
-  const air = atmosphere(course, map, lake);
+  const air = atmosphere(course, scenery, lake);
   const renderer = new T.WebGLRenderer({ canvas, context, antialias: true });
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = T.PCFShadowMap;
@@ -43,9 +43,7 @@ export function nordicPass(canvas: HTMLCanvasElement, course: VirtualCourse, loo
   const verge = new T.Group();
   verge.add(marker.post);
   scene.add(verge);
-  let stop = riding;
-  let distance: number | undefined;
-  let glide = 0, chase = 5;
+  const rider = riderMotion();
   let focus = 0, opacity = 0;
   const close = new T.Vector3();
   const shadow = new T.Mesh(
@@ -60,7 +58,7 @@ export function nordicPass(canvas: HTMLCanvasElement, course: VirtualCourse, loo
   const at = roadPath(course);
   scene.add(lake.mesh);
   const town = course.road && realTown({ course, at, lake, scene, renderer, small: canvas.clientWidth < 768 });
-  const build = countryside(course, map, at, lake);
+  const build = countryside(course, scenery.map, at, lake);
   const sections = new Map<number, Section>();
   /** The section after the last one in view, built a little every frame. */
   let upcoming: { key: number; work: ReturnType<typeof build>; section?: Section } | undefined;
@@ -98,38 +96,7 @@ export function nordicPass(canvas: HTMLCanvasElement, course: VirtualCourse, loo
       renderer.setSize(width, height, false);
     },
     draw(frame: SceneFrame, dt: number, paused: boolean) {
-      const previous = stop;
-      stop = advanceStop(stop, frame.speedMps, frame.powerWatts, paused, dt);
-      const resting = paused || stop.waiting > 0 || stop.seconds > 0;
-      // The trainer can already be advancing during remount. Keep feet anchored
-      // and repay the visual distance gradually once clipped in.
-      distance ??= frame.distanceM;
-      if (previous.returning && !stop.seconds) {
-        distance += departureDistance(0);
-        glide = pushSpeed;
-        chase = 0;
-      }
-      // Roll on from the push and build up to the ride's speed, never stalling
-      // between the scoot and the first strokes or leaping to full pace.
-      if (resting || frame.powerWatts <= 0) glide = 0;
-      if (glide) {
-        const cruise = Math.max(frame.speedMps, 1.6);
-        glide = Math.min(cruise, glide + 2.5 * dt);
-        distance += glide * dt;
-        if (glide === frame.speedMps || distance - frame.distanceM > 18) glide = 0;
-      } else if (!stop.seconds) {
-        const gap = frame.distanceM - distance;
-        const step = frame.speedMps * dt;
-        if (gap < 0 && gap > -20) distance += step * 0.8;
-        else if (gap > step + 0.1) {
-          // After a remount the catch-up builds gently instead of lurching.
-          chase = Math.min(5, chase + 0.8 * dt);
-          distance += Math.min(gap, step + Math.min(chase, gap * 0.6) * dt);
-        }
-        else distance = frame.distanceM;
-      }
-      const advance = stop.returning ? departureDistance(stop.seconds) : 0;
-      const d = distance + advance, s = resting ? 0 : frame.speedMps;
+      const { stop, resting, glide, advance, distanceM: d, speedMps: s } = rider.advance(frame, dt, paused);
       focus += (Number(resting) - focus) * (1 - Math.exp(-dt * 1.5));
       opacity += (Number(stop.waiting > 0 || stop.seconds > 3.5) - opacity) * (1 - Math.exp(-dt * 4));
       marker.fade(T.MathUtils.smoothstep(opacity, 0.08, 0.95));

@@ -9,6 +9,7 @@ import { parseCheckpoint, serializeCheckpoint } from '../lib/ride/checkpoint-cod
 import {
   addReading, advanceStep, createFreeRideRecording, createRecording, downsampleSamples, freeRidePlan, finishRecording, pauseRecording, previousStep, recordReading,
   restoreRecording, resumeRecording, startRecording, summarizeRecording, tick, toImportPayload, type RideSample,
+  followedWorkout, hasPreviousStep,
 } from '../lib/ride/recorder.ts';
 import { createSessionEditorBlock } from '../lib/session-editor.ts';
 import { createEmptyPerformanceProfile } from '../lib/performance-profile.ts';
@@ -1612,4 +1613,22 @@ test('manual ERG refresh rejects stale, recovered, paused or superseded targets'
   manager.reapplyErg(265);
   await flushBluetooth();
   assert.deepEqual(control.writes.slice(2), [[5, 9, 1], [5, 220, 0]]);
+});
+
+test('Previous is offered exactly when going back would do something', () => {
+  const ride = plan();
+  const ready = createRecording(7, 'Threshold', ride);
+  const first = startRecording(ready, ride, 0);
+  const second = advanceStep(first, ride, 3000, reading(100));
+  let free = second;
+  while (free.segments.at(-1)?.kind === 'workout') free = advanceStep(free, ride);
+  for (const [recording, expected] of [[first, false], [second, true], [pauseRecording(second, ride, 4000), true], [free, true]] as const) {
+    assert.equal(followedWorkout(recording)?.sessionId, 7);
+    assert.equal(hasPreviousStep(recording, ride), expected);
+    assert.equal(previousStep(recording, ride) !== recording, expected);
+  }
+  const onlyFree = startRecording(createFreeRideRecording(250), freeRidePlan(250), 0);
+  assert.equal(followedWorkout(onlyFree), null);
+  assert.equal(hasPreviousStep(onlyFree, undefined), false);
+  assert.equal(previousStep(onlyFree, freeRidePlan(250)), onlyFree);
 });
