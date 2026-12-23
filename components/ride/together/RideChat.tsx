@@ -28,9 +28,8 @@ function Fading({ message }: { message: ChatMessage }) {
 }
 
 /** Messages between everyone on the course: one input, with what was just said above it. */
-export const RideChat = memo(function RideChat({ link, company, live }: { link: Together; company: boolean; live: boolean }) {
+export const RideChat = memo(function RideChat({ link }: { link: Together }) {
   const { ready, messages } = useSyncExternalStore(link.chat.subscribe, link.chat.read, link.chat.read);
-  const [readyLink, setReadyLink] = useState<Together | null>(null);
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState('');
   const [failed, setFailed] = useState(false);
@@ -40,9 +39,6 @@ export const RideChat = memo(function RideChat({ link, company, live }: { link: 
   const listRef = useRef<HTMLDivElement>(null);
   const atBottom = useRef(true);
 
-  if (ready && readyLink !== link) setReadyLink(link);
-  if (!live && open) setOpen(false);
-  const visible = live && (ready || readyLink === link) && (company || messages.length > 0 || open || draft !== '');
   const recent = messages.filter(({ at }) => at !== null && at + SHOW_MS > now).slice(-SHOWN);
   const heard = messages.findLast(({ at, mine }) => at !== null && !mine);
   /** When the next message over the input is over. */
@@ -62,7 +58,7 @@ export const RideChat = memo(function RideChat({ link, company, live }: { link: 
   }, [expiry]);
 
   useEffect(() => {
-    if (!visible) return;
+    if (!ready) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== 'Enter' || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey || event.repeat || event.isComposing || event.defaultPrevented) return;
       if ((event.target as HTMLElement | null)?.closest?.(TAKES_ENTER) || document.querySelector('dialog:modal')) return;
@@ -71,7 +67,7 @@ export const RideChat = memo(function RideChat({ link, company, live }: { link: 
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [visible]);
+  }, [ready]);
 
   useEffect(() => {
     if (!open) return;
@@ -104,9 +100,9 @@ export const RideChat = memo(function RideChat({ link, company, live }: { link: 
     fit();
     window.addEventListener('resize', fit);
     return () => window.removeEventListener('resize', fit);
-  }, [visible, open, messages]);
+  }, [ready, open, messages]);
 
-  if (!visible) return null;
+  if (!ready) return null;
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -173,7 +169,7 @@ export const RideChat = memo(function RideChat({ link, company, live }: { link: 
           enterKeyHint="send"
           autoComplete="off"
           aria-label="Message everyone on this course"
-          placeholder={ready ? 'Message riders here' : 'Reconnecting…'}
+          placeholder="Message riders here"
           onFocus={() => setOpen(true)}
           onClick={() => setOpen(true)}
           onChange={(event) => { setDraft(event.target.value); setFailed(false); }}

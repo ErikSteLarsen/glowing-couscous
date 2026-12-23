@@ -12,8 +12,7 @@ import { createRiderPose, updateRiderPose } from '@/lib/ride/rider-pose';
 import { BIKE_MASS_KG, courseForRide, createRiderState, gradientAt, riderPhysics } from '@/lib/ride/virtual-course';
 import type { OtherRider } from '@/lib/ride-together/client';
 import { lapGap } from '@/lib/ride-together/room';
-import { NearbyRiders } from '../together/NearbyRiders';
-import { RideChat } from '../together/RideChat';
+import { CompanyChat, CompanyRiders, hasCompany } from '../together/Company';
 import { LOST_MS, type RideTogether } from '../together/use-ride-together';
 import { nordicPass } from './course/nordic';
 import { CourseMapPanel, type CourseMapHandle } from './course/CourseMapPanel';
@@ -415,7 +414,7 @@ export function CourseView({ ride, profileChart, together }: { ride: Entertainme
         <div className="flex items-start justify-between gap-2">
           <div className="flex min-w-0 flex-1 flex-col items-start gap-2">
             {ride.workout && <CourseWorkout block={ride.workout} ftp={ride.ftpWatts} />}
-            {together && <NearbyRiders together={together} />}
+            {hasCompany(together) && <CompanyRiders together={together} />}
           </div>
           <dl data-course-top-panel className={`${floatingPanel} ${ridePanelPadding} ml-auto flex shrink-0 flex-col items-end text-right`}>
             <dt className="sr-only">Speed</dt>
@@ -445,7 +444,7 @@ export function CourseView({ ride, profileChart, together }: { ride: Entertainme
         {/* On desktop held to the bottom: a notice under the ride bar moves the readings above, never these. */}
         <div className="@4xl:absolute @4xl:inset-x-5 @4xl:bottom-5">
           <div className={bottomPanels}>
-            {together && <div className={chatPlace}><RideChat link={together.link} company={together.riding > 1} live={together.state !== 'stopped' && together.state !== 'replaced'} /></div>}
+            {hasCompany(together) && <div className={chatPlace}><CompanyChat together={together} /></div>}
             <div className={readingsPlace}>
               {note ? <p className="mb-2 hidden text-[12px] text-[var(--text-secondary)] @md:block" style={textShadow}>{note}</p> : null}
               {/* Tall phones show these readings above the scene instead. */}

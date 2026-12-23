@@ -9,7 +9,7 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
 
 ## Latest change
 
-- In-ride chat (`RIDE-TOGETHER-001`, 2026-12-23), not yet deployed. Riders online on the same
+- In-ride chat (`RIDE-TOGETHER-001`, 2026-12-23), released with PR #115. Riders online on the same
   course can write to each other in the course view and delete their own messages. Every
   `pnpm verify:full` step passed, run as separate commands: 874 database-enabled suite tests with no
   skips, 23 browser tests and 43 desktop tests. Two signed-in Chromium pages, five simulated riders and a
@@ -20,6 +20,9 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
   The chat then moved above the course map, which is about a tenth smaller, and the full gate passed
   again. Eleven sizes were checked for overlap: on phones under about 670 px tall, messages can still
   cover part of the riders-nearby panel.
+  The chat and the riders panel are shown and downloaded only while connected with someone else on the
+  course. Checked in Chromium for an offline rider (no connection either), a rider alone, a lost service
+  and a rider going offline mid-ride. The full gate passed again on top of `main` (875 suite tests).
 - Riders online per route and Strava places (2026-12-23). The route step
   shows how many riders are online on each route, with a green dot when somebody is. A rider
   counts while connected and moving, and for five minutes of pausing or standing still. Locally
