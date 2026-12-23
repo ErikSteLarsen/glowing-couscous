@@ -26,7 +26,7 @@ export function StravaPlacesCount({ places, connected = false, className = '' }:
         <Users aria-hidden="true" size={15} strokeWidth={1.8} className="shrink-0" />
         <span><strong className="data font-medium text-[var(--text)]">{places.taken} of {places.limit}</strong> riders have connected Strava</span>
       </p>
-      {!connected && stravaIsFull(places) ? <p className="mt-1">Every place is taken. Strava limits how many Tempo riders can connect, so you can connect when a place opens.</p> : null}
+      {!connected && stravaIsFull(places) ? <p className="mt-1">Every spot is taken. We’ll apply for more as soon as possible.</p> : null}
     </div>
   );
 }

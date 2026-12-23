@@ -16,7 +16,7 @@ const oauthNotices: ReadonlyMap<string, string> = new Map([
   ['cancelled', 'You cancelled connecting Strava.'],
   ['error:state', 'The Strava sign-in timed out. Try connecting again.'],
   ['error:account-linked', 'That Strava account is already linked to another Tempo account.'],
-  ['error:full', 'Every Strava place is taken right now, so Strava isn’t connected.'],
+  ['error:full', 'Strava isn’t connected, because every spot is taken.'],
   ['error:connect', 'Could not connect Strava. Try again.'],
   ['error:authorization', 'Could not connect Strava. Try again.'],
 ]);

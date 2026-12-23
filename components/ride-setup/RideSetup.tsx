@@ -143,7 +143,7 @@ function StravaSetup({ connected, name, places, result, skip }: { connected: boo
         <p role="status" className="text-sm text-[var(--status-warning)]">
           {result === 'cancelled' ? 'Connection cancelled. You can try again any time.' :
             result === 'error:account-linked' ? 'That Strava account is already connected to another Tempo account.' :
-            result === 'error:full' ? 'Every Strava place is taken right now. Skip this step and connect later in Settings.' :
+            result === 'error:full' ? 'Every Strava spot is taken. Skip this step and connect later in Settings.' :
             'Could not connect Strava. Try again, or skip for now.'}
         </p>
       ) : null}
