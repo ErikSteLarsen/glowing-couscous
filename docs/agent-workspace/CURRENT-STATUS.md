@@ -14,7 +14,8 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
   group stays together on the road while each ride keeps its own watts, distance
   and climbing. Unsaved rides now write to the database once a minute instead of
   every ten seconds. The realtime service is **not deployed** and the feature is hidden
-  until it is configured. VERIFY_RESULT Two to three signed-in Chromium pages with
+  until it is configured. `pnpm verify:full` passed on the merged code: 853
+  database-enabled suite tests with no skips, 23 browser tests and 41 desktop tests. Two to three signed-in Chromium pages with
   simulated trainers and a local service covered requests, joining, leaving, a
   12-second service outage, going Offline mid-ride and saving; ten simulated riders
   held 60 frames a second at 1440 px and 390 px on a desktop GPU. Recorded altitude
