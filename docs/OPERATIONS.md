@@ -136,6 +136,7 @@ Locally, put the same secret in `realtime/.dev.vars` (`RIDE_TOGETHER_SECRET=…`
 cd realtime && pnpm install && pnpm exec wrangler dev --port 8790
 RIDE_TOGETHER_URL=ws://127.0.0.1:8790 RIDE_TOGETHER_SECRET=… pnpm dev
 node scripts/ride-together-riders.mjs --course lakeside --riders 6   # company to ride with
+node scripts/ride-together-riders.mjs --course lakeside --chat       # company that talks and answers
 node scripts/sim-ride-together.mjs --help                           # delay, dropped connections and load
 ```
 
@@ -149,6 +150,8 @@ To set it up again, only after the owner's OK:
 
 The app and the service share `lib/ride-together/protocol.ts` and `ticket.ts`. When either changes, deploy the service
 right before the app. A restart of the service drops connections for a few seconds; rides go on and groups come back.
+The service announces chat when a rider joins, so an app newer than the service shows no chat; still deploy the service
+first. A restart or the last rider leaving a course forgets its messages.
 
 Cloudflare's free plan allows 100,000 requests and 13,000 GB-s a day. A course with someone riding uses about
 460 GB-s an hour, so the free plan covers about 28 course-hours a day. Past that the service refuses connections until

@@ -4,8 +4,9 @@
  * at the ride.
  */
 import { defaultLook, readLook, type RiderLook } from '../ride/rider-look.ts';
+import { CHAT_KEPT, SAYING_MS, chatBudget, cleanChat } from './chat.ts';
 import { createMotionReporter, createRemoteTrack, type OwnPosition, type RemoteTrack } from './motion.ts';
-import { ASK_MS, CLOSE, STILL_MPS, SUBPROTOCOL, motionRow, rowMotion, type AskFailure, type ClientMessage, type ServerMessage } from './protocol.ts';
+import { ASK_MS, CLOSE, STILL_MPS, SUBPROTOCOL, motionRow, rowMotion, type AskFailure, type ChatRow, type ClientMessage, type ServerMessage } from './protocol.ts';
 
 type Socket = Pick<WebSocket, 'send' | 'close' | 'readyState'> & {
   onopen: (() => void) | null;
@@ -18,6 +19,12 @@ export type TogetherState = 'connecting' | 'online' | 'offline' | 'resting' | 'r
 export type OtherRider = { id: number; name: string; look: RiderLook; watts: number | null; track: RemoteTrack };
 export type Ask = { id: number; name: string };
 export type FailedAsk = Ask & { reason: AskFailure };
+export type ChatMessage = {
+  id: number; from: number; name: string; text: string; mine: boolean;
+  /** Arrival in now() time; null for what was said before this rider came. */
+  at: number | null;
+};
+export type ChatState = { ready: boolean; messages: readonly ChatMessage[] };
 
 type Options = {
   /** Where to connect and the pass for it. Null: riding together is off or refused, so stop trying. */
@@ -42,6 +49,9 @@ const ASK_GIVE_UP_MS = ASK_MS + 5000;
 export const REST_MS = 300_000;
 export const REST_GROUP_MS = 600_000;
 const noGroup: readonly number[] = [];
+/** A little stricter than the room, so nothing sent is dropped there. */
+const SAY_BURST = 4;
+const SAY_EVERY_MS = 2000;
 
 export function createTogether({ getTicket, now, onChange, random = Math.random, openSocket = (url, protocols) => new WebSocket(url, protocols) as unknown as Socket }: Options) {
   let state: TogetherState = 'connecting';
@@ -81,9 +91,50 @@ export function createTogether({ getTicket, now, onChange, random = Math.random,
   const riders = new Map<number, OtherRider>();
   const known = new Map<number, { name: string; look: RiderLook }>();
 
+  let chat: ChatState = { ready: false, messages: [] };
+  const listeners = new Set<() => void>();
+  /** The latest live message of each other rider, by their number. */
+  const latest = new Map<number, ChatMessage & { at: number }>();
+  const sayBudget = chatBudget(SAY_BURST, SAY_EVERY_MS);
+
   const serverNow = () => now() + (offset ?? 0);
   const ended = () => state === 'stopped' || state === 'replaced';
   function set(next: TogetherState) { if (state !== next) { state = next; onChange?.(); } }
+
+  /** Chat changes go to its own subscribers, not through onChange, which redraws the whole ride. */
+  function setChat(ready: boolean, messages: readonly ChatMessage[]) {
+    if (chat.ready === ready && chat.messages === messages) return;
+    chat = { ready, messages };
+    for (const listener of listeners) listener();
+  }
+  function clearChat() {
+    latest.clear();
+    setChat(false, chat.messages.length ? [] : chat.messages);
+  }
+  const chatMessage = ([id, from, name, text, mine]: ChatRow, at: number | null): ChatMessage => ({ id, from, name, text, mine: mine === 1, at });
+
+  function history(rows: ChatRow[]) {
+    const before = new Map(chat.messages.map((message) => [message.id, message]));
+    const messages = rows.slice(-CHAT_KEPT).map((row) => {
+      const old = before.get(row[0]);
+      // Numbers start over when the service does, so the words must match too.
+      return chatMessage(row, old && old.name === row[2] && old.text === row[3] ? old.at : null);
+    });
+    for (const [from, { id }] of latest) if (!messages.some((message) => message.id === id && message.at !== null)) latest.delete(from);
+    setChat(true, messages);
+  }
+  function heard(row: ChatRow) {
+    const at = now();
+    const message = chatMessage(row, at);
+    for (const [from, one] of latest) if (at - one.at >= SAYING_MS) latest.delete(from);
+    if (!message.mine) latest.set(message.from, { ...message, at });
+    setChat(chat.ready, [...chat.messages, message].slice(-CHAT_KEPT));
+  }
+  function deleted(id: number) {
+    for (const [from, one] of latest) if (one.id === id) latest.delete(from);
+    const messages = chat.messages.filter((message) => message.id !== id);
+    if (messages.length !== chat.messages.length) setChat(chat.ready, messages);
+  }
 
   /** A socket may refuse at any moment; the ride never hears of it. */
   function send(message: ClientMessage) {
@@ -106,6 +157,7 @@ export function createTogether({ getTicket, now, onChange, random = Math.random,
     joined = false;
     // The room repeats open requests on the next connection.
     asks = [];
+    setChat(false, chat.messages);
     if (!old) return;
     old.onopen = old.onmessage = old.onclose = old.onerror = null;
     try { old.close(code); } catch { /* already closed */ }
@@ -140,7 +192,7 @@ export function createTogether({ getTicket, now, onChange, random = Math.random,
     opened.onmessage = ({ data }) => { heardAt = now(); try { receive(JSON.parse(String(data)) as ServerMessage); } catch { /* not for us */ } };
     opened.onerror = () => {};
     opened.onclose = ({ code }) => {
-      if (code === CLOSE.replaced) { stopTimers(); drop(); riders.clear(); forget(); set('replaced'); return; }
+      if (code === CLOSE.replaced) { stopTimers(); clearChat(); drop(); riders.clear(); forget(); set('replaced'); return; }
       again();
     };
   }
@@ -153,7 +205,7 @@ export function createTogether({ getTicket, now, onChange, random = Math.random,
 
   function keepOnly(near: ReadonlyMap<number, string>) {
     introduced = true;
-    for (const [id, rider] of riders) if (near.get(id) !== rider.name) { riders.delete(id); known.delete(id); }
+    for (const [id, rider] of riders) if (near.get(id) !== rider.name) { riders.delete(id); known.delete(id); latest.delete(id); }
   }
 
   function receive(message: ServerMessage) {
@@ -177,7 +229,14 @@ export function createTogether({ getTicket, now, onChange, random = Math.random,
           if (rider) Object.assign(rider, info);
         }
         return;
-      case 'g': for (const id of message[1]) { riders.delete(id); known.delete(id); } break;
+      case 'g': for (const id of message[1]) { riders.delete(id); known.delete(id); latest.delete(id); } break;
+      case 'h': history(message[1]); return;
+      case 'w': {
+        const [, ...row] = message;
+        heard(row);
+        return;
+      }
+      case 'd': deleted(message[1]); return;
       case 's':
         ownId = message[1];
         asks = [];
@@ -247,6 +306,7 @@ export function createTogether({ getTicket, now, onChange, random = Math.random,
     attempt++;
     drop(1000);
     riders.clear();
+    latest.clear();
     group = []; asking = null; leaving = false; cancelled = false;
     attempts = 0;
     set('resting');
@@ -265,6 +325,7 @@ export function createTogether({ getTicket, now, onChange, random = Math.random,
 
   function stop() {
     stopTimers();
+    clearChat();
     drop(1000);
     riders.clear();
     forget();
@@ -331,6 +392,36 @@ export function createTogether({ getTicket, now, onChange, random = Math.random,
       if (!failed) return;
       failed = null;
       onChange?.();
+    },
+    /** Text chat with everyone on the course, apart from `onChange`. Its parts work detached. */
+    chat: {
+      subscribe(listener: () => void): () => void {
+        listeners.add(listener);
+        return () => { listeners.delete(listener); };
+      },
+      /** The same object until something changes. */
+      read: (): ChatState => chat,
+      /** What this other rider is saying right now. Cheap enough for every frame. */
+      saying(id: number): string | null {
+        const message = latest.get(id);
+        if (!message) return null;
+        if (now() - message.at < SAYING_MS) return message.text;
+        latest.delete(id);
+        return null;
+      },
+    },
+    /** Says something to everyone on the course; false when it was not sent. It shows when the room sends it back. */
+    say(text: string): boolean {
+      const said = cleanChat(text);
+      if (!said || !chat.ready || socket?.readyState !== OPEN || !sayBudget.take(now())) return false;
+      send(['w', said]);
+      // A paused rider who chats is still here.
+      if (pausedSince !== null) pausedSince = now();
+      return true;
+    },
+    /** Deletes one's own message, once the room confirms. */
+    unsay(id: number) {
+      if (chat.ready && chat.messages.some((message) => message.id === id && message.mine)) send(['d', id]);
     },
     /** The number others know this rider by; null until the room has said. */
     get ownId() { return ownId; },

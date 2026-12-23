@@ -58,7 +58,7 @@ export default function PrivacyPage() {
           {process.env.RIDE_TOGETHER_URL && (
             <section className="space-y-2">
               <h2 className={sectionHeadingClassName}>Riding online</h2>
-              <p>You are offline until you choose Online. While you ride online, others on the same course see the name you chose, your rider’s appearance, your position and speed, and your power if you allow it. Signed-in athletes who are online can also see your name in the list of who rides a course, and can ask to ride with you; you choose whether to accept. They never see your email address, weight or heart rate. Positions pass through Cloudflare while you ride and are not kept afterwards. You can go offline at any time.</p>
+              <p>You are offline until you choose Online. While you ride online, others on the same course see the name you chose, your rider’s appearance, your position and speed, and your power if you allow it. Signed-in athletes who are online can also see your name in the list of who rides a course, and can ask to ride with you; you choose whether to accept. They never see your email address, weight or heart rate. Chat messages you write are seen, with your name, by everyone online on the same course, and you can delete your own. They are kept only in memory until the last rider leaves the course and are not stored afterwards. Positions pass through Cloudflare while you ride and are not kept afterwards. You can go offline at any time.</p>
             </section>
           )}
           <section className="space-y-2">

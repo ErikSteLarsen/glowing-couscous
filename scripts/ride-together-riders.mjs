@@ -2,7 +2,8 @@
 // Simulated riders to ride with, on the local realtime service. They wait for the first real rider on the course,
 // line up around them and ride at their own power. Anyone who gets too far away comes back round, unless in a group.
 // They say yes to an ask after a moment (--decline says no), and --ask has the first of them ask someone by name.
-//   node scripts/ride-together-riders.mjs --course lakeside --riders 6 [--decline] [--ask Kari]
+// --chat has them talk once they have met you, and answer what you say; --say has the first of them say one thing.
+//   node scripts/ride-together-riders.mjs --course lakeside --riders 6 [--decline] [--ask Kari] [--chat] [--say "Hi"]
 import { parseArgs } from 'node:util';
 import { createTogether } from '../lib/ride-together/client.ts';
 import { keepWithGroup } from '../lib/ride-together/group.ts';
@@ -13,7 +14,7 @@ import { COURSES, createRiderState, isCourseId, lapDistance, riderPhysics, step 
 
 const { values } = parseArgs({ options: {
   course: { type: 'string', default: 'lakeside' }, riders: { type: 'string', default: '6' }, url: { type: 'string', default: 'ws://127.0.0.1:8790' },
-  decline: { type: 'boolean', default: false }, ask: { type: 'string' },
+  decline: { type: 'boolean', default: false }, ask: { type: 'string' }, chat: { type: 'boolean', default: false }, say: { type: 'string' },
 } });
 if (!isCourseId(values.course) || !['127.0.0.1', 'localhost'].includes(new URL(values.url).hostname)) throw new Error('Choose a known course and the local realtime service.');
 const course = COURSES[values.course];
@@ -21,6 +22,7 @@ const secret = process.env.RIDE_TOGETHER_SECRET ?? 'local-only-secret';
 const NAMES = ['Ingrid', 'Jonas', 'Sofie', 'Mats', 'Nora', 'Emil', 'Thea', 'Oskar', 'Maja', 'Henrik', 'Ida', 'Lars', 'Vilde', 'Sander', 'Live', 'Tobias', 'Selma', 'Aksel', 'Ella', 'Filip', 'Tuva', 'Magnus', 'Frida', 'Noah'];
 const FAR_M = 500;
 const THINK_MS = 2000;
+const LINES = ['Hi all!', 'Nice pace today.', 'Good legs out there!', 'Enjoy your ride.', 'That climb woke me up.', 'Lovely day for it.', 'Keep it up!', 'Anyone for a steady lap?', 'Just warming up here.', 'Last effort, then coffee.'];
 const pick = (palette, i) => palettes[palette][i % palettes[palette].length].id;
 
 const riders = Array.from({ length: Math.min(60, Number(values.riders)) }, (_, i) => {
@@ -88,13 +90,41 @@ function askByName() {
   }
 }
 
+let metAt = null, chatAt = 0, replyAt = null, heardId = 0, toSay = values.say;
+const anyOf = (list) => list[Math.floor(Math.random() * list.length)];
+function speak() {
+  const rider = anyOf(riders), line = anyOf(LINES);
+  if (rider.link.say(line)) console.log(`${rider.name} said "${line}"`);
+}
+function talk(now) {
+  if (metAt === null) return;
+  if (toSay && now - metAt >= 3000 && riders[0].link.say(toSay)) toSay = undefined;
+  if (!values.chat) return;
+  if (replyAt !== null && now >= replyAt) { replyAt = null; speak(); }
+  if (now >= chatAt) {
+    if (chatAt) speak();
+    chatAt = now + 6000 + Math.random() * 8000;
+  }
+}
+riders[0]?.link.chat.subscribe(() => {
+  for (const { id, name, text, at } of riders[0].link.chat.read().messages) {
+    if (at === null || id <= heardId) continue;
+    heardId = id;
+    if (ours.has(name)) continue;
+    console.log(`${name} said "${text}"`);
+    replyAt = performance.now() + THINK_MS;
+  }
+});
+
 let met = false, last = performance.now();
 setInterval(() => {
   const now = performance.now(), dt = Math.min(0.5, (now - last) / 1000);
   last = now;
   const at = person();
   if (at !== null && !met) console.log('A rider joined. Lining up around them.');
+  if (at !== null) metAt ??= now;
   askByName();
+  talk(now);
   riders.forEach((rider, i) => {
     if (at !== null && !rider.link.group.length) {
       const gap = lapGap(at, rider.state.distanceM, course.lengthM);

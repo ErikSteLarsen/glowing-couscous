@@ -12,7 +12,7 @@ import { createRiderPose, updateRiderPose } from '@/lib/ride/rider-pose';
 import { BIKE_MASS_KG, courseForRide, createRiderState, gradientAt, riderPhysics } from '@/lib/ride/virtual-course';
 import type { OtherRider } from '@/lib/ride-together/client';
 import { lapGap } from '@/lib/ride-together/room';
-import { NearbyRiders } from '../together/NearbyRiders';
+import { CompanyChat, CompanyRiders, hasCompany } from '../together/Company';
 import { LOST_MS, type RideTogether } from '../together/use-ride-together';
 import { nordicPass } from './course/nordic';
 import { CourseMapPanel, type CourseMapHandle } from './course/CourseMapPanel';
@@ -54,6 +54,15 @@ const topShade = { background: 'linear-gradient(to bottom, rgb(11 15 21 / 0.5), 
  */
 const overlay = 'pointer-events-none absolute inset-0 flex flex-col justify-between px-3 pb-3 pt-[var(--course-top)] '
   + '[--course-top:max(12px,calc(var(--course-controls,0px)_+_8px))] @md:px-5 @md:pb-5 @md:[--course-top:max(20px,calc(var(--course-controls,0px)_+_8px))]';
+/**
+ * The chat is above the map. Phones have no room there, so it is beside the map, over any readings.
+ * Wide but short screens have it between the readings and the map.
+ */
+const bottomPanels = "grid grid-cols-[minmax(0,1fr)_auto] grid-rows-[1fr_auto] items-end gap-x-2 [grid-template-areas:'chat_map'_'readings_map'] "
+  + "[@media(min-height:700px)]:@md:[grid-template-areas:'readings_chat'_'readings_map'] "
+  + "[@media(max-height:699px)]:@min-[52rem]:grid-cols-[auto_minmax(0,1fr)_auto] [@media(max-height:699px)]:@min-[52rem]:[grid-template-areas:'readings_chat_map']";
+const chatPlace = 'min-w-0 [grid-area:chat] [@media(min-height:700px)]:@md:mb-2';
+const readingsPlace = 'mt-2 hidden justify-self-start [grid-area:readings] @md:block [@media(max-height:760px)]:block [@media(min-height:700px)]:@md:mt-0 [@media(max-height:699px)]:@min-[52rem]:mt-0';
 
 /** Virtual course: an animated rider on the ride's route, where the recorder's power-based distance puts them. */
 export function CourseView({ ride, profileChart, together }: { ride: EntertainmentRide; profileChart?: ReactNode; together: RideTogether | null }) {
@@ -191,7 +200,7 @@ export function CourseView({ ride, profileChart, together }: { ride: Entertainme
       const { id, name, look, watts, track } = rider;
       if (track.ageMs(serverNow) >= LOST_MS) return;
       let other = pool.get(id);
-      if (!other) pool.set(id, other = { id, name, look, atM: 0, gapM: 0, speedMps: 0, paused: false, watts, slot: -1 });
+      if (!other) pool.set(id, other = { id, name, look, atM: 0, gapM: 0, speedMps: 0, paused: false, watts, slot: -1, says: null });
       const group = togetherRef.current!.group;
       other.name = name;
       other.look = look;
@@ -201,6 +210,7 @@ export function CourseView({ ride, profileChart, together }: { ride: Entertainme
       other.gapM = lapGap(state.distanceM, track.distanceAt(serverNow), course.lengthM);
       other.atM = state.distanceM + other.gapM;
       other.slot = group.length > 1 && shared.slot >= 0 ? group.indexOf(id) : -1;
+      other.says = togetherRef.current!.link.chat.saying(id);
       list.push(other);
     };
     /** Everyone to show, each in their place on the road; `shared` says where the rider is in their group. */
@@ -220,14 +230,17 @@ export function CourseView({ ride, profileChart, together }: { ride: Entertainme
       if (pool.size > link.riders.size + 20) pool.clear();
       return list;
     };
-    /** Names over the nearest riders in the picture. */
+    /** Names, and what is being said, over the nearest riders in the picture. */
     const writeTags = (tags: readonly Tag[]) => {
       const spans = tagsRef.current?.children ?? [];
       for (let i = 0; i < spans.length; i++) {
         const span = spans[i] as HTMLElement, tag = tags[i];
         if (span.hidden === !!tag) span.hidden = !tag;
         if (!tag) continue;
-        if (span.textContent !== tag.name) span.textContent = tag.name;
+        const [bubble, name] = span.children as HTMLCollectionOf<HTMLElement>;
+        if (name.textContent !== tag.name) name.textContent = tag.name;
+        if (bubble.hidden === !!tag.says) bubble.hidden = !tag.says;
+        if (tag.says && bubble.textContent !== tag.says) bubble.textContent = tag.says;
         span.style.transform = `translate(${tag.x.toFixed(1)}px, ${tag.y.toFixed(1)}px) translate(-50%, -100%)`;
       }
     };
@@ -383,7 +396,12 @@ export function CourseView({ ride, profileChart, together }: { ride: Entertainme
       <canvas ref={canvasRef} aria-hidden="true" className="absolute inset-0 block h-full w-full" />
       <canvas ref={glRef} aria-hidden="true" className="absolute inset-0 block h-full w-full" />
       <div ref={tagsRef} aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden text-[11px] font-medium text-white" style={textShadow}>
-        {Array.from({ length: MOST_NAMED }, (_, i) => <span key={i} hidden className="absolute left-0 top-0 rounded bg-[rgb(11_15_21/0.55)] px-1.5 py-0.5 whitespace-nowrap" />)}
+        {Array.from({ length: MOST_NAMED }, (_, i) => (
+          <span key={i} hidden className="absolute left-0 top-0 flex flex-col items-center gap-0.5">
+            <span hidden className="line-clamp-2 w-max max-w-[200px] break-words rounded-lg bg-[rgb(11_15_21/0.55)] px-1.5 py-0.5 text-center leading-[14px]" />
+            <span className="whitespace-nowrap rounded bg-[rgb(11_15_21/0.55)] px-1.5 py-0.5" />
+          </span>
+        ))}
       </div>
       <div ref={fadeRef} aria-hidden="true" data-course-fade className="pointer-events-none absolute inset-0 bg-[#0B0F15] opacity-0" />
       <p className="sr-only">
@@ -392,13 +410,13 @@ export function CourseView({ ride, profileChart, together }: { ride: Entertainme
       <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 h-[calc(var(--course-header,0px)_+_6rem)] @md:h-[calc(var(--course-header,0px)_+_8rem)]" style={topShade} />
       <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-[#0B0F15]/85 to-transparent @md:h-36" />
 
-      <div className={overlay}>
+      <div className={overlay} data-course-overlay>
         <div className="flex items-start justify-between gap-2">
           <div className="flex min-w-0 flex-1 flex-col items-start gap-2">
             {ride.workout && <CourseWorkout block={ride.workout} ftp={ride.ftpWatts} />}
-            {together && <NearbyRiders together={together} />}
+            {hasCompany(together) && <CompanyRiders together={together} />}
           </div>
-          <dl className={`${floatingPanel} ${ridePanelPadding} ml-auto flex shrink-0 flex-col items-end text-right`}>
+          <dl data-course-top-panel className={`${floatingPanel} ${ridePanelPadding} ml-auto flex shrink-0 flex-col items-end text-right`}>
             <dt className="sr-only">Speed</dt>
             <dd className="flex items-baseline gap-1">
               <span ref={speedRef} className="ride-numeral !leading-none text-[2rem] @md:text-[3rem]">0.0</span>
@@ -425,19 +443,22 @@ export function CourseView({ ride, profileChart, together }: { ride: Entertainme
 
         {/* On desktop held to the bottom: a notice under the ride bar moves the readings above, never these. */}
         <div className="@4xl:absolute @4xl:inset-x-5 @4xl:bottom-5">
-          {note ? <p className="mb-2 hidden text-[12px] text-[var(--text-secondary)] @md:block" style={textShadow}>{note}</p> : null}
-          <div className="flex items-end justify-between gap-2">
-            {/* Tall phones show these readings above the scene instead. */}
-            <div className="hidden grid-cols-[auto_auto] gap-x-3 gap-y-2 tabular-nums [--ride-label:#d8e1ea] @md:min-w-[322px] @md:gap-x-3 [@media(max-height:760px)]:grid @md:!grid">
-              <div className={readingBox}>
-                <PowerTarget form="course" watts={ride.threeSecondPowerWatts} target={ride.target} ftpWatts={ride.ftpWatts} paused={ride.status === 'paused'} />
+          <div className={bottomPanels}>
+            {hasCompany(together) && <div className={chatPlace}><CompanyChat together={together} /></div>}
+            <div className={readingsPlace}>
+              {note ? <p className="mb-2 hidden text-[12px] text-[var(--text-secondary)] @md:block" style={textShadow}>{note}</p> : null}
+              {/* Tall phones show these readings above the scene instead. */}
+              <div className="hidden grid-cols-[auto_auto] gap-x-3 gap-y-2 tabular-nums [--ride-label:#d8e1ea] @md:min-w-[322px] @md:gap-x-3 [@media(max-height:760px)]:grid @md:!grid">
+                <div className={readingBox}>
+                  <PowerTarget form="course" watts={ride.threeSecondPowerWatts} target={ride.target} ftpWatts={ride.ftpWatts} paused={ride.status === 'paused'} />
+                </div>
+                {(ride.showHeart || ride.showCadence) && <dl className={bodyBox}>
+                  {ride.showHeart && <Reading {...bodyReading} label="Heart rate" value={ride.reading.heartRateBpm} unit="bpm" />}
+                  {ride.showCadence && <Reading {...bodyReading} label="Cadence" value={ride.reading.cadenceRpm} unit="rpm" />}
+                </dl>}
               </div>
-              {(ride.showHeart || ride.showCadence) && <dl className={bodyBox}>
-                {ride.showHeart && <Reading {...bodyReading} label="Heart rate" value={ride.reading.heartRateBpm} unit="bpm" />}
-                {ride.showCadence && <Reading {...bodyReading} label="Cadence" value={ride.reading.cadenceRpm} unit="rpm" />}
-              </dl>}
             </div>
-            <CourseMapPanel ref={mapRef} course={course} className="ml-auto" />
+            <CourseMapPanel ref={mapRef} course={course} className="[grid-area:map]" />
           </div>
           <div ref={profilePanelRef}>
             {profileChart ? <div className={`mt-2 ${floatingPanel} ${ridePanelPadding}`}>{profileChart}</div> : null}

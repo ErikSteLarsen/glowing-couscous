@@ -21,7 +21,7 @@ const bundle = { exports: {} };
 new Function('require', 'module', 'exports', outputFiles[0].text)(createRequire(import.meta.url), bundle, bundle.exports);
 const { peloton, roadPath, lakesideLoop: course, defaultLook, Scene, Mesh, PerspectiveCamera, MOST_DRAWN, SOLO_LANE, riderStock, Vector3, Group, BoxGeometry, MeshLambertMaterial } = bundle.exports;
 
-const other = (id, gapM, speedMps = 8, slot = -1, paused = false) => ({ id, name: `Rider ${id}`, look: defaultLook, atM: 500 + gapM, gapM, speedMps, paused, watts: 180, slot });
+const other = (id, gapM, speedMps = 8, slot = -1, paused = false) => ({ id, name: `Rider ${id}`, look: defaultLook, atM: 500 + gapM, gapM, speedMps, paused, watts: 180, slot, says: null });
 /** The road is straight enough over a few metres to measure along and across it from the centre line. */
 const at = roadPath(course);
 function place(bike, around) {
@@ -136,6 +136,27 @@ test('names cover nobody, the rider\'s own head and body included', () => {
     const half = tag.name.length * 3.3 + 8;
     assert.ok(Math.abs(point.x - tag.x) >= half || point.y > tag.y || point.y < tag.y - 19, `${tag.name} covers a rider`);
   }
+  riders.dispose();
+});
+
+test('someone talking is tagged first, and their bubble covers no other name', () => {
+  const others = [other(70, 4), other(71, 7), other(72, 11), other(73, 16), other(74, 22), other(75, 40)];
+  others[5].says = 'Anyone up for a steady lap together after this one?';
+  const { riders, own } = ride(others, 5);
+  const camera = new PerspectiveCamera(60, 1.6, 0.1, 500);
+  camera.position.copy(at(own.place - 12, own.lane, 4));
+  camera.lookAt(at(own.place + 10, own.lane, 1));
+  camera.updateMatrixWorld();
+  const tags = riders.tags(camera, 1440, 900);
+  assert.equal(tags[0].id, 75);
+  assert.equal(tags[0].says, others[5].says);
+  for (const tag of tags.slice(1)) {
+    assert.equal(tag.says, null);
+    assert.ok(tag.y <= tags[0].y - tags[0].h || tag.y - tag.h >= tags[0].y || Math.abs(tag.x - tags[0].x) >= tag.half + tags[0].half);
+  }
+  others[5].says = null;
+  riders.update(others, own, 5000, 0);
+  assert.ok(riders.tags(camera, 1440, 900).every((tag) => tag.says === null && tag.h === 21));
   riders.dispose();
 });
 
