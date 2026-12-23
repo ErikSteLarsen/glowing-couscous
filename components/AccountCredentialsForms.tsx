@@ -94,7 +94,7 @@ function ChangePasswordForm({ resetEmailAvailable, onDone, onCancel }: FormProps
 
   const forgotHint = resetEmailAvailable
     ? <>Forgot it? <Link href="/forgot-password" className="font-medium text-[var(--brand)] underline underline-offset-4 hover:decoration-2">Reset it by email</Link>.</>
-    : 'Forgot it? Reset emails aren’t available yet. Contact the person who invited you to Tempo.';
+    : <>Forgot it? <Link href="/support" className="font-medium text-[var(--brand)] underline underline-offset-4 hover:decoration-2">Contact support</Link>.</>;
 
   return <ChangeForm id="change-password" title="Change password" intro="Other devices are signed out when you change it." errors={errors} pending={pending} submitLabel="Change password" pendingLabel="Changing password…" onSubmit={submit} onCancel={onCancel}>
     <TextField ref={firstField} id="change-password-current" label="Current password" type="password" autoComplete="current-password" value={currentPassword} onChange={(event) => setCurrentPassword(event.target.value)} error={errors.currentPassword} hint={forgotHint} required />

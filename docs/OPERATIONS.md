@@ -41,11 +41,10 @@ Use `pnpm`.
 5. Review pending migrations, then run `pnpm db:migrate`.
 6. Run `pnpm dev`.
 
-For production credential password recovery, set `RESEND_API_KEY`, a verified
-`PASSWORD_RESET_FROM_EMAIL`, and an HTTPS `AUTH_URL` in the server environment.
-See `.env.example`; the Resend account must allow sending from that address.
-Resend needs a domain you own; production has none yet, so Forgot password
-sends no email there. Until then, an admin can set a temporary password:
+For production credential password recovery, verify `temporide.app` in Resend, then
+set `RESEND_API_KEY` and `PASSWORD_RESET_FROM_EMAIL` in the server environment and
+redeploy. See `.env.example`. Reset links open `AUTH_URL`, or the public site when it is unset.
+Until then sign-in shows no Forgot password link, and an admin can set a temporary password:
 
 ```bash
 DATABASE_URL="<production pooled or direct URL>" pnpm admin:set-password friend@example.com           # dry run: prints the target

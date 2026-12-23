@@ -21,8 +21,8 @@ test('workspace geometry has one shared owner and authentication has a separate 
 });
 
 test('production routes do not override page width and auth uses its own frame', async () => {
-  for (const route of ['login', 'signup']) {
-    const source = await read(`app/(auth)/${route}/page.tsx`);
+  for (const file of ['login/LoginForm.tsx', 'signup/page.tsx']) {
+    const source = await read(`app/(auth)/${file}`);
     assert.match(source, /<AuthPageShell>/);
     assert.match(source, /align="center"/);
   }

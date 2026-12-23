@@ -50,7 +50,7 @@ test('anchor color inheritance stays in the base layer so link utilities can win
 });
 
 test('auth pages reuse shared accessible form styling', async () => {
-  const loginSource = await read('app/(auth)/login/page.tsx');
+  const loginSource = await read('app/(auth)/login/LoginForm.tsx');
   const signupSource = await read('app/(auth)/signup/page.tsx');
 
   const googleSource = await read('components/GoogleSignInSection.tsx');
