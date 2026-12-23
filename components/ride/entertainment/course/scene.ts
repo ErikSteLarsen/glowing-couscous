@@ -15,6 +15,8 @@ export type SceneFrame = {
   reducedMotion: boolean;
   /** Riders on the same course now. */
   others?: readonly OtherCyclist[];
+  /** The rider's place in their group (-1 alone), their number and the shared clock. */
+  together?: { slot: number; ownId: number; serverMs: number };
 };
 
 const COLORS = {

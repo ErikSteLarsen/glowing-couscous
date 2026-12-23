@@ -5,13 +5,12 @@ import { readJsonObject } from '@/lib/route-params';
 
 const unavailable = () => NextResponse.json({ available: false });
 
-/** The rider's choices, and how many ride each course now. */
+/** The rider's choices, and who rides each course now. */
 export async function GET() {
   if (!rideTogetherService.available) return unavailable();
   const { user, error } = await requireSignedInUser();
   if (error) return error;
-  const [settings, riding] = await Promise.all([rideTogetherService.getSettings(user.id), rideTogetherService.riding()]);
-  return NextResponse.json({ available: true, settings, riding });
+  return NextResponse.json({ available: true, ...await rideTogetherService.overview(user.id) });
 }
 
 export async function PUT(request: NextRequest) {

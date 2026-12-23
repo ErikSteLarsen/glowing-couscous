@@ -6,6 +6,8 @@ import { buttonFocusClassName, primaryButtonClassName, secondaryButtonClassName 
 import { RIDE_DEVICE_LABEL, RIDE_DEVICE_ROLES, RideDeviceControls } from './RideDevices';
 import { RouteProfile } from './RouteProfile';
 import { RouteScene } from './RouteScene';
+import { JoinChoice } from './together/JoinChoice';
+import type { Riding, RiderRef } from './together/use-ride-together';
 import { COURSES, lapClimbM, type CourseId } from '@/lib/ride/virtual-course';
 import type { FreeTrainerMode } from '@/lib/ride/recorder';
 import type { EntertainmentMode } from './entertainment/types';
@@ -31,7 +33,7 @@ const routeGround: Record<CourseId, string> = { lakeside: '#96714b', riverside: 
 /** The ride setup: devices, screen and route, one step at a time. */
 export function RideSetupPicker({
   controls, onStart, waitingForPower, onStartAnyway, onCancelStart,
-  courseId, onCourse, screen, onScreen, allowVideo, trainer, riding, together,
+  courseId, onCourse, screen, onScreen, allowVideo, trainer, riding, online = false, join = null, onJoin, together,
 }: {
   controls: ComponentProps<typeof RideDeviceControls>;
   onStart: () => void;
@@ -49,9 +51,13 @@ export function RideSetupPicker({
     onChoose: (mode: FreeTrainerMode) => void;
     stepper: ReactNode;
   } | null;
-  /** How many ride each route now, when known. */
-  riding?: Partial<Record<CourseId, number>>;
-  /** The choice to ride with others. */
+  /** Who rides each route now, when known. */
+  riding?: Riding;
+  /** The rider is Online, so can choose someone to join. */
+  online?: boolean;
+  join?: RiderRef | null;
+  onJoin?: (rider: RiderRef | null) => void;
+  /** The Online or Offline choice. */
   together?: ReactNode;
 }) {
   const [step, setStep] = useState(0);
@@ -169,7 +175,7 @@ export function RideSetupPicker({
                     <span className="grid">
                       {course.name}
                       <span className="data text-xs font-normal text-[#d8e1ea]">{Math.round(course.lengthM / 100) / 10} km, {Math.round(lapClimbM(course))} m climb</span>
-                      {riding?.[course.id] ? <span className="data mt-0.5 flex items-center gap-1 text-xs font-normal text-white"><Users aria-hidden="true" size={12} />{riding[course.id]} riding now</span> : null}
+                      {riding?.[course.id]?.count ? <span className="data mt-0.5 flex items-center gap-1 text-xs font-normal text-white"><Users aria-hidden="true" size={12} />{riding[course.id]?.count} riding now</span> : null}
                     </span>
                     {selected && <span className="ml-auto grid size-6 place-items-center rounded-full bg-[#0b0f16]/80"><Check aria-hidden="true" size={15} /></span>}
                   </button>
@@ -178,6 +184,7 @@ export function RideSetupPicker({
             </div>
             {COURSES[courseId].credit && <p className="mt-2 text-xs text-[var(--text-muted)]">{COURSES[courseId].credit}</p>}
             {together}
+            {online && onJoin && <JoinChoice key={courseId} riders={riding?.[courseId]?.riders ?? []} join={join} onJoin={onJoin} />}
             <RideDeviceControls {...controls} issuesOnly />
           </>
         )}

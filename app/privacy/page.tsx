@@ -16,7 +16,7 @@ export default function PrivacyPage() {
     <>
       <SiteHeader />
       <PageShell size="narrow">
-        <TopBar title="Privacy" description="Tempo Ride is a small training app. This page explains what it stores and why. Last updated 14 December 2026." />
+        <TopBar title="Privacy" description="Tempo Ride is a small training app. This page explains what it stores and why. Last updated 23 December 2026." />
         <div className="space-y-7 text-sm leading-relaxed text-[var(--text-secondary)]">
           <section className="space-y-2">
             <h2 className={sectionHeadingClassName}>What we store</h2>
@@ -49,7 +49,7 @@ export default function PrivacyPage() {
           {process.env.RIDE_TOGETHER_URL && (
             <section className="space-y-2">
               <h2 className={sectionHeadingClassName}>Riding online</h2>
-              <p>This is off until you turn it on. While you ride online, others on the same course see the name you chose, your rider’s appearance, your position and speed, and your power if you allow it. They never see your email address, weight or heart rate. Positions pass through Cloudflare while you ride and are not kept afterwards. You can go offline at any time.</p>
+              <p>You are offline until you choose Online. While you ride online, others on the same course see the name you chose, your rider’s appearance, your position and speed, and your power if you allow it. Signed-in athletes who are online can also see your name in the list of who rides a course, and can ask to ride with you; you choose whether to accept. They never see your email address, weight or heart rate. Positions pass through Cloudflare while you ride and are not kept afterwards. You can go offline at any time.</p>
             </section>
           )}
           <section className="space-y-2">

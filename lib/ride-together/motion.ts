@@ -13,6 +13,8 @@ export type Motion = {
   /** Server time this describes, ms. */
   atMs: number;
   paused: boolean;
+  /** Counts the rider's jumps along the road; a new number is shown at once, not slid to. */
+  hop: number;
 };
 
 /** An acceleration fades over about this long: nobody keeps speeding up at the same rate. */
@@ -36,19 +38,23 @@ export function predictSpeed(motion: Motion, nowMs: number): number {
 }
 
 /** Others may see the rider this far off before a new description goes out. */
-const DRIFT_M = 0.2;
+const DRIFT_M = 0.3;
 const SPEED_DRIFT_MPS = 0.4;
 const MIN_INTERVAL_MS = 200;
-const HEARTBEAT_MS = 2000;
+const HEARTBEAT_MS = 3000;
+/** A group carrying a rider along faster or slower than their own speed counts from this much. */
+const CARRIED_MPS = 0.5;
 const PAUSED_HEARTBEAT_MS = 5000;
 
-export type OwnPosition = { distanceM: number; speedMps: number; paused: boolean };
+export type OwnPosition = { distanceM: number; speedMps: number; paused: boolean; hop?: number };
 
 /** Decides when the rider's own movement needs describing again. */
 export function createMotionReporter() {
   let sent: Motion | null = null;
-  let last: { speedMps: number; atMs: number } | null = null;
+  let last: { distanceM: number; speedMps: number; atMs: number; hop: number } | null = null;
   let accel = 0;
+  // How much faster the place on the road moves than the rider's own speed, as when a group pulls them along.
+  let carried = 0;
   return {
     /** The description to send now, or null while the last one still holds. `nowMs` is server time. */
     next(own: OwnPosition, nowMs: number): Motion | null {
@@ -56,22 +62,28 @@ export function createMotionReporter() {
       if (own.paused) accel = 0;
       else if (last && dt > 0 && dt < 3) accel += ((own.speedMps - last.speedMps) / dt - accel) * (1 - Math.exp(-dt / 0.6));
       else if (dt >= 3) accel = 0;
-      last = { speedMps: own.speedMps, atMs: nowMs };
+      const hop = own.hop ?? 0;
+      if (!own.paused && last && last.hop === hop && dt > 0 && dt < 3) {
+        carried += ((own.distanceM - last.distanceM) / dt - own.speedMps - carried) * (1 - Math.exp(-dt / 1.5));
+      } else carried = 0;
+      last = { distanceM: own.distanceM, speedMps: own.speedMps, atMs: nowMs, hop };
+      const speed = own.paused ? 0 : Math.max(0, own.speedMps + (Math.abs(carried) > CARRIED_MPS ? carried : 0));
       if (sent) {
         const since = nowMs - sent.atMs;
-        const changed = own.paused !== sent.paused;
+        const changed = own.paused !== sent.paused || hop !== sent.hop;
         const drifted = Math.abs(predict(sent, nowMs) - own.distanceM) > DRIFT_M
-          || Math.abs(predictSpeed(sent, nowMs) - (own.paused ? 0 : own.speedMps)) > SPEED_DRIFT_MPS;
+          || Math.abs(predictSpeed(sent, nowMs) - speed) > SPEED_DRIFT_MPS;
         // Server time can step back a little when the clock estimate improves.
         const due = since < 0 || since >= (own.paused ? PAUSED_HEARTBEAT_MS : HEARTBEAT_MS);
         if (!changed && !due && !(drifted && since >= MIN_INTERVAL_MS)) return null;
       }
       sent = {
         distanceM: own.distanceM,
-        speedMps: own.paused ? 0 : own.speedMps,
+        speedMps: speed,
         accelMps2: Math.max(-4, Math.min(4, accel)),
         atMs: nowMs,
         paused: own.paused,
+        hop,
       };
       return sent;
     },
@@ -95,7 +107,7 @@ export function createRemoteTrack(first: Motion) {
   return {
     receive(next: Motion, nowMs: number) {
       const gap = predict(motion, nowMs) + offsetNow(nowMs) - predict(next, nowMs);
-      offset = Math.abs(gap) > SNAP_M ? 0 : gap;
+      offset = next.hop !== motion.hop || Math.abs(gap) > SNAP_M ? 0 : gap;
       if (offset === 0) shown = null;
       offsetAt = nowMs;
       motion = next;

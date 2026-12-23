@@ -102,20 +102,20 @@ test('a ride kept online survives a crash and a lost device, continues on anothe
       await page.getByRole('button', { name: 'Start free ride', exact: true }).click();
       await page.getByRole('button', { name: 'Pause', exact: true }).waitFor();
 
-      // Two minutes on the trainer: the server follows about every ten seconds.
-      for (let tenSeconds = 1; tenSeconds <= 12; tenSeconds += 1) {
-        await page.clock.runFor(10_000);
-        await expect.poll(onlineSec).toBeGreaterThanOrEqual((tenSeconds - 1) * 10);
+      // Two minutes on the trainer: the server follows about once a minute.
+      for (let minute = 1; minute <= 2; minute += 1) {
+        await page.clock.runFor(60_000);
+        await expect.poll(onlineSec).toBeGreaterThanOrEqual((minute - 1) * 60);
       }
       const periodicWrites = log.filter((entry) => entry.startsWith('PUT')).length;
-      assert.ok(periodicWrites <= 16, `${periodicWrites} writes in two minutes`);
+      assert.ok(periodicWrites <= 6, `${periodicWrites} writes in two minutes`);
 
-      // Five more seconds, then the tab is hidden (lid closing, app switch): the last seconds go out at once.
-      await page.clock.runFor(5000);
+      // Half a minute more, then the tab is hidden (lid closing, app switch): the last seconds go out at once.
+      await page.clock.runFor(30_000);
       const beforeHide = await onlineSec();
-      assert.ok(beforeHide < 125, 'the regular write has not happened yet');
+      assert.ok(beforeHide < 150, 'the regular write has not happened yet');
       await hide(page);
-      await expect.poll(onlineSec).toBe(125);
+      await expect.poll(onlineSec).toBe(150);
 
       // The laptop dies. Its storage is gone with it: the rider picks up a tablet.
       await crash(laptop, page);
@@ -124,7 +124,7 @@ test('a ride kept online survives a crash and a lost device, continues on anothe
       await serveRideApi(tablet, api);
       const list = await tablet.newPage();
       await list.goto(`${origin}/?notice&server`);
-      await list.getByText(`${formatDuration(125)} recorded, kept online`, { exact: false }).waitFor();
+      await list.getByText(`${formatDuration(150)} recorded, kept online`, { exact: false }).waitFor();
       await list.close();
 
       page = await tablet.newPage();
@@ -132,18 +132,18 @@ test('a ride kept online survives a crash and a lost device, continues on anothe
       await page.goto(`${origin}/?free&server`);
       await page.getByRole('heading', { name: 'Unfinished ride found' }).waitFor();
       await page.getByText(/kept online$/).waitFor();
-      await page.getByText('2:05', { exact: true }).waitFor();
+      await page.getByText('2:30', { exact: true }).waitFor();
       await expect(page.getByText('Avg power').locator('..')).toContainText('210');
       await page.getByRole('button', { name: 'Restore paused ride' }).click();
       await page.getByRole('button', { name: 'Resume', exact: true }).click();
-      await page.clock.runFor(20_000);
-      await expect.poll(onlineSec).toBeGreaterThanOrEqual(140);
+      await page.clock.runFor(65_000);
+      await expect.poll(onlineSec).toBeGreaterThanOrEqual(210);
 
       await page.getByRole('button', { name: 'Finish', exact: true }).click();
       await page.getByRole('button', { name: 'Finish and save' }).click();
       await page.getByText('Saved as “Free ride” in My activities.').waitFor();
       const activity = await db.activity.findFirstOrThrow({ where: { athleteId: user.id } });
-      assert.ok(activity.durationSec >= 145, `${activity.durationSec} s saved`);
+      assert.ok(activity.durationSec >= 215, `${activity.durationSec} s saved`);
       assert.equal(await openDrafts(), 0, 'saving closed the online copy');
 
       // The laptop comes back with its own shorter copy of the ride: saving it finds the saved ride.
@@ -163,8 +163,8 @@ test('a ride kept online survives a crash and a lost device, continues on anothe
       await openRouteStep(second, 'Data');
       await second.getByRole('button', { name: /^Start (free ride|without devices)$/ }).first().click();
       // A hard crash with no page hide: the server is at most one interval behind.
-      await second.clock.runFor(41_000);
-      await expect.poll(onlineSec).toBeGreaterThanOrEqual(30);
+      await second.clock.runFor(91_000);
+      await expect.poll(onlineSec).toBeGreaterThanOrEqual(60);
       await crash(tablet, second);
       page = await laptop.newPage();
       await page.goto(`${origin}/?notice&server`);

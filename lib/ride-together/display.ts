@@ -1,18 +1,4 @@
-/** Where other riders are drawn. Only the picture changes here, never anyone's ride. */
-
-/** `true`: where riders really are. `together`: everyone stays in sight, in the right order. */
-export type TogetherMode = 'true' | 'together';
-
-/** Riders closer than about this are drawn where they are; the rest of the road is squeezed. */
-const NEAR_M = 4;
-
-/**
- * The gap to draw, metres ahead (+) or behind (−). Keeping together squeezes 100 m into about 16 m and 1 km into
- * 25 m. It never changes who is ahead, so a pass is still a pass and happens when it really happens.
- */
-export function shownGap(gapM: number, mode: TogetherMode): number {
-  return mode === 'true' ? gapM : NEAR_M * Math.asinh(gapM / NEAR_M);
-}
+/** How other riders are described on screen. */
 
 /** "240 m ahead", "1.2 km behind" or "beside you". */
 export function gapText(gapM: number): string {

@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { defaultLook } from '../lib/ride/rider-look.ts';
 import { createTogether } from '../lib/ride-together/client.ts';
 import { createMotionReporter, createRemoteTrack, predict, type Motion } from '../lib/ride-together/motion.ts';
 import { CLOSE, MAX_MESSAGE_BYTES, motionRow, parseClientMessage } from '../lib/ride-together/protocol.ts';
 import { GRACE_MS, LONG_PAUSE_MS, createRoom, lapGap } from '../lib/ride-together/room.ts';
 import { sign, verify } from '../lib/ride-together/ticket.ts';
 
-const riding = (distanceM: number, atMs: number, speedMps = 8): Motion => ({ distanceM, speedMps, accelMps2: 0, atMs, paused: false });
+const riding = (distanceM: number, atMs: number, speedMps = 8): Motion => ({ distanceM, speedMps, accelMps2: 0, atMs, paused: false, hop: 0 });
 const say = (motion: Motion, watts: number | null = null) => JSON.stringify(['u', ...motionRow(motion, watts)]);
 
 function world() {
@@ -17,7 +18,7 @@ function world() {
     close: (connection, code) => { closed.push([connection, code]); },
   });
   const heard = (connection: string, kind: string) => (told.get(connection) ?? []).filter((message) => message[0] === kind);
-  const join = (key: string, now = 0, connection = key) => room.join(connection, { rider: key, name: key.toUpperCase(), lapM: 10_000 }, now);
+  const join = (key: string, now = 0, connection = key) => room.join(connection, { rider: key, name: key.toUpperCase(), lapM: 10_000, look: defaultLook }, now);
   return { room, closed, heard, join, forget: () => told.clear() };
 }
 
@@ -25,7 +26,7 @@ test('steady riding needs only heartbeats, and a surge is reported at once', () 
   const reporter = createMotionReporter();
   let sent = 0;
   for (let t = 0; t < 10_000; t += 250) if (reporter.next({ distanceM: 8 * t / 1000, speedMps: 8, paused: false }, t)) sent++;
-  assert.equal(sent, 5);
+  assert.equal(sent, 4);
   assert.ok(reporter.next({ distanceM: 80.5, speedMps: 9, paused: false }, 10_000));
 });
 
@@ -91,21 +92,21 @@ test('a change is told once', () => {
 
 test('a brief disconnect goes unseen, a long one or leaving does not', () => {
   const { room, heard, join, forget } = world();
-  for (const key of ['a', 'b']) { join(key); room.message(key, key, say(riding(0, 0)), 0); }
+  const [, b] = ['a', 'b'].map((key) => { const member = join(key); room.message(key, key, say(riding(0, 0)), 0); return member; });
   room.flush(0);
   forget();
   room.disconnect('b', 'b', false);
   room.flush(3000);
   assert.equal(heard('a', 'g').length, 0);
   const again = join('b', 4000, 'b2');
-  assert.equal(again.id, 2);
+  assert.equal(again.id, b.id);
   room.message('b2', 'b', say(riding(30, 4000)), 4000);
   room.flush(4000);
   assert.equal(heard('a', 'g').length, 0);
   room.disconnect('b2', 'b', false);
   room.message('a', 'a', say(riding(100, 15_000)), 15_000);
   room.flush(4000 + GRACE_MS);
-  assert.deepEqual(heard('a', 'g'), [['g', [2]]]);
+  assert.deepEqual(heard('a', 'g'), [['g', [b.id]]]);
   assert.equal(room.count(4000 + GRACE_MS), 1);
   room.disconnect('a', 'a', true);
   assert.equal(room.size, 0);
@@ -142,7 +143,7 @@ test('a flood or a malformed message ends the connection', () => {
 
 test('the room accepts only plausible movement', () => {
   assert.ok(parseClientMessage(say(riding(1, 1), 250)));
-  for (const bad of ['["u",1,2,0,1,0]', '["u",1,99,0,1,0,null]', '["u",-1,2,0,1,0,null]', '["u",1,2,0,1,2,null]', '["u","1",2,0,1,0,null]', '["u",1,2,0,1,0,9999]', '["x"]', '[', ' '.repeat(MAX_MESSAGE_BYTES + 1), 5]) assert.equal(parseClientMessage(bad), null, String(bad));
+  for (const bad of ['["u",1,2,0,1,0,null]', '["u",1,99,0,1,0,null,0]', '["u",-1,2,0,1,0,null,0]', '["u",1,2,0,1,2,null,0]', '["u","1",2,0,1,0,null,0]', '["u",1,2,0,1,0,9999,0]', '["u",1,2,0,1,0,null,1000]', '["u",1,2,0,1,0,null,0.5]', '["j",0]', '["j",1.5]', '["j",2147483648]', '["a",1,2]', '["a",1]', '["l",1]', '["x"]', '[', ' '.repeat(MAX_MESSAGE_BYTES + 1), 5]) assert.equal(parseClientMessage(bad), null, String(bad));
 });
 
 test('a ticket holds only with its signature and before it expires', async () => {

@@ -1,27 +1,37 @@
 #!/usr/bin/env node
 // Simulated riders to ride with, on the local realtime service. They wait for the first real rider on the course,
-// line up around them and ride at their own power. Anyone who gets too far away comes back round.
-//   node scripts/ride-together-riders.mjs --course lakeside --riders 6
+// line up around them and ride at their own power. Anyone who gets too far away comes back round, unless in a group.
+// They say yes to an ask after a moment (--decline says no), and --ask has the first of them ask someone by name.
+//   node scripts/ride-together-riders.mjs --course lakeside --riders 6 [--decline] [--ask Kari]
 import { parseArgs } from 'node:util';
 import { createTogether } from '../lib/ride-together/client.ts';
+import { keepWithGroup } from '../lib/ride-together/group.ts';
 import { lapGap } from '../lib/ride-together/room.ts';
 import { sign } from '../lib/ride-together/ticket.ts';
+import { defaultLook, palettes } from '../lib/ride/rider-look.ts';
 import { COURSES, createRiderState, isCourseId, lapDistance, riderPhysics, step } from '../lib/ride/virtual-course.ts';
 
-const { values } = parseArgs({ options: { course: { type: 'string', default: 'lakeside' }, riders: { type: 'string', default: '6' }, url: { type: 'string', default: 'ws://127.0.0.1:8790' } } });
+const { values } = parseArgs({ options: {
+  course: { type: 'string', default: 'lakeside' }, riders: { type: 'string', default: '6' }, url: { type: 'string', default: 'ws://127.0.0.1:8790' },
+  decline: { type: 'boolean', default: false }, ask: { type: 'string' },
+} });
 if (!isCourseId(values.course) || !['127.0.0.1', 'localhost'].includes(new URL(values.url).hostname)) throw new Error('Choose a known course and the local realtime service.');
 const course = COURSES[values.course];
 const secret = process.env.RIDE_TOGETHER_SECRET ?? 'local-only-secret';
 const NAMES = ['Ingrid', 'Jonas', 'Sofie', 'Mats', 'Nora', 'Emil', 'Thea', 'Oskar', 'Maja', 'Henrik', 'Ida', 'Lars', 'Vilde', 'Sander', 'Live', 'Tobias', 'Selma', 'Aksel', 'Ella', 'Filip', 'Tuva', 'Magnus', 'Frida', 'Noah'];
 const FAR_M = 500;
+const THINK_MS = 2000;
+const pick = (palette, i) => palettes[palette][i % palettes[palette].length].id;
 
 const riders = Array.from({ length: Math.min(60, Number(values.riders)) }, (_, i) => {
   const name = NAMES[i] ?? `Rider ${i + 1}`;
+  const look = { ...defaultLook, body: i % 2 ? 'female' : 'male', jersey: pick('jersey', i), helmet: pick('helmet', i), frame: pick('frame', i) };
   return {
-    name, base: 125 + ((i * 53) % 110), watts: 150, changeAt: 0, paused: 0, state: createRiderState(400 + i * 60, 7),
+    name, base: 125 + ((i * 53) % 110), watts: 150, changeAt: 0, state: createRiderState(400 + i * 60, 7),
+    hop: 0, glide: 0, groupAt: 0, askedAt: new Map(),
     link: createTogether({
       now: Date.now,
-      getTicket: async () => ({ url: `${values.url}/ride`, ticket: await sign(secret, { room: `${course.id}.2`, lapM: course.lengthM, rider: `simulated-${i}`, name, expiresAt: Date.now() + 60_000 }) }),
+      getTicket: async () => ({ url: `${values.url}/ride`, ticket: await sign(secret, { room: `${course.id}.2`, lapM: course.lengthM, rider: `simulated-${i}`, name, look, expiresAt: Date.now() + 60_000 }) }),
     }),
   };
 });
@@ -30,6 +40,53 @@ const person = () => {
   for (const { link } of riders) for (const other of link.riders.values()) if (!ours.has(other.name)) return other.track.distanceAt(link.serverNow());
   return null;
 };
+const jump = (rider, metres) => {
+  let at = rider.state.distanceM + metres;
+  while (at < 0) at += course.lengthM;
+  rider.state = createRiderState(at, rider.state.speedMps);
+  rider.hop = (rider.hop + 1) % 1000;
+};
+
+/** Once a second a follower's place is moved toward the group, as in a real ride. */
+function follow(rider) {
+  const { link } = rider;
+  const place = link.group.indexOf(link.ownId);
+  const leader = place > 0 ? link.riders.get(link.group[0]) : null;
+  rider.glide = 0;
+  if (!leader) return;
+  const move = keepWithGroup({
+    roadM: rider.state.distanceM, speedMps: rider.state.speedMps, leaderRoadM: leader.track.distanceAt(link.serverNow()),
+    leaderSpeedMps: leader.track.speedAt(link.serverNow()), place, lapM: course.lengthM,
+  });
+  if (move.kind === 'hop') jump(rider, move.metres);
+  else if (move.kind === 'glide') rider.glide = move.metres;
+}
+
+function answer(rider, now) {
+  for (const { id, name } of rider.link.asks) {
+    if (!rider.askedAt.has(id)) rider.askedAt.set(id, now);
+    else if (now - rider.askedAt.get(id) > THINK_MS) {
+      rider.askedAt.delete(id);
+      rider.link.answer(id, !values.decline);
+      console.log(`${rider.name} told ${name} ${values.decline ? 'not now' : 'yes'}.`);
+    }
+  }
+}
+
+let wanted = values.ask, reported = false;
+function askByName() {
+  const [first] = riders;
+  if (wanted) {
+    const other = [...first.link.riders.values()].find(({ name }) => name === wanted);
+    if (!other) return;
+    first.link.ask(other.id, other.name);
+    console.log(`${first.name} asked to ride with ${other.name}.`);
+    wanted = undefined;
+  } else if (values.ask && !reported && !first.link.asking) {
+    reported = true;
+    console.log(first.link.failed ? `${first.name}'s ask failed: ${first.link.failed.reason}.` : `${first.name} is riding with ${values.ask}.`);
+  }
+}
 
 let met = false, last = performance.now();
 setInterval(() => {
@@ -37,18 +94,20 @@ setInterval(() => {
   last = now;
   const at = person();
   if (at !== null && !met) console.log('A rider joined. Lining up around them.');
+  askByName();
   riders.forEach((rider, i) => {
-    if (at !== null) {
+    if (at !== null && !rider.link.group.length) {
       const gap = lapGap(at, rider.state.distanceM, course.lengthM);
-      if (!met || Math.abs(gap) > FAR_M) {
-        // First around the rider, later in from the other side.
-        const place = met ? -Math.sign(gap) * (FAR_M - 60) : [-6, 12, 30, -25, 70, 140][i % 6] + Math.floor(i / 6) * 45;
-        rider.state = createRiderState(lapDistance(at + place, course), rider.state.speedMps);
-      }
+      // First around the rider, later in from the other side.
+      if (!met) jump(rider, lapDistance(at + [-6, 12, 30, -25, 70, 140][i % 6] + Math.floor(i / 6) * 45, course) - rider.state.distanceM);
+      else if (Math.abs(gap) > FAR_M) jump(rider, -gap - Math.sign(gap) * (FAR_M - 60));
     }
+    answer(rider, now);
+    if (now - rider.groupAt >= 1000) { rider.groupAt = now; follow(rider); }
     if (now > rider.changeAt) { rider.watts = rider.base * (0.8 + Math.random() * 0.45); rider.changeAt = now + 8000 + Math.random() * 25_000; }
     step(rider.state, rider.watts * (0.96 + Math.random() * 0.08), dt, course, riderPhysics(75));
-    rider.link.update({ distanceM: rider.state.distanceM, speedMps: rider.state.speedMps, paused: false, watts: i % 3 ? rider.watts : null });
+    rider.state.distanceM = Math.max(0, rider.state.distanceM + rider.glide * dt);
+    rider.link.update({ distanceM: rider.state.distanceM, speedMps: rider.state.speedMps, paused: false, hop: rider.hop, watts: i % 3 ? rider.watts : null });
   });
   met = at !== null;
 }, 100);

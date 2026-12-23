@@ -89,11 +89,23 @@ function chainLine(x: number): Point[] {
 }
 
 export function bicycle(group: THREE.Group, look: RiderLook) {
+  const work = buildBicycle(group, look);
+  for (;;) {
+    const step = work.next();
+    if (step.done) return step.value;
+  }
+}
+
+/** The same bike a piece at a time, so building another rider's never holds up a frame. */
+export function* buildBicycle(group: THREE.Group, look: RiderLook) {
   const accent = new THREE.Color(swatch('frame', look.frame).hex);
   const base = look.frame === 'midnight-blue' ? new THREE.Color(0x0c1120)
     : accent.clone().multiplyScalar(look.frame === 'white' ? 0.51 : 0.19);
   const enamel = { base, accent };
-  const wheels = [wheel(group, look, -0.5), wheel(group, look, 0.5)];
+  const wheels = [wheel(group, look, -0.5)];
+  yield;
+  wheels.push(wheel(group, look, 0.5));
+  yield;
   // The tubes swell where they meet, so the frame reads as one moulded piece.
   part(group, ({ loft }) => {
     loft(enamel, [[-0.036, hub.y, hub.z, 0.074, 0.074], [0.036, hub.y, hub.z, 0.074, 0.074]]);
@@ -122,6 +134,7 @@ export function bicycle(group: THREE.Group, look: RiderLook) {
       ], 16);
     }
   }, lacquer());
+  yield;
   part(group, ({ tube, oval, bar, loft }) => {
     // Storage box behind the stem.
     loft(black, [[0, 0.792, -0.13, 0.018, 0.02], [0, 0.812, -0.17, 0.034, 0.04], [0, 0.829, -0.235, 0.042, 0.054], [0, 0.84, -0.295, 0.041, 0.048], [0, 0.841, -0.32, 0.034, 0.036]]);
@@ -157,12 +170,14 @@ export function bicycle(group: THREE.Group, look: RiderLook) {
     for (const [y, z] of [[0.262, 0.503], [0.205, 0.485]]) tube(black, [0.0445, y, z], [0.0495, y, z], 0.012, 0.012, 20);
     oval(graphite, [0.057, 0.262, 0.503], [0.004, 0.006, 0.006]);
   });
+  yield;
   // Keep the front end and both hand contacts in one steering frame.
   const fork = new THREE.Group();
   group.add(fork);
   fork.add(wheels[0]);
-  const pivot = new V(0, 0.815, -0.34);
-  const steerAxis = new V(0, 0.15, 0.046).normalize();
+  fork.name = 'fork';
+  wheels[0].name = 'front-wheel';
+  wheels[1].name = 'rear-wheel';
   part(fork, ({ loft }) => {
     for (const side of [-1, 1]) {
       loft(enamel, [
@@ -192,9 +207,15 @@ export function bicycle(group: THREE.Group, look: RiderLook) {
       loft(steel, [[x, 0.92, -0.546, 0.017, 0.014], [x, 0.885, -0.553, 0.016, 0.011], [x, 0.84, -0.556, 0.017, 0.01], [x, 0.805, -0.55, 0.016, 0.009]], 14);
     }
   });
-  function steer(angle: number) {
+  return { wheels, fork, steer: steering(fork) };
+}
+
+/** Turns the front end about the steering axis. */
+export function steering(fork: THREE.Object3D) {
+  const pivot = new V(0, 0.815, -0.34);
+  const steerAxis = new V(0, 0.15, 0.046).normalize();
+  return (angle: number) => {
     fork.quaternion.setFromAxisAngle(steerAxis, angle);
     fork.position.copy(pivot).applyQuaternion(fork.quaternion).negate().add(pivot);
-  }
-  return { wheels, fork, steer };
+  };
 }

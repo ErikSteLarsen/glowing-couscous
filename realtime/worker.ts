@@ -13,7 +13,10 @@ const ROOM = /^[a-z]{1,20}\.\d{1,3}$/;
 export class CourseRoom extends DurableObject<Env> {
   room = createRoom<WebSocket>({
     send: (socket, message) => { try { socket.send(message); } catch { /* closing */ } },
-    close: (socket, code) => { try { socket.close(code); } catch { /* closed */ } },
+    close: (socket, code) => {
+      // A socket that was given up must not be restored as a rider later.
+      try { socket.serializeAttachment(null); socket.close(code); } catch { /* closed */ }
+    },
   });
   timer: ReturnType<typeof setTimeout> | null = null;
   soon = false;
@@ -25,6 +28,8 @@ export class CourseRoom extends DurableObject<Env> {
       const member = socket.deserializeAttachment() as Member | null;
       if (member) this.room.join(socket, member, Date.now());
     }
+    // Restored riders are looked after even if none of them says anything.
+    if (this.room.size) this.flushSoon();
   }
 
   async fetch(request: Request) {
@@ -36,16 +41,18 @@ export class CourseRoom extends DurableObject<Env> {
     return new Response(null, { status: 101, webSocket: client, headers: { 'Sec-WebSocket-Protocol': SUBPROTOCOL } });
   }
 
-  async count() { return this.room.count(Date.now()); }
+  async riding() { const riders = this.room.list(Date.now()); return { count: riders.length, riders }; }
 
   webSocketMessage(socket: WebSocket, message: string | ArrayBuffer) {
-    const { rider } = socket.deserializeAttachment() as Member;
+    const member = socket.deserializeAttachment() as Member | null;
+    if (!member) return;
+    const { rider } = member;
     if (this.room.message(socket, rider, message, Date.now())) this.flushSoon();
   }
 
   webSocketClose(socket: WebSocket, code: number) {
-    const { rider } = socket.deserializeAttachment() as Member;
-    this.room.disconnect(socket, rider, code === 1000);
+    const member = socket.deserializeAttachment() as Member | null;
+    if (member) this.room.disconnect(socket, member.rider, code === 1000);
     try { socket.close(); } catch { /* closed */ }
     this.flushSoon();
   }
@@ -61,10 +68,14 @@ export class CourseRoom extends DurableObject<Env> {
     this.soon = false;
     this.flushedAt = Date.now();
     this.room.flush(this.flushedAt);
-    // Look again later so a rider who dropped out silently is removed.
-    this.timer = this.room.size ? setTimeout(() => this.flush(), GRACE_MS / 4) : null;
+    // Look again later so a rider who dropped out silently is removed, and sooner when an ask runs out.
+    const due = this.room.nextDue() ?? Infinity;
+    this.timer = this.room.size ? setTimeout(() => this.flush(), Math.max(0, Math.min(GRACE_MS / 4, due - Date.now()))) : null;
   }
 }
+
+/** Riders are in Europe, so their rooms start there. */
+const roomStub = (env: Env, room: string) => env.ROOMS.getByName(room, { locationHint: 'weur' });
 
 export default {
   async fetch(request, env) {
@@ -74,8 +85,8 @@ export default {
       const asked = await verify<{ rooms: string[]; expiresAt: number }>(env.RIDE_TOGETHER_SECRET, request.headers.get('authorization') ?? '', Date.now());
       if (!asked) return new Response(null, { status: 403 });
       const rooms = asked.rooms.filter((room) => ROOM.test(room)).slice(0, 20);
-      const counts = await Promise.all(rooms.map((room) => env.ROOMS.getByName(room).count()));
-      return Response.json(Object.fromEntries(rooms.map((room, i) => [room, counts[i]])));
+      const riding = await Promise.all(rooms.map((room) => roomStub(env, room).riding()));
+      return Response.json(Object.fromEntries(rooms.map((room, i) => [room, riding[i]])));
     }
     if (url.pathname !== '/ride' || request.headers.get('upgrade') !== 'websocket') return new Response(null, { status: 404 });
     const [protocol, token] = (request.headers.get('sec-websocket-protocol') ?? '').split(',').map((part) => part.trim());
@@ -83,6 +94,6 @@ export default {
     if (!ticket || !ROOM.test(ticket.room)) return new Response(null, { status: 403 });
     const headers = new Headers(request.headers);
     headers.set('x-ticket', JSON.stringify(ticket).replace(/[\u007f-\uffff]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`));
-    return env.ROOMS.getByName(ticket.room).fetch(new Request(request, { headers }));
+    return roomStub(env, ticket.room).fetch(new Request(request, { headers }));
   },
 } satisfies ExportedHandler<Env>;

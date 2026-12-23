@@ -1,13 +1,21 @@
 import { SNAP_M } from './course-follow.ts';
 import { gradientAt, headingAt, type RiderState, type VirtualCourse } from './virtual-course.ts';
 
+/** Riders close by: how much they matter (0 to 1), how far behind, and how far to the side, metres. */
+export type Company = { near: number; behindM: number; sideM: number };
+const ALONE: Company = { near: 0, behindM: 0, sideM: 0 };
+
 export function courseCamera(course: VirtualCourse) {
   let lastDistance: number | undefined;
   let yaw = 0;
   let pitch = 0;
   let back = 0;
+  // Room made for company: further back, higher and toward them.
+  let further = 0;
+  let lift = 0;
+  let side = 0;
 
-  return ({ distanceM, speedMps }: RiderState, dt: number, paused: boolean) => {
+  function update({ distanceM, speedMps }: RiderState, dt: number, paused: boolean, company: Company = ALONE) {
     const reset = lastDistance === undefined || Math.abs(distanceM - lastDistance) > SNAP_M;
     if (reset || !paused) {
       lastDistance = distanceM;
@@ -21,7 +29,12 @@ export function courseCamera(course: VirtualCourse) {
       pitch = ease(pitch, Math.atan(gradientAt(distanceM, course)), 3);
       const fast = Math.max(0, Math.min(1, (speedMps * 3.6 - 35) / 20));
       back = ease(back, 9.2 + 0.6 * fast * fast * (3 - 2 * fast), 1.25);
+      further = ease(further, company.near * 1.2 + 0.3 * Math.max(0, company.behindM), 1);
+      lift = ease(lift, company.near * 0.9 + 0.12 * Math.max(0, company.behindM), 1);
+      side = ease(side, company.sideM * 0.4, 1);
     }
-    return { yaw, pitch, back };
-  };
+    return { yaw, pitch, back: back + further, lift, side };
+  }
+  /** After a jump along the road the next view starts fresh. */
+  return Object.assign(update, { reset() { lastDistance = undefined; } });
 }

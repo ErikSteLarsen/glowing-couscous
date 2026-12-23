@@ -82,3 +82,23 @@ test('the moving camera follows the same line at 30 and 120 fps', () => {
   }
   assert.ok(Math.abs(run(30).yaw - run(120).yaw) < 0.003);
 });
+
+test('company eases the camera back, up and toward them, and away again', () => {
+  const camera = courseCamera(lakesideLoop);
+  const rider = { distanceM: 100, speedMps: 8 };
+  const alone = camera(rider, 0, false);
+  const first = camera(rider, 1 / 60, false, { near: 1, behindM: 4, sideM: -0.8 });
+  assert.ok(first.back - alone.back < 0.1 && first.lift < 0.05, 'no jump');
+  const close = camera(rider, 8, false, { near: 1, behindM: 4, sideM: -0.8 });
+  assert.ok(close.back - alone.back > 2 && close.lift > 1.2 && close.side < -0.3);
+  const after = camera(rider, 8, false);
+  assert.ok(Math.abs(after.back - alone.back) < 0.01 && after.lift < 0.01 && Math.abs(after.side) < 0.01);
+});
+
+test('a reset forgets the view after a short jump along the road', () => {
+  const camera = courseCamera(lakesideLoop);
+  camera({ distanceM: 100, speedMps: 8 }, 0, false);
+  camera.reset();
+  const rider = { distanceM: 112, speedMps: 8 };
+  assert.deepEqual(camera(rider, 0.01, false), courseCamera(lakesideLoop)(rider, 0, false));
+});

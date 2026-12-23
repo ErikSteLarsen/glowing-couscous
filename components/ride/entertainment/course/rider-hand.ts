@@ -8,7 +8,17 @@ const palmSides = 18, fingerSides = 10;
 // Where each ring of a finger lies between its seven joints.
 const joints = [0, 1, 2, 2.5, 3, 3.5, 4, 4.5, 5, 6];
 
-function shape(glove: number, skin: number, pose: 'wrap' | 'lever' | 'loose' | 'high') {
+type Pose = 'wrap' | 'lever' | 'loose' | 'high';
+const shapes = new Map<string, ReturnType<typeof sculpt>>();
+/** The four grips never change, so every hand reads the same ones. */
+function shape(glove: number, skin: number, pose: Pose) {
+  const key = `${glove}:${skin}:${pose}`;
+  let made = shapes.get(key);
+  if (!made) shapes.set(key, made = sculpt(glove, skin, pose));
+  return made;
+}
+
+function sculpt(glove: number, skin: number, pose: Pose) {
   const positions: number[] = [], colors: number[] = [], indices: number[] = [];
   const tint = new T.Color();
   function sweep(keys: Ring[], exposed: number, sides = fingerSides) {
@@ -107,7 +117,9 @@ function soften(geometry: T.BufferGeometry) {
   geometry.getAttribute('normal').needsUpdate = true;
 }
 
-export function riderHand(side: number, glove: number, skin: number) {
+/** `coarse`: a rider seen from further off, whose glove is only reshaded when the grip changes. */
+export function riderHand(side: number, glove: number, skin: number, coarse = false) {
+  let shaded = NaN;
   const base = shape(glove, skin, 'wrap');
   const geometry = new T.BufferGeometry();
   geometry.setIndex(base.indices);
@@ -191,6 +203,9 @@ export function riderHand(side: number, glove: number, skin: number) {
       vertices.setXYZ(i + palmSides, offset.x, offset.y + 0.016 * (1 - free), offset.z + 0.003);
     }
     vertices.needsUpdate = true;
+    const grasp = onLever + free * 4 + raised[1] + raised[2] + raised[3] + raised[4] + raised[5];
+    if (coarse && Math.abs(grasp - shaded) < 0.15) return;
+    shaded = grasp;
     soften(geometry);
   }
   return { mesh, fit };

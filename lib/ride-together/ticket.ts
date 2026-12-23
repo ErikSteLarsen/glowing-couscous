@@ -2,6 +2,8 @@
  * A short-lived signed pass into one course room. Tempo signs it for a signed-in rider and the realtime
  * service checks it, so that service never sees accounts. Runs in Node, browsers and Workers.
  */
+import type { RiderLook } from '../ride/rider-look.ts';
+
 export type Ticket = {
   /** Course room, such as `lakeside.2`. */
   room: string;
@@ -10,6 +12,8 @@ export type Ticket = {
   rider: string;
   /** The name others see. */
   name: string;
+  /** How others draw the rider. */
+  look: RiderLook;
   expiresAt: number;
 };
 

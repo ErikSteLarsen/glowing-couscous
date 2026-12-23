@@ -5,7 +5,8 @@ import { riderMotion } from '@/lib/ride/rider-motion';
 import { curvatureAt, gradientAt, headingAt, type CourseId, type VirtualCourse } from '@/lib/ride/virtual-course';
 import { createCyclist } from './cyclist';
 import { realTown } from './drammen';
-import { peloton } from './peloton';
+import { drift, slotSideM } from '@/lib/ride-together/formation';
+import { GROUP_LANE, SOLO_LANE, peloton } from './peloton';
 import { release } from './release';
 import { reflector } from './roadside';
 import { courseLook } from './looks';
@@ -46,6 +47,12 @@ export function nordicPass(canvas: HTMLCanvasElement, course: VirtualCourse & { 
   scene.add(verge);
   const rider = riderMotion();
   let focus = 0, opacity = 0;
+  // How far the rider has moved into their place in a group, and the place across the road it has there.
+  let joined = 0, file = GROUP_LANE;
+  // Kept from the last resize, so names need no layout read in a frame.
+  let shownWidth = 1, shownHeight = 1;
+  const wander = { sideM: 0, alongM: 0 };
+  const own = { place: 0, lane: SOLO_LANE, speedMps: 0 };
   const close = new T.Vector3();
   const shadow = new T.Mesh(
     new T.CircleGeometry(1, 24),
@@ -93,12 +100,32 @@ export function nordicPass(canvas: HTMLCanvasElement, course: VirtualCourse & { 
     /** `coveredBottom`: pixels hidden by a panel along the bottom. The picture moves up so the rider stays clear of it. */
     resize(width: number, height: number, dpr: number, coveredBottom = 0) {
       const lift = Math.min(coveredBottom * 0.65, height * 0.15);
+      shownWidth = width;
+      shownHeight = height;
       camera.setViewOffset(width, Math.max(1, height), 0, lift, width, Math.max(1, height));
       renderer.setPixelRatio(Math.min(1.5, dpr));
       renderer.setSize(width, height, false);
     },
+    /** The rider was moved along the road: go there at once, with nothing sliding after. */
+    hop(metres: number) {
+      rider.shift(metres);
+      updateCamera.reset();
+    },
     draw(frame: SceneFrame, dt: number, paused: boolean) {
-      const { stop, resting, glide, advance, distanceM: d, speedMps: s } = rider.advance(frame, dt, paused);
+      const moved = rider.advance(frame, dt, paused);
+      const { stop, resting, glide, advance, speedMps: s } = moved;
+      const group = frame.together;
+      // In a group the rider holds their file and wanders a little, the same on every screen. Alone, or
+      // getting off at the roadside, they ride the usual line.
+      const grouped = !!group && group.slot >= 0 && !resting;
+      if (group && group.slot >= 0) {
+        drift(group.ownId, group.serverMs, wander);
+        const wanted = GROUP_LANE + slotSideM(group.slot);
+        file = joined < 0.01 ? wanted : file + (wanted - file) * (1 - Math.exp(-2 * dt));
+      }
+      joined += (Number(grouped) - joined) * (1 - Math.exp(-dt * 1.2));
+      const lane = SOLO_LANE + (file + wander.sideM - SOLO_LANE) * joined;
+      const d = moved.distanceM + wander.alongM * joined;
       focus += (Number(resting) - focus) * (1 - Math.exp(-dt * 1.5));
       opacity += (Number(stop.waiting > 0 || stop.seconds > 3.5) - opacity) * (1 - Math.exp(-dt * 4));
       marker.fade(T.MathUtils.smoothstep(opacity, 0.08, 0.95));
@@ -109,7 +136,7 @@ export function nordicPass(canvas: HTMLCanvasElement, course: VirtualCourse & { 
         for (const { object, at, update } of movers) update(object, clock, at - d);
       const grade = Math.atan(gradientAt(d, course));
       const yaw = headingAt(d, course);
-      bike.position.copy(at(d, 1.22, 0.012));
+      bike.position.copy(at(d, lane, 0.012));
       sun.target.position.copy(at(d + 26));
       sun.position.copy(sun.target.position).add(new T.Vector3(-74, 51.5, -38.6));
       bike.rotation.set(grade, -yaw, 0, 'YXZ');
@@ -123,14 +150,22 @@ export function nordicPass(canvas: HTMLCanvasElement, course: VirtualCourse & { 
       shadow.position.set(parked.position.x + 0.09, 0.014, parked.position.z);
       shadow.rotation.order = 'YXZ';
       shadow.rotation.y = parked.rotation.y;
-      others.update(frame.others ?? [], d, dt);
-      const view = updateCamera({ distanceM: d, speedMps: s }, dt, paused);
+      own.place = d;
+      // Waiting at the post, the rider stands beside the road, not in the way.
+      own.lane = lane + (resting ? 1.2 : 0);
+      own.speedMps = s;
+      others.update(frame.others ?? [], own, group?.serverMs ?? 0, dt);
+      const view = updateCamera({ distanceM: d, speedMps: s }, dt, paused, others.company);
       follow.set(view.pitch, -view.yaw, 0);
       camera.fov = 41.5 + Math.max(0, 1.4 - camera.aspect) * 16;
       camera.updateProjectionMatrix();
-      cameraOffset.set(0, 3.65, view.back);
+      cameraOffset.set(view.side, 3.65 + view.lift, view.back);
       camera.position.copy(bike.position).add(cameraOffset.applyEuler(follow));
       aim.copy(bike.position);
+      aim.x += view.side * Math.cos(yaw);
+      aim.z += view.side * Math.sin(yaw);
+      // With company the view tips down a little, so someone behind clears the panels along the bottom.
+      aim.y -= view.lift * 0.35;
       const ahead = 2.5 * Math.min(1, camera.aspect);
       aim.x += ahead * Math.sin(yaw);
       aim.z -= ahead * Math.cos(yaw);
@@ -151,8 +186,9 @@ export function nordicPass(canvas: HTMLCanvasElement, course: VirtualCourse & { 
       lake.update(camera, dt);
       renderer.render(scene, camera);
     },
-    tags: () => others.tags(camera, canvas.clientWidth, canvas.clientHeight),
+    tags: () => others.tags(camera, shownWidth, shownHeight),
     dispose() {
+      others.dispose();
       if (town) town.dispose();
       sun.shadow.dispose();
       release(scene);

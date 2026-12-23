@@ -55,7 +55,12 @@ type Options = {
   timeoutMs?: number;
 };
 
-export const RIDE_SYNC_INTERVAL_MS = 10_000;
+export const RIDE_SYNC_INTERVAL_MS = 60_000;
+/**
+ * Seconds unconfirmed before failing writes are worth telling the rider about: clearly longer than an interval, so
+ * one lost write that a retry makes good stays quiet.
+ */
+export const RIDE_SYNC_NOTICE_SEC = 1.5 * (RIDE_SYNC_INTERVAL_MS / 1000);
 const MAX_BACKOFF_MS = 60_000;
 /** Corrections in a row before the writer backs off as if the write failed; only a server bug gets this far. */
 const MAX_RESENDS = 4;
