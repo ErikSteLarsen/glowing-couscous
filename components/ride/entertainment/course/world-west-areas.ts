@@ -73,7 +73,7 @@ export const westAreas: Area[] = [
     right: { land: [[12, 0], [21, -5, 'water'], [100, -6, 'water'], [140, 4, 'water'], [200, 23, 'water']], tints: ['#b29f77', '#807a65', '#5c7376'], grass: ['#b5a06d', '#8f8a62'] },
   },
   {
-    name: 'Golden Gate', from: 2890, mood: marineFog, posts: false, blend: 14,
+    name: 'Golden Gate', from: 2890, mood: marineFog, posts: false, blend: 14, kerb: '#9a978d', bridge: '#aaa79c',
     left: { land: [[6.5, 0], [9, -5, 'water'], [75, -6, 'water'], [100, 9, 'water'], [140, 43, 'water'], [200, 31, 'water']], tints: ['#8d8a80', '#92805f', '#745b48'], ...bare, woods: [{ kinds: ['hedge', 'hedge', 'pine'], count: 22, between: [92, 150], height: [2, 5] }] },
     right: { land: [[6.5, 0], [9, -5, 'water'], [100, -6, 'water'], [140, 4, 'water'], [200, 23, 'water']], tints: ['#8d8a80', '#807a65', '#5c7376'], ...bare },
   },

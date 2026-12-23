@@ -3,6 +3,7 @@ import { elevationAt, gradientAt, headingAt, lapDistance, type VirtualCourse } f
 import { boulder, tree } from './flora';
 import { colour, layer, shapes, sightKit, type Mover, type Point } from './kit';
 import { courseLand, STATIONS, type CourseMap, type Side } from './land';
+import { DASH, ROAD } from './road';
 import type { Shore, water } from './water';
 
 const { sin, cos } = Math;
@@ -36,6 +37,8 @@ export function roadPath(course: VirtualCourse) {
 }
 
 export const SECTION = 100;
+/** Metres from the asphalt down to the underside of a bridge. */
+const GIRDER = 1.3;
 /** Metres between rows of ground. */
 const ROW = 2;
 
@@ -135,13 +138,12 @@ export function countryside(course: VirtualCourse, map: CourseMap, at: ReturnTyp
       if (d % 20 === 0) yield;
       const metre = lapDistance(d, course);
       const { here } = land.areaAt(d);
-      flat(d, -3.05, 6.1, 0, '#434758');
-      flat(d, -0.045, 0.09, 0.012, '#edba75');
-      if (metre % 8 < 4) flat(d, 0.12, 0.085, 0.012, '#edba75');
+      flat(d, -3.05, 6.1, 0, ROAD.asphalt);
+      if (metre % (DASH[0] + DASH[1]) < DASH[0]) flat(d, -0.06, 0.12, 0.012, ROAD.line);
       for (const side of [-1, 1] as const) {
         const { grass = ['#ffbe54', '#db7544'], rocks } = side < 0 ? here.left : here.right;
-        flat(d, side * 2.8 - 0.055, 0.11, 0.014, '#efe4d5');
-        flat(d, side < 0 ? -3.62 : 3.05, 0.57, -0.004, '#987868');
+        flat(d, side * 2.8 - 0.055, 0.11, 0.014, ROAD.edge);
+        flat(d, side < 0 ? -3.62 : 3.05, 0.57, -0.004, here.kerb ?? ROAD.verge);
         if (d % 12 === 0 && here.posts !== false && clear(metre, side * 3.27, 0)) {
           const post = local(d, 3.27 * side, -0.12);
           const f = (x: number, y: number, z: number) => new T.Vector3(post.x + x, post.y + y, post.z + z);
@@ -163,6 +165,23 @@ export function countryside(course: VirtualCourse, map: CourseMap, at: ReturnTyp
           const x = side * (5 + random() * 12), size = 0.32 + random() * 0.85;
           if (clear(metre, x, size)) boulder(things.face, land.ground(d, x, -size * 0.32).sub(origin), size);
         }
+      }
+    }
+    // The girder under a bridge, and a pier every other time.
+    for (let d = start; d < start + SECTION; d += 4) {
+      const { bridge } = land.areaAt(d).here;
+      if (!bridge || !(land.bridged(d) || land.bridged(d + 4))) continue;
+      const rib = [[-3.62, 0], [-3.62, -0.5], [-2.4, -GIRDER], [2.4, -GIRDER], [3.62, -0.5], [3.62, 0]] as const;
+      for (let i = 1; i < rib.length; i++) {
+        const [[x, y], [u, v]] = [rib[i - 1], rib[i]];
+        things.quad(bridge, local(d, x, y), local(d, u, v), local(d + 4, u, v), local(d + 4, x, y), i === 3 ? 0.62 : i % 2 ? 0.95 : 0.78);
+      }
+      if (lapDistance(d, course) % 24 >= 4 || !land.bridged(d) || !land.bridged(d + 2)) continue;
+      const foot = land.level - elevationAt(d, course) - 3;
+      const ring = [[0, -2.7], [2, -2.2], [2, 2.2], [0, 2.7]] as const;
+      for (const [i, [z, x]] of ring.entries()) {
+        const [v, u] = ring[(i + 1) % ring.length];
+        things.quad(bridge, local(d + z, x, foot), local(d + v, u, foot), local(d + v, u, -GIRDER), local(d + z, x, -GIRDER), i % 2 ? 0.9 : 0.76);
       }
     }
     for (const side of [-1, 1] as const)

@@ -80,7 +80,7 @@ const areas: Area[] = [
   { name: 'Sydney', from: 6300, left: harbour, right: parkland, blend: 45, posts: false, mood: breezyDay },
   { name: 'Marrakech', from: 7200, left: medina, right: citrusGarden, blend: 45, posts: false, mood: dustySunset },
   { name: 'London', from: 8100, left: londonStreet, right: thames, blend: 35, posts: false, mood: clearNight },
-  { name: 'Tower Bridge', from: 8250, left: thames, right: thames, blend: 14, posts: false, mood: clearNight },
+  { name: 'Tower Bridge', from: 8250, left: thames, right: thames, blend: 14, posts: false, bridge: '#8d8a86', mood: clearNight },
   { name: 'Embankment', from: 8845, left: lastStreet, right: lastQuay, blend: 25, posts: false, mood: clearNight },
 ];
 

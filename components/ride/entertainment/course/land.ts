@@ -37,6 +37,10 @@ export type Area = {
   blend?: number;
   /** White posts along the road, true unless given. */
   posts?: boolean;
+  /** Colour of the strip beside the asphalt: gravel unless given, kerbstone in towns. */
+  kerb?: string;
+  /** The road crosses open water on a bridge here, in this colour. The banks reach `blend` metres in from both ends. */
+  bridge?: string;
   /** Its own sky, fog, light and water, instead of the course's. */
   mood?: Mood;
 };
@@ -52,6 +56,8 @@ export type CourseMap = { areas: readonly Area[]; sights: readonly Sight[] };
 
 /** Where the cross-section has vertices. */
 export const STATIONS = [3.5, 5, 6.5, 9, 12, 16, 21, 27, 35, 45, 58, 75, 100, 140, 200, 300];
+/** Metres of water under a bridge. */
+const UNDER = 2;
 /** Beyond this the ground runs straight east or west, so the inside of a bend never folds over itself. */
 const SQUARE = 6.5;
 
@@ -86,11 +92,20 @@ export function courseLand(course: VirtualCourse, map: CourseMap, at: ReturnType
     return height(points[points.length - 1]);
   }
 
-  /** Height above the road, `x` metres to the side (negative is left). */
-  function rise(d: number, x: number) {
+  /** Whether the road is on a bridge, with only water below it. */
+  function bridged(d: number) {
+    const metre = lapDistance(d, course), i = areas.findLastIndex(({ from }) => from <= metre), here = areas[i];
+    if (!here?.bridge) return false;
+    const next = areas[i + 1];
+    return metre >= here.from + (here.blend ?? 35) && metre <= (next?.from ?? course.lengthM) - (next?.blend ?? 35);
+  }
+
+  /** Height of the land above the road at a station of the cross-section. */
+  function shape(d: number, x: number) {
     const r = Math.abs(x), side = x < 0 ? 'left' : 'right';
-    if (r <= 3.5) return -0.06;
-    const road = elevationAt(d, course);
+    const road = elevationAt(d, course), bed = level - UNDER - road;
+    const open = r < 14 && bridged(d);
+    if (r <= 3.5) return open ? bed : -0.06;
     const { here, other, mix } = areaAt(d);
     let y = section(here[side].land, r, road);
     if (mix) y += (section(other[side].land, r, road) - y) * mix;
@@ -99,9 +114,21 @@ export function courseLand(course: VirtualCourse, map: CourseMap, at: ReturnType
     y += rough * (0.75 * wave(d, 63, s + r * 0.05) + 0.5 * wave(d, 27, s * 2 + r * 0.11)) + 0.05 * wave(d, 9, r) * Math.min(1, r - 3.5);
     // The far edge of the land always ends under the water, out in the haze.
     if (r > 200) y += (level - 4 - road - y) * Math.min(1, (r - 200) / 100);
+    if (open) y = Math.min(y, bed);
     // The camera swings round the left of a stopped rider.
     if (x < 0 && r < 12) y = Math.min(y, 0.35);
     return y - 0.06;
+  }
+
+  /**
+   * Height above the road, `x` metres to the side (negative is left). The ground is drawn straight between
+   * its stations, so whatever is put there stands on the ground that is seen and never hovers over it.
+   */
+  function rise(d: number, x: number) {
+    const r = Math.abs(x), j = STATIONS.findIndex((station) => station >= r);
+    if (j < 1 || STATIONS[j] === r) return shape(d, x);
+    const side = Math.sign(x), near = STATIONS[j - 1], far = STATIONS[j];
+    return T.MathUtils.lerp(shape(d, side * near), shape(d, side * far), (r - near) / (far - near));
   }
 
   function ground(d: number, x: number, up = 0) {
@@ -110,6 +137,6 @@ export function courseLand(course: VirtualCourse, map: CourseMap, at: ReturnType
     point.x += x - near;
     return point;
   }
-  return { level, wave, areaAt, rise, ground };
+  return { level, wave, areaAt, bridged, rise, ground };
 }
 export type Land = ReturnType<typeof courseLand>;
