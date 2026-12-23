@@ -18,3 +18,5 @@ overrides:
   # Squirrel tooling, unused because Tempo builds an NSIS installer. It
   # brings the same glob 7 back. Restore it before adding a `squirrel` target.
   'electron-builder-squirrel-windows>electron-winstaller': '-'
+  # GHSA-rfgr-cjwv-66j6
+  'semver@7.7.4': 7.8.6

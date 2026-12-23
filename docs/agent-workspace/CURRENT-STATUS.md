@@ -729,8 +729,19 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
 
 ## Platform and tooling
 
-- Next.js 16.5.0, Auth.js 5.0.0-beta.32, Prisma 7.10.1, React 19.3.1,
-  Tailwind 4.3.5; Node >=24 and the pinned pnpm version. Production builds
+- On 2026-12-23, Node 26.13.1 and pnpm 10.34.10 passed `pnpm verify` and
+  `pnpm verify:full` (769 tests with PostgreSQL, 23 browser and recovery
+  checks, 41 desktop tests). Electron 45.8.2 packaged for Linux (unpacked).
+  Retested the same day after merging main (PR #110-#114), on the same Node and
+  pnpm: `pnpm verify:full` passed with no skips (859 tests with PostgreSQL, 23
+  browser and recovery checks, 43 desktop tests), and Electron 45.8.2 started
+  headless on Linux. The first full run stopped when `next build` was killed with
+  SIGKILL (cause not found; no out-of-memory kill logged); three builds alone and
+  the full rerun passed. Packaging was not repeated, and `realtime/` (pnpm
+  10.26.0) was neither changed nor checked.
+
+- Next.js 16.5.3, Auth.js 5.0.0-beta.32, Prisma 7.10.1, React 19.3.1,
+  Tailwind 4.3.5; Node 26.x and the pinned pnpm version. Production builds
   use Turbopack, the Next.js 16 default (`next build` has no bundler flag).
 - `pnpm build` deploys migrations before building. `test:db` validates the
   disposable target and pins every child datasource variable to it.
@@ -741,7 +752,10 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
 - node-postgres 8 can emit a concurrent-query deprecation warning for Prisma
   relation queries. Keep this in the driver compatibility checks before
   upgrading to node-postgres 9.
-- `pnpm audit` in `desktop/` reports no known vulnerabilities. Its
+- The root audit is clean. The desktop audit flags GHSA-rwwr-mcmf-whxp
+  in the packaging tools. Installed `plist` 3.1.0 only parses XML and lacks
+  the affected binary parser. Version 5 removes the default export used by
+  `@electron/universal`. Recheck when updating electron-builder. The desktop
   `pnpm-workspace.yaml` overrides electron-builder 26's packaging tools and
   drops `node-gyp` and `electron-winstaller`; restore them before adding a
   native module or a Squirrel target. On 2026-12-07 the Linux and unpacked

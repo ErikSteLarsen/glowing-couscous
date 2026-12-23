@@ -8,7 +8,7 @@
   "defaultSite": "https://www.temporide.app",
   "private": true,
   "main": "main.cjs",
-  "packageManager": "pnpm@10.26.0",
+  "packageManager": "pnpm@10.34.10",
   "scripts": {
     "dev": "electron .",
     "test": "node --test",
@@ -17,7 +17,7 @@
     "dist:linux": "bash scripts/dist-linux.sh"
   },
   "devDependencies": {
-    "electron": "45.6.1",
+    "electron": "45.8.2",
     "electron-builder": "26.18.1"
   },
   "build": {
