@@ -55,6 +55,15 @@ const topShade = { background: 'linear-gradient(to bottom, rgb(11 15 21 / 0.5), 
  */
 const overlay = 'pointer-events-none absolute inset-0 flex flex-col justify-between px-3 pb-3 pt-[var(--course-top)] '
   + '[--course-top:max(12px,calc(var(--course-controls,0px)_+_8px))] @md:px-5 @md:pb-5 @md:[--course-top:max(20px,calc(var(--course-controls,0px)_+_8px))]';
+/**
+ * The chat is above the map. Phones have no room there, so it is beside the map, over any readings.
+ * Wide but short screens have it between the readings and the map.
+ */
+const bottomPanels = "grid grid-cols-[minmax(0,1fr)_auto] grid-rows-[1fr_auto] items-end gap-x-2 [grid-template-areas:'chat_map'_'readings_map'] "
+  + "[@media(min-height:700px)]:@md:[grid-template-areas:'readings_chat'_'readings_map'] "
+  + "[@media(max-height:699px)]:@min-[52rem]:grid-cols-[auto_minmax(0,1fr)_auto] [@media(max-height:699px)]:@min-[52rem]:[grid-template-areas:'readings_chat_map']";
+const chatPlace = 'min-w-0 [grid-area:chat] [@media(min-height:700px)]:@md:mb-2';
+const readingsPlace = 'mt-2 hidden justify-self-start [grid-area:readings] @md:block [@media(max-height:760px)]:block [@media(min-height:700px)]:@md:mt-0 [@media(max-height:699px)]:@min-[52rem]:mt-0';
 
 /** Virtual course: an animated rider on the ride's route, where the recorder's power-based distance puts them. */
 export function CourseView({ ride, profileChart, together }: { ride: EntertainmentRide; profileChart?: ReactNode; together: RideTogether | null }) {
@@ -408,7 +417,7 @@ export function CourseView({ ride, profileChart, together }: { ride: Entertainme
             {ride.workout && <CourseWorkout block={ride.workout} ftp={ride.ftpWatts} />}
             {together && <NearbyRiders together={together} />}
           </div>
-          <dl className={`${floatingPanel} ${ridePanelPadding} ml-auto flex shrink-0 flex-col items-end text-right`}>
+          <dl data-course-top-panel className={`${floatingPanel} ${ridePanelPadding} ml-auto flex shrink-0 flex-col items-end text-right`}>
             <dt className="sr-only">Speed</dt>
             <dd className="flex items-baseline gap-1">
               <span ref={speedRef} className="ride-numeral !leading-none text-[2rem] @md:text-[3rem]">0.0</span>
@@ -435,25 +444,22 @@ export function CourseView({ ride, profileChart, together }: { ride: Entertainme
 
         {/* On desktop held to the bottom: a notice under the ride bar moves the readings above, never these. */}
         <div className="@4xl:absolute @4xl:inset-x-5 @4xl:bottom-5">
-          <div className="flex items-end justify-between gap-2">
-            {/* The chat is beside the readings where there is room, so it stays clear of the list of riders. */}
-            <div className="flex flex-1 flex-col items-start gap-2 @min-[52rem]:flex-row-reverse @min-[52rem]:items-end @min-[52rem]:justify-end">
-              {together && <RideChat link={together.link} company={together.riding > 1} live={together.state !== 'stopped' && together.state !== 'replaced'} />}
-              <div className="hidden shrink-0 @md:block [@media(max-height:760px)]:block">
-                {note ? <p className="mb-2 hidden text-[12px] text-[var(--text-secondary)] @md:block" style={textShadow}>{note}</p> : null}
-                {/* Tall phones show these readings above the scene instead. */}
-                <div className="hidden grid-cols-[auto_auto] gap-x-3 gap-y-2 tabular-nums [--ride-label:#d8e1ea] @md:min-w-[322px] @md:gap-x-3 [@media(max-height:760px)]:grid @md:!grid">
-                  <div className={readingBox}>
-                    <PowerTarget form="course" watts={ride.threeSecondPowerWatts} target={ride.target} ftpWatts={ride.ftpWatts} paused={ride.status === 'paused'} />
-                  </div>
-                  {(ride.showHeart || ride.showCadence) && <dl className={bodyBox}>
-                    {ride.showHeart && <Reading {...bodyReading} label="Heart rate" value={ride.reading.heartRateBpm} unit="bpm" />}
-                    {ride.showCadence && <Reading {...bodyReading} label="Cadence" value={ride.reading.cadenceRpm} unit="rpm" />}
-                  </dl>}
+          <div className={bottomPanels}>
+            {together && <div className={chatPlace}><RideChat link={together.link} company={together.riding > 1} live={together.state !== 'stopped' && together.state !== 'replaced'} /></div>}
+            <div className={readingsPlace}>
+              {note ? <p className="mb-2 hidden text-[12px] text-[var(--text-secondary)] @md:block" style={textShadow}>{note}</p> : null}
+              {/* Tall phones show these readings above the scene instead. */}
+              <div className="hidden grid-cols-[auto_auto] gap-x-3 gap-y-2 tabular-nums [--ride-label:#d8e1ea] @md:min-w-[322px] @md:gap-x-3 [@media(max-height:760px)]:grid @md:!grid">
+                <div className={readingBox}>
+                  <PowerTarget form="course" watts={ride.threeSecondPowerWatts} target={ride.target} ftpWatts={ride.ftpWatts} paused={ride.status === 'paused'} />
                 </div>
+                {(ride.showHeart || ride.showCadence) && <dl className={bodyBox}>
+                  {ride.showHeart && <Reading {...bodyReading} label="Heart rate" value={ride.reading.heartRateBpm} unit="bpm" />}
+                  {ride.showCadence && <Reading {...bodyReading} label="Cadence" value={ride.reading.cadenceRpm} unit="rpm" />}
+                </dl>}
               </div>
             </div>
-            <CourseMapPanel ref={mapRef} course={course} className="ml-auto" />
+            <CourseMapPanel ref={mapRef} course={course} className="[grid-area:map]" />
           </div>
           <div ref={profilePanelRef}>
             {profileChart ? <div className={`mt-2 ${floatingPanel} ${ridePanelPadding}`}>{profileChart}</div> : null}

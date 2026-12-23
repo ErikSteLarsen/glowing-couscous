@@ -61,7 +61,7 @@ export function NearbyRiders({ together }: { together: RideTogether }) {
   };
 
   return (
-    <section aria-label="Riders nearby" className={`pointer-events-auto max-w-full rounded-lg text-[var(--text)] tabular-nums ${open ? 'w-[16rem] bg-[rgb(11_15_21/0.94)]' : 'w-[13.5rem] bg-[rgb(11_15_21/0.72)] @max-md:w-auto'}`}>
+    <section data-course-top-panel aria-label="Riders nearby" className={`pointer-events-auto max-w-full rounded-lg text-[var(--text)] tabular-nums ${open ? 'w-[16rem] bg-[rgb(11_15_21/0.94)]' : 'w-[13.5rem] bg-[rgb(11_15_21/0.72)] @max-md:w-auto'}`}>
       <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className={`flex min-h-11 w-full items-center gap-2 rounded-lg px-3 text-left text-xs font-medium ${buttonFocusClassName}`}>
         <Users aria-hidden="true" size={15} />{status(together)}
         <ChevronDown aria-hidden="true" size={15} className={`ml-auto ${open ? 'rotate-180' : ''}`} />

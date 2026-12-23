@@ -21,7 +21,7 @@ const line = ({ name, text }: ChatMessage) => <><span className="mr-0.5 font-sem
 function Fading({ message }: { message: ChatMessage }) {
   const [age] = useState(() => rideNow() - message.at!);
   return (
-    <li className="line-clamp-2 break-words px-2 motion-safe:animate-[ride-chat-fade_linear_forwards]" style={{ animationDuration: `${FADE_MS}ms`, animationDelay: `${SHOW_MS - FADE_MS - age}ms` }}>
+    <li className="line-clamp-2 shrink-0 break-words px-2 motion-safe:animate-[ride-chat-fade_linear_forwards]" style={{ animationDuration: `${FADE_MS}ms`, animationDelay: `${SHOW_MS - FADE_MS - age}ms` }}>
       {line(message)}
     </li>
   );
@@ -82,23 +82,29 @@ export const RideChat = memo(function RideChat({ link, company, live }: { link: 
     return () => document.removeEventListener('pointerdown', outside, true);
   }, [open]);
 
-  // The history never reaches up past where the panels start, under the header.
+  // Messages never reach up over the panels at the top, or past where the panels start, under the header.
   useLayoutEffect(() => {
-    const root = rootRef.current, list = listRef.current;
-    if (!open || !root || !list) {
-      atBottom.current = true;
-      return;
-    }
+    const root = rootRef.current;
+    if (!open) atBottom.current = true;
+    if (!root) return;
     const fit = () => {
       const overlay = root.closest('[data-course-overlay]');
-      const top = overlay ? overlay.getBoundingClientRect().top + parseFloat(getComputedStyle(overlay).paddingTop) : 0;
-      list.style.maxHeight = `min(15rem, 40dvh, ${Math.max(88, Math.floor(root.getBoundingClientRect().top - top - 4))}px)`;
-      if (atBottom.current) list.scrollTop = list.scrollHeight;
+      const box = root.getBoundingClientRect();
+      let top = overlay ? overlay.getBoundingClientRect().top + parseFloat(getComputedStyle(overlay).paddingTop) : 0;
+      for (const panel of overlay?.querySelectorAll('[data-course-top-panel]') ?? []) {
+        const { left, right, bottom } = panel.getBoundingClientRect();
+        if (left < box.right && right > box.left) top = Math.max(top, bottom + 4);
+      }
+      const room = box.top - top - 4;
+      // Over the closed input, whole lines only: 18 px each and 4 px between messages.
+      root.style.setProperty('--chat-room', `${open ? Math.max(80, Math.floor(room)) : Math.max(40, Math.floor((room + 4) / 22) * 22 - 4)}px`);
+      const list = listRef.current;
+      if (list && atBottom.current) list.scrollTop = list.scrollHeight;
     };
     fit();
     window.addEventListener('resize', fit);
     return () => window.removeEventListener('resize', fit);
-  }, [open, messages]);
+  }, [visible, open, messages]);
 
   if (!visible) return null;
 
@@ -134,7 +140,7 @@ export const RideChat = memo(function RideChat({ link, company, live }: { link: 
             ref={listRef}
             tabIndex={-1}
             onScroll={({ currentTarget: list }) => { atBottom.current = list.scrollHeight - list.scrollTop - list.clientHeight < 8; }}
-            className="pointer-events-auto overflow-y-auto overscroll-contain rounded-lg bg-[rgb(11_15_21/0.45)] py-1 outline-none"
+            className="pointer-events-auto max-h-[min(15rem,40dvh,var(--chat-room))] overflow-y-auto overscroll-contain rounded-lg bg-[rgb(11_15_21/0.45)] py-1 outline-none"
             style={textShadow}
           >
             {messages.length === 0 ? <p className="px-2 py-1 text-white/70">No messages yet</p> : (
@@ -153,7 +159,7 @@ export const RideChat = memo(function RideChat({ link, company, live }: { link: 
             )}
           </div>
         ) : recent.length > 0 && (
-          <ul className="space-y-1" style={textShadow}>
+          <ul className="flex max-h-[var(--chat-room)] flex-col justify-end gap-1 overflow-hidden" style={textShadow}>
             {recent.map((message) => <Fading key={message.id} message={message} />)}
           </ul>
         )}

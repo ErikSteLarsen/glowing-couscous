@@ -17,6 +17,9 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
   at 1440 and 390 px and four other sizes; the course held 60 frames a second at 1440 px on a desktop GPU.
   Not checked on a physical phone with its keyboard open, in Safari, or on the live service. There is no
   mute or report. The realtime service must be deployed before the website.
+  The chat then moved above the course map, which is about a tenth smaller, and the full gate passed
+  again. Eleven sizes were checked for overlap: on phones under about 670 px tall, messages can still
+  cover part of the riders-nearby panel.
 - Riders online per route and Strava places (2026-12-23). The route step
   shows how many riders are online on each route, with a green dot when somebody is. A rider
   counts while connected and moving, and for five minutes of pausing or standing still. Locally

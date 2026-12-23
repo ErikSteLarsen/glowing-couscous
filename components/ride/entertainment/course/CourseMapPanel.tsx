@@ -114,7 +114,7 @@ export function CourseMapPanel({ ref, course, className = '' }: { ref: Ref<Cours
 
   const line = { fill: 'none', strokeLinejoin: 'round', vectorEffect: 'non-scaling-stroke', className: 'stroke-[2.5px] @md:stroke-[4px]' } as const;
   return (
-    <div aria-hidden="true" data-course-map className={`${floatingPanel} ${ridePanelPadding} flex w-32 flex-col @md:w-64 [@media(min-height:800px)]:@4xl:w-72 ${className}`}>
+    <div aria-hidden="true" data-course-map className={`${floatingPanel} ${ridePanelPadding} flex w-28 flex-col @md:w-56 [@media(min-height:800px)]:@4xl:w-64 ${className}`}>
       <div className="mb-1.5 hidden items-baseline justify-between gap-3 text-sm @md:flex">
         <span className="truncate font-medium text-white">{course.name}</span>
         <span className="shrink-0 tabular-nums text-[#d8e1ea]"><span ref={lapRef}>0.0</span> of {(course.lengthM / 1000).toFixed(0)} km</span>
