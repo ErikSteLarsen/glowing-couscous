@@ -122,7 +122,7 @@ for Prisma migrations and should not use Neon’s `-pooler` hostname.
 
 ## Riding with others
 
-`realtime/` is a separate Cloudflare Worker with one Durable Object per course. It is **not deployed**.
+`realtime/` is a separate Cloudflare Worker with one Durable Object per course, at `live.temporide.app`.
 Tempo signs a 60-second pass; the service checks it and never sees accounts. The feature exists only
 when both `RIDE_TOGETHER_URL` and `RIDE_TOGETHER_SECRET` are set, so removing either turns it off.
 
@@ -135,12 +135,12 @@ node scripts/ride-together-riders.mjs --course lakeside --riders 6   # company t
 node scripts/sim-ride-together.mjs --help                           # delay, dropped connections and load
 ```
 
-To go live, only after the owner's OK:
+To set it up again, only after the owner's OK:
 
 1. `cd realtime && pnpm install && pnpm exec wrangler login`, then `pnpm exec wrangler secret put RIDE_TOGETHER_SECRET`
    with a new random value (`openssl rand -hex 32`), then `pnpm exec wrangler deploy`.
-2. In Vercel, set `RIDE_TOGETHER_SECRET` to the same value and `RIDE_TOGETHER_URL` to the worker's address with
-   `wss://`, for Production, and deploy `main`.
+2. In Vercel, set `RIDE_TOGETHER_SECRET` to the same value and `RIDE_TOGETHER_URL` to
+   `wss://live.temporide.app`, for Production, and deploy `main`.
 3. Ride with two accounts on two devices and accept a request.
 
 The app and the service share `lib/ride-together/protocol.ts` and `ticket.ts`. When either changes, deploy the service
@@ -169,6 +169,12 @@ Each connection sets its time zone to UTC to preserve `timestamptz` values
 through the adapter. Keep the database default in UTC as well.
 
 ## Neon and Vercel
+
+The site is `https://www.temporide.app`; `temporide.app` redirects there. Installed desktop apps still open
+`https://glowing-couscous-delta.vercel.app`, so both addresses must work. Production therefore sets
+`AUTH_TRUST_HOST` but neither `AUTH_URL` nor `STRAVA_OAUTH_REDIRECT_URI`: sign-in returns to the address it started
+on. Google needs `/api/auth/callback/google` registered for both addresses. Strava allows one callback domain,
+`temporide.app`, so new Strava connections don't work from the old address.
 
 Only `main` deploys. `vercel.json` turns off Vercel deployments for every
 other branch, so pushing a feature or release branch makes no preview build.
