@@ -222,6 +222,28 @@ function isFreeRiding(recording: Pick<RideRecording, 'segments'>): boolean {
   return currentSegment(recording).kind === 'free';
 }
 
+/** The workout the recorder follows: the open one, or in free ride the one just before it (so Previous can go back into it). */
+export function followedWorkout(recording: Pick<RideRecording, 'segments'>): Extract<RideSegment, { kind: 'workout' }> | null {
+  const segment = currentSegment(recording);
+  const followed = segment.kind === 'workout' ? segment : recording.segments.at(-2);
+  return followed?.kind === 'workout' ? followed : null;
+}
+
+/** The nearest step before index `before` that takes any time, or -1. */
+function lastStepBefore(plan: RidePlan, before: number): number {
+  let index = Math.min(before, plan.steps.length) - 1;
+  while (index >= 0 && plan.steps[index].durationSec <= 0) index -= 1;
+  return index;
+}
+
+/**
+ * Whether the screen offers Previous. `plan` belongs to `followedWorkout`: free ride straight after it can go back to
+ * any of its steps, the open workout only to an earlier one.
+ */
+export function hasPreviousStep(recording: Pick<RideRecording, 'segments' | 'stepIndex'>, plan: RidePlan | undefined): boolean {
+  return plan !== undefined && lastStepBefore(plan, isFreeRiding(recording) ? plan.steps.length : recording.stepIndex) >= 0;
+}
+
 /** Closes the open segment at the current second; a segment that recorded nothing is dropped. */
 function closeSegment(recording: RideRecording): RideRecording {
   const open = currentSegment(recording);
@@ -410,14 +432,9 @@ export function advanceStep(recording: RideRecording, plan: RidePlan, nowMs?: nu
 export function previousStep(recording: RideRecording, plan: RidePlan, nowMs?: number, latest?: RideReading): RideRecording {
   const current = nowMs === undefined ? recording : tick(recording, plan, nowMs, latest);
   if (current.status !== 'running' && current.status !== 'paused') return current;
-  const lastIndex = (before: number) => {
-    let index = Math.min(before, plan.steps.length) - 1;
-    while (index >= 0 && plan.steps[index].durationSec <= 0) index -= 1;
-    return index;
-  };
   if (isFreeRiding(current)) {
     const workout = current.segments.at(-2);
-    const index = lastIndex(plan.steps.length);
+    const index = lastStepBefore(plan, plan.steps.length);
     if (workout?.kind !== 'workout' || workout.planSignature !== planSignature(plan) || index < 0) return current;
     const base = closeSegment(closeLap(dropEmptyOpenLap(current)));
     const last = currentSegment(base);
@@ -428,7 +445,7 @@ export function previousStep(recording: RideRecording, plan: RidePlan, nowMs?: n
     const ergEnabled = workoutErg(current, workout, plan);
     return openLap({ ...base, segments, planSignature: workout.planSignature, stepIndex: index, stepElapsedSec: 0, ergEnabled }, plan);
   }
-  const index = lastIndex(current.stepIndex);
+  const index = lastStepBefore(plan, current.stepIndex);
   if (index < 0) return current;
   return openLap({ ...closeLap(current), stepIndex: index, stepElapsedSec: 0 }, plan);
 }

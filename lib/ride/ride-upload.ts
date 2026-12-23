@@ -1,3 +1,5 @@
+import { isRecordId } from '../route-params.ts';
+
 /** One save attempt may take this long, response body included, before it counts as failed and can be retried. */
 export const SAVE_ATTEMPT_TIMEOUT_MS = 30_000;
 
@@ -39,6 +41,32 @@ export async function postRideImport(
     clearTimeout(timer);
     signal?.removeEventListener('abort', abort);
   }
+}
+
+export type RideImportAnswer =
+  /** `duplicate`: the recording was saved before, and this is that entry. */
+  | { saved: true; sessionId: number; duplicate: boolean; activityId: number | null; title: string | null }
+  /** `status` is null and `ok` false when no response arrived. `error` is the server's own, or says what failed. */
+  | { saved: false; status: number | null; ok: boolean; error: string };
+
+/** What an attempt means for the ride: saved only when an ok response names the session it went to. */
+export function readRideImport(attempt: RideImportAttempt): RideImportAnswer {
+  if (attempt.kind !== 'response') {
+    return { saved: false, status: null, ok: false, error: attempt.kind === 'timeout' ? 'Tempo did not answer in time.' : 'Could not reach Tempo.' };
+  }
+  const { response } = attempt;
+  const body = attempt.payload as { sessionId?: unknown; duplicate?: unknown; activityId?: unknown; title?: unknown; error?: unknown } | null;
+  if (!response.ok || !isRecordId(body?.sessionId)) {
+    const error = typeof body?.error === 'string' ? body.error : 'Tempo could not save this ride.';
+    return { saved: false, status: response.status, ok: response.ok, error };
+  }
+  return {
+    saved: true,
+    sessionId: body.sessionId,
+    duplicate: body.duplicate === true,
+    activityId: isRecordId(body.activityId) ? body.activityId : null,
+    title: typeof body.title === 'string' && body.title ? body.title : null,
+  };
 }
 
 /** Waits for `promise`, or settles with `fallback` after `ms`, so local storage that never answers cannot stall a save. */
