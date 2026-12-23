@@ -37,7 +37,7 @@ test('a pass names the room and the chosen name, not the account', async () => {
   assert.deepEqual([ticket!.look.body, ticket!.look.jersey, ticket!.look.socks], ['female', 'red', 'white']);
   assert.equal(pass!.url, `${url}/ride`);
   assert.deepEqual([ticket!.room, ticket!.name, ticket!.expiresAt], ['lakeside.2', 'Mara', 61_000]);
-  assert.deepEqual(Object.keys(ticket!).sort(), ['expiresAt', 'lapM', 'look', 'name', 'rider', 'room']);
+  assert.deepEqual(Object.keys(ticket!).sort(), ['expiresAt', 'lapM', 'look', 'name', 'purpose', 'rider', 'room']);
   const other = await verify<Ticket>(secret, (await service.ticket(2, { id: 'lakeside', revision: 2 }))!.ticket, 1000);
   assert.notEqual(ticket!.rider, other!.rider);
   assert.equal(await verify<Ticket>(secret, pass!.ticket, 61_000), null);

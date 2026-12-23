@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { ChevronDown, Users } from 'lucide-react';
 import { buttonFocusClassName } from '@/components/ui';
 import { gapText } from '@/lib/ride-together/display';
-import type { NearbyRider, RideTogether } from './use-ride-together';
+import type { NearbyRider, RideTogether, RiderRef } from './use-ride-together';
 
 const SHOWN = 4;
 const action = `min-h-11 min-w-11 rounded-md px-2 text-xs font-medium text-white control-hover:bg-white/10 disabled:opacity-50 ${buttonFocusClassName}`;
@@ -12,6 +12,7 @@ const action = `min-h-11 min-w-11 rounded-md px-2 text-xs font-medium text-white
 function status({ state, riding, nearby }: RideTogether) {
   if (state === 'replaced') return 'Riding on another device';
   if (state === 'stopped') return 'Offline';
+  if (state === 'resting') return 'Resting until you ride';
   if (state !== 'online') return 'Connecting…';
   if (!nearby.length) return 'Nobody else here yet';
   return `${riding} riding here`;
@@ -24,26 +25,40 @@ export function NearbyRiders({ together }: { together: RideTogether }) {
   const [open, setOpen] = useState(false);
   const { nearby, ownId, group, asking, ask, leaveGroup, goOffline } = together;
   const inGroup = group.length > 1 && ownId !== null && group.includes(ownId);
-  const mates = inGroup ? nearby.filter(({ id }) => group.includes(id)).sort(byRoad) : [];
-  const rest = nearby.filter((rider) => !mates.includes(rider));
-  const others = (open ? rest : rest.slice(0, Math.max(0, SHOWN - mates.length))).sort(byRoad);
+  const isMate = ({ id }: RiderRef) => inGroup && group.includes(id);
+  const nearest = [...nearby.filter(isMate).sort(byRoad), ...nearby.filter((rider) => !isMate(rider)).slice(0, open ? undefined : Math.max(0, SHOWN - (inGroup ? group.length - 1 : 0))).sort(byRoad)];
 
-  const row = ({ id, name, gapM, watts, paused }: NearbyRider, joinable: boolean) => (
-    <li key={id} className={`flex items-center gap-2 ${open ? 'min-h-11' : 'min-h-6'}`}>
-      <span className={`min-w-0 flex-1 ${open ? 'grid' : 'flex items-baseline gap-2'}`}>
-        <span className="min-w-0 flex-1 truncate text-white">{name}</span>
-        <span className="flex shrink-0 gap-2 text-[#d8e1ea]">
-          {watts !== null && !paused && <span>{watts} W</span>}
-          <span>{paused ? 'paused' : gapText(gapM)}</span>
+  // While the list is open its rows stay put, so a tap lands on the name it aimed at: newcomers go last, and whoever
+  // leaves keeps their row. Joining or leaving a group sorts it afresh.
+  const groupKey = inGroup ? [...group].sort().join() : '';
+  const [held, setHeld] = useState<{ group: string; riders: RiderRef[] } | null>(null);
+  if (open) {
+    const kept = held?.group === groupKey ? held.riders : [];
+    const added = nearest.filter((rider) => !kept.some(({ id }) => id === rider.id));
+    if (added.length || held?.group !== groupKey) setHeld({ group: groupKey, riders: [...kept, ...added.map(({ id, name }) => ({ id, name }))] });
+  } else if (held) setHeld(null);
+  const shown = open && held ? held.riders : nearest;
+  const mates = shown.filter(isMate);
+  const others = shown.filter((rider) => !isMate(rider));
+
+  const row = ({ id, name }: RiderRef, joinable: boolean) => {
+    const rider = nearby.find((entry) => entry.id === id);
+    const label = asking?.id === id ? 'Asked' : 'Join';
+    return (
+      <li key={id} className={`flex items-center gap-2 ${open ? 'min-h-11' : 'min-h-6'}`}>
+        <span className={`min-w-0 flex-1 ${open ? 'grid' : 'flex items-baseline gap-2'}`}>
+          <span className="min-w-0 flex-1 truncate text-white">{name}</span>
+          <span className="flex shrink-0 gap-2 text-[#d8e1ea]">
+            {rider && rider.watts !== null && !rider.paused && <span>{rider.watts} W</span>}
+            <span>{!rider ? 'gone' : rider.paused ? 'paused' : gapText(rider.gapM)}</span>
+          </span>
         </span>
-      </span>
-      {open && joinable && (
-        <button type="button" className={action} disabled={asking !== null} onClick={() => ask(id, name)} aria-label={`Join ${name}`}>
-          {asking?.id === id ? 'Asked' : 'Join'}
-        </button>
-      )}
-    </li>
-  );
+        {open && joinable && (
+          <button type="button" className={action} disabled={asking !== null || !rider} onClick={() => ask(id, name)} aria-label={`${label} ${name}`}>{label}</button>
+        )}
+      </li>
+    );
+  };
 
   return (
     <section aria-label="Riders nearby" className={`pointer-events-auto max-w-full rounded-lg text-[var(--text)] tabular-nums ${open ? 'w-[16rem] bg-[rgb(11_15_21/0.94)]' : 'w-[13.5rem] bg-[rgb(11_15_21/0.72)] @max-md:w-auto'}`}>

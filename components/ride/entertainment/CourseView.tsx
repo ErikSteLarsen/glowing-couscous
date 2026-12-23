@@ -84,6 +84,8 @@ export function CourseView({ ride, profileChart, together }: { ride: Entertainme
       glCanvas.style.display = 'none';
       pass?.dispose();
       pass = null;
+      // The flat picture has nobody else in it.
+      writeTags([]);
       ctx ??= canvas.getContext('2d', { alpha: false });
       scene ??= new CourseScene(course, look);
     };

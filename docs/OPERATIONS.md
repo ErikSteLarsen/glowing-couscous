@@ -135,6 +135,21 @@ node scripts/ride-together-riders.mjs --course lakeside --riders 6   # company t
 node scripts/sim-ride-together.mjs --help                           # delay, dropped connections and load
 ```
 
+To go live, only after the owner's OK:
+
+1. `cd realtime && pnpm install && pnpm exec wrangler login`, then `pnpm exec wrangler secret put RIDE_TOGETHER_SECRET`
+   with a new random value (`openssl rand -hex 32`), then `pnpm exec wrangler deploy`.
+2. In Vercel, set `RIDE_TOGETHER_SECRET` to the same value and `RIDE_TOGETHER_URL` to the worker's address with
+   `wss://`, for Production, and deploy `main`.
+3. Ride with two accounts on two devices and accept a request.
+
+The app and the service share `lib/ride-together/protocol.ts` and `ticket.ts`. When either changes, deploy the service
+right before the app. A restart of the service drops connections for a few seconds; rides go on and groups come back.
+
+Cloudflare's free plan allows 100,000 requests and 13,000 GB-s a day. A course with someone riding uses about
+460 GB-s an hour, so the free plan covers about 28 course-hours a day. Past that the service refuses connections until
+midnight UTC and rides go on alone. The paid plan is $5 a month.
+
 ## Database connections
 
 The app connects with node-postgres through `lib/prisma-client.ts`. The pool

@@ -3,9 +3,9 @@
  * so every screen draws the same bunch without a single extra message. Pure module.
  */
 
-/** Metres between one rider's place and the next. Two staggered files, so same-file wheels are 3 m apart. */
-const SPACING_M = 1.5;
-const FIRST_GAP_M = 2.2;
+/** Metres between one rider's place and the next. Two staggered files, so riders in the same file are 3.8 m apart. */
+const SPACING_M = 1.9;
+const FIRST_GAP_M = 2.5;
 /** Half the distance between the two files, metres. */
 const FILE_M = 0.42;
 

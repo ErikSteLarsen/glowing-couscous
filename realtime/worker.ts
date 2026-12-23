@@ -1,7 +1,7 @@
 import { DurableObject } from 'cloudflare:workers';
 import { SUBPROTOCOL } from '../lib/ride-together/protocol.ts';
 import { GRACE_MS, createRoom, type Member } from '../lib/ride-together/room.ts';
-import { verify, type Ticket } from '../lib/ride-together/ticket.ts';
+import { readRiding, readTicket, type Ticket } from '../lib/ride-together/ticket.ts';
 
 type Env = { ROOMS: DurableObjectNamespace<CourseRoom>; RIDE_TOGETHER_SECRET: string };
 
@@ -52,13 +52,19 @@ export class CourseRoom extends DurableObject<Env> {
 
   webSocketClose(socket: WebSocket, code: number) {
     const member = socket.deserializeAttachment() as Member | null;
-    if (member) this.room.disconnect(socket, member.rider, code === 1000);
+    if (member) this.room.disconnect(socket, member.rider, code === 1000, Date.now());
     try { socket.close(); } catch { /* closed */ }
     this.flushSoon();
   }
 
   flushSoon() {
     if (this.soon) return;
+    // An empty room has nobody to tell and may sleep.
+    if (!this.room.size) {
+      if (this.timer !== null) clearTimeout(this.timer);
+      this.timer = null;
+      return;
+    }
     this.soon = true;
     if (this.timer !== null) clearTimeout(this.timer);
     this.timer = setTimeout(() => this.flush(), Math.max(0, this.flushedAt + FLUSH_MS - Date.now()));
@@ -82,7 +88,7 @@ export default {
     const url = new URL(request.url);
     // Tempo's server asks how many ride each course; browsers never call this directly.
     if (url.pathname === '/riding') {
-      const asked = await verify<{ rooms: string[]; expiresAt: number }>(env.RIDE_TOGETHER_SECRET, request.headers.get('authorization') ?? '', Date.now());
+      const asked = await readRiding(env.RIDE_TOGETHER_SECRET, request.headers.get('authorization') ?? '', Date.now());
       if (!asked) return new Response(null, { status: 403 });
       const rooms = asked.rooms.filter((room) => ROOM.test(room)).slice(0, 20);
       const riding = await Promise.all(rooms.map((room) => roomStub(env, room).riding()));
@@ -90,7 +96,7 @@ export default {
     }
     if (url.pathname !== '/ride' || request.headers.get('upgrade') !== 'websocket') return new Response(null, { status: 404 });
     const [protocol, token] = (request.headers.get('sec-websocket-protocol') ?? '').split(',').map((part) => part.trim());
-    const ticket = protocol === SUBPROTOCOL && token ? await verify<Ticket>(env.RIDE_TOGETHER_SECRET, token, Date.now()) : null;
+    const ticket = protocol === SUBPROTOCOL && token ? await readTicket(env.RIDE_TOGETHER_SECRET, token, Date.now()) : null;
     if (!ticket || !ROOM.test(ticket.room)) return new Response(null, { status: 403 });
     const headers = new Headers(request.headers);
     headers.set('x-ticket', JSON.stringify(ticket).replace(/[\u007f-\uffff]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`));

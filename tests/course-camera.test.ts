@@ -102,3 +102,20 @@ test('a reset forgets the view after a short jump along the road', () => {
   const rider = { distanceM: 112, speedMps: 8 };
   assert.deepEqual(camera(rider, 0.01, false), courseCamera(lakesideLoop)(rider, 0, false));
 });
+
+test('with company the camera follows a bend closely enough to see both riders', () => {
+  for (const id of ['lakeside', 'riverside', 'world'] as const) {
+    const course = COURSES[id];
+    const view = courseCamera(course);
+    let hidden = 0, seconds = 0;
+    for (let distanceM = 0; distanceM < course.lengthM; distanceM += 2) {
+      const { yaw, side, back } = view({ ...createRiderState(distanceM, 8) }, 0.25, false, { near: 1, behindM: 0, sideM: 0.84 });
+      const angle = headingAt(distanceM, course) - yaw;
+      // The leader, 2.5 m ahead and 0.84 m to the right, as the camera sees them beside the follower.
+      const across = 0.84 * Math.cos(angle) + 2.5 * Math.sin(angle), away = 2.5 * Math.cos(angle) - 0.84 * Math.sin(angle);
+      if (Math.abs(side + ((across - side) * back) / (back + away)) < 0.42) hidden += 1;
+      seconds += 1;
+    }
+    assert.ok(hidden / seconds < 0.05, `${id}: ${hidden} of ${seconds}`);
+  }
+});

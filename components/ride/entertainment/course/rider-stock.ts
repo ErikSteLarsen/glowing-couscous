@@ -1,5 +1,6 @@
 import * as T from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { release } from './release.ts';
 
 /** Parts that turn or steer on their own, so they stay separate meshes. */
 const PIVOTS = new Set(['fork', 'front-wheel', 'rear-wheel']);
@@ -97,11 +98,15 @@ export function riderStock() {
             const work = make();
             const made = work instanceof T.Object3D ? work : yield* work;
             yield;
-            shelf.set(key, entry = { part: weld(made, material), users: 0 });
-            yield;
+            // Another rider may have built the same part while this one was at it: theirs is the one in use.
+            entry = shelf.get(key);
+            if (entry) release(made);
+            else shelf.set(key, entry = { part: weld(made, material), users: 0 });
           }
+          // Held before the next pause, so nobody else can free it in the meantime.
           entry.users++;
           held.push(key);
+          yield;
           return entry.part.clone(true);
         },
         giveBack() {

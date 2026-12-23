@@ -36,10 +36,14 @@ export type ClientMessage =
   /** Answer the rider who asked. */
   | ['a', id: number, yes: 0 | 1]
   /** Leave the group. */
-  | ['l'];
+  | ['l']
+  /** Take back the open ask. */
+  | ['c']
+  /** This rider was in the group with this key, at this place, before the room forgot. */
+  | ['m', key: number, place: number];
 
-/** Why an ask came to nothing. */
-export type AskFailure = 'no' | 'late' | 'gone' | 'busy';
+/** Why an ask came to nothing. `soon`: this rider asked the same one less than a minute ago. */
+export type AskFailure = 'no' | 'soon' | 'late' | 'gone' | 'busy';
 
 export type ServerMessage =
   /** Riders whose movement changed. */
@@ -59,8 +63,10 @@ export type ServerMessage =
   | ['k0', id: number]
   /** This rider's own request failed. */
   | ['x', id: number, reason: AskFailure]
-  /** The group in order, leader first; empty when in none. */
-  | ['t', ids: number[]];
+  /** This rider's own request was withdrawn, without having failed. */
+  | ['x0', id: number]
+  /** The group in order, leader first, and its secret key for members only; empty when in none. */
+  | ['t', ids: number[], key?: number];
 
 const round = (value: number, by: number) => Math.round(value * by) / by;
 
@@ -89,6 +95,8 @@ export function parseClientMessage(text: unknown): ClientMessage | null {
   if (value[0] === 'j') return value.length === 2 && whole(value[1], 1, MAX_ID) ? ['j', value[1]] : null;
   if (value[0] === 'a') return value.length === 3 && whole(value[1], 1, MAX_ID) && (value[2] === 0 || value[2] === 1) ? ['a', value[1], value[2]] : null;
   if (value[0] === 'l') return value.length === 1 ? ['l'] : null;
+  if (value[0] === 'c') return value.length === 1 ? ['c'] : null;
+  if (value[0] === 'm') return value.length === 3 && whole(value[1], 1, Number.MAX_SAFE_INTEGER) && whole(value[2], 0, GROUP_MAX - 1) ? ['m', value[1], value[2]] : null;
   if (value[0] !== 'u' || value.length !== 8) return null;
   const [, distanceM, speedMps, accelMps2, atMs, paused, watts, hop] = value as unknown[];
   if (!whole(hop, 0, MAX_HOP)) return null;

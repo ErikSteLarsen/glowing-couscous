@@ -8,17 +8,18 @@ import { build } from 'esbuild';
 const { outputFiles } = await build({
   stdin: {
     contents: `export { peloton, MOST_DRAWN, SOLO_LANE } from '@/components/ride/entertainment/course/peloton';
+      export { riderStock } from '@/components/ride/entertainment/course/rider-stock';
       export { roadPath } from '@/components/ride/entertainment/course/terrain';
       export { lakesideLoop } from '@/lib/ride/virtual-course';
       export { defaultLook } from '@/lib/ride/rider-look';
-      export { Scene, Mesh, PerspectiveCamera } from 'three';`,
+      export { Scene, Mesh, PerspectiveCamera, Vector3, Group, BoxGeometry, MeshLambertMaterial } from 'three';`,
     resolveDir: process.cwd(),
   },
   bundle: true, write: false, format: 'cjs', platform: 'node', alias: { '@': path.resolve('.') },
 });
 const bundle = { exports: {} };
 new Function('require', 'module', 'exports', outputFiles[0].text)(createRequire(import.meta.url), bundle, bundle.exports);
-const { peloton, roadPath, lakesideLoop: course, defaultLook, Scene, Mesh, PerspectiveCamera, MOST_DRAWN, SOLO_LANE } = bundle.exports;
+const { peloton, roadPath, lakesideLoop: course, defaultLook, Scene, Mesh, PerspectiveCamera, MOST_DRAWN, SOLO_LANE, riderStock, Vector3, Group, BoxGeometry, MeshLambertMaterial } = bundle.exports;
 
 const other = (id, gapM, speedMps = 8, slot = -1, paused = false) => ({ id, name: `Rider ${id}`, look: defaultLook, atM: 500 + gapM, gapM, speedMps, paused, watts: 180, slot });
 /** The road is straight enough over a few metres to measure along and across it from the centre line. */
@@ -110,4 +111,72 @@ test('one rider is built a piece at a time and nothing is left behind', () => {
   riders.dispose();
   assert.equal(scene.children.length, 0);
   assert.equal(freed, geometries.size);
+});
+
+test('names cover nobody, the rider\'s own head and body included', () => {
+  const own = { place: 500, lane: SOLO_LANE, speedMps: 8 };
+  const others = [-2.5, -0.6, 1.3, 3.2].map((gap, i) => other(60 + i, gap > 0 ? -gap - 0.5 : -gap, 8, i));
+  const { scene, riders, own: end } = ride(others, 5);
+  const me = new Group();
+  me.position.copy(at(end.place, end.lane));
+  me.lookAt(at(end.place - 1, end.lane));
+  scene.add(me);
+  const camera = new PerspectiveCamera(41.5, 1.6, 0.1, 500);
+  camera.position.copy(at(end.place - 10, own.lane, 4));
+  camera.lookAt(at(end.place + 2.5, own.lane, 1.6));
+  camera.updateMatrixWorld();
+  const tags = riders.tags(camera, 1440, 900, me);
+  assert.ok(tags.length >= 3, `${tags.length} names`);
+  scene.updateMatrixWorld();
+  const points = [me, ...bikes(scene).filter((bike) => bike !== me)].flatMap((bike) => [1.1, 1.4, 1.65].map((y) => {
+    const { x, y: up } = new Vector3(0, y, 0).applyMatrix4(bike.matrixWorld).project(camera);
+    return { x: (x + 1) * 720, y: (1 - up) * 450 };
+  }));
+  for (const tag of tags) for (const point of points) {
+    const half = tag.name.length * 3.3 + 8;
+    assert.ok(Math.abs(point.x - tag.x) >= half || point.y > tag.y || point.y < tag.y - 19, `${tag.name} covers a rider`);
+  }
+  riders.dispose();
+});
+
+test('two riders building the same part at once share one, and nothing is left or freed early', () => {
+  const stock = riderStock();
+  const made = [];
+  function* make() {
+    const geometry = new BoxGeometry();
+    const part = new Mesh(geometry, new MeshLambertMaterial());
+    geometry.disposed = 0;
+    geometry.addEventListener('dispose', () => geometry.disposed++);
+    made.push(geometry);
+    yield;
+    return new Group().add(part);
+  }
+  const finish = (work) => {
+    let step = work.next();
+    while (!step.done) step = work.next();
+    return step.value;
+  };
+  const first = stock.borrower(), second = stock.borrower();
+  const one = first.borrow('part', make), two = second.borrow('part', make);
+  one.next();
+  two.next();
+  const a = finish(one), b = finish(two);
+  assert.equal(made.length, 2);
+  assert.ok(made.every((geometry) => geometry.disposed === 1), 'what was built is welded or thrown away');
+  assert.equal(a.geometry, b.geometry);
+  assert.equal(stock.size, 1);
+  let freed = 0;
+  a.geometry.addEventListener('dispose', () => freed++);
+  first.giveBack();
+  assert.equal(freed, 0, 'still drawn by the second');
+  // Someone who joins and is held up keeps the part while the others leave.
+  const third = stock.borrower(), late = third.borrow('part', make);
+  late.next();
+  second.giveBack();
+  assert.equal(freed, 0);
+  assert.equal(finish(late).geometry, a.geometry);
+  third.giveBack();
+  assert.equal(freed, 1);
+  assert.equal(stock.size, 0);
+  stock.dispose();
 });

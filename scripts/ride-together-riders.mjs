@@ -31,7 +31,7 @@ const riders = Array.from({ length: Math.min(60, Number(values.riders)) }, (_, i
     hop: 0, glide: 0, groupAt: 0, askedAt: new Map(),
     link: createTogether({
       now: Date.now,
-      getTicket: async () => ({ url: `${values.url}/ride`, ticket: await sign(secret, { room: `${course.id}.2`, lapM: course.lengthM, rider: `simulated-${i}`, name, look, expiresAt: Date.now() + 60_000 }) }),
+      getTicket: async () => ({ url: `${values.url}/ride`, ticket: await sign(secret, { purpose: 'ride', room: `${course.id}.2`, lapM: course.lengthM, rider: `simulated-${i}`, name, look, expiresAt: Date.now() + 60_000 }) }),
     }),
   };
 });
@@ -107,7 +107,7 @@ setInterval(() => {
     if (now > rider.changeAt) { rider.watts = rider.base * (0.8 + Math.random() * 0.45); rider.changeAt = now + 8000 + Math.random() * 25_000; }
     step(rider.state, rider.watts * (0.96 + Math.random() * 0.08), dt, course, riderPhysics(75));
     rider.state.distanceM = Math.max(0, rider.state.distanceM + rider.glide * dt);
-    rider.link.update({ distanceM: rider.state.distanceM, speedMps: rider.state.speedMps, paused: false, hop: rider.hop, watts: i % 3 ? rider.watts : null });
+    rider.link.update({ distanceM: rider.state.distanceM, speedMps: Math.max(0, rider.state.speedMps + rider.glide), paused: false, hop: rider.hop, watts: i % 3 ? rider.watts : null });
   });
   met = at !== null;
 }, 100);

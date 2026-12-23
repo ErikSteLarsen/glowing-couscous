@@ -1,6 +1,7 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
+import { createPortal } from 'react-dom';
 import { primaryButtonClassName, secondaryButtonClassName } from '@/components/ui';
 import type { Ask, RideTogether, RiderRef } from './use-ride-together';
 
@@ -11,8 +12,17 @@ const failures = {
   no: (name: string) => `${name} said not now.`,
   late: (name: string) => `${name} didn’t answer.`,
   gone: (name: string) => `${name} is no longer riding here.`,
+  soon: (name: string) => `You just asked ${name}. Try again in a minute.`,
   busy: (name: string) => `${name} can’t take more riders right now.`,
 } as const;
+
+/** The one message to show: a question to answer comes first. */
+function promptText({ asks, asking, failed }: RideTogether, joined: string | null): string | null {
+  if (asks[0]) return `${asks[0].name} wants to ride with you`;
+  if (asking) return `Asked ${asking.name}`;
+  if (failed) return failures[failed.reason](failed.name);
+  return joined && `Riding with ${joined}`;
+}
 
 function SecondsLeft({ until }: { until: number }) {
   const [now, setNow] = useState(() => Date.now());
@@ -48,12 +58,21 @@ function useJoinedName({ asking, asks, group, failed }: RideTogether) {
   return group.length > 1 ? joined : null;
 }
 
+function watchDialogs(onChange: () => void) {
+  const observer = new MutationObserver(onChange);
+  observer.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['open'] });
+  return () => observer.disconnect();
+}
+const openDialog = () => [...document.querySelectorAll('dialog:modal')].at(-1) ?? null;
+
 /**
  * Requests to ride together, in every ride view. Never takes focus or covers controls: the ride screen places it in
- * its own flow.
+ * its own flow. A modal dialog makes the page behind it unreachable and silent, so while one is
+ * open the messages move into it, at the top of the screen.
  */
 export function TogetherPrompts({ together, className = '' }: { together: RideTogether; className?: string }) {
-  const { asks, asking, failed, answer, dismissFailed } = together;
+  const { asks, asking, failed, answer, cancelAsk, dismissFailed } = together;
+  const dialog = useSyncExternalStore(watchDialogs, openDialog, () => null);
   const joined = useJoinedName(together);
   const ask = asks[0];
   useEffect(() => {
@@ -62,17 +81,14 @@ export function TogetherPrompts({ together, className = '' }: { together: RideTo
     return () => clearTimeout(timer);
   }, [dismissFailed, failed]);
 
-  const text = ask ? `${ask.name} wants to ride with you`
-    : asking ? `Asked ${asking.name}`
-      : failed ? failures[failed.reason](failed.name)
-        : joined ? `Riding with ${joined}` : null;
+  const text = promptText(together, joined);
 
-  return (
+  const content = (
     <>
       {/* Always present, so a screen reader hears each new message once; the countdown stays out of it. */}
       <p aria-live="polite" className="sr-only">{text}</p>
       {text && (
-        <div className={className}>
+        <div className={dialog ? 'flex justify-center' : className}>
           <div className={`pointer-events-auto flex min-h-11 max-w-xl flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border bg-[var(--surface)] px-3 py-1.5 text-[13px] text-[var(--text)] ${ask ? 'border-[var(--brand)]' : 'border-[var(--border-strong)]'}`}>
             <p aria-hidden="true" className="min-w-0 flex-1 basis-40 font-medium">{text}</p>
             {ask ? (
@@ -84,7 +100,9 @@ export function TogetherPrompts({ together, className = '' }: { together: RideTo
                   <button type="button" className={`${primaryButtonClassName} !min-h-11`} onClick={() => answer(ask.id, true)} aria-label={`Ride together with ${ask.name}`}>Ride together</button>
                 </div>
               </>
-            ) : !asking && failed ? (
+            ) : asking ? (
+              <button type="button" className={`${secondaryButtonClassName} !min-h-11`} onClick={cancelAsk} aria-label={`Cancel asking ${asking.name}`}>Cancel</button>
+            ) : failed ? (
               <button type="button" className={`${secondaryButtonClassName} !min-h-11`} onClick={dismissFailed}>OK</button>
             ) : null}
           </div>
@@ -92,4 +110,5 @@ export function TogetherPrompts({ together, className = '' }: { together: RideTo
       )}
     </>
   );
+  return dialog ? createPortal(<div className="pointer-events-none fixed inset-x-2 top-2 z-50">{content}</div>, dialog) : content;
 }

@@ -1,6 +1,6 @@
 import { createHmac } from 'node:crypto';
 import { prisma } from './prisma.ts';
-import { sign, type Ticket } from './ride-together/ticket.ts';
+import { sign, type RidingPass, type Ticket } from './ride-together/ticket.ts';
 import { ALIAS_HINT, TOGETHER_OFF, parseTogetherSettings, type TogetherSettings } from './ride-together/settings.ts';
 import { readLook } from './ride/rider-look.ts';
 import { COURSES, courseForRide, isCourseId, type CourseId } from './ride/virtual-course.ts';
@@ -53,7 +53,8 @@ export function createRideTogetherService({
   async function countRiding(): Promise<Riding> {
     try {
       const ids = Object.keys(COURSES).filter(isCourseId);
-      const authorization = await sign(secret!, { rooms: ids.map((id) => roomFor(id, 2)), expiresAt: now() + TICKET_MS });
+      const pass: RidingPass = { purpose: 'riding', rooms: ids.map((id) => roomFor(id, 2)), expiresAt: now() + TICKET_MS };
+      const authorization = await sign(secret!, pass);
       const response = await fetcher(`${url!.replace(/^ws/, 'http')}/riding`, { headers: { authorization }, signal: AbortSignal.timeout(COUNTS_TIMEOUT_MS), cache: 'no-store' });
       if (!response.ok) return {};
       const rooms = await response.json() as Record<string, unknown>;
@@ -100,6 +101,7 @@ export function createRideTogetherService({
       if (!user || !settings.enabled) return null;
       const selection = { id: course.id, revision: course.revision as 2 | undefined };
       const ticket: Ticket = {
+        purpose: 'ride',
         room: roomFor(selection.id, selection.revision),
         lapM: courseForRide(selection).lengthM,
         // The realtime service can tell one rider's devices apart, but not whose account it is.

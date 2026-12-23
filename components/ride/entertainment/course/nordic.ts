@@ -186,7 +186,7 @@ export function nordicPass(canvas: HTMLCanvasElement, course: VirtualCourse & { 
       lake.update(camera, dt);
       renderer.render(scene, camera);
     },
-    tags: () => others.tags(camera, shownWidth, shownHeight),
+    tags: () => others.tags(camera, shownWidth, shownHeight, cyclist.group),
     dispose() {
       others.dispose();
       if (town) town.dispose();

@@ -60,7 +60,7 @@ const all = Array.from({ length: riders }, (_, i) => {
   const rider = { name: i === 1 ? 'Åse Østgård' : `Rider ${i}`, hop: 0, shift: 0, glide: 0, road: start, kg, base: 130 + Math.random() * 120, watts: 0, recorder: createRiderState(start, 8), recordedAt: performance.now() - Math.random() * 1000, view: createRiderState(start, 8), changeAt: 0 };
   rider.link = createTogether({
     now: () => Date.now() + clock,
-    getTicket: async () => ({ url, ticket: await sign(secret, { room, lapM: course.lengthM, rider: `sim-${i}`, name: rider.name, look: defaultLook, expiresAt: Date.now() + 60_000 }) }),
+    getTicket: async () => ({ url, ticket: await sign(secret, { purpose: 'ride', room, lapM: course.lengthM, rider: `sim-${i}`, name: rider.name, look: defaultLook, expiresAt: Date.now() + 60_000 }) }),
     openSocket: slowSocket,
   });
   return rider;
@@ -102,7 +102,7 @@ await new Promise((done) => {
       followRecorder(rider.view, { distanceM: rider.recorder.distanceM + rider.recorder.speedMps * (now - rider.recordedAt) / 1000, speedMps: rider.recorder.speedMps, holding: false, paused: false, powerWatts: live, riderKg: rider.kg, unpoweredSec: 0 }, dt, course);
       rider.shift += rider.glide * dt;
       rider.road = Math.max(0, rider.view.distanceM + rider.shift);
-      if (tick % 5 === 0) rider.link.update({ distanceM: rider.road, speedMps: rider.view.speedMps, paused: false, hop: rider.hop, watts: rider.watts });
+      if (tick % 5 === 0) rider.link.update({ distanceM: rider.road, speedMps: Math.max(0, rider.view.speedMps + rider.glide), paused: false, hop: rider.hop, watts: rider.watts });
     }
     if (drop && !dropped && at > drop) { dropped = true; for (const socket of open) socket.close(); }
     if (at > 6 && tick % 4 === 0) {

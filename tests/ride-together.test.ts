@@ -5,7 +5,7 @@ import { createTogether } from '../lib/ride-together/client.ts';
 import { createMotionReporter, createRemoteTrack, predict, type Motion } from '../lib/ride-together/motion.ts';
 import { CLOSE, MAX_MESSAGE_BYTES, motionRow, parseClientMessage } from '../lib/ride-together/protocol.ts';
 import { GRACE_MS, LONG_PAUSE_MS, createRoom, lapGap } from '../lib/ride-together/room.ts';
-import { sign, verify } from '../lib/ride-together/ticket.ts';
+import { readRiding, readTicket, sign, verify } from '../lib/ride-together/ticket.ts';
 
 const riding = (distanceM: number, atMs: number, speedMps = 8): Motion => ({ distanceM, speedMps, accelMps2: 0, atMs, paused: false, hop: 0 });
 const say = (motion: Motion, watts: number | null = null) => JSON.stringify(['u', ...motionRow(motion, watts)]);
@@ -95,7 +95,7 @@ test('a brief disconnect goes unseen, a long one or leaving does not', () => {
   const [, b] = ['a', 'b'].map((key) => { const member = join(key); room.message(key, key, say(riding(0, 0)), 0); return member; });
   room.flush(0);
   forget();
-  room.disconnect('b', 'b', false);
+  room.disconnect('b', 'b', false, 0);
   room.flush(3000);
   assert.equal(heard('a', 'g').length, 0);
   const again = join('b', 4000, 'b2');
@@ -103,12 +103,12 @@ test('a brief disconnect goes unseen, a long one or leaving does not', () => {
   room.message('b2', 'b', say(riding(30, 4000)), 4000);
   room.flush(4000);
   assert.equal(heard('a', 'g').length, 0);
-  room.disconnect('b2', 'b', false);
+  room.disconnect('b2', 'b', false, 0);
   room.message('a', 'a', say(riding(100, 15_000)), 15_000);
   room.flush(4000 + GRACE_MS);
   assert.deepEqual(heard('a', 'g'), [['g', [b.id]]]);
   assert.equal(room.count(4000 + GRACE_MS), 1);
-  room.disconnect('a', 'a', true);
+  room.disconnect('a', 'a', true, 0);
   assert.equal(room.size, 0);
 });
 
@@ -118,7 +118,7 @@ test('the newest device takes the place of the older one, whose late close chang
   room.message('laptop', 'a', say(riding(0, 0)), 0);
   join('a', 10, 'tablet');
   assert.deepEqual(closed, [['laptop', CLOSE.replaced]]);
-  room.disconnect('laptop', 'a', true);
+  room.disconnect('laptop', 'a', true, 0);
   room.message('laptop', 'a', say(riding(999, 20)), 20);
   assert.equal(room.count(20), 1);
 });
@@ -153,6 +153,18 @@ test('a ticket holds only with its signature and before it expires', async () =>
   assert.equal(await verify('other', token, 0), null);
   assert.equal(await verify('s', `x${token}`, 0), null);
   assert.equal(await verify('s', 'nonsense', 0), null);
+});
+
+test('a pass for one use does not serve as the other, and nonsense is refused without throwing', async () => {
+  const ride = { purpose: 'ride', room: 'lakeside.2', lapM: 1000, rider: 'r', name: 'n', expiresAt: 10 };
+  const riding = { purpose: 'riding', rooms: ['lakeside.2'], expiresAt: 10 };
+  const [rideToken, ridingToken] = [await sign('s', ride), await sign('s', riding)];
+  assert.ok(await readTicket('s', rideToken, 0));
+  assert.ok(await readRiding('s', ridingToken, 0));
+  assert.equal(await readTicket('s', ridingToken, 0), null);
+  assert.equal(await readRiding('s', rideToken, 0), null);
+  for (const bad of [{ ...riding, rooms: 'lakeside.2' }, { ...riding, rooms: [1] }, { expiresAt: 10 }, []]) assert.equal(await readRiding('s', await sign('s', bad), 0), null);
+  for (const bad of ['', '.', 'a.b', '%%%.###', `${btoa('null')}.x`]) assert.equal(await readRiding('s', bad, 0), null);
 });
 
 test('no service, a refused pass and a throwing socket never reach the ride', async () => {

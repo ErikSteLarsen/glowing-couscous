@@ -58,6 +58,12 @@ export type RideCourse = CourseSelection & {
 /** Bounds on the two shifts, far beyond what a day of riding in a group reaches. */
 export const MAX_ROAD_SHIFT_M = 10_000_000;
 export const MAX_CLIMB_SHIFT_M = 100_000;
+/**
+ * How much of a descent's drop goes to bringing the recorded elevation back to the road's: a record below the road
+ * loses half the descent, one above it descends up to twice as far.
+ */
+const CLIMB_BLEED_BELOW = 0.5;
+const CLIMB_BLEED_ABOVE = 1;
 
 /**
  * The rider's place on the road, which everything about the road uses: gradient, elevation, scenery, map and live
@@ -667,12 +673,20 @@ function rideCourseSecond(course: RideCourse, distanceMeters: number, reading: R
     speedMps = state.speedMps;
     nextDistance = distanceMeters + (state.distanceM - place);
   }
-  const elevationM = elevationAt(nextDistance + roadShiftM, route) + (course.climbShiftM ?? 0);
+  const roadElevationM = elevationAt(nextDistance + roadShiftM, route);
+  // Only while the road descends: the record flattens or deepens that descent, so it never gains a rise from this.
+  let climbShiftM = course.climbShiftM ?? 0;
+  if (climbShiftM) {
+    const drop = elevationAt(distanceMeters + roadShiftM, route) - roadElevationM;
+    if (drop > 0) climbShiftM -= Math.sign(climbShiftM) * Math.min(Math.abs(climbShiftM), drop * (climbShiftM < 0 ? CLIMB_BLEED_BELOW : CLIMB_BLEED_ABOVE));
+  }
+  const elevationM = roadElevationM + climbShiftM;
   return {
     distanceMeters: nextDistance,
     elevationM,
     course: {
       ...course,
+      ...(course.climbShiftM === undefined ? {} : { climbShiftM }),
       speedMps,
       powerSec: course.powerSec + (reading.powerWatts !== null ? 1 : 0),
     },

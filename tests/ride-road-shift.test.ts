@@ -8,6 +8,7 @@ import {
 } from '../lib/ride/recorder.ts';
 import { decodeRows, draftState, draftStructure, encodeSamples, EMPTY_RIDE_DRAFT_DIGEST, joinRideDraft, parseRideDraftWrite } from '../lib/ride/ride-draft.ts';
 import { courseForRide, elevationAt, gradientAt } from '../lib/ride/virtual-course.ts';
+import { keepWithGroup } from '../lib/ride-together/group.ts';
 import { buildActivityTcx } from '../lib/tcx-writer.ts';
 import { parseActivityTelemetry } from '../lib/activity-metrics.ts';
 import { validateActivityImport } from '../lib/activity-import-service.ts';
@@ -172,4 +173,50 @@ test('choosing another route before the start drops the place on the old one', (
   assert.equal(roadM(ready), 900);
   assert.equal(setCourse(ready, 'lakeside').course!.roadShiftM, 900);
   assert.equal(roadM(setCourse(ready, 'world')), 0);
+});
+
+test('an hour in an unequal group keeps the recorded altitude near the road and adds no climbing', () => {
+  for (const courseId of ['lakeside', 'world', 'drammen'] as const) {
+    for (const [leaderW, followerW] of [[300, 100], [100, 300]]) {
+      const start = () => startRecording(createFreeRideRecording(250, { courseId }), plan, START);
+      let leader = start();
+      let follower = start();
+      const route = courseForRide(follower.course!);
+      let climbed = 0;
+      let off = 0;
+      /** The closest the record comes to the road in the last twenty minutes. */
+      let back = Infinity;
+      for (let i = 0; i < 3600; i += 1) {
+        leader = second(leader, pedal(leaderW));
+        const next = second(follower, pedal(followerW));
+        climbed += Math.max(0, elevationAt(roadM(next), route) - elevationAt(roadM(follower), route));
+        const move = keepWithGroup({ roadM: roadM(next), speedMps: next.course!.speedMps, leaderRoadM: roadM(leader), leaderSpeedMps: leader.course!.speedMps, place: 1, lapM: route.lengthM });
+        follower = move.kind === 'stay' ? next : shiftRoad(next, move.metres);
+        off = Math.max(off, Math.abs(follower.course!.climbShiftM ?? 0));
+        if (i >= 2400) back = Math.min(back, Math.abs(follower.course!.climbShiftM ?? 0));
+      }
+      const label = `${courseId}, ${followerW} W behind ${leaderW} W`;
+      // Within one climb the record may leave the road, as the rider's own climbing stays theirs. Going down it
+      // comes back, so nothing adds up over the hour.
+      assert.ok(off < (followerW > leaderW && courseId === 'lakeside' ? 170 : 60), `${label}: ${off} m from the road`);
+      assert.ok(back < 3, `${label}: ${back} m from the road at its closest`);
+      assert.ok(Math.abs(gain(follower) - climbed) <= 2, `${label}: ${gain(follower)} m against ${climbed} m`);
+    }
+  }
+});
+
+test('altitude owed to the road is paid back only going down, without ever making a rise', () => {
+  for (const owed of [-80, 80]) {
+    let recording = ride(begin(), 5);
+    recording = { ...recording, course: { ...recording.course!, climbShiftM: owed } };
+    for (let i = 0; i < 1800; i += 1) {
+      const next = second(recording, pedal(220));
+      const road = elevationAt(roadM(next), lakeside) - elevationAt(roadM(recording), lakeside);
+      const recorded = road + next.course!.climbShiftM! - recording.course!.climbShiftM!;
+      if (road >= 0) assert.equal(next.course!.climbShiftM, recording.course!.climbShiftM);
+      else assert.ok(recorded <= 1e-9 && Math.abs(next.course!.climbShiftM!) <= Math.abs(recording.course!.climbShiftM!));
+      recording = next;
+    }
+    assert.ok(Math.abs(recording.course!.climbShiftM!) < 10, `${recording.course!.climbShiftM} m left`);
+  }
 });

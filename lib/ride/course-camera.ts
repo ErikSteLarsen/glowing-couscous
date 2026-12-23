@@ -14,6 +14,8 @@ export function courseCamera(course: VirtualCourse) {
   let further = 0;
   let lift = 0;
   let side = 0;
+  // With company it swings less wide in bends, or riders close together hide each other.
+  let tight = 0;
 
   function update({ distanceM, speedMps }: RiderState, dt: number, paused: boolean, company: Company = ALONE) {
     const reset = lastDistance === undefined || Math.abs(distanceM - lastDistance) > SNAP_M;
@@ -22,7 +24,8 @@ export function courseCamera(course: VirtualCourse) {
       const ease = (from: number, to: number, rate: number) => reset ? to : to + (from - to) * Math.exp(-rate * dt);
       // Trail by metres so even slow climbs show the rider in profile.
       // Between real houses it follows the street instead, so it never cuts a corner through a wall.
-      const [near, far] = course.road ? [2, 9] : [12, 48];
+      tight = ease(tight, company.near, 1);
+      const [near, far] = course.road ? [2, 9] : [12 - 10 * tight, 48 - 40 * tight];
       const trailing = (headingAt(distanceM - near, course) + headingAt(distanceM - far, course)) / 2;
       // Limit the extra damping lag to about five metres on fast descents.
       yaw = ease(yaw, trailing, Math.max(2.5, speedMps / 5));

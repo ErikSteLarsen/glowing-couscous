@@ -26,7 +26,7 @@ import { intensityColor } from '@/lib/intensity-color';
 import { RideDeviceManager } from '@/lib/ride/bluetooth';
 import { rideNow, startRideTicker } from '@/lib/ride/ride-clock';
 import { saveFinishedRide, type RideSaveOutcome } from '@/lib/ride/ride-save';
-import { chooseRecovery, createRideSync, RIDE_SYNC_INTERVAL_MS, discardRideDraft, fetchRideDraft, fetchRideDrafts, type RideSyncState } from '@/lib/ride/ride-sync';
+import { chooseRecovery, createRideSync, RIDE_SYNC_NOTICE_SEC, discardRideDraft, fetchRideDraft, fetchRideDrafts, type RideSyncState } from '@/lib/ride/ride-sync';
 import { StayAwakeHint, useStayAwake } from '@/components/StayAwake';
 import { currentBluetoothBlocker, currentBluetoothCaution, type BluetoothBlocker } from '@/lib/ride/bluetooth-support';
 import { cadenceTargetHint, planHasPowerTargets, planSignature, stepWattsText, targetWattsAt, type RidePlan } from '@/lib/ride/ride-plan';
@@ -101,6 +101,7 @@ import { EntertainmentStage, preloadView, type YouTubeInbox } from '@/components
 import { RideMenu } from '@/components/ride/RideMenu';
 import { OnlineChoice } from '@/components/ride/together/OnlineChoice';
 import { TogetherPrompts } from '@/components/ride/together/TogetherPrompts';
+import { TogetherActions } from '@/components/ride/together/TogetherActions';
 import { useRideTogether, useTogetherOverview, type GroupFollow, type RiderRef } from '@/components/ride/together/use-ride-together';
 import { EntertainmentMenu } from '@/components/ride/entertainment/EntertainmentMenu';
 import type { ActivityCheck, EntertainmentMode, EntertainmentRide, TrackActivity } from '@/components/ride/entertainment/types';
@@ -192,17 +193,11 @@ type SaveState =
   | RideSaveOutcome;
 
 /**
- * Seconds the server may be behind while writes fail before the rider is told the ride is only on this device for
- * now: clearly more than the time between two writes, so one failed write stays quiet.
- */
-const OFFLINE_NOTICE_SEC = RIDE_SYNC_INTERVAL_MS / 1000 + 30;
-
-/**
  * What the rider needs to know about the online copy while riding; null while all is well. Short dropouts stay
  * quiet: the device copy holds the ride and the backlog uploads when the connection returns.
  */
 function rideSyncNotice(state: RideSyncState, deviceFailed: boolean): string | null {
-  if (state.kind === 'offline' && state.behindSec >= OFFLINE_NOTICE_SEC) {
+  if (state.kind === 'offline' && state.behindSec >= RIDE_SYNC_NOTICE_SEC) {
     return deviceFailed
       ? 'You’re offline and this device can’t store the ride either. Keep this tab open until the connection returns.'
       : 'You’re offline. The ride is kept on this device and goes online when the connection returns.';
@@ -308,8 +303,8 @@ function ProgressBar({ value, label, color = 'var(--brand)', className = 'h-2' }
   );
 }
 
-function leavingVideoText(): string {
-  if (window.tempoDesktop) return 'It starts over when you come back.';
+function leavingVideoText(desktop: boolean): string {
+  if (desktop) return 'It starts over when you come back.';
   return 'Tempo keeps your place in it for this ride.';
 }
 
@@ -416,6 +411,7 @@ export function RideClient({ userId, riderLook = defaultLook, workout: initialWo
   const bluetoothCaution = useSyncExternalStore(subscribeNever, currentBluetoothCaution, () => null);
   const fullscreen = useSyncExternalStore(subscribeFullscreen, () => Boolean(document.fullscreenElement), () => false);
   const fullscreenSupported = useSyncExternalStore(subscribeNever, () => Boolean(document.fullscreenEnabled), () => false);
+  const desktopApp = useSyncExternalStore(subscribeNever, () => Boolean(window.tempoDesktop), () => false);
   // A free ride reads its remembered trainer setting here; the setup screen shows it only after hydration.
   const [recording, setRecording] = useState<RideRecording>(newRecording);
   /** `onlineSec`: seconds of this ride kept online; `online`: the copy came from the server, not this device. */
@@ -617,7 +613,7 @@ export function RideClient({ userId, riderLook = defaultLook, workout: initialWo
 
   const status = recording.status;
   const active = status === 'running' || status === 'paused';
-  const { overview: togetherOverview, save: saveTogether } = useTogetherOverview(status === 'ready');
+  const { overview: togetherOverview, save: saveTogether } = useTogetherOverview(status === 'ready' ? 'setup' : active ? 'ride' : 'done');
   const online = togetherOverview?.settings.enabled === true;
   const [join, setJoin] = useState<RiderRef | null>(null);
   // Only someone still on the chosen route can be asked.
@@ -1045,7 +1041,7 @@ export function RideClient({ userId, riderLook = defaultLook, workout: initialWo
     >
       <h2 id="ride-switch-title" className="text-base font-medium">Leave the video?</h2>
       <p id="ride-switch-text" className="mt-2 text-sm leading-relaxed text-[var(--text-secondary)]">
-        {leavingVideoText()} Your ride keeps recording.
+        {leavingVideoText(desktopApp)} Your ride keeps recording.
       </p>
       <div className="mt-5 flex flex-wrap justify-end gap-2">
         <button type="button" className={secondaryButtonClassName} onClick={() => switchDialogRef.current?.close()}>Keep watching</button>
@@ -1173,6 +1169,7 @@ export function RideClient({ userId, riderLook = defaultLook, workout: initialWo
           collapsed={collapsedControls}
           onCollapse={setCollapsedControls}
           keepTrainer
+          alwaysMore={together !== null}
           more={rideControls?.more}
         />
       </header>
@@ -1924,6 +1921,13 @@ export function RideClient({ userId, riderLook = defaultLook, workout: initialWo
           </div>
           <RideShortcuts shortcuts={shortcuts} />
           <StayAwakeHint state={stayAwake} className="mt-4 border-t border-[var(--border)] pt-4" />
+          {together ? (
+            <div className="mt-4 flex flex-col gap-2 border-t border-[var(--border)] pt-4 empty:hidden">
+              <TogetherActions together={together}>
+                {(label, run) => <button key={label} type="button" className={`${secondaryButtonClassName} !h-11`} onClick={() => { closeSheet(); run(); }}>{label}</button>}
+              </TogetherActions>
+            </div>
+          ) : null}
         </dialog>
         {connectionsDialog}
         {switchDialog}
@@ -1957,6 +1961,7 @@ export function RideClient({ userId, riderLook = defaultLook, workout: initialWo
         onEndWorkout={endWorkout}
         fullscreen={fullscreen}
         onFullscreen={toggleFullscreen}
+        together={together}
       />
     ),
   };

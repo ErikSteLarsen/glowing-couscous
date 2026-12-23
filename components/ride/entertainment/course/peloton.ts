@@ -31,6 +31,8 @@ export const MOST_NAMED = 5;
 const AHEAD_M = 160;
 /** The camera follows about nine to thirteen metres back; nobody further behind is in the picture. */
 const BEHIND_M = 12;
+/** A group member further back than this is behind the camera, so their legs can wait, metres. */
+const UNSEEN_M = 15;
 /** Where a rider on their own holds the road, metres right of the centre line. */
 export const SOLO_LANE = 1.22;
 /** The middle of a group. Its two files and their wandering stay between the centre line and the edge line. */
@@ -53,6 +55,33 @@ const NAMED_M = 90;
 /** Spare built riders kept for whoever comes back. */
 const SPARE = 3;
 const RIDER_KG = 75;
+/** A name tag's height, pixels. */
+const TAG_H = 21;
+/** How far a group member's name may move from over their head to stay readable, pixels. */
+const TAG_ASIDE = 60, TAG_UP = 70;
+/** A rider's head and body in their own frame, metres. Forward is -z. */
+const BODY = [-0.27, 0.27].flatMap((x) => [0.85, 1.76].flatMap((y) => [-0.35, 0.35].map((z) => new T.Vector3(x, y, z))));
+
+/** A part of the picture in pixels. */
+type Box = { left: number; right: number; top: number; bottom: number };
+
+/** Where a rider's head and body are in the picture; false when they are not in front of the camera. */
+function outline(rider: T.Object3D, camera: T.Camera, width: number, height: number, box: Box, point: T.Vector3) {
+  rider.updateWorldMatrix(true, false);
+  box.left = box.top = Infinity;
+  box.right = box.bottom = -Infinity;
+  for (const corner of BODY) {
+    point.copy(corner).applyMatrix4(rider.matrixWorld).applyMatrix4(camera.matrixWorldInverse);
+    if (point.z > -0.3) return false;
+    point.applyMatrix4(camera.projectionMatrix);
+    const x = (point.x + 1) * width / 2, y = (1 - point.y) * height / 2;
+    box.left = Math.min(box.left, x);
+    box.right = Math.max(box.right, x);
+    box.top = Math.min(box.top, y);
+    box.bottom = Math.max(box.bottom, y);
+  }
+  return box.right > 0 && box.left < width && box.bottom > 0 && box.top < height;
+}
 
 /** Watts that hold a speed on a slope, to choose a riding position for someone who shares no power. */
 const holdingWatts = (speedMps: number, gradient: number) => Math.max(0, speedMps * (0.21 * speedMps * speedMps + (RIDER_KG + 9) * 9.81 * (gradient + 0.005)));
@@ -100,6 +129,8 @@ export function peloton(scene: T.Scene, course: VirtualCourse, at: ReturnType<ty
       pose: createRiderPose(), top: new T.Vector3(),
       /** When this seat was last taken, to drop the longest spare first. */
       used: 0,
+      /** Where this rider's head and body are on screen, and how far their name last moved to stay clear. */
+      box: { left: 0, right: 0, top: 0, bottom: 0 }, boxed: false, tagDx: 0, tagDy: 0,
       place: 0, along: 0, lane: SOLO_LANE, base: SOLO_LANE, side: 0, waited: 0, fresh: true, arriving: false,
     };
   }
@@ -172,8 +203,43 @@ export function peloton(scene: T.Scene, course: VirtualCourse, at: ReturnType<ty
 
   const tags: Tag[] = [];
   const spare = Array.from({ length: MOST_DRAWN }, () => ({ id: 0, name: '', x: 0, y: 0, group: false }));
-  const found: Array<Tag & { rank: number }> = spare.map((tag) => ({ ...tag, rank: 0 }));
+  const found: Array<Tag & { rank: number; seat: Seat | null }> = spare.map((tag) => ({ ...tag, rank: 0, seat: null }));
   const point = new T.Vector3();
+  const ownBox = { left: 0, right: 0, top: 0, bottom: 0 };
+  const boxes: Box[] = [];
+  /** Whether a name with its foot at (x, y) covers nobody and no other name. */
+  function free(x: number, y: number, half: number, width: number) {
+    if (y < TAG_H || x < half + 4 || x > width - half - 4) return false;
+    for (const box of boxes) if (x + half > box.left && x - half < box.right && y > box.top && y - TAG_H < box.bottom) return false;
+    for (const near of tags) if (Math.abs(near.x - x) < half + near.name.length * 3.3 + 12 && Math.abs(near.y - y) < TAG_H) return false;
+    return true;
+  }
+  /** Places a name over its rider, or for a group member as near to that as there is room. */
+  function settle(tag: Tag, seat: Seat, half: number, width: number) {
+    const x = Math.min(width - half - 4, Math.max(half + 4, tag.x));
+    const y = Math.min(tag.y, seat.boxed ? seat.box.top - 1 : tag.y);
+    const at = (atX: number, atY: number) => {
+      if (Math.abs(atX - x) > half + TAG_ASIDE || Math.abs(atY - y) > TAG_UP || !free(atX, atY, half, width)) return false;
+      seat.tagDx = atX - x;
+      seat.tagDy = atY - y;
+      tag.x = atX;
+      tag.y = atY;
+      return true;
+    };
+    if (at(x, y)) return true;
+    // A stranger's name is simply left out.
+    if (!tag.group) return false;
+    // Where it was last frame, so it does not jump between places; then beside its own rider, where it is
+    // plain whose it is; then over or beside whoever or whatever is in the way.
+    if ((seat.tagDx || seat.tagDy) && at(x + seat.tagDx, y + seat.tagDy)) return true;
+    const { box } = seat;
+    if (seat.boxed) for (const down of [0, 24, 48]) {
+      if (at(box.right + half + 2, box.top + TAG_H + down) || at(box.left - half - 2, box.top + TAG_H + down)) return true;
+    }
+    for (const near of boxes) if (at(x, near.top - 1) || at(near.right + half + 2, y) || at(near.left - half - 2, y)) return true;
+    for (const near of tags) if (at(x, near.y - TAG_H - 1)) return true;
+    return false;
+  }
 
   return {
     company,
@@ -295,7 +361,9 @@ export function peloton(scene: T.Scene, course: VirtualCourse, at: ReturnType<ty
         // Only the two closest move their legs in every frame, the next three in every other and the rest in
         // every third: nobody can tell, and ten riders cost much less.
         const rank = shown.indexOf(other);
-        const often = rank < 2 ? 0 : Math.abs(place - own.place) > 30 ? 1 / 16 : rank < 5 ? 1 / 31 : 1 / 21;
+        // A stopped rider's camera may swing round and look back, so then nobody counts as unseen.
+        const unseen = own.speedMps > 0 && own.place - place > UNSEEN_M;
+        const often = unseen ? 1 / 4 : rank < 2 ? 0 : Math.abs(place - own.place) > 30 ? 1 / 16 : rank < 5 ? 1 / 31 : 1 / 21;
         mine.waited += dt;
         const arrived = !bike.visible;
         if (arrived || mine.waited >= often) {
@@ -312,7 +380,7 @@ export function peloton(scene: T.Scene, course: VirtualCourse, at: ReturnType<ty
 
         const along = place - own.place;
         // How much the camera cares: fully for someone just behind or beside, not for someone far off.
-        const weight = T.MathUtils.smoothstep(along, -11, -7) * (1 - T.MathUtils.smoothstep(along, 1.5, 5));
+        const weight = T.MathUtils.smoothstep(along, -11, -7) * (1 - T.MathUtils.smoothstep(along, 3.5, 8));
         if (weight > company.near) {
           company.near = weight;
           company.sideM = (lane - own.lane) * weight;
@@ -320,11 +388,18 @@ export function peloton(scene: T.Scene, course: VirtualCourse, at: ReturnType<ty
         company.behindM = Math.max(company.behindM, Math.min(7, -along) * weight);
       }
     },
-    /** Names over the riders in the picture, in pixels: the group first, then the nearest. Never on top of each other. */
-    tags(camera: T.Camera, width: number, height: number): readonly Tag[] {
+    /**
+     * Names over the riders in the picture, in pixels: the group first, then the nearest. A name never covers
+     * a rider's head or body, `own` rider's included, or another name.
+     */
+    tags(camera: T.Camera, width: number, height: number, own?: T.Object3D): readonly Tag[] {
       let count = 0;
+      boxes.length = 0;
+      if (own && outline(own, camera, width, height, ownBox, point)) boxes.push(ownBox);
       for (const mine of seats) {
-        if (!mine.id || !mine.bike.visible) continue;
+        if (!mine.id || !mine.bike.visible || !mine.cyclist) continue;
+        mine.boxed = outline(mine.cyclist.group, camera, width, height, mine.box, point);
+        if (mine.boxed) boxes.push(mine.box);
         let other: OtherCyclist | undefined;
         for (const each of shown) if (each.id === mine.id) other = each;
         if (!other) continue;
@@ -335,32 +410,19 @@ export function peloton(scene: T.Scene, course: VirtualCourse, at: ReturnType<ty
         if (z >= 1 || Math.abs(x) >= 1 || Math.abs(y) >= 1.05) continue;
         const tag = found[count++];
         tag.id = mine.id;
+        tag.seat = mine;
         tag.name = other.name;
         tag.group = other.slot >= 0;
         tag.rank = (tag.group ? 0 : 1000) + far;
         tag.x = (x + 1) * width / 2;
-        tag.y = Math.max(20, (1 - y) * height / 2);
+        tag.y = Math.max(TAG_H, (1 - y) * height / 2);
       }
       for (let i = count; i < found.length; i++) found[i].rank = Infinity;
       found.sort((a, b) => a.rank - b.rank);
       tags.length = 0;
       for (let i = 0; i < count && tags.length < MOST_NAMED; i++) {
         const tag = found[i];
-        const half = tag.name.length * 3.3 + 8;
-        tag.x = Math.min(width - half - 4, Math.max(half + 4, tag.x));
-        // A group member's name moves up out of the way; a stranger's is left out.
-        let clear = false;
-        for (let tries = 0; tries < (tag.group ? 6 : 1) && !clear; tries++) {
-          clear = true;
-          for (const near of tags) {
-            if (Math.abs(near.x - tag.x) < half + near.name.length * 3.3 + 12 && Math.abs(near.y - tag.y) < 21) {
-              clear = false;
-              if (tag.group) tag.y = near.y - 22;
-              break;
-            }
-          }
-        }
-        if (clear && tag.y > 4) tags.push(tag);
+        if (settle(tag, tag.seat!, tag.name.length * 3.3 + 8, width)) tags.push(tag);
       }
       return tags;
     },

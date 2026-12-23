@@ -43,6 +43,7 @@ type Seen = {
 export type RideTogether = Seen & {
   link: Together;
   ask: (id: number, name: string) => void;
+  cancelAsk: () => void;
   answer: (id: number, yes: boolean) => void;
   leaveGroup: () => void;
   dismissFailed: () => void;
@@ -54,6 +55,8 @@ export type RideTogether = Seen & {
 export type GroupFollow = (recording: RideRecording) => RideRecording;
 
 const COUNTS_EVERY_MS = 15_000;
+const SETTINGS_EVERY_MS = 60_000;
+const REQUEST_TIMEOUT_MS = 10_000;
 /** Without news for this long a rider is no longer drawn. */
 export const LOST_MS = 8000;
 const HOPS = 1000;
@@ -64,35 +67,61 @@ export type CourseRiding = { count: number; riders: RiderRef[] };
 export type Riding = Partial<Record<CourseId, CourseRiding>>;
 type Overview = { settings: TogetherSettings; riding: Riding };
 
-/** The rider's choices and who rides each course, while the setup is open. Null when riding together isn't available. */
-export function useTogetherOverview(watching: boolean) {
+/**
+ * The rider's choices and who rides each course. Null until it has loaded, and where riding together isn't
+ * available. The setup refreshes often. A ride only retries a first load and, while Online, looks now and then for a
+ * choice of Offline made on another device; an Offline rider's ride asks nothing.
+ */
+export function useTogetherOverview(phase: 'setup' | 'ride' | 'done') {
   const [overview, setOverview] = useState<Overview | null>(null);
+  const latest = useRef<Overview | null>(null);
+  const unavailable = useRef(false);
+  /** A look that started before a save must not undo it. */
+  const saves = useRef(0);
+  const keep = useCallback((next: Overview) => {
+    latest.current = next;
+    setOverview(next);
+  }, []);
   useEffect(() => {
+    if (phase === 'done' || unavailable.current) return;
     let gone = false;
-    const load = async () => {
-      if (document.hidden) return;
-      try {
-        const response = await fetch('/api/ride-together');
-        const body = await response.json() as Partial<Overview> & { available?: boolean };
-        if (!gone && response.ok && body.available && body.settings) setOverview({ settings: body.settings, riding: body.riding ?? {} });
-      } catch { /* The ride works without it. */ }
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const schedule = () => {
+      if (gone || unavailable.current) return;
+      const known = latest.current;
+      if (phase === 'setup' || !known) timer = setTimeout(load, COUNTS_EVERY_MS);
+      else if (known.settings.enabled) timer = setTimeout(load, SETTINGS_EVERY_MS);
     };
-    void load();
-    const timer = watching ? setInterval(load, COUNTS_EVERY_MS) : undefined;
-    return () => { gone = true; clearInterval(timer); };
-  }, [watching]);
+    const load = async () => {
+      // A ride goes on in a hidden window, so it keeps looking there too.
+      if (phase === 'ride' || !document.hidden) {
+        const before = saves.current;
+        try {
+          const response = await fetch('/api/ride-together', { signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
+          const body = await response.json() as Partial<Overview> & { available?: boolean };
+          if (response.ok && body.available === false) unavailable.current = true;
+          else if (!gone && before === saves.current && response.ok && body.settings) keep({ settings: body.settings, riding: body.riding ?? {} });
+        } catch { /* The ride works without it. */ }
+      }
+      schedule();
+    };
+    if (phase === 'setup' || !latest.current) void load();
+    else schedule();
+    return () => { gone = true; clearTimeout(timer); };
+  }, [keep, phase]);
   /** Returns an error to show, or null once saved. */
   const save = useCallback(async (settings: TogetherSettings): Promise<string | null> => {
     const error = await saveTogetherSettings(settings);
     if (error !== null) return error;
-    setOverview((current) => current && { ...current, settings });
+    saves.current += 1;
+    if (latest.current) keep({ ...latest.current, settings });
     // Going online is what lets the server name who rides where.
     try {
       const body = await (await fetch('/api/ride-together')).json() as Partial<Overview>;
-      if (body.settings) setOverview({ settings: body.settings, riding: body.riding ?? {} });
+      if (body.settings) keep({ settings: body.settings, riding: body.riding ?? {} });
     } catch { /* The next look brings it. */ }
     return null;
-  }, []);
+  }, [keep]);
   return { overview, save };
 }
 
@@ -141,8 +170,10 @@ export function useRideTogether({ recording, live, on, sharePower, join, onJoinS
         waiting.set(entry.id, until);
         return { id: entry.id, name: entry.name, until };
       });
-      // Requests, the group and the connection show at once; where others are, once a second.
-      const events = { state, ownId, group: [...group], asks, asking, failed };
+      // Requests, the group and the connection show at once; where others are, once a second. Without a
+      // connection there is no group or gap to show: the last ones heard of are stale.
+      const online = state === 'online';
+      const events = { state, ownId, group: online ? [...group] : [], asks, asking, failed, ...(online ? {} : { nearby: [] }) };
       const key = JSON.stringify(events);
       if (!everything) {
         if (key === shown) return;
@@ -153,7 +184,7 @@ export function useRideTogether({ recording, live, on, sharePower, join, onJoinS
       shown = key;
       const course = courseForRide({ id, revision });
       const now = next.serverNow();
-      const from = own.current?.link === next ? own.current.state.distanceM : null;
+      const from = online && own.current?.link === next ? own.current.state.distanceM : null;
       const nearby = from === null ? [] : [...next.riders.values()].filter(({ track }) => track.ageMs(now) < LOST_MS).map(({ id: riderId, name, watts, track }) => {
         const at = track.distanceAt(now);
         return { id: riderId, name, watts, paused: track.paused, gapM: lapGap(from, at, course.lengthM), lap: lapDistance(at, course) / course.lengthM };
@@ -165,11 +196,9 @@ export function useRideTogether({ recording, live, on, sharePower, join, onJoinS
       if (!next) return;
       if (next.asking) asked.current = next.asking.id;
       else if (asked.current !== null) {
-        if (next.failed) asked.current = null;
-        else if (joined(asked.current, next.group, next.ownId)) {
-          asked.current = null;
-          arriving.current = true;
-        }
+        // The request is settled: a yes comes together with the group, anything else moves nobody.
+        if (joined(asked.current, next.group, next.ownId)) arriving.current = true;
+        asked.current = null;
       }
       if (next.state === 'online' && callbacks.current.join) callbacks.current.onJoinSent();
       if (arriving.current) callbacks.current.onArrive();
@@ -179,7 +208,7 @@ export function useRideTogether({ recording, live, on, sharePower, join, onJoinS
       now: rideNow,
       onChange: () => watch(false),
       getTicket: async () => {
-        const response = await fetch('/api/ride-together/ticket', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ course: id, revision }) });
+        const response = await fetch('/api/ride-together/ticket', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ course: id, revision }), signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
         if (response.status === 403 || response.status === 401) return null;
         if (!response.ok) throw new Error('No pass');
         return await response.json() as { url: string; ticket: string };
@@ -280,6 +309,12 @@ export function useRideTogether({ recording, live, on, sharePower, join, onJoinS
     link?.answer(riderId, yes);
     publish.current(false);
   }, [link]);
+  const cancelAsk = useCallback(() => {
+    asked.current = null;
+    callbacks.current.onJoinSent();
+    link?.cancelAsk();
+    publish.current(false);
+  }, [link]);
   const leaveGroup = useCallback(() => {
     arriving.current = false;
     asked.current = null;
@@ -294,7 +329,7 @@ export function useRideTogether({ recording, live, on, sharePower, join, onJoinS
   const goOffline = useCallback(() => setOfflineFor(startedAtMs), [startedAtMs]);
 
   return useMemo(
-    () => (link && connected ? { link, ...seen, ask, answer, leaveGroup, dismissFailed, goOffline } : null),
-    [link, connected, seen, ask, answer, leaveGroup, dismissFailed, goOffline],
+    () => (link && connected ? { link, ...seen, ask, cancelAsk, answer, leaveGroup, dismissFailed, goOffline } : null),
+    [link, connected, seen, ask, cancelAsk, answer, leaveGroup, dismissFailed, goOffline],
   );
 }

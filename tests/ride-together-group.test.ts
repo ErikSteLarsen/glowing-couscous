@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { defaultLook } from '../lib/ride/rider-look.ts';
-import { createTogether } from '../lib/ride-together/client.ts';
+import { REST_GROUP_MS, REST_MS, createTogether } from '../lib/ride-together/client.ts';
 import { drift, slotBehindM, slotSideM } from '../lib/ride-together/formation.ts';
 import { HOP_M, keepWithGroup } from '../lib/ride-together/group.ts';
 import { createMotionReporter, createRemoteTrack, type Motion } from '../lib/ride-together/motion.ts';
-import { ASK_MS, CLOSE, GROUP_MAX, motionRow } from '../lib/ride-together/protocol.ts';
-import { COOLDOWN_MS, GRACE_MS, LONG_PAUSE_MS, createRoom, type Member } from '../lib/ride-together/room.ts';
+import { ASK_MS, CLOSE, GROUP_MAX, motionRow, parseClientMessage } from '../lib/ride-together/protocol.ts';
+import { COOLDOWN_MS, GRACE_MS, LONG_PAUSE_MS, REJOIN_MS, createRoom, type Member } from '../lib/ride-together/room.ts';
 
 const riding = (distanceM: number, atMs: number, speedMps = 8): Motion => ({ distanceM, speedMps, accelMps2: 0, atMs, paused: false, hop: 0 });
 const say = (motion: Motion) => JSON.stringify(['u', ...motionRow(motion, null)]);
@@ -71,7 +71,7 @@ test('a no and an unanswered ask both wait a minute before the next', () => {
   assert.deepEqual(last('a', 'x'), ['x', id('b'), 'no']);
   ask('a', 'b', 1000);
   assert.equal(heard('b', 'k').length, 1);
-  assert.deepEqual(last('a', 'x'), ['x', id('b'), 'no']);
+  assert.deepEqual(last('a', 'x'), ['x', id('b'), 'soon']);
   ask('c', 'b', 1000);
   assert.equal(heard('b', 'k').length, 2);
   assert.equal(room.nextDue(), 1000 + ASK_MS);
@@ -128,7 +128,7 @@ test('the leader leaving hands over to the next, and one alone is no group', () 
   together('b', 'a'); together('c', 'a');
   send('a', ['l']);
   assert.deepEqual([group('a'), group('b'), group('c')], [[], [id('b'), id('c')], [id('b'), id('c')]]);
-  room.disconnect('b', 'b', true);
+  room.disconnect('b', 'b', true, 0);
   assert.deepEqual(group('c'), []);
 });
 
@@ -157,13 +157,13 @@ test('a dropped connection keeps number, group and requests; a long one ends the
   together('b', 'a');
   ask('c', 'b');
   const before = id('b');
-  room.disconnect('b', 'b', false);
+  room.disconnect('b', 'b', false, 0);
   join('b', 2000, 0, 'b2');
   assert.equal(id('b'), before);
   assert.deepEqual(last('b2', 's'), ['s', before]);
   assert.deepEqual(group('b2'), [id('a'), before]);
   assert.deepEqual(heard('b2', 'k'), [['k', id('c'), 'C']]);
-  room.disconnect('b2', 'b', false);
+  room.disconnect('b2', 'b', false, 0);
   room.flush(2000 + GRACE_MS);
   assert.deepEqual(group('a'), []);
   assert.deepEqual(last('c', 'x'), ['x', before, 'gone']);
@@ -175,7 +175,7 @@ test('asking someone who left says so, and an asker who leaves withdraws', () =>
   send('a', ['j', 12345]);
   assert.deepEqual(last('a', 'x'), ['x', 12345, 'gone']);
   ask('a', 'b');
-  room.disconnect('a', 'a', true);
+  room.disconnect('a', 'a', true, 0);
   assert.deepEqual(last('b', 'k0'), ['k0', id('a')]);
   assert.equal(room.nextDue(), null);
 });
@@ -286,8 +286,8 @@ function live() {
       room.join(this, { rider: this.key, name: this.key, lapM: 10_000, look: { ...defaultLook, jersey: 'red' } }, now);
     }
     send(data: string) { room.message(this, this.key, data, now); }
-    close() { this.readyState = 3; room.disconnect(this, this.key, true); }
-    drop(code = 1006) { this.readyState = 3; room.disconnect(this, this.key, false); this.onclose?.({ code }); }
+    close() { this.readyState = 3; room.disconnect(this, this.key, true, now); }
+    drop(code = 1006) { this.readyState = 3; room.disconnect(this, this.key, false, now); this.onclose?.({ code }); }
   }
   const client = (key: string) => createTogether({
     now: () => now,
@@ -300,10 +300,10 @@ function live() {
     room = createRoom<Fake>({ send: (socket, data) => socket.onmessage?.({ data }), close: (socket, code) => socket.drop(code) });
     for (const socket of old) { socket.readyState = 3; socket.onclose?.({ code: 1006 }); }
   };
-  const tick = (clients: ReturnType<typeof client>[], ms = 250) => {
+  const tick = (clients: ReturnType<typeof client>[], ms = 250, paused: ReturnType<typeof client>[] = []) => {
     for (let t = 0; t < ms; t += 250) {
       now += 250;
-      for (const each of clients) each.update({ distanceM: now / 125, speedMps: 8, paused: false, watts: 200 });
+      for (const each of clients) each.update({ distanceM: now / 125, speedMps: 8, paused: paused.includes(each), watts: 200 });
       room.flush(now);
     }
   };
@@ -368,27 +368,146 @@ test('clients: a no is reported and can be dismissed; leaving while offline is s
   a.stop(); b.stop(); c.stop();
 });
 
-test('clients: a restarted service leaves no group and no stale prompt', async () => {
-  const { client, sockets, settle, tick, restart } = live();
-  const a = client('a'), b = client('b'), c = client('c');
-  await settle();
-  for (const key of ['a', 'b', 'c']) sockets.get(key)!.open();
-  tick([a, b, c], 1000);
-  b.ask(a.ownId!, 'a');
-  a.answer(b.ownId!, true);
+type Live = ReturnType<typeof live>;
+/** Clients by name, connected; the first leads a group of those in `grouped`. */
+async function connected({ client, sockets, settle, tick }: Live, names: string[], grouped = 0) {
+  const clients = names.map(client);
+  const open = async (keys = names) => { await settle(); for (const key of keys) sockets.get(key)!.open(); };
+  await open();
+  tick(clients, 1000);
+  for (let i = 1; i < grouped; i++) { clients[i].ask(clients[0].ownId!, names[0]); clients[0].answer(clients[i].ownId!, true); }
+  return { clients, open };
+}
+
+test('clients: a group of three comes back in order after a restart, and nothing shows meanwhile', async () => {
+  const room = live();
+  const { clients, open } = await connected(room, ['a', 'b', 'c', 'd'], 3);
+  const [a, b, c, d] = clients;
+  d.ask(a.ownId!, 'a');
+  assert.equal(a.asks.length, 1);
+  room.restart();
+  assert.deepEqual([a.asks.length, a.group, b.group, c.group], [0, [], [], []]);
+  // They come back in another order.
+  for (const each of [c, d, a, b]) each.online();
+  await open(['c', 'd', 'a', 'b']);
+  room.tick(clients, 1000);
+  for (const each of [a, b, c]) assert.deepEqual(each.group, [a.ownId, b.ownId, c.ownId]);
+  assert.deepEqual(d.group, []);
+  assert.equal(d.failed?.reason, 'gone');
+  for (const each of clients) each.stop();
+});
+
+test('a key is sent to members only, waits a minute for company and is checked like other input', () => {
+  const { room, join, send, together, heard, last } = world();
+  for (const key of ['a', 'b', 'x']) join(key);
+  together('b', 'a');
+  const key = last('a', 't')![2] as number;
+  assert.ok(Number.isSafeInteger(key) && key > 0);
+  assert.equal(last('b', 't')![2], key);
+  assert.ok(heard('x', 't').every((message) => message.length === 2));
+  send('x', ['m', 77, 0]);
+  assert.equal(room.nextDue(), REJOIN_MS);
+  for (const each of ['a', 'b', 'x']) send(each, ['p', 1], 20_000);
+  send('x', ['p', 1], 40_000);
+  room.flush(REJOIN_MS - 1);
+  assert.equal(heard('x', 't').length, 1);
+  room.flush(REJOIN_MS);
+  assert.deepEqual(heard('x', 't'), [['t', []], ['t', []]]);
+  assert.equal(room.nextDue(), null);
+  for (const bad of ['["m",0,0]', '["m",1.5,0]', '["m",9007199254740992,0]', '["m",1,20]', '["m",1,-1]', '["m","1",0]', '["m",1]', '["c",1]']) assert.equal(parseClientMessage(bad), null, bad);
+  assert.ok(parseClientMessage('["m",9007199254740991,19]') && parseClientMessage('["c"]'));
+});
+
+test('silent sockets are closed and the room then has nothing left to wake for', () => {
+  const { room, join, ask, closed } = world();
+  join('a'); join('b');
+  ask('a', 'b');
+  room.flush(GRACE_MS * 2);
+  assert.deepEqual(closed.map(([, code]) => code), [CLOSE.silent, CLOSE.silent]);
+  assert.equal(room.size, 0);
+  assert.equal(room.nextDue(), null);
+});
+
+test('clients: a forgotten pause rests after two minutes and connects again on resume', async () => {
+  const room = live();
+  const { clients: [a, b], open } = await connected(room, ['a', 'b']);
+  room.tick([a, b], REST_MS - 1000, [a]);
+  assert.equal(a.state, 'online');
+  room.tick([a, b], 2000, [a]);
+  assert.deepEqual([a.state, b.riders.size], ['resting', 0]);
+  a.online();
+  room.tick([a, b], 30_000, [a]);
+  assert.equal(a.state, 'resting');
+  room.tick([a, b]);
+  await open(['a']);
+  room.tick([a, b], 2000);
+  assert.deepEqual([a.state, b.riders.size], ['online', 1]);
+  a.stop(); b.stop();
+});
+
+test('clients: in a group a pause rests after ten minutes and the key brings the rider back', async () => {
+  const room = live();
+  const { clients, open } = await connected(room, ['a', 'b', 'c'], 3);
+  const [a, b, c] = clients;
+  room.tick(clients, REST_GROUP_MS - 2000, [c]);
+  assert.equal(c.state, 'online');
+  room.tick(clients, 3000, [c]);
+  assert.deepEqual([c.state, c.group, a.group], ['resting', [], [a.ownId, b.ownId]]);
+  room.tick(clients);
+  await open(['c']);
+  room.tick(clients, 2000);
+  assert.deepEqual(c.group, [a.ownId, b.ownId, c.ownId]);
+  // Leaving on purpose forgets the key: a restart brings only the other two together.
+  c.leaveGroup();
+  room.restart();
+  for (const each of clients) each.online();
+  await open();
+  room.tick(clients, 1000);
+  assert.deepEqual([a.group.length, b.group.length, c.group.length], [2, 2, 0]);
+  for (const each of clients) each.stop();
+});
+
+test('saying yes takes back one’s own ask, and both sides are told', () => {
+  const { join, ask, answer, heard, last, id, group } = world();
+  for (const key of ['a', 'b', 'c']) join(key);
+  ask('b', 'c');
+  ask('a', 'b');
+  answer('b', 'a', true);
+  assert.deepEqual(last('c', 'k0'), ['k0', id('b')]);
+  assert.deepEqual(heard('b', 'x0'), [['x0', id('c')]]);
+  answer('c', 'b', true);
+  assert.deepEqual(group('b'), [id('b'), id('a')]);
+});
+
+test('clients: asking clears only when the room confirms; a cancel reaches the one asked', async () => {
+  const room = live();
+  const { clients: [a, b, c] } = await connected(room, ['a', 'b', 'c']);
+  b.ask(c.ownId!, 'c');
+  a.ask(b.ownId!, 'b');
+  b.answer(a.ownId!, true);
+  assert.deepEqual([b.asking, c.asks.length, b.group.length], [null, 0, 2]);
   c.ask(a.ownId!, 'a');
   assert.equal(a.asks.length, 1);
-  restart();
-  assert.equal(a.asks.length, 0);
-  for (const each of [a, b, c]) each.online();
-  await settle();
-  for (const key of ['a', 'b', 'c']) sockets.get(key)!.open();
-  tick([a, b, c], 1000);
-  assert.deepEqual([a.group, b.group], [[], []]);
-  // The room no longer knows the one asked for, and says so.
-  assert.equal(c.asking, null);
-  assert.equal(c.failed?.reason, 'gone');
+  c.cancelAsk();
+  assert.deepEqual([c.asking, c.failed, a.asks.length], [null, null, 0]);
   a.stop(); b.stop(); c.stop();
+});
+
+test('cancelling or leaving with an open ask counts as declined', () => {
+  const { room, join, ask, send, heard, last, id } = world();
+  join('a'); join('b');
+  ask('a', 'b');
+  send('a', ['c']);
+  assert.deepEqual(last('b', 'k0'), ['k0', id('a')]);
+  ask('a', 'b');
+  assert.deepEqual(last('a', 'x'), ['x', id('b'), 'soon']);
+  send('b', ['p', 1], COOLDOWN_MS);
+  join('a', COOLDOWN_MS);
+  ask('a', 'b', COOLDOWN_MS);
+  room.disconnect('a', 'a', true, COOLDOWN_MS);
+  join('a', COOLDOWN_MS + 1);
+  ask('a', 'b', COOLDOWN_MS + 1);
+  assert.equal(heard('b', 'k').length, 2);
 });
 
 test('clients: without a service an ask gives up and nothing throws', async () => {
@@ -402,4 +521,75 @@ test('clients: without a service an ask gives up and nothing throws', async () =
   assert.deepEqual([link.asking, link.failed?.reason, link.group], [null, 'late', []]);
   link.leaveGroup();
   link.stop();
+});
+
+test('a follower whose speed includes the group’s glide is shown within a metre, 100 ms away', () => {
+  const reporter = createMotionReporter();
+  const errors: number[] = [];
+  const inFlight: Array<{ at: number; motion: Motion }> = [];
+  let track: ReturnType<typeof createRemoteTrack> | null = null;
+  let roadM = 0, glide = 0;
+  for (let t = 0; t <= 60_000; t += 50) {
+    // The leader's speed wavers, so the glide changes every second.
+    if (t % 1000 === 0) glide = 1.5 * Math.sin(t / 3000) + (t % 2000 ? 0.4 : -0.4);
+    roadM += (8 + glide) * 0.05;
+    if (t % 250 === 0) {
+      const motion = reporter.next({ distanceM: roadM, speedMps: 8 + glide, paused: false }, t);
+      if (motion) inFlight.push({ at: t + 100, motion });
+    }
+    while (inFlight[0]?.at <= t) {
+      const { motion } = inFlight.shift()!;
+      if (track) track.receive(motion, t); else track = createRemoteTrack(motion);
+    }
+    if (track && t > 5000) errors.push(Math.abs(track.distanceAt(t) - roadM));
+  }
+  const p95 = errors.sort((a, b) => a - b)[Math.floor(errors.length * 0.95)];
+  assert.ok(p95 < 1, String(p95));
+});
+
+/** Keeps the others heard while one is silent for long enough to be removed. */
+function lose(room: ReturnType<typeof world>['room'], lost: string, others: string[], from: number) {
+  room.disconnect(lost, lost, false, from);
+  for (let at = from + 5000; at <= from + GRACE_MS + 5000; at += 5000) {
+    for (const key of others) room.message(key, key, JSON.stringify(['p', at]), at);
+    room.flush(at);
+  }
+  return from + GRACE_MS + 5000;
+}
+
+test('two riders ride together again after one lost the connection for a while', () => {
+  const { room, join, together, send, group, last, id } = world();
+  join('a'); join('b');
+  together('b', 'a');
+  const key = last('a', 't')![2];
+  const at = lose(room, 'a', ['b'], 1000);
+  assert.deepEqual(group('b'), []);
+  join('a', at);
+  send('a', ['m', key, 0], at);
+  // The one who rode on leads, so nobody is moved but the one who comes back.
+  assert.deepEqual(group('b'), [id('b'), id('a')]);
+  assert.deepEqual(group('a'), [id('b'), id('a')]);
+});
+
+test('a leader who comes back to a group that rode on goes last', () => {
+  const { room, join, together, send, group, last, id } = world();
+  for (const key of ['a', 'b', 'c']) join(key);
+  together('b', 'a'); together('c', 'a');
+  const key = last('a', 't')![2];
+  const at = lose(room, 'a', ['b', 'c'], 1000);
+  assert.deepEqual(group('b'), [id('b'), id('c')]);
+  join('a', at);
+  send('a', ['m', key, 0], at);
+  assert.deepEqual(group('c'), [id('b'), id('c'), id('a')]);
+});
+
+test('nobody is waited for who left on purpose', () => {
+  const { room, join, together, send, group, last } = world();
+  join('a'); join('b');
+  together('b', 'a');
+  const key = last('a', 't')![2];
+  room.disconnect('a', 'a', true, 1000);
+  join('a', 2000);
+  send('a', ['m', key, 0], 2000);
+  assert.deepEqual([group('a'), group('b')], [[], []]);
 });

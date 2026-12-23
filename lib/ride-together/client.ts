@@ -6,7 +6,6 @@
 import { defaultLook, readLook, type RiderLook } from '../ride/rider-look.ts';
 import { createMotionReporter, createRemoteTrack, type OwnPosition, type RemoteTrack } from './motion.ts';
 import { ASK_MS, CLOSE, SUBPROTOCOL, motionRow, rowMotion, type AskFailure, type ClientMessage, type ServerMessage } from './protocol.ts';
-import { GRACE_MS } from './room.ts';
 
 type Socket = Pick<WebSocket, 'send' | 'close' | 'readyState'> & {
   onopen: (() => void) | null;
@@ -15,7 +14,7 @@ type Socket = Pick<WebSocket, 'send' | 'close' | 'readyState'> & {
   onerror: (() => void) | null;
 };
 
-export type TogetherState = 'connecting' | 'online' | 'offline' | 'replaced' | 'stopped';
+export type TogetherState = 'connecting' | 'online' | 'offline' | 'resting' | 'replaced' | 'stopped';
 export type OtherRider = { id: number; name: string; look: RiderLook; watts: number | null; track: RemoteTrack };
 export type Ask = { id: number; name: string };
 export type FailedAsk = Ask & { reason: AskFailure };
@@ -39,6 +38,10 @@ const CONNECT_TIMEOUT_MS = 10_000;
 const MAX_BACKOFF_MS = 30_000;
 /** The room answers every ask; this is for when its answer never arrives. */
 const ASK_GIVE_UP_MS = ASK_MS + 5000;
+/** Paused this long the connection is let go, so a forgotten ride keeps no room awake. */
+export const REST_MS = 120_000;
+export const REST_GROUP_MS = 600_000;
+const noGroup: readonly number[] = [];
 
 export function createTogether({ getTicket, now, onChange, random = Math.random, openSocket = (url, protocols) => new WebSocket(url, protocols) as unknown as Socket }: Options) {
   let state: TogetherState = 'connecting';
@@ -61,12 +64,19 @@ export function createTogether({ getTicket, now, onChange, random = Math.random,
   let asking: Ask | null = null;
   let askedAt = 0;
   let failed: FailedAsk | null = null;
+  /** The group's secret and this rider's place in it: how a room that forgot puts the group together again. */
+  let groupKey: number | null = null;
+  let place = 0;
   /** This connection has been told who it is, so requests can be sent. */
   let joined = false;
   /** The room just (re)admitted the rider: send what it may not know. */
   let fresh = false;
   let leaving = false;
-  let offlineAt: number | null = null;
+  let cancelled = false;
+  let pausedSince: number | null = null;
+  let restTimer: ReturnType<typeof setTimeout> | null = null;
+  /** Counts connection attempts, so an overtaken one gives up. */
+  let attempt = 0;
   const reporter = createMotionReporter();
   const riders = new Map<number, OtherRider>();
   const known = new Map<number, { name: string; look: RiderLook }>();
@@ -82,7 +92,12 @@ export function createTogether({ getTicket, now, onChange, random = Math.random,
   }
   /** Forgets everything that only holds within a room. */
   function forget() {
-    group = []; asks = []; asking = null; leaving = false;
+    group = []; groupKey = null; asks = []; asking = null; leaving = false; cancelled = false;
+  }
+  function stopTimers() {
+    if (retry) clearTimeout(retry);
+    if (restTimer) clearTimeout(restTimer);
+    retry = restTimer = null;
   }
 
   function drop(code?: number) {
@@ -98,7 +113,6 @@ export function createTogether({ getTicket, now, onChange, random = Math.random,
   function again() {
     drop();
     if (ended()) return;
-    offlineAt ??= now();
     set('offline');
     if (retry) return;
     const wait = Math.min(MAX_BACKOFF_MS, 500 * 2 ** Math.min(attempts++, 6));
@@ -106,9 +120,10 @@ export function createTogether({ getTicket, now, onChange, random = Math.random,
   }
 
   async function connect() {
+    const mine = ++attempt;
     let pass: Awaited<ReturnType<Options['getTicket']>>;
-    try { pass = await getTicket(); } catch { again(); return; }
-    if (ended()) return;
+    try { pass = await getTicket(); } catch { if (mine === attempt) again(); return; }
+    if (ended() || mine !== attempt) return;
     if (!pass) { stop(); return; }
     let opened: Socket;
     try { opened = openSocket(pass.url, [SUBPROTOCOL, pass.ticket]); } catch { again(); return; }
@@ -125,7 +140,7 @@ export function createTogether({ getTicket, now, onChange, random = Math.random,
     opened.onmessage = ({ data }) => { heardAt = now(); try { receive(JSON.parse(String(data)) as ServerMessage); } catch { /* not for us */ } };
     opened.onerror = () => {};
     opened.onclose = ({ code }) => {
-      if (code === CLOSE.replaced) { drop(); riders.clear(); forget(); set('replaced'); return; }
+      if (code === CLOSE.replaced) { stopTimers(); drop(); riders.clear(); forget(); set('replaced'); return; }
       again();
     };
   }
@@ -148,7 +163,6 @@ export function createTogether({ getTicket, now, onChange, random = Math.random,
         samples = [...samples.slice(-7), { offset: message[2] - (message[1] + trip / 2), trip }];
         offset = samples.reduce((best, sample) => (sample.trip < best.trip ? sample : best)).offset;
         attempts = 0;
-        offlineAt = null;
         set('online');
         report();
         return;
@@ -173,9 +187,15 @@ export function createTogether({ getTicket, now, onChange, random = Math.random,
         group = message[1];
         joined = true;
         if (asking && group.includes(asking.id)) asking = null;
+        if (group.length && !leaving) {
+          groupKey = message[2] ?? null;
+          place = Math.max(0, group.indexOf(ownId!));
+        } else if (!fresh) groupKey = null; // The group ended.
         if (fresh) {
           fresh = false;
           if (leaving) { leaving = false; group = []; send(['l']); }
+          else if (!group.length && groupKey !== null) send(['m', groupKey, place]);
+          if (cancelled) { cancelled = false; send(['c']); }
           if (asking) { askedAt = now(); send(['j', asking.id]); }
         }
         break;
@@ -188,6 +208,10 @@ export function createTogether({ getTicket, now, onChange, random = Math.random,
       case 'x':
         if (asking?.id !== message[1]) return;
         failed = { ...asking, reason: message[2] };
+        asking = null;
+        break;
+      case 'x0':
+        if (asking?.id !== message[1]) return;
         asking = null;
         break;
       case 'n':
@@ -217,9 +241,30 @@ export function createTogether({ getTicket, now, onChange, random = Math.random,
     if (motion) send(['u', ...motionRow(motion, own.watts)]);
   }
 
+  /** Leaves the room until the ride goes on. The group is remembered by its key. */
+  function rest() {
+    stopTimers();
+    attempt++;
+    drop(1000);
+    riders.clear();
+    group = []; asking = null; leaving = false; cancelled = false;
+    attempts = 0;
+    set('resting');
+  }
+  function checkRest() {
+    if (pausedSince === null || ended() || state === 'resting') return;
+    const left = pausedSince + (groupKey === null ? REST_MS : REST_GROUP_MS) - now();
+    if (left <= 0) rest();
+    else restTimer ??= setTimeout(() => { restTimer = null; checkRest(); }, left);
+  }
+  function wake() {
+    if (state !== 'resting') return;
+    set('connecting');
+    void connect();
+  }
+
   function stop() {
-    if (retry) clearTimeout(retry);
-    retry = null;
+    stopTimers();
     drop(1000);
     riders.clear();
     forget();
@@ -234,9 +279,15 @@ export function createTogether({ getTicket, now, onChange, random = Math.random,
       own = position;
       if (ended()) return;
       const t = now();
+      if (position.paused) {
+        pausedSince ??= t;
+        checkRest();
+      } else {
+        pausedSince = null;
+        if (restTimer) { clearTimeout(restTimer); restTimer = null; }
+        wake();
+      }
       if (asking && t - askedAt > ASK_GIVE_UP_MS) { failed = { ...asking, reason: 'late' }; asking = null; onChange?.(); }
-      // Away longer than the room keeps a place: ride on alone.
-      if (group.length && offlineAt !== null && t - offlineAt > GRACE_MS) { group = []; onChange?.(); }
       if (!socket) return;
       if (socket.readyState !== OPEN) { if (t - openedAt > CONNECT_TIMEOUT_MS) again(); return; }
       if (t - heardAt > SILENT_MS) { again(); return; }
@@ -250,6 +301,17 @@ export function createTogether({ getTicket, now, onChange, random = Math.random,
       askedAt = now();
       failed = null;
       if (joined) send(['j', id]);
+      else if (state === 'resting') {
+        pausedSince = now();
+        wake();
+      }
+      onChange?.();
+    },
+    cancelAsk() {
+      if (!asking) return;
+      asking = null;
+      // The room may still hold it from before a dropped connection.
+      if (joined) send(['c']); else cancelled = state !== 'resting';
       onChange?.();
     },
     answer(id: number, yes: boolean) {
@@ -261,7 +323,8 @@ export function createTogether({ getTicket, now, onChange, random = Math.random,
     leaveGroup() {
       if (ended()) return;
       group = [];
-      if (joined) send(['l']); else leaving = true;
+      groupKey = null;
+      if (joined) send(['l']); else leaving = state !== 'resting';
       onChange?.();
     },
     dismissFailed() {
@@ -271,8 +334,8 @@ export function createTogether({ getTicket, now, onChange, random = Math.random,
     },
     /** The number others know this rider by; null until the room has said. */
     get ownId() { return ownId; },
-    /** The group's riders in order, leader first; empty when in none. */
-    get group() { return group; },
+    /** The group's riders in order, leader first; empty when in none, and while not connected. */
+    get group() { return joined ? group : noGroup; },
     /** Riders asking to ride with this one. */
     get asks() { return asks; },
     /** This rider's open request. */

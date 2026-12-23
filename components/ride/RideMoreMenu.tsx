@@ -7,13 +7,15 @@ import type { RideDevicesSnapshot } from '@/lib/ride/bluetooth';
 import { RIDE_DEVICE_ROLES } from './RideDevices';
 import { RideMoreIcon, rideMoreButtonClassName, type RideHeaderControl } from './RideHeaderRow';
 import { VIEW_CHOICES, type ViewChoice } from './entertainment/EntertainmentMenu';
+import { TogetherActions } from './together/TogetherActions';
+import type { RideTogether } from './together/use-ride-together';
 
 type Choices<Value extends string> = { value: Value; onChoose: (choice: Value) => void };
 
 /** The ride header's hamburger menu: every control that no longer fits on the row, in the row's order. */
 export function RideMoreMenu<TrainerMode extends string>({
   buttonRef, open, onOpenChange, collapsed, trainer, view, devices, onDevices, onSettings,
-  freeRiding, onPickWorkout, onEndWorkout, fullscreen, onFullscreen,
+  freeRiding, onPickWorkout, onEndWorkout, fullscreen, onFullscreen, together,
 }: {
   buttonRef: RefObject<HTMLButtonElement | null>;
   open: boolean;
@@ -29,6 +31,8 @@ export function RideMoreMenu<TrainerMode extends string>({
   onEndWorkout: () => void;
   fullscreen: boolean;
   onFullscreen: () => void;
+  /** The connection to other riders, while there is one. */
+  together: RideTogether | null;
 }) {
   const has = (id: RideHeaderControl) => collapsed.includes(id);
   // Dialogs return focus to what was focused when they opened; the menu item is gone by then.
@@ -65,6 +69,9 @@ export function RideMoreMenu<TrainerMode extends string>({
           : <MenuItem onSelect={onEndWorkout}><SkipForward {...icon} />End workout</MenuItem> : null}
         {has('fullscreen') ? <MenuItem onSelect={onFullscreen}>{fullscreen ? <Minimize {...icon} /> : <Maximize {...icon} />}{fullscreen ? 'Exit full screen' : 'Full screen'}</MenuItem> : null}
         {has('settings') ? <MenuItem onSelect={openDialog(onSettings)}><Settings {...icon} />Settings</MenuItem> : null}
+        {together ? <TogetherActions together={together} separated={collapsed.length > 0}>
+          {(label, run, Icon) => <MenuItem key={label} onSelect={run}><Icon {...icon} />{label}</MenuItem>}
+        </TogetherActions> : null}
       </MenuContent>
     </Menu>
   );

@@ -5,6 +5,8 @@
 import type { RiderLook } from '../ride/rider-look.ts';
 
 export type Ticket = {
+  /** Keeps a pass for one use from serving as the other. */
+  purpose: 'ride';
   /** Course room, such as `lakeside.2`. */
   room: string;
   lapM: number;
@@ -40,4 +42,17 @@ export async function verify<T extends { expiresAt: number }>(secret: string, to
   } catch {
     return null;
   }
+}
+
+/** Tempo's server asking who rides in these rooms. */
+export type RidingPass = { purpose: 'riding'; rooms: string[]; expiresAt: number };
+
+export async function readTicket(secret: string, token: string, nowMs: number): Promise<Ticket | null> {
+  const value = await verify<Ticket>(secret, token, nowMs);
+  return value?.purpose === 'ride' && typeof value.room === 'string' && typeof value.rider === 'string' && typeof value.name === 'string' && value.lapM > 0 ? value : null;
+}
+
+export async function readRiding(secret: string, token: string, nowMs: number): Promise<RidingPass | null> {
+  const value = await verify<RidingPass>(secret, token, nowMs);
+  return value?.purpose === 'riding' && Array.isArray(value.rooms) && value.rooms.every((room) => typeof room === 'string') ? value : null;
 }
