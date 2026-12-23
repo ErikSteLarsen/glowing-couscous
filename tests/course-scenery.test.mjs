@@ -107,14 +107,15 @@ test('the land joins up at the lap line and between all sections', () => {
   }
 });
 
-test('both sides have dry land beside the road for the whole lap, and water in stretches', () => {
+test('both sides have dry land beside the road except on bridges, and water in stretches', () => {
   for (const { course, land } of courses) {
     const wet = { left: 0, right: 0 };
     let rows = 0;
     for (let d = 0; d < course.lengthM; d += 10, rows++) {
       const dry = land.level - elevationAt(d, course);
       for (const [name, side] of [['left', -1], ['right', 1]]) {
-        assert.ok(land.rise(d, side * 5) > dry, `${course.name}: water beside the road at ${d} m`);
+        if (land.bridged(d)) assert.ok(land.rise(d, side * 5) < dry - 1, `${course.name}: the bridge at ${d} m stands on land`);
+        else assert.ok(land.rise(d, side * 5) > dry, `${course.name}: water beside the road at ${d} m`);
         if ([16, 27, 45, 75, 100].some((x) => land.rise(d, side * x) < dry)) wet[name]++;
       }
       assert.ok(land.rise(d, -8) <= 0.35, `${course.name}: the bank hides a stopped rider at ${d} m`);
@@ -122,6 +123,28 @@ test('both sides have dry land beside the road for the whole lap, and water in s
     assert.ok(wet.left + wet.right > rows * 0.15, `${course.name} keeps its water`);
     for (const share of [wet.left / rows, wet.right / rows]) assert.ok(share < 0.85, `${course.name}: one side is nearly all water`);
   }
+});
+
+test('things stand on the ground as it is drawn', () => {
+  // The ground is straight between its stations, so a point halfway must lie halfway.
+  for (const { course, land } of courses)
+    for (let d = 0; d < course.lengthM; d += 130)
+      for (const side of [-1, 1])
+        for (const [near, far] of [[6.5, 9], [27, 35], [100, 140]]) {
+          const middle = land.rise(d, (side * (near + far)) / 2), ends = (land.rise(d, side * near) + land.rise(d, side * far)) / 2;
+          assert.ok(Math.abs(middle - ends) < 1e-6, `${course.name} at ${d} m`);
+        }
+});
+
+test('the bank comes up to the deck where a bridge lands', () => {
+  let ends = 0;
+  for (const { course, map, land } of courses)
+    for (const { landings } of map.areas) for (const end of landings ?? [])
+      for (const x of [-9, -5, 5, 9]) {
+        ends++;
+        assert.ok(Math.abs(land.rise(end, x) + 0.18) < 0.1, `${course.name}: the bank is ${land.rise(end, x).toFixed(2)} m from the road at ${end} m`);
+      }
+  assert.equal(ends, 24);
 });
 
 test('something new turns up all the way round, across the lap line too', () => {

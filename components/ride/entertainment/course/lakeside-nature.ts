@@ -1,5 +1,6 @@
 import { bunting, house, person } from './props';
 import type { Frame, Kit, Shapes } from './kit';
+import { STATIONS } from './land';
 import { approach, crag, hue, pine, settle, shifted, triple, world, type Place } from './lakeside-parts';
 
 const { sin, cos, PI } = Math;
@@ -244,14 +245,18 @@ export function snowfields(k: Kit, o: { side: number; from: number; to: number; 
   const { side, from, to, near, far, count } = o;
   for (let i = 0; i < count; i++) {
     const middle = from + ((i + k.random()) / count) * (to - from), length = 7 + k.random() * 12, out = near + k.random() * (far - near), wide = 2.5 + k.random() * 4;
-    const steps = Math.max(4, Math.round(length / 2));
-    const edge = (n: number, v: number) => {
-      const t = n / steps, half = wide * sin(PI * t) * (0.8 + 0.2 * sin(n * 2.1 + i));
-      return k.ground(middle + (t - 0.5) * length, side * Math.max(5.2, out + v * half))(0, 0.14, 0);
-    };
-    for (let n = 0; n < steps; n++) {
-      k.quad(hue.snow, edge(n, -1), edge(n + 1, -1), edge(n + 1, 0.1), edge(n, 0.1));
-      k.quad('#d6e2e7', edge(n, 0.1), edge(n + 1, 0.1), edge(n + 1, 1), edge(n, 1));
+    const steps = Math.max(3, Math.round(length / 2.8));
+    const d = (n: number) => middle + (n / steps - 0.5) * length;
+    const reach = (n: number, v: number) => Math.max(5.2, out + v * wide * sin((PI * n) / steps) * (0.8 + 0.2 * sin(n * 2.1 + i)));
+    for (let n = 0; n < steps; n++) for (const [from, to, tint] of [[-1, 0.1, hue.snow], [0.1, 1, '#d6e2e7']] as const) {
+      // Cut where the slope bends, so the snow lies on it instead of spanning it.
+      for (let s = 1; s < STATIONS.length; s++) {
+        const at = (m: number, x: number) => Math.min(reach(m, to), Math.max(reach(m, from), x));
+        const [a, b, c, e] = [at(n, STATIONS[s - 1]), at(n + 1, STATIONS[s - 1]), at(n + 1, STATIONS[s]), at(n, STATIONS[s])];
+        if (e - a < 0.01 && c - b < 0.01) continue;
+        const p = (m: number, x: number) => k.ground(d(m), side * x)(0, 0.14, 0);
+        k.quad(tint, p(n, a), p(n + 1, b), p(n + 1, c), p(n, e));
+      }
     }
   }
 }

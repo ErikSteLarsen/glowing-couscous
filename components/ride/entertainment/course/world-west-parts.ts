@@ -175,9 +175,11 @@ export function wallRun(k: Kit, from: number, to: number, x: number, h: number, 
 /** A flat stone quay ending in a wall that drops into the water, `edge` metres from the road. */
 export function quay(k: Kit, from: number, to: number, edge: number, o: { paving: string; wall: string; cap: string; near?: number }) {
   const { paving, wall, cap, near = 6.4 } = o, side = sign(edge), reach = Math.abs(edge), step = 4, rows = Math.round((to - from) / step);
+  // Level with the road at least, even where the next shore lies lower.
+  const top = (d: number) => max(k.along(d, side * near, 0).y + 0.08, ...[near, 9, 12].map((x) => beside(k, d, side * x).base.y + 0.14));
   const row = (i: number) => {
     const d = from + ((to - from) * i) / rows, places = [near, (near + reach) / 2, reach].map((x) => beside(k, d, side * x));
-    const y = max(...[near, 9, 12].map((x) => beside(k, d, side * x).base.y)) + 0.14;
+    const y = top(d);
     const low = k.afloat(d, edge).base.y - 1.5;
     return { ground: places[0].base.y, low, points: places.map(({ base }) => new T.Vector3(base.x, y, base.z)) };
   };
@@ -201,7 +203,7 @@ export function quay(k: Kit, from: number, to: number, edge: number, o: { paving
   /** Standing on the quay. */
   return (along: number, x: number, turn = 0) => {
     const f = beside(k, along, side * x, turn);
-    f.base.y = max(...[near, 9, 12].map((out) => beside(k, along, side * out).base.y)) + 0.14;
+    f.base.y = top(along);
     return f;
   };
 }

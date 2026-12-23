@@ -75,13 +75,15 @@ const lastStreet = side([...street, [45, 3], [75, 16], [100, 14], [200, 39]], ['
 const lastQuay = side([...quay, [75, -6, 'water'], [140, 5, 'water'], [200, 19, 'water']], ['#b9a68c', '#947e6e', '#5b6a78']);
 
 const areas: Area[] = [
-  { name: 'Copenhagen', from: 4500, left: canalStreet, right: canal, blend: 45, posts: false, mood: blueHour },
-  { name: 'Landwasser valley', from: 5400, left: snowSlope, right: snowValley, blend: 40, posts: false, mood: freshSnow },
-  { name: 'Sydney', from: 6300, left: harbour, right: parkland, blend: 45, posts: false, mood: breezyDay },
-  { name: 'Marrakech', from: 7200, left: medina, right: citrusGarden, blend: 45, posts: false, mood: dustySunset },
-  { name: 'London', from: 8100, left: londonStreet, right: thames, blend: 35, posts: false, mood: clearNight },
-  { name: 'Tower Bridge', from: 8250, left: thames, right: thames, blend: 14, posts: false, mood: clearNight },
-  { name: 'Embankment', from: 8845, left: lastStreet, right: lastQuay, blend: 25, posts: false, mood: clearNight },
+  { name: 'Copenhagen', from: 4500, left: canalStreet, right: canal, blend: 45, posts: false, kerb: '#a19a9c', mood: blueHour },
+  { name: 'Landwasser valley', from: 5400, left: snowSlope, right: snowValley, blend: 40, posts: false, kerb: '#dbe6ea', mood: freshSnow },
+  { name: 'Sydney', from: 6300, left: harbour, right: parkland, blend: 45, posts: false, kerb: '#b89f7c', mood: breezyDay },
+  { name: 'Marrakech', from: 7200, left: medina, right: citrusGarden, blend: 45, posts: false, kerb: '#d8ad84', mood: dustySunset },
+  { name: 'London', from: 8100, left: londonStreet, right: thames, blend: 35, posts: false, kerb: '#aaa298', mood: clearNight },
+  { name: 'Tower Bridge', from: 8250, left: thames, right: thames, blend: 14, posts: false, kerb: '#aaa298', bridge: '#8d8a86', mood: clearNight },
+  // Solid quay again once the bridge has landed.
+  { name: 'London riverside', from: 8518, left: thames, right: thames, blend: 14, posts: false, kerb: '#aaa298', mood: clearNight },
+  { name: 'Embankment', from: 8845, left: lastStreet, right: lastQuay, blend: 25, posts: false, kerb: '#aaa298', mood: clearNight },
 ];
 
 export const worldEast: CourseMap = { areas, sights: [...copenhagen, ...alps, ...sydney, ...marrakech, ...london] };

@@ -11,10 +11,12 @@ export const HOUSE = { home: 0, block: 1, office: 2, shop: 3, works: 4, shed: 5,
 
 export type Outline = Float32Array;
 type Box = { x0: number; z0: number; x1: number; z1: number };
-export type Street = Box & { kind: number; width: number; line: Outline };
+/** `ridden`: a piece of the ridden road itself. */
+export type Street = Box & { kind: number; width: number; line: Outline; ridden?: boolean };
 export type Cover = Box & { kind: number; line: Outline };
 export type Building = Box & { id: number; kind: number; storeys: number; base: number; eave: number; ridge: number; outline: Outline };
-export type Deck = Box & { id: number; kind: number; width: number; line: Outline; height: number[] };
+/** `landed`: whether its first and last end rest on the land instead of running on into another bridge. */
+export type Deck = Box & { id: number; kind: number; width: number; line: Outline; height: number[]; landed: readonly [boolean, boolean] };
 export type Car = { x: number; z: number; turn: number };
 export type Tree = { x: number; z: number; h: number };
 /** A stretch of the ride along one street. `kind` is one of STREET, or MAIN for a road with a centre line. */
@@ -85,6 +87,14 @@ function index<Item extends Box>(items: Item[]) {
   return (i: number, j: number) => tiles.get(key(i, j)) ?? [];
 }
 
+/** Streets paved like a road, that open into each other where they meet. */
+export const drivable = (kind: number) => kind === STREET.road || kind === STREET.motorway || kind === STREET.service;
+/** Main roads have a centre line and edge lines. */
+export const marked = (kind: number, width: number) => kind === STREET.motorway || (kind === STREET.road && width >= 6.6);
+/** Metres from the ridden road within which a street alongside is the same street. */
+const SAME = 3.2;
+/** Metres of the ridden road in one piece of the map. */
+const PIECE = 40;
 const NEAREST = 24;
 /** From the middle of the road to the walls where it dips under another one. */
 export const TRENCH = 7.2;
@@ -122,16 +132,16 @@ export function cityData(file: MapFile, course: VirtualCourse, at: ReturnType<ty
     else road.set(k, [samples.length]);
     samples.push({ x, z, y: elevationAt(metre, course), metre, hidden: bridged(metre) || sunken(metre) });
   }
-  /** The ridden road within 24 m of a place, with or without the stretches off the ground. */
-  function nearestRoad(x: number, z: number, all = true) {
+  /** The ridden road within reach of a place, 24 m unless told otherwise, with or without the stretches off the ground. */
+  function nearestRoad(x: number, z: number, all = true, reach = NEAREST) {
     let best: { metre: number; y: number; away: number } | undefined;
-    for (let i = cell(x) - 1; i <= cell(x) + 1; i++)
-      for (let j = cell(z) - 1; j <= cell(z) + 1; j++)
+    for (let i = cell(x - reach); i <= cell(x + reach); i++)
+      for (let j = cell(z - reach); j <= cell(z + reach); j++)
         for (const n of road.get(key(i, j)) ?? []) {
           const s = samples[n];
           if (s.hidden && !all) continue;
           const away = Math.hypot(s.x - x, s.z - z);
-          if (away < (best?.away ?? NEAREST)) best = { metre: s.metre, y: s.y, away };
+          if (away < (best?.away ?? reach)) best = { metre: s.metre, y: s.y, away };
         }
     return best;
   }
@@ -150,6 +160,90 @@ export function cityData(file: MapFile, course: VirtualCourse, at: ReturnType<ty
     if (s + t <= 1) return corner(0, 0) * (1 - s - t) + right * s + low * t;
     return corner(1, 1) * (s + t - 1) + low * (1 - s) + right * (1 - t);
   }
+
+  const ride = file.ride.map(([from, name, kind, width]): RiddenStreet => ({ from, name, kind: marked(kind, width / 10) ? MAIN : kind, width: width / 10 }));
+  function street(metre: number): RiddenStreet {
+    return ride.findLast(({ from }) => from <= metre) ?? { from: 0, name: '', kind: MAIN, width: 6.6 };
+  }
+  /** Half the width of the ridden road. It changes over 20 m instead of in a step. */
+  function half(metre: number) {
+    const here = street(metre), before = street(Math.max(0, here.from - 1));
+    return Math.max(3.05, T.MathUtils.lerp(before.width, here.width, Math.min(1, (metre - here.from) / 20)) / 2);
+  }
+
+  function strip(kind: number, width: number, line: Outline): Street {
+    return { kind, width, line, ...bounds(line, width / 2 + 2) };
+  }
+  /** The parts of a street of the open map that are not the ridden road itself, which is drawn along its own line. */
+  function besideRide(kind: number, width: number, line: Outline) {
+    if (kind === STREET.rail) return [strip(kind, width, line)];
+    const parts: Street[] = [];
+    let part = [line[0], line[1]];
+    const finish = () => {
+      if (part.length > 2) parts.push(strip(kind, width, Float32Array.from(part)));
+    };
+    for (let n = 2; n < line.length; n += 2) {
+      const [ax, az, bx, bz] = [line[n - 2], line[n - 1], line[n], line[n + 1]];
+      // A street under a ridden bridge is another street.
+      const on = (t: number) => {
+        const near = nearestRoad(ax + (bx - ax) * t, az + (bz - az) * t, true, SAME);
+        return near && !bridged(near.metre) ? near : undefined;
+      };
+      const middle = on(0.5), start = middle && on(0), end = start && on(1);
+      // Going the same way too, or it only crosses.
+      const run = Math.hypot(bx - ax, bz - az), ridden = start && end ? Math.abs(end.metre - start.metre) : 0;
+      if (end && Math.min(ridden, course.lengthM - ridden) > run * 0.8) {
+        finish();
+        part = [bx, bz];
+      } else part.push(bx, bz);
+    }
+    finish();
+    return parts;
+  }
+  const streets = file.streets.flatMap(([kind, width, steps]) => besideRide(kind, width / 10, outline(steps)));
+  for (let from = 0; from < course.lengthM; from += PIECE) {
+    const line: number[] = [];
+    const end = Math.min(from + PIECE, course.lengthM);
+    for (let metre = from; metre <= end; metre += 4) {
+      if (bridged(metre) || sunken(metre)) continue;
+      const { x, z } = at(metre);
+      line.push(x, z);
+    }
+    const { kind } = street(from);
+    if (line.length > 2) streets.push({ ...strip(kind === MAIN ? STREET.road : kind, 2 * half(from + PIECE / 2), Float32Array.from(line)), ridden: true });
+  }
+  const streetsAt = index(streets);
+
+  /** What a point beside the ridden road at `metre` lies on: another street that runs into it, one alongside, or neither. */
+  function joining(metre: number, side: number): 'across' | 'alongside' | undefined {
+    if (bridged(metre)) return;
+    const { x, z } = at(metre, side), ahead = at(metre + 1), here = at(metre);
+    let found: 'alongside' | undefined;
+    for (const { kind, width, line, ridden, x0, x1, z0, z1 } of streetsAt(tileOf(x), tileOf(z))) {
+      if (ridden || !drivable(kind) || x < x0 || x > x1 || z < z0 || z > z1) continue;
+      for (let n = 2; n < line.length; n += 2) {
+        const ax = line[n - 2], az = line[n - 1], dx = line[n] - ax, dz = line[n + 1] - az, run = Math.hypot(dx, dz);
+        if (!run) continue;
+        const t = T.MathUtils.clamp(((x - ax) * dx + (z - az) * dz) / run ** 2, 0, 1);
+        if (Math.hypot(ax + dx * t - x, az + dz * t - z) > width / 2) continue;
+        const along = Math.abs((dx * (ahead.x - here.x) + dz * (ahead.z - here.z)) / run);
+        if (along < 0.85 && kind !== STREET.service) return 'across';
+        found = 'alongside';
+      }
+    }
+    return found;
+  }
+
+  /** Where people cross the ridden road: metre, and from where to where across it. */
+  const zebras = file.crossings.flatMap((steps) => {
+    const line = outline(steps), n = line.length - 2;
+    const near = nearestRoad((line[0] + line[n]) / 2, (line[1] + line[n + 1]) / 2);
+    if (!near || near.away > 7 || bridged(near.metre)) return [];
+    const here = at(near.metre), right = at(near.metre, 1).sub(here);
+    const [a, b] = [0, n].map((i) => (line[i] - here.x) * right.x + (line[i + 1] - here.z) * right.z), wide = half(near.metre);
+    if (a * b > 0 || Math.abs(a - b) < Math.hypot(line[n] - line[0], line[n + 1] - line[1]) * 0.7) return [];
+    return [{ metre: near.metre, from: Math.max(-wide, Math.min(a, b)), to: Math.min(wide, Math.max(a, b)) }];
+  });
 
   const trees: Array<Tree & Box> = [];
   for (let i = 0, x = 0, z = 0; i < file.trees.length; i += 3) {
@@ -175,6 +269,12 @@ export function cityData(file: MapFile, course: VirtualCourse, at: ReturnType<ty
     const line = outline(steps);
     return { id, kind, storeys, base: base / 10, eave: eave / 10, ridge: ridge / 10, outline: line, ...bounds(line) };
   });
+  const ends = new Map<string, number>();
+  const corner = (steps: number[], last: boolean) => {
+    const line = outline(steps), n = last ? line.length - 2 : 0;
+    return `${Math.round(line[n])},${Math.round(line[n + 1])}`;
+  };
+  for (const [, , , steps] of file.decks) for (const last of [false, true]) ends.set(corner(steps, last), (ends.get(corner(steps, last)) ?? 0) + 1);
   const water = file.water.map((steps) => {
     const line = outline(steps);
     return { line, ...bounds(line, 4) };
@@ -194,22 +294,22 @@ export function cityData(file: MapFile, course: VirtualCourse, at: ReturnType<ty
     people: Array.from({ length: file.people.length / 3 }, (_, i) => ({ metre: file.people[i * 3], side: file.people[i * 3 + 1] / 10, length: file.people[i * 3 + 2] }))
       .filter(({ metre, length }) => !sunken(metre) && !sunken(metre + length)),
     lamps: file.lamps,
-    ride: file.ride.map(([from, name, kind, width]): RiddenStreet => ({ from, name, kind, width: width / 10 })),
+    street,
+    half,
+    joining,
+    zebras,
     areas: index(file.areas.map(([kind, steps]): Cover => {
       const line = outline(steps);
       return { kind, line, ...bounds(line) };
     })),
-    streets: index(file.streets.map(([kind, width, steps]): Street => {
-      const line = outline(steps);
-      return { kind, width: width / 10, line, ...bounds(line, width / 20 + 2) };
-    })),
+    streets: streetsAt,
     crossings: index(file.crossings.map((steps): Crossing => {
       const line = outline(steps);
       return { line, ...bounds(line, 2) };
     })),
     decks: own(file.decks.map(([id, kind, width, steps, height]): Deck => {
       const line = outline(steps);
-      return { id, kind, width: width / 10, line, height: height.map((h) => h / 10), ...bounds(line) };
+      return { id, kind, width: width / 10, line, height: height.map((h) => h / 10), landed: [ends.get(corner(steps, false)) === 1, ends.get(corner(steps, true)) === 1], ...bounds(line) };
     })),
     water: index(water),
     /** Every building that reaches into a tile, for the ground around it. */

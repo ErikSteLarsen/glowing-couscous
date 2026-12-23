@@ -1,5 +1,7 @@
 import * as T from 'three';
-import { COVER, FLOOR, GRID, HOUSE, STREET, TILE, TRENCH, type City, type Outline } from './drammen-data';
+import { COVER, drivable, FLOOR, GRID, HOUSE, marked, STREET, TILE, TRENCH, type City, type Outline } from './drammen-data';
+import { BYBRUA, HOLMEN, LANDFALL, OVRESUND, TELTHUS } from './drammen-new-outlines';
+import { DASH, ROAD } from './road';
 import type { water } from './water';
 
 const COVERS: Record<number, string> = {
@@ -7,10 +9,24 @@ const COVERS: Record<number, string> = {
   [COVER.sand]: '#d6c193', [COVER.bed]: '#b0675c', [COVER.pond]: '#4d8ba3', [COVER.works]: '#a5a099', [COVER.platform]: '#a29a90', [COVER.town]: '#b1a99e',
 };
 const SURFACES: Record<number, string> = {
-  [STREET.road]: '#4a4d5d', [STREET.service]: '#666671', [STREET.pedestrian]: '#bcaf9f', [STREET.path]: '#b9aa94',
-  [STREET.cycleway]: '#7d6f72', [STREET.track]: '#a08e70', [STREET.motorway]: '#474a59', [STREET.rail]: '#857a71',
+  [STREET.road]: ROAD.asphalt, [STREET.service]: '#50535f', [STREET.pedestrian]: '#bcaf9f', [STREET.path]: '#b9aa94',
+  [STREET.cycleway]: '#7d6f72', [STREET.track]: '#a08e70', [STREET.motorway]: ROAD.asphalt, [STREET.rail]: '#857a71',
 };
 const LAWN = '#7f9f5b', PAVING = '#aca59b', WALK = '#b4aca3', PAINT = '#efe7da';
+
+/** Edge lines are two pixels wide to stay smooth, and paler asphalt instead of white to look as thin as they are. */
+const EDGE = '#a19fa3';
+/** Metres of kerb beside the asphalt. */
+export const KERB = 0.4;
+
+/** Paving where a ridden bridge lands: as wide as its deck there, and narrowing to the pavements of the road. */
+const LANDINGS = [BYBRUA, OVRESUND, LANDFALL, HOLMEN, TELTHUS].flatMap((line) => [[line[0], line[1]], [line[line.length - 1], line[line.length - 2]]].map(([end, next], last) => {
+  const length = Math.hypot(end[0] - next[0], end[1] - next[1]), x = (end[0] - next[0]) / length, z = (end[1] - next[1]) / length;
+  // Left and right are seen along the line, so they change places at its first end.
+  const way = last ? 1 : -1, left = Math.min(end[3], -4.6), right = Math.max(end[4], 4.6);
+  const corners = [[-3, left], [1, left], [10, -4.6], [10, 4.6], [1, right], [-3, right]];
+  return Float32Array.from(corners.flatMap(([out, side]) => [end[0] + x * out - z * side * way, end[1] + z * out + x * side * way]));
+}));
 
 /** Paints the streets, yards, parks and railways of one tile, seen from straight above. The river is left clear. */
 function paint(p: CanvasRenderingContext2D, city: City, i: number, j: number, pixels: number, detailed: boolean) {
@@ -50,11 +66,25 @@ function paint(p: CanvasRenderingContext2D, city: City, i: number, j: number, pi
   const buildings = city.footprints(i, j);
   const apron: Partial<Record<number, number>> = { [HOUSE.block]: 11, [HOUSE.office]: 16, [HOUSE.shop]: 18, [HOUSE.works]: 18, [HOUSE.school]: 9, [HOUSE.church]: 6, [HOUSE.home]: 1.6 };
   for (const { kind, outline } of buildings) if (apron[kind]) stroke(outline, apron[kind], PAVING, true);
+  // The ground is a little darker right beside a wall, so houses stand in the grass instead of on it.
+  if (detailed) {
+    p.beginPath();
+    for (const { outline } of buildings) trace(outline, true);
+    p.strokeStyle = 'rgba(58, 50, 44, 0.16)';
+    for (const width of [3, 1.8, 0.9]) {
+      p.lineWidth = width;
+      p.stroke();
+    }
+  }
+  p.fillStyle = WALK;
+  p.beginPath();
+  for (const landing of LANDINGS) trace(landing, true);
+  p.fill();
   const streets = city.streets(i, j);
   for (const { kind, width, line } of streets)
     if (kind === STREET.road) stroke(line, width + 4.4, WALK);
-  if (detailed) for (const { kind, width, line } of streets) if (kind === STREET.road) stroke(line, width + 0.5, '#8f8a88');
   for (const { kind, width, line } of streets) {
+    if (drivable(kind)) continue;
     stroke(line, kind === STREET.rail ? 6 : width, SURFACES[kind]);
     if (kind !== STREET.rail || !detailed) continue;
     p.lineCap = 'butt';
@@ -65,14 +95,21 @@ function paint(p: CanvasRenderingContext2D, city: City, i: number, j: number, pi
     stroke(line, 1.42, '#766a62');
     p.lineCap = 'round';
   }
+  // Every kerb first, then all the asphalt, so streets open into each other and no kerb runs across a junction.
+  const paved = streets.filter(({ kind }) => drivable(kind)), main = paved.filter(({ kind, width }) => marked(kind, width));
+  if (detailed) for (const { width, line } of paved) stroke(line, width + 2 * KERB, ROAD.kerb);
+  for (const { kind, width, line } of paved) if (kind === STREET.service) stroke(line, width, SURFACES[kind]);
+  for (const { kind, width, line } of paved) if (kind !== STREET.service) stroke(line, width, SURFACES[kind]);
+  if (detailed) {
+    // Edge lines are a white road with a slightly narrower one on top. Side streets then cover them where they come in.
+    for (const { width, line } of main) stroke(line, width - 0.4, EDGE);
+    for (const { kind, width, line } of paved) if (kind !== STREET.service) stroke(line, marked(kind, width) ? width - 1.04 : width, SURFACES[kind]);
+  }
   if (detailed) {
     p.lineCap = 'butt';
-    for (const { kind, width, line } of streets) {
-      if (kind !== STREET.motorway && !(kind === STREET.road && width >= 7)) continue;
-      p.setLineDash([3, 6]);
-      stroke(line, 0.14, '#e9bf62');
-      p.setLineDash([]);
-    }
+    p.setLineDash([...DASH]);
+    for (const { line } of main) stroke(line, 0.16, ROAD.line);
+    p.setLineDash([]);
     for (const { line } of city.crossings(i, j)) {
       p.setLineDash([0.5, 0.5]);
       stroke(line, 3, PAINT);

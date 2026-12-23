@@ -9,6 +9,20 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
 
 ## Latest change
 
+- Joined-up courses (2026-12-23). All roads share one style, streets
+  open into the ridden road in Drammen, and zebras cross it. Bridges on the
+  courses stand on piers and land on abutments or banks; a Drammen motorway ramp
+  that ended 15 m up now meets its bridge. Objects stand on the drawn ground.
+  Banks rise to bridge decks, rails bend into the ground and earth banks up
+  against buildings.
+  Compared with the previous version in Chromium at ten places: the same draw calls and median
+  frame time, and triangles within 0.5 %. Drammen's map takes about 15 ms longer
+  to prepare, once per ride. `tests/course-scenery.test.mjs` and
+  `tests/drammen.test.mjs` check ground contact, bridge landings, meeting decks, junctions and zebras.
+  Every `pnpm verify:full` step passed, run as separate commands: 769 database-enabled
+  suite tests with no skips, 23 browser tests and 41 desktop tests. Two database tests
+  failed once while run beside other checks, then passed in a full run alone. Checked in
+  rendered pictures, not on a ride in the app or on a slower computer.
 - Course map and full-screen ride view (2026-12-23). The course fills the screen
   behind the header. A map with the rider and nearby elevation replaces the
   elevation strip, every view shows power against its target the same way, and

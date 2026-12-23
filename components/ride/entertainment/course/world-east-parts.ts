@@ -223,6 +223,8 @@ export function paving(k: Kit, o: { from: number; to: number; near?: number; far
   const { from, to, near = 3.62, far, side, up = 0.1, tints, edge, drop = 6, joints = 2 } = o;
   const step = 2.5, lanes = Math.max(1, Math.round((far - near) / 2.2));
   const point = (d: number, x: number, y: number) => k.along(d, side * x, y);
+  // Both ends are closed down into the ground, so no slab stops in the air.
+  for (const d of [from, to]) k.quad(tints[1], point(d, near, up), point(d, far, up), point(d, far, edge ? up - drop : -1.1), point(d, near, edge ? up - drop : -1.1), 0.8);
   for (let d = from, row = 0; d < to - 0.01; d += step, row++) {
     const next = Math.min(to, d + step);
     for (let lane = 0; lane < lanes; lane++) {

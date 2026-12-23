@@ -2,9 +2,10 @@ import type { Frame, Shapes } from './kit';
 import type { Landmark } from './drammen-landmark';
 import { BYBRUA, HOLMEN, LANDFALL, OVRESUND, TELTHUS } from './drammen-new-outlines';
 import { boatsAt } from './drammen-long-bridges';
+import { ROAD } from './road';
 import { lamp, railing, ribbon, track, type Track } from './drammen-new-parts';
 
-const STEEL = '#eceef0', CONCRETE = '#b9b6ad', ASPHALT = '#565a5e', RAIL = '#9aa2a6', PAVING = '#b7b0a6', KERB = '#cfcac0';
+const STEEL = '#eceef0', CONCRETE = '#b9b6ad', ASPHALT = ROAD.asphalt, RAIL = '#9aa2a6', PAVING = '#b7b0a6', KERB = '#cfcac0';
 /** The rider's strip is the lead's: only the flat deck may come nearer than this to its middle. */
 const CLEAR = 4.3;
 const left = (t: Track) => (i: number) => Math.min(-CLEAR, t.line[i][3]);
@@ -16,6 +17,22 @@ function deck(k: Shapes, f: Frame, t: Track, tint: string, deep: number, lean = 
   const l = left(t), r = right(t);
   ribbon(k, f, t, ASPHALT, [[l, -0.1], [r, -0.1]]);
   ribbon(k, f, t, tint, [[l, 0.08], [l, -0.5], [plus(l, lean), -deep], [plus(r, -lean), -deep], [r, -0.5], [r, 0.08]]);
+}
+/** Closes both ends of a deck down into the bank, and lets the pavements beside the road slope down to the land. */
+function abutments(k: Shapes, f: Frame, t: Track, l: (i: number) => number, r: (i: number) => number) {
+  const last = t.line.length - 1;
+  for (const [end, next] of [[0, 1], [last, last - 1]]) {
+    // As high as the pavements, but below the asphalt of the road.
+    for (const [from, to, top] of [[l(end), -3.85, 0.05], [-3.85, 3.85, -0.11], [3.85, r(end), 0.05]])
+      k.quad(CONCRETE, f(...t.at(end, from, top)), f(...t.at(end, to, top)), f(...t.at(end, to, -3)), f(...t.at(end, from, -3)), 0.9);
+    const [x, , z] = t.at(end, 0, 0), [a, , b] = t.at(next, 0, 0), out = 6 / Math.hypot(x - a, z - b);
+    const low = (u: number) => {
+      const [c, y, d] = t.at(end, u, -1.6);
+      return f(c + (x - a) * out, y, d + (z - b) * out);
+    };
+    // Clear of the kerb of the road, which goes on beside it.
+    for (const [from, to] of [[l(end), -4.9], [4.9, r(end)]]) if (from < to) k.quad(PAVING, f(...t.at(end, from, 0.05)), f(...t.at(end, to, 0.05)), low(to), low(from));
+  }
 }
 /** A raised pavement from `a` to `b`, with its kerb on the road's side. */
 function pavement(k: Shapes, f: Frame, t: Track, a: (i: number) => number, b: (i: number) => number, tint = PAVING, y = 0.06) {
@@ -99,11 +116,12 @@ function sundBridge(k: Shapes, f: Frame) {
   ribbon(k, f, t, ASPHALT, [[l, -0.1], [road, -0.1]]);
   ribbon(k, f, t, '#c9c8c2', [[l, 0.15], [l, -0.55], [plus(l, 2.4), -1.5], [() => 2.6, -1.5], [road, -0.55], [road, 0.15]]);
   ribbon(k, f, t, '#d9d9d3', [[plus(l, 0.02), 0.13], [plus(l, 0.5), 0.13], [plus(l, 0.5), -0.1]]);
+  abutments(k, f, t, l, r);
   ribbon(k, f, t, '#8f6a5c', [[path, -0.2], [r, -0.2]]);
   ribbon(k, f, t, '#e4e5e1', [[path, -0.1], [path, -0.45], [r, -0.45], [r, -0.1]]);
-  railing(k, f, t, plus(l, 0.25), RAIL);
-  railing(k, f, t, road, RAIL, { h: 0.85, rails: [0.45] });
-  railing(k, f, t, r, '#e4e5e1', { base: -0.1, h: 1.25, rails: [0.25, 0.5, 0.75, 1] });
+  railing(k, f, t, plus(l, 0.25), RAIL, { bend: true });
+  railing(k, f, t, road, RAIL, { h: 0.85, rails: [0.45], bend: true });
+  railing(k, f, t, r, '#e4e5e1', { base: -0.1, h: 1.25, rails: [0.25, 0.5, 0.75, 1], bend: true });
   // White steel ribs carry the cycle path on the Ypsilon side.
   for (let s = 6; s < t.length - 6; s += 2.6) {
     const e = t.edge(s, 4);
@@ -125,8 +143,15 @@ function slab(t: Track, o: { deep: number; piers: readonly number[]; build: (k: 
   return (k: Shapes, f: Frame) => {
     const l = left(t), r = right(t);
     deck(k, f, t, CONCRETE, o.deep);
+    abutments(k, f, t, l, r);
     pavement(k, f, t, () => 3.85, r);
-    for (const u of [plus(l, 0.12), plus(r, -0.12)]) railing(k, f, t, u, RAIL);
+    // Where the deck is wider than the road, the rest of it is paved like the land it meets.
+    for (let i = 0; i + 1 < t.line.length; i++) {
+      if (Math.min(l(i), l(i + 1)) > -5.2) continue;
+      const p = (j: number, u: number) => f(...t.at(j, u, -0.04));
+      k.quad(PAVING, p(i, l(i)), p(i + 1, l(i + 1)), p(i + 1, Math.max(-4.5, l(i + 1))), p(i, Math.max(-4.5, l(i))));
+    }
+    for (const u of [plus(l, 0.12), plus(r, -0.12)]) railing(k, f, t, u, RAIL, { bend: true });
     for (const s of o.piers) if (t.height(s) - o.deep - t.ground(s) > 1.2) o.build(k, f, s);
     for (let s = o.lamps / 2; s < t.length; s += o.lamps) lamp(k, f, t, s, t.edge(s, 4) < 5 ? 4.45 : t.edge(s, 4) - 0.35, 8.5, -1.3);
   };

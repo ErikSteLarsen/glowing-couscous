@@ -132,13 +132,15 @@ function ledge(k: Kit, o: { side: number; along: number; length: number; height:
     const t = i / steps, d = along + (t - 0.5) * length, y = height + slant * t, x = reach(d, y);
     const out = depth * min(1, 6 * t, 6 * (1 - t)) * (0.35 + 0.65 * k.random()), thick = 0.2 + depth * (0.35 + 0.5 * k.random()) * min(1, 4 * t, 4 * (1 - t));
     const point = (from: number, up: number) => k.ground(d, side * x)(from - x, up, 0);
+    // The underside runs back into the rock, so the shelf never hangs clear of a near-upright face.
+    const below = -thick - out * 2.2 - 0.3, inside = max(x - thick * 0.25, reach(d, k.rise(d, side * x) + below) + 0.3);
     return {
       x, out, point,
       back: point(x + 0.5, 0.1),
       edge: point(x - out, 0),
       middle: point(x - out * 0.92, -thick * 0.4),
       low: point(x - out * 0.75, -thick),
-      foot: point(x - thick * 0.25, -thick - out * 2.2 - 0.3),
+      foot: point(inside, below),
     };
   });
   for (let i = 0; i < steps; i++) {

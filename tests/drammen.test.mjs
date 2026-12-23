@@ -113,3 +113,33 @@ test('every building gets walls and a roof, the same ones each time', () => {
       assert.deepEqual(a, b);
     }
 });
+
+test('bridges that meet share one height, so no ramp ends in the air', () => {
+  const ends = [];
+  for (const [i, j] of everyTile) for (const { id, line, height } of city.decks(i, j)) {
+    if (replaced.has(id)) continue;
+    ends.push({ id, x: line[0], z: line[1], y: height[0] }, { id, x: line.at(-2), z: line.at(-1), y: height.at(-1) });
+  }
+  assert.ok(ends.length > 100);
+  for (const a of ends) for (const b of ends)
+    if (a.id < b.id && Math.hypot(a.x - b.x, a.z - b.z) < 0.5) assert.ok(Math.abs(a.y - b.y) < 0.3, `bridges ${a.id} and ${b.id} meet ${Math.abs(a.y - b.y).toFixed(1)} m apart`);
+});
+
+test('streets open into the ridden road, which keeps its edge lines everywhere else', () => {
+  let open = 0, sampled = 0;
+  for (let metre = 0; metre < course.lengthM; metre += 5) for (const side of [-1, 1]) {
+    sampled++;
+    const joins = city.joining(metre, side * (city.half(metre) + 0.6));
+    if (city.bridged(metre)) assert.equal(joins, undefined, `a street joins the bridge at ${metre} m`);
+    if (joins === 'across') open++;
+  }
+  assert.ok(open > sampled * 0.02 && open < sampled * 0.35, `${open} of ${sampled} places are open`);
+});
+
+test('zebras lie across the ridden road, not beside it or on a bridge', () => {
+  assert.ok(city.zebras.length > 20);
+  for (const { metre, from, to } of city.zebras) {
+    assert.ok(to > from && from >= -city.half(metre) && to <= city.half(metre), `the zebra at ${metre} m`);
+    assert.ok(!city.bridged(metre));
+  }
+});

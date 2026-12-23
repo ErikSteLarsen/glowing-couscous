@@ -65,7 +65,7 @@ function rescueHut(k: Kit) {
 function snowPoles(k: Kit, side: number, x: number, count = 5) {
   for (let i = 0; i < count; i++) {
     const f = k.ground((i - count / 2) * 7, side * x);
-    for (let j = 0; j < 6; j++) k.box(f, 0, j * 0.55 - 0.4, 0, 0.16, 0.55, 0.16, j % 2 ? hue.cream : hue.red);
+    for (let j = 0; j < 6; j++) k.pillar(f, 0, j * 0.55 - 0.4, 0, 0.11, 0.55, j % 2 ? hue.cream : hue.red, 0.11, 4, false);
     k.glow(() => k.ball(f, 0, 3.05, 0, 0.18, hue.light, 0.18, 6, 3));
     if (i) k.beam(world, triple(f(0, 2.2, 0)), triple(k.ground((i - 1 - count / 2) * 7, side * x)(0, 2.2, 0)), 0.05, hue.bark);
   }
@@ -137,7 +137,7 @@ export const mountainSights: Sight[] = [
   gallery(7160, { extra: (k) => balloon(k, { x: -56, up: 1, along: 26, scale: 0.85, a: hue.gold, b: hue.scarlet, mark: hue.petrol }) }),
   gallery(7200),
   gallery(7240, { far: true }),
-  { name: 'Windsock spur', at: 7320, clear: [open(-1, 12, 26, 20)], build: (k) => { windsock(k, k.ground(0, -13.5)); cairn(k, k.ground(-9, -11)); } },
+  { name: 'Windsock spur', at: 7320, clear: [open(-1, 12, 26, 20)], build: (k) => { windsock(k, 0, -13.5); cairn(k, k.ground(-9, -11)); } },
   { name: 'Narrow veil', at: 7440, clear: [open(1, 7, 30, 25)], build: (k) => waterfall(k, { side: 1, width: 4.5, streaks: 1 }) },
   {
     name: 'Timber lookout', at: 7550, clear: [open(-1, 8, 22, 20)],
