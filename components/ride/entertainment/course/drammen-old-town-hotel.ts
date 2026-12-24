@@ -1,4 +1,4 @@
-import type { Landmark } from './drammen-landmark';
+import type { Landmark } from './town-landmark';
 import { bays, opening, place, prism, row, span, type Opening, type Spot } from './drammen-old-town-parts';
 
 const BRICK = '#80604e', METAL = '#4a4c50', BAND = '#a8907b';

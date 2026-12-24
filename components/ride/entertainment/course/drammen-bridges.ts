@@ -1,45 +1,12 @@
 import type { Frame, Shapes } from './kit';
-import type { Landmark } from './drammen-landmark';
+import type { Landmark } from './town-landmark';
 import { BYBRUA, HOLMEN, LANDFALL, OVRESUND, TELTHUS } from './drammen-new-outlines';
 import { boatsAt } from './drammen-long-bridges';
 import { ROAD } from './road';
 import { lamp, railing, ribbon, track, type Track } from './drammen-new-parts';
+import { abutments, CONCRETE, landings, left, pavement, plus, RAIL, right, slab } from './town-bridge';
 
-const STEEL = '#eceef0', CONCRETE = '#b9b6ad', ASPHALT = ROAD.asphalt, RAIL = '#9aa2a6', PAVING = '#b7b0a6', KERB = '#cfcac0';
-/** The rider's strip is the lead's: only the flat deck may come nearer than this to its middle. */
-const CLEAR = 4.3;
-const left = (t: Track) => (i: number) => Math.min(-CLEAR, t.line[i][3]);
-const right = (t: Track) => (i: number) => Math.max(CLEAR, t.line[i][4]);
-const plus = (u: (i: number) => number, d: number) => (i: number) => u(i) + d;
-
-/** Deck, edges and underside in one fold, `deep` metres thick over the middle. */
-function deck(k: Shapes, f: Frame, t: Track, tint: string, deep: number, lean = 1.6) {
-  const l = left(t), r = right(t);
-  ribbon(k, f, t, ASPHALT, [[l, -0.1], [r, -0.1]]);
-  ribbon(k, f, t, tint, [[l, 0.08], [l, -0.5], [plus(l, lean), -deep], [plus(r, -lean), -deep], [r, -0.5], [r, 0.08]]);
-}
-/** Closes both ends of a deck down into the bank, and lets the pavements beside the road slope down to the land. */
-function abutments(k: Shapes, f: Frame, t: Track, l: (i: number) => number, r: (i: number) => number) {
-  const last = t.line.length - 1;
-  for (const [end, next] of [[0, 1], [last, last - 1]]) {
-    // As high as the pavements, but below the asphalt of the road.
-    for (const [from, to, top] of [[l(end), -3.85, 0.05], [-3.85, 3.85, -0.11], [3.85, r(end), 0.05]])
-      k.quad(CONCRETE, f(...t.at(end, from, top)), f(...t.at(end, to, top)), f(...t.at(end, to, -3)), f(...t.at(end, from, -3)), 0.9);
-    const [x, , z] = t.at(end, 0, 0), [a, , b] = t.at(next, 0, 0), out = 6 / Math.hypot(x - a, z - b);
-    const low = (u: number) => {
-      const [c, y, d] = t.at(end, u, -1.6);
-      return f(c + (x - a) * out, y, d + (z - b) * out);
-    };
-    // Clear of the kerb of the road, which goes on beside it.
-    for (const [from, to] of [[l(end), -4.9], [4.9, r(end)]]) if (from < to) k.quad(PAVING, f(...t.at(end, from, 0.05)), f(...t.at(end, to, 0.05)), low(to), low(from));
-  }
-}
-/** A raised pavement from `a` to `b`, with its kerb on the road's side. */
-function pavement(k: Shapes, f: Frame, t: Track, a: (i: number) => number, b: (i: number) => number, tint = PAVING, y = 0.06) {
-  ribbon(k, f, t, tint, [[a, y], [b, y]]);
-  const near = Math.abs(a(0)) < Math.abs(b(0)) ? a : b, out = near(0) < 0 ? -0.25 : 0.25;
-  ribbon(k, f, t, KERB, [[near, -0.1], [near, y + 0.03], [plus(near, out), y + 0.03], [plus(near, out), y]]);
-}
+const STEEL = '#eceef0', ASPHALT = ROAD.asphalt;
 
 const city = track(BYBRUA);
 /** Metre 0 of the lap lies this far along the stored line. */
@@ -138,24 +105,6 @@ function sundBridge(k: Shapes, f: Frame) {
   for (let s = 16; s < t.length - 6; s += 28) lamp(k, f, t, s, 5.25, 9, -1);
 }
 
-/** The plain concrete bridges: a slab on piers, a path on one side and a railing on both. */
-function slab(t: Track, o: { deep: number; piers: readonly number[]; build: (k: Shapes, f: Frame, s: number) => void; lamps: number }) {
-  return (k: Shapes, f: Frame) => {
-    const l = left(t), r = right(t);
-    deck(k, f, t, CONCRETE, o.deep);
-    abutments(k, f, t, l, r);
-    pavement(k, f, t, () => 3.85, r);
-    // Where the deck is wider than the road, the rest of it is paved like the land it meets.
-    for (let i = 0; i + 1 < t.line.length; i++) {
-      if (Math.min(l(i), l(i + 1)) > -5.2) continue;
-      const p = (j: number, u: number) => f(...t.at(j, u, -0.04));
-      k.quad(PAVING, p(i, l(i)), p(i + 1, l(i + 1)), p(i + 1, Math.max(-4.5, l(i + 1))), p(i, Math.max(-4.5, l(i))));
-    }
-    for (const u of [plus(l, 0.12), plus(r, -0.12)]) railing(k, f, t, u, RAIL, { bend: true });
-    for (const s of o.piers) if (t.height(s) - o.deep - t.ground(s) > 1.2) o.build(k, f, s);
-    for (let s = o.lamps / 2; s < t.length; s += o.lamps) lamp(k, f, t, s, t.edge(s, 4) < 5 ? 4.45 : t.edge(s, 4) - 0.35, 8.5, -1.3);
-  };
-}
 function wall(t: Track, deep: number, long: number) {
   return (k: Shapes, f: Frame, s: number) => {
     const c = (t.edge(s, 3) + t.edge(s, 4)) / 2, h = t.height(s), low = -4.5 - h, half = Math.min(4, (t.edge(s, 4) - t.edge(s, 3)) / 2 - 1);
@@ -174,10 +123,13 @@ function columns(t: Track, deep: number) {
 const every = (t: Track, gap: number) => Array.from({ length: Math.floor((t.length - 10) / gap) }, (_, i) => (i + 0.75) * gap);
 const landfall = track(LANDFALL), holmen = track(HOLMEN), telthus = track(TELTHUS);
 
+/** `replaces`: their numbers on the open map, for views that start from it. */
 export const riddenBridges: readonly Landmark[] = [
-  { name: 'Bybrua', at: city.middle, base: 0, reach: city.reach, build: cityBridge, moving: boatsAt(city.middle) },
-  { name: 'Øvre Sund bru', at: sund.middle, base: 0, reach: sund.reach, build: sundBridge },
-  { name: 'Landfalløybrua', at: landfall.middle, base: 0, reach: landfall.reach, build: slab(landfall, { deep: 1.3, piers: every(landfall, 24), build: wall(landfall, 1.3, 0.6), lamps: 34 }) },
-  { name: 'Holmenbrua', at: holmen.middle, base: 0, reach: holmen.reach, build: slab(holmen, { deep: 1.35, piers: every(holmen, 23), build: wall(holmen, 1.35, 0.7), lamps: 36 }) },
-  { name: 'Telthusgata bru', at: telthus.middle, base: 0, reach: telthus.reach, build: slab(telthus, { deep: 1.4, piers: every(telthus, 21), build: columns(telthus, 1.4), lamps: 38 }) },
+  { name: 'Bybrua', replaces: [706290194, 706332454, 706332455, 1444726157, 1444726158, 1444726159, 1444726164, 1476148990], at: city.middle, base: 0, reach: city.reach, build: cityBridge, moving: boatsAt(city.middle) },
+  { name: 'Øvre Sund bru', replaces: [706059088, 706060997, 706060998, 726845908], at: sund.middle, base: 0, reach: sund.reach, build: sundBridge },
+  { name: 'Landfalløybrua', replaces: [24351077, 726839062, 726839063, 977982453, 1059172678], at: landfall.middle, base: 0, reach: landfall.reach, build: slab(landfall, { deep: 1.3, piers: every(landfall, 24), build: wall(landfall, 1.3, 0.6), lamps: 34 }) },
+  { name: 'Holmenbrua', replaces: [24349747, 283762525, 363372396, 1315421132], at: holmen.middle, base: 0, reach: holmen.reach, build: slab(holmen, { deep: 1.35, piers: every(holmen, 23), build: wall(holmen, 1.35, 0.7), lamps: 36 }) },
+  { name: 'Telthusgata bru', replaces: [24349745, 458164612, 751182906], at: telthus.middle, base: 0, reach: telthus.reach, build: slab(telthus, { deep: 1.4, piers: every(telthus, 21), build: columns(telthus, 1.4), lamps: 38 }) },
 ];
+
+export const riddenPaving = [BYBRUA, OVRESUND, LANDFALL, HOLMEN, TELTHUS].flatMap(landings);

@@ -1,7 +1,8 @@
 import * as T from 'three';
-import { MAIN, STREET, TRENCH, type Car, type City, type Deck, type RiddenStreet, type Tree } from './drammen-data';
-import { KERB } from './drammen-ground';
+import { MAIN, STREET, TRENCH, WOOD, type Car, type City, type Deck, type RiddenStreet, type Tree } from './town-data';
+import { KERB } from './town-ground';
 import { tree } from './flora';
+import { stonePier, truss, trussPiers } from './town-truss';
 import { layer, shapes, type Frame, type Shapes } from './kit';
 import type { TreeKind } from './land';
 import { person } from './props';
@@ -22,21 +23,42 @@ const NEEDLES = ['#2b5a4c', '#33644f', '#264f47'];
 export function cityTree(k: Shapes, city: City, t: Tree, x0: number, z0: number, near: boolean) {
   const y = city.height(t.x, t.z), x = t.x - x0, z = t.z - z0;
   const wave = Math.sin(t.x * 12.99 + t.z * 78.23) * 43758.5, random = wave - Math.floor(wave);
-  const spruce = random < (y > 35 ? 0.6 : 0.12);
+  const chance = !city.knowsWoods && y > city.valley + 35 ? 0.6 : 0.06;
+  const spruce = t.wood === WOOD.unknown ? random < chance : t.wood === WOOD.spruce;
+  if (t.wood === WOOD.pine) {
+    pine(k, standing(x, y, z, random * 6), t.h, random, near);
+    return;
+  }
   const road = near ? city.nearestRoad(t.x, t.z) : undefined;
   if (road) {
-    const kind = spruce ? 'pine' : (t.h < 4.5 ? 'hedge' : KINDS[Math.floor(random * 97) % KINDS.length]);
-    tree(k.face, new T.Vector3(x, y, z), kind, Math.min(t.h, 20), 30, spruce ? 0.17 + random * 0.8 : ((random * 7) % 1) * (kind === 'poplar' ? 0.49 : 1));
+    // Low ones are mostly young trees, and some are bushes.
+    const bush = !spruce && t.h < 4.5 && random < 0.3;
+    let kind = KINDS[Math.floor(random * 97) % KINDS.length];
+    if (spruce) kind = 'pine';
+    else if (bush) kind = 'hedge';
+    tree(k.face, new T.Vector3(x, y, z), kind, Math.min(t.h, bush ? 2.4 : 20), 30, spruce ? 0.17 + random * 0.8 : ((random * 7) % 1) * (kind === 'poplar' ? 0.49 : 1));
     return;
   }
   const f = standing(x, y, z, random * 6);
   if (spruce) {
-    k.pillar(f, 0, t.h * 0.12, 0, t.h * 0.17, t.h * 0.88, NEEDLES[Math.floor(random * 31) % 3], 0, 5, false);
+    k.pillar(f, 0, t.h * 0.12, 0, t.h * 0.2, t.h * 0.88, NEEDLES[Math.floor(random * 31) % 3], 0, 5, false);
     return;
   }
   const tint = CROWNS[Math.floor(random * 53) % CROWNS.length], r = Math.min(4.2, t.h * 0.3);
   if (near) k.pillar(f, 0, -0.4, 0, 0.02 * t.h, t.h * 0.5, '#4b3a37', 0.015 * t.h, 3, false);
   k.ball(f, 0, t.h * 0.6, 0, r, tint, t.h * 0.42, near ? 6 : 5, near ? 4 : 3);
+}
+
+const PINE_CROWNS = ['#4a7350', '#547d52', '#416a4d'];
+/** A Scots pine: a tall bare trunk, rust-coloured towards the top, under a flat-bottomed crown. */
+function pine(k: Shapes, f: Frame, h: number, random: number, near: boolean) {
+  const tint = PINE_CROWNS[Math.floor(random * 41) % 3], r = Math.min(3.4, h * 0.2);
+  if (near) {
+    k.pillar(f, 0, -0.4, 0, 0.018 * h, h * 0.35 + 0.4, '#5b4a42', 0.014 * h, 4, false);
+    k.pillar(f, 0, h * 0.33, 0, 0.014 * h, h * 0.4, '#a5673f', 0.01 * h, 4, false);
+    k.ball(f, r * 0.45, h * 0.66, r * 0.2, r * 0.75, tint, h * 0.11, 5, 3);
+  }
+  k.ball(f, 0, h * 0.8, 0, r, tint, h * 0.2, near ? 6 : 5, near ? 4 : 3);
 }
 
 const PAINTS = ['#e9e9e6', '#2c2f36', '#8b9096', '#c4c8cc', '#a03a33', '#2f4f78', '#4c5a52', '#f3f1ea', '#5d6168'];
@@ -60,6 +82,11 @@ export function plainBridge(k: Shapes, city: City, b: Deck, x0: number, z0: numb
     const p = (side: number, up: number) => new T.Vector3(b.line[i * 2] - x0 - along.y * side, b.height[i] + up, b.line[i * 2 + 1] - z0 + along.x * side);
     return p;
   });
+  const framed = city.trusses.has(b.id);
+  let long = 0;
+  for (let i = 1; i < n; i++) long += Math.hypot(b.line[i * 2] - b.line[i * 2 - 2], b.line[i * 2 + 1] - b.line[i * 2 - 1]);
+  const joints = framed ? trussPiers(n, long) : [];
+  if (framed) truss(k, n, (i, side, up) => row[i](side, up), half, joints);
   for (let i = 1; i < n; i++) {
     const [p, q] = [row[i - 1], row[i]];
     k.quad(rail ? '#857a71' : ROAD.asphalt, p(-half, 0.06), p(half, 0.06), q(half, 0.06), q(-half, 0.06));
@@ -76,7 +103,12 @@ export function plainBridge(k: Shapes, city: City, b: Deck, x0: number, z0: numb
       const e = i === n - 1 ? q : p, at = i === n - 1 ? i : 0, foot = Math.min(-0.9, city.height(b.line[at * 2], b.line[at * 2 + 1]) - b.height[at] - 2.5);
       k.quad('#a7a39c', e(-half, foot), e(half, foot), e(half, 0.06), e(-half, 0.06), 0.85);
     }
-    if (i % 3 || i === n - 1 || drop < 3 || (city.nearestRoad(x, z)?.away ?? 99) < 7) continue;
+    if ((framed ? !joints.includes(i) : i % 3) || i === n - 1 || drop < 3 || (city.nearestRoad(x, z)?.away ?? 99) < 7 || (!framed && city.onLane(x, z, 1.2))) continue;
+    if (framed) {
+      const next = row[i](0, 0).sub(row[i - 1](0, 0)).setY(0).normalize();
+      stonePier(k, (side, along, y) => row[i](side, y).addScaledVector(next, along), half, -drop - 5, -0.85);
+      continue;
+    }
     k.pillar(standing(x - x0, b.height[i] - drop - 3, z - z0), 0, 0, 0, 0.7, drop + 2.2, '#a7a39c', 0.7, 8, false);
   }
 }

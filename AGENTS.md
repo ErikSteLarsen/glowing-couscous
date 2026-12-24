@@ -36,6 +36,14 @@ Preserve account ownership and authorization boundaries in shared changes.
 - Remove a completed task brief after its result is reflected in current status and the index. Task files are not an archive.
 - Put durable product, architecture, or visual rules in `PRODUCT.md`, `ARCHITECTURE.md`, or `DESIGN.md`. Do not recreate a history or decisions archive.
 
+## Rides on real streets
+
+For “a loop of X km in area Y”, follow [Real rides](docs/REAL-RIDES.md).
+Authoring needs local access to `norway-map` and a checked, mapped area there.
+Use `pnpm ride:make <area> --km N` here. Definitions live in `lib/ride/loops/`.
+Refresh an existing loop with `pnpm ride:import <id>`. Never edit locked output
+by hand. Committed rides run and test independently of the map checkout.
+
 ## Verification
 
 Run the smallest relevant checks while iterating (`pnpm verify:fast` covers the

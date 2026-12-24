@@ -1,7 +1,7 @@
 import { useImperativeHandle, useMemo, useRef, type Ref } from 'react';
-import { courseOutline, elevationAt, lapDistance, type VirtualCourse } from '@/lib/ride/virtual-course';
+import { courseOutline, elevationAt, isRealRoute, lapDistance, type CourseId, type VirtualCourse } from '@/lib/ride/virtual-course';
 import { floatingPanel, ridePanelPadding } from '@/components/ride/panel';
-import { DRAMMEN_RIVER } from './drammen-river';
+import { REAL_ROUTES } from '@/lib/ride/real-routes';
 
 /** Another rider as a dot: place on the road, and whether they ride in the rider's group. */
 export type MapRider = { atM: number; slot: number };
@@ -19,7 +19,7 @@ const STRANGER = '#aab4bf', FRIEND = '#ffb648';
 const marker = 'absolute size-3 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-[#0B0F15] bg-[#5cc0ec] @md:size-4';
 
 /** The part of the course around the rider from above, with north up, and the elevation around them. Moves only when told to, so it costs next to nothing. */
-export function CourseMapPanel({ ref, course, className = '' }: { ref: Ref<CourseMapHandle>; course: VirtualCourse; className?: string }) {
+export function CourseMapPanel({ ref, course, className = '' }: { ref: Ref<CourseMapHandle>; course: VirtualCourse & { id: CourseId }; className?: string }) {
   const mapRef = useRef<SVGSVGElement>(null);
   const startRef = useRef<HTMLDivElement>(null);
   const heightsRef = useRef<SVGSVGElement>(null);
@@ -121,7 +121,7 @@ export function CourseMapPanel({ ref, course, className = '' }: { ref: Ref<Cours
       </div>
       <div className="relative overflow-hidden rounded" style={{ aspectRatio: ASPECT }}>
         <svg ref={mapRef} className="absolute inset-0 h-full w-full">
-          {course.road && <path d={DRAMMEN_RIVER} fill="#2b5268" />}
+          {isRealRoute(course.id) && <path d={REAL_ROUTES[course.id].water} fill="#2b5268" fillRule="evenodd" />}
           <path d={map.corners.join('')} {...line} stroke="#7f8d9b" />
           <path ref={riddenRef} {...line} stroke="#fff" />
         </svg>

@@ -1,5 +1,5 @@
 import * as T from 'three';
-import { HOUSE, type Building, type City } from './drammen-data';
+import { HOUSE, type Building, type City } from './town-data';
 import type { Point, Shapes } from './kit';
 
 const HOMES = ['#f2ede2', '#f2ede2', '#ece4d3', '#f4f0e8', '#e6bd6e', '#dcaa58', '#a8463a', '#96392f', '#b9bfbf', '#8ca0aa', '#8f9f80', '#5b5d62', '#d8cdb8'];
@@ -9,6 +9,9 @@ const SHEDS = ['#c9cdca', '#a9b3b6', '#d8d4c8', '#8e9a9e', '#b9a78f', '#9c4b3d']
 const TILES = ['#a5553e', '#8f4637', '#4d4a50', '#3f4147', '#6d625d', '#56585f'];
 const FLAT = ['#6f6d6e', '#7d7a76', '#5f6065', '#8b867f'];
 const GLASS = ['#4a6379', '#56718a', '#3f5568', '#6b8798'];
+
+/** The slope of a roof on an angled building. The same as in cell.py. */
+const HIP = 0.7;
 
 const TRIM = '#f7f3ea';
 const FRONTS = ['#7a3b34', '#2f5648', '#34506e', '#8d6a3a', '#53475f', '#3d4247'];
@@ -30,15 +33,17 @@ export function house(k: Shapes, city: City, b: Building, x0: number, z0: number
   const y = (up: number) => ground + up;
   const corner = (n: number, up: number): Point => new T.Vector3(o[(n % count) * 2] - x0, y(up), o[(n % count) * 2 + 1] - z0);
   const walls = { [HOUSE.home]: HOMES, [HOUSE.shed]: [...HOMES, ...SHEDS], [HOUSE.block]: PLASTER, [HOUSE.office]: MODERN, [HOUSE.shop]: [...MODERN, ...PLASTER], [HOUSE.works]: SHEDS, [HOUSE.school]: [...PLASTER, ...MODERN], [HOUSE.church]: ['#efe9dc', '#b0644b'], [HOUSE.glass]: ['#b7d3cf'] }[kind] ?? PLASTER;
-  const wall = pick(walls, random()), pitched = b.ridge > b.eave + 0.05;
-  const roof = pitched ? pick(TILES, random()) : pick(FLAT, random());
+  const painted = pick(walls, random()), wall = b.tint || painted, pitched = b.ridge > b.eave + 0.05;
+  const laid = pitched ? pick(TILES, random()) : pick(FLAT, random()), roof = b.roof || laid;
   const low = Math.min(...Array.from({ length: count }, (_, n) => city.height(o[n * 2], o[n * 2 + 1]))) - ground - 0.6;
   const storeyHeight = { [HOUSE.home]: 2.75, [HOUSE.block]: 3.05, [HOUSE.shed]: 3 }[kind] ?? 3.5;
   const storeys = Math.max(1, b.storeys && Math.abs(b.storeys * storeyHeight - b.eave) < 4 ? b.storeys : Math.round(b.eave / storeyHeight));
   const glassTint = pick(GLASS, random());
   const shaded = new T.Color(wall).lerp(new T.Color(glassTint), 0.42);
   const band = `#${shaded.getHexString()}`;
-  const ribbon = kind === HOUSE.office || (kind === HOUSE.school && random() < 0.4) || (kind === HOUSE.shop && random() < 0.5);
+  const modern = kind === HOUSE.office || (kind === HOUSE.school && random() < 0.4) || (kind === HOUSE.shop && random() < 0.5);
+  // Rows of glass belong under a flat roof. Older houses have a window at a time.
+  const ribbon = modern && !pitched;
   const homely = kind === HOUSE.home || kind === HOUSE.shed;
 
   /** The wall between two corners. */
@@ -77,7 +82,9 @@ export function house(k: Shapes, city: City, b: Building, x0: number, z0: number
       pane(band, 1, b.eave * 0.74, length - 2, Math.min(1.1, b.eave * 0.16), 0.06);
       return;
     }
-    const shops = facesRoad && closeUp && !homely && kind !== HOUSE.school && kind !== HOUSE.church && length > 5;
+    // On a slope the ground can lie well up the wall, and nobody has a shop window there.
+    const buried = () => city.drawnHeight(a.x + x0 + (along.x * length) / 2 + out.x * 1.5, a.z + z0 + (along.z * length) / 2 + out.z * 1.5) > ground + 2.6;
+    const shops = facesRoad && closeUp && !homely && kind !== HOUSE.school && kind !== HOUSE.church && length > 5 && !buried();
     if (shops) {
       const front = pick(FRONTS, random()), bays = Math.max(1, Math.round(length / 4.4)), wide = length / bays;
       pane(front, 0.15, 0.15, length - 0.3, floor - 0.25, 0.07);
@@ -131,7 +138,7 @@ export function house(k: Shapes, city: City, b: Building, x0: number, z0: number
 
   function gables() {
     const c = Array.from({ length: 4 }, (_, n) => corner(n, b.eave));
-    const long = c[0].distanceTo(c[1]) >= c[1].distanceTo(c[2]);
+    const long = c[0].distanceTo(c[1]) >= c[1].distanceTo(c[2]) !== b.across;
     const [p, q, r, s] = long ? c : [c[1], c[2], c[3], c[0]];
     const rise = new T.Vector3(0, b.ridge - b.eave, 0);
     const start = p.clone().add(s).multiplyScalar(0.5).add(rise), end = q.clone().add(r).multiplyScalar(0.5).add(rise);
@@ -155,16 +162,39 @@ export function house(k: Shapes, city: City, b: Building, x0: number, z0: number
       k.box(f, 0, -0.7, 0, 0.65, 1.6, 0.65, '#8d5a4a');
       k.box(f, 0, 0.9, 0, 0.8, 0.14, 0.8, '#5c5557');
     }
-    // A window in each gable, if the attic is high enough for one.
-    if (b.ridge - b.eave > 2.3)
+    // Windows in each gable, as many as there is room for under the slopes.
+    const attic = b.ridge - b.eave;
+    if (attic > 2.3)
       for (const [u, v, away] of [[p, s, start.clone().sub(end)], [q, r, end.clone().sub(start)]] as const) {
         const side = v.clone().sub(u).normalize(), centre = u.clone().add(v).multiplyScalar(0.5);
         away.setY(0).normalize();
-        for (const [tint, w, h, proud] of [[TRIM, 0.62, 1.4, 0.06], [glassTint, 0.5, 1.16, 0.1]] as const) {
-          const at = (s: number, up: number) => centre.clone().addScaledVector(side, s * w).addScaledVector(away, proud).setY(centre.y + 1.05 + up * h * 0.5);
-          k.quad(tint, at(-1, -1), at(1, -1), at(1, 1), at(-1, 1));
-        }
+        const room = (u.distanceTo(v) / 2) * (1 - 1.9 / attic) - 0.5, beside = Math.min(3, Math.floor(room / 2.4));
+        for (let n = -beside; n <= beside; n++)
+          for (const [tint, w, h, proud] of [[TRIM, 0.62, 1.4, 0.06], [glassTint, 0.5, 1.16, 0.1]] as const) {
+            const at = (s: number, up: number) => centre.clone().addScaledVector(side, n * 2.4 + s * w).addScaledVector(away, proud).setY(centre.y + 1.05 + up * h * 0.5);
+            k.quad(tint, at(-1, -1), at(1, -1), at(1, 1), at(-1, 1));
+          }
       }
+  }
+
+  /** A roof that slopes in from every wall of an angled building, flat on top. */
+  function hipped() {
+    const inset = (b.ridge - b.eave) / HIP, spill = 0.35;
+    const ring = (by: number, up: number) => Array.from({ length: count }, (_, n) => {
+      const a = corner((n + count - 1) % count, up), c = corner(n, up), d = corner(n + 1, up);
+      const before = c.clone().sub(a).normalize(), after = d.clone().sub(c).normalize();
+      // Both walls move in by the same distance.
+      const turn = before.x * after.z - before.z * after.x;
+      if (Math.abs(turn) < 0.02) return c.add(new T.Vector3(-after.z * by, 0, after.x * by));
+      return c.add(after.sub(before).multiplyScalar(by / turn));
+    });
+    const eaves = ring(-spill, b.eave - spill * HIP + 0.1), top = ring(inset, b.ridge + 0.1);
+    for (let n = 0; n < count; n++) {
+      const m = (n + 1) % count;
+      k.quad(roof, eaves[n], eaves[m], top[m], top[n]);
+      if (detailed) k.quad(TRIM, eaves[n].clone().setY(eaves[n].y - 0.24), eaves[m].clone().setY(eaves[m].y - 0.24), eaves[m], eaves[n]);
+    }
+    for (const face of T.ShapeUtils.triangulateShape(top.map((v) => new T.Vector2(v.x, v.z)), [])) k.face(roof, 1, ...face.map((n) => top[n]));
   }
 
   function flatRoof() {
@@ -176,7 +206,23 @@ export function house(k: Shapes, city: City, b: Building, x0: number, z0: number
     if (kind !== HOUSE.glass) k.box(f, 1.5 - random() * 3, 0, 1.5 - random() * 3, 3 + random() * 3, 1.6 + random(), 3, pick(MODERN, random()));
   }
 
-  for (let n = 0; n < count; n++) facade(n);
+  /** Posts instead of walls, and the edge of the roof. */
+  function open() {
+    for (let n = 0; n < count; n++) {
+      const a = corner(n, b.eave), c = corner(n + 1, b.eave), length = a.distanceTo(c);
+      k.quad(TRIM, a.clone().setY(a.y - 0.35), c.clone().setY(c.y - 0.35), c, a);
+      k.quad(TRIM, c.clone().setY(c.y - 0.35), a.clone().setY(a.y - 0.35), a, c);
+      const posts = Math.max(1, Math.round(length / 5));
+      for (let i = 0; i < posts; i++) {
+        const p = a.clone().lerp(c, i / posts), foot = (x: number, up: number, z: number) => new T.Vector3(p.x + x, y(low) + up, p.z + z);
+        k.box(foot, 0, 0, 0, 0.2, b.eave - low - 0.2, 0.2, '#5d5a57');
+      }
+    }
+  }
+
+  if (kind === HOUSE.canopy) open();
+  else for (let n = 0; n < count; n++) facade(n);
   if (pitched && count === 4) gables();
+  else if (pitched) hipped();
   else flatRoof();
 }

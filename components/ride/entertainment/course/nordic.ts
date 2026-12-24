@@ -2,9 +2,9 @@ import type { RiderLook } from '@/lib/ride/rider-look';
 import * as T from 'three';
 import { courseCamera } from '@/lib/ride/course-camera';
 import { riderMotion } from '@/lib/ride/rider-motion';
-import { curvatureAt, gradientAt, headingAt, type CourseId, type VirtualCourse } from '@/lib/ride/virtual-course';
+import { curvatureAt, gradientAt, headingAt, isRealRoute, type CourseId, type VirtualCourse } from '@/lib/ride/virtual-course';
 import { createCyclist } from './cyclist';
-import { realTown } from './drammen';
+import { realTown } from './town';
 import { drift, slotSideM } from '@/lib/ride-together/formation';
 import { GROUP_LANE, SOLO_LANE, peloton } from './peloton';
 import { release } from './release';
@@ -66,7 +66,7 @@ export function nordicPass(canvas: HTMLCanvasElement, course: VirtualCourse & { 
   const at = roadPath(course);
   scene.add(lake.mesh);
   const others = peloton(scene, course, at);
-  const town = course.road && realTown({ course, at, lake, scene, renderer, small: canvas.clientWidth < 768 });
+  const town = isRealRoute(course.id) && realTown({ id: course.id, course, at, lake, scene, renderer, small: canvas.clientWidth < 768 });
   const build = countryside(course, scenery.map, at, lake);
   const sections = new Map<number, Section>();
   /** The section after the last one in view, built a little every frame. */

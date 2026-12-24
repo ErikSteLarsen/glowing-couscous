@@ -1,4 +1,4 @@
-import type { Landmark } from './drammen-landmark';
+import type { Landmark } from './town-landmark';
 import type { Frame, Shapes, Update } from './kit';
 import { MOTORWAY_EAST, MOTORWAY_WEST, RAIL_HOLMEN, RAIL_PLATE, RAIL_TRUSS } from './drammen-new-outlines';
 import { lamp, ribbon, track, type Track } from './drammen-new-parts';

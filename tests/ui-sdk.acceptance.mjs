@@ -8,6 +8,7 @@ import { expect } from '@playwright/test';
 import { openRouteStep } from '../scripts/ride-setup.mjs';
 import { installRideBluetooth } from './fixtures/ride-bluetooth.mjs';
 import { openFixture, origin } from './fixtures/open-fixture.mjs';
+import { COURSES } from '../lib/ride/virtual-course.ts';
 
 test('ride setup keeps the workout visible and remembers devices, screen and route across steps', async () => {
   const { context, errors, close } = await openFixture({ width: 1440, height: 900 }, { styled: true });
@@ -92,13 +93,21 @@ test('ride setup is one centered column that fits the screen, with the session u
         assert.ok(sessionBox.y >= cardBox.y + cardBox.height, `the session sits under ${step}, ${at}`);
         assert.ok(sessionBox.y + sessionBox.height <= height, `the session fits under ${step}, ${at}`);
         places.push(Math.round(actionBox.y));
+        if (step === 'Route' && process.env.UI_SCREENSHOT_DIR) await page.screenshot({ path: join(process.env.UI_SCREENSHOT_DIR, `route-${kind}-${width}.png`) });
+        if (step === 'Route') {
+          const routes = page.getByRole('group', { name: 'Route' }), last = routes.getByRole('button').last();
+          await last.click();
+          await expect(last).toHaveAttribute('aria-pressed', 'true');
+          await expect(last).toBeInViewport();
+          if (process.env.UI_SCREENSHOT_DIR) await page.screenshot({ path: join(process.env.UI_SCREENSHOT_DIR, `route-last-${kind}-${width}.png`) });
+        }
         if (step !== 'Route') await action.click();
       }
       if (kind === 'free') assert.equal(new Set(places).size, 1, `the main button stays put, ${at}: ${places}`);
       else assert.ok(places[1] < places[0], `the short Screen step has a shorter card, ${at}: ${places}`);
       if (kind === 'free') {
         await expect(session).toHaveText(/^Free ride/);
-        await expect(page.getByRole('group', { name: 'Route' }).getByRole('button')).toHaveText([/^Lakeside Loop/, /^Riverside Flats/, /^World Tour/, /^Drammen/]);
+        await expect(page.getByRole('group', { name: 'Route' }).getByRole('button')).toHaveText(Object.values(COURSES).map(({ name }) => new RegExp(`^${name}`)));
       } else await expect(session.getByRole('region', { name: 'Workout profile' })).toBeVisible();
       await context.close();
     })));

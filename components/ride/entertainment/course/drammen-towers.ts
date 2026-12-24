@@ -1,4 +1,4 @@
-import type { Landmark } from './drammen-landmark';
+import type { Landmark } from './town-landmark';
 import type { Frame, Shapes } from './kit';
 import { HOSPITAL, PLOTS, type Outline } from './drammen-new-outlines';
 import { belt, block, grow, lettering, lid, panel, rect, rows, walls, windows } from './drammen-new-parts';

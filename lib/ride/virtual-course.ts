@@ -4,7 +4,8 @@
  * Pure module (no DOM); the view owns rendering, timing and persistence.
  */
 
-import { DRAMMEN_ROAD } from './drammen-road.ts';
+import type { RealRoute } from './real-route.ts';
+import { REAL_ROUTES, type RealRouteId } from './real-routes.ts';
 
 export type VirtualCourse = {
   name: string;
@@ -121,7 +122,7 @@ const ROAD_STEP_M = 4;
 /** The characters the map builder counts with, lowest first. */
 const DIGITS = Array.from({ length: 94 }, (_, i) => String.fromCharCode(33 + i)).filter((c) => !'\'\\`$'.includes(c)).join('');
 
-function realCourse(name: string, { lengthM, heading: start, turn, startM, curves, climbs }: typeof DRAMMEN_ROAD): VirtualCourse {
+function realCourse({ name, road: { lengthM, heading: start, turn, startM, curves, climbs, climbCm = 1 } }: RealRoute): VirtualCourse {
   const count = lengthM / ROAD_STEP_M, base = DIGITS.length;
   const digit = new Map([...DIGITS].map((c, i) => [c, i]));
   const elevationM = new Float32Array(count);
@@ -129,7 +130,7 @@ function realCourse(name: string, { lengthM, heading: start, turn, startM, curve
   let centimetres = Math.round(startM * 100);
   for (let i = 0; i < count; i++) {
     elevationM[i] = centimetres / 100;
-    centimetres += digit.get(climbs[i])! - base / 2;
+    centimetres += (digit.get(climbs[i])! - base / 2) * climbCm;
     curvature[i] = (digit.get(curves[2 * i])! * base + digit.get(curves[2 * i + 1])! - (base * base) / 2) * 2.5e-5;
   }
   heading[0] = start;
@@ -144,16 +145,19 @@ function realCourse(name: string, { lengthM, heading: start, turn, startM, curve
   return { name, lengthM, ...profile(elevationM, ROAD_STEP_M), road: { curvature, heading, turn, tightest } };
 }
 
-const drammen = realCourse('Drammen', DRAMMEN_ROAD);
+export type CourseId = 'lakeside' | 'riverside' | 'world' | RealRouteId;
+type Course = VirtualCourse & { id: CourseId; description: string; credit?: string };
 
-export type CourseId = 'lakeside' | 'riverside' | 'world' | 'drammen';
+const CREDIT = 'Map data © OpenStreetMap contributors. Heights © Kartverket.';
+const realCourses = Object.fromEntries(Object.entries(REAL_ROUTES).map(([id, route]) =>
+  [id, { ...realCourse(route), id, description: route.description, credit: CREDIT }])) as Record<RealRouteId, Course>;
 
 /** The routes a rider can choose. Every indoor ride is ridden on one of them. */
-export const COURSES: Record<CourseId, VirtualCourse & { id: CourseId; description: string; credit?: string }> = {
+export const COURSES: Record<CourseId, Course> = {
   lakeside: { ...lakesideLoop, id: 'lakeside', description: 'Four short hills around a 1.5 km climb at 6 %.' },
   riverside: { ...riversideFlats, id: 'riverside', description: 'Almost flat along the river. Gentle drags under 2 %.' },
   world: { ...worldTour, id: 'world', description: 'Lisbon to London by way of the pyramids, an Alpine pass and Sydney.' },
-  drammen: { ...drammen, id: 'drammen', description: 'Real streets and bridges on both sides of the river in Drammen, Norway.', credit: 'Map data © OpenStreetMap contributors. Heights © Kartverket.' },
+  ...realCourses,
 };
 
 // A checkpoint without a revision started on the original routes. Its next sample
@@ -172,7 +176,7 @@ const originalCourses: typeof COURSES = {
   },
   riverside: { ...COURSES.riverside, bends: undefined },
   world: COURSES.world,
-  drammen: COURSES.drammen,
+  ...realCourses,
 };
 
 export function courseForRide({ id, revision }: CourseSelection) {
@@ -180,6 +184,10 @@ export function courseForRide({ id, revision }: CourseSelection) {
 }
 
 export const DEFAULT_COURSE_ID: CourseId = 'lakeside';
+
+export function isRealRoute(id: CourseId): id is RealRouteId {
+  return Object.hasOwn(REAL_ROUTES, id);
+}
 
 export function isCourseId(value: unknown): value is CourseId {
   return typeof value === 'string' && Object.hasOwn(COURSES, value);

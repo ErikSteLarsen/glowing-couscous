@@ -1,4 +1,4 @@
-import type { Landmark } from './drammen-landmark';
+import type { Landmark } from './town-landmark';
 import { bragernesKirke } from './drammen-old-town-church';
 import { brannvakt, fountain, kaserna, raadhus, raadhusAnnex, stage } from './drammen-old-town-square';
 import { borsen, capjon, quayPavilion, rostock } from './drammen-old-town-square-sides';

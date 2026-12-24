@@ -17,19 +17,22 @@ export function water(course: VirtualCourse) {
   const raw = (tint: string) => new T.Color().setStyle(tint, T.LinearSRGBColorSpace);
   const tints = Object.fromEntries(['near', 'far', 'foam', 'horizon', 'below', 'glitter'].map((name) => [name, { value: new T.Color() }]));
   const material = new T.ShaderMaterial({
-    uniforms: { time, level: { value: level }, sunward: { value: course.road ? new T.Vector2(-0.887, -0.462) : new T.Vector2(-0.1376, -0.9905) }, ...tints },
+    uniforms: { time, sunward: { value: course.road ? new T.Vector2(-0.887, -0.462) : new T.Vector2(-0.1376, -0.9905) }, ...tints },
     vertexShader: `
       varying vec3 lake;
+      varying float level;
       void main() {
         vec4 world = modelMatrix * vec4(position, 1.);
         lake = vec3(world.xz, uv.x);
+        level = world.y;
         gl_Position = projectionMatrix * viewMatrix * world;
       }`,
     fragmentShader: `
-      uniform float time, level;
+      uniform float time;
       uniform vec2 sunward;
       uniform vec3 near, far, foam, horizon, below, glitter;
       varying vec3 lake;
+      varying float level;
       void main() {
         vec2 ray = lake.xy - cameraPosition.xz;
         float range = length(ray);
@@ -63,7 +66,7 @@ export function water(course: VirtualCourse) {
   const mesh = new T.Mesh(plane, material);
   mesh.renderOrder = 2;
   /** Foam and shallows beside runs of shoreline: each point with the direction out over the water. */
-  function fringe(runs: Array<ReadonlyArray<readonly [x: number, z: number, outX: number, outZ: number]>>, surface: number) {
+  function fringe(runs: Array<ReadonlyArray<readonly [x: number, z: number, outX: number, outZ: number]>>, surface: number | ((x: number, z: number) => number)) {
     // Share the bank's exact waterline and bias the coplanar strip towards
     // the viewer so the deep surface never overwrites the foam.
     const position: number[] = [], uv: number[] = [], index: number[] = [];
@@ -71,7 +74,7 @@ export function water(course: VirtualCourse) {
       for (const [i, [x, z, outX, outZ]] of run.entries()) {
         const n = uv.length / 2;
         for (const offset of [-0.5, 5]) {
-          position.push(x + outX * offset, surface, z + outZ * offset);
+          position.push(x + outX * offset, typeof surface === 'number' ? surface : surface(x, z), z + outZ * offset);
           uv.push(offset, 0);
         }
         if (i) index.push(n - 2, n - 1, n, n - 1, n + 1, n);
@@ -89,10 +92,22 @@ export function water(course: VirtualCourse) {
     ribbon.renderOrder = 1;
     return ribbon;
   }
+  /** Open water above the sea, as squares with their first corner at each place. */
+  function sheet(places: ReadonlyArray<readonly number[]>, size: number, surface: (x: number, z: number) => number) {
+    const position = places.flatMap(([x, z]) => [[0, 0], [0, 1], [1, 0], [1, 0], [0, 1], [1, 1]].flatMap(([a, b]) => [x + a * size, surface(x + a * size, z + b * size), z + b * size]));
+    const squares = new T.BufferGeometry();
+    squares.setAttribute('position', new T.Float32BufferAttribute(position, 3));
+    squares.setAttribute('uv', new T.Float32BufferAttribute(new Float32Array(places.length * 12).fill(10), 2));
+    const pool = new T.Mesh(squares, material.clone());
+    pool.material.uniforms = material.uniforms;
+    pool.renderOrder = 2;
+    return pool;
+  }
   return {
     mesh,
     level,
     fringe,
+    sheet,
     /** Takes the water colours part of the way from one mood to another. */
     tint(from: Mood, to: Mood, mix: number) {
       const colours = ({ water, haze, glitter }: Mood) => [...water, ...haze, glitter];

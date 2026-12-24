@@ -1,35 +1,25 @@
 import * as T from 'three';
-import { COVER, drivable, FLOOR, GRID, HOUSE, marked, STREET, TILE, TRENCH, type City, type Outline } from './drammen-data';
-import { BYBRUA, HOLMEN, LANDFALL, OVRESUND, TELTHUS } from './drammen-new-outlines';
+import { COVER, drivable, FLOOR, GRID, HOUSE, marked, STREET, TILE, TRENCH, type City, type Outline } from './town-data';
 import { DASH, ROAD } from './road';
 import type { water } from './water';
 
 const COVERS: Record<number, string> = {
-  [COVER.wood]: '#5a7d4c', [COVER.grass]: '#86a95c', [COVER.farm]: '#b3b169', [COVER.paved]: '#b5aea4', [COVER.pitch]: '#5f9a55',
-  [COVER.sand]: '#d6c193', [COVER.bed]: '#b0675c', [COVER.pond]: '#4d8ba3', [COVER.works]: '#a5a099', [COVER.platform]: '#a29a90', [COVER.town]: '#b1a99e',
+  [COVER.wood]: '#4d7043', [COVER.grass]: '#86a95c', [COVER.farm]: '#b3b169', [COVER.paved]: '#b5aea4', [COVER.pitch]: '#5f9a55',
+  [COVER.sand]: '#d6c193', [COVER.bed]: '#b0675c', [COVER.pond]: '#4d8ba3', [COVER.works]: '#a5a099', [COVER.platform]: '#a29a90', [COVER.town]: '#b1a99e', [COVER.bare]: '#a19d96',
 };
 const SURFACES: Record<number, string> = {
   [STREET.road]: ROAD.asphalt, [STREET.service]: '#50535f', [STREET.pedestrian]: '#bcaf9f', [STREET.path]: '#b9aa94',
   [STREET.cycleway]: '#7d6f72', [STREET.track]: '#a08e70', [STREET.motorway]: ROAD.asphalt, [STREET.rail]: '#857a71',
 };
-const LAWN = '#7f9f5b', PAVING = '#aca59b', WALK = '#b4aca3', PAINT = '#efe7da';
+const LAWN = '#7f9f5b', PAVING = '#aca59b', WALK = '#b4aca3', PAINT = '#efe7da', SHORE = '#7f8656';
 
 /** Edge lines are two pixels wide to stay smooth, and paler asphalt instead of white to look as thin as they are. */
 const EDGE = '#a19fa3';
 /** Metres of kerb beside the asphalt. */
 export const KERB = 0.4;
 
-/** Paving where a ridden bridge lands: as wide as its deck there, and narrowing to the pavements of the road. */
-const LANDINGS = [BYBRUA, OVRESUND, LANDFALL, HOLMEN, TELTHUS].flatMap((line) => [[line[0], line[1]], [line[line.length - 1], line[line.length - 2]]].map(([end, next], last) => {
-  const length = Math.hypot(end[0] - next[0], end[1] - next[1]), x = (end[0] - next[0]) / length, z = (end[1] - next[1]) / length;
-  // Left and right are seen along the line, so they change places at its first end.
-  const way = last ? 1 : -1, left = Math.min(end[3], -4.6), right = Math.max(end[4], 4.6);
-  const corners = [[-3, left], [1, left], [10, -4.6], [10, 4.6], [1, right], [-3, right]];
-  return Float32Array.from(corners.flatMap(([out, side]) => [end[0] + x * out - z * side * way, end[1] + z * out + x * side * way]));
-}));
-
 /** Paints the streets, yards, parks and railways of one tile, seen from straight above. The river is left clear. */
-function paint(p: CanvasRenderingContext2D, city: City, i: number, j: number, pixels: number, detailed: boolean) {
+function paint(p: CanvasRenderingContext2D, city: City, i: number, j: number, pixels: number, detailed: boolean, landings: readonly Outline[]) {
   const scale = pixels / TILE;
   p.setTransform(1, 0, 0, 1, 0, 0);
   p.globalCompositeOperation = 'source-over';
@@ -49,12 +39,12 @@ function paint(p: CanvasRenderingContext2D, city: City, i: number, j: number, pi
     p.strokeStyle = tint;
     p.stroke();
   };
-  for (const { kind, line } of city.areas(i, j)) {
+  for (const { kind, lines } of city.areas(i, j)) {
     p.beginPath();
-    trace(line, true);
+    for (const line of lines) trace(line, true);
     p.fillStyle = COVERS[kind];
-    p.fill();
-    if (kind === COVER.pitch && detailed) stroke(line, 0.3, PAINT, true);
+    p.fill('evenodd');
+    if (kind === COVER.pitch && detailed) stroke(lines[0], 0.3, PAINT, true);
   }
   p.fillStyle = COVERS[COVER.wood];
   p.beginPath();
@@ -78,7 +68,7 @@ function paint(p: CanvasRenderingContext2D, city: City, i: number, j: number, pi
   }
   p.fillStyle = WALK;
   p.beginPath();
-  for (const landing of LANDINGS) trace(landing, true);
+  for (const landing of landings) trace(landing, true);
   p.fill();
   const streets = city.streets(i, j);
   for (const { kind, width, line } of streets)
@@ -118,25 +108,41 @@ function paint(p: CanvasRenderingContext2D, city: City, i: number, j: number, pi
     p.lineCap = 'round';
   }
   const water = city.water(i, j);
-  if (!water.length) return;
-  for (const { line } of water) stroke(line, 5, '#968f86', true);
+  if (!water.length && !city.trench.length) return;
+  for (const [stone, width, tint] of [[false, 3.4, SHORE], [true, 5, '#968f86']] as const) {
+    p.beginPath();
+    for (const { line } of water)
+      for (let n = 0; n < line.length; n += 2) {
+        const m = (n + 2) % line.length;
+        if (city.quay((line[n] + line[m]) / 2, (line[n + 1] + line[m + 1]) / 2) !== stone) continue;
+        p.moveTo(line[n], line[n + 1]);
+        p.lineTo(line[m], line[m + 1]);
+      }
+    p.lineWidth = width;
+    p.strokeStyle = tint;
+    p.stroke();
+  }
   // All outlines at once, so islands stay dry.
   p.globalCompositeOperation = 'destination-out';
   p.beginPath();
   for (const { line } of water) trace(line, true);
   p.fill('evenodd');
+  if (!city.trench.length) return;
   p.lineCap = 'butt';
   stroke(city.trench, TRENCH * 2, '#000');
 }
 
+/** Metres across one square of water above the sea. */
+const SQUARE = 10;
+
 /** The ground of the city, a tile at a time. */
-export function cityGround(city: City, renderer: T.WebGLRenderer, lake: ReturnType<typeof water>, small: boolean) {
+export function cityGround(city: City, renderer: T.WebGLRenderer, lake: ReturnType<typeof water>, small: boolean, landings: readonly Outline[]) {
   const canvas = document.createElement('canvas');
   const context = canvas.getContext('2d')!;
   function texture(i: number, j: number, near: boolean) {
     const pixels = (near ? 1024 : 256) / (small ? 2 : 1);
     canvas.width = canvas.height = pixels;
-    paint(context, city, i, j, pixels, near);
+    paint(context, city, i, j, pixels, near, landings);
     const map = new T.CanvasTexture(canvas);
     map.colorSpace = T.SRGBColorSpace;
     map.anisotropy = near ? 8 : 4;
@@ -177,8 +183,8 @@ export function cityGround(city: City, renderer: T.WebGLRenderer, lake: ReturnTy
     return mesh;
   }
 
-  /** Stone banks down to the water along the true shoreline, and foam where they meet it. */
-  function banks(i: number, j: number, near: boolean, wall: (a: T.Vector3, b: T.Vector3, low: number) => void) {
+  /** Banks of stone or earth down to the water along the true shoreline, and foam where they meet it. */
+  function banks(i: number, j: number, near: boolean, wall: (tint: string, a: T.Vector3, b: T.Vector3, low: number) => void) {
     const x0 = i * TILE, z0 = j * TILE;
     const runs: Array<Array<[number, number, number, number]>> = [];
     for (const { line } of city.water(i, j)) {
@@ -197,33 +203,65 @@ export function cityGround(city: City, renderer: T.WebGLRenderer, lake: ReturnTy
           const [p, r] = [q / parts, (q + 1) / parts].map((t) => [a[0] + along[0] * t, a[1] + along[1] * t]);
           const inside = p[0] >= x0 && p[0] < x0 + TILE && p[1] >= z0 && p[1] < z0 + TILE;
           if (!inside) { run = undefined; continue; }
-          wall(new T.Vector3(p[0] - x0, city.height(p[0], p[1]) + 0.02, p[1] - z0), new T.Vector3(r[0] - x0, city.height(r[0], r[1]) + 0.02, r[1] - z0), -1.5);
+          wall(city.quay(a[0] + along[0] / 2, a[1] + along[1] / 2) ? '#8f8a84' : '#6f7349', new T.Vector3(p[0] - x0, city.height(p[0], p[1]) + 0.02, p[1] - z0), new T.Vector3(r[0] - x0, city.height(r[0], r[1]) + 0.02, r[1] - z0), city.waterLevel(p[0], p[1]) - 1.5);
           if (!near) continue;
           if (!run) runs.push((run = [[p[0] - x0, p[1] - z0, inward[0], inward[1]]]));
           run.push([r[0] - x0, r[1] - z0, inward[0], inward[1]]);
         }
       }
     }
-    return runs.length ? lake.fringe(runs, lake.level) : undefined;
+    return runs.length ? lake.fringe(runs, city.lakes ? (x, z) => city.waterLevel(x + x0, z + z0) : lake.level) : undefined;
+  }
+
+  /** Water above the sea in one tile, at its measured height: squares over the water, whose shore the ground covers. */
+  function pool(i: number, j: number) {
+    const water = city.water(i, j);
+    if (!city.lakes || !water.length) return;
+    const cells = TILE / SQUARE, x0 = i * TILE, z0 = j * TILE, wet = new Set<number>();
+    const mark = (x: number, z: number) => {
+      const a = Math.floor((x - x0) / SQUARE), b = Math.floor((z - z0) / SQUARE);
+      if (a >= 0 && b >= 0 && a < cells && b < cells) wet.add(b * cells + a);
+    };
+    for (const { line } of water)
+      for (let n = 0; n < line.length; n += 2) {
+        const m = (n + 2) % line.length, dx = line[m] - line[n], dz = line[m + 1] - line[n + 1], parts = Math.ceil(Math.hypot(dx, dz) / (SQUARE / 3));
+        for (let q = 0; q <= parts; q++) mark(line[n] + (dx * q) / (parts || 1), line[n + 1] + (dz * q) / (parts || 1));
+      }
+    for (let b = 0; b < cells; b++) for (let a = 0; a < cells; a++) {
+      const x = x0 + (a + 0.5) * SQUARE, z = z0 + (b + 0.5) * SQUARE;
+      if (!wet.has(b * cells + a) && city.wet(x, z)) wet.add(b * cells + a);
+    }
+    const squares = [...wet].map((n) => [n % cells, Math.floor(n / cells)]).filter(([a, b]) => !lake.mesh.visible || city.waterLevel(x0 + (a + 0.5) * SQUARE, z0 + (b + 0.5) * SQUARE) > 0);
+    return squares.length ? lake.sheet(squares.map(([a, b]) => [a * SQUARE, b * SQUARE]), SQUARE, (x, z) => city.waterLevel(x + x0, z + z0)) : undefined;
   }
 
   /** The hills around the city, with a hole wherever a tile of the city is shown. */
   function hills() {
-    const { x, z, step, nx, nz, h } = city.hills;
+    const { x, z, step, nx, nz, h, cover } = city.hills;
     const geometry = new T.PlaneGeometry((nx - 1) * step, (nz - 1) * step, nx - 1, nz - 1).rotateX(-Math.PI / 2);
     geometry.translate(x + ((nx - 1) * step) / 2, 0, z + ((nz - 1) * step) / 2);
-    const colours = new Float32Array(nx * nz * 3), tone = new T.Color(), wood = new T.Color('#587a50'), field = new T.Color('#93a56c'), town = new T.Color('#a7a58c');
+    const colours = new Float32Array(nx * nz * 3), tone = new T.Color(), wood = new T.Color('#587a50'), field = new T.Color('#93a56c'), town = new T.Color('#a7a58c'), lakes = new T.Color('#6f9fb4'), rock = new T.Color('#9b978f');
+    const forest = new T.Color('#3d5f3c'), covers = [field, forest, town, lakes];
     for (let n = 0; n < h.length; n++) {
       const rough = Math.sin(n * 12.9898) * 43758.5453, random = rough - Math.floor(rough);
-      geometry.attributes.position.setY(n, h[n] + (h[n] > 60 ? random * 12 : 0));
-      tone.copy(town).lerp(field, T.MathUtils.smoothstep(h[n], 12, 40)).lerp(wood, T.MathUtils.smoothstep(h[n], 45, 95)).multiplyScalar(0.92 + random * 0.14);
+      if (cover) {
+        geometry.attributes.position.setY(n, h[n] + (cover[n] === '1' ? random * 12 : 0));
+        tone.copy(covers[Number(cover[n])]);
+        // Bare rock above the trees.
+        if (cover[n] === '0') tone.lerp(rock, T.MathUtils.smoothstep(h[n], 750, 1000));
+      } else {
+        geometry.attributes.position.setY(n, h[n] + (h[n] > 60 ? random * 12 : 0));
+        tone.copy(town).lerp(field, T.MathUtils.smoothstep(h[n], 12, 40)).lerp(wood, T.MathUtils.smoothstep(h[n], 45, 95));
+      }
+      // Forest seen from afar is uneven, with darker and lighter crowns.
+      tone.multiplyScalar(cover?.[n] === '3' ? 1 : cover?.[n] === '1' ? 0.8 + random * 0.4 : 0.92 + random * 0.14);
       tone.toArray(colours, n * 3);
     }
     geometry.setAttribute('color', new T.BufferAttribute(colours, 3));
     const shape = geometry.toNonIndexed();
     geometry.dispose();
     shape.computeVertexNormals();
-    const SIDE = 128, west = Math.floor(x / TILE), north = Math.floor(z / TILE);
+    const SIDE = Math.max(128, 2 ** Math.ceil(Math.log2((Math.max(nx, nz) * step) / TILE + 2))), west = Math.floor(x / TILE), north = Math.floor(z / TILE);
     const holes = new Uint8Array(SIDE * SIDE);
     const shown = new T.DataTexture(holes, SIDE, SIDE, T.RedFormat);
     shown.needsUpdate = true;
@@ -236,6 +274,13 @@ export function cityGround(city: City, renderer: T.WebGLRenderer, lake: ReturnTy
         .replace('void main() {', 'void main() {\nif (texture2D(shown, tile).r > .5) discard;');
     };
     const mesh = new T.Mesh(shape, material);
+    if (cover) {
+      // The same hills deeper down, seen instead of the sky where a steep one stands higher than the last tile of the town.
+      const under = new T.Mesh(shape, new T.MeshLambertMaterial({ vertexColors: true }));
+      under.position.y = -40;
+      under.renderOrder = 1;
+      mesh.add(under);
+    }
     return {
       mesh,
       cut(i: number, j: number, hole: boolean) {
@@ -247,5 +292,5 @@ export function cityGround(city: City, renderer: T.WebGLRenderer, lake: ReturnTy
       dispose: () => shown.dispose(),
     };
   }
-  return { land, banks, hills };
+  return { land, banks, pool, hills };
 }

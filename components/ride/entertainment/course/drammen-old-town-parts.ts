@@ -1,5 +1,5 @@
 import * as T from 'three';
-import type { Landmark } from './drammen-landmark';
+import type { Landmark } from './town-landmark';
 import type { Frame, Shapes } from './kit';
 
 /** Walls, openings and roofs shared by the old buildings of Drammen. */

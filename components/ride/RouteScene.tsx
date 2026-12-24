@@ -1,4 +1,5 @@
-import type { CourseId } from '@/lib/ride/virtual-course';
+import { isRealRoute, type CourseId } from '@/lib/ride/virtual-course';
+import type { RealRouteId } from '@/lib/ride/real-routes';
 
 type Peak = [x: number, top: number, halfWidth: number];
 type Tree = [x: number, base: number, height: number, autumn?: boolean];
@@ -9,7 +10,7 @@ const NEAR = { lit: '#b88182', dark: '#57617e' };
 const PINE = { lit: '#275455', dark: '#122f39' };
 const AUTUMN = { lit: '#f49a37', dark: '#a44624' };
 
-const scenes: Record<CourseId, {
+type Scene = {
   sky: string[];
   sun: [x: number, y: number];
   horizon: number;
@@ -19,8 +20,9 @@ const scenes: Record<CourseId, {
   trees: Tree[];
   hills?: { lit: string; dark: string };
   /** Drawn in front of the hills, like a skyline. */
-  landmarks?: () => React.JSX.Element;
-}> = {
+  landmarks?: (props: object) => React.JSX.Element;
+};
+const scenes: Record<Exclude<CourseId, RealRouteId>, Scene> = {
   lakeside: {
     sky: ['#275176', '#6899ad', '#f6b59e'],
     sun: [330, 22],
@@ -51,17 +53,25 @@ const scenes: Record<CourseId, {
     trees: [],
     landmarks: WorldLandmarks,
   },
-  drammen: {
-    sky: ['#2f7fc0', '#8cc3e2', '#f8ead0'],
-    sun: [285, 20],
-    horizon: 56,
-    far: [],
-    near: [],
-    water: ['#8fb9bf', '#3f8298'],
-    trees: [],
-    landmarks: DrammenLandmarks,
-  },
 };
+/** A town on real streets: a wooded ridge, a church and houses by the water. */
+const town: Scene = {
+  sky: ['#2f7fc0', '#8cc3e2', '#f8ead0'],
+  sun: [285, 20],
+  horizon: 56,
+  far: [],
+  near: [],
+  water: ['#8fb9bf', '#3f8298'],
+  trees: [],
+  landmarks: TownLandmarks,
+};
+
+const drammen: Scene = { ...town, landmarks: DrammenLandmarks };
+
+function sceneOf(courseId: CourseId): Scene {
+  if (courseId === 'drammen') return drammen;
+  return isRealRoute(courseId) ? town : scenes[courseId];
+}
 
 function Mountain({ peak: [x, top, half], horizon, tint, snow = false }: {
   peak: Peak;
@@ -106,20 +116,31 @@ function WorldLandmarks() {
   );
 }
 
-/** The wooded ridge, the church, a row of riverside houses and the white cable bridge. */
-function DrammenLandmarks() {
+const WALLS = ['#f2ede2', '#e6bd6e', '#a8463a', '#f2ede2', '#b9bfbf', '#dcaa58', '#f4f0e8'];
+
+/** The wooded ridge, the church and a row of houses by the water. */
+function TownLandmarks({ houses = 16 }: { houses?: number }) {
   return (
     <g>
       <path d="M150 56Q230 12 330 22T460 18T590 26T680 20V56Z" fill="#6f9a78" />
       <path d="M120 56Q240 28 370 37T540 34T680 40V56Z" fill="#547f5c" />
       <path d="M352 56V40H384V56ZM361 40V26H375V40Z" fill="#a9553f" />
       <path d="M359 26L368 6L377 26Z" fill="#4c5a55" />
-      {['#f2ede2', '#e6bd6e', '#a8463a', '#f2ede2', '#b9bfbf', '#dcaa58', '#f4f0e8'].map((wall, index) => (
+      {Array.from({ length: houses }, (_, index) => (
         <g key={index}>
-          <rect x={396 + index * 17} y={46 + (index % 2) * 2} width="14" height="10" fill={wall} />
+          <rect x={396 + index * 17} y={46 + (index % 2) * 2} width="14" height="10" fill={WALLS[index % WALLS.length]} />
           <path d={`M${394 + index * 17} ${46 + (index % 2) * 2}l9 -6l9 6Z`} fill={index % 3 ? '#8f4637' : '#4d4a50'} />
         </g>
       ))}
+    </g>
+  );
+}
+
+/** The town with its white cable bridge. */
+function DrammenLandmarks() {
+  return (
+    <g>
+      <TownLandmarks houses={7} />
       <path d="M530 60H670" stroke="#f7f7f4" strokeWidth="2.5" />
       {[582, 618].map((foot, index) => (
         <g key={foot} stroke="#fbfbf8">
@@ -148,7 +169,7 @@ function ConeTree({ tree: [x, base, height, autumn] }: { tree: Tree }) {
 
 /** A small painting of a route in the colours of its ride view. */
 export function RouteScene({ courseId, className }: { courseId: CourseId; className: string }) {
-  const { sky, sun, horizon, far, near, water, trees, hills = FAR, landmarks: Landmarks } = scenes[courseId];
+  const { sky, sun, horizon, far, near, water, trees, hills = FAR, landmarks: Landmarks } = sceneOf(courseId);
   const skyId = `route-sky-${courseId}`;
   const waterId = `route-water-${courseId}`;
   return (
