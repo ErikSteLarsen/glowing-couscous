@@ -1,7 +1,7 @@
 import type { RealRoute } from '../real-route.ts';
 
-/** Svelvik, written by the map pipeline. Do not edit by hand: run `pnpm map ride svelvik`. */
-export const svelvik: RealRoute = {
+/** Generated from lib/ride/loops/svelvik.json. */
+export const route: RealRoute = {
   id: 'svelvik',
   name: "Svelvik",
   description: "Real streets by the fjord and up the hillsides in Svelvik, Norway.",

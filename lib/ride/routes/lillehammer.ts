@@ -1,7 +1,7 @@
 import type { RealRoute } from '../real-route.ts';
 
-/** Lillehammer, written by the map pipeline. Do not edit by hand: run `pnpm map ride lillehammer`. */
-export const lillehammer: RealRoute = {
+/** Generated from lib/ride/loops/lillehammer.json. */
+export const route: RealRoute = {
   id: 'lillehammer',
   name: "Lillehammer",
   description: "Real streets past the Mjøsa shore, along Storgata and through the hillside streets of Lillehammer, Norway.",

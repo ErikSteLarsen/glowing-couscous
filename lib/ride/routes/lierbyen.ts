@@ -1,7 +1,7 @@
 import type { RealRoute } from '../real-route.ts';
 
-/** Lierbyen, written by the map pipeline. Do not edit by hand: run `pnpm map ride lierbyen`. */
-export const lierbyen: RealRoute = {
+/** Generated from lib/ride/loops/lierbyen.json. */
+export const route: RealRoute = {
   id: 'lierbyen',
   name: "Lierbyen",
   description: "Real roads through the orchards and farmland of Lier, Norway.",

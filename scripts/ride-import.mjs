@@ -1,93 +1,127 @@
-// Fetches rides on real streets from the map project: pnpm ride:import <ride> [more rides] [--from <map project>]
-// Rides that are here already come along in their newest version. The files are never edited here: lib/ride/rides.lock.json remembers them.
-import { execFileSync } from 'node:child_process';
+// Authoring only. Builds and tests read the checked-in files without a map checkout.
+import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { parseArgs } from 'node:util';
 
-const ROOT = path.resolve(import.meta.dirname, '..');
-const LOCK = path.join(ROOT, 'lib/ride/rides.lock.json');
-const ROUTE_LIST = 'lib/ride/real-routes.ts';
-const LANDMARKS = 'components/ride/entertainment/course/landmarks/';
-const LANDMARK_LIST = `${LANDMARKS}index.ts`;
-
-const asked = process.argv.slice(2);
-const option = asked.indexOf('--from');
-const from = path.resolve(option < 0 ? path.join(ROOT, '../norway-map') : asked.splice(option, 2)[1]);
-const source = path.join(from, 'app');
+const root = path.resolve(import.meta.dirname, '..');
+const lock = 'lib/ride/rides.lock.json';
+const registry = 'lib/ride/real-routes.ts';
+const landmarks = 'components/ride/entertainment/course/landmarks';
+const index = `${landmarks}/index.ts`;
+const slug = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+const hash = (bytes) => createHash('sha256').update(bytes).digest('hex').slice(0, 16);
+const read = (file) => readFileSync(path.join(root, file), 'utf8');
+const before = JSON.parse(read(lock));
 
 function stop(message) {
   console.error(message);
-  process.exit(1);
+  process.exitCode = 1;
 }
 
-function hash(content) {
-  return createHash('sha256').update(content).digest('hex').slice(0, 16);
+function routes(ids) {
+  const key = (id) => id === 'drammen' ? id : `ride_${id.replaceAll('-', '_')}`;
+  return [
+    '/** Written by scripts/ride-import.mjs. */',
+    "import type { RealRoute } from './real-route.ts';",
+    ...ids.map((id) => `import { ${id === 'drammen' ? id : 'route as ' + key(id)} } from './routes/${id}.ts';`),
+    '', 'export const REAL_ROUTES = {',
+    ...ids.map((id) => `  '${id}': ${key(id)},`),
+    '} as const satisfies Record<string, RealRoute>;', '', 'export type RealRouteId = keyof typeof REAL_ROUTES;', '',
+  ].join('\n');
 }
 
-function git(...words) {
-  return execFileSync('git', ['-C', from, ...words], { encoding: 'utf8' }).trim();
+function install(folder, area, id, make) {
+  const bundle = (file) => readFileSync(path.join(folder, file), 'utf8');
+  const route = JSON.parse(bundle('route.json'));
+  const scene = bundle('scene.json');
+  const loop = JSON.parse(bundle('loop.json'));
+  if (route.id !== id || loop.id !== id || loop.area !== area || !loop.legs?.length ||
+      !JSON.parse(scene).credit?.includes('OpenStreetMap contributors (ODbL)')) {
+    throw new Error('Unexpected map bundle or missing attribution.');
+  }
+  const rides = make ? [...before.rides, id] : before.rides;
+  const files = { ...before.files };
+  const changes = new Map([
+    [registry, routes(rides)],
+    [`public/courses/${id}.json`, scene],
+    [`lib/ride/routes/${id}.ts`, `import type { RealRoute } from '../real-route.ts';\n\n/** Generated from lib/ride/loops/${id}.json. */\nexport const route: RealRoute = ${JSON.stringify(route, null, 2)};\n`],
+  ]);
+  if (make) changes.set(`lib/ride/loops/${id}.json`, bundle('loop.json'));
+
+  let places = read(index);
+  for (const place of JSON.parse(bundle('places.json'))) {
+    if (!slug.test(place.id)) throw new Error('Invalid landmark area.');
+    const imports = place.files.map((file) => {
+      if (!file.startsWith(place.id + '.') || !/^[a-z0-9-]+\.[a-z]+\.ts$/.test(file)) throw new Error('Invalid landmark file.');
+      changes.set(`${landmarks}/${file}`, bundle(`landmarks/${file}`));
+      return `import('./${file.slice(0, -3)}')`;
+    });
+    const row = `  { id: '${place.id}', origin: [${place.origin.join(', ')}], box: [${place.box.join(', ')}], load: async () => ({ landmarks: (await Promise.all([${imports.join(', ')}])).flatMap(({ landmarks }) => landmarks) }) },`;
+    const previous = places.split('\n').find((line) => line.startsWith(`  { id: '${place.id}',`));
+    places = previous ? places.replace(previous, row) : places.replace(/\];\n$/, `${row}\n];\n`);
+  }
+  changes.set(index, places);
+
+  for (const [file, content] of changes) {
+    if (!files[file] && existsSync(path.join(root, file))) throw new Error(`Would overwrite ${file}.`);
+    files[file] = hash(content);
+  }
+  changes.set(lock, JSON.stringify({ rides, files }, null, 2) + '\n');
+  for (const [file, content] of changes) {
+    const target = path.join(root, file);
+    mkdirSync(path.dirname(target), { recursive: true });
+    if (!existsSync(target) || read(file) !== content) writeFileSync(target, content);
+  }
+  console.log(`Added ${route.name} (${route.road.lengthM} m). Review the diff and run pnpm verify.`);
 }
 
-/** The ride a file belongs to, if it belongs to one. */
-function rideOf(file) {
-  return /^(?:lib\/ride\/routes|public\/courses)\/([\w-]+)\.(?:ts|json)$/.exec(file)?.[1];
+function main() {
+  const { values, positionals } = parseArgs({
+    allowPositionals: true,
+    options: {
+      make: { type: 'boolean' }, from: { type: 'string' }, km: { type: 'string' },
+      id: { type: 'string' }, name: { type: 'string' }, plan: { type: 'string' },
+    },
+  });
+  const [input] = positionals;
+  const { make, km } = values;
+  if (positionals.length !== 1 || !slug.test(input) || (make ? !(Number(km) > 2 && Number(km) < 100) : km || values.name || values.id || values.plan)) {
+    return stop('Use pnpm ride:make <area> --km N [--id slug] [--name title] [--plan 1] or pnpm ride:import <id>. Both accept --from <folder>.');
+  }
+  const id = make ? values.id ?? `${input}-${String(Number(km)).replace('.', '-')}km` : input;
+  if (!slug.test(id) || /^\d+$/.test(id) || ['drammen', 'lakeside', 'riverside', 'world'].includes(id)) return stop('Choose a non-reserved lowercase id with letters, numbers and hyphens. Drammen is preserved by hand.');
+  if (make && before.rides.includes(id)) return stop(`${id} already exists. Choose a different --id or refresh it with pnpm ride:import ${id}.`);
+  if (!make && !before.rides.includes(id)) return stop(`Unknown ride ${id}. Use pnpm ride:make <area> --km N first.`);
+  const from = path.resolve(values.from ?? process.env.NORWAY_MAP ?? path.join(root, '../norway-map'));
+  if (!existsSync(path.join(from, 'pipeline/norway_map/export.py'))) {
+    return stop('A current local norway-map checkout is required. Set NORWAY_MAP or pass --from <folder>. See docs/REAL-RIDES.md.');
+  }
+  const definition = `lib/ride/loops/${id}.json`;
+  const area = make ? input : JSON.parse(read(definition)).area;
+  const areaFile = path.join(from, 'norway/areas', area + '.json');
+  if (!slug.test(area) || !existsSync(areaFile)) {
+    return stop(`Area ${area} is not mapped. Map it in norway-map first with pnpm map go --place "Town".`);
+  }
+  const title = values.name ?? (make ? `${JSON.parse(readFileSync(areaFile, 'utf8')).name} ${Number(km)} km` : '');
+  if (make && (!title.trim() || title.includes(' · '))) return stop('Choose a plain route name.');
+  for (const [file, sum] of Object.entries(before.files)) {
+    if (!existsSync(path.join(root, file)) || hash(read(file)) !== sum) return stop(`Generated file ${file} has local edits. Resolve them before importing.`);
+  }
+  const folder = mkdtempSync(path.join(tmpdir(), 'ride-'));
+  try {
+    const args = make
+      ? ['--km', km, '--id', id, '--name', title]
+      : ['--loop', path.join(root, definition)];
+    if (values.plan) args.push('--plan', values.plan);
+    const result = spawnSync('pnpm', ['map', 'export', area, ...args, '--out', folder], { cwd: from, stdio: 'inherit' });
+    if (result.status !== 0) return stop('Loop export failed. No ride files were changed.');
+    install(folder, area, id, make);
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
 }
 
-/** The place whose landmarks a file holds. */
-function placeOf(file) {
-  return file.startsWith(LANDMARKS) && file !== LANDMARK_LIST ? path.basename(file).split('.')[0] : undefined;
-}
-
-/** A list from the map project, without the lines of rides or places that stay there. */
-function shortened(file, nameIn, keep) {
-  const lines = readFileSync(path.join(source, file), 'utf8').split('\n');
-  return Buffer.from(lines.filter((line) => {
-    const name = nameIn(line);
-    return !name || keep.has(name);
-  }).join('\n'));
-}
-
-if (!existsSync(path.join(from, 'scripts/owned.mjs'))) stop(`There is no map project at ${from}. Say where it is: pnpm ride:import <ride> --from <folder>`);
-const { OWNED } = await import(path.join(from, 'scripts/owned.mjs'));
-const before = existsSync(LOCK) ? JSON.parse(readFileSync(LOCK, 'utf8')) : { rides: [], files: {} };
-
-const edited = Object.entries(before.files).filter(([file, sum]) => existsSync(path.join(ROOT, file)) && hash(readFileSync(path.join(ROOT, file))) !== sum);
-if (edited.length) stop(`Changed by hand here, so nothing was fetched:\n  ${edited.map(([file]) => file).join('\n  ')}\nMake the change in the map project instead, and put these back with git.`);
-
-const { REAL_ROUTES } = await import(path.join(source, ROUTE_LIST));
-const made = Object.keys(REAL_ROUTES);
-const unknown = asked.filter((ride) => !made.includes(ride));
-if (unknown.length) stop(`Not made yet: ${unknown.join(', ')}. Rides in the map project: ${made.join(', ')}`);
-const rides = made.filter((ride) => before.rides.includes(ride) || asked.includes(ride));
-if (!rides.length) stop(`Name a ride. Rides in the map project: ${made.join(', ')}`);
-const places = new Set(rides.map((ride) => JSON.parse(readFileSync(path.join(from, 'norway/routes', `${ride}.json`), 'utf8')).area));
-
-const wanted = new Map();
-for (const file of readdirSync(source, { recursive: true }).filter((name) => OWNED.test(name))) {
-  const ride = rideOf(file), place = placeOf(file);
-  if ((ride && !rides.includes(ride)) || (place && !places.has(place))) continue;
-  wanted.set(file, readFileSync(path.join(source, file)));
-}
-// `import { x } from './routes/x.ts'` and `  x,`
-wanted.set(ROUTE_LIST, shortened(ROUTE_LIST, (line) => /'\.\/routes\/([\w-]+)\.ts'|^ {2}'?([\w-]+)'?(?:: \w+)?,$/.exec(line)?.slice(1).find(Boolean), new Set(rides)));
-// `  { id: 'x', origin: ...`
-wanted.set(LANDMARK_LIST, shortened(LANDMARK_LIST, (line) => /^ {2}\{ id: '([\w-]+)'/.exec(line)?.[1], places));
-
-let changed = 0;
-for (const [file, content] of wanted) {
-  const target = path.join(ROOT, file);
-  if (existsSync(target) && readFileSync(target).equals(content)) continue;
-  mkdirSync(path.dirname(target), { recursive: true });
-  writeFileSync(target, content);
-  changed++;
-}
-for (const file of Object.keys(before.files).filter((name) => !wanted.has(name))) {
-  rmSync(path.join(ROOT, file), { force: true });
-  changed++;
-}
-
-const files = Object.fromEntries([...wanted.keys()].sort().map((file) => [file, hash(wanted.get(file))]));
-const commit = git('rev-parse', 'HEAD') + (git('status', '--porcelain', 'app') ? ' and later changes' : '');
-writeFileSync(LOCK, `${JSON.stringify({ commit, rides, files }, null, 2)}\n`);
-console.log(`${rides.length} rides: ${rides.join(', ')}. ${changed} files changed.\nNext: pnpm verify`);
+main();

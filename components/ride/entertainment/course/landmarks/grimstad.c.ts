@@ -225,7 +225,7 @@ function arena(k: Shapes, ground: Frame) {
   boards(k, front, [18, 20], [18, 20], 0, 10.5, 0.45);
   k.box(front, 4.5, 8.9, 0.25, 31, 1.7, 0.7, WOOD);
   for (const y of [9.4, 10]) plate(k, front, 4.5, y, 31, 0.07, GRAIN, 0.62);
-  lettering(k, front, [14, 0.5], [2, 0.5], 9.2, 1.15, 'AMFI', '#f4f3ee');
+  lettering(k, front, [14, 0.5], [2, 0.5], 9.2, 1.15, 'SENTER', '#f4f3ee');
   const window = (x: number, y: number, w: number, h: number, parts = 1) => pane(k, front, x, y, w, h, FRAME, GLASS, parts, 0.14);
   for (const x of [-3.6, 3.1]) window(x, 6, 1.9, 2.2);
   for (const x of [-6.5, -3.2]) window(x, 2.5, 2.1, 1.1);
@@ -255,5 +255,5 @@ function arena(k: Shapes, ground: Frame) {
 
 export const landmarks: readonly Landmark[] = [
   { name: 'Oddensenteret', at: [-37.2, 255.8], base: 2.1, replaces: [46770587], reach: 89, build: centre },
-  { name: 'Amfi Grimstad', at: [-1255.8, 472.8], base: 24.8, replaces: [606435746], reach: 66, build: arena },
+  { name: 'Kjøpesenter i Grimstad', at: [-1255.8, 472.8], base: 24.8, replaces: [606435746], reach: 66, build: arena },
 ];

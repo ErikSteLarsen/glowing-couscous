@@ -1,7 +1,7 @@
 import type { RealRoute } from '../real-route.ts';
 
-/** Sande, written by the map pipeline. Do not edit by hand: run `pnpm map ride sande`. */
-export const sande: RealRoute = {
+/** Generated from lib/ride/loops/sande.json. */
+export const route: RealRoute = {
   id: 'sande',
   name: "Sande",
   description: "Real roads past the church, the river and open farmland in Sande, Norway.",

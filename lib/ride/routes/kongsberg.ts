@@ -1,7 +1,7 @@
 import type { RealRoute } from '../real-route.ts';
 
-/** Kongsberg, written by the map pipeline. Do not edit by hand: run `pnpm map ride kongsberg`. */
-export const kongsberg: RealRoute = {
+/** Generated from lib/ride/loops/kongsberg.json. */
+export const route: RealRoute = {
   id: 'kongsberg',
   name: "Kongsberg",
   description: "Real streets, bridges and hills on both sides of the river in Kongsberg, Norway.",

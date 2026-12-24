@@ -1,7 +1,7 @@
 import type { RealRoute } from '../real-route.ts';
 
-/** Hønefoss, written by the map pipeline. Do not edit by hand: run `pnpm map ride honefoss`. */
-export const honefoss: RealRoute = {
+/** Generated from lib/ride/loops/honefoss.json. */
+export const route: RealRoute = {
   id: 'honefoss',
   name: "Hønefoss",
   description: "Real streets past the church and over the bridge by the falls in Hønefoss, Norway.",

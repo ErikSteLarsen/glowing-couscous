@@ -38,8 +38,11 @@ Preserve account ownership and authorization boundaries in shared changes.
 
 ## Rides on real streets
 
-Maps and rides of real places are made in the separate map project (`norway-map`) and fetched with `pnpm ride:import <ride>`.
-Every file listed in `lib/ride/rides.lock.json` comes from there: never edit it here, change it there and import again.
+For “a loop of X km in area Y”, follow [Real rides](docs/REAL-RIDES.md).
+Authoring needs local access to `norway-map` and a checked, mapped area there.
+Use `pnpm ride:make <area> --km N` here. Definitions live in `lib/ride/loops/`.
+Refresh an existing loop with `pnpm ride:import <id>`. Never edit locked output
+by hand. Committed rides run and test independently of the map checkout.
 
 ## Verification
 

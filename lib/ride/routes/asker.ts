@@ -1,7 +1,7 @@
 import type { RealRoute } from '../real-route.ts';
 
-/** Asker, written by the map pipeline. Do not edit by hand: run `pnpm map ride asker`. */
-export const asker: RealRoute = {
+/** Generated from lib/ride/loops/asker.json. */
+export const route: RealRoute = {
   id: 'asker',
   name: "Asker",
   description: "Real streets and bridges through the centre of Asker and down along the Oslofjord in Norway.",

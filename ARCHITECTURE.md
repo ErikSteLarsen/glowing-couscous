@@ -158,6 +158,14 @@ discarding closes the draft as a marker that refuses late writes. Recovery
 prefers it when it holds more of the ride than the device. See
 [ride recovery](docs/RIDE-RECOVERY.md).
 
+### Real street courses
+
+Tempo owns the selected streets in `lib/ride/loops/`, the course registry,
+the renderer and the deployed scenes. [Real rides](docs/REAL-RIDES.md)
+describes how `scripts/ride-import.mjs` uses a local map checkout to generate
+a loop or refresh its scenery. This is the only integration. Builds, tests
+and runtime use committed files, with no map service or checkout.
+
 ## Data Ownership
 
 `prisma/schema.prisma` defines users and Auth.js accounts, password reset and

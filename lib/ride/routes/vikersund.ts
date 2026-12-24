@@ -1,7 +1,7 @@
 import type { RealRoute } from '../real-route.ts';
 
-/** Vikersund, written by the map pipeline. Do not edit by hand: run `pnpm map ride vikersund`. */
-export const vikersund: RealRoute = {
+/** Generated from lib/ride/loops/vikersund.json. */
+export const route: RealRoute = {
   id: 'vikersund',
   name: "Vikersund",
   description: "Real streets, fields and lakeside roads in Vikersund, Norway.",

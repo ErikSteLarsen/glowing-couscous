@@ -1,7 +1,7 @@
 import type { RealRoute } from '../real-route.ts';
 
-/** Hokksund, written by the map pipeline. Do not edit by hand: run `pnpm map ride hokksund`. */
-export const hokksund: RealRoute = {
+/** Generated from lib/ride/loops/hokksund.json. */
+export const route: RealRoute = {
   id: 'hokksund',
   name: "Hokksund",
   description: "Real streets on both sides of the river in Hokksund, Norway, over the town bridge and past the station.",

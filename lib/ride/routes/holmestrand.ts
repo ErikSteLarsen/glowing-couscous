@@ -1,7 +1,7 @@
 import type { RealRoute } from '../real-route.ts';
 
-/** Holmestrand, written by the map pipeline. Do not edit by hand: run `pnpm map ride holmestrand`. */
-export const holmestrand: RealRoute = {
+/** Generated from lib/ride/loops/holmestrand.json. */
+export const route: RealRoute = {
   id: 'holmestrand',
   name: "Holmestrand",
   description: "Real streets by the fjord and on top of the cliff in Holmestrand, Norway.",

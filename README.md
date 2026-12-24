@@ -27,6 +27,7 @@ Check a change with `pnpm verify` (`pnpm verify:fast` skips the build; `pnpm ver
 | [PRODUCT.md](PRODUCT.md) | Product scope, MVP priority and constraints |
 | [ARCHITECTURE.md](ARCHITECTURE.md) | Routes, service owners, data and extension boundaries |
 | [DESIGN.md](DESIGN.md) | Durable visual and interaction contract |
+| [Real rides](docs/REAL-RIDES.md) | Ask for a loop of X km in area Y. Authoring requires access to an already mapped area in `norway-map`. Committed rides work independently. |
 | [Operations](docs/OPERATIONS.md) | Setup, environment, deployment and integrations |
 | [UI SDK integration](docs/UI-SDK.md) | Shared interaction owners, pinned SDK docs and browser acceptance |
 | [Device and Strava simulators](docs/SIMULATORS.md) | Virtual trainer, sensors and Strava for local testing |

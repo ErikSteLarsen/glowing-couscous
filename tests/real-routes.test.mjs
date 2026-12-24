@@ -15,6 +15,7 @@ const { outputFiles } = await build({
       export { layer, shapes } from '@/components/ride/entertainment/course/kit';
       export { standing } from '@/components/ride/entertainment/course/town-things';
       export { roadPath } from '@/components/ride/entertainment/course/terrain';
+      export { courseCamera } from '@/lib/ride/course-camera';
       export { COURSES } from '@/lib/ride/virtual-course';`,
     resolveDir: process.cwd(),
   },
@@ -22,7 +23,7 @@ const { outputFiles } = await build({
 });
 const bundle = { exports: {} };
 new Function('require', 'module', 'exports', outputFiles[0].text)(createRequire(import.meta.url), bundle, bundle.exports);
-const { cityData, tileOf, house, landmarksFor, plainRiddenBridges, REAL_ROUTES, layer, shapes, standing, roadPath, COURSES } = bundle.exports;
+const { cityData, tileOf, house, landmarksFor, plainRiddenBridges, REAL_ROUTES, layer, shapes, standing, roadPath, courseCamera, COURSES } = bundle.exports;
 
 // MAP_RIDE=<id> tests one ride, while it is being made.
 const ids = Object.keys(REAL_ROUTES).filter((id) => !process.env.MAP_RIDE || id === process.env.MAP_RIDE);
@@ -94,6 +95,22 @@ test('houses and trees leave the road and the camera clear', () => {
   assert.ok(houses > 20 * km && trees > 100 * km, `${houses} houses, ${trees} trees`);
 });
 
+test('the camera never passes through the crown of a tree', () => {
+  if (id === 'drammen') return;
+  const grown = new Map(), key = (x, z) => `${Math.floor(x / 10)},${Math.floor(z / 10)}`;
+  for (const tile of everyTile) for (const tree of city.trees(...tile))
+    if (beside(tree.x, tree.z)?.away < 14) grown.set(key(tree.x, tree.z), [...(grown.get(key(tree.x, tree.z)) ?? []), tree]);
+  const camera = courseCamera(course), speedMps = 9;
+  for (let d = 0; d < course.lengthM; d += 1) {
+    const { yaw, back } = camera({ distanceM: d, speedMps }, 1 / speedMps, false), p = at(d);
+    const x = p.x - Math.sin(yaw) * back, y = p.y + 3.65, z = p.z + Math.cos(yaw) * back;
+    for (const i of [-10, 0, 10]) for (const j of [-10, 0, 10]) for (const tree of grown.get(key(x + i, z + j)) ?? []) {
+      const up = y - city.height(tree.x, tree.z);
+      assert.ok(Math.hypot(tree.x - x, tree.z - z) > Math.min(4.2, tree.h * 0.3) || up < tree.h * 0.18 || up > tree.h, `a tree of ${tree.h} m hides the rider at ${d} m`);
+    }
+  }
+});
+
 test('landmarks and bridges stay out of the way of rider and camera', () => {
   const objects = landmarks.map((landmark) => {
     const solid = layer();
@@ -116,6 +133,38 @@ test('landmarks and bridges stay out of the way of rider and camera', () => {
           assert.ok(up < 0.03 || up > 4.25, `${name} stands ${up.toFixed(1)} m above the road at ${road.metre} m, ${road.away.toFixed(1)} m from its middle`);
         }
       }
+  }
+});
+
+test('a bridge over the ridden road ends in its bank, not in the air', () => {
+  const decks = everyTile.flatMap(([i, j]) => city.decks(i, j)).filter(({ id }) => !replaced.has(id));
+  const ends = decks.flatMap(({ id, line, height }) => [
+    { id, x: line[0], z: line[1], bx: line[2], bz: line[3], y: height[0] },
+    { id, x: line.at(-2), z: line.at(-1), bx: line.at(-4), bz: line.at(-3), y: height.at(-1) },
+  ]);
+  for (const a of ends) {
+    const road = beside(a.x, a.z);
+    if (!road || road.away > 16 || a.y - road.y < 3.5) continue;
+    if (ends.some((b) => b !== a && Math.hypot(a.x - b.x, a.z - b.z) < 1)) continue;
+    const long = Math.hypot(a.x - a.bx, a.z - a.bz), land = city.height(a.x + ((a.x - a.bx) / long) * 2, a.z + ((a.z - a.bz) / long) * 2);
+    assert.ok(a.y - land < 1.5, `bridge ${a.id} ends ${(a.y - land).toFixed(1)} m above the land at ${road.metre} m`);
+  }
+});
+
+test('no bridge lies across the ridden road, and none climbs like a wall', () => {
+  if (id === 'drammen') return;
+  for (const [i, j] of everyTile) for (const { id: deck, line, height } of city.decks(i, j)) {
+    if (replaced.has(deck)) continue;
+    for (let n = 1; n < height.length; n++) {
+      const [x, z, a, b] = line.slice(n * 2 - 2, n * 2 + 2), long = Math.hypot(a - x, b - z), parts = Math.ceil(long / 2);
+      for (let t = 0; t <= parts; t++) {
+        const road = beside(x + ((a - x) * t) / parts, z + ((b - z) * t) / parts);
+        if (!road || road.away > 60) continue;
+        const up = height[n - 1] + ((height[n] - height[n - 1]) * t) / parts - road.y;
+        assert.ok(road.away > 3.4 || Math.abs(up) > 4, `bridge ${deck} lies on the road at ${road.metre} m`);
+        assert.ok(Math.abs(height[n] - height[n - 1]) < Math.max(1.3, long), `bridge ${deck} jumps ${Math.abs(height[n] - height[n - 1]).toFixed(1)} m at ${road.metre} m`);
+      }
+    }
   }
 });
 
