@@ -1,4 +1,4 @@
-import type { Landmark } from './drammen-landmark';
+import type { Landmark } from './town-landmark';
 import type { Frame, Shapes } from './kit';
 
 /** Ypsilon, the white footbridge of 2008. Its middle is the fork by the two masts; the long leg goes to Union Brygge. */

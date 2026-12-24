@@ -30,7 +30,7 @@ const { morning, nordicEvening, sunset, lakeside, riverside, world } = bundle.ex
 const context = new Proxy({}, { get: () => () => {}, set: () => true });
 globalThis.document = { createElement: () => ({ getContext: () => context }) };
 
-// Drammen is built from a map instead of sections; see drammen.test.mjs.
+// Drammen is built from a map instead of sections; see real-routes.test.mjs.
 const courses = Object.values(COURSES).filter(({ road }) => !road).map((course) => {
   const at = roadPath(course), { map } = courseLook(course.id);
   return { course, at, map, land: courseLand(course, map, at), section: countryside(course, map, at, water(course)) };
@@ -77,7 +77,7 @@ test('the shallows lie on the water', () => {
       const { group } = finish(section(start));
       group.updateMatrixWorld(true);
       group.traverse((mesh) => {
-        if (!mesh.material?.uniforms?.level) return;
+        if (!mesh.material?.uniforms?.glitter) return;
         strips++;
         const { min, max } = new T.Box3().setFromObject(mesh);
         assert.ok(Math.abs(min.y - land.level) < 0.01 && Math.abs(max.y - land.level) < 0.01, `${course.name} at ${start} m: ${min.y} to ${max.y}`);
@@ -217,13 +217,16 @@ test('rides started on the original routes get scenery too', () => {
 
 test('each course keeps its own mood and map, on the original routes too', () => {
   const looks = { lakeside: [sunset, lakeside], riverside: [morning, riverside], world: [sunset, world] };
-  assert.deepEqual(Object.keys(COURSES).sort(), [...Object.keys(looks), 'drammen'].sort());
+  const real = Object.keys(COURSES).filter((id) => !(id in looks));
+  assert.ok(real.includes('drammen'));
   for (const id of Object.keys(COURSES))
     for (const revision of [undefined, 2]) assert.equal(courseForRide({ id, revision }).id, id);
   for (const [id, [mood, map]] of Object.entries(looks)) {
     assert.equal(courseLook(id).mood, mood, id);
     assert.equal(courseLook(id).map, map, id);
   }
-  assert.equal(courseLook('drammen').mood, nordicEvening);
-  assert.deepEqual(courseLook('drammen').map, { areas: [], sights: [] });
+  for (const id of real) {
+    assert.equal(courseLook(id).mood, nordicEvening, id);
+    assert.deepEqual(courseLook(id).map, { areas: [], sights: [] }, id);
+  }
 });

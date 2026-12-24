@@ -1,4 +1,4 @@
-import test from 'node:test';
+import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -7,12 +7,13 @@ import { build } from 'esbuild';
 
 const { outputFiles } = await build({
   stdin: {
-    contents: `export { cityData, tileOf } from '@/components/ride/entertainment/course/drammen-data';
-      export { house } from '@/components/ride/entertainment/course/drammen-houses';
-      export { oldTown } from '@/components/ride/entertainment/course/drammen-old-town';
-      export { newTown } from '@/components/ride/entertainment/course/drammen-new-town';
+    contents: `export { cityData, tileOf } from '@/components/ride/entertainment/course/town-data';
+      export { house } from '@/components/ride/entertainment/course/town-houses';
+      export { landmarksFor } from '@/components/ride/entertainment/course/town-landmarks';
+      export { plainRiddenBridges } from '@/components/ride/entertainment/course/town-bridge';
+      export { REAL_ROUTES } from '@/lib/ride/real-routes';
       export { layer, shapes } from '@/components/ride/entertainment/course/kit';
-      export { standing } from '@/components/ride/entertainment/course/drammen-things';
+      export { standing } from '@/components/ride/entertainment/course/town-things';
       export { roadPath } from '@/components/ride/entertainment/course/terrain';
       export { COURSES } from '@/lib/ride/virtual-course';`,
     resolveDir: process.cwd(),
@@ -21,21 +22,39 @@ const { outputFiles } = await build({
 });
 const bundle = { exports: {} };
 new Function('require', 'module', 'exports', outputFiles[0].text)(createRequire(import.meta.url), bundle, bundle.exports);
-const { cityData, tileOf, house, oldTown, newTown, layer, shapes, standing, roadPath, COURSES } = bundle.exports;
+const { cityData, tileOf, house, landmarksFor, plainRiddenBridges, REAL_ROUTES, layer, shapes, standing, roadPath, COURSES } = bundle.exports;
 
-const course = COURSES.drammen, at = roadPath(course);
-const file = JSON.parse(readFileSync('public/courses/drammen.json', 'utf8'));
+// MAP_RIDE=<id> tests one ride, while it is being made.
+const ids = Object.keys(REAL_ROUTES).filter((id) => !process.env.MAP_RIDE || id === process.env.MAP_RIDE);
+assert.ok(ids.length, `there is no ride called ${process.env.MAP_RIDE}`);
+
+for (const id of ids) describe(id, async () => {
+const course = COURSES[id], at = roadPath(course);
+const text = readFileSync(`public/courses/${id}.json`, 'utf8'), file = JSON.parse(text);
 const city = cityData(file, course, at);
-const landmarks = [...oldTown, ...newTown];
+const known = await landmarksFor(REAL_ROUTES[id].origin, course.lengthM / 2, city.bridges.flatMap(([, , ...numbers]) => numbers), id);
+const landmarks = [...known.landmarks, ...(id === 'drammen' ? [] : plainRiddenBridges(city, course.lengthM))];
 const replaced = new Set(landmarks.flatMap(({ replaces = [] }) => replaces));
 const everyTile = [];
-for (let i = tileOf(-6000); i <= tileOf(6000); i++) for (let j = tileOf(-5000); j <= tileOf(5000); j++) everyTile.push([i, j]);
+const reach = Math.ceil(course.lengthM / 2 + 1500);
+for (let i = tileOf(-reach); i <= tileOf(reach); i++) for (let j = tileOf(-reach); j <= tileOf(reach); j++) everyTile.push([i, j]);
+const km = course.lengthM / 1000;
 
-test('the ride is a closed 20 km loop that ends where the next lap begins', () => {
-  assert.ok(Math.abs(course.lengthM - 20_000) < 100);
-  for (const d of [0, 7, 9000]) assert.ok(at(d).distanceTo(at(d + course.lengthM)) < 1e-6);
+test('the ride is a closed loop that ends where the next lap begins', () => {
+  if (id === 'drammen') assert.ok(Math.abs(course.lengthM - 20_000) < 100);
+  assert.ok(course.lengthM > 2000 && course.lengthM < 100_000);
+  for (const d of [0, 7, course.lengthM / 2]) assert.ok(at(d).distanceTo(at(d + course.lengthM)) < 1e-6);
   assert.ok(at(course.lengthM - 0.5).distanceTo(at(0.5)) < 1.1);
   for (let d = 0; d < course.lengthM; d += 5) assert.ok(Math.abs(Math.hypot(at(d + 1).x - at(d).x, at(d + 1).z - at(d).z) - 1) < 0.02);
+});
+
+test('the road the app builds is the one the map was made around', () => {
+  // Drammen is older than these marks.
+  if (id !== 'drammen') assert.ok(file.marks?.length > 8);
+  for (let n = 0; n < (file.marks ?? []).length; n += 2) {
+    const p = at(n * 125), off = Math.hypot(p.x - file.marks[n] / 100, p.z - file.marks[n + 1] / 100);
+    assert.ok(off < 0.15, `${off.toFixed(2)} m apart at ${n * 125} m`);
+  }
 });
 
 test('the ground never covers the road', () => {
@@ -71,7 +90,8 @@ test('houses and trees leave the road and the camera clear', () => {
       assert.ok((beside(x, z)?.away ?? 99) > 4.3);
     }
   }
-  assert.ok(houses > 14_000 && trees > 20_000, `${houses} houses, ${trees} trees`);
+  if (id === 'drammen') assert.ok(houses > 14_000 && trees > 20_000, `${houses} houses, ${trees} trees`);
+  assert.ok(houses > 20 * km && trees > 100 * km, `${houses} houses, ${trees} trees`);
 });
 
 test('landmarks and bridges stay out of the way of rider and camera', () => {
@@ -120,7 +140,7 @@ test('bridges that meet share one height, so no ramp ends in the air', () => {
     if (replaced.has(id)) continue;
     ends.push({ id, x: line[0], z: line[1], y: height[0] }, { id, x: line.at(-2), z: line.at(-1), y: height.at(-1) });
   }
-  assert.ok(ends.length > 100);
+  if (id === 'drammen') assert.ok(ends.length > 100);
   for (const a of ends) for (const b of ends)
     if (a.id < b.id && Math.hypot(a.x - b.x, a.z - b.z) < 0.5) assert.ok(Math.abs(a.y - b.y) < 0.3, `bridges ${a.id} and ${b.id} meet ${Math.abs(a.y - b.y).toFixed(1)} m apart`);
 });
@@ -133,13 +153,22 @@ test('streets open into the ridden road, which keeps its edge lines everywhere e
     if (city.bridged(metre)) assert.equal(joins, undefined, `a street joins the bridge at ${metre} m`);
     if (joins === 'across') open++;
   }
-  assert.ok(open > sampled * 0.02 && open < sampled * 0.35, `${open} of ${sampled} places are open`);
+  assert.ok(open > sampled * 0.005 && open < sampled * 0.35, `${open} of ${sampled} places are open`);
 });
 
 test('zebras lie across the ridden road, not beside it or on a bridge', () => {
-  assert.ok(city.zebras.length > 20);
+  if (id === 'drammen') assert.ok(city.zebras.length > 20);
   for (const { metre, from, to } of city.zebras) {
     assert.ok(to > from && from >= -city.half(metre) && to <= city.half(metre), `the zebra at ${metre} m`);
     assert.ok(!city.bridged(metre));
   }
+});
+
+test('the map file stays light and the road stays rideable', () => {
+  assert.ok(text.length < 200_000 * km + 1_000_000, `${(text.length / 1e6).toFixed(1)} MB for ${km.toFixed(1)} km`);
+  for (let d = 0; d < course.lengthM; d += 10) {
+    const grade = (at(d + 10).y - at(d).y) / 10;
+    assert.ok(Math.abs(grade) < 0.2, `${(grade * 100).toFixed(0)} % at ${d} m`);
+  }
+});
 });

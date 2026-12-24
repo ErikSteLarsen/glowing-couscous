@@ -9,6 +9,13 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
 
 ## Latest change
 
+- Rides on real streets (`MAP-001`, 2026-12-24), not released. Beside Drammen there are Hokksund, Lillehammer,
+  Grimstad, Svelvik, Holmestrand, Kongsberg, Lierbyen, Sande, Slemmestad, Vikersund, Asker and Hønefoss, 5 to 15 km each. They are
+  made in the separate map project and fetched with `pnpm ride:import`; a test notices files edited here. Each town is
+  measured against the laser scan beside Drammen, and its report in the map project says what does not match yet.
+  Several towns have fewer than four photographs that could be compared. Drammen's road, map file and landmarks are
+  unchanged; its drawing code is now shared by all towns. All routes load with the ride page, about 55 KB more
+  compressed. Not ridden with a trainer or on a phone.
 - In-ride chat (`RIDE-TOGETHER-001`, 2026-12-23), released with PR #115. Riders online on the same
   course can write to each other in the course view and delete their own messages. Every
   `pnpm verify:full` step passed, run as separate commands: 874 database-enabled suite tests with no
@@ -72,7 +79,7 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
   Compared with the previous version in Chromium at ten places: the same draw calls and median
   frame time, and triangles within 0.5 %. Drammen's map takes about 15 ms longer
   to prepare, once per ride. `tests/course-scenery.test.mjs` and
-  `tests/drammen.test.mjs` check ground contact, bridge landings, meeting decks, junctions and zebras.
+  `tests/real-routes.test.mjs` check ground contact, bridge landings, meeting decks, junctions and zebras.
   Every `pnpm verify:full` step passed, run as separate commands: 769 database-enabled
   suite tests with no skips, 23 browser tests and 41 desktop tests. Two database tests
   failed once while run beside other checks, then passed in a full run alone. Checked in
@@ -170,7 +177,7 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
   OpenStreetMap and Kartverket data. Elevation and bends of the two existing routes are unchanged.
   `tests/course-scenery.test.mjs` checks lap repeat, the lap line, the
   waterline, dry land, sight spacing and a clear road.
-  `tests/drammen.test.mjs` checks the closed loop, clear streets and landmarks.
+  `tests/real-routes.test.mjs` checks the closed loop, clear streets and landmarks.
 - Ride views (2026-12-21). The course, data and YouTube views share one bar, so
   the clocks, Previous, Skip, Pause and Finish keep their place when the view
   changes. Messages show in that bar instead of strips under the header, Resume

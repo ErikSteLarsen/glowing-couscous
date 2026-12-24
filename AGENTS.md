@@ -36,6 +36,11 @@ Preserve account ownership and authorization boundaries in shared changes.
 - Remove a completed task brief after its result is reflected in current status and the index. Task files are not an archive.
 - Put durable product, architecture, or visual rules in `PRODUCT.md`, `ARCHITECTURE.md`, or `DESIGN.md`. Do not recreate a history or decisions archive.
 
+## Rides on real streets
+
+Maps and rides of real places are made in the separate map project (`norway-map`) and fetched with `pnpm ride:import <ride>`.
+Every file listed in `lib/ride/rides.lock.json` comes from there: never edit it here, change it there and import again.
+
 ## Verification
 
 Run the smallest relevant checks while iterating (`pnpm verify:fast` covers the

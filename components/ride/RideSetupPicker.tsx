@@ -28,7 +28,8 @@ function choice(selected: boolean) {
   return `flex min-w-0 items-center gap-3 rounded-lg border px-3 text-sm font-medium ${tone} ${buttonFocusClassName}`;
 }
 
-const routeGround: Record<CourseId, string> = { lakeside: '#96714b', riverside: '#6f9a56', world: '#946d60', drammen: '#6d7f5c' };
+const routeGround: Partial<Record<CourseId, string>> = { lakeside: '#96714b', riverside: '#6f9a56', world: '#946d60' };
+const townGround = '#6d7f5c';
 
 /** How many riders are online on a route, with a green dot when somebody is. Nothing while the number isn't known. */
 function OnlineCount({ count }: { count: number | undefined }) {
@@ -79,6 +80,13 @@ export function RideSetupPicker({
   useEffect(() => {
     if (step !== previousStep.current) heading.current?.focus();
     previousStep.current = step;
+  }, [step]);
+
+  const chosen = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    // The list of routes scrolls, and opens where the chosen one is.
+    const list = chosen.current?.parentElement;
+    if (step === 2 && list && chosen.current) list.scrollTop = chosen.current.offsetTop - list.offsetTop - (list.clientHeight - chosen.current.offsetHeight) / 2;
   }, [step]);
 
   const next = useRef<HTMLButtonElement>(null);
@@ -171,16 +179,16 @@ export function RideSetupPicker({
         )}
         {step === 2 && (
           <>
-            <div role="group" aria-label="Route" className="mt-3 grid min-h-36 auto-rows-fr gap-2 sm:grid-cols-2">
+            <div role="group" aria-label="Route" className="mt-3 grid min-h-36 auto-rows-fr gap-2 sm:-mx-1 sm:max-h-43 sm:auto-rows-[minmax(4.25rem,auto)] sm:grid-cols-2 sm:overflow-y-auto sm:p-1">
               {Object.values(COURSES).map(course => {
                 const selected = course.id === courseId;
                 return (
-                  <button key={course.id} type="button" aria-pressed={selected} title={course.description}
+                  <button key={course.id} type="button" aria-pressed={selected} title={course.description} ref={selected ? chosen : undefined}
                     className={`group relative isolate flex min-h-12 items-center overflow-hidden rounded-lg border px-4 py-2 text-left text-sm font-medium text-white ${selected ? 'border-[var(--brand)] shadow-[inset_0_0_0_1px_var(--brand)]' : 'border-[var(--border-strong)]'} ${buttonFocusClassName}`}
                     onClick={() => onCourse(course.id)}>
                     <span className={`absolute inset-0 -z-10 ${selected ? '' : 'opacity-80 control-hover:group-hover:opacity-100'}`}>
                       <RouteScene courseId={course.id} className="absolute inset-0 size-full" />
-                      <RouteProfile courseId={course.id} ground={routeGround[course.id]} className="absolute inset-x-0 bottom-0 h-1/2 w-full" />
+                      <RouteProfile courseId={course.id} ground={routeGround[course.id] ?? townGround} className="absolute inset-x-0 bottom-0 h-1/2 w-full" />
                     </span>
                     <span aria-hidden="true" className="absolute inset-0 -z-10 bg-linear-to-r from-[#0b0f16] from-10% via-[#0b0f16]/70 via-35% to-transparent to-60%" />
                     <span className="grid">

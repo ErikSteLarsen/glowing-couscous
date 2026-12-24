@@ -1,4 +1,4 @@
-import type { Landmark } from './drammen-landmark';
+import type { Landmark } from './town-landmark';
 import type { Frame, Shapes } from './kit';
 import { around, band, bays, dentils, drum, grow, hipped, letters, opening, place, pole, prism, row, span, walls, type Opening, type Spot, type Wall } from './drammen-old-town-parts';
 import { squareFrame } from './drammen-old-town-square';

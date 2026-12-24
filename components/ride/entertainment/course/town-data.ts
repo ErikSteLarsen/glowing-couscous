@@ -1,40 +1,56 @@
 import * as T from 'three';
 import { elevationAt, type VirtualCourse } from '@/lib/ride/virtual-course';
-import { loadDrammenMap } from './drammen-map';
+import { loadTownMap } from './town-map';
+import type { RealRouteId } from '@/lib/ride/real-routes';
 import type { roadPath } from './terrain';
 
 /** Streets by what they carry, as numbered in the map file. */
 export const STREET = { road: 0, service: 1, pedestrian: 2, path: 3, cycleway: 4, track: 5, motorway: 6, rail: 7 } as const;
 export const MAIN = 10;
-export const COVER = { wood: 0, grass: 1, farm: 2, paved: 3, pitch: 4, sand: 5, bed: 6, pond: 7, works: 8, platform: 9, town: 10 } as const;
-export const HOUSE = { home: 0, block: 1, office: 2, shop: 3, works: 4, shed: 5, church: 6, school: 7, glass: 8 } as const;
+export const COVER = { wood: 0, grass: 1, farm: 2, paved: 3, pitch: 4, sand: 5, bed: 6, pond: 7, works: 8, platform: 9, town: 10, bare: 11 } as const;
+export const HOUSE = { home: 0, block: 1, office: 2, shop: 3, works: 4, shed: 5, church: 6, school: 7, glass: 8, canopy: 9 } as const;
 
 export type Outline = Float32Array;
 type Box = { x0: number; z0: number; x1: number; z1: number };
 /** `ridden`: a piece of the ridden road itself. */
 export type Street = Box & { kind: number; width: number; line: Outline; ridden?: boolean };
-export type Cover = Box & { kind: number; line: Outline };
-export type Building = Box & { id: number; kind: number; storeys: number; base: number; eave: number; ridge: number; outline: Outline };
+/** The first line is its edge, the others are holes. */
+export type Cover = Box & { kind: number; lines: Outline[] };
+export type Building = Box & { id: number; kind: number; storeys: number; /** The ridge runs along the shorter sides. */ across: boolean; base: number; eave: number; ridge: number; outline: Outline; tint?: string; roof?: string };
 /** `landed`: whether its first and last end rest on the land instead of running on into another bridge. */
 export type Deck = Box & { id: number; kind: number; width: number; line: Outline; height: number[]; landed: readonly [boolean, boolean] };
 export type Car = { x: number; z: number; turn: number };
-export type Tree = { x: number; z: number; h: number };
+/** What the forest map says grows there. In towns it mostly says nothing. */
+export const WOOD = { unknown: 0, spruce: 1, pine: 2, broadleaf: 3 } as const;
+export type Tree = { x: number; z: number; h: number; wood: number };
 /** A stretch of the ride along one street. `kind` is one of STREET, or MAIN for a road with a centre line. */
 export type RiddenStreet = { from: number; name: string; kind: number; width: number };
 export type Crossing = Box & { line: Outline };
 
 /** The map file: whole decimetres, each outline as a first corner and then steps. Written by the map builder. */
-type MapFile = {
+export type MapFile = {
   ground: { x: number; z: number; step: number; nx: number; nz: number; rise: number[] };
-  hills: { x: number; z: number; step: number; nx: number; nz: number; h: number[] };
+  /** `cover` has a digit for each place: 0 fields, 1 forest, 2 town, 3 water. */
+  hills: { x: number; z: number; step: number; nx: number; nz: number; h: number[]; cover?: string };
   water: number[][];
+  /** Height of the water where it lies above the sea; 0 is no such water near. */
+  level?: { x: number; z: number; step: number; nx: number; nz: number; h: number[] };
+  /** Metres above the sea of the valley floor. Woods well above it are mostly spruce. */
+  valley?: number;
   spans: Array<[number, number]>;
-  areas: Array<[number, number[]]>;
+  /** Spans to draw a plain bridge under, each with the open map's numbers of the bridges there. */
+  bridges?: Array<[from: number, to: number, ...ids: number[]]>;
+  areas: Array<[kind: number, ...lines: number[][]]>;
   streets: Array<[number, number, number[]]>;
   crossings: number[][];
   decks: Array<[number, number, number, number[], number[]]>;
-  buildings: Array<[number, number, number, number, number, number, number[]]>;
+  /** The last number is the building's place in `paints`, when its colours are known. */
+  buildings: Array<[id: number, kind: number, storeys: number, base: number, eave: number, ridge: number, outline: number[], paint?: number]>;
+  paints?: Array<[wall: string, roof: string]>;
+  /** x and z in half metres, as steps, then the height in half metres plus a hundred for each kind in WOOD. */
   trees: number[];
+  /** Open map numbers of the bridges with a steel frame above the road. */
+  trusses?: number[];
   /** Metre, side and name. */
   signs: Array<[number, number, string]>;
   lamps: number[];
@@ -71,7 +87,7 @@ function bounds(line: Outline, margin = 0): Box {
   return box;
 }
 
-const key = (i: number, j: number) => i * 4096 + j;
+const key = (i: number, j: number) => i * 8192 + j;
 export const tileOf = (metres: number) => Math.floor(metres / TILE);
 
 /** Finds what touches a tile. */
@@ -98,6 +114,19 @@ const PIECE = 40;
 const NEAREST = 24;
 /** From the middle of the road to the walls where it dips under another one. */
 export const TRENCH = 7.2;
+/** Metres from a place to the nearest point of a line. */
+export function awayFrom(line: Outline, x: number, z: number): number {
+  let least = Infinity;
+  for (let n = 2; n < line.length; n += 2) {
+    const ax = line[n - 2], az = line[n - 1], dx = line[n] - ax, dz = line[n + 1] - az;
+    const t = T.MathUtils.clamp(((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1), 0, 1);
+    least = Math.min(least, Math.hypot(ax + dx * t - x, az + dz * t - z));
+  }
+  return least;
+}
+
+/** Metres from the middle of the ridden road to where the land beside it may rise or fall, and how steeply it does. */
+const VERGE = 8.5, BANK = 0.7;
 /** Metres of forest floor around each tree. */
 export const FLOOR = 11;
 
@@ -113,6 +142,24 @@ export function cityData(file: MapFile, course: VirtualCourse, at: ReturnType<ty
     const u = T.MathUtils.clamp((x - west) / step, 0, nx - 1.001), v = T.MathUtils.clamp((z - north) / step, 0, nz - 1.001);
     const i = Math.floor(u), j = Math.floor(v), s = u - i, t = v - j, n = j * nx + i;
     return (heights[n] * (1 - s) + heights[n + 1] * s) * (1 - t) + (heights[n + nx] * (1 - s) + heights[n + nx + 1] * s) * t;
+  }
+
+  const { level } = file;
+  /** Height of the nearest water: the sea, or a river or lake above it. */
+  function waterLevel(x: number, z: number) {
+    if (!level) return 0;
+    const u = T.MathUtils.clamp((x - level.x) / level.step, 0, level.nx - 1.001), v = T.MathUtils.clamp((z - level.z) / level.step, 0, level.nz - 1.001);
+    const i = Math.floor(u), j = Math.floor(v);
+    let sum = 0, weight = 0;
+    // Only the corners that have water near them count.
+    for (const [a, b] of [[0, 0], [1, 0], [0, 1], [1, 1]]) {
+      const h = level.h[(j + b) * level.nx + i + a], w = Math.abs(1 - a - (u - i)) * Math.abs(1 - b - (v - j)) + 1e-6;
+      if (h > 0) {
+        sum += h * w;
+        weight += w;
+      }
+    }
+    return weight ? sum / weight / 10 : 0;
   }
 
   /** Whether the ride is on a bridge there. */
@@ -145,11 +192,37 @@ export function cityData(file: MapFile, course: VirtualCourse, at: ReturnType<ty
         }
     return best;
   }
-  /** Height of the ground. It meets the ridden road level on both sides. */
+  /** Where bridges over the ridden road come from their banks: a place on the edge, the way out over the land, and half the width. */
+  const banks = file.decks.flatMap(([, , width, steps, high]) => {
+    const line = outline(steps), n = line.length;
+    return [[0, 2, 0], [n - 2, n - 4, high.length - 1]].flatMap(([a, b, h]) => {
+      const [x, z] = [line[a], line[a + 1]], road = nearestRoad(x, z, false);
+      if (!road || road.away < 7 || high[h] / 10 - road.y < 3.5) return [];
+      const long = Math.hypot(x - line[b], z - line[b + 1]) || 1;
+      return [{ x, z, ax: (x - line[b]) / long, az: (z - line[b + 1]) / long, half: width / 20 + 1.5 }];
+    });
+  });
+  /** How much of its bank a place keeps although the ridden road is near: all of it behind the end of a bridge. */
+  function banked(x: number, z: number) {
+    let most = 0;
+    for (const { x: a, z: b, ax, az, half } of banks) {
+      const out = (x - a) * ax + (z - b) * az, side = Math.abs((x - a) * az - (z - b) * ax);
+      if (out < 0 || out > 25 || side > half + 7) continue;
+      most = Math.max(most, Math.min(1, out / 1.5) * (1 - T.MathUtils.smoothstep(side, half, half + 7)));
+    }
+    return most;
+  }
+  /** Height of the ground. It lies level with the ridden road on both sides, then rises or falls to the land as a bank. */
   function height(x: number, z: number) {
     const own = natural(x, z), near = nearestRoad(x, z, false);
-    if (!near) return own;
-    return T.MathUtils.lerp(near.y - 0.12, own, T.MathUtils.smoothstep(near.away, 9, 22));
+    let ground = own;
+    if (near) {
+      const level = near.y - 0.12, steep = Math.max(0, near.away - VERGE) * BANK;
+      ground = T.MathUtils.lerp(T.MathUtils.clamp(own, level - steep, level + steep), own, Math.max(T.MathUtils.smoothstep(near.away, 16, 24), near.away > 6 ? banked(x, z) : 0));
+    }
+    // Where a ridden bridge lands, the land stays under it.
+    const over = nearestRoad(x, z, true, VERGE);
+    return over && bridged(over.metre) ? Math.min(ground, over.y - 0.3) : ground;
   }
 
   /** Height of the ground as drawn close by, in flat triangles between the corners of a grid. */
@@ -249,7 +322,7 @@ export function cityData(file: MapFile, course: VirtualCourse, at: ReturnType<ty
   for (let i = 0, x = 0, z = 0; i < file.trees.length; i += 3) {
     x += file.trees[i];
     z += file.trees[i + 1];
-    trees.push({ x: x / 2, z: z / 2, h: file.trees[i + 2] / 2, x0: x / 2, x1: x / 2, z0: z / 2, z1: z / 2 });
+    trees.push({ x: x / 2, z: z / 2, h: (file.trees[i + 2] % 100) / 2, wood: Math.floor(file.trees[i + 2] / 100), x0: x / 2, x1: x / 2, z0: z / 2, z1: z / 2 });
   }
   const cars: Array<Car & Box> = [];
   for (let i = 0; i < file.cars.length; i += 3) {
@@ -265,9 +338,9 @@ export function cityData(file: MapFile, course: VirtualCourse, at: ReturnType<ty
     const find = index(items.map(place));
     return (i: number, j: number) => find(i, j).map(({ item }) => item);
   }
-  const buildings = file.buildings.map(([id, kind, storeys, base, eave, ridge, steps]): Building => {
-    const line = outline(steps);
-    return { id, kind, storeys, base: base / 10, eave: eave / 10, ridge: ridge / 10, outline: line, ...bounds(line) };
+  const buildings = file.buildings.map(([id, kind, storeys, base, eave, ridge, steps, colours]): Building => {
+    const line = outline(steps), paint = file.paints?.[colours ?? -1];
+    return { id, kind, storeys: storeys % 100, across: storeys >= 100, base: base / 10, eave: eave / 10, ridge: ridge / 10, outline: line, tint: paint?.[0], roof: paint?.[1], ...bounds(line) };
   });
   const ends = new Map<string, number>();
   const corner = (steps: number[], last: boolean) => {
@@ -279,7 +352,50 @@ export function cityData(file: MapFile, course: VirtualCourse, at: ReturnType<ty
     const line = outline(steps);
     return { line, ...bounds(line, 4) };
   });
+  const waterAt = index(water);
+  function wet(x: number, z: number) {
+    let inside = false;
+    for (const { line, x0, x1, z0, z1 } of waterAt(tileOf(x), tileOf(z))) {
+      if (x < x0 || x > x1 || z < z0 || z > z1) continue;
+      for (let n = 0, m = line.length - 2; n < line.length; m = n, n += 2)
+        if (line[n + 1] > z !== line[m + 1] > z && x < ((line[m] - line[n]) * (z - line[n + 1])) / (line[m + 1] - line[n + 1]) + line[n]) inside = !inside;
+    }
+    return inside;
+  }
+  const footprints = index(buildings);
+  /** Whether a pier there would stand on a road or a railway. */
+  function onLane(x: number, z: number, reach: number) {
+    return streetsAt(tileOf(x), tileOf(z)).some(({ kind, width, line, x0, x1, z0, z1 }) => {
+      if (!(drivable(kind) || kind === STREET.rail) || x < x0 - reach || x > x1 + reach || z < z0 - reach || z > z1 + reach) return false;
+      return awayFrom(line, x, z) < width / 2 + reach;
+    });
+  }
+  const quays = new Map<number, boolean>();
+  /** Whether a shore is built: a wall of stone in the town, and grass down to the water elsewhere. Told in squares of 16 m. */
+  function quay(x: number, z: number) {
+    // The file without lakes is Drammen, whose river has stone banks all along.
+    if (!level) return true;
+    const a = Math.round(x / 16), b = Math.round(z / 16), known = quays.get(key(a, b));
+    if (known !== undefined) return known;
+    const px = a * 16, pz = b * 16, i = tileOf(px), j = tileOf(pz);
+    const close = ({ x0, x1, z0, z1 }: Box, reach: number) => px > x0 - reach && px < x1 + reach && pz > z0 - reach && pz < z1 + reach;
+    const built = footprints(i, j).some((house) => house.kind !== HOUSE.home && house.kind !== HOUSE.shed && close(house, 16))
+      || streetsAt(i, j).some((street) => (street.kind === STREET.road || street.kind === STREET.motorway || street.kind === STREET.pedestrian) && close(street, 14) && awayFrom(street.line, px, pz) < street.width / 2 + 9);
+    quays.set(key(a, b), built);
+    return built;
+  }
+  const valley = file.valley ?? 0;
   return {
+    quay,
+    onLane,
+    valley,
+    /** Whether the file says which trees stand in a forest, and of what kind. */
+    knowsWoods: trees.some(({ wood }) => wood > 0),
+    lakes: level !== undefined,
+    waterLevel,
+    wet,
+    bridges: file.bridges ?? [],
+    trusses: new Set(file.trusses),
     height,
     drawnHeight,
     natural,
@@ -288,7 +404,7 @@ export function cityData(file: MapFile, course: VirtualCourse, at: ReturnType<ty
     sunken,
     at,
     cut: file.cut,
-    trench: Float32Array.from(Array.from({ length: (file.cut[1] - file.cut[0]) / 2 + 1 }, (_, i) => at(file.cut[0] + i * 2)).flatMap(({ x, z }) => [x, z])),
+    trench: Float32Array.from(Array.from({ length: file.cut[1] > file.cut[0] ? (file.cut[1] - file.cut[0]) / 2 + 1 : 0 }, (_, i) => at(file.cut[0] + i * 2)).flatMap(({ x, z }) => [x, z])),
     hills: file.hills,
     signs: file.signs,
     people: Array.from({ length: file.people.length / 3 }, (_, i) => ({ metre: file.people[i * 3], side: file.people[i * 3 + 1] / 10, length: file.people[i * 3 + 2] }))
@@ -298,9 +414,9 @@ export function cityData(file: MapFile, course: VirtualCourse, at: ReturnType<ty
     half,
     joining,
     zebras,
-    areas: index(file.areas.map(([kind, steps]): Cover => {
-      const line = outline(steps);
-      return { kind, line, ...bounds(line) };
+    areas: index(file.areas.map(([kind, ...steps]): Cover => {
+      const lines = steps.map(outline);
+      return { kind, lines, ...bounds(lines[0]) };
     })),
     streets: streetsAt,
     crossings: index(file.crossings.map((steps): Crossing => {
@@ -311,21 +427,21 @@ export function cityData(file: MapFile, course: VirtualCourse, at: ReturnType<ty
       const line = outline(steps);
       return { id, kind, width: width / 10, line, height: height.map((h) => h / 10), landed: [ends.get(corner(steps, false)) === 1, ends.get(corner(steps, true)) === 1], ...bounds(line) };
     })),
-    water: index(water),
+    water: waterAt,
     /** Every building that reaches into a tile, for the ground around it. */
-    footprints: index(buildings),
+    footprints,
     buildings: own(buildings),
     trees: index(trees),
     /** Trees up the hills, for the forest floor under them. */
-    woods: index(trees.filter(({ x, z }) => natural(x, z) > 32).map(({ x, z }) => ({ x, z, x0: x - FLOOR, x1: x + FLOOR, z0: z - FLOOR, z1: z + FLOOR }))),
+    woods: index(trees.filter(({ x, z }) => natural(x, z) > valley + 32).map(({ x, z }) => ({ x, z, x0: x - FLOOR, x1: x + FLOOR, z0: z - FLOOR, z1: z + FLOOR }))),
     cars: index(cars),
   };
 }
 export type City = ReturnType<typeof cityData>;
 
 /** Loads the map. A failed download leaves the road and hills to ride through. */
-export async function loadCity(course: VirtualCourse, at: ReturnType<typeof roadPath>, signal: AbortSignal): Promise<City> {
-  const text = await loadDrammenMap();
+export async function loadCity(id: RealRouteId, course: VirtualCourse, at: ReturnType<typeof roadPath>, signal: AbortSignal): Promise<City> {
+  const text = await loadTownMap(id);
   signal.throwIfAborted();
   return cityData(JSON.parse(text) as MapFile, course, at);
 }

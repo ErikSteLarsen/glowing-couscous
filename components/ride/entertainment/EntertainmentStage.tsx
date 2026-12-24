@@ -2,8 +2,8 @@
 
 import { lazy, Suspense, useState, type ReactNode } from 'react';
 import { EntertainmentErrorBoundary } from './EntertainmentErrorBoundary';
-import type { CourseId } from '@/lib/ride/virtual-course';
-import { loadDrammenMap } from './course/drammen-map';
+import { isRealRoute, type CourseId } from '@/lib/ride/virtual-course';
+import { loadTownMap } from './course/town-map';
 import type { RideTogether } from '../together/use-ride-together';
 import type { EntertainmentMode, EntertainmentRide, TrackActivity } from './types';
 import type { IncomingYouTubeVideo } from './youtube/use-youtube-inbox';
@@ -23,7 +23,7 @@ const loadCourse = () => import('./CourseView').then((module) => ({ default: mod
 export function preloadView(mode: EntertainmentMode, courseId: CourseId) {
   const load: Promise<unknown> = mode === 'youtube' ? loadYouTube() : loadCourse();
   load.catch(() => undefined);
-  if (mode === 'course' && courseId === 'drammen') loadDrammenMap().catch(() => undefined);
+  if (mode === 'course' && isRealRoute(courseId)) loadTownMap(courseId).catch(() => undefined);
 }
 
 const loading = <div className="h-full w-full animate-pulse rounded-xl bg-[var(--raised)]" />;
