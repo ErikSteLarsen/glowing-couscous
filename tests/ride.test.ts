@@ -1525,6 +1525,9 @@ test('finish bounds an unanswered release and cancels outstanding reconnects', a
   const { manager, device } = await connectErgTrainer(t);
   manager.finish();
   await advance(t, 5000);
+  await advance(t, 4999);
+  assert.equal(manager.getSnapshot().trainer.status, 'connected');
+  await advance(t, 1);
   assert.equal(manager.getSnapshot().trainer.status, 'disconnected');
   manager.setCommand(null);
   await manager.connect('trainer');
@@ -1533,6 +1536,102 @@ test('finish bounds an unanswered release and cancels outstanding reconnects', a
   manager.finish();
   await advance(t, 30000);
   assert.equal(manager.getSnapshot().trainer.status, 'disconnected');
+});
+
+/** A trainer that acknowledged 100 W and has not yet answered the next target. */
+async function unansweredTarget(t: TestContext) {
+  const rig = await connectErgTrainer(t);
+  for (const opcode of [0x00, 0x07, 0x05]) {
+    rig.control.notify(0x80, opcode, 0x01);
+    await flushBluetooth();
+  }
+  rig.manager.setCommand({ mode: 'erg', watts: 200 });
+  await flushBluetooth();
+  return { ...rig, disconnect: t.mock.method(rig.device.gatt, 'disconnect') };
+}
+
+const flatRoad = [0x11, 0, 0, 0, 0, 40, 51];
+
+test('finish with a target unanswered writes free mode before disconnecting', async (t) => {
+  for (const answers of [true, false]) {
+    await t.test(answers ? 'and the trainer answers it' : 'and the trainer has stopped answering', async (t) => {
+      const { manager, control, disconnect } = await unansweredTarget(t);
+      await advance(t, 1500);
+      manager.finish();
+      await advance(t, 3499);
+      assert.deepEqual(control.writes.at(-1), [0x05, 200, 0], 'one procedure at a time');
+      await advance(t, 1);
+      await advance(t, 1);
+      assert.deepEqual(control.writes.at(-1), flatRoad);
+      assert.equal(disconnect.mock.callCount(), 0);
+      if (answers) control.notify(0x80, 0x11, 0x01);
+      // Ten seconds after Finish.
+      else await advance(t, 6499);
+      await flushBluetooth();
+      assert.equal(disconnect.mock.callCount(), 1);
+    });
+  }
+});
+
+test('finish does not wait out a retry delay, and asks for control again if the release is refused', async (t) => {
+  const { manager, control, disconnect } = await unansweredTarget(t);
+  await advance(t, 5000);
+  manager.finish();
+  await flushBluetooth();
+  assert.deepEqual(control.writes.at(-1), flatRoad);
+  control.notify(0x80, 0x11, 0x05);
+  await advance(t, 1);
+  for (const opcode of [0x00, 0x07]) {
+    assert.deepEqual(control.writes.at(-1), [opcode]);
+    control.notify(0x80, opcode, 0x01);
+    await flushBluetooth();
+  }
+  assert.deepEqual(control.writes.at(-1), flatRoad);
+  assert.equal(disconnect.mock.callCount(), 0);
+  control.notify(0x80, 0x11, 0x01);
+  await flushBluetooth();
+  assert.equal(disconnect.mock.callCount(), 1);
+});
+
+test('a write that never settles after its answer does not block later targets', async (t) => {
+  const { manager, control } = await unansweredTarget(t);
+  control.notify(0x80, 0x05, 0x01);
+  await flushBluetooth();
+  t.mock.method(control, 'writeValueWithResponse', () => new Promise<never>(() => {}), { times: 1 });
+  manager.setCommand({ mode: 'erg', watts: 210 });
+  await flushBluetooth();
+  control.notify(0x80, 0x05, 0x01);
+  await flushBluetooth();
+  manager.setCommand({ mode: 'erg', watts: 80 });
+  await advance(t, 5000);
+  await advance(t, 2000);
+  for (const opcode of [0x00, 0x07, 0x05]) {
+    control.notify(0x80, opcode, 0x01);
+    await flushBluetooth();
+  }
+  assert.deepEqual(control.writes.at(-1), [0x05, 80, 0]);
+  assert.deepEqual(manager.getSnapshot().trainerControl, { kind: 'applied', command: { mode: 'erg', watts: 80 } });
+});
+
+test('a resistance range that never arrives falls back to a flat road', async (t) => {
+  const { RideDeviceManager } = await import('../lib/ride/bluetooth.ts');
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const control = new MockCharacteristic();
+  const range = Object.assign(new MockCharacteristic(), { readValue: () => new Promise<never>(() => {}) });
+  mockBluetooth(t, new Map([[0x2ad2, new MockCharacteristic()], [0x2ad9, control], [0x2ad6, range]]));
+  const manager = new RideDeviceManager();
+  t.after(() => manager.dispose());
+  manager.setCommand({ mode: 'resistance' });
+  await manager.connect('trainer');
+  for (const opcode of [0x00, 0x07]) {
+    control.notify(0x80, opcode, 0x01);
+    await flushBluetooth();
+  }
+  await advance(t, 5000);
+  assert.deepEqual(control.writes.at(-1), flatRoad);
+  control.notify(0x80, 0x11, 0x01);
+  await flushBluetooth();
+  assert.deepEqual(manager.getSnapshot().trainerControl, { kind: 'applied', command: { mode: 'free' } });
 });
 
 test('a failed manual reconnect retries the same trainer without a chooser', async (t) => {

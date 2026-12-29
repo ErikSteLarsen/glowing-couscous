@@ -36,7 +36,8 @@ export type RideDevicesSnapshot = Record<RideDeviceRole, RideDeviceState> & { er
 
 const STALE_MS = 3000;
 const SILENCE_MS = 10_000;
-const RELEASE_TIMEOUT_MS = 5000;
+/** Finish waits for a procedure in flight to time out (5 s) and then for the release itself (5 s). */
+const RELEASE_TIMEOUT_MS = 10_000;
 const CRANK_IDLE_MS = 2500;
 const WHEEL_CIRCUMFERENCE_M = 2.105;
 const MAX_BACKOFF_MS = 30_000;
@@ -365,7 +366,7 @@ export class RideDeviceManager {
     // A failed or silent trainer must never hold the session open indefinitely.
     this.releaseTimer = setTimeout(() => this.disconnectAll(), RELEASE_TIMEOUT_MS);
     this.setCommand({ mode: 'free' });
-    this.control.retry();
+    this.control.release();
   }
 
   /** Records the desired trainer mode and pushes it now, or after the next (re)connect. */
