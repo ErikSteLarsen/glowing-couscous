@@ -49,7 +49,8 @@ recording without its seconds. `RideDraftChunk` rows hold the seconds, appended 
   still on its way can't bring the ride back.
 - **Each page writes only to its own account.** Every request carries the page's athlete id
   (`X-Ride-Athlete`); after a switch of account in another tab the server refuses it and the page keeps the ride on
-  the device.
+  the device. The final save (`POST /api/activity-imports`) is refused the same way, though it still accepts a
+  request without the header, as an older open tab sends.
 - **Limits.** Each athlete can keep 20 open drafts; first writes of new rides are counted under a per-athlete
   advisory lock. Drafts and markers untouched for 30 days are removed when another ride starts. Requests are
   capped at 512 KiB, every state is fully validated and stored with only known fields, and drafts go with the

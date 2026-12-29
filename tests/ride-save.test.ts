@@ -34,8 +34,10 @@ function run(
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const events: string[] = [];
   const bodies: unknown[] = [];
+  const accounts: (string | null)[] = [];
   const leaving = new AbortController();
   const outcome = saveFinishedRide(finishedRide(), {
+    athleteId: 3,
     signal: leaving.signal,
     background,
     flush: () => { events.push('flush'); return flush(); },
@@ -45,6 +47,7 @@ function run(
     fetcher: async (_url, init) => {
       events.push('request');
       bodies.push(init?.body);
+      accounts.push(new Headers(init?.headers).get('X-Ride-Athlete'));
       return answers[Math.min(bodies.length, answers.length) - 1]();
     },
   });
@@ -54,7 +57,7 @@ function run(
     await settle();
   };
   const requests = () => bodies.length;
-  return { outcome, events, bodies, leaving, wait, requests };
+  return { outcome, events, bodies, accounts, leaving, wait, requests };
 }
 
 test('a save makes five attempts and waits five seconds for the device copy', () => {
@@ -90,6 +93,14 @@ test('a refused ride is not tried again and shows what the server said', async (
   assert.deepEqual(await outcome, { kind: 'failed', error: 'That ride is too long.', waiting: false });
   assert.equal(requests(), 1);
   assert.equal(events.includes('confirmed'), false);
+});
+
+test('an automatic save names the rider and leaves the device copy alone after an account switch', async (t) => {
+  const { outcome, events, accounts } = run(t, [json({ reason: 'account' }, 403)], { background: true });
+  const result = await outcome;
+  assert.deepEqual(accounts, ['3']);
+  assert.match(result?.kind === 'failed' ? result.error : '', /sign back in/i);
+  assert.deepEqual(events, ['flush', 'request']);
 });
 
 test('a save gives up after the limit and keeps waiting for Tempo', async (t) => {

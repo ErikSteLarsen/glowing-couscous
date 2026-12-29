@@ -312,7 +312,7 @@ export async function saveStoredRide(
   fetcher: typeof fetch = fetch,
 ): Promise<StoredRideSaveResult> {
   const finished = savedAtMs === undefined ? recording : finishRideCheckpoint(recording, savedAtMs);
-  const result = await postRideImport(JSON.stringify(toImportPayload(finished, { standalone })), { fetcher });
+  const result = await postRideImport(userId, JSON.stringify(toImportPayload(finished, { standalone })), { fetcher });
   const answer = readRideImport(result);
   if (!answer.saved) return { ok: false, error: answer.error };
   const cleared = await acknowledgeRideSave(userId, finished, answer.sessionId, { keepCheckpoint });

@@ -903,6 +903,7 @@ export function RideClient({ userId, riderLook = defaultLook, workout: initialWo
 
     try {
       const outcome = await saveFinishedRide(current, {
+        athleteId: userId,
         signal,
         background,
         flush: () => checkpointWriter.flush(),
@@ -919,7 +920,7 @@ export function RideClient({ userId, riderLook = defaultLook, workout: initialWo
     } finally {
       pendingSaveRef.current = null;
     }
-  }, [checkpointAccess, checkpointWriter, rideSync]);
+  }, [checkpointAccess, checkpointWriter, rideSync, userId]);
 
   const waitingToSave = saveState.kind === 'failed' && saveState.waiting;
   useEffect(() => {
