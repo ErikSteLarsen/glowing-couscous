@@ -1160,6 +1160,65 @@ test('a trainer problem shows over the offline notice, but not over a device tha
   }
 });
 
+test('a signed-out or stopped online copy is not promised to this device once it cannot store the ride', async () => {
+  const { errors, close, newContext } = await openFixture({ width: 1280, height: 800 });
+  const refused = async ({ status, reason, kept }) => {
+    // Its own profile: a second ride page in one would find the first one's ride.
+    const context = await newContext();
+    await context.addInitScript(installRideBluetooth);
+    await context.addInitScript(() => {
+      window.Worker = undefined;
+      let current = window.fetch;
+      Object.defineProperty(window, 'fetch', {
+        configurable: true,
+        get: () => async (url, init) => {
+          if (init?.method === 'PUT' && String(url).startsWith('/api/athlete/ride-drafts')) {
+            const { status, reason } = window.draftRefusal;
+            return new Response(JSON.stringify({ reason }), { status });
+          }
+          return current(url, init);
+        },
+        set: (next) => { current = next; },
+      });
+      for (const [store, method] of [[IDBObjectStore, 'put'], [Storage, 'setItem']]) {
+        const write = store.prototype[method];
+        store.prototype[method] = function (...args) {
+          if (window.storageFull) throw new DOMException('Full', 'QuotaExceededError');
+          return write.apply(this, args);
+        };
+      }
+    });
+    const page = await context.newPage();
+    await page.addInitScript((refusal) => { window.draftRefusal = refusal; }, { status, reason });
+    await page.clock.install();
+    await page.goto(`${origin}/?free`);
+    await page.getByRole('region', { name: 'Connect your devices' }).getByRole('button', { name: 'Connect trainer / power', exact: true }).click();
+    await openRouteStep(page, 'Data');
+    await page.getByRole('button', { name: 'Start free ride' }).click();
+    const controls = page.getByRole('region', { name: 'Ride controls' });
+    await expect(async () => {
+      await page.clock.runFor(10_000);
+      await expect(controls.getByText(kept, { exact: false })).toBeVisible({ timeout: 100 });
+    }).toPass({ timeout: 30_000 });
+
+    await page.evaluate(() => { window.storageFull = true; });
+    await expect(async () => {
+      await page.clock.runFor(10_000);
+      await expect(controls.getByText('this device can’t store the ride either. Keep this tab open', { exact: false })).toBeVisible({ timeout: 100 });
+    }).toPass({ timeout: 30_000 });
+    await expect(controls.getByText('kept on this device', { exact: false })).toHaveCount(0);
+  };
+  try {
+    await Promise.all([
+      refused({ status: 401, kept: 'Your ride is kept on this device.' }),
+      refused({ status: 403, reason: 'limit', kept: 'this one is kept on this device only' }),
+    ]);
+    assert.deepEqual(errors, []);
+  } finally {
+    await close();
+  }
+});
+
 test('Center keeps live power, block time and pause accessible with optional stats hidden', async () => {
   const { context, errors, close } = await openFixture({ width: 1280, height: 800 });
   try {
