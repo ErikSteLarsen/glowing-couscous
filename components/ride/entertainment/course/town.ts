@@ -16,6 +16,8 @@ import type { water } from './water';
 /** Metres from the rider within which a tile is shown at all, and in detail. A tile changes back a little later. */
 const FAR = 1150, NEAR = 210, SLACK = 60;
 const STRETCH = 100;
+/** A map that took longer than this to arrive is late for the first view. */
+const LATE_MS = 5000;
 
 type Work = Generator<void, T.Group>;
 type Tile = { i: number; j: number; group: T.Group; near: boolean };
@@ -98,11 +100,14 @@ export function realTown(options: {
   /** What is being built, a little every frame. */
   let work: { build: Work; done: (group: T.Group) => void } | undefined;
   let opening = true, before = 0;
+  const opened = performance.now();
 
   loadCity(id, course, at, loading.signal).then(async (loaded) => {
     const known = await landmarksFor(REAL_ROUTES[id].origin, course.lengthM / 2, loaded.bridges.flatMap(([, , ...ids]) => ids), id);
     const ready = townModel(loaded, known, course.lengthM, renderer, lake, small);
     if (loading.signal.aborted) return;
+    // A map that comes late finds the rider under way: it is built ahead a little at a time, never all at once.
+    opening = performance.now() - opened < LATE_MS;
     city = loaded;
     model = ready;
     hills = ready.earth.hills();

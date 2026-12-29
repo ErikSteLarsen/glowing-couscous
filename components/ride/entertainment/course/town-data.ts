@@ -1,6 +1,6 @@
 import * as T from 'three';
 import { elevationAt, type VirtualCourse } from '@/lib/ride/virtual-course';
-import { loadTownMap } from './town-map';
+import { awaitTownMap } from './town-map';
 import type { RealRouteId } from '@/lib/ride/real-routes';
 import type { roadPath } from './terrain';
 
@@ -439,9 +439,8 @@ export function cityData(file: MapFile, course: VirtualCourse, at: ReturnType<ty
 }
 export type City = ReturnType<typeof cityData>;
 
-/** Loads the map. A failed download leaves the road and hills to ride through. */
+/** Loads the map. Until it arrives, the road and hills are there to ride through. */
 export async function loadCity(id: RealRouteId, course: VirtualCourse, at: ReturnType<typeof roadPath>, signal: AbortSignal): Promise<City> {
-  const text = await loadTownMap(id);
-  signal.throwIfAborted();
+  const text = await awaitTownMap(id, signal);
   return cityData(JSON.parse(text) as MapFile, course, at);
 }
