@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { defaultLook } from '../lib/ride/rider-look.ts';
-import { createTogether } from '../lib/ride-together/client.ts';
+import { createTogether, requestPass } from '../lib/ride-together/client.ts';
 import { createMotionReporter, createRemoteTrack, predict, type Motion } from '../lib/ride-together/motion.ts';
 import { CLOSE, MAX_MESSAGE_BYTES, motionRow, parseClientMessage } from '../lib/ride-together/protocol.ts';
 import { GRACE_MS, LONG_PAUSE_MS, createRoom, lapGap } from '../lib/ride-together/room.ts';
@@ -207,4 +207,22 @@ test('no service, a refused pass and a throwing socket never reach the ride', as
   throwing.update(position);
   assert.equal(throwing.state, 'offline');
   throwing.stop();
+});
+
+test('an unconfirmed sign-in is asked again, a refused pass ends riding together', async () => {
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 5));
+  let status = 401;
+  const accounts: Array<string | null> = [];
+  const fetcher = (async (_input: RequestInfo | URL, init?: RequestInit) => {
+    accounts.push(new Headers(init?.headers).get('X-Ride-Athlete'));
+    return Response.json({}, { status });
+  }) as typeof fetch;
+  const link = createTogether({ now: Date.now, getTicket: () => requestPass(7, 'lakeside', 2, fetcher) });
+  await settle();
+  assert.equal(link.state, 'offline');
+  status = 403;
+  link.online();
+  await settle();
+  assert.equal(link.state, 'stopped');
+  assert.deepEqual(accounts, ['7', '7']);
 });

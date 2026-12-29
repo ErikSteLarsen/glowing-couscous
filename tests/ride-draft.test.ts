@@ -635,6 +635,37 @@ test('a delayed copy of an earlier write never replaces newer state', { skip: di
   });
 });
 
+test('a ride whose sign-in cannot be confirmed keeps trying and catches up', async () => {
+  const time = fakeTime();
+  const writes: RideDraftWrite[] = [];
+  let signedIn = false;
+  const sync = createRideSync({
+    athleteId: 7, ...time,
+    fetcher: (async (_input: RequestInfo | URL, init?: RequestInit) => {
+      writes.push(JSON.parse(String(init?.body)));
+      return signedIn ? Response.json({ sampleCount: 30 }) : Response.json({}, { status: 401 });
+    }) as typeof fetch,
+  });
+  sync.prime(START, 10);
+  sync.update(freeRide(20), { force: true });
+  await settle();
+  assert.equal(sync.getState().kind, 'signed-out');
+  // It retries by itself, and a closing page still gets its one last write.
+  time.advance(2000);
+  await settle();
+  sync.flushOnHide();
+  await settle();
+  assert.equal(writes.length, 3);
+  assert.equal(sync.getState().kind, 'signed-out');
+  // A pause or finish goes out at once, from where the server left off.
+  signedIn = true;
+  sync.update(freeRide(30), { force: true });
+  await settle();
+  assert.equal(writes[3].fromSec, 10);
+  assert.equal(writes[3].rows.length, 20);
+  assert.deepEqual(sync.getState(), { kind: 'online', syncedAtMs: time.now(), behindSec: 0 });
+});
+
 test('a page left open after switching accounts writes nothing into the other account', { skip: disposableDatabaseSkip }, async () => {
   await withDisposableDatabase(async (db) => {
     const [first, second] = await Promise.all([createAthlete(db), createAthlete(db)]);
