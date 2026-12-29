@@ -180,6 +180,7 @@ export function createRideSync({
 
   async function send(recording: RideRecording & { startedAtMs: number }, write: RideDraftWrite, keepalive = false): Promise<'ok' | 'resend' | 'retry' | 'stop'> {
     let response: Response;
+    let body: (Partial<RideDraftAck> & { reason?: string }) | null = null;
     const controller = new AbortController();
     const timeout = keepalive ? null : setTimer(() => controller.abort(), timeoutMs);
     try {
@@ -190,6 +191,14 @@ export function createRideSync({
         keepalive,
         ...(keepalive ? {} : { signal: controller.signal }),
       });
+      // Inside the time limit, since an answer can stop halfway. Cut off, it is no answer, whatever its status said.
+      // A closing page's answer is never read.
+      if (!keepalive) {
+        body = await response.json().catch(() => {
+          controller.signal.throwIfAborted();
+          return null;
+        });
+      }
     } catch {
       return 'retry';
     } finally {
@@ -198,7 +207,6 @@ export function createRideSync({
     if (keepalive || rideStart !== recording.startedAtMs) return 'ok';
     // Saved or discarded on this page meanwhile: that reason stands, whatever this late answer says.
     if (stopped) return 'stop';
-    const body = await response.json().catch(() => null) as (Partial<RideDraftAck> & { reason?: string }) | null;
     const toSec = write.fromSec + write.rows.length;
     if (response.ok && body?.sampleCount === toSec) {
       // Only an accepted write makes this tab the ride's writer; until then every write asks to take it over.
