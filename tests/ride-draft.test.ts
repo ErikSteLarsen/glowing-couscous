@@ -734,6 +734,45 @@ test('a late answer never replaces why this page stopped syncing', async () => {
   assert.deepEqual(states.at(-1), { kind: 'stopped', reason: 'discarded' });
 });
 
+test('an answer that stops halfway is given up on and the write sent again', async () => {
+  for (const status of [200, 403]) {
+    const time = fakeTime();
+    let writes = 0;
+    const sync = createRideSync({
+      athleteId: 1, ...time,
+      fetcher: (async (_input: RequestInfo | URL, init?: RequestInit) => {
+        writes += 1;
+        if (writes > 1) return Response.json({ sampleCount: 30 });
+        // The status arrives, but the body never ends unless the request is aborted.
+        const body = new ReadableStream({ start: (stream) => init!.signal!.addEventListener('abort', () => stream.error(init!.signal!.reason)) });
+        return new Response(body, { status });
+      }) as typeof fetch,
+    });
+    sync.update(freeRide(30), { force: true });
+    await settle();
+    time.advance(20_000);
+    await settle();
+    assert.equal(sync.getState().kind, 'offline', `still waiting on a ${status} answer`);
+    time.advance(2000);
+    await settle();
+    assert.deepEqual([writes, sync.getState().kind], [2, 'online']);
+  }
+});
+
+test('a whole answer counts even when the time limit passed while it was on its way', async () => {
+  const time = fakeTime();
+  const sync = createRideSync({
+    athleteId: 1, ...time,
+    fetcher: (async () => {
+      time.advance(20_000);
+      return Response.json({ sampleCount: 30 });
+    }) as typeof fetch,
+  });
+  sync.update(freeRide(30), { force: true });
+  await settle();
+  assert.equal(sync.getState().kind, 'online');
+});
+
 test('drafts are private, limited, expire, and go with the account', { skip: disposableDatabaseSkip }, async () => {
   await withDisposableDatabase(async (db) => {
     const [rider, other] = await Promise.all([createAthlete(db), createAthlete(db)]);
