@@ -29,6 +29,7 @@ import { createSessionEditorDraftFromPersisted, type PersistedSessionBlock } fro
 
 const MAX_TITLE_LENGTH = 140;
 export const RIDE_SAVED_SHORTER = 'A shorter copy of this ride is already saved. Download a backup to keep the full recording.';
+export const RIDE_LONGER_ONLINE = 'A longer copy of this ride is kept online. Save that one from your unsaved rides, or discard it first.';
 
 export type ActivityImportInput = {
   title: string;
@@ -75,12 +76,15 @@ type ImportDatabase = {
     create(args: unknown): Promise<{ id: number }>;
   };
   /** The server copy of rides in progress; absent in test doubles that don't cover it. */
-  rideDraft?: { updateMany(args: unknown): Promise<{ count: number }> };
+  rideDraft?: { updateMany(args: unknown): Promise<{ count: number }>; count(args: unknown): Promise<number> };
   rideDraftChunk?: { deleteMany(args: unknown): Promise<{ count: number }> };
-  $transaction<T>(operation: (transaction: Omit<ImportDatabase, 'user' | 'rideDraft' | 'rideDraftChunk' | '$transaction'>) => Promise<T>): Promise<T>;
+  $transaction<T>(operation: (transaction: Omit<ImportDatabase, 'user' | 'rideDraftChunk' | '$transaction'>) => Promise<T>): Promise<T>;
 };
 
-type ActivityImportTransaction = Omit<ImportDatabase, 'user' | 'rideDraft' | 'rideDraftChunk' | '$transaction'>;
+type ActivityImportTransaction = Omit<ImportDatabase, 'user' | 'rideDraftChunk' | '$transaction'>;
+
+const openDraftOf = (athleteId: number, startedAtMs: number) => ({ athleteId, startedAtMs: BigInt(startedAtMs), status: { in: ['running', 'paused', 'finished'] } });
+const CLOSED_DRAFT = { status: 'saved', stateJson: '', structureJson: '' };
 
 /** `title`: the saved entry's name, e.g. "Short A + Short B" for a ride that credited two workouts. */
 export type ActivityImportResult =
@@ -212,13 +216,13 @@ export function createActivityImportService({ db = prisma as unknown as ImportDa
     ): Promise<ActivityImportResult> {
       const result = await importRide(userId, input, options);
       // A ride is saved once, so its server copy has done its job: its seconds go, and the closed draft refuses
-      // later writes. A failure here leaves a draft that the next listing closes.
+      // later writes. A new save closed the draft already; this also covers a ride saved before. A failure here leaves
+      // a draft that the next listing closes.
       if (result.ok && db.rideDraft && input && typeof input === 'object' && 'startedAt' in input) {
         const startedAtMs = Date.parse(String(input.startedAt));
         if (Number.isSafeInteger(startedAtMs)) {
-          const ride = { athleteId: userId, startedAtMs: BigInt(startedAtMs) };
-          await db.rideDraft.updateMany({ where: { ...ride, status: { in: ['running', 'paused', 'finished'] } }, data: { status: 'saved', stateJson: '', structureJson: '' } })
-            .then(() => db.rideDraftChunk?.deleteMany({ where: { draft: { ...ride, status: 'saved' } } }))
+          await db.rideDraft.updateMany({ where: openDraftOf(userId, startedAtMs), data: CLOSED_DRAFT })
+            .then(() => db.rideDraftChunk?.deleteMany({ where: { draft: { athleteId: userId, startedAtMs: BigInt(startedAtMs), status: 'saved' } } }))
             .catch((error: unknown) => logRideSaveFailure(error, { step: 'close-draft' }));
         }
       }
@@ -309,6 +313,13 @@ export function createActivityImportService({ db = prisma as unknown as ImportDa
         }) : null;
         if (singleClaim && value.plannedSessionId && !planned) {
           return { ok: false as const, status: 409 as const, error: 'That workout is no longer available. Choose another one.' };
+        }
+        // Saving closes the copy kept online, so one that restores more than this recording refuses the save. It is
+        // closed along with making the activity, so a write can't lengthen it in between.
+        const online = openDraftOf(userId, startedAt.getTime());
+        await transaction.rideDraft?.updateMany({ where: { ...online, stateSec: { lte: value.durationSec } }, data: CLOSED_DRAFT });
+        if (await transaction.rideDraft?.count({ where: { ...online, stateSec: { gt: value.durationSec } } })) {
+          return { ok: false as const, status: 409 as const, error: RIDE_LONGER_ONLINE };
         }
         const workouts = rideWorkoutVisits(rideExecution ?? { segments: [] });
         const candidates = workouts.size ? await transaction.session.findMany({

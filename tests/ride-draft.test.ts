@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import type { PrismaClient } from '../lib/generated/prisma/client.ts';
-import { createActivityImportService } from '../lib/activity-import-service.ts';
+import { createActivityImportService, RIDE_LONGER_ONLINE } from '../lib/activity-import-service.ts';
 import { createRideDraftService } from '../lib/ride-draft-service.ts';
 import { parseCheckpoint, serializeCheckpoint } from '../lib/ride/checkpoint-codec.ts';
 import {
@@ -494,21 +494,21 @@ test('saving closes the draft, late writes cannot bring it back, and the server 
     assert.deepEqual(await service.save(user.id, lost.startedAtMs!, { workoutOpen: async () => false }),
       { ok: true, activityId: activity.id, sessionId: activity.sessionId, duplicate: true }, 'a repeated save answers with the saved activity');
 
-    // A draft whose ride was saved elsewhere, with its cleanup lost, is closed when listed.
+    // A draft left open beside its saved activity is closed when listed.
     const leftover = createRideSync({ athleteId: user.id, fetcher: serverFor(service, user.id, network), ...time });
     time.advance(3_600_000);
     let twice = startRecording(createFreeRideRecording(220), plan, time.now());
     twice = await ride(twice, plan, 40, { sync: leftover, time });
     assert.equal(await leftover.flush(30_000), true);
-    await createActivityImportService({ db: { ...db, rideDraft: undefined, rideDraftChunk: undefined, $transaction: db.$transaction.bind(db), user: db.user, session: db.session, activity: db.activity } as never })
-      .importForUser(user.id, toImportPayload(finishRecording(twice, plan, time.now())));
+    assert.ok((await imports.importForUser(user.id, toImportPayload(finishRecording(twice, plan, time.now())))).ok);
+    await db.rideDraft.updateMany({ where: { startedAtMs: BigInt(twice.startedAtMs!) }, data: { status: 'running' } });
     assert.equal(await openDrafts(db), 1);
     assert.deepEqual(await service.list(user.id), []);
     assert.equal(await openDrafts(db), 0);
   });
 });
 
-test('a write that arrives while the server saves the ride is refused after it, and stays on its device', { skip: disposableDatabaseSkip }, async () => {
+test('a write that arrives while the server saves the ride is saved with it, never cut off', { skip: disposableDatabaseSkip }, async () => {
   await withDisposableDatabase(async (db) => {
     const user = await createAthlete(db);
     const imports = createActivityImportService({ db: db as never });
@@ -526,36 +526,59 @@ test('a write that arrives while the server saves the ride is refused after it, 
     const later = freeRide(130);
     let during: Awaited<ReturnType<typeof service.append>> | undefined;
     arrive = async () => {
+      arrive = async () => undefined;
       during = await service.append(user.id, START, writeOf(later, { writerId, rev: 2, fromSec: 120, takeover: false }));
     };
     const saved = await service.save(user.id, START, { workoutOpen: async () => false });
     assert.ok(saved.ok, JSON.stringify(saved));
     assert.ok(during?.ok, 'the save never holds up a write');
-    assert.equal((await db.activity.findFirstOrThrow()).durationSec, 120, 'the activity is what the save loaded');
+    assert.equal((await db.activity.findFirstOrThrow()).durationSec, 130, 'the longer copy is loaded and saved');
     assert.deepEqual(await service.append(user.id, START, writeOf(freeRide(140), { writerId, rev: 3, fromSec: 130, takeover: false })), { ok: false, status: 410, reason: 'saved' },
       'the recording device learns the ride is saved and keeps its later seconds');
     assert.equal(await openDrafts(db), 0);
     assert.equal(await db.rideDraftChunk.count(), 0);
+
+    // Written to during every attempt, the copy online is left whole for the next try.
+    const next = START + 3_600_000;
+    assert.ok((await service.append(user.id, next, writeOf(freeRide(120, next), { writerId }))).ok);
+    let seconds = 120;
+    let rev = 1;
+    arrive = async () => {
+      const fromSec = seconds;
+      seconds += 10;
+      rev += 1;
+      assert.ok((await service.append(user.id, next, writeOf(freeRide(seconds, next), { writerId, rev, fromSec, takeover: false }))).ok);
+    };
+    assert.deepEqual(await service.save(user.id, next, { workoutOpen: async () => false }), { ok: false, status: 409, error: RIDE_LONGER_ONLINE });
+    assert.equal((await service.load(user.id, next))?.recording.timerSec, seconds);
+    arrive = async () => undefined;
+    assert.ok((await service.save(user.id, next, { workoutOpen: async () => false })).ok);
+    assert.equal((await db.activity.findFirstOrThrow({ where: { startedAt: new Date(next) } })).durationSec, seconds);
   });
 });
 
-test('a shorter copy saved on one device closes the longer online copy for good', { skip: disposableDatabaseSkip }, async () => {
+test('a shorter copy cannot be saved over a longer one kept online', { skip: disposableDatabaseSkip }, async () => {
   await withDisposableDatabase(async (db) => {
     const user = await createAthlete(db);
     const imports = createActivityImportService({ db: db as never });
     const service = createRideDraftService({ db, importRide: (userId, input, options) => imports.importForUser(userId, input, options) });
-    const tablet = freeRide(200);
+    const shortCopy = (startedAtMs: number) => toImportPayload(finishRecording(freeRide(95, startedAtMs), freeRidePlan(220), startedAtMs + 96_000));
     const writerId = randomUUID();
-    assert.ok((await service.append(user.id, START, writeOf(tablet, { writerId }))).ok);
-    // The laptop saves its 95 seconds of the same ride.
-    const laptop = finishRecording(freeRide(95), freeRidePlan(220), START + 96_000);
-    assert.ok((await imports.importForUser(user.id, toImportPayload(laptop))).ok);
-    assert.deepEqual(await service.list(user.id), [], 'the ride is saved, so nothing waits online');
-    const longer = freeRide(210);
-    assert.deepEqual(await service.append(user.id, START, writeOf(longer, { writerId, rev: 2, fromSec: 200, takeover: false })), { ok: false, status: 410, reason: 'saved' });
-    assert.deepEqual(await service.append(user.id, START, writeOf(longer)), { ok: false, status: 410, reason: 'saved' }, 'not even as a new draft');
-    const again = await service.save(user.id, START, { workoutOpen: async () => false });
-    assert.ok(again.ok && again.duplicate);
+    assert.ok((await service.append(user.id, START, writeOf(freeRide(200), { writerId }))).ok);
+    // The laptop tries to save its 95 seconds of the ride the tablet went on with.
+    assert.deepEqual(await imports.importForUser(user.id, shortCopy(START)), { ok: false, status: 409, error: RIDE_LONGER_ONLINE });
+    assert.equal(await db.activity.count(), 0);
+    assert.ok((await service.append(user.id, START, writeOf(freeRide(210), { writerId, rev: 2, fromSec: 200, takeover: false }))).ok);
+    assert.ok((await service.save(user.id, START, { workoutOpen: async () => false })).ok);
+    assert.equal((await db.activity.findFirstOrThrow()).durationSec, 210);
+    const again = await imports.importForUser(user.id, shortCopy(START));
+    assert.ok(again.ok && again.duplicate, 'the laptop then learns the ride is saved');
+
+    // Discarding the copy online lets the shorter one be saved instead.
+    const next = START + 3_600_000;
+    assert.ok((await service.append(user.id, next, writeOf(freeRide(200, next)))).ok);
+    await service.remove(user.id, next);
+    assert.ok((await imports.importForUser(user.id, shortCopy(next))).ok);
   });
 });
 

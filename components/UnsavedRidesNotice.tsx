@@ -42,7 +42,7 @@ type FollowedWorkout = { sessionId: number; title: string };
 type SaveState = { kind: 'saving' } | { kind: 'failed'; error: string } | { kind: 'saved'; sessionId: number; title: string; cleanupPending?: true };
 /** A ride kept online that this device has no copy of, or a shorter one: recorded elsewhere, or this device's storage was cleared. */
 type OnlineRide = { draft: RideDraftSummary; resumable: boolean };
-const onlineId = (draft: RideDraftSummary) => `online-${draft.startedAtMs}`;
+const onlineId = ({ startedAtMs }: { startedAtMs: number | null }) => `online-${startedAtMs}`;
 
 const closedReason: Record<RideSessionStatus | 'missing', string | null> = {
   planned: null,
@@ -187,7 +187,11 @@ export function UnsavedRidesNotice({ userId, excludeSessionId, home = false }: {
         });
       });
       if (!result.ok) {
-        setSaves((previous) => ({ ...previous, [id]: { kind: 'failed', error: result.error } }));
+        // The server may refuse this copy because a longer one is kept online. Loading the list again shows that one
+        // in this entry's place, so the reason goes with it.
+        const failed: SaveState = { kind: 'failed', error: result.error };
+        setSaves((previous) => ({ ...previous, [id]: failed, [onlineId(recording)]: failed }));
+        setRefreshCount((count) => count + 1);
         return;
       }
       setSaves((previous) => ({
@@ -251,6 +255,12 @@ export function UnsavedRidesNotice({ userId, excludeSessionId, home = false }: {
       setRefreshCount((count) => count + 1);
     } else {
       setOnline((previous) => previous.filter((entry) => entry.draft.startedAtMs !== draft.startedAtMs));
+      // A shorter device copy of the ride takes this entry's place, without the reason it was refused for.
+      setSaves((previous) => {
+        const { [storedRideId({ sessionId: draft.originSessionId })]: device, ...others } = previous;
+        return device?.kind === 'failed' ? others : previous;
+      });
+      setRefreshCount((count) => count + 1);
     }
     return null;
   };

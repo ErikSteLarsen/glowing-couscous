@@ -158,8 +158,9 @@ The server keeps its own copy of a ride in progress (`RideDraft` and append-only
 `RideDraftChunk`, owner `lib/ride-draft-service.ts`, browser side
 `lib/ride/ride-sync.ts`, routes under `/api/athlete/ride-drafts`). Writes append
 only to the exact seconds the server holds, proven by a rolling digest. Saving or
-discarding closes the draft as a marker that refuses late writes. Recovery
-prefers it when it holds more of the ride than the device. See
+discarding closes the draft as a marker that refuses late writes. A recording
+shorter than the draft can restore is not saved over it. Recovery prefers the
+draft when it holds more of the ride than the device. See
 [ride recovery](docs/RIDE-RECOVERY.md).
 
 ### Real street courses

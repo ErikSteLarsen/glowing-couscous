@@ -1,6 +1,6 @@
 import type { PrismaClient } from './generated/prisma/client.ts';
 import { prisma } from './prisma.ts';
-import { activityImportService, type ActivityImportResult } from './activity-import-service.ts';
+import { activityImportService, RIDE_LONGER_ONLINE, type ActivityImportResult } from './activity-import-service.ts';
 import { dayKeyInZone } from './user-time.ts';
 import { finishRideCheckpoint, rideSaveTarget, toImportPayload, type RideRecording, type RideSample } from './ride/recorder.ts';
 import {
@@ -40,6 +40,8 @@ type LockedDraft = { id: number; status: string; sampleCount: number; digest: st
 
 /** Statuses of a ride still being recorded; `saved` and `discarded` mark a closed ride whose late writes are refused. */
 const OPEN_STATUSES = ['running', 'paused', 'finished'];
+/** How often a server save reloads a draft that grew while it was being saved. */
+const SAVE_ATTEMPTS = 3;
 const NOT_FOUND = { ok: false, status: 404, error: 'This ride is no longer saved online.' } as const;
 const json = (value: unknown) => (value === undefined ? null : JSON.stringify(value));
 const isUniqueViolation = (error: unknown) => !!error && typeof error === 'object' && 'code' in error && error.code === 'P2002';
@@ -259,25 +261,31 @@ export function createRideDraftService({ db = prisma, importRide, now = Date.now
 
     /**
      * Saves a draft as an activity without the device that recorded it: to the workout it was riding when that is
-     * still open, otherwise as its own activity. The importer closes the draft, so a write that arrives meanwhile is
-     * refused after it and its seconds stay on the device that recorded them. Saving again returns the activity.
+     * still open, otherwise as its own activity. It never holds up a write: one that lengthens the draft meanwhile
+     * makes the importer refuse, and the longer copy is loaded and saved instead. The importer closes the draft, so
+     * later writes are refused and their seconds stay on the device that recorded them. Saving again returns the
+     * activity.
      */
     async save(
       userId: number,
       startedAtMs: number,
       { timeZone, workoutOpen }: { timeZone?: string; workoutOpen: (sessionId: number) => Promise<boolean> },
     ): Promise<RideDraftSaveResult> {
-      const loaded = await loadFrom(db, userId, startedAtMs);
-      if (!loaded) {
-        const activity = await savedActivity(db, userId, startedAtMs);
-        return activity?.sessionId != null ? { ok: true, activityId: activity.id, sessionId: activity.sessionId, duplicate: true } : NOT_FOUND;
+      for (let attempt = 1; ; attempt += 1) {
+        const loaded = await loadFrom(db, userId, startedAtMs);
+        if (!loaded) {
+          const activity = await savedActivity(db, userId, startedAtMs);
+          return activity?.sessionId != null ? { ok: true, activityId: activity.id, sessionId: activity.sessionId, duplicate: true } : NOT_FOUND;
+        }
+        const finished = finishRideCheckpoint(loaded.recording, loaded.savedAtMs);
+        const target = rideSaveTarget(finished);
+        const standalone = target !== null && !await workoutOpen(target.sessionId);
+        const payload = toImportPayload(finished, { standalone });
+        const localDay = timeZone ? dayKeyInZone(new Date(startedAtMs), timeZone) : payload.localDay;
+        const result = await importForUser(userId, { ...payload, localDay }, { timeZone });
+        // Writes arrive about once a minute, so a few attempts are plenty; the draft is whole for another try.
+        if (result.ok || result.error !== RIDE_LONGER_ONLINE || attempt === SAVE_ATTEMPTS) return result;
       }
-      const finished = finishRideCheckpoint(loaded.recording, loaded.savedAtMs);
-      const target = rideSaveTarget(finished);
-      const standalone = target !== null && !await workoutOpen(target.sessionId);
-      const payload = toImportPayload(finished, { standalone });
-      const localDay = timeZone ? dayKeyInZone(new Date(startedAtMs), timeZone) : payload.localDay;
-      return importForUser(userId, { ...payload, localDay }, { timeZone });
     },
   };
 }
