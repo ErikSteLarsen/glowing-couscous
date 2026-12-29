@@ -187,9 +187,11 @@ function subscribeRideWidth(onChange: () => void) {
   };
 }
 
+const RIDE_NOT_KEPT = 'This device may not have your whole ride. Keep this page open until it saves, or download the backup.';
+
 type SaveState =
   | { kind: 'idle' }
-  | { kind: 'saving'; attempt: number }
+  | { kind: 'saving'; attempt: number; kept: boolean }
   | RideSaveOutcome;
 
 /**
@@ -893,19 +895,20 @@ export function RideClient({ userId, riderLook = defaultLook, workout: initialWo
     if (savedRef.current || current.status !== 'finished' || current.timerSec === 0) return;
     if (pendingSaveRef.current) {
       // Try again during a background attempt: that attempt's answer is the one to wait for.
-      if (!background) setSaveState({ kind: 'saving', attempt: 1 });
+      if (!background) setSaveState({ kind: 'saving', attempt: 1, kept: false });
       return;
     }
     const operation = new AbortController();
     pendingSaveRef.current = operation;
     const { signal } = operation;
-    if (!background) setSaveState({ kind: 'saving', attempt: 1 });
+    if (!background) setSaveState({ kind: 'saving', attempt: 1, kept: false });
 
     try {
       const outcome = await saveFinishedRide(current, {
         signal,
         background,
-        flush: () => checkpointWriter.flush(),
+        // Without access nothing was written, so an idle writer doesn't mean the ride is on this device.
+        flush: async () => await checkpointWriter.flush() && checkpointAccess === 'ready',
         acknowledge: (savedSessionId) => checkpointWriter.acknowledge(current, savedSessionId, checkpointAccess !== 'ready'),
         onConfirmed: () => {
           savedRef.current = true;
@@ -913,7 +916,7 @@ export function RideClient({ userId, riderLook = defaultLook, workout: initialWo
           rideSync.stop('saved');
           setCheckpointFailed(false);
         },
-        onAttempt: (attempt) => setSaveState({ kind: 'saving', attempt }),
+        onAttempt: (attempt, kept) => setSaveState({ kind: 'saving', attempt, kept }),
       });
       if (outcome) setSaveState(outcome);
     } finally {
@@ -1309,8 +1312,8 @@ export function RideClient({ userId, riderLook = defaultLook, workout: initialWo
             <div className="mt-2 min-h-5 text-[14px]">
               {saveState.kind === 'saved' ? <p role="status" className="text-[var(--status-success)]">{saveState.title ? `Saved as “${saveState.title}” in My activities.` : 'Saved and added to My activities.'}{saveState.note ? ` ${saveState.note}` : ''}</p> : null}
               {saveState.kind === 'saved' && saveState.activityId !== null ? <p className="mt-1 text-[var(--text-secondary)]">Upload it to Strava now or later from Activities.</p> : null}
-              {saveState.kind === 'failed' ? <p role="alert" className="text-[var(--status-danger)]">{saveState.error}{saveState.waiting ? ' Your ride is kept on this device and saves by itself when the connection returns.' : ''}</p> : null}
-              {saveState.kind === 'saving' ? <p role="status" className="text-[var(--text-secondary)]">Saving to Tempo…</p> : null}
+              {saveState.kind === 'failed' ? <p role="alert" className="text-[var(--status-danger)]">{saveState.error}{!saveState.waiting ? '' : saveState.kept ? ' Your ride is kept on this device and saves by itself when the connection returns.' : ` ${RIDE_NOT_KEPT}`}</p> : null}
+              {saveState.kind === 'saving' ? <p role="status" className="text-[var(--text-secondary)]">{saveState.attempt === 1 ? 'Saving to Tempo…' : `Tempo can’t be reached yet. ${saveState.kept ? 'Your ride is kept on this device.' : RIDE_NOT_KEPT}`}</p> : null}
               {timerSec >= MAX_ACTIVITY_IMPORT_DURATION_SEC ? <p className="text-[var(--text-secondary)]">This ride reached the 36-hour recording limit.</p> : null}
             {saveState.kind === 'idle' ? <p className="text-[var(--text-secondary)]">Your ride stays on this device until it’s saved to Tempo. You can save or discard it later from Ride.</p> : null}
             </div>
