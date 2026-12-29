@@ -1,6 +1,6 @@
 import * as T from 'three';
 import { elevationAt, type VirtualCourse } from '@/lib/ride/virtual-course';
-import { loadTownMap } from './town-map';
+import { awaitTownMap } from './town-map';
 import type { RealRouteId } from '@/lib/ride/real-routes';
 import type { roadPath } from './terrain';
 
@@ -212,13 +212,16 @@ export function cityData(file: MapFile, course: VirtualCourse, at: ReturnType<ty
     }
     return most;
   }
-  /** Height of the ground. It lies level with the ridden road on both sides, then rises or falls to the land as a bank. */
+  /**
+   * Height of the ground. It lies level with the ridden road on both sides, then rises or falls to the land as a bank.
+   * A bridge's bank comes in only beyond the level verge, or the flat triangles the ground is drawn in carry it over the road.
+   */
   function height(x: number, z: number) {
     const own = natural(x, z), near = nearestRoad(x, z, false);
     let ground = own;
     if (near) {
       const level = near.y - 0.12, steep = Math.max(0, near.away - VERGE) * BANK;
-      ground = T.MathUtils.lerp(T.MathUtils.clamp(own, level - steep, level + steep), own, Math.max(T.MathUtils.smoothstep(near.away, 16, 24), near.away > 6 ? banked(x, z) : 0));
+      ground = T.MathUtils.lerp(T.MathUtils.clamp(own, level - steep, level + steep), own, Math.max(T.MathUtils.smoothstep(near.away, 16, 24), banked(x, z) * T.MathUtils.smoothstep(near.away, VERGE, 10)));
     }
     // Where a ridden bridge lands, the land stays under it.
     const over = nearestRoad(x, z, true, VERGE);
@@ -439,9 +442,8 @@ export function cityData(file: MapFile, course: VirtualCourse, at: ReturnType<ty
 }
 export type City = ReturnType<typeof cityData>;
 
-/** Loads the map. A failed download leaves the road and hills to ride through. */
+/** Loads the map. Until it arrives, the road and hills are there to ride through. */
 export async function loadCity(id: RealRouteId, course: VirtualCourse, at: ReturnType<typeof roadPath>, signal: AbortSignal): Promise<City> {
-  const text = await loadTownMap(id);
-  signal.throwIfAborted();
+  const text = await awaitTownMap(id, signal);
   return cityData(JSON.parse(text) as MapFile, course, at);
 }

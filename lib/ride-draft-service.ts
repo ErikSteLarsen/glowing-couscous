@@ -210,7 +210,7 @@ export function createRideDraftService({ db = prisma, importRide, now = Date.now
         where: { athleteId: userId, ...(origin !== undefined ? { originSessionId: origin } : {}), status: { in: OPEN_STATUSES }, stateSec: { gt: 0 } },
         orderBy: { updatedAt: 'desc' },
         take: RIDE_DRAFT_LIMIT,
-        select: { id: true, startedAtMs: true, originSessionId: true, title: true, status: true, stateSec: true, savedAtMs: true },
+        select: { id: true, startedAtMs: true, originSessionId: true, title: true, status: true, stateSec: true, sampleCount: true, savedAtMs: true },
       });
       if (drafts.length === 0) return [];
       const saved = await db.activity.findMany({
@@ -226,6 +226,7 @@ export function createRideDraftService({ db = prisma, importRide, now = Date.now
         title: draft.title,
         status: draft.status as RideDraftSummary['status'],
         timerSec: draft.stateSec,
+        heldSec: draft.sampleCount,
         savedAtMs: Number(draft.savedAtMs),
       }));
     },

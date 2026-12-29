@@ -117,6 +117,47 @@ test('ride setup is one centered column that fits the screen, with the session u
   }
 });
 
+for (const [width, height] of [[1440, 900], [390, 844]]) test(`busiest routes come first, without moving tiles when counts arrive late, at ${width}px`, async () => {
+  const { context, errors, close } = await openFixture({ width, height }, { styled: true });
+  try {
+    const riding = { kongsberg: { count: 3, riders: [] }, drammen: { count: 1, riders: [] } };
+    const answer = Promise.withResolvers();
+    await context.route(`${origin}/api/ride-together`, async (route) => {
+      await answer.promise;
+      await route.fulfill({ json: { settings: { enabled: false, alias: '', sharePower: false }, riding } });
+    });
+    const page = await context.newPage();
+    await page.goto(`${origin}/?free&together`);
+    await openRouteStep(page);
+    const routes = page.getByRole('group', { name: 'Route' }), tiles = routes.getByRole('button');
+    const names = (courses) => courses.map(({ name }) => new RegExp(`^${name}`));
+    const usual = Object.values(COURSES);
+    await expect(tiles).toHaveText(names(usual));
+    const places = () => tiles.evaluateAll((nodes) => nodes.map((node) => { const { x, y, width, height } = node.getBoundingClientRect(); return [node.title, x, y, width, height]; }));
+    const before = await places();
+    answer.resolve();
+    await expect(routes.getByText('3 online')).toBeVisible();
+    assert.deepEqual(await places(), before, 'late counts move no tile');
+
+    const chosen = routes.getByRole('button', { name: /^Hokksund/ });
+    await chosen.click();
+    await page.getByRole('button', { name: 'Back', exact: true }).click();
+    await page.getByRole('button', { name: 'Next', exact: true }).press('Enter');
+    const busiest = [COURSES.kongsberg, COURSES.drammen];
+    await expect(tiles).toHaveText(names([...busiest, ...usual.filter((course) => !busiest.includes(course))]));
+    await expect(page.getByRole('heading', { name: 'Choose your route' })).toBeFocused();
+    await expect(chosen).toHaveAttribute('aria-pressed', 'true');
+    await expect(chosen).toBeInViewport();
+    if (process.env.UI_SCREENSHOT_DIR) {
+      await routes.evaluate((node) => { node.scrollTop = 0; });
+      await page.screenshot({ path: join(process.env.UI_SCREENSHOT_DIR, `route-busiest-${width}.png`) });
+    }
+    assert.deepEqual(errors, []);
+  } finally {
+    await close();
+  }
+});
+
 test('course shows the active workout and next block, then clears them in free ride', async () => {
   const { context, errors, close } = await openFixture({ width: 1280, height: 800 });
   try {
@@ -974,6 +1015,212 @@ test('a device copy refused for a longer online one is not sent again, and the l
     await page.getByRole('button', { name: 'Save what I have' }).waitFor();
     assert.equal(await page.getByRole('alert').count(), 0);
     assert.equal(await page.evaluate(() => localStorage.getItem('test-saves')), '1');
+    assert.deepEqual(errors, []);
+  } finally {
+    await close();
+  }
+});
+
+test('while a finished ride cannot reach Tempo, the device copy is promised only if it was written', async () => {
+  const { errors, close, newContext } = await openFixture({ width: 1280, height: 800 });
+  try {
+    await Promise.all([false, true].map(async (storageFull) => {
+      const context = await newContext();
+      await context.addInitScript((full) => {
+        const stubbed = Object.getOwnPropertyDescriptor(window, 'fetch').value;
+        let current = stubbed;
+        Object.defineProperty(window, 'fetch', {
+          configurable: true,
+          get: () => async (url, init) => {
+            if (String(url) === '/api/activity-imports') throw new TypeError('Failed to fetch');
+            return current(url, init);
+          },
+          set: (next) => { current = next; },
+        });
+        if (!full) return;
+        for (const [store, method] of [[IDBObjectStore, 'put'], [Storage, 'setItem']]) {
+          store.prototype[method] = () => { throw new DOMException('Full', 'QuotaExceededError'); };
+        }
+      }, storageFull);
+      const page = await context.newPage();
+      await page.clock.install();
+      await page.goto(`${origin}/?ride&free`);
+      await openRouteStep(page, 'Data');
+      await page.getByRole('button', { name: 'Start without devices' }).click();
+      await page.clock.fastForward(1000);
+      await page.getByRole('button', { name: 'Finish ride', exact: true }).or(page.getByRole('button', { name: 'Finish', exact: true })).first().click();
+      await page.getByRole('button', { name: 'Finish and save' }).click();
+      const status = page.getByRole('status').filter({ hasText: 'Tempo can’t be reached yet.' });
+      await expect(async () => {
+        await page.clock.runFor(500);
+        await expect(status).toBeVisible({ timeout: 100 });
+      }).toPass({ timeout: 20_000 });
+      const promise = storageFull ? 'Keep this page open until it saves, or download the backup.' : 'Your ride is kept on this device';
+      await expect(status).toContainText(promise);
+      const failed = page.getByRole('alert').filter({ hasText: 'Could not reach Tempo.' });
+      await expect(async () => {
+        await page.clock.runFor(8000);
+        await expect(failed).toBeVisible({ timeout: 100 });
+      }).toPass({ timeout: 20_000 });
+      await expect(failed).toContainText(promise);
+      await expect(page.getByRole('button', { name: 'Download backup' })).toBeVisible();
+    }));
+    assert.deepEqual(errors, []);
+  } finally {
+    await close();
+  }
+});
+
+test('discarding a ride kept online names that copy, and leaves one that has grown since it was listed', async () => {
+  const { context, errors, close } = await openFixture();
+  try {
+    await context.addInitScript(() => {
+      let current = Object.getOwnPropertyDescriptor(window, 'fetch').value;
+      window.heldSec = 600;
+      Object.defineProperty(window, 'fetch', {
+        configurable: true,
+        get: () => async (url, init) => {
+          if (!String(url).startsWith('/api/athlete/ride-drafts')) return current(url, init);
+          if (init?.method === 'DELETE') {
+            const upTo = new URL(url, location.href).searchParams.get('upTo');
+            if (upTo !== null && window.heldSec > Number(upTo)) return Response.json({ reason: 'continued' }, { status: 409 });
+            window.heldSec = 0;
+            return new Response(null, { status: 204 });
+          }
+          const draft = { startedAtMs: 1_800_000_000_000, originSessionId: null, title: 'Free ride', status: 'paused', timerSec: window.heldSec, heldSec: window.heldSec, savedAtMs: 1_800_000_600_000 };
+          return Response.json({ drafts: window.heldSec ? [draft] : [] });
+        },
+        set: (next) => { current = next; },
+      });
+    });
+    const page = await context.newPage();
+    await page.goto(`${origin}/?notice`);
+    await page.getByText('10m recorded, kept online', { exact: false }).waitFor();
+    // Another device rides on after the list loaded.
+    await page.evaluate(() => { window.heldSec = 1200; });
+    const dialog = page.getByRole('alertdialog', { name: 'Discard this unsaved ride?' });
+    await page.getByRole('button', { name: 'Discard…' }).click();
+    await expect(dialog).toContainText('This permanently removes the copy of “Free ride” kept online.');
+    await dialog.getByRole('button', { name: 'Discard ride' }).click();
+    await dialog.waitFor({ state: 'hidden' });
+    await page.getByRole('alert').filter({ hasText: 'More of this ride has been recorded, so it was not discarded.' }).waitFor();
+    await page.getByText('20m recorded, kept online', { exact: false }).waitFor();
+
+    await page.getByRole('button', { name: 'Discard…' }).click();
+    await dialog.getByRole('button', { name: 'Discard ride' }).click();
+    await dialog.waitFor({ state: 'hidden' });
+    await page.getByText('kept online', { exact: false }).waitFor({ state: 'detached' });
+    assert.equal(await page.evaluate(() => window.heldSec), 0);
+    assert.deepEqual(errors, []);
+  } finally {
+    await close();
+  }
+});
+
+test('discarding a device copy leaves one recorded further online, and lists it', async () => {
+  const { context, errors, close } = await openFixture();
+  try {
+    await context.addInitScript(() => {
+      let current = Object.getOwnPropertyDescriptor(window, 'fetch').value;
+      Object.defineProperty(window, 'fetch', {
+        configurable: true,
+        get: () => async (url, init) => {
+          if (!String(url).startsWith('/api/athlete/ride-drafts')) return current(url, init);
+          // Another device has recorded more of the same ride by the time this one is discarded.
+          if (init?.method === 'DELETE') {
+            window.continuedAtMs = Number(new URL(url, location.href).pathname.split('/').at(-1));
+            return Response.json({ reason: 'continued' }, { status: 409 });
+          }
+          const startedAtMs = window.continuedAtMs;
+          const draft = { startedAtMs, originSessionId: null, title: 'Free ride', status: 'paused', timerSec: 1200, heldSec: 1200, savedAtMs: startedAtMs + 1_200_000 };
+          return Response.json({ drafts: startedAtMs ? [draft] : [] });
+        },
+        set: (next) => { current = next; },
+      });
+    });
+    const page = await context.newPage();
+    await page.clock.install();
+    await page.goto(`${origin}/?ride&free`);
+    await openRouteStep(page, 'Data');
+    await page.getByRole('button', { name: 'Start without devices' }).click();
+    await page.clock.fastForward(1000);
+    await page.getByRole('button', { name: 'Pause', exact: true }).click();
+    await page.getByRole('button', { name: 'Resume', exact: true }).waitFor();
+    // Leave the ride page only once its checkpoint is stored.
+    await expect.poll(() => page.evaluate(() => new Promise((resolve) => {
+      const open = indexedDB.open('tempo-ride-checkpoints', 1);
+      open.onsuccess = () => {
+        const count = open.result.transaction('recordings').objectStore('recordings').count();
+        count.onsuccess = () => { open.result.close(); resolve(count.result); };
+      };
+    }))).toBe(1);
+    const dialog = page.getByRole('alertdialog', { name: 'Discard this unsaved ride?' });
+    await page.goto(`${origin}/?notice`);
+    await page.getByRole('button', { name: 'Discard…' }).click();
+    await expect(dialog).toContainText('from this device, along with any copy kept online.');
+    await dialog.getByRole('button', { name: 'Discard ride' }).click();
+    await page.getByText('20m recorded, kept online', { exact: false }).waitFor();
+    assert.equal(await page.getByRole('listitem').count(), 1);
+    assert.deepEqual(errors, []);
+  } finally {
+    await close();
+  }
+});
+
+test('a trainer problem shows over the offline notice, but not over a device that cannot store the ride', async () => {
+  const { context, errors, close } = await openFixture({ width: 1280, height: 800 });
+  try {
+    await context.addInitScript(() => { window.Worker = undefined; });
+    await context.addInitScript(installRideBluetooth);
+    await context.addInitScript(() => {
+      const stubbed = Object.getOwnPropertyDescriptor(window, 'fetch').value;
+      let current = stubbed;
+      Object.defineProperty(window, 'fetch', {
+        configurable: true,
+        get: () => async (url, init) => {
+          if (String(url).startsWith('/api/athlete/ride-drafts')) throw new TypeError('Failed to fetch');
+          return current(url, init);
+        },
+        set: (next) => { current = next; },
+      });
+      for (const [store, method] of [[IDBObjectStore, 'put'], [Storage, 'setItem']]) {
+        const write = store.prototype[method];
+        store.prototype[method] = function (...args) {
+          if (window.storageFull) throw new DOMException('Full', 'QuotaExceededError');
+          return write.apply(this, args);
+        };
+      }
+    });
+    const page = await context.newPage();
+    await page.clock.install();
+    await page.goto(`${origin}/?free`);
+    await page.getByRole('region', { name: 'Connect your devices' }).getByRole('button', { name: 'Connect trainer / power', exact: true }).click();
+    await openRouteStep(page, 'Data');
+    await page.getByRole('button', { name: 'Start free ride' }).click();
+    const controls = page.getByRole('region', { name: 'Ride controls' });
+    await expect(async () => {
+      await page.clock.runFor(10_000);
+      await expect(controls.getByText('You’re offline.', { exact: false })).toBeVisible({ timeout: 100 });
+    }).toPass({ timeout: 30_000 });
+
+    // The trainer stops sending while still connected.
+    await page.evaluate(() => { window.trainerQuiet = true; });
+    await page.clock.runFor(15_000);
+    await expect(controls.getByRole('button', { name: 'Reconnect trainer' })).toBeVisible();
+
+    // The trainer drops and does not come back.
+    await page.evaluate(() => {
+      window.rideTrainer.gatt.connect = () => new Promise(() => {});
+      window.rideTrainer.dispatchEvent(new Event('gattserverdisconnected'));
+    });
+    await page.clock.runFor(1000);
+    await expect(controls.getByText('Trainer / power disconnected. Reconnecting…')).toBeVisible();
+
+    await page.evaluate(() => { window.storageFull = true; });
+    await expect(async () => {
+      await page.clock.runFor(10_000);
+      await expect(controls.getByText('this device can’t store the ride either', { exact: false })).toBeVisible({ timeout: 100 });
+    }).toPass({ timeout: 30_000 });
     assert.deepEqual(errors, []);
   } finally {
     await close();

@@ -147,9 +147,12 @@ export function UnsavedRidesNotice({ userId, excludeSessionId, home = false }: {
         return clearRideCheckpoint(userId, recording.sessionId);
       });
       if (!cleared) return RIDE_CLEANUP_FAILED;
-      // Its online copy goes too; offline, that copy is listed here afterwards and can be discarded then.
+      // Its online copy goes too; offline, that copy is listed here afterwards and can be discarded then. So is one
+      // that has grown longer than this device's.
       const { startedAtMs } = target.ride.recording;
-      if (startedAtMs !== null) await discardRideDraft(userId, startedAtMs, { upToSec: target.ride.recording.timerSec });
+      if (startedAtMs !== null && await discardRideDraft(userId, startedAtMs, { upToSec: target.ride.recording.timerSec }) === 'kept') {
+        setRefreshCount((count) => count + 1);
+      }
       setRides((previous) => previous.filter(({ ride }) => ride.recording.sessionId !== target.ride.recording.sessionId));
       return null;
     } catch (error) {
@@ -244,14 +247,21 @@ export function UnsavedRidesNotice({ userId, excludeSessionId, home = false }: {
   };
 
   const discardOnlineRide = async (draft: RideDraftSummary) => {
-    if (!await discardRideDraft(userId, draft.startedAtMs)) return 'Could not discard this ride. Check your connection and try again.';
-    setOnline((previous) => previous.filter((entry) => entry.draft.startedAtMs !== draft.startedAtMs));
-    // A shorter device copy of the ride takes this entry's place, without the reason it was refused for.
-    setSaves((previous) => {
-      const { [storedRideId({ sessionId: draft.originSessionId })]: device, ...others } = previous;
-      return device?.kind === 'failed' ? others : previous;
-    });
-    setRefreshCount((count) => count + 1);
+    const discarded = await discardRideDraft(userId, draft.startedAtMs, { upToSec: draft.heldSec });
+    if (!discarded) return 'Could not discard this ride. Check your connection and try again.';
+    if (discarded === 'kept') {
+      // Recorded further since this list was loaded: show what is there now and let the rider choose again.
+      setSaves((previous) => ({ ...previous, [onlineId(draft)]: { kind: 'failed', error: 'More of this ride has been recorded, so it was not discarded.' } }));
+      setRefreshCount((count) => count + 1);
+    } else {
+      setOnline((previous) => previous.filter((entry) => entry.draft.startedAtMs !== draft.startedAtMs));
+      // A shorter device copy of the ride takes this entry's place, without the reason it was refused for.
+      setSaves((previous) => {
+        const { [storedRideId({ sessionId: draft.originSessionId })]: device, ...others } = previous;
+        return device?.kind === 'failed' ? others : previous;
+      });
+      setRefreshCount((count) => count + 1);
+    }
     return null;
   };
 
@@ -378,7 +388,7 @@ export function UnsavedRidesNotice({ userId, excludeSessionId, home = false }: {
         <DiscardRideDialog title={discardTarget.ride.recording.sessionTitle} onClose={() => setDiscardTarget(null)} onDiscard={() => discard(discardTarget)} />
       ) : null}
       {discardOnline ? (
-        <DiscardRideDialog title={discardOnline.title} onClose={() => setDiscardOnline(null)} onDiscard={() => discardOnlineRide(discardOnline)} />
+        <DiscardRideDialog title={discardOnline.title} online onClose={() => setDiscardOnline(null)} onDiscard={() => discardOnlineRide(discardOnline)} />
       ) : null}
       {discardFollowedId !== null ? (
         <AlertDialog open onOpenChange={(open) => { if (!open) setDiscardFollowedId(null); }}>

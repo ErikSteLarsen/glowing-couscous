@@ -39,3 +39,11 @@ export function framePacer() {
     return true;
   };
 }
+
+/**
+ * Seconds to move the picture on by. A frame's timestamp can be earlier than a clock read made just before
+ * it was asked for, as after a slow build, and a stall is no reason to leap.
+ */
+export function frameSeconds(nowMs: number, lastMs: number): number {
+  return Math.min(0.25, Math.max(0, (nowMs - lastMs) / 1000));
+}

@@ -111,6 +111,11 @@ export function nordicPass(canvas: HTMLCanvasElement, course: VirtualCourse & { 
       rider.shift(metres);
       updateCamera.reset();
     },
+    /** Drawing stopped for a while: rider and camera start again at the ride's place. */
+    resume() {
+      rider.reset();
+      updateCamera.reset();
+    },
     draw(frame: SceneFrame, dt: number, paused: boolean) {
       const moved = rider.advance(frame, dt, paused);
       const { stop, resting, glide, advance, speedMps: s } = moved;

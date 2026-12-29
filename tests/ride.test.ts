@@ -1,5 +1,6 @@
 import test, { type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
+import { getEventListeners } from 'node:events';
 import { readFile } from 'node:fs/promises';
 
 import { cadenceFromCrank, parseCscMeasurement, parseCyclingPowerMeasurement, parseHeartRateMeasurement, parseIndoorBikeData, speedFromWheel } from '../lib/ride/ble-parsers.ts';
@@ -28,6 +29,14 @@ test('indoor bike data decodes speed, cadence, power with the inverted more-data
   assert.equal(data.cadenceRpm, 90);
   assert.equal(data.powerWatts, 250);
   assert.equal(data.heartRateBpm, null);
+});
+
+test('FTMS and wheel speed both accept 50 m/s and ignore higher readings', () => {
+  assert.equal(parseIndoorBikeData(bytes(0, 0, 0x50, 0x46)).speedKmh, 180);
+  assert.equal(parseIndoorBikeData(bytes(0, 0, 0x51, 0x46)).speedKmh, null);
+  const start = { revolutions: 0, eventTime: 0 };
+  assert.equal(speedFromWheel(start, { revolutions: 25, eventTime: 1024 }, 2, 1024), 50);
+  assert.equal(speedFromWheel(start, { revolutions: 25, eventTime: 1023 }, 2, 1024), null);
 });
 
 test('indoor bike data decodes every optional field in order', () => {
@@ -1408,6 +1417,25 @@ test('the ride lock excludes another tab and releases after the recording writer
   assert.ok(!held.has(name));
 });
 
+test('an impossible FTMS speed without power leaves a recoverable ride', async (t) => {
+  const { RideDeviceManager } = await import('../lib/ride/bluetooth.ts');
+  const data = new MockCharacteristic();
+  mockBluetooth(t, new Map([[0x2ad2, data]]));
+  const manager = new RideDeviceManager();
+  t.after(() => manager.dispose());
+  await manager.connect('trainer');
+  const ride = freeRidePlan(null);
+  const recording = startRecording(createFreeRideRecording(null), ride, 0);
+  data.notify(4, 0, 0xff, 0xff, 150, 0);
+  const recorded = tick(recording, ride, 1000, manager.getReading());
+  const checkpoint = parseCheckpoint(serializeCheckpoint(recorded, 1000));
+  assert.ok(checkpoint);
+  const restored = restoreRecording(checkpoint.recording);
+  assert.equal(restored.samples[0].cad, 75);
+  assert.equal(restored.distanceMeters, 0);
+  assert.equal(manager.getReading().speedMetersPerSecond, null);
+});
+
 test('missing watts never interrupts live trainer speed and cadence, then full silence recovers once', async (t) => {
   const { RideDeviceManager } = await import('../lib/ride/bluetooth.ts');
   t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
@@ -1525,6 +1553,9 @@ test('finish bounds an unanswered release and cancels outstanding reconnects', a
   const { manager, device } = await connectErgTrainer(t);
   manager.finish();
   await advance(t, 5000);
+  await advance(t, 4999);
+  assert.equal(manager.getSnapshot().trainer.status, 'connected');
+  await advance(t, 1);
   assert.equal(manager.getSnapshot().trainer.status, 'disconnected');
   manager.setCommand(null);
   await manager.connect('trainer');
@@ -1533,6 +1564,102 @@ test('finish bounds an unanswered release and cancels outstanding reconnects', a
   manager.finish();
   await advance(t, 30000);
   assert.equal(manager.getSnapshot().trainer.status, 'disconnected');
+});
+
+/** A trainer that acknowledged 100 W and has not yet answered the next target. */
+async function unansweredTarget(t: TestContext) {
+  const rig = await connectErgTrainer(t);
+  for (const opcode of [0x00, 0x07, 0x05]) {
+    rig.control.notify(0x80, opcode, 0x01);
+    await flushBluetooth();
+  }
+  rig.manager.setCommand({ mode: 'erg', watts: 200 });
+  await flushBluetooth();
+  return { ...rig, disconnect: t.mock.method(rig.device.gatt, 'disconnect') };
+}
+
+const flatRoad = [0x11, 0, 0, 0, 0, 40, 51];
+
+test('finish with a target unanswered writes free mode before disconnecting', async (t) => {
+  for (const answers of [true, false]) {
+    await t.test(answers ? 'and the trainer answers it' : 'and the trainer has stopped answering', async (t) => {
+      const { manager, control, disconnect } = await unansweredTarget(t);
+      await advance(t, 1500);
+      manager.finish();
+      await advance(t, 3499);
+      assert.deepEqual(control.writes.at(-1), [0x05, 200, 0], 'one procedure at a time');
+      await advance(t, 1);
+      await advance(t, 1);
+      assert.deepEqual(control.writes.at(-1), flatRoad);
+      assert.equal(disconnect.mock.callCount(), 0);
+      if (answers) control.notify(0x80, 0x11, 0x01);
+      // Ten seconds after Finish.
+      else await advance(t, 6499);
+      await flushBluetooth();
+      assert.equal(disconnect.mock.callCount(), 1);
+    });
+  }
+});
+
+test('finish does not wait out a retry delay, and asks for control again if the release is refused', async (t) => {
+  const { manager, control, disconnect } = await unansweredTarget(t);
+  await advance(t, 5000);
+  manager.finish();
+  await flushBluetooth();
+  assert.deepEqual(control.writes.at(-1), flatRoad);
+  control.notify(0x80, 0x11, 0x05);
+  await advance(t, 1);
+  for (const opcode of [0x00, 0x07]) {
+    assert.deepEqual(control.writes.at(-1), [opcode]);
+    control.notify(0x80, opcode, 0x01);
+    await flushBluetooth();
+  }
+  assert.deepEqual(control.writes.at(-1), flatRoad);
+  assert.equal(disconnect.mock.callCount(), 0);
+  control.notify(0x80, 0x11, 0x01);
+  await flushBluetooth();
+  assert.equal(disconnect.mock.callCount(), 1);
+});
+
+test('a write that never settles after its answer does not block later targets', async (t) => {
+  const { manager, control } = await unansweredTarget(t);
+  control.notify(0x80, 0x05, 0x01);
+  await flushBluetooth();
+  t.mock.method(control, 'writeValueWithResponse', () => new Promise<never>(() => {}), { times: 1 });
+  manager.setCommand({ mode: 'erg', watts: 210 });
+  await flushBluetooth();
+  control.notify(0x80, 0x05, 0x01);
+  await flushBluetooth();
+  manager.setCommand({ mode: 'erg', watts: 80 });
+  await advance(t, 5000);
+  await advance(t, 2000);
+  for (const opcode of [0x00, 0x07, 0x05]) {
+    control.notify(0x80, opcode, 0x01);
+    await flushBluetooth();
+  }
+  assert.deepEqual(control.writes.at(-1), [0x05, 80, 0]);
+  assert.deepEqual(manager.getSnapshot().trainerControl, { kind: 'applied', command: { mode: 'erg', watts: 80 } });
+});
+
+test('a resistance range that never arrives falls back to a flat road', async (t) => {
+  const { RideDeviceManager } = await import('../lib/ride/bluetooth.ts');
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const control = new MockCharacteristic();
+  const range = Object.assign(new MockCharacteristic(), { readValue: () => new Promise<never>(() => {}) });
+  mockBluetooth(t, new Map([[0x2ad2, new MockCharacteristic()], [0x2ad9, control], [0x2ad6, range]]));
+  const manager = new RideDeviceManager();
+  t.after(() => manager.dispose());
+  manager.setCommand({ mode: 'resistance' });
+  await manager.connect('trainer');
+  for (const opcode of [0x00, 0x07]) {
+    control.notify(0x80, opcode, 0x01);
+    await flushBluetooth();
+  }
+  await advance(t, 5000);
+  assert.deepEqual(control.writes.at(-1), flatRoad);
+  control.notify(0x80, 0x11, 0x01);
+  await flushBluetooth();
+  assert.deepEqual(manager.getSnapshot().trainerControl, { kind: 'applied', command: { mode: 'free' } });
 });
 
 test('a failed manual reconnect retries the same trainer without a chooser', async (t) => {
@@ -1573,6 +1700,155 @@ test('a hung notification cleanup cannot block reconnecting the same trainer for
   await reconnect;
   replacement.notify(0x41, 0, 205, 0);
   assert.equal(manager.getReading().powerWatts, 205);
+});
+
+/** A connected trainer whose link or subscription can be made to stop answering, once, on the next attempt. */
+async function stallingTrainer(t: TestContext) {
+  const { RideDeviceManager } = await import('../lib/ride/bluetooth.ts');
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+  const data = new MockCharacteristic();
+  const strap = new MockCharacteristic();
+  const device = mockBluetooth(t, new Map([[0x2ad2, data], [0x2a37, strap]]));
+  const manager = new RideDeviceManager();
+  t.after(() => manager.dispose());
+  await manager.connect('trainer');
+  const server = await device.gatt.connect();
+  const connect = t.mock.method(device.gatt, 'connect');
+  const disconnect = t.mock.method(device.gatt, 'disconnect', () => {});
+  const drop = () => { device.dispatchEvent(new Event('gattserverdisconnected')); };
+  const stall = (stage: 'link' | 'services' | 'subscription') => {
+    const hung = Promise.withResolvers<never>();
+    if (stage === 'link') connect.mock.mockImplementationOnce(() => hung.promise);
+    else if (stage === 'services') connect.mock.mockImplementationOnce(async () => ({ getPrimaryService: () => hung.promise }));
+    else t.mock.method(data, 'startNotifications', () => hung.promise, { times: 1 });
+    return { fail: () => hung.reject(new Error('late failure')), answer: () => hung.resolve(server as never) };
+  };
+  const assertLive = (watts: number) => {
+    assert.equal(manager.getSnapshot().trainer.status, 'connected');
+    assert.equal(getEventListeners(data, 'characteristicvaluechanged').length, 1);
+    data.notify(0x41, 0, watts, 0);
+    assert.equal(manager.getReading().powerWatts, watts);
+  };
+  return { manager, data, strap, device, connect, disconnect, drop, stall, assertLive };
+}
+
+for (const stage of ['link', 'services', 'subscription'] as const) {
+  test(`a reconnect whose ${stage} never answers is abandoned for a new attempt`, async (t) => {
+    const { manager, connect, disconnect, drop, stall, assertLive } = await stallingTrainer(t);
+    const hung = stall(stage);
+    // Past the link stage the browser is connected, so disconnecting reports a lost link.
+    if (stage !== 'link') disconnect.mock.mockImplementation(drop);
+    drop();
+    await advance(t, 1000);
+    await advance(t, 29_999);
+    assert.equal(connect.mock.callCount(), 1);
+    assert.equal(disconnect.mock.callCount(), 0);
+    await advance(t, 1);
+    assert.equal(manager.getSnapshot().trainer.status, 'reconnecting');
+    assert.equal(disconnect.mock.callCount(), 1);
+    await advance(t, 1000);
+    assert.equal(connect.mock.callCount(), 2);
+    assertLive(180);
+    hung.fail();
+    await advance(t, 120_000);
+    assert.equal(connect.mock.callCount(), 2);
+    assert.equal(disconnect.mock.callCount(), 1);
+    assertLive(185);
+  });
+}
+
+test('an abandoned reconnect cannot disturb the newer connection, however it ends', async (t) => {
+  for (const end of ['fail', 'answer'] as const) {
+    await t.test(end, async (t) => {
+      const { connect, disconnect, drop, stall, assertLive } = await stallingTrainer(t);
+      const old = stall('subscription');
+      drop();
+      await advance(t, 1000);
+      drop();
+      await advance(t, 2000);
+      assertLive(190);
+      old[end]();
+      await advance(t, 120_000);
+      assert.equal(connect.mock.callCount(), 2);
+      assert.equal(disconnect.mock.callCount(), 0);
+      assertLive(195);
+    });
+  }
+});
+
+test('a first pairing that fails late leaves the reconnected trainer alone', async (t) => {
+  const { manager, disconnect, drop, stall, assertLive } = await stallingTrainer(t);
+  manager.disconnect('trainer');
+  const first = stall('subscription');
+  const pairing = manager.connect('trainer');
+  await flushBluetooth();
+  drop();
+  await advance(t, 1000);
+  assertLive(200);
+  const disconnects = disconnect.mock.callCount();
+  first.fail();
+  await pairing;
+  assert.equal(disconnect.mock.callCount(), disconnects);
+  assertLive(205);
+});
+
+test('a first pairing has no deadline, while a manual reconnect does', async (t) => {
+  const { manager, connect, disconnect, stall, assertLive } = await stallingTrainer(t);
+  manager.setRunning(true);
+  await advance(t, 10_000);
+  stall('link');
+  void manager.reconnectTrainer();
+  const disconnects = disconnect.mock.callCount();
+  await advance(t, 30_000);
+  assert.equal(manager.getSnapshot().trainer.status, 'reconnecting');
+  assert.equal(disconnect.mock.callCount(), disconnects + 1);
+  await advance(t, 1000);
+  assertLive(210);
+
+  manager.disconnect('trainer');
+  stall('link');
+  void manager.connect('trainer');
+  await advance(t, 300_000);
+  assert.equal(manager.getSnapshot().trainer.status, 'connecting');
+  assert.equal(connect.mock.callCount(), 3);
+});
+
+test('disconnecting during a reconnect leaves no deadline, retry or link behind', async (t) => {
+  const { manager, data, connect, disconnect, drop, stall } = await stallingTrainer(t);
+  const hung = stall('link');
+  drop();
+  await advance(t, 1000);
+  manager.disconnect('trainer');
+  assert.equal(disconnect.mock.callCount(), 1);
+  await advance(t, 120_000);
+  assert.equal(connect.mock.callCount(), 1);
+  assert.equal(disconnect.mock.callCount(), 1);
+  hung.answer();
+  await flushBluetooth();
+  assert.equal(disconnect.mock.callCount(), 2, 'a link answered with no owner is closed');
+  assert.equal(manager.getSnapshot().trainer.status, 'disconnected');
+  assert.equal(getEventListeners(data, 'characteristicvaluechanged').length, 0);
+});
+
+test('an abandoned trainer reconnect leaves the same device alone once it is the heart-rate sensor', async (t) => {
+  for (const end of ['fail', 'answer'] as const) {
+    await t.test(end, async (t) => {
+      const { manager, strap, disconnect, drop, stall } = await stallingTrainer(t);
+      const old = stall('link');
+      drop();
+      await advance(t, 1000);
+      manager.disconnect('trainer');
+      await manager.connect('heartRate');
+      const disconnects = disconnect.mock.callCount();
+      old[end]();
+      await advance(t, 120_000);
+      assert.equal(disconnect.mock.callCount(), disconnects);
+      assert.equal(manager.getSnapshot().trainer.status, 'disconnected');
+      assert.equal(manager.getSnapshot().heartRate.status, 'connected');
+      strap.notify(0, 130);
+      assert.equal(manager.getReading().heartRateBpm, 130);
+    });
+  }
 });
 
 test('manual ERG refresh rejects stale, recovered, paused or superseded targets', async (t) => {

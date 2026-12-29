@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { requireSignedInUser } from '@/lib/api-auth';
 import { athleteService } from '@/lib/athlete-service';
 import { rideDraftService } from '@/lib/ride-draft-service';
+import { logRideSaveFailure } from '@/lib/ride-save-log';
 import { getRequestTimeZone } from '@/lib/request-time-zone';
 import { wrongAccount } from '../../account';
 import { parseStartedAtMs } from '../params';
@@ -23,7 +24,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     });
     return result.ok ? NextResponse.json(result, { status: 201 }) : NextResponse.json({ error: result.error }, { status: result.status });
   } catch (cause) {
-    console.error(cause);
+    logRideSaveFailure(cause, { method: 'POST', routePath: '/api/athlete/ride-drafts/[startedAtMs]/save' });
     return NextResponse.json({ error: 'Tempo could not save this ride. Try again.' }, { status: 500 });
   }
 }

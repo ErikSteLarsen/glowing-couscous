@@ -120,6 +120,8 @@ export class FtmsControlSession {
   private busy = false;
   private failures = 0;
   private retryTimer: ReturnType<typeof setTimeout> | null = null;
+  /** Set once the ride is over. 'first' writes without asking for control; retries no longer wait. */
+  private releasing: 'first' | 'again' | null = null;
   private onResponse?: (response: FtmsControlResponse) => void;
   private readonly characteristic: BluetoothRemoteGATTCharacteristic;
   private readonly signal: AbortSignal;
@@ -152,6 +154,18 @@ export class FtmsControlSession {
     this.push();
   }
 
+  /**
+   * The ride is over: the latest command goes out as soon as the procedure in flight ends. Tempo held control
+   * moments ago, so it writes without asking again, which a trainer that stopped answering would never get past.
+   */
+  release() {
+    this.releasing = 'first';
+    if (this.retryTimer) clearTimeout(this.retryTimer);
+    this.retryTimer = null;
+    this.failures = 0;
+    this.push();
+  }
+
   /** Keep retrying the latest target without restarting the budget on every ramp adjustment. */
   push() {
     if (this.signal.aborted || this.busy || this.retryTimer || this.failures >= WRITE_RETRY_LIMIT || !this.desiredCommand()) return false;
@@ -161,7 +175,7 @@ export class FtmsControlSession {
     const send = async () => {
       let command = this.desiredCommand();
       try {
-        if (!this.granted) {
+        if (!this.granted && this.releasing !== 'first') {
           const request = await this.procedure(encodeRequestControl());
           if (request !== 'success') throw new Error('The trainer didn’t let Tempo control it.');
           const start = await this.procedure(encodeStartOrResume());
@@ -174,13 +188,14 @@ export class FtmsControlSession {
           return;
         }
         if (command.mode === 'resistance' && this.resistanceBytes === undefined) {
-          const range = await this.readResistanceRange?.().catch(() => null);
+          const range = this.readResistanceRange ? await this.answered(this.readResistanceRange()).catch(() => null) : null;
           this.resistanceBytes = range ? resistanceTarget(range) : null;
           if (this.desiredCommand() !== command) return;
         }
         const bytes = command.mode === 'erg' ? encodeSetTargetPower(command.watts)
           : command.mode === 'resistance' ? this.resistanceBytes ?? encodeSetIndoorBikeSimulation()
             : encodeSetIndoorBikeSimulation({ gradePercent: command.mode === 'slope' ? command.gradePercent : 0 });
+        if (this.releasing) this.releasing = 'again';
         let result = await this.procedure(bytes);
         if (command.mode === 'resistance' && bytes[0] === FTMS_OPCODES.setTargetResistance && (result === 'not-supported' || result === 'invalid-parameter')) {
           this.resistanceBytes = null;
@@ -201,7 +216,7 @@ export class FtmsControlSession {
           this.retryTimer = setTimeout(() => {
             this.retryTimer = null;
             this.push();
-          }, RETRY_DELAY_MS);
+          }, this.releasing ? 0 : RETRY_DELAY_MS);
         }
       } finally {
         this.busy = false;
@@ -212,13 +227,25 @@ export class FtmsControlSession {
     return true;
   }
 
+  /** `work`, unless the trainer takes longer than the response timeout or the session ends. */
+  private async answered<T>(work: Promise<T>): Promise<T> {
+    const { signal } = this;
+    const gaveUp = Promise.withResolvers<never>();
+    const abort = () => gaveUp.reject(signal.reason);
+    const timer = setTimeout(() => gaveUp.reject(new Error('The trainer didn’t respond, so ERG may not work.')), CONTROL_RESPONSE_TIMEOUT_MS);
+    signal.addEventListener('abort', abort, { once: true });
+    try {
+      return await Promise.race([work, gaveUp.promise]);
+    } finally {
+      clearTimeout(timer);
+      signal.removeEventListener('abort', abort);
+    }
+  }
+
   private async procedure(bytes: Uint8Array) {
     const { characteristic, signal } = this;
     signal.throwIfAborted();
-    const { promise, resolve, reject } = Promise.withResolvers<FtmsResultCode>();
-    const abort = () => reject(signal.reason);
-    const timer = setTimeout(() => reject(new Error('The trainer didn’t respond, so ERG may not work.')), CONTROL_RESPONSE_TIMEOUT_MS);
-    signal.addEventListener('abort', abort, { once: true });
+    const { promise, resolve } = Promise.withResolvers<FtmsResultCode>();
     this.onResponse = (response) => {
       if (response.requestOpcode === bytes[0]) resolve(response.result);
     };
@@ -229,12 +256,11 @@ export class FtmsControlSession {
         const buffer = bytes.slice().buffer;
         return characteristic.writeValueWithResponse ? characteristic.writeValueWithResponse(buffer) : characteristic.writeValue(buffer);
       });
-      const [, result] = await Promise.all([write, promise]);
+      // The limit covers the write too: a trainer can answer before a write that then never settles.
+      const [, result] = await this.answered(Promise.all([write, promise]));
       signal.throwIfAborted();
       return result;
     } finally {
-      clearTimeout(timer);
-      signal.removeEventListener('abort', abort);
       this.onResponse = undefined;
     }
   }

@@ -1,3 +1,4 @@
+import { RIDE_DRAFT_ACCOUNT_HEADER } from './ride-draft.ts';
 import { isRecordId } from '../route-params.ts';
 
 /** One save attempt may take this long, response body included, before it counts as failed and can be retried. */
@@ -12,6 +13,7 @@ export type RideImportAttempt =
  * save waiting. A timed-out upload may still have been stored; the import fingerprint makes a retry safe.
  */
 export async function postRideImport(
+  athleteId: number,
   body: string,
   { signal, timeoutMs = SAVE_ATTEMPT_TIMEOUT_MS, fetcher = fetch }: { signal?: AbortSignal; timeoutMs?: number; fetcher?: typeof fetch } = {},
 ): Promise<RideImportAttempt> {
@@ -30,7 +32,12 @@ export async function postRideImport(
   signal?.addEventListener('abort', abort, { once: true });
   try {
     const response = await Promise.race([
-      fetcher('/api/activity-imports', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body, signal: attempt.signal }),
+      fetcher('/api/activity-imports', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', [RIDE_DRAFT_ACCOUNT_HEADER]: String(athleteId) },
+        body,
+        signal: attempt.signal,
+      }),
       stopped,
     ]);
     const payload: unknown = await Promise.race([response.json().catch(() => null), stopped]);
@@ -55,8 +62,11 @@ export function readRideImport(attempt: RideImportAttempt): RideImportAnswer {
     return { saved: false, status: null, ok: false, error: attempt.kind === 'timeout' ? 'Tempo did not answer in time.' : 'Could not reach Tempo.' };
   }
   const { response } = attempt;
-  const body = attempt.payload as { sessionId?: unknown; duplicate?: unknown; activityId?: unknown; title?: unknown; error?: unknown } | null;
+  const body = attempt.payload as { reason?: unknown; sessionId?: unknown; duplicate?: unknown; activityId?: unknown; title?: unknown; error?: unknown } | null;
   if (!response.ok || !isRecordId(body?.sessionId)) {
+    if (body?.reason === 'account') {
+      return { saved: false, status: response.status, ok: false, error: 'Another account is signed in. Sign back in to the account you started this ride with and try again.' };
+    }
     const error = typeof body?.error === 'string' ? body.error : 'Tempo could not save this ride.';
     return { saved: false, status: response.status, ok: response.ok, error };
   }

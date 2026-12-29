@@ -661,7 +661,10 @@ The full-screen creator and ride controls use the device inset directly.
   under a divider.
 - **Choose your route** gives Lakeside Loop, Riverside Flats, World Tour and Drammen one tile each, two by two from 640 px and one per row below that,
   with distance and climb over a small painting in the ride view's colours. Its
-  foreground is the route's elevation on a shared scale. End with **Start ride**, **Start free ride** or **Start
+  foreground is the route's elevation on a shared scale. Routes with most riders
+  online come first, the rest in their usual order. The order is set on entering
+  the step: counts that arrive later show without moving or resizing tiles, and
+  unknown counts keep the usual order. End with **Start ride**, **Start free ride** or **Start
   without devices**. Keep connection problems and retry controls visible.
   With a trainer, wait for the first watts and offer **Start anyway**.
 - Keep the session visible in every step, with FTP warnings below the chart. Keep unsaved ride notices
@@ -904,8 +907,9 @@ Show the workout overview, prescribed blocks and description with a start
 action when available. Open recorded activities on the measured review and
 show an existing result note when present.
 A saved ride with recorded data puts **Post to Strava** (secondary) in the
-header. Until uploaded, review shows **Not uploaded to Strava**. Once posted it
-reads **Posted to Strava** with a **View on Strava** link. The post sheet
+header. Until uploaded, review shows a connected rider **Not uploaded to
+Strava**. Once posted it reads **Posted to Strava** with a **View on Strava**
+link. The post sheet
 shows editable Title and Description, with **Not now** and **Post to Strava**;
 the suggested description opens with “🚴 rode with temporide.app”,
 then effort power, load and heart rate, never times or completion;
@@ -932,8 +936,9 @@ history before pagination by newest (default), oldest, duration, TSS or
 distance, with unknown values last. Group only date sorts by month.
 Remember Cards or List per browser. List rows align metrics across months
 and use two lines on phones. Cards show the title, date, duration and a power or heart-rate
-trace where available. Each card shows **Not uploaded to Strava** or a
-**Posted to Strava** link. The footer shows distance, average power or heart
+trace where available. A card shows a **Posted to Strava** link once posted,
+and until then **Not uploaded to Strava** for a rider with Strava connected.
+The footer shows distance, average power or heart
 rate and TSS when available.
 
 ### Welcome and ride setup

@@ -1,5 +1,8 @@
 /** Pure decoders for Bluetooth SIG fitness characteristics. All values are little-endian. */
 
+/** Fastest speed a ride accepts; a saved ride with a faster one cannot be read back. */
+export const MAX_RIDE_SPEED_MPS = 50;
+
 export const BLE_UUIDS = {
   fitnessMachineService: 0x1826,
   cyclingPowerService: 0x1818,
@@ -68,7 +71,11 @@ export function parseIndoorBikeData(input: DataView | ArrayBuffer | Uint8Array):
     resistanceLevel: null, powerWatts: null, averagePowerWatts: null, totalEnergyKcal: null, energyPerHourKcal: null,
     energyPerMinuteKcal: null, heartRateBpm: null, metabolicEquivalent: null, elapsedSec: null, remainingSec: null,
   };
-  if (!has(0)) result.speedKmh = c.u16() / 100;
+  if (!has(0)) {
+    const speed = c.u16() / 100;
+    // 0xFFFF and other impossible speeds would make the saved ride unreadable.
+    result.speedKmh = speed <= MAX_RIDE_SPEED_MPS * 3.6 ? speed : null;
+  }
   if (has(1)) result.averageSpeedKmh = c.u16() / 100;
   if (has(2)) result.cadenceRpm = c.u16() / 2;
   if (has(3)) result.averageCadenceRpm = c.u16() / 2;
@@ -161,5 +168,5 @@ export function speedFromWheel(previous: WheelData | null, current: WheelData, c
   const ticks = (current.eventTime - previous.eventTime + 0x10000) % 0x10000;
   if (ticks === 0) return null;
   const speed = (revolutions * circumferenceMeters * timeResolution) / ticks;
-  return speed > 50 ? null : speed;
+  return speed > MAX_RIDE_SPEED_MPS ? null : speed;
 }

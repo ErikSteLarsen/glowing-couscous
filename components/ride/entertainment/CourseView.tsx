@@ -6,7 +6,7 @@ import { PowerTarget, Reading } from '@/components/ride/PowerTarget';
 import { floatingPanel, ridePanelPadding } from '@/components/ride/panel';
 import { useContext, useEffect, useRef, type ReactNode } from 'react';
 
-import { framePacer, readFrameRate } from '@/lib/ride/frame-rate';
+import { framePacer, frameSeconds, readFrameRate } from '@/lib/ride/frame-rate';
 import { followRecorder } from '@/lib/ride/course-follow';
 import { createRiderPose, updateRiderPose } from '@/lib/ride/rider-pose';
 import { BIKE_MASS_KG, courseForRide, createRiderState, gradientAt, riderPhysics } from '@/lib/ride/virtual-course';
@@ -288,9 +288,9 @@ export function CourseView({ ride, profileChart, together }: { ride: Entertainme
     const loop = (now: number) => {
       frame = requestAnimationFrame(loop);
       if (!due(now, readFrameRate())) return;
-      const dt = (now - lastFrame) / 1000;
+      const dt = frameSeconds(now, lastFrame);
       lastFrame = now;
-      advance(Math.min(dt, 0.25));
+      advance(dt);
       // Position and gears settle every frame, also when reduced motion draws only once a second.
       const current = rideRef.current;
       const riderKg = riderPhysics(current.course.riderKg).massKg - BIKE_MASS_KG;
@@ -305,6 +305,7 @@ export function CourseView({ ride, profileChart, together }: { ride: Entertainme
     const sync = () => {
       if (running() && !frame) {
         lastFrame = performance.now();
+        pass?.resume();
         frame = requestAnimationFrame(loop);
       } else if (!running() && frame) {
         cancelAnimationFrame(frame);

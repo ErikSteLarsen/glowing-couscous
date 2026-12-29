@@ -186,6 +186,9 @@ on. Google needs `/api/auth/callback/google` registered for both addresses. Stra
 Only `main` deploys. `vercel.json` turns off Vercel deployments for every
 other branch, so pushing a feature or release branch makes no preview build.
 
+Functions run in Frankfurt (`regions` in `vercel.json`), next to the Neon database
+(`aws-eu-central-1`). A page makes several database round trips, so move both together.
+
 1. Create a Neon project and copy both connection strings from the branch
    connection dialog.
 2. Add `DATABASE_URL` (pooled) and `DIRECT_URL` (direct) to the
@@ -280,8 +283,10 @@ first restoring a database with the matching schema.
 
 `instrumentation.ts` logs each server error as one JSON line
 (`"event":"server_error"`) without request headers or query strings; read them
-in Vercel → Logs. `ADMIN_EMAILS` (comma-separated) lists accounts that see
-**Admin** in the app menu. `/admin` lists in-app feedback (Send feedback in the
+in Vercel → Logs. A caught failure to save a ride or write its online copy logs
+`"event":"ride_save_failed"`; search and alert on it together with
+`server_error` on `/api/activity-imports`. `ADMIN_EMAILS` (comma-separated)
+lists accounts that see **Admin** in the app menu. `/admin` lists in-app feedback (Send feedback in the
 menu) by status: New, Triaged, Resolved. Feedback is deleted with its account.
 Sign-up refuses addresses in `ADMIN_EMAILS`, so an admin address must belong to
 an existing account or arrive through Google sign-in. Google joins an existing

@@ -59,7 +59,7 @@ export default async function AthleteSessionPage({
 
   const { sessionId } = await params;
   const { from, post } = await searchParams;
-  const [loaded, account] = await Promise.all([loadOwnSession(user.id, sessionId), accountService.getAccount(user.id)]);
+  const [loaded, account, controls] = await Promise.all([loadOwnSession(user.id, sessionId), accountService.getAccount(user.id), accountService.getControls(user.id)]);
   if (!loaded) notFound();
   if (loaded.detail === null) {
     const { id, title, status, durationSec, hasSteps } = loaded.started.session;
@@ -168,7 +168,7 @@ export default async function AthleteSessionPage({
         <div className="-mt-2 flex flex-wrap items-center gap-x-3 gap-y-2 text-[13px] text-[var(--text-secondary)]">
           <span>{formatSessionWhen(detail.session.rideDate ?? detail.session.date, detail.session.timeLabel)}</span>
           <StatusBadge status={status} />
-          {stravaPost?.posted ? null : <StravaUploadStatus url={null} />}
+          {stravaPost?.posted || !controls?.strava.connected ? null : <StravaUploadStatus url={null} />}
           {focusId !== null && primaryId !== null ? (
             <p>
               Part of the ride <Link prefetch={false} href={`/athlete/session/${primaryId}?from=activity`} className="font-medium text-[var(--brand)] underline underline-offset-4 hover:decoration-2">“{detail.session.activityTitle}”</Link>

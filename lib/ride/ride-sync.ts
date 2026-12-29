@@ -30,6 +30,8 @@ export type RideSyncState =
   | { kind: 'idle' }
   /** `behindSec`: recorded seconds the server doesn't hold yet. */
   | { kind: 'online'; syncedAtMs: number; behindSec: number }
+  /** The server couldn't confirm the sign-in: signed out, or a passing fault. Writes are retried as when offline. */
+  | { kind: 'signed-out' }
   /** Writes are failing; they are retried and the device copy keeps the ride meanwhile. */
   | { kind: 'offline'; syncedAtMs: number | null; behindSec: number }
   /**
@@ -39,7 +41,7 @@ export type RideSyncState =
   | { kind: 'stopped'; reason: RideSyncStopReason };
 
 export type RideSyncStopReason =
-  | 'saved' | 'discarded' | 'taken-over' | 'saved-elsewhere' | 'discarded-elsewhere' | 'limit' | 'signed-out' | 'other-account' | 'rejected';
+  | 'saved' | 'discarded' | 'taken-over' | 'saved-elsewhere' | 'discarded-elsewhere' | 'limit' | 'other-account' | 'rejected';
 
 type Options = {
   /** The account this page belongs to; the server refuses writes once another account is signed in. */
@@ -69,7 +71,6 @@ const MAX_RESENDS = 4;
 function stopReason(status: number, reason: string | undefined): RideSyncStopReason | null {
   switch (status) {
     case 410: return reason === 'discarded' ? 'discarded-elsewhere' : 'saved-elsewhere';
-    case 401: return 'signed-out';
     case 403:
       if (reason === 'limit') return 'limit';
       if (reason === 'account') return 'other-account';
@@ -178,8 +179,9 @@ export function createRideSync({
     };
   }
 
-  async function send(recording: RideRecording & { startedAtMs: number }, write: RideDraftWrite, keepalive = false): Promise<'ok' | 'resend' | 'retry' | 'stop'> {
+  async function send(recording: RideRecording & { startedAtMs: number }, write: RideDraftWrite, keepalive = false): Promise<'ok' | 'resend' | 'retry' | 'signed-out' | 'stop'> {
     let response: Response;
+    let body: (Partial<RideDraftAck> & { reason?: string }) | null = null;
     const controller = new AbortController();
     const timeout = keepalive ? null : setTimer(() => controller.abort(), timeoutMs);
     try {
@@ -190,6 +192,14 @@ export function createRideSync({
         keepalive,
         ...(keepalive ? {} : { signal: controller.signal }),
       });
+      // Inside the time limit, since an answer can stop halfway. Cut off, it is no answer, whatever its status said.
+      // A closing page's answer is never read.
+      if (!keepalive) {
+        body = await response.json().catch(() => {
+          controller.signal.throwIfAborted();
+          return null;
+        });
+      }
     } catch {
       return 'retry';
     } finally {
@@ -198,7 +208,6 @@ export function createRideSync({
     if (keepalive || rideStart !== recording.startedAtMs) return 'ok';
     // Saved or discarded on this page meanwhile: that reason stands, whatever this late answer says.
     if (stopped) return 'stop';
-    const body = await response.json().catch(() => null) as (Partial<RideDraftAck> & { reason?: string }) | null;
     const toSec = write.fromSec + write.rows.length;
     if (response.ok && body?.sampleCount === toSec) {
       // Only an accepted write makes this tab the ride's writer; until then every write asks to take it over.
@@ -212,9 +221,10 @@ export function createRideSync({
       return write.state ? 'ok' : 'resend';
     }
     if (response.status === 409 && typeof body?.sampleCount === 'number') {
-      // The server holds another length of this same recording (a lost answer, a delayed write): continue from it.
-      // More than this device recorded, or other seconds, means another device continues the ride.
-      if (body.reason === 'resend' && body.sampleCount <= recording.timerSec) {
+      // The server holds another length of this same recording (a lost answer, a delayed write, a closing page's
+      // write that got there first): continue from it. More than this device has recorded by now, or other seconds,
+      // means another device continues the ride. The ride went on while this write was away, so ask `latest`.
+      if (body.reason === 'resend' && body.sampleCount <= latest!.timerSec) {
         acked = body.sampleCount;
         ackedStatus = null;
         ackedStructure = null;
@@ -224,6 +234,7 @@ export function createRideSync({
       stopped = 'taken-over';
       return 'stop';
     }
+    if (response.status === 401) return 'signed-out';
     const reason = stopReason(response.status, body?.reason);
     if (!reason) return 'retry';
     stopped = reason;
@@ -239,12 +250,12 @@ export function createRideSync({
         lastAttemptAt = now();
         const outcome = await send(recording, buildWrite(recording, RIDE_DRAFT_MAX_ROWS));
         if (outcome === 'stop') break;
-        if (outcome === 'retry') {
+        if (outcome === 'retry' || outcome === 'signed-out') {
           resends = 0;
           failures += 1;
           // The backoff stands; a change meanwhile goes out with the next attempt.
           again = false;
-          publish({ kind: 'offline', syncedAtMs, behindSec: behind() });
+          publish(outcome === 'signed-out' ? { kind: 'signed-out' } : { kind: 'offline', syncedAtMs, behindSec: behind() });
           schedule(Math.min(MAX_BACKOFF_MS, 1000 * 2 ** Math.min(failures, 6)));
           return;
         }
@@ -359,19 +370,19 @@ export function createRideSync({
 }
 
 /**
- * Discards the server copy of a ride. `upToSec` discards a device's own copy of that length: a server copy that
- * another device continued past it stays, and counts as done here. False when the server couldn't be asked; the copy
- * stays listed with the unsaved rides, to discard again later.
+ * Discards the server copy of a ride, as far as `upToSec` seconds: a server copy that another device continued past
+ * that stays, and the answer is `'kept'`. False when the server couldn't be asked; the copy stays listed with the
+ * unsaved rides, to discard again later.
  */
 export async function discardRideDraft(
   athleteId: number,
   startedAtMs: number,
   { upToSec, fetcher = fetch }: { upToSec?: number; fetcher?: typeof fetch } = {},
-): Promise<boolean> {
+): Promise<boolean | 'kept'> {
   try {
     const url = upToSec === undefined ? rideDraftUrl(startedAtMs) : `${rideDraftUrl(startedAtMs)}?upTo=${upToSec}`;
     const response = await fetcher(url, { method: 'DELETE', headers: accountHeaders(athleteId), keepalive: true });
-    return response.ok || response.status === 409;
+    return response.status === 409 ? 'kept' : response.ok;
   } catch {
     return false;
   }

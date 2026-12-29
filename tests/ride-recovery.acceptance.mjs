@@ -24,7 +24,7 @@ function serveRideApi(context, { drafts, imports, userId, log }) {
     const json = (body, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
     log.push(`${method} ${url.pathname}`);
     // The fixture's ride pages belong to account 1, which the disposable database's rider stands in for.
-    if (url.pathname !== '/api/activity-imports' && request.headers()['x-ride-athlete'] !== '1') return json({ reason: 'account' }, 403);
+    if (request.headers()['x-ride-athlete'] !== '1') return json({ reason: 'account' }, 403);
     if (url.pathname === '/api/activity-imports') {
       const result = await imports.importForUser(userId, JSON.parse(request.postData()), { timeZone: 'Europe/Oslo' });
       return result.ok ? json(result, 201) : json({ error: result.error }, result.status);

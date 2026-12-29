@@ -24,6 +24,7 @@ import { parseRideExecution, readRideExecution, ridePlanSnapshot, rideWorkoutVis
 import { zoneForPct } from './workout-catalog/metrics.ts';
 import { createRidePlan, planSignature, type RidePlan } from './ride/ride-plan.ts';
 import { buildActivityTrace } from './activity-review.ts';
+import { logRideSaveFailure } from './ride-save-log.ts';
 import { createSessionEditorDraftFromPersisted, type PersistedSessionBlock } from './session-editor.ts';
 
 const MAX_TITLE_LENGTH = 140;
@@ -222,7 +223,7 @@ export function createActivityImportService({ db = prisma as unknown as ImportDa
         if (Number.isSafeInteger(startedAtMs)) {
           await db.rideDraft.updateMany({ where: openDraftOf(userId, startedAtMs), data: CLOSED_DRAFT })
             .then(() => db.rideDraftChunk?.deleteMany({ where: { draft: { athleteId: userId, startedAtMs: BigInt(startedAtMs), status: 'saved' } } }))
-            .catch((error: unknown) => console.error(error));
+            .catch((error: unknown) => logRideSaveFailure(error, { step: 'close-draft' }));
         }
       }
       return result;

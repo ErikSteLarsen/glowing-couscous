@@ -26,6 +26,7 @@ test('saving an orphaned ride posts it without its session and clears the checkp
   const bodies: Array<Record<string, unknown>> = [];
   const result = await saveStoredRide(3, recording, { standalone: true }, async (url, init) => {
     assert.equal(url, '/api/activity-imports');
+    assert.equal(new Headers(init?.headers).get('X-Ride-Athlete'), '3');
     bodies.push(JSON.parse(String(init?.body)));
     return Response.json({ ok: true, activityId: 9, sessionId: 81, duplicate: false }, { status: 201 });
   });

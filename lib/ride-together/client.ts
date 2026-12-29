@@ -3,6 +3,7 @@
  * with who is around. Every failure ends in "nobody around" and another attempt later, never in an error thrown
  * at the ride.
  */
+import { RIDE_DRAFT_ACCOUNT_HEADER } from '../ride/ride-draft.ts';
 import { defaultLook, readLook, type RiderLook } from '../ride/rider-look.ts';
 import { CHAT_KEPT, SAYING_MS, chatBudget, cleanChat } from './chat.ts';
 import { createMotionReporter, createRemoteTrack, type OwnPosition, type RemoteTrack } from './motion.ts';
@@ -52,6 +53,22 @@ const noGroup: readonly number[] = [];
 /** A little stricter than the room, so nothing sent is dropped there. */
 const SAY_BURST = 4;
 const SAY_EVERY_MS = 2000;
+
+/**
+ * Asks for a pass into a course's room. Null when refused: riding together is off, or another account is signed in
+ * than `athleteId`. Anything else throws, to be tried again, including a sign-in that can't be confirmed (401).
+ */
+export async function requestPass(athleteId: number, course: string, revision: number | undefined, fetcher: typeof fetch = fetch): Promise<{ url: string; ticket: string } | null> {
+  const response = await fetcher('/api/ride-together/ticket', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', [RIDE_DRAFT_ACCOUNT_HEADER]: String(athleteId) },
+    body: JSON.stringify({ course, revision }),
+    signal: AbortSignal.timeout(CONNECT_TIMEOUT_MS),
+  });
+  if (response.status === 403) return null;
+  if (!response.ok) throw new Error('No pass');
+  return await response.json() as { url: string; ticket: string };
+}
 
 export function createTogether({ getTicket, now, onChange, random = Math.random, openSocket = (url, protocols) => new WebSocket(url, protocols) as unknown as Socket }: Options) {
   let state: TogetherState = 'connecting';

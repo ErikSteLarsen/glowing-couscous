@@ -241,7 +241,8 @@ test('a workout ride streams to the server once per interval and loads back exac
 
     const [summary] = await service.list(user.id, { origin: 41 });
     assert.deepEqual(summary, {
-      startedAtMs: recording.startedAtMs, originSessionId: 41, title: 'Threshold', status: 'running', timerSec: recording.timerSec, savedAtMs: Number((await db.rideDraft.findFirstOrThrow()).savedAtMs),
+      startedAtMs: recording.startedAtMs, originSessionId: 41, title: 'Threshold', status: 'running', timerSec: recording.timerSec, heldSec: recording.timerSec,
+      savedAtMs: Number((await db.rideDraft.findFirstOrThrow()).savedAtMs),
     });
     assert.deepEqual(await service.list(user.id, { origin: null }), []);
   });
@@ -386,6 +387,44 @@ test('another device continues the ride and the first one stops writing', { skip
     assert.deepEqual(laptopStates.at(-1), { kind: 'stopped', reason: 'taken-over' });
     assert.equal(await tablet.flush(30_000), true);
     assert.deepEqual((await service.load(user.id, onTablet.startedAtMs!))?.recording, stored(onTablet));
+  });
+});
+
+test('a closing-page write that overtakes a slow one is not another device', { skip: disposableDatabaseSkip }, async () => {
+  await withDisposableDatabase(async (db) => {
+    const user = await createAthlete(db);
+    const service = createRideDraftService({ db });
+    const server = serverFor(service, user.id, { mode: 'up', requests: 0, keepalives: 0, bytes: 0 });
+    /** Set to hold the next regular write back until released. */
+    let hold = false;
+    let release: () => void = () => undefined;
+    let heldToSec = 0;
+    const sync = createRideSync({
+      athleteId: user.id, ...fakeTime(),
+      fetcher: (async (input: RequestInfo | URL, init?: RequestInit) => {
+        if (hold && !init?.keepalive) {
+          hold = false;
+          const write: RideDraftWrite = JSON.parse(String(init?.body));
+          heldToSec = write.fromSec + write.rows.length;
+          await new Promise<void>((resolve) => { release = resolve; });
+        }
+        return server(input, init);
+      }) as typeof fetch,
+    });
+    const onlineSec = async () => (await service.load(user.id, START))?.recording.timerSec;
+    sync.update(freeRide(10), { force: true });
+    assert.equal(await sync.flush(30_000), true);
+    await settle();
+    hold = true;
+    sync.update(freeRide(20), { force: true }); // sets off, and is slow to arrive
+    assert.equal(heldToSec, 20);
+    sync.update(freeRide(30));
+    sync.flushOnHide(); // the tab is hidden, and this write arrives first
+    await waitFor(async () => await onlineSec() === 30);
+    release();
+    sync.update(freeRide(40), { force: true });
+    await waitFor(async () => sync.getState().kind === 'stopped' || await onlineSec() === 40);
+    assert.equal(sync.getState().kind, 'online');
   });
 });
 
@@ -620,6 +659,7 @@ test('a device restoring a ride whose backlog was cut short continues from the l
     assert.ok((await service.append(user.id, START, writeOf(recording, { writerId, rev: 2, fromSec: 600, toSec: 600 + RIDE_DRAFT_MAX_ROWS, takeover: false }))).ok);
     const [summary] = await service.list(user.id);
     assert.equal(summary.timerSec, 600, 'the list offers what can be restored');
+    assert.equal(summary.heldSec, 600 + RIDE_DRAFT_MAX_ROWS, 'and says what a discard would remove');
     const restored = (await service.load(user.id, START))!.recording;
     assert.equal(restored.timerSec, 600);
 
@@ -658,6 +698,37 @@ test('a delayed copy of an earlier write never replaces newer state', { skip: di
   });
 });
 
+test('a ride whose sign-in cannot be confirmed keeps trying and catches up', async () => {
+  const time = fakeTime();
+  const writes: RideDraftWrite[] = [];
+  let signedIn = false;
+  const sync = createRideSync({
+    athleteId: 7, ...time,
+    fetcher: (async (_input: RequestInfo | URL, init?: RequestInit) => {
+      writes.push(JSON.parse(String(init?.body)));
+      return signedIn ? Response.json({ sampleCount: 30 }) : Response.json({}, { status: 401 });
+    }) as typeof fetch,
+  });
+  sync.prime(START, 10);
+  sync.update(freeRide(20), { force: true });
+  await settle();
+  assert.equal(sync.getState().kind, 'signed-out');
+  // It retries by itself, and a closing page still gets its one last write.
+  time.advance(2000);
+  await settle();
+  sync.flushOnHide();
+  await settle();
+  assert.equal(writes.length, 3);
+  assert.equal(sync.getState().kind, 'signed-out');
+  // A pause or finish goes out at once, from where the server left off.
+  signedIn = true;
+  sync.update(freeRide(30), { force: true });
+  await settle();
+  assert.equal(writes[3].fromSec, 10);
+  assert.equal(writes[3].rows.length, 20);
+  assert.deepEqual(sync.getState(), { kind: 'online', syncedAtMs: time.now(), behindSec: 0 });
+});
+
 test('a page left open after switching accounts writes nothing into the other account', { skip: disposableDatabaseSkip }, async () => {
   await withDisposableDatabase(async (db) => {
     const [first, second] = await Promise.all([createAthlete(db), createAthlete(db)]);
@@ -682,7 +753,7 @@ test('the ride routes refuse a page that belongs to another account', () => {
 });
 
 test('continue opens the online ride the rider chose, and never over another ride on this device', () => {
-  const draft = (startedAtMs: number, timerSec: number) => ({ startedAtMs, originSessionId: null, title: 'Free ride', status: 'paused' as const, timerSec, savedAtMs: startedAtMs });
+  const draft = (startedAtMs: number, timerSec: number) => ({ startedAtMs, originSessionId: null, title: 'Free ride', status: 'paused' as const, timerSec, heldSec: timerSec, savedAtMs: startedAtMs });
   const drafts = [draft(3, 50), draft(2, 40), draft(1, 30)];
   assert.deepEqual(chooseRecovery(undefined, drafts), { use: 'online', draft: drafts[0] });
   assert.deepEqual(chooseRecovery(undefined, drafts, 1), { use: 'online', draft: drafts[2] });
@@ -724,6 +795,45 @@ test('a late answer never replaces why this page stopped syncing', async () => {
   answer(Response.json({ reason: 'discarded' }, { status: 410 }));
   await settle();
   assert.deepEqual(states.at(-1), { kind: 'stopped', reason: 'discarded' });
+});
+
+test('an answer that stops halfway is given up on and the write sent again', async () => {
+  for (const status of [200, 403]) {
+    const time = fakeTime();
+    let writes = 0;
+    const sync = createRideSync({
+      athleteId: 1, ...time,
+      fetcher: (async (_input: RequestInfo | URL, init?: RequestInit) => {
+        writes += 1;
+        if (writes > 1) return Response.json({ sampleCount: 30 });
+        // The status arrives, but the body never ends unless the request is aborted.
+        const body = new ReadableStream({ start: (stream) => init!.signal!.addEventListener('abort', () => stream.error(init!.signal!.reason)) });
+        return new Response(body, { status });
+      }) as typeof fetch,
+    });
+    sync.update(freeRide(30), { force: true });
+    await settle();
+    time.advance(20_000);
+    await settle();
+    assert.equal(sync.getState().kind, 'offline', `still waiting on a ${status} answer`);
+    time.advance(2000);
+    await settle();
+    assert.deepEqual([writes, sync.getState().kind], [2, 'online']);
+  }
+});
+
+test('a whole answer counts even when the time limit passed while it was on its way', async () => {
+  const time = fakeTime();
+  const sync = createRideSync({
+    athleteId: 1, ...time,
+    fetcher: (async () => {
+      time.advance(20_000);
+      return Response.json({ sampleCount: 30 });
+    }) as typeof fetch,
+  });
+  sync.update(freeRide(30), { force: true });
+  await settle();
+  assert.equal(sync.getState().kind, 'online');
 });
 
 test('drafts are private, limited, expire, and go with the account', { skip: disposableDatabaseSkip }, async () => {
@@ -800,7 +910,7 @@ test('many riders keep their rides online at once', { skip: disposableDatabaseSk
 });
 
 const listDraft = (startedAtMs: number, timerSec: number, originSessionId: number | null = null) => (
-  { startedAtMs, originSessionId, title: 'Ride', status: 'paused' as const, timerSec, savedAtMs: startedAtMs }
+  { startedAtMs, originSessionId, title: 'Ride', status: 'paused' as const, timerSec, heldSec: timerSec, savedAtMs: startedAtMs }
 );
 const deviceRide = (startedAtMs: number, timerSec: number, sessionId: number | null = null, savedSessionId?: number) => (
   { recording: { startedAtMs, timerSec, sessionId }, savedSessionId }

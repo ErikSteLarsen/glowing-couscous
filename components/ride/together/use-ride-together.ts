@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
-import { createTogether, type Together, type TogetherState } from '@/lib/ride-together/client';
+import { createTogether, requestPass, type Together, type TogetherState } from '@/lib/ride-together/client';
 import { lapGap } from '@/lib/ride-together/room';
 import { ASK_MS } from '@/lib/ride-together/protocol';
 import type { TogetherSettings } from '@/lib/ride-together/settings';
@@ -126,7 +126,8 @@ export function useTogetherOverview(phase: 'setup' | 'ride' | 'done') {
 }
 
 /** Connects a running ride to the others on its course, and keeps it with its group. */
-export function useRideTogether({ recording, live, on, sharePower, join, onJoinSent, followRef, onArrive }: {
+export function useRideTogether({ athleteId, recording, live, on, sharePower, join, onJoinSent, followRef, onArrive }: {
+  athleteId: number;
   recording: RideRecording;
   live: RideReading;
   on: boolean;
@@ -207,12 +208,7 @@ export function useRideTogether({ recording, live, on, sharePower, join, onJoinS
     const created = createTogether({
       now: rideNow,
       onChange: () => watch(false),
-      getTicket: async () => {
-        const response = await fetch('/api/ride-together/ticket', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ course: id, revision }), signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
-        if (response.status === 403 || response.status === 401) return null;
-        if (!response.ok) throw new Error('No pass');
-        return await response.json() as { url: string; ticket: string };
-      },
+      getTicket: () => requestPass(athleteId, id, revision),
     });
     next = created;
     publish.current = look;
@@ -239,7 +235,7 @@ export function useRideTogether({ recording, live, on, sharePower, join, onJoinS
       setLink(null);
       setSeen(unseen);
     };
-  }, [connected, id, revision]);
+  }, [athleteId, connected, id, revision]);
 
   useEffect(() => {
     if (!link) return;

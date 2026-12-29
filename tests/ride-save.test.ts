@@ -29,22 +29,25 @@ const saved = json({ sessionId: 81, activityId: 9, title: 'Threshold', duplicate
 function run(
   t: TestContext,
   answers: Answer[],
-  { background = false, flush = async () => true as unknown, acknowledge = async () => true } = {},
+  { background = false, flush = async () => true, acknowledge = async () => true } = {},
 ) {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const events: string[] = [];
   const bodies: unknown[] = [];
+  const accounts: (string | null)[] = [];
   const leaving = new AbortController();
   const outcome = saveFinishedRide(finishedRide(), {
+    athleteId: 3,
     signal: leaving.signal,
     background,
     flush: () => { events.push('flush'); return flush(); },
     acknowledge: (sessionId) => { events.push(`acknowledge ${sessionId}`); return acknowledge(); },
     onConfirmed: () => events.push('confirmed'),
-    onAttempt: (attempt) => events.push(`attempt ${attempt}`),
+    onAttempt: (attempt, kept) => events.push(kept ? `attempt ${attempt}` : `attempt ${attempt} without a device copy`),
     fetcher: async (_url, init) => {
       events.push('request');
       bodies.push(init?.body);
+      accounts.push(new Headers(init?.headers).get('X-Ride-Athlete'));
       return answers[Math.min(bodies.length, answers.length) - 1]();
     },
   });
@@ -54,7 +57,7 @@ function run(
     await settle();
   };
   const requests = () => bodies.length;
-  return { outcome, events, bodies, leaving, wait, requests };
+  return { outcome, events, bodies, accounts, leaving, wait, requests };
 }
 
 test('a save makes five attempts and waits five seconds for the device copy', () => {
@@ -87,21 +90,29 @@ test('a rate limit is tried again', async (t) => {
 
 test('a refused ride is not tried again and shows what the server said', async (t) => {
   const { outcome, events, requests } = run(t, [json({ error: 'That ride is too long.' }, 400)]);
-  assert.deepEqual(await outcome, { kind: 'failed', error: 'That ride is too long.', waiting: false });
+  assert.deepEqual(await outcome, { kind: 'failed', error: 'That ride is too long.', waiting: false, kept: true });
   assert.equal(requests(), 1);
   assert.equal(events.includes('confirmed'), false);
+});
+
+test('an automatic save names the rider and leaves the device copy alone after an account switch', async (t) => {
+  const { outcome, events, accounts } = run(t, [json({ reason: 'account' }, 403)], { background: true });
+  const result = await outcome;
+  assert.deepEqual(accounts, ['3']);
+  assert.match(result?.kind === 'failed' ? result.error : '', /sign back in/i);
+  assert.deepEqual(events, ['flush', 'request']);
 });
 
 test('a save gives up after the limit and keeps waiting for Tempo', async (t) => {
   const { outcome, wait, requests } = run(t, [json({}, 503)]);
   for (let attempt = 1; attempt < SAVE_RETRY_LIMIT; attempt += 1) await wait(1000 * 2 ** attempt);
-  assert.deepEqual(await outcome, { kind: 'failed', error: 'Tempo could not save this ride.', waiting: true });
+  assert.deepEqual(await outcome, { kind: 'failed', error: 'Tempo could not save this ride.', waiting: true, kept: true });
   assert.equal(requests(), SAVE_RETRY_LIMIT);
 });
 
 test('a background save makes one attempt and reports no progress', async (t) => {
   const { outcome, events } = run(t, [json({}, 500)], { background: true });
-  assert.deepEqual(await outcome, { kind: 'failed', error: 'Tempo could not save this ride.', waiting: true });
+  assert.deepEqual(await outcome, { kind: 'failed', error: 'Tempo could not save this ride.', waiting: true, kept: true });
   assert.deepEqual(events, ['flush', 'request']);
 });
 
@@ -135,7 +146,7 @@ test('a device store that never answers holds back neither the upload nor the ou
 
 test('an ok answer without a session id is not a confirmed save, whatever it says', async (t) => {
   const { outcome, events, requests } = run(t, [json({ error: 'Ignored.' })]);
-  assert.deepEqual(await outcome, { kind: 'failed', error: 'Tempo could not confirm that this ride was saved.', waiting: false });
+  assert.deepEqual(await outcome, { kind: 'failed', error: 'Tempo could not confirm that this ride was saved.', waiting: false, kept: true });
   assert.equal(requests(), 1);
   assert.equal(events.includes('confirmed'), false);
 });
@@ -153,14 +164,26 @@ test('a device copy that stays is mentioned before a duplicate', async (t) => {
 
 test('a failing device acknowledgment reports that the ride could not be got ready', async (t) => {
   const { outcome } = run(t, [saved], { acknowledge: async () => { throw new Error('storage'); } });
-  assert.deepEqual(await outcome, { kind: 'failed', error: 'Tempo could not get this ride ready to save.', waiting: false });
+  assert.deepEqual(await outcome, { kind: 'failed', error: 'Tempo could not get this ride ready to save.', waiting: false, kept: true });
 });
 
 test('a timeout and an unreachable server are told apart', async (t) => {
   const timedOut = run(t, [hanging], { background: true });
   await timedOut.wait(SAVE_ATTEMPT_TIMEOUT_MS);
-  assert.deepEqual(await timedOut.outcome, { kind: 'failed', error: 'Tempo did not answer in time.', waiting: true });
+  assert.deepEqual(await timedOut.outcome, { kind: 'failed', error: 'Tempo did not answer in time.', waiting: true, kept: true });
   t.mock.timers.reset();
   const offline = run(t, [() => { throw new TypeError('offline'); }], { background: true });
-  assert.deepEqual(await offline.outcome, { kind: 'failed', error: 'Could not reach Tempo.', waiting: true });
+  assert.deepEqual(await offline.outcome, { kind: 'failed', error: 'Could not reach Tempo.', waiting: true, kept: true });
+});
+
+test('a device copy is promised only when the last checkpoint was written', async (t) => {
+  for (const [name, flush] of [['refused', async () => false], ['never answers', hanging]] as const) {
+    await t.test(name, async (t) => {
+      const { outcome, events, wait } = run(t, [() => { throw new TypeError('offline'); }, json({ error: 'Busy.' }, 400)], { flush });
+      await wait(CHECKPOINT_WAIT_MS);
+      await wait(2000);
+      assert.deepEqual(await outcome, { kind: 'failed', error: 'Busy.', waiting: false, kept: false });
+      assert.deepEqual(events.filter((event) => event.startsWith('attempt')), ['attempt 1 without a device copy', 'attempt 2 without a device copy']);
+    });
+  }
 });

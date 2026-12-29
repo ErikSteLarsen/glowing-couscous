@@ -53,7 +53,8 @@ recording without its seconds. `RideDraftChunk` rows hold the seconds, appended 
   still on its way can't bring the ride back.
 - **Each page writes only to its own account.** Every request carries the page's athlete id
   (`X-Ride-Athlete`); after a switch of account in another tab the server refuses it and the page keeps the ride on
-  the device.
+  the device. The final save (`POST /api/activity-imports`) is refused the same way, though it still accepts a
+  request without the header, as an older open tab sends.
 - **Limits.** Each athlete can keep 20 open drafts; first writes of new rides are counted under a per-athlete
   advisory lock. Drafts and markers untouched for 30 days are removed when another ride starts. Requests are
   capped at 512 KiB, every state is fully validated and stored with only known fields, and drafts go with the
@@ -67,15 +68,17 @@ recording without its seconds. `RideDraftChunk` rows hold the seconds, appended 
 - **The unsaved-rides list** shows online copies this device lacks or holds less of. From there the rider can
   continue the ride (the link names it, `?resume=<start>`, and is not offered where this device keeps another
   unsaved ride on that page), save it on the server without the recording device
-  (`POST /api/athlete/ride-drafts/:start/save`), or discard it.
+  (`POST /api/athlete/ride-drafts/:start/save`), or discard it. Discarding there removes only as many seconds as
+  the server held when the list loaded (`heldSec`): a copy recorded further since stays, and is listed again.
 - **A finished ride saves by itself.** If the save can't reach the server, the ride page tries again every 15
   seconds and when the browser reports a connection. If that page is gone, the unsaved-rides list saves the
   finished ride once it loads with a connection. It tries once per page load: a refused save, a workout that is
   gone or already done, and unfinished rides wait for the rider.
-- **While riding**, the rider sees a notice only when a write has failed and 90 seconds are unconfirmed, or when
-  syncing stopped:
-  taken over, saved or discarded on another device, signed out, another account signed in, over the limit or
-  refused. A discard whose online copy couldn't be removed says so.
+- **While riding**, the rider sees a notice when a write has failed and 90 seconds are unconfirmed. A 401 can be a
+  sign-out or a passing server fault, so it ends neither the online copy nor riding together: the notice says at once
+  that the sign-in couldn't be confirmed, and writes are retried like any other failed write. Syncing stops with a
+  notice if another device took over, saved or discarded the ride, another account signed in, the rider reached the
+  limit or the server refused the ride. A discard whose online copy couldn't be removed says so.
 
 ## Place on the road
 
