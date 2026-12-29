@@ -241,7 +241,8 @@ test('a workout ride streams to the server once per interval and loads back exac
 
     const [summary] = await service.list(user.id, { origin: 41 });
     assert.deepEqual(summary, {
-      startedAtMs: recording.startedAtMs, originSessionId: 41, title: 'Threshold', status: 'running', timerSec: recording.timerSec, savedAtMs: Number((await db.rideDraft.findFirstOrThrow()).savedAtMs),
+      startedAtMs: recording.startedAtMs, originSessionId: 41, title: 'Threshold', status: 'running', timerSec: recording.timerSec, heldSec: recording.timerSec,
+      savedAtMs: Number((await db.rideDraft.findFirstOrThrow()).savedAtMs),
     });
     assert.deepEqual(await service.list(user.id, { origin: null }), []);
   });
@@ -635,6 +636,7 @@ test('a device restoring a ride whose backlog was cut short continues from the l
     assert.ok((await service.append(user.id, START, writeOf(recording, { writerId, rev: 2, fromSec: 600, toSec: 600 + RIDE_DRAFT_MAX_ROWS, takeover: false }))).ok);
     const [summary] = await service.list(user.id);
     assert.equal(summary.timerSec, 600, 'the list offers what can be restored');
+    assert.equal(summary.heldSec, 600 + RIDE_DRAFT_MAX_ROWS, 'and says what a discard would remove');
     const restored = (await service.load(user.id, START))!.recording;
     assert.equal(restored.timerSec, 600);
 
@@ -728,7 +730,7 @@ test('the ride routes refuse a page that belongs to another account', () => {
 });
 
 test('continue opens the online ride the rider chose, and never over another ride on this device', () => {
-  const draft = (startedAtMs: number, timerSec: number) => ({ startedAtMs, originSessionId: null, title: 'Free ride', status: 'paused' as const, timerSec, savedAtMs: startedAtMs });
+  const draft = (startedAtMs: number, timerSec: number) => ({ startedAtMs, originSessionId: null, title: 'Free ride', status: 'paused' as const, timerSec, heldSec: timerSec, savedAtMs: startedAtMs });
   const drafts = [draft(3, 50), draft(2, 40), draft(1, 30)];
   assert.deepEqual(chooseRecovery(undefined, drafts), { use: 'online', draft: drafts[0] });
   assert.deepEqual(chooseRecovery(undefined, drafts, 1), { use: 'online', draft: drafts[2] });
@@ -885,7 +887,7 @@ test('many riders keep their rides online at once', { skip: disposableDatabaseSk
 });
 
 const listDraft = (startedAtMs: number, timerSec: number, originSessionId: number | null = null) => (
-  { startedAtMs, originSessionId, title: 'Ride', status: 'paused' as const, timerSec, savedAtMs: startedAtMs }
+  { startedAtMs, originSessionId, title: 'Ride', status: 'paused' as const, timerSec, heldSec: timerSec, savedAtMs: startedAtMs }
 );
 const deviceRide = (startedAtMs: number, timerSec: number, sessionId: number | null = null, savedSessionId?: number) => (
   { recording: { startedAtMs, timerSec, sessionId }, savedSessionId }

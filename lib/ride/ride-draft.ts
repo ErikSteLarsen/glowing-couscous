@@ -68,6 +68,8 @@ export type RideDraftSummary = {
   status: 'running' | 'paused' | 'finished';
   /** Seconds that can be restored. */
   timerSec: number;
+  /** Seconds the server holds, which a discard removes: more than `timerSec` while a backlog arrives. */
+  heldSec: number;
   savedAtMs: number;
 };
 

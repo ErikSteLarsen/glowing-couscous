@@ -4,8 +4,10 @@ import { useRef, useState } from 'react';
 import { AlertDialog } from '@ui-sdk/react/alert-dialog';
 import { ConfirmationDialogContent } from '@/components/tempo/ConfirmationDialogContent';
 
-export function DiscardRideDialog({ title, onClose, onDiscard }: {
+export function DiscardRideDialog({ title, online = false, onClose, onDiscard }: {
   title: string;
+  /** The ride is listed as kept online: that copy is the one removed. */
+  online?: boolean;
   onClose: () => void;
   onDiscard: () => Promise<string | null>;
 }) {
@@ -34,7 +36,9 @@ export function DiscardRideDialog({ title, onClose, onDiscard }: {
     }}>
       <ConfirmationDialogContent
         title="Discard this unsaved ride?"
-        description={`This permanently removes the recording for “${title || 'Indoor ride'}” from this device.`}
+        description={online
+          ? `This permanently removes the copy of “${title || 'Indoor ride'}” kept online.`
+          : `This permanently removes “${title || 'Indoor ride'}” from this device, along with any copy kept online.`}
         cancelLabel="Keep ride"
         confirmLabel={pending ? 'Discarding…' : 'Discard ride'}
         pending={pending}
