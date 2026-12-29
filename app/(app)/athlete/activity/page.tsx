@@ -20,6 +20,7 @@ import { StravaUploadStatus } from '@/components/StravaUploadStatus';
 import { stravaActivityUrl } from '@/lib/strava-post';
 import { getCurrentUser } from '@/lib/auth-session';
 import { athleteService } from '@/lib/athlete-service';
+import { accountService } from '@/lib/account-service';
 import { formatClock, formatDuration } from '@/lib/format-duration';
 import { formatTss } from '@/lib/session-load';
 import { formatDistance } from '@/lib/format-distance';
@@ -36,7 +37,10 @@ export default async function AthleteActivityPage({ searchParams }: {
   if (!user) redirect('/login');
 
   const filters = parseActivityFilters(await searchParams);
-  const activityFeed = await athleteService.loadActivityFeed(user.id, filters, await getRequestTimeZone());
+  const [activityFeed, account] = await Promise.all([
+    athleteService.loadActivityFeed(user.id, filters, await getRequestTimeZone()),
+    accountService.getControls(user.id),
+  ]);
   if (!activityFeed) redirect('/login');
   const { missingTraceIds } = activityFeed;
   if (missingTraceIds.length) after(() => athleteService.fillActivityTraces(user.id, missingTraceIds));
@@ -47,6 +51,7 @@ export default async function AthleteActivityPage({ searchParams }: {
   const grouped = filters.sort === 'newest' || filters.sort === 'oldest';
   const groups = grouped ? groupByMonth(activityFeed.activities) : [{ key: 'all', label: '', activities: activityFeed.activities }];
   const Grid = list ? ActivityList : WorkoutCardGrid;
+  const stravaConnected = account?.strava.connected;
   return (
     <PageShell size="wide">
       <TopBar title="My activities" description="Your rides recorded in Tempo." />
@@ -98,10 +103,10 @@ export default async function AthleteActivityPage({ searchParams }: {
                         <span><span className="sr-only">Distance </span>{activity.distanceMeters === null ? '—' : formatDistance(activity.distanceMeters)}</span>
                         <span><span className="sr-only">{power != null ? 'Average power ' : 'Average heart rate '}</span>{power != null ? `${power} W` : heartRate != null ? `${heartRate} bpm` : '—'}</span>
                       </div>
-                      <div className={styles.status}><StravaUploadStatus url={url} compact /></div>
+                      <div className={styles.status}>{url || stravaConnected ? <StravaUploadStatus url={url} compact /> : null}</div>
                       {url
                         ? <a href={url} target="_blank" rel="noreferrer" className={styles.icon} aria-label="Posted to Strava"><Check size={16} /></a>
-                        : <span className={styles.icon} title="Not uploaded to Strava"><CloudOff size={15} /><span className="sr-only">Not uploaded to Strava</span></span>}
+                        : stravaConnected ? <span className={styles.icon} title="Not uploaded to Strava"><CloudOff size={15} /><span className="sr-only">Not uploaded to Strava</span></span> : null}
                     </li>
                   );
                   return (
@@ -113,9 +118,9 @@ export default async function AthleteActivityPage({ searchParams }: {
                         <WorkoutCardMeta>
                           {date}
                         </WorkoutCardMeta>
-                        <div className="mt-2">
+                        {url || stravaConnected ? <div className="mt-2">
                           <StravaUploadStatus url={url} compact />
-                        </div>
+                        </div> : null}
                         <WorkoutCardProfile position="inline">
                           {profile}
                         </WorkoutCardProfile>
