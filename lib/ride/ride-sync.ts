@@ -212,9 +212,10 @@ export function createRideSync({
       return write.state ? 'ok' : 'resend';
     }
     if (response.status === 409 && typeof body?.sampleCount === 'number') {
-      // The server holds another length of this same recording (a lost answer, a delayed write): continue from it.
-      // More than this device recorded, or other seconds, means another device continues the ride.
-      if (body.reason === 'resend' && body.sampleCount <= recording.timerSec) {
+      // The server holds another length of this same recording (a lost answer, a delayed write, a closing page's
+      // write that got there first): continue from it. More than this device has recorded by now, or other seconds,
+      // means another device continues the ride. The ride went on while this write was away, so ask `latest`.
+      if (body.reason === 'resend' && body.sampleCount <= latest!.timerSec) {
         acked = body.sampleCount;
         ackedStatus = null;
         ackedStructure = null;
