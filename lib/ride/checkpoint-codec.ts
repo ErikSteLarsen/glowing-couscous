@@ -1,4 +1,5 @@
 import { MAX_ACTIVITY_IMPORT_DISTANCE_METERS } from '../activity-import-limits.ts';
+import { MAX_RIDE_SPEED_MPS } from './ble-parsers.ts';
 import { clampFreeGrade, clampFreeWatts, defaultFreeWatts, emptyAccumulator, isFreeTrainerMode, MAX_CLIMB_SHIFT_M, MAX_ROAD_SHIFT_M, segmentOfLap, type FreeTrainerMode, type RideRecording } from './recorder.ts';
 import { prescribedStepsSchema, riddenStepSchema } from './ride-execution.ts';
 import { isCourseId } from './virtual-course.ts';
@@ -29,7 +30,7 @@ const shift = (value: unknown, max: number) => value === undefined || (typeof va
 function validCourse(value: unknown): boolean {
   return isRecord(value) && isCourseId(value.id) && (value.revision === undefined || value.revision === 2) &&
     typeof value.riderKg === 'number' && value.riderKg >= 30 && value.riderKg <= 250 &&
-    distance(value.speedMps) && value.speedMps <= 50 && nonNegativeInt(value.powerSec) &&
+    distance(value.speedMps) && value.speedMps <= MAX_RIDE_SPEED_MPS && nonNegativeInt(value.powerSec) &&
     shift(value.roadShiftM, MAX_ROAD_SHIFT_M) && shift(value.climbShiftM, MAX_CLIMB_SHIFT_M);
 }
 
