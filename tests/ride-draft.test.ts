@@ -389,6 +389,44 @@ test('another device continues the ride and the first one stops writing', { skip
   });
 });
 
+test('a closing-page write that overtakes a slow one is not another device', { skip: disposableDatabaseSkip }, async () => {
+  await withDisposableDatabase(async (db) => {
+    const user = await createAthlete(db);
+    const service = createRideDraftService({ db });
+    const server = serverFor(service, user.id, { mode: 'up', requests: 0, keepalives: 0, bytes: 0 });
+    /** Set to hold the next regular write back until released. */
+    let hold = false;
+    let release: () => void = () => undefined;
+    let heldToSec = 0;
+    const sync = createRideSync({
+      athleteId: user.id, ...fakeTime(),
+      fetcher: (async (input: RequestInfo | URL, init?: RequestInit) => {
+        if (hold && !init?.keepalive) {
+          hold = false;
+          const write: RideDraftWrite = JSON.parse(String(init?.body));
+          heldToSec = write.fromSec + write.rows.length;
+          await new Promise<void>((resolve) => { release = resolve; });
+        }
+        return server(input, init);
+      }) as typeof fetch,
+    });
+    const onlineSec = async () => (await service.load(user.id, START))?.recording.timerSec;
+    sync.update(freeRide(10), { force: true });
+    assert.equal(await sync.flush(30_000), true);
+    await settle();
+    hold = true;
+    sync.update(freeRide(20), { force: true }); // sets off, and is slow to arrive
+    assert.equal(heldToSec, 20);
+    sync.update(freeRide(30));
+    sync.flushOnHide(); // the tab is hidden, and this write arrives first
+    await waitFor(async () => await onlineSec() === 30);
+    release();
+    sync.update(freeRide(40), { force: true });
+    await waitFor(async () => sync.getState().kind === 'stopped' || await onlineSec() === 40);
+    assert.equal(sync.getState().kind, 'online');
+  });
+});
+
 const openDrafts = (db: PrismaClient, where: object = {}) => db.rideDraft.count({ where: { ...where, status: { in: ['running', 'paused', 'finished'] } } });
 
 /** A direct write of a recording's seconds `fromSec`..`toSec` (default: all), as a tab would send it. */
