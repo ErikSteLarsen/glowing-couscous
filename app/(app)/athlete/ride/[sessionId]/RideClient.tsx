@@ -26,7 +26,7 @@ import { intensityColor } from '@/lib/intensity-color';
 import { RideDeviceManager } from '@/lib/ride/bluetooth';
 import { rideNow, startRideTicker } from '@/lib/ride/ride-clock';
 import { saveFinishedRide, type RideSaveOutcome } from '@/lib/ride/ride-save';
-import { chooseRecovery, createRideSync, RIDE_SYNC_NOTICE_SEC, discardRideDraft, fetchRideDraft, fetchRideDrafts, type RideSyncState } from '@/lib/ride/ride-sync';
+import { chooseRecovery, createRideSync, RIDE_SYNC_NOTICE_SEC, discardRideDraft, fetchRideDraft, fetchRideDrafts, type RideSyncState, type RideSyncStopReason } from '@/lib/ride/ride-sync';
 import { StayAwakeHint, useStayAwake } from '@/components/StayAwake';
 import { currentBluetoothBlocker, currentBluetoothCaution, type BluetoothBlocker } from '@/lib/ride/bluetooth-support';
 import { cadenceTargetHint, planHasPowerTargets, planSignature, stepWattsText, targetWattsAt, type RidePlan } from '@/lib/ride/ride-plan';
@@ -194,6 +194,16 @@ type SaveState =
   | { kind: 'saving'; attempt: number; kept: boolean }
   | RideSaveOutcome;
 
+/** Why the ride isn't going online, for a device that can't store it either. */
+const UNSTORED_STOP_CAUSE: Partial<Record<RideSyncStopReason, string>> = {
+  'taken-over': 'This ride continues on another device',
+  'saved-elsewhere': 'This ride was saved from another device',
+  'discarded-elsewhere': 'This ride was discarded on another device',
+  'other-account': 'Another account is signed in now',
+  limit: 'Too many unsaved rides are kept online',
+  rejected: 'Tempo couldn’t keep this ride online',
+};
+
 /**
  * What the rider needs to know about the online copy while riding; null while all is well. Short dropouts stay
  * quiet: the device copy holds the ride and the backlog uploads when the connection returns.
@@ -203,6 +213,11 @@ function rideSyncNotice(state: RideSyncState, deviceFailed: boolean): string | n
     return deviceFailed
       ? 'You’re offline and this device can’t store the ride either. Keep this tab open until the connection returns.'
       : 'You’re offline. The ride is kept on this device and goes online when the connection returns.';
+  }
+  if (deviceFailed) {
+    if (state.kind === 'signed-out') return 'Tempo couldn’t confirm your sign-in and keeps trying, and this device can’t store the ride either. Keep this tab open. If this message stays, sign in again in another tab.';
+    const cause = state.kind === 'stopped' ? UNSTORED_STOP_CAUSE[state.reason] : undefined;
+    return cause ? `${cause}, and this device can’t store the ride either. Keep this tab open and save or download your ride at the end.` : null;
   }
   if (state.kind === 'signed-out') return 'Tempo couldn’t confirm your sign-in and keeps trying. Your ride is kept on this device. If this message stays, sign in again in another tab.';
   if (state.kind !== 'stopped') return null;
