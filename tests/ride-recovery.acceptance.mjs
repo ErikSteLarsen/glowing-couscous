@@ -137,7 +137,9 @@ test('a ride kept online survives a crash and a lost device, continues on anothe
       await page.getByRole('button', { name: 'Restore paused ride' }).click();
       await page.getByRole('button', { name: 'Resume', exact: true }).click();
       await page.clock.runFor(65_000);
-      await expect.poll(onlineSec).toBeGreaterThanOrEqual(210);
+      // The next regular write leaves an interval after the one Resume sent. The sync timer and the ride's 250 ms
+      // ticker run apart, so it may leave just before the 60th new second is recorded; that one goes with the next.
+      await expect.poll(onlineSec).toBeGreaterThanOrEqual(150 + 59);
 
       await page.getByRole('button', { name: 'Finish', exact: true }).click();
       await page.getByRole('button', { name: 'Finish and save' }).click();
