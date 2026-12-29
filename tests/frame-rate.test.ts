@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { framePacer, type FrameRate } from '../lib/ride/frame-rate.ts';
+import { framePacer, frameSeconds, type FrameRate } from '../lib/ride/frame-rate.ts';
 
 /** Frames drawn in ten seconds on a screen of `hz`, with timestamps up to 0.8 ms off. */
 function drawn(hz: number, rate: FrameRate) {
@@ -23,4 +23,11 @@ test('a long gap is not made up for with extra frames', () => {
   assert.equal(due(5000, 30), true);
   assert.equal(due(5010, 30), false);
   assert.equal(due(5034, 30), true);
+});
+
+test('the picture never moves on by a negative or huge step', () => {
+  assert.equal(frameSeconds(1016, 1000), 0.016);
+  // The first frame after a long build: its time is earlier than the clock read before asking for it.
+  assert.equal(frameSeconds(1000, 1790), 0);
+  assert.equal(frameSeconds(9000, 1000), 0.25);
 });
