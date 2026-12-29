@@ -11,6 +11,7 @@ export type RideSaveOutcome =
   | { kind: 'failed'; error: string; waiting: boolean };
 
 type Options = {
+  athleteId: number;
   /** Aborted when the ride screen leaves: no further attempt, and no outcome unless the server already confirmed. */
   signal: AbortSignal;
   /** Makes one attempt and reports no progress. */
@@ -28,7 +29,7 @@ type Options = {
 /** Saves a finished ride, retrying while the server can't be reached. Null when `signal` aborted it before the server confirmed. */
 export async function saveFinishedRide(
   recording: RideRecording,
-  { signal, background, flush, acknowledge, onConfirmed, onAttempt, fetcher }: Options,
+  { athleteId, signal, background, flush, acknowledge, onConfirmed, onAttempt, fetcher }: Options,
 ): Promise<RideSaveOutcome | null> {
   try {
     // The upload carries the ride from memory; a device store that never answers must not hold it back.
@@ -37,7 +38,7 @@ export async function saveFinishedRide(
     for (let attempt = 1; !signal.aborted; attempt += 1) {
       if (!background) onAttempt(attempt);
       // A lost or timed-out response can be retried with the same import fingerprint.
-      const result = await postRideImport(body, { signal, fetcher });
+      const result = await postRideImport(athleteId, body, { signal, fetcher });
       if (signal.aborted || result.kind === 'aborted') return null;
       // The server returns the primary workout or the Free ride entry it created. A duplicate returns the existing entry.
       const answer = readRideImport(result);
