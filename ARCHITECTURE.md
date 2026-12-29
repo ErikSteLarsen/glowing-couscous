@@ -22,6 +22,10 @@ mutations.
 page, its layout and its metadata share one identity read per Server Component
 render. Nothing is cached between requests, and route handlers check every call.
 
+A session check that cannot reach the database grants nothing for that request.
+`auth.ts` also keeps Auth.js from deleting the session cookie then, so the rider
+is not signed out; only a session found revoked is cleared.
+
 Next sends `app/not-found.tsx` with every route. It renders links only through
 client components such as `components/NotFoundHomeLink.tsx`; a `next/link`
 rendered there from a Server Component makes athlete pages download Home's
