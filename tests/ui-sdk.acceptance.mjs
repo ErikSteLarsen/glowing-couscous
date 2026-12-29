@@ -913,6 +913,56 @@ test('a ride finished without a connection saves by itself, on its page or from 
   }
 });
 
+test('while a finished ride cannot reach Tempo, the device copy is promised only if it was written', async () => {
+  const { errors, close, newContext } = await openFixture({ width: 1280, height: 800 });
+  try {
+    await Promise.all([false, true].map(async (storageFull) => {
+      const context = await newContext();
+      await context.addInitScript((full) => {
+        const stubbed = Object.getOwnPropertyDescriptor(window, 'fetch').value;
+        let current = stubbed;
+        Object.defineProperty(window, 'fetch', {
+          configurable: true,
+          get: () => async (url, init) => {
+            if (String(url) === '/api/activity-imports') throw new TypeError('Failed to fetch');
+            return current(url, init);
+          },
+          set: (next) => { current = next; },
+        });
+        if (!full) return;
+        for (const [store, method] of [[IDBObjectStore, 'put'], [Storage, 'setItem']]) {
+          store.prototype[method] = () => { throw new DOMException('Full', 'QuotaExceededError'); };
+        }
+      }, storageFull);
+      const page = await context.newPage();
+      await page.clock.install();
+      await page.goto(`${origin}/?ride&free`);
+      await openRouteStep(page, 'Data');
+      await page.getByRole('button', { name: 'Start without devices' }).click();
+      await page.clock.fastForward(1000);
+      await page.getByRole('button', { name: 'Finish ride', exact: true }).or(page.getByRole('button', { name: 'Finish', exact: true })).first().click();
+      await page.getByRole('button', { name: 'Finish and save' }).click();
+      const status = page.getByRole('status').filter({ hasText: 'Tempo can’t be reached yet.' });
+      await expect(async () => {
+        await page.clock.runFor(500);
+        await expect(status).toBeVisible({ timeout: 100 });
+      }).toPass({ timeout: 20_000 });
+      const promise = storageFull ? 'Keep this page open until it saves, or download the backup.' : 'Your ride is kept on this device';
+      await expect(status).toContainText(promise);
+      const failed = page.getByRole('alert').filter({ hasText: 'Could not reach Tempo.' });
+      await expect(async () => {
+        await page.clock.runFor(8000);
+        await expect(failed).toBeVisible({ timeout: 100 });
+      }).toPass({ timeout: 20_000 });
+      await expect(failed).toContainText(promise);
+      await expect(page.getByRole('button', { name: 'Download backup' })).toBeVisible();
+    }));
+    assert.deepEqual(errors, []);
+  } finally {
+    await close();
+  }
+});
+
 test('discarding a ride kept online names that copy, and leaves one that has grown since it was listed', async () => {
   const { context, errors, close } = await openFixture();
   try {
