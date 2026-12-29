@@ -202,6 +202,7 @@ function rideSyncNotice(state: RideSyncState, deviceFailed: boolean): string | n
       ? 'You’re offline and this device can’t store the ride either. Keep this tab open until the connection returns.'
       : 'You’re offline. The ride is kept on this device and goes online when the connection returns.';
   }
+  if (state.kind === 'signed-out') return 'Tempo couldn’t confirm your sign-in and keeps trying. Your ride is kept on this device. If this message stays, sign in again in another tab.';
   if (state.kind !== 'stopped') return null;
   switch (state.reason) {
     case 'taken-over': return 'This ride continues on another device. What you record here stays on this device.';
@@ -209,7 +210,6 @@ function rideSyncNotice(state: RideSyncState, deviceFailed: boolean): string | n
     case 'discarded-elsewhere': return 'This ride was discarded on another device. What you record here stays on this device.';
     case 'other-account': return 'Another account is signed in now, so this ride is kept on this device only. Sign in to the account it belongs to and reload.';
     case 'limit': return 'Too many unsaved rides are kept online, so this one is kept on this device only. Save or discard older rides.';
-    case 'signed-out': return 'You’re signed out, so this ride is kept on this device only. Sign in again in another tab to keep it online.';
     case 'rejected': return 'Tempo couldn’t keep this ride online. It is kept on this device.';
     default: return null;
   }
@@ -628,7 +628,7 @@ export function RideClient({ userId, riderLook = defaultLook, workout: initialWo
   }, [commit]);
   // A page whose ride goes on elsewhere leaves its place to that device.
   const together = useRideTogether({
-    recording, live, on: active && syncState.kind !== 'stopped' && online,
+    athleteId: userId, recording, live, on: active && syncState.kind !== 'stopped' && online,
     sharePower: togetherOverview?.settings.sharePower === true,
     join: joinOnStart, onJoinSent: joinSent, followRef, onArrive: arrive,
   });

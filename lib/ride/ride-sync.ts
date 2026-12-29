@@ -30,6 +30,8 @@ export type RideSyncState =
   | { kind: 'idle' }
   /** `behindSec`: recorded seconds the server doesn't hold yet. */
   | { kind: 'online'; syncedAtMs: number; behindSec: number }
+  /** The server couldn't confirm the sign-in: signed out, or a passing fault. Writes are retried as when offline. */
+  | { kind: 'signed-out' }
   /** Writes are failing; they are retried and the device copy keeps the ride meanwhile. */
   | { kind: 'offline'; syncedAtMs: number | null; behindSec: number }
   /**
@@ -39,7 +41,7 @@ export type RideSyncState =
   | { kind: 'stopped'; reason: RideSyncStopReason };
 
 export type RideSyncStopReason =
-  | 'saved' | 'discarded' | 'taken-over' | 'saved-elsewhere' | 'discarded-elsewhere' | 'limit' | 'signed-out' | 'other-account' | 'rejected';
+  | 'saved' | 'discarded' | 'taken-over' | 'saved-elsewhere' | 'discarded-elsewhere' | 'limit' | 'other-account' | 'rejected';
 
 type Options = {
   /** The account this page belongs to; the server refuses writes once another account is signed in. */
@@ -69,7 +71,6 @@ const MAX_RESENDS = 4;
 function stopReason(status: number, reason: string | undefined): RideSyncStopReason | null {
   switch (status) {
     case 410: return reason === 'discarded' ? 'discarded-elsewhere' : 'saved-elsewhere';
-    case 401: return 'signed-out';
     case 403:
       if (reason === 'limit') return 'limit';
       if (reason === 'account') return 'other-account';
@@ -178,7 +179,7 @@ export function createRideSync({
     };
   }
 
-  async function send(recording: RideRecording & { startedAtMs: number }, write: RideDraftWrite, keepalive = false): Promise<'ok' | 'resend' | 'retry' | 'stop'> {
+  async function send(recording: RideRecording & { startedAtMs: number }, write: RideDraftWrite, keepalive = false): Promise<'ok' | 'resend' | 'retry' | 'signed-out' | 'stop'> {
     let response: Response;
     const controller = new AbortController();
     const timeout = keepalive ? null : setTimer(() => controller.abort(), timeoutMs);
@@ -224,6 +225,7 @@ export function createRideSync({
       stopped = 'taken-over';
       return 'stop';
     }
+    if (response.status === 401) return 'signed-out';
     const reason = stopReason(response.status, body?.reason);
     if (!reason) return 'retry';
     stopped = reason;
@@ -239,12 +241,12 @@ export function createRideSync({
         lastAttemptAt = now();
         const outcome = await send(recording, buildWrite(recording, RIDE_DRAFT_MAX_ROWS));
         if (outcome === 'stop') break;
-        if (outcome === 'retry') {
+        if (outcome === 'retry' || outcome === 'signed-out') {
           resends = 0;
           failures += 1;
           // The backoff stands; a change meanwhile goes out with the next attempt.
           again = false;
-          publish({ kind: 'offline', syncedAtMs, behindSec: behind() });
+          publish(outcome === 'signed-out' ? { kind: 'signed-out' } : { kind: 'offline', syncedAtMs, behindSec: behind() });
           schedule(Math.min(MAX_BACKOFF_MS, 1000 * 2 ** Math.min(failures, 6)));
           return;
         }
