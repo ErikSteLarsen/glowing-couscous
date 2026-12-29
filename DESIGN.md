@@ -661,7 +661,10 @@ The full-screen creator and ride controls use the device inset directly.
   under a divider.
 - **Choose your route** gives Lakeside Loop, Riverside Flats, World Tour and Drammen one tile each, two by two from 640 px and one per row below that,
   with distance and climb over a small painting in the ride view's colours. Its
-  foreground is the route's elevation on a shared scale. End with **Start ride**, **Start free ride** or **Start
+  foreground is the route's elevation on a shared scale. Routes with most riders
+  online come first, the rest in their usual order. The order is set on entering
+  the step: counts that arrive later show without moving or resizing tiles, and
+  unknown counts keep the usual order. End with **Start ride**, **Start free ride** or **Start
   without devices**. Keep connection problems and retry controls visible.
   With a trainer, wait for the first watts and offer **Start anyway**.
 - Keep the session visible in every step, with FTP warnings below the chart. Keep unsaved ride notices

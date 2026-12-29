@@ -117,6 +117,47 @@ test('ride setup is one centered column that fits the screen, with the session u
   }
 });
 
+for (const [width, height] of [[1440, 900], [390, 844]]) test(`busiest routes come first, without moving tiles when counts arrive late, at ${width}px`, async () => {
+  const { context, errors, close } = await openFixture({ width, height }, { styled: true });
+  try {
+    const riding = { kongsberg: { count: 3, riders: [] }, drammen: { count: 1, riders: [] } };
+    const answer = Promise.withResolvers();
+    await context.route(`${origin}/api/ride-together`, async (route) => {
+      await answer.promise;
+      await route.fulfill({ json: { settings: { enabled: false, alias: '', sharePower: false }, riding } });
+    });
+    const page = await context.newPage();
+    await page.goto(`${origin}/?free&together`);
+    await openRouteStep(page);
+    const routes = page.getByRole('group', { name: 'Route' }), tiles = routes.getByRole('button');
+    const names = (courses) => courses.map(({ name }) => new RegExp(`^${name}`));
+    const usual = Object.values(COURSES);
+    await expect(tiles).toHaveText(names(usual));
+    const places = () => tiles.evaluateAll((nodes) => nodes.map((node) => { const { x, y, width, height } = node.getBoundingClientRect(); return [node.title, x, y, width, height]; }));
+    const before = await places();
+    answer.resolve();
+    await expect(routes.getByText('3 online')).toBeVisible();
+    assert.deepEqual(await places(), before, 'late counts move no tile');
+
+    const chosen = routes.getByRole('button', { name: /^Hokksund/ });
+    await chosen.click();
+    await page.getByRole('button', { name: 'Back', exact: true }).click();
+    await page.getByRole('button', { name: 'Next', exact: true }).press('Enter');
+    const busiest = [COURSES.kongsberg, COURSES.drammen];
+    await expect(tiles).toHaveText(names([...busiest, ...usual.filter((course) => !busiest.includes(course))]));
+    await expect(page.getByRole('heading', { name: 'Choose your route' })).toBeFocused();
+    await expect(chosen).toHaveAttribute('aria-pressed', 'true');
+    await expect(chosen).toBeInViewport();
+    if (process.env.UI_SCREENSHOT_DIR) {
+      await routes.evaluate((node) => { node.scrollTop = 0; });
+      await page.screenshot({ path: join(process.env.UI_SCREENSHOT_DIR, `route-busiest-${width}.png`) });
+    }
+    assert.deepEqual(errors, []);
+  } finally {
+    await close();
+  }
+});
+
 test('course shows the active workout and next block, then clears them in free ride', async () => {
   const { context, errors, close } = await openFixture({ width: 1280, height: 800 });
   try {
