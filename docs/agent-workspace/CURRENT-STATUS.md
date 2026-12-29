@@ -9,6 +9,11 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
 
 ## Latest change
 
+- A database fault no longer signs a rider out (2026-12-29), not released. When `/api/auth/session` could
+  not check a session, Auth.js deleted its cookie; it is now kept and the request still gets no session.
+  Reproduced and fixed against a local dev server with no database, and covered by tests with the real
+  handlers; `pnpm verify:full` passed with 1081 suite tests and no skips. An open tab still reads as
+  signed out until it is reloaded. Not checked in production.
 - Rides on real streets (`MAP-001`, 2026-12-24), not released. Beside Drammen there are Hokksund, Lillehammer,
   Grimstad, Svelvik, Holmestrand, Kongsberg, Lierbyen, Sande, Slemmestad, Vikersund, Asker and Hønefoss, 5 to 15 km each. They are
   made in the separate map project and fetched with `pnpm ride:import`; a test notices files edited here. Each town is

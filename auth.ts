@@ -105,7 +105,10 @@ const config = {
   },
 } satisfies NextAuthConfig;
 
-export const { handlers, auth, unstable_update } = NextAuth((request) => {
+// Requests whose session check threw. That is not the same as finding the session revoked.
+const uncheckedSessions = new WeakSet<Request>();
+
+const nextAuth = NextAuth((request) => {
   if (!request) return config;
 
   // Auth.js decodes the session and resolves its subject through getUser before
@@ -139,6 +142,17 @@ export const { handlers, auth, unstable_update } = NextAuth((request) => {
   return {
     ...config,
     adapter,
+    callbacks: {
+      ...config.callbacks,
+      async jwt(params) {
+        try {
+          return await config.callbacks.jwt(params);
+        } catch (error) {
+          if (!params.user) uncheckedSessions.add(request);
+          throw error;
+        }
+      },
+    },
     jwt: {
       async decode(params) {
         sessionToken = await decode(params);
@@ -147,3 +161,30 @@ export const { handlers, auth, unstable_update } = NextAuth((request) => {
     },
   };
 });
+
+export const { auth, unstable_update } = nextAuth;
+
+/**
+ * Auth.js deletes the session cookie when the jwt callback throws, so a passing database
+ * fault would sign the rider out. The response still carries no session; only the deletion
+ * is dropped, and the next request checks the same cookie again. A revoked session is a
+ * null from the callback, not a throw, and is still cleared.
+ */
+function keepUncheckedSession(handle: typeof nextAuth.handlers.GET): typeof nextAuth.handlers.GET {
+  return async (request) => {
+    const response = await handle(request);
+    if (!uncheckedSessions.has(request)) return response;
+    const headers = new Headers(response.headers);
+    headers.delete('set-cookie');
+    for (const cookie of response.headers.getSetCookie()) {
+      // Also the __Secure- prefixed and chunked names.
+      if (!cookie.split('=')[0].includes('authjs.session-token')) headers.append('set-cookie', cookie);
+    }
+    return new Response(response.body, { status: response.status, headers });
+  };
+}
+
+export const handlers = {
+  GET: keepUncheckedSession(nextAuth.handlers.GET),
+  POST: keepUncheckedSession(nextAuth.handlers.POST),
+};
