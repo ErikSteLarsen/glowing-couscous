@@ -67,6 +67,16 @@ test('the ground never covers the road', () => {
       assert.ok(cover < -0.02, `${cover.toFixed(2)} m at ${d} m, ${side} m to the side`);
     }
   }
+  // It is drawn in flat triangles, which can cut in where the height itself does not. Look every metre, out to both
+  // edges; a few places still show a corner of a triangle there, up to 10 cm.
+  for (let d = 0; d < course.lengthM; d++) {
+    if (city.bridged(d) || city.sunken(d)) continue;
+    for (const side of [-city.half(d), 0, city.half(d)]) {
+      const p = at(d, side);
+      const cover = city.drawnHeight(p.x, p.z) - p.y;
+      assert.ok(cover < 0.12, `drawn ground ${cover.toFixed(2)} m over the road at ${d} m, ${side.toFixed(1)} m to the side`);
+    }
+  }
 });
 
 /** How far a point is from the ridden road, and the road's height there. */
