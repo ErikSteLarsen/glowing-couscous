@@ -8,6 +8,7 @@ import { RouteProfile } from './RouteProfile';
 import { RouteScene } from './RouteScene';
 import { JoinChoice } from './together/JoinChoice';
 import type { Riding, RiderRef } from './together/use-ride-together';
+import { busiestFirst } from '@/lib/ride/busiest-first';
 import { COURSES, lapClimbM, type CourseId } from '@/lib/ride/virtual-course';
 import type { FreeTrainerMode } from '@/lib/ride/recorder';
 import type { EntertainmentMode } from './entertainment/types';
@@ -31,13 +32,12 @@ function choice(selected: boolean) {
 const routeGround: Partial<Record<CourseId, string>> = { lakeside: '#96714b', riverside: '#6f9a56', world: '#946d60' };
 const townGround = '#6d7f5c';
 
-/** How many riders are online on a route, with a green dot when somebody is. Nothing while the number isn't known. */
+/** How many riders are online on a route, with a green dot when somebody is. Its line is kept empty while the number isn't known. */
 function OnlineCount({ count }: { count: number | undefined }) {
-  if (count === undefined) return null;
   return (
-    <span className={`data mt-1 flex items-center gap-1.5 text-xs ${count ? 'font-medium text-white' : 'font-normal text-[#d8e1ea]'}`}>
+    <span className={`data mt-1 flex items-center gap-1.5 text-xs ${count ? 'font-medium text-white' : 'font-normal text-[#d8e1ea]'} ${count === undefined ? 'invisible' : ''}`}>
       <span aria-hidden="true" className={`size-2 rounded-full ${count ? 'bg-[#3ddc84] shadow-[0_0_0_3px_rgb(61_220_132/0.25)]' : 'bg-[#8b98a5]'}`} />
-      {count} online
+      {count ?? 0} online
     </span>
   );
 }
@@ -73,6 +73,8 @@ export function RideSetupPicker({
   together?: ReactNode;
 }) {
   const [step, setStep] = useState(0);
+  // Set on entering the route step, so counts that arrive later don't move tiles under the rider.
+  const [routes, setRoutes] = useState(() => Object.values(COURSES));
   const steps = ['Devices', trainer ? 'Settings' : 'Screen', 'Route'];
 
   const heading = useRef<HTMLHeadingElement>(null);
@@ -99,6 +101,7 @@ export function RideSetupPicker({
 
   function goTo(index: number) {
     onCancelStart();
+    if (index === 2) setRoutes(busiestFirst(Object.values(COURSES), riding));
     setStep(index);
   }
 
@@ -180,7 +183,7 @@ export function RideSetupPicker({
         {step === 2 && (
           <>
             <div role="group" aria-label="Route" className="mt-3 grid min-h-36 auto-rows-fr gap-2 sm:-mx-1 sm:max-h-43 sm:auto-rows-[minmax(4.25rem,auto)] sm:grid-cols-2 sm:overflow-y-auto sm:p-1">
-              {Object.values(COURSES).map(course => {
+              {routes.map(course => {
                 const selected = course.id === courseId;
                 return (
                   <button key={course.id} type="button" aria-pressed={selected} title={course.description} ref={selected ? chosen : undefined}
