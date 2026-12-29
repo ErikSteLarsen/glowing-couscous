@@ -13,6 +13,10 @@ export function riderMotion() {
   // One object, rewritten every frame.
   const motion = { stop, resting: false, glide, advance: 0, distanceM: 0, speedMps: 0 };
   return {
+    /** Frames stopped (hidden tab, view scrolled away): start again where the ride is now, not chase it. */
+    reset() {
+      distance = undefined;
+    },
     /** The rider was moved along the road: the drawn place moves with them instead of catching up. */
     shift(metres: number) {
       if (distance !== undefined) distance += metres;
