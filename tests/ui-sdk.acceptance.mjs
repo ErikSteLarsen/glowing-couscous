@@ -913,6 +913,66 @@ test('a ride finished without a connection saves by itself, on its page or from 
   }
 });
 
+test('a trainer problem shows over the offline notice, but not over a device that cannot store the ride', async () => {
+  const { context, errors, close } = await openFixture({ width: 1280, height: 800 });
+  try {
+    await context.addInitScript(() => { window.Worker = undefined; });
+    await context.addInitScript(installRideBluetooth);
+    await context.addInitScript(() => {
+      const stubbed = Object.getOwnPropertyDescriptor(window, 'fetch').value;
+      let current = stubbed;
+      Object.defineProperty(window, 'fetch', {
+        configurable: true,
+        get: () => async (url, init) => {
+          if (String(url).startsWith('/api/athlete/ride-drafts')) throw new TypeError('Failed to fetch');
+          return current(url, init);
+        },
+        set: (next) => { current = next; },
+      });
+      for (const [store, method] of [[IDBObjectStore, 'put'], [Storage, 'setItem']]) {
+        const write = store.prototype[method];
+        store.prototype[method] = function (...args) {
+          if (window.storageFull) throw new DOMException('Full', 'QuotaExceededError');
+          return write.apply(this, args);
+        };
+      }
+    });
+    const page = await context.newPage();
+    await page.clock.install();
+    await page.goto(`${origin}/?free`);
+    await page.getByRole('region', { name: 'Connect your devices' }).getByRole('button', { name: 'Connect trainer / power', exact: true }).click();
+    await openRouteStep(page, 'Data');
+    await page.getByRole('button', { name: 'Start free ride' }).click();
+    const controls = page.getByRole('region', { name: 'Ride controls' });
+    await expect(async () => {
+      await page.clock.runFor(10_000);
+      await expect(controls.getByText('You’re offline.', { exact: false })).toBeVisible({ timeout: 100 });
+    }).toPass({ timeout: 30_000 });
+
+    // The trainer stops sending while still connected.
+    await page.evaluate(() => { window.trainerQuiet = true; });
+    await page.clock.runFor(15_000);
+    await expect(controls.getByRole('button', { name: 'Reconnect trainer' })).toBeVisible();
+
+    // The trainer drops and does not come back.
+    await page.evaluate(() => {
+      window.rideTrainer.gatt.connect = () => new Promise(() => {});
+      window.rideTrainer.dispatchEvent(new Event('gattserverdisconnected'));
+    });
+    await page.clock.runFor(1000);
+    await expect(controls.getByText('Trainer / power disconnected. Reconnecting…')).toBeVisible();
+
+    await page.evaluate(() => { window.storageFull = true; });
+    await expect(async () => {
+      await page.clock.runFor(10_000);
+      await expect(controls.getByText('this device can’t store the ride either', { exact: false })).toBeVisible({ timeout: 100 });
+    }).toPass({ timeout: 30_000 });
+    assert.deepEqual(errors, []);
+  } finally {
+    await close();
+  }
+});
+
 test('Center keeps live power, block time and pause accessible with optional stats hidden', async () => {
   const { context, errors, close } = await openFixture({ width: 1280, height: 800 });
   try {
