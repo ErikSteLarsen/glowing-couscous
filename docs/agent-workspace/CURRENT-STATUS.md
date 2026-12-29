@@ -9,7 +9,7 @@ contracts in [ARCHITECTURE.md](../../ARCHITECTURE.md), and repeatable checks in
 
 ## Latest change
 
-- Reliability release (2026-12-29), PRs #119 to #132 and #134 to #138, each merged on its own so it can be reverted alone.
+- Reliability release (2026-12-29), PRs #119 to #132 and #134 to #140, each merged on its own so it can be reverted alone.
   Online backup goes on after sign-in errors, stalled answers and hidden tabs; rides save only to the account
   that started them; Bluetooth reconnects give up after 30 s and try again; Finish releases the trainer after an
   unanswered target; course maps are retried; the route step lists the busiest routes first. Functions run in
