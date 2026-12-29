@@ -30,6 +30,14 @@ test('indoor bike data decodes speed, cadence, power with the inverted more-data
   assert.equal(data.heartRateBpm, null);
 });
 
+test('FTMS and wheel speed both accept 50 m/s and ignore higher readings', () => {
+  assert.equal(parseIndoorBikeData(bytes(0, 0, 0x50, 0x46)).speedKmh, 180);
+  assert.equal(parseIndoorBikeData(bytes(0, 0, 0x51, 0x46)).speedKmh, null);
+  const start = { revolutions: 0, eventTime: 0 };
+  assert.equal(speedFromWheel(start, { revolutions: 25, eventTime: 1024 }, 2, 1024), 50);
+  assert.equal(speedFromWheel(start, { revolutions: 25, eventTime: 1023 }, 2, 1024), null);
+});
+
 test('indoor bike data decodes every optional field in order', () => {
   const packet = bytes(
     0xfe, 0x1f, // all flags except bit0 (speed present)
@@ -1406,6 +1414,25 @@ test('the ride lock excludes another tab and releases after the recording writer
   assert.equal(await current, 'flushed');
   assert.equal(await remount, 'reacquired');
   assert.ok(!held.has(name));
+});
+
+test('an impossible FTMS speed without power leaves a recoverable ride', async (t) => {
+  const { RideDeviceManager } = await import('../lib/ride/bluetooth.ts');
+  const data = new MockCharacteristic();
+  mockBluetooth(t, new Map([[0x2ad2, data]]));
+  const manager = new RideDeviceManager();
+  t.after(() => manager.dispose());
+  await manager.connect('trainer');
+  const ride = freeRidePlan(null);
+  const recording = startRecording(createFreeRideRecording(null), ride, 0);
+  data.notify(4, 0, 0xff, 0xff, 150, 0);
+  const recorded = tick(recording, ride, 1000, manager.getReading());
+  const checkpoint = parseCheckpoint(serializeCheckpoint(recorded, 1000));
+  assert.ok(checkpoint);
+  const restored = restoreRecording(checkpoint.recording);
+  assert.equal(restored.samples[0].cad, 75);
+  assert.equal(restored.distanceMeters, 0);
+  assert.equal(manager.getReading().speedMetersPerSecond, null);
 });
 
 test('missing watts never interrupts live trainer speed and cadence, then full silence recovers once', async (t) => {
