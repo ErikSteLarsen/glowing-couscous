@@ -40,6 +40,8 @@ const RELEASE_TIMEOUT_MS = 5000;
 const CRANK_IDLE_MS = 2500;
 const WHEEL_CIRCUMFERENCE_M = 2.105;
 const MAX_BACKOFF_MS = 30_000;
+/** How long a reconnect waits for the link, and then again for its services and subscriptions, before starting over. */
+const RECONNECT_TIMEOUT_MS = 30_000;
 
 const ROLE_LABELS: Record<RideDeviceRole, string> = { trainer: 'trainer', heartRate: 'heart-rate sensor', cadence: 'cadence sensor' };
 
@@ -102,6 +104,23 @@ async function requireService(server: BluetoothRemoteGATTServer, service: number
   } catch (error) {
     if (error instanceof DOMException && error.name === 'NotFoundError') throw new Error(MISSING_SERVICE_MESSAGES[role]);
     throw error;
+  }
+}
+
+/** `work`, unless it is still unsettled at the deadline. Abandoning the attempt drops the deadline. */
+async function withDeadline<T>(work: Promise<T>, signal: AbortSignal, expire: () => void): Promise<T> {
+  const deadline = Promise.withResolvers<never>();
+  const timer = setTimeout(() => {
+    deadline.reject(new Error('Bluetooth did not answer.'));
+    expire();
+  }, RECONNECT_TIMEOUT_MS);
+  const clear = () => clearTimeout(timer);
+  signal.addEventListener('abort', clear, { once: true });
+  try {
+    return await Promise.race([work, deadline.promise]);
+  } finally {
+    clear();
+    signal.removeEventListener('abort', clear);
   }
 }
 
@@ -243,10 +262,13 @@ export class RideDeviceManager {
     this.connections[role] = connection;
     device.addEventListener('gattserverdisconnected', () => this.handleDisconnect(role, connection), { signal });
     this.update(role, { status: 'connecting', name: device.name ?? 'Unnamed device', message: null });
+    const notifications = new AbortController();
     try {
-      await this.connectGatt(role, connection);
+      // A first pairing waits as long as the browser does; the rider can press Disconnect.
+      await this.connectGatt(role, connection, notifications, retryOnFailure);
     } catch (error) {
-      if (signal.aborted || this.snapshot[role].status === 'reconnecting') return;
+      // A dropped link, a newer attempt or a disconnect has taken over, however late this one failed.
+      if (notifications.signal.aborted) return;
       if (retryOnFailure) return this.handleDisconnect(role, connection);
       this.disconnect(role);
       this.update(role, { status: 'error', name: device.name ?? null, message: error instanceof Error ? error.message : 'Could not connect.', offerAllDevices: true });
@@ -398,10 +420,11 @@ export class RideDeviceManager {
     this.reconnectAttempts[role] = attempt + 1;
     this.reconnectTimers[role] = setTimeout(async () => {
       if (connection.lifetime.signal.aborted) return;
+      const notifications = new AbortController();
       try {
-        await this.connectGatt(role, connection);
+        await this.connectGatt(role, connection, notifications, true);
       } catch {
-        if (connection.lifetime.signal.aborted || connection.notifications?.signal.aborted) return;
+        if (notifications.signal.aborted) return;
         this.clearConnection(role, connection);
         this.update(role, { status: 'reconnecting', message: 'Could not reconnect. Trying again…' });
         this.scheduleReconnect(role, connection);
@@ -409,20 +432,31 @@ export class RideDeviceManager {
     }, delay);
   }
 
-  private async connectGatt(role: RideDeviceRole, connection: Connection) {
-    const notifications = new AbortController();
+  /** One attempt, identified by its `notifications`: once those are aborted, nothing it does later counts. */
+  private async connectGatt(role: RideDeviceRole, connection: Connection, notifications: AbortController, bounded: boolean) {
     connection.notifications = notifications;
     const { signal } = notifications;
     const gatt = connection.device.gatt;
-    const server = await gatt?.connect();
-    if (signal.aborted && !Object.values(this.connections).some((current) => current.device.gatt === gatt)) {
+    const inTime = <T>(work: Promise<T>) => bounded ? withDeadline(work, signal, () => {
+      // This attempt already waited long, so the next one follows after the shortest delay: a browser may hold
+      // a request open until a sleeping device wakes, and must not be left without one.
+      this.reconnectAttempts[role] = 0;
+      // Drops a half-made link, or cancels the pending request where the browser can.
       gatt?.disconnect();
-    }
+    }) : work;
+    const link = async () => {
+      const server = await gatt?.connect();
+      if (signal.aborted && !Object.values(this.connections).some((current) => current.device.gatt === gatt)) {
+        gatt?.disconnect();
+      }
+      return server;
+    };
+    const server = await inTime(link());
     signal.throwIfAborted();
     if (!server) throw new Error('This device can’t connect to Tempo.');
     const previousSession = this.notificationSessions.get(connection.device.id);
     if (!previousSession) this.notificationSessions.set(connection.device.id, {});
-    const protocol = await this.setup(role, server, signal, previousSession);
+    const protocol = await inTime(this.setup(role, server, signal, previousSession));
     signal.throwIfAborted();
     this.reconnectAttempts[role] = 0;
     if (role === 'trainer') rememberPairedTrainer(connection.device);
