@@ -1,4 +1,5 @@
 import type { Instrumentation } from 'next';
+import { stackFrames } from './lib/stack-frames.ts';
 
 /**
  * Logs every server error as one JSON line for Vercel's runtime logs. Only the
@@ -13,8 +14,7 @@ export const onRequestError: Instrumentation.onRequestError = (error, request, c
     name,
     code: typeof record.code === 'string' || typeof record.code === 'number' ? record.code : undefined,
     digest: typeof record.digest === 'string' ? record.digest : undefined,
-    // Stack frames only (file and line); the first line would repeat the message.
-    frames: error instanceof Error ? error.stack?.split('\n').slice(1, 8).map((line) => line.trim()) : undefined,
+    frames: stackFrames(error),
     method: request.method,
     routePath: context.routePath,
     routeType: context.routeType,

@@ -374,3 +374,13 @@ test('a recovered ride refuses a workout changed after the availability check', 
     }
   });
 });
+
+test('a server copy left open after a saved ride is logged without the error message', async (t) => {
+  const lines: string[] = [];
+  t.mock.method(console, 'error', (line: string) => { lines.push(line); });
+  const rideDraft = { updateMany: async () => { throw Object.assign(new Error('lost while closing "Morning ride"'), { code: 'P1001' }); } };
+  const service = createActivityImportService({ db: { ...fakeDatabase([]), rideDraft } as never });
+  assert.equal((await service.importForUser(7, validInput)).ok, true);
+  assert.deepEqual(lines.map((line) => ({ ...JSON.parse(line), frames: undefined })), [{ event: 'ride_save_failed', name: 'Error', code: 'P1001', frames: undefined, step: 'close-draft' }]);
+  assert.doesNotMatch(lines[0], /Morning ride/);
+});

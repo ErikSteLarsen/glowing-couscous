@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { readLimitedJson } from '@/app/api/_request-body';
 import { requireSignedInUser } from '@/lib/api-auth';
 import { rideDraftService } from '@/lib/ride-draft-service';
+import { logRideSaveFailure } from '@/lib/ride-save-log';
 import { RIDE_DRAFT_MAX_BYTES, decodeRows, parseRideDraftWrite } from '@/lib/ride/ride-draft';
 import { wrongAccount } from '../account';
 import { parseNonNegativeInteger, parseStartedAtMs } from './params';
@@ -31,7 +32,7 @@ export async function PUT(request: NextRequest, { params }: Context) {
     if (result.status === 410) return NextResponse.json({ reason: result.reason }, { status: 410, headers: noStore });
     return NextResponse.json({ reason: result.reason, error: result.error }, { status: result.status, headers: noStore });
   } catch (cause) {
-    console.error(cause);
+    logRideSaveFailure(cause, { method: 'PUT', routePath: '/api/athlete/ride-drafts/[startedAtMs]' });
     return NextResponse.json({ error: 'Could not keep this ride online. It is still recorded on this device.' }, { status: 500, headers: noStore });
   }
 }
@@ -70,7 +71,7 @@ export async function DELETE(request: NextRequest, { params }: Context) {
       ? new NextResponse(null, { status: 204, headers: noStore })
       : NextResponse.json({ reason: 'continued' }, { status: 409, headers: noStore });
   } catch (cause) {
-    console.error(cause);
+    logRideSaveFailure(cause, { method: 'DELETE', routePath: '/api/athlete/ride-drafts/[startedAtMs]' });
     return NextResponse.json({ error: 'Could not discard this ride. Try again.' }, { status: 500, headers: noStore });
   }
 }
