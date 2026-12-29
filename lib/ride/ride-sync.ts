@@ -359,19 +359,19 @@ export function createRideSync({
 }
 
 /**
- * Discards the server copy of a ride. `upToSec` discards a device's own copy of that length: a server copy that
- * another device continued past it stays, and counts as done here. False when the server couldn't be asked; the copy
- * stays listed with the unsaved rides, to discard again later.
+ * Discards the server copy of a ride, as far as `upToSec` seconds: a server copy that another device continued past
+ * that stays, and the answer is `'kept'`. False when the server couldn't be asked; the copy stays listed with the
+ * unsaved rides, to discard again later.
  */
 export async function discardRideDraft(
   athleteId: number,
   startedAtMs: number,
   { upToSec, fetcher = fetch }: { upToSec?: number; fetcher?: typeof fetch } = {},
-): Promise<boolean> {
+): Promise<boolean | 'kept'> {
   try {
     const url = upToSec === undefined ? rideDraftUrl(startedAtMs) : `${rideDraftUrl(startedAtMs)}?upTo=${upToSec}`;
     const response = await fetcher(url, { method: 'DELETE', headers: accountHeaders(athleteId), keepalive: true });
-    return response.ok || response.status === 409;
+    return response.status === 409 ? 'kept' : response.ok;
   } catch {
     return false;
   }

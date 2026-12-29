@@ -913,6 +913,102 @@ test('a ride finished without a connection saves by itself, on its page or from 
   }
 });
 
+test('discarding a ride kept online names that copy, and leaves one that has grown since it was listed', async () => {
+  const { context, errors, close } = await openFixture();
+  try {
+    await context.addInitScript(() => {
+      let current = Object.getOwnPropertyDescriptor(window, 'fetch').value;
+      window.heldSec = 600;
+      Object.defineProperty(window, 'fetch', {
+        configurable: true,
+        get: () => async (url, init) => {
+          if (!String(url).startsWith('/api/athlete/ride-drafts')) return current(url, init);
+          if (init?.method === 'DELETE') {
+            const upTo = new URL(url, location.href).searchParams.get('upTo');
+            if (upTo !== null && window.heldSec > Number(upTo)) return Response.json({ reason: 'continued' }, { status: 409 });
+            window.heldSec = 0;
+            return new Response(null, { status: 204 });
+          }
+          const draft = { startedAtMs: 1_800_000_000_000, originSessionId: null, title: 'Free ride', status: 'paused', timerSec: window.heldSec, heldSec: window.heldSec, savedAtMs: 1_800_000_600_000 };
+          return Response.json({ drafts: window.heldSec ? [draft] : [] });
+        },
+        set: (next) => { current = next; },
+      });
+    });
+    const page = await context.newPage();
+    await page.goto(`${origin}/?notice`);
+    await page.getByText('10m recorded, kept online', { exact: false }).waitFor();
+    // Another device rides on after the list loaded.
+    await page.evaluate(() => { window.heldSec = 1200; });
+    const dialog = page.getByRole('alertdialog', { name: 'Discard this unsaved ride?' });
+    await page.getByRole('button', { name: 'Discard…' }).click();
+    await expect(dialog).toContainText('This permanently removes the copy of “Free ride” kept online.');
+    await dialog.getByRole('button', { name: 'Discard ride' }).click();
+    await dialog.waitFor({ state: 'hidden' });
+    await page.getByRole('alert').filter({ hasText: 'More of this ride has been recorded, so it was not discarded.' }).waitFor();
+    await page.getByText('20m recorded, kept online', { exact: false }).waitFor();
+
+    await page.getByRole('button', { name: 'Discard…' }).click();
+    await dialog.getByRole('button', { name: 'Discard ride' }).click();
+    await dialog.waitFor({ state: 'hidden' });
+    await page.getByText('kept online', { exact: false }).waitFor({ state: 'detached' });
+    assert.equal(await page.evaluate(() => window.heldSec), 0);
+    assert.deepEqual(errors, []);
+  } finally {
+    await close();
+  }
+});
+
+test('discarding a device copy leaves one recorded further online, and lists it', async () => {
+  const { context, errors, close } = await openFixture();
+  try {
+    await context.addInitScript(() => {
+      let current = Object.getOwnPropertyDescriptor(window, 'fetch').value;
+      Object.defineProperty(window, 'fetch', {
+        configurable: true,
+        get: () => async (url, init) => {
+          if (!String(url).startsWith('/api/athlete/ride-drafts')) return current(url, init);
+          // Another device has recorded more of the same ride by the time this one is discarded.
+          if (init?.method === 'DELETE') {
+            window.continuedAtMs = Number(new URL(url, location.href).pathname.split('/').at(-1));
+            return Response.json({ reason: 'continued' }, { status: 409 });
+          }
+          const startedAtMs = window.continuedAtMs;
+          const draft = { startedAtMs, originSessionId: null, title: 'Free ride', status: 'paused', timerSec: 1200, heldSec: 1200, savedAtMs: startedAtMs + 1_200_000 };
+          return Response.json({ drafts: startedAtMs ? [draft] : [] });
+        },
+        set: (next) => { current = next; },
+      });
+    });
+    const page = await context.newPage();
+    await page.clock.install();
+    await page.goto(`${origin}/?ride&free`);
+    await openRouteStep(page, 'Data');
+    await page.getByRole('button', { name: 'Start without devices' }).click();
+    await page.clock.fastForward(1000);
+    await page.getByRole('button', { name: 'Pause', exact: true }).click();
+    await page.getByRole('button', { name: 'Resume', exact: true }).waitFor();
+    // Leave the ride page only once its checkpoint is stored.
+    await expect.poll(() => page.evaluate(() => new Promise((resolve) => {
+      const open = indexedDB.open('tempo-ride-checkpoints', 1);
+      open.onsuccess = () => {
+        const count = open.result.transaction('recordings').objectStore('recordings').count();
+        count.onsuccess = () => { open.result.close(); resolve(count.result); };
+      };
+    }))).toBe(1);
+    const dialog = page.getByRole('alertdialog', { name: 'Discard this unsaved ride?' });
+    await page.goto(`${origin}/?notice`);
+    await page.getByRole('button', { name: 'Discard…' }).click();
+    await expect(dialog).toContainText('from this device, along with any copy kept online.');
+    await dialog.getByRole('button', { name: 'Discard ride' }).click();
+    await page.getByText('20m recorded, kept online', { exact: false }).waitFor();
+    assert.equal(await page.getByRole('listitem').count(), 1);
+    assert.deepEqual(errors, []);
+  } finally {
+    await close();
+  }
+});
+
 test('Center keeps live power, block time and pause accessible with optional stats hidden', async () => {
   const { context, errors, close } = await openFixture({ width: 1280, height: 800 });
   try {
