@@ -96,3 +96,13 @@ test('a paused ride holds still', () => {
     assert.equal(motion.resting, true);
   }
 });
+
+test('after the frames stopped the rider is at the recorder at once', () => {
+  const rider = riderMotion();
+  const frame = { distanceM: 100, speedMps: 8, powerWatts: 200 };
+  rider.advance(frame, dt, false);
+  // A minute in a hidden tab.
+  frame.distanceM += 480;
+  rider.reset();
+  assert.equal(rider.advance(frame, dt, false).distanceM, frame.distanceM);
+});

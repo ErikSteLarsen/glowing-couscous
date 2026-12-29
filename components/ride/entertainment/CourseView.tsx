@@ -305,6 +305,7 @@ export function CourseView({ ride, profileChart, together }: { ride: Entertainme
     const sync = () => {
       if (running() && !frame) {
         lastFrame = performance.now();
+        pass?.resume();
         frame = requestAnimationFrame(loop);
       } else if (!running() && frame) {
         cancelAnimationFrame(frame);
