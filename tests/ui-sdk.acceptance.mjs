@@ -913,6 +913,73 @@ test('a ride finished without a connection saves by itself, on its page or from 
   }
 });
 
+test('a device copy refused for a longer online one is not sent again, and the longer one is listed', async () => {
+  const { context, errors, close } = await openFixture();
+  try {
+    // Another device rode on after this list loaded: the server refuses the short copy, then lists the longer one.
+    await context.addInitScript(() => {
+      let current = Object.getOwnPropertyDescriptor(window, 'fetch').value;
+      Object.defineProperty(window, 'fetch', {
+        configurable: true,
+        get: () => async (url, init) => {
+          if (String(url) === '/api/activity-imports') {
+            if (!localStorage.getItem('test-online')) throw new TypeError('Failed to fetch');
+            localStorage.setItem('test-saves', String(Number(localStorage.getItem('test-saves')) + 1));
+            localStorage.setItem('test-longer', String(Date.parse(JSON.parse(init.body).startedAt)));
+            return Response.json({ error: 'A longer copy of this ride is kept online.' }, { status: 409 });
+          }
+          if (String(url).startsWith('/api/athlete/ride-drafts')) {
+            if (init?.method === 'DELETE') localStorage.removeItem('test-longer');
+            const startedAtMs = Number(localStorage.getItem('test-longer'));
+            return Response.json({ drafts: startedAtMs ? [{ startedAtMs, originSessionId: null, title: 'Free ride', status: 'paused', timerSec: 600, savedAtMs: startedAtMs + 600_000 }] : [] });
+          }
+          return current(url, init);
+        },
+        set: (next) => { current = next; },
+      });
+    });
+    let page = await context.newPage();
+    await page.clock.install();
+    await page.goto(`${origin}/?ride&free`);
+    await openRouteStep(page, 'Data');
+    await page.getByRole('button', { name: 'Start without devices' }).click();
+    await page.clock.fastForward(1000);
+    await page.getByRole('button', { name: 'Finish ride', exact: true }).or(page.getByRole('button', { name: 'Finish', exact: true })).first().click();
+    await page.getByRole('button', { name: 'Finish and save' }).click();
+    const waiting = page.getByRole('alert').filter({ hasText: 'saves by itself when the connection returns' });
+    await expect(async () => {
+      await page.clock.runFor(4000);
+      await expect(waiting).toBeVisible({ timeout: 100 });
+    }).toPass();
+    await page.evaluate(() => localStorage.setItem('test-online', '1'));
+    await page.close();
+
+    // The list saves the finished ride by itself, once.
+    page = await context.newPage();
+    await page.clock.install();
+    await page.goto(`${origin}/?notice`);
+    await page.getByText('10m recorded, kept online', { exact: false }).waitFor();
+    await page.getByRole('alert').filter({ hasText: 'A longer copy of this ride is kept online.' }).waitFor();
+    // The short device entry gave way to the longer copy.
+    assert.equal(await page.getByRole('listitem').count(), 1);
+    await page.clock.runFor(16_000);
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+    await page.getByText('10m recorded, kept online', { exact: false }).waitFor();
+    assert.equal(await page.evaluate(() => localStorage.getItem('test-saves')), '1');
+
+    // Discarding the longer copy brings the device's back, without the old refusal, and still unsent.
+    await page.getByRole('button', { name: 'Discard…' }).click();
+    await page.getByRole('button', { name: 'Discard ride' }).click();
+    await page.getByText('1s recorded, last checkpoint', { exact: false }).waitFor();
+    await page.getByRole('button', { name: 'Save what I have' }).waitFor();
+    assert.equal(await page.getByRole('alert').count(), 0);
+    assert.equal(await page.evaluate(() => localStorage.getItem('test-saves')), '1');
+    assert.deepEqual(errors, []);
+  } finally {
+    await close();
+  }
+});
+
 test('Center keeps live power, block time and pause accessible with optional stats hidden', async () => {
   const { context, errors, close } = await openFixture({ width: 1280, height: 800 });
   try {

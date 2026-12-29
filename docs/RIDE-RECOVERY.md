@@ -42,9 +42,13 @@ recording without its seconds. `RideDraftChunk` rows hold the seconds, appended 
   stops. A takeover is granted only to a writer holding exactly the server's seconds. The older writer may learn this only at
   its next write, up to a minute later.
 - **A ride is saved once.** Saving closes the draft: its seconds go and the row stays as a marker, so a late write
-  for a saved ride gets 410, even from a device that recorded more. A save on the server holds the draft's row
-  lock while it imports, so the activity has every second the server has; a repeated save returns the activity.
-  Listing closes drafts whose ride was saved elsewhere.
+  for a saved ride gets 410, even from a device that recorded more. A repeated save returns the activity. Listing
+  closes drafts whose ride was saved elsewhere.
+- **A shorter copy never replaces a longer one kept online.** A save is refused while the draft can restore more
+  seconds than the recording being saved; the rider saves the online copy, or discards it first. The draft is closed
+  along with making the activity, so no write can lengthen it in between. A save on the server never holds up a
+  write: if one lengthens the draft meanwhile, the longer copy is loaded and saved instead. Seconds beyond the last
+  state (a backlog still arriving in parts) can't be restored and don't count.
 - **Discarding is final too.** The row stays as a `discarded` marker (created if no write arrived yet), so a write
   still on its way can't bring the ride back.
 - **Each page writes only to its own account.** Every request carries the page's athlete id
