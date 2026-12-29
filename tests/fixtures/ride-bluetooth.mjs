@@ -8,7 +8,10 @@ export function installRideBluetooth({ cancelTrainerOnce = false, silentFirstCon
     characteristic.stopNotifications = async () => clearInterval(notifications);
     characteristic.startNotifications = async () => {
       if (silentFirstConnection && serviceId === cyclingPowerService && connections === 1) return;
-      notifications = setInterval(() => characteristic.dispatchEvent(new Event('characteristicvaluechanged')), 400);
+      notifications = setInterval(() => {
+        if (window.trainerQuiet && serviceId === cyclingPowerService) return;
+        characteristic.dispatchEvent(new Event('characteristicvaluechanged'));
+      }, 400);
     };
     return Object.assign(new EventTarget(), {
       id: name,
@@ -55,6 +58,7 @@ export function installRideBluetooth({ cancelTrainerOnce = false, silentFirstCon
   const trainer = ftmsTrainer ? makeFtmsTrainer() : makeDevice('Tacx Flux', cyclingPowerService, 0x2a63, [0, 0, 210, 0]);
   const heartRate = makeDevice('HRM-Pro', heartRateService, 0x2a37, [0, 142]);
   const cadence = makeDevice('Garmin Cadence', cadenceService, 0x2a5b, [0]);
+  window.rideTrainer = trainer;
   Object.defineProperty(navigator, 'bluetooth', {
     configurable: true,
     value: Object.assign(new EventTarget(), {

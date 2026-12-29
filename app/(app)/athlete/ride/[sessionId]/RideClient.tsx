@@ -1513,7 +1513,8 @@ export function RideClient({ userId, riderLook = defaultLook, workout: initialWo
     ) : null;
   // One message at a time, the most important first.
   let rideNotice: ReactNode = ergHint;
-  if (checkpointWarning) {
+  // A device that can't store the ride comes first; the online copy's notices wait behind a trainer or device problem.
+  if (checkpointWarning && (checkpointFailed || !(lostDevices.length || trainerWarning))) {
     rideNotice = <RideNotice tone="warning" urgent>{checkpointWarning}</RideNotice>;
   } else if (pedallingWhilePaused) {
     rideNotice = <RideNotice>You’re pedalling, but the ride is paused. Press <b className="font-medium">Resume</b> to keep recording.</RideNotice>;
