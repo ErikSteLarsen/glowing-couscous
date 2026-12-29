@@ -186,6 +186,9 @@ on. Google needs `/api/auth/callback/google` registered for both addresses. Stra
 Only `main` deploys. `vercel.json` turns off Vercel deployments for every
 other branch, so pushing a feature or release branch makes no preview build.
 
+Functions run in Frankfurt (`regions` in `vercel.json`), next to the Neon database
+(`aws-eu-central-1`). A page makes several database round trips, so move both together.
+
 1. Create a Neon project and copy both connection strings from the branch
    connection dialog.
 2. Add `DATABASE_URL` (pooled) and `DIRECT_URL` (direct) to the
